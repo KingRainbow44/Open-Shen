@@ -45,6 +45,18 @@ code_enum! {
 }
 
 code_enum! {
+    pub enum EquipType: u32 {
+        None = 0 => "EQUIP_NONE",
+        Bracer = 1 => "EQUIP_BRACER",
+        Necklace = 2 => "EQUIP_NECKLACE",
+        Shoes = 3 => "EQUIP_SHOES",
+        Ring = 4 => "EQUIP_RING",
+        Dress = 5 => "EQUIP_DRESS",
+        Weapon = 6 => "EQUIP_WEAPON",
+    }
+}
+
+code_enum! {
     pub enum SceneType: u32 {
         None = 0 => "SCENE_NONE",
         World = 1 => "SCENE_WORLD",
@@ -88,6 +100,7 @@ mod tests {
             $check!(ElementType);
             $check!(WeaponType);
             $check!(ItemType);
+            $check!(EquipType);
             $check!(SceneType);
             $check!(LifeState);
             $check!(PlayerDieType);

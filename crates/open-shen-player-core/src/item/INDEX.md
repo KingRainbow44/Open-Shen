@@ -11,7 +11,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
-  and `EquipSummary` with `write_summaries`, which the avatars' `Spawned` hook runs.
+  `EquipSummary` for weapons and artifacts, and `write_summaries`, which the avatars' `Spawned`
+  hook runs.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
   `room_for`, `GrantReport`, `GrantOrMail`, `ObtainedItem`, and `grant_equipment`, whose
   `StoreItemChangeNotify` goes out at once. A currency grant repays its `CurrencyDebt` first; a
@@ -61,17 +62,17 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture
-  stacks, then one `ItemAddHintNotify` per grant, overflow transform results in their own list
-  too), `flush_item_notifies` (one player's props and batch sent at once), and
-  `send_exceed_limit`, the immediate `CheckAddItemExceedLimitNotify` with the full stacks and
-  stores.
+  stacks, `StoreItemDelNotify` with the guids of stacks paid to zero, then one `ItemAddHintNotify`
+  per grant, overflow transform results in their own list too), `flush_item_notifies` (one
+  player's props and batch sent at once), and `send_exceed_limit`, the immediate
+  `CheckAddItemExceedLimitNotify` with the full stacks and stores.
   - [ ] **In-game:** pick a Windwheel Aster, open the materials tab; it is listed with its count.
     Log out, wait for the save, log in; the tab lists the same count.
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.
-- `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies, `ItemsLost`; paying resin
-  calls 054's `resin::on_changed`.
+- `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies and materials (a short
+  material is `ITEM_COUNT_NOT_ENOUGH`), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history and the currency debt.
   - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,

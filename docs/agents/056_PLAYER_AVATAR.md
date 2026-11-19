@@ -245,26 +245,45 @@ pub fn check_upgrade(world: &World, player: Entity, guid: Guid, item: ItemId, co
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome;
 pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode>;
 pub fn promote(world: &mut World, plan: PromotePlan);
+pub fn max_level(tables: &AvatarTables, avatar_id: AvatarId, promote_level: u32) -> Option<u32>;
 pub fn take_promote_reward(world: &mut World, player: Entity, guid: Guid, promote_level: u32)
     -> Result<RewardId, Retcode>;
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32, pub leftover: u32 }
+pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
 ```
 
-- Exp walks `AvatarLevelExcelConfigData.exp` with 055's `weapon::apply_exp` (the same walk),
-  capped at the `unlockMaxLevel` of the current promote row.
-- `check_upgrade`: the item has `ITEM_USE_ADD_EXP`; exp is its param times count; Mora is
-  `floor(exp * CONST_VALUE_AVATAR_UPGRADE_COST_RATIO[0])` (0.2); already at the cap is
-  `AVATAR_LIMIT_LEVEL_ERROR`; a leftover of at least one item's exp is
-  `AVATAR_UPGRADE_ITEM_EXP_OVERFLOW`, a smaller leftover is lost (agent). The plan carries a
-  `CostToken`; `upgrade` pays then applies. 032 handles the request: it reads the old fight
-  property map, calls `upgrade`, has world-combat recalculate, and fills `AvatarUpgradeRsp`.
-- `check_promote`: level equals the cap (`AVATAR_LEVEL_LESS_THAN`), a next promote row exists
-  (`AVATAR_ON_MAX_BREAK_LEVEL`, max `CONST_VALUE_AVATAR_MAX_PROMOTE_LEVEL` 6),
-  `requiredPlayerLevel` (`PLAYER_LEVEL_LESS_THAN`), `costItems` and `scoinCost` payable.
-  `promote` raises the level, unlocks inherent proud skills now reached, rebuilds `Base` and
-  `Talent`, emits `AvatarPromoted`, sends `AvatarPropNotify`.
+- Exp (official `FormalAvatar::addExp`): walks `AvatarLevelExcelConfigData.exp` while the exp
+  covers the current level's row, up to the `unlockMaxLevel` of the current promote row
+  (`max_level`). With no row for the next level the exp is set to the current row's exp and the
+  walk stops; reaching the cap zeroes the exp. Nothing is left over to return.
+- `check_upgrade` (official `checkAvatarUpgrade`): count 0 is `ITEM_COUNT_IS_ZERO`; an unknown
+  avatar, an avatar already at the cap, and an item that is not one `MATERIAL_EXP_FRUIT` use of
+  `ITEM_USE_ADD_EXP` are `FAIL`. The gain is the use param times the count; Mora is
+  `max(1, floor(gain * ratio))`, the ratio the `CONST_VALUE_AVATAR_UPGRADE_COST_RATIO` slot of the
+  avatar's quality (`QUALITY_ORANGE_SP` 0, `QUALITY_ORANGE` 1, `QUALITY_PURPLE` 2; any other
+  quality is `FAIL`). The cost goes through 055's `check_cost` (short Mora `SCOIN_NOT_ENOUGH`,
+  short books `ITEM_COUNT_NOT_ENOUGH`). A feed that reaches the cap without one book is `FAIL`
+  (`getTotalExpToLevel(cap) + book_exp <= total_exp + gain`). The plan carries a `CostToken`;
+  `upgrade` pays then applies.
+- The seam handles `AvatarUpgradeReq` (`seam/equip.rs`): `CAN_NOT_FIND_AVATAR` for an unknown
+  guid, then the old level and fight prop map, `check_upgrade`, `upgrade`, the new map. The maps
+  come from `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
+  `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen depends on 042 sending
+  `AvatarFightPropNotify` before the response.
+- `check_promote` (official `checkAvatarPromote` and `checkUpgradePromoteLevel`): open state 3
+  shut is `OPEN_STATE_NOT_OPEN`; an unknown avatar is `FAIL`; at the avatar's top promote row is
+  `AVATAR_ON_MAX_BREAK_LEVEL`; a level below the current row's `unlockMaxLevel` is
+  `AVATAR_LEVEL_LESS_THAN`; the next row's `requiredPlayerLevel` is `PLAYER_LEVEL_LESS_THAN`; any
+  shortfall in `costItems` or `scoinCost` is `ITEM_COUNT_NOT_ENOUGH`. `promote` pays, raises the
+  promote level, opens the inherent proud skills now reached, rebuilds `Base` and the scene info,
+  sends `AvatarPropNotify`, then `ProudSkillChangeNotify` when the inherent list changed (entity
+  id through `WorldAvatarView`), and emits `AvatarPromoted`. Rebuilding `Talent` waits for
+  talents. Not built: current HP goes to full while alive on promotion and on level-up alike
+  (official `internalUpgradePromoteLevel` and `upgradeLevel`, 042's current HP), while equip
+  changes alone keep the HP ratio (`wearEquipKeepHpRate`, `takeOffEquipKeepHpRate`);
+  `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
+  check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
   row; a reached level not in `taken_promote_rewards` is listed in
   `AvatarInfo.pending_promote_reward_list`; `AvatarPromoteGetRewardReq` grants it once with
@@ -520,37 +539,51 @@ pub fn remove_kind(world: &mut World, player: Entity, kind: SnapshotKind) -> u32
 ### Equipment relations (`equip/mod.rs`)
 
 ```rust
+/// The client's `EquipType`: relics `Bracer` 1 to `Dress` 5, `Weapon` 6.
+pub enum EquipSlot { Bracer = 1, Necklace, Shoes, Ring, Dress, Weapon }
 pub struct WearPlan { avatar: Entity, item: Entity, slot: EquipSlot,
     previous: Option<Entity>, other_avatar: Option<Entity> }
 pub fn check_wear(world: &World, player: Entity, avatar_guid: Guid, equip_guid: Guid)
     -> Result<WearPlan, Retcode>;
-pub fn wear(world: &mut World, plan: WearPlan);
-pub struct TakeoffPlan { avatar: Entity, item: Entity, slot: EquipSlot }
-pub fn check_takeoff(world: &World, player: Entity, avatar_guid: Guid, slot: EquipSlot)
+/// The avatars whose slot changed, the wearer first.
+pub fn wear(world: &mut World, plan: WearPlan) -> Vec<Entity>;
+pub struct TakeoffPlan { avatar: Entity, slot: EquipSlot }
+pub fn check_takeoff(world: &World, player: Entity, avatar_guid: Guid, slot: u32)
     -> Result<TakeoffPlan, Retcode>;
 pub fn takeoff(world: &mut World, plan: TakeoffPlan);
+pub fn equip_change_notify(world: &World, avatar: Entity, slot: EquipSlot)
+    -> Option<AvatarEquipChangeNotify>;
 ```
 
-Checks: both owned by `player` (`CAN_NOT_FIND_AVATAR`, `ITEM_NOT_EXIST`); the slot from the item's
-`equipType`; a weapon's `weaponType` equals the avatar's (`AVATAR_CAN_NOT_USE`); a weapon cannot be
-taken off (`EQUIP_CAN_NOT_WAKE_OFF_WEAPON`); trial avatars wear only their `TrialEquip` and trial
-equipment goes on no one else (`Retcode::FAIL`). World-side checks (on field, equip switch closed)
-are 032's `can_change_equip`.
+Checks (official `EquipComp::wearEquip`): the avatar and the item owned by `player`
+(`CAN_NOT_FIND_AVATAR`, `ITEM_NOT_EXIST`); the slot from the item's `equipType` (`FAIL` without
+one); the item already worn by this avatar, a weapon whose `weaponType` differs from the
+avatar's, and a weapon worn by another avatar while this one has none are `FAIL`. Takeoff
+(official `takeOffEquip`): the weapon is `EQUIP_CAN_NOT_WAKE_OFF_WEAPON`, an unknown or empty slot
+`FAIL`. Trial avatars wear only their `TrialEquip` and trial equipment goes on no one else
+(`Retcode::FAIL`), once `trial.rs` exists. Not built: official refuses an item whose `useLevel` is
+above the player level (619), which no 7.2 weapon or artifact row sets; `isEquipSwitchClosed`
+(142) is never closed here.
+
+World-side checks are the seam's (`seam/equip.rs`), in official order: `isCurAvatarOnScene`
+(`AVATAR_NOT_ON_SCENE`), then `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`). world-scene's
+`can_change_equip` answers other retcodes (`CUR_SCENE_IS_NULL`, `IN_TRANSFER`) and is not used.
 
 `wear`:
 
 1. If another avatar B wears the item, B receives this avatar's `previous` item in that slot
    (weapons always have one; an empty relic slot leaves B's slot empty).
-2. Update `AvatarEquip` (guids) of both avatars, 020's `Equipment` of both, `EquippedBy` on the
-   moved items (removed from an item that is now unworn).
-3. `props::rebuild_equip` on each affected avatar (`PropSource::Equip`,
-   `AbilitySource::EquipAffix`, `GrantedTalents[EquipAffix]`), and their `AvatarSceneInfo`
-   weapon and relic fields.
-4. Emit `EquipChanged` per avatar and slot. world-gadget's `respawn_weapon_gadget` sends
-   `AvatarEquipChangeNotify` (032's order).
+2. Update 020's `Equipment` of both and `EquippedBy` on the moved items (removed from an item
+   that is now unworn).
+3. `props::rebuild_equip` on each affected avatar (`PropSource::Equip`; `AbilitySource::EquipAffix`
+   and `GrantedTalents[EquipAffix]` wait for 044), and their `AvatarSceneInfo` weapon and relic
+   fields.
+4. Emit `EquipChanged` per avatar and slot. The seam sends `AvatarEquipChangeNotify` to every
+   player in the world for each returned avatar (official `Avatar::notifySceneTeam`), the weapon's
+   entity id from world-scene's `OnField.weapon_id` until 048's `respawn_weapon_gadget` exists.
 
-A react system re-runs `rebuild_equip` for wearers of items whose `Weapon` or `Reliquary`
-changed (055 upgrades), so world-combat recalculates without this module knowing why.
+Not built yet: a react system that re-runs `rebuild_equip` for wearers of items whose `Weapon` or
+`Reliquary` changed (055 upgrades), so world-combat recalculates without this module knowing why.
 
 ### Property and ability sources (`props.rs`)
 
@@ -565,13 +598,12 @@ pub fn base_props(avatars: &AvatarTables, avatar: AvatarId, level: u32, promote:
 /// Every source summed, then official `refreshCalProp`'s `MAX_HP`, `CUR_ATTACK`, `CUR_DEFENSE`.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32>;
 /// Weapon base and sub stat, refinement affix props, artifact main stat by level, sub stats,
-/// and active set bonuses.
+/// and active set bonuses. The affix ids for 044's abilities are added with 044.
 pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary])
-    -> EquipGrants;
-pub struct EquipGrants { pub props: PropMap, pub affixes: Vec<u32> }   // EquipAffix ids
+    -> PropMap;
 /// Set bonuses: affix `equipAffixId * 10 + i` is active when the set count reaches
 /// `setNeedNum[i]`.
-pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &ReliquarySetTable) -> Vec<u32>;
+pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>) -> Vec<u32>;
 pub fn talent_props(pack: &ResourcePack, depot: &DepotState) -> PropMap;
 pub fn extra_props(pack: &ResourcePack, extra: &AvatarExtraProps) -> PropMap;
 
@@ -821,10 +853,22 @@ Unit tests, in the file they cover:
   `constellation_item_is_the_first_talent_cost_item`,
   `talent_count_counts_only_the_current_depot`, `by_guid_finds_formal_and_trial_avatars`.
 - `level.rs`: `six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp` (7.2 golden),
-  `upgrade_mora_is_one_fifth_of_the_exp`, `exp_stops_at_the_promote_cap`,
-  `an_upgrade_that_overflows_by_a_whole_book_is_refused`,
+  `exp_stops_at_the_promote_cap_and_is_zeroed_there`,
+  `a_missing_next_level_row_stops_the_walk_with_the_exp_capped_at_the_row`,
+  `total_exp_to_a_level_sums_the_levels_below_it`, `the_cost_ratio_slot_follows_the_quality`,
+  `upgrade_mora_is_one_fifth_of_the_exp_and_the_books_are_paid`,
+  `an_upgrade_short_of_mora_or_books_is_refused_and_pays_nothing`,
+  `a_count_of_zero_a_non_book_and_a_stranger_s_avatar_are_refused`,
+  `an_upgrade_that_still_reaches_the_cap_without_one_book_is_refused`,
+  `an_avatar_at_its_cap_cannot_be_upgraded`,
+  `a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event`,
+  `exp_within_a_level_sends_only_the_exp_and_no_event`,
   `promotion_needs_the_cap_level_and_the_player_level`,
-  `promotion_unlocks_the_inherent_proud_skill_of_that_level`,
+  `a_promotion_short_of_any_cost_is_item_count_not_enough`,
+  `the_top_promote_row_is_the_max_break_level`,
+  `promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level`,
+  `the_proud_skill_change_carries_the_entity_id_the_world_view_reads`,
+  `the_promote_handler_answers_the_check_retcode`; still to write:
   `a_promote_reward_is_listed_until_taken_and_granted_once`,
   `extra_level_takes_a_level_ninety_avatar_to_ninety_five_for_one_stella`,
   `extra_level_needs_promote_six_and_a_row_for_the_level`.
@@ -850,21 +894,27 @@ Unit tests, in the file they cover:
 - `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
   `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`.
-- `equip/mod.rs`: `wearing_a_weapon_worn_by_another_avatar_swaps_both`,
+- `equip/mod.rs`: `slots_carry_the_client_equip_type_numbers`,
+  `wear_updates_equipment_equipped_by_and_the_equip_prop_source`,
+  `wearing_a_weapon_worn_by_another_avatar_swaps_both`,
   `wearing_an_artifact_from_another_avatar_leaves_its_slot_empty_when_ours_was_empty`,
-  `a_bow_cannot_go_on_a_sword_user`, `a_weapon_cannot_be_taken_off`,
-  `wear_updates_equipment_equipped_by_and_the_equip_prop_source`.
+  `a_bow_cannot_go_on_a_sword_user`, `wearing_what_the_avatar_already_wears_fails`,
+  `an_unknown_avatar_or_item_is_refused`, `a_weapon_cannot_be_taken_off_and_an_empty_slot_fails`,
+  `taking_off_an_artifact_empties_its_slot_and_its_props`,
+  `the_equip_change_notify_carries_the_worn_weapon_or_artifact`.
 - `props.rs`: `ayaka_level_90_promote_6_base_hp_is_12858` (017's golden, through `base_props`),
   `totals_apply_the_percent_and_flat_props_with_hp_full`,
   `a_four_piece_set_activates_both_set_affixes`, `a_two_piece_set_activates_only_the_first`,
   `main_stat_value_is_the_level_row_entry_of_its_prop_type`,
   `weapon_affix_id_is_skill_affix_times_ten_plus_refinement`,
-  `an_unchanged_rebuild_does_not_mark_prop_sources_changed`.
+  `an_unchanged_rebuild_does_not_mark_prop_sources_changed`,
+  `max_energy_is_the_energy_skill_cost_under_its_element`.
 - `trial.rs`: `a_trial_avatar_does_not_replace_the_formal_one_of_the_same_id`,
   `removing_a_trial_avatar_despawns_its_trial_gear`, `trial_gear_cannot_be_worn_by_others`.
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
-  `an_avatar_or_depot_id_of_zero_refuses_the_load`,
+  `worn_artifacts_round_trip_in_their_slots_with_their_props`,
+  `an_avatar_or_depot_id_of_zero_refuses_the_load`; still to write:
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
@@ -958,11 +1008,19 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 - [ ] 017 rows for avatar, depot, skill, proud skill, talent, costume, fetter, expedition, trial,
   set and affix tables; the `OpenConfigTable` loader over `BinOutput/Talent`.
+  - [x] M4: avatar level, promote cost and caps, material use, weapon type, artifact equip type,
+    rank and set, artifact level, set and equip affix rows.
 - [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
+  - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
+    artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
 - [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
+  - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
+    `AvatarPromoteReq` handler, `ProudSkillChangeNotify` through `WorldAvatarView`.
 - [ ] `skill.rs`, `talent_cfg.rs`: tests, then skill upgrade, talent unlock, extra levels.
 - [ ] `equip/mod.rs`: swap tests, then `check_wear`, `wear`, `check_takeoff`, `takeoff`.
+  - [x] M4: all four and `equip_change_notify`; trial equipment and the react system on 055
+    upgrades are still open.
 - [ ] `depot.rs`, `fashion.rs`, `fetter.rs`, `expedition.rs`: tests, then code and handlers.
 - [ ] `trial.rs`: tests, then grants and removal.
 - [ ] M4: the 7.2-only messages into base with stable command ids (008); 018 name map entries for
@@ -971,6 +1029,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   that lends one); hand 057 and 062 the contract.
 - [ ] `info.rs`: `avatar_info`, `avatar_data_notify`, `notify_all`.
 - [ ] `persist.rs`: golden and fix-up tests, then `AVATARS`.
+  - [x] M4: worn artifacts in `AvatarBin.relic_guids` (10), linked by `EquipType`.
 - [ ] Record the in-game items; run the full gate.
 
 ## Open questions
@@ -1083,3 +1142,55 @@ None.
 - [11-18-2026] (22:50:15) 009 agent: per the human answer, the trace effect list and base's
   `AvatarDataNotify.owned_trails_list` are "the SAME field" under the base name (v72 maps it at
   14); the trace effects section and `notify_all` now name `owned_trails_list`.
+- [11-19-2026] (00:33:14) M4 slice design, checked against official 3.4 before any code. Built in
+  this order, each test-first: 017 rows (`AvatarLevelExcelConfigData`; promote `costItems`,
+  `scoinCost`, `unlockMaxLevel`, `requiredPlayerLevel`; material `materialType` and `itemUse`;
+  weapon `weaponType`; artifact `equipType`, `setId`, `rankLevel`; affix `propValue`;
+  `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData`, `EquipAffixExcelConfigData`),
+  055's `check_cost` and `pay` for materials (a missing count is `ITEM_COUNT_NOT_ENOUGH`, a stack
+  paid to zero sends `StoreItemDelNotify` after the change notify) and an `EquipSummary` on
+  artifacts, then `level.rs`, `equip/mod.rs`, the artifact links in the save, and the seam's
+  `AvatarUpgradeReq`, `WearEquipReq` and `TakeoffEquipReq`. Official rules replacing the agent
+  guesses above: `check_upgrade` answers `ITEM_COUNT_IS_ZERO` for count 0 and `FAIL` at the cap,
+  for a material that is not one `MATERIAL_EXP_FRUIT` with `ITEM_USE_ADD_EXP`, and when the cap
+  would still be reached without one item (`getTotalExpToLevel(cap) + item_exp <= total_exp +
+  gain`, official `checkAvatarUpgrade`); Mora is `max(1, floor(gain * ratio))`, the ratio the
+  `CONST_VALUE_AVATAR_UPGRADE_COST_RATIO` slot of the avatar's quality (`QUALITY_ORANGE_SP` 0,
+  `QUALITY_ORANGE` 1, `QUALITY_PURPLE` 2, the order official init writes them; any other quality
+  is `FAIL`); reaching the cap zeroes the exp (official `FormalAvatar::addExp`). `check_promote`:
+  open state 3 shut is `OPEN_STATE_NOT_OPEN`; `AVATAR_ON_MAX_BREAK_LEVEL` past the avatar's top
+  promote row; `AVATAR_LEVEL_LESS_THAN` below `unlockMaxLevel`; `PLAYER_LEVEL_LESS_THAN`; any cost
+  shortfall is `ITEM_COUNT_NOT_ENOUGH` (official `checkUpgradePromoteLevel`). Wear: a weapon of
+  another type, the item already worn by the avatar, or a weapon worn by another avatar while
+  this one has none is `FAIL` (official `EquipComp::wearEquip`); takeoff of the weapon is
+  `EQUIP_CAN_NOT_WAKE_OFF_WEAPON` and of an empty slot `FAIL`. Unit tests: the exp walk, the
+  upgrade and promote checks and effects, the swap rules, the equip prop sums (weapon affix, main
+  stat by level row, sub stats, set affixes), the save links and the material payment. In-game:
+  the level, ascend, equip and stats checks in `INDEX.md`. The seam reads the response's fight
+  prop maps from `props::fight_prop_map` until world-combat's `FightProps` is on main, and sends
+  `AvatarEquipChangeNotify` itself (048's weapon gadget does not exist yet).
+- [11-19-2026] (01:03:18) M4 first slice built: the rows, level and exp books, promotion, wear and
+  take off for weapons and artifacts with their equip props and save links, and the seam's three
+  handlers; unit tests pass, every in-game check is unticked. Left for the next slice: skill
+  upgrades, constellations and duplicates (Masterless Stella Fortuna at C6), the promote rewards,
+  the 7.2 weapon skins, trace effects and levels 95 to 100, abilities and talents from equip
+  affixes (044). Gaps found: the 7.2 client sends `AvatarUpgradeReq` with an `item_param_list`
+  (AstaPS: cmd id 25279, the list at 8, `avatar_guid` at 2) that base lacks, and the 7.2
+  `AvatarPromoteReq` is unrecovered, so neither request decodes from the 7.2 client yet.
+- [11-19-2026] (01:32:48) Review fixes on the first M4 slice, written into the design above (Level
+  and promotion, Equipment relations, Tests, Tasks). Built: the exp walk stops with the exp held
+  at the current row's exp when the next level has no row (official `addExp`);
+  `WorldAvatarView { entity_id }` in `info.rs`, registered by the seam from world-scene's
+  `InScene`, so `ProudSkillChangeNotify` carries the avatar's entity id (official `TalentComp`),
+  0 off field; `fill_info` is added with world-combat. Correction: the 7.2 `AvatarUpgradeReq` is
+  not mapped in v72 at all, so the 7.2 client's request goes unhandled and gets no response; it
+  is not decoded as count 0. Base also lacks `item_param_list`, and the 7.2 `AvatarUpgradeRsp`
+  has no fight prop maps. Not built, and recorded: promotion and level-up set current HP to full
+  while alive (official `internalUpgradePromoteLevel` and `upgradeLevel`, 042), equip changes
+  alone keep the ratio (`wearEquipKeepHpRate`); `isAvatarSwitchClosed` (142) on upgrade and
+  promotion; the react system re-running `rebuild_equip` on 055 weapon or artifact upgrades;
+  official `wearEquip`'s `useLevel` check (619), unused by 7.2 rows.
+- [11-19-2026] (01:40:35) Second review fixes: level-up refills HP like promotion (official
+  `upgradeLevel`), recorded for 042 with equip changes keeping the ratio; the three unbuilt
+  `persist.rs` tests are marked still to write; the world view test hook now answers only for an
+  avatar entity, so a call with the wrong entity fails it.

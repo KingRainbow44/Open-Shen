@@ -91,7 +91,7 @@ pub fn landing(pack: &ResourcePack, item: ItemId) -> Landing {
     match pack.item().materials.get(item) {
         Some(row) if row.auto_enter_bag => match row.material_type {
             MaterialType::FakeAbsorbate | MaterialType::Wood => Landing::ShownInBag,
-            MaterialType::Other => Landing::Bag,
+            MaterialType::ExpFruit | MaterialType::Other => Landing::Bag,
         },
         _ => Landing::Ground,
     }

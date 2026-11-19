@@ -21,9 +21,29 @@ and info hooks, and the moderation callout.
     name, and the profile shows the name as under review.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
-  hook fills the fight props.
+  hook fills the fight props. `WorldAvatarView`: the avatar's entity id from world-scene's
+  `InScene`.
+  - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
+    read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
+  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+    with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
+  - [ ] **In-game:** once the 7.2 `AvatarPromoteReq` is mapped, ascend the on-field avatar to
+    ascension 1; its first passive talent shows as unlocked on the talents page without a relog.
+- `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
+  `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
+  then player-core's `equip` and `check_upgrade`; `AvatarEquipChangeNotify` to the world for each
+  avatar whose slot changed, the weapon's entity id from world-scene's `OnField`; the upgrade's
+  fight prop maps from player-core's `fight_prop_map`.
+  - [ ] **In-game:** equip a weapon and an artifact from the character screen; both show as worn,
+    the weapon appears in the avatar's hand on the field, and the response carries retcode 0.
+  - [ ] **In-game:** once the 7.2 `AvatarUpgradeReq` is mapped (v72 lacks it, so the request is
+    unhandled today) and 042 sends `AvatarFightPropNotify` before the response, level an avatar
+    with exp books; the level-up screen shows the old and new HP, ATK and DEF. The 7.2
+    `AvatarUpgradeRsp` has no fight prop maps.
+  - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
+    match the new level and the worn equipment.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,

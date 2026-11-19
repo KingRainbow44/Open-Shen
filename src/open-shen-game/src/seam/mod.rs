@@ -2,6 +2,7 @@
 
 pub mod audit;
 mod avatar;
+mod equip;
 mod intents;
 mod interact;
 mod routes;
@@ -21,6 +22,7 @@ fn build(r: &mut Registrar) {
     routes::register(r);
     intents::register(r);
     avatar::register(r);
+    equip::register(r);
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
     }

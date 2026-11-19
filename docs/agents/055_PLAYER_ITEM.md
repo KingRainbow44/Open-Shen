@@ -1314,3 +1314,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_preset_world_carries_the_bag_store_overrides`, seen failing first; in-game check on the game's
   `preset.rs` entry, not run. `tests/pack.rs` now skips with a line when `OPEN_SHEN_TEST_PACK` is
   unset instead of being `#[ignore]` (016 and 019 human answer).
+- [11-19-2026] (01:03:18) 056 agent: `check_cost` now takes materials as well as currencies (a
+  short material is `ITEM_COUNT_NOT_ENOUGH`, any other kind `FAIL`), and `pay` sends
+  `StoreItemDelNotify` after the change notify for a stack paid to zero; artifacts get an
+  `EquipSummary` like weapons, needed by 056's exp books, promotion and equip.

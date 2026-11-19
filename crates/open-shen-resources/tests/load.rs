@@ -4,14 +4,14 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, AnimalEntity, Area, CountRange, DropEntry, Lang, MaterialType, NameKind,
-    NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SpecialFurnitureType, WorldAreaType,
+    AbilityState, AnimalEntity, Area, CountRange, DropEntry, ItemUseOp, Lang, MaterialType,
+    NameKind, NameMatch, OpenStateCondType, PackDir, PackError, PathHash, QualityType,
+    ResourcePack, ResourcesConfig, ScenePointKind, SpecialFurnitureType, WorldAreaType,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, DropId, ElementType, FightProp, GadgetId, GroupId, ItemCount, ItemId,
-    ItemType, MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType, SkillDepotId,
-    SkillId, Vec3,
+    AbilityHash, AvatarId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId, ItemCount,
+    ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId, RewardId, SceneId, SceneType,
+    SkillDepotId, SkillId, Vec3, WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -262,7 +262,27 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         ),
         (9000, 901, 1)
     );
+    assert_eq!(
+        (relic.equip_type, relic.rank_level, relic.set_id),
+        (EquipType::Bracer, 1, 90001)
+    );
     assert_eq!(item.furniture.get(ItemId(80001)).unwrap().stack_limit, 999);
+    let level_2 = item.reliquary_levels.get((1, 2)).unwrap();
+    assert_eq!(level_2.add_props[0].value, 178.0);
+    assert_eq!(
+        item.reliquary_levels.get((1, 1)).unwrap().add_props.len(),
+        1
+    );
+    let set = item.reliquary_sets.get(90001).unwrap();
+    assert_eq!(
+        (set.set_need_num.as_slice(), set.equip_affix_id),
+        ([2, 4].as_slice(), 290001)
+    );
+    let refine = item.equip_affixes.get(1190110).unwrap();
+    assert_eq!((refine.id, refine.level), (119011, 0));
+    assert_eq!(refine.add_props[0].prop_type, FightProp::AttackPercent);
+    assert_eq!(refine.open_config, "Fixture_Weapon_Refine");
+    assert_eq!(item.equip_affixes.get(2900010).unwrap().add_props.len(), 1);
     let main_weights: Vec<_> = item
         .reliquary_main_props
         .iter()
@@ -275,6 +295,7 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         .map(|affix| (affix.id, affix.group_id, affix.weight, affix.upgrade_weight))
         .collect();
     assert_eq!(affix_weights, [(901021, 2, 0, 0), (901051, 5, 3, 4)]);
+    assert_eq!(item.reliquary_affixes.get(901021).unwrap().prop_value, 10.0);
     let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
@@ -359,6 +380,25 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(second.add_props[0].prop_type, FightProp::AttackPercent);
     assert_eq!(second.open_config, "Fixture_SkillUpgrade");
     assert_eq!(second.param_list, [1.25, 0.0]);
+    let exp: Vec<_> = avatar
+        .levels
+        .iter()
+        .map(|row| (row.level, row.exp))
+        .collect();
+    assert_eq!(exp, [(1, 1000), (2, 1325), (3, 0)]);
+    let promotes = avatar.promotes.get(901);
+    let caps: Vec<_> = promotes.iter().map(|row| row.unlock_max_level).collect();
+    assert_eq!(caps, [20, 40]);
+    assert!(promotes[0].cost_items.is_empty());
+    let first_ascension = &promotes[1];
+    assert_eq!(
+        (
+            first_ascension.scoin_cost,
+            first_ascension.required_player_level
+        ),
+        (20000, 15)
+    );
+    assert_eq!(first_ascension.cost_items.len(), 1);
     let talent = avatar.talents.get(9012).unwrap();
     assert_eq!(talent.main_cost_item_id, ItemId(1901));
     assert_eq!(talent.main_cost_item_count, 1);
@@ -370,6 +410,7 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
 fn assert_fixture_weapon_rows(resources: &ResourcePack) {
     let weapon = resources.weapon().weapons.get(ItemId(11901)).unwrap();
     assert_eq!(weapon.gadget_id, GadgetId(50900001));
+    assert_eq!(weapon.weapon_type, WeaponType::Claymore);
     assert_eq!(weapon.rank_level, 4);
     assert_eq!(weapon.weapon_base_exp, 700);
     assert_eq!(weapon.skill_affix, [119011, 0]);
@@ -1079,6 +1120,23 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         ayaka.avatar_promote_reward_id_list,
         [RewardId(900021), RewardId(900023), RewardId(900025)]
     );
+    let ayaka_promotes = avatar.promotes.get(ayaka.avatar_promote_id);
+    let caps: Vec<_> = ayaka_promotes
+        .iter()
+        .map(|row| row.unlock_max_level)
+        .collect();
+    assert_eq!(caps, [20, 40, 50, 60, 70, 80, 90]);
+    let first = &ayaka_promotes[1];
+    assert_eq!((first.scoin_cost, first.required_player_level), (20000, 15));
+    let costs: Vec<_> = first
+        .cost_items
+        .iter()
+        .map(|cost| (cost.item.0, cost.count))
+        .collect();
+    assert_eq!(costs, [(104161, 1), (101202, 3), (112044, 3)]);
+    assert_eq!(avatar.levels.len(), 90);
+    assert_eq!(avatar.levels.get(1).unwrap().exp, 1000);
+    assert_eq!(avatar.levels.get(90).unwrap().exp, 613950);
     let traveller = avatar.avatars.get(AvatarId(10000005)).unwrap();
     assert_eq!(traveller.cand_skill_depot_ids.len(), 8);
     assert_eq!(traveller.cand_skill_depot_ids[3], SkillDepotId(504));
@@ -1198,6 +1256,7 @@ fn the_real_pack_weapon_rows_match_the_7_2_data() {
     assert_eq!(weapons.iter().filter(|row| row.rank_level == 5).count(), 91);
     let dull = weapons.get(ItemId(11101)).unwrap();
     assert_eq!(dull.gadget_id, GadgetId(50011101));
+    assert_eq!(dull.weapon_type, WeaponType::SwordOneHand);
     assert_eq!(dull.rank_level, 1);
     assert_eq!(dull.weapon_base_exp, 600);
     assert_eq!(dull.skill_affix, [0, 0]);
@@ -1261,6 +1320,28 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
             .u32("CONST_VALUE_DEFAULT_MATERIAL_GADGET_ID"),
         Some(70600065)
     );
+    let heros_wit = item.materials.get(ItemId(104003)).unwrap();
+    assert_eq!(heros_wit.material_type, MaterialType::ExpFruit);
+    assert_eq!(heros_wit.item_use.len(), 1);
+    assert_eq!(heros_wit.item_use[0].use_op, ItemUseOp::AddExp);
+    assert_eq!(heros_wit.item_use[0].use_param[0], "20000");
+    let ring = item.reliquaries.get(ItemId(51110)).unwrap();
+    assert_eq!(
+        (ring.equip_type, ring.rank_level, ring.set_id),
+        (EquipType::Ring, 1, 10001)
+    );
+    let main_hp = item.reliquary_levels.get((5, 21)).unwrap();
+    assert_eq!(main_hp.add_props[0].prop_type, FightProp::Hp);
+    assert_eq!(main_hp.add_props[0].value, 4780.0);
+    let set = item.reliquary_sets.get(10001).unwrap();
+    assert_eq!(
+        (set.set_need_num.as_slice(), set.equip_affix_id),
+        ([2, 4].as_slice(), 210001)
+    );
+    let falcon = item.equip_affixes.get(1115010).unwrap();
+    assert_eq!(falcon.add_props[0].prop_type, FightProp::AttackPercent);
+    assert_eq!(falcon.add_props[0].value, 0.2);
+    assert_eq!(item.reliquary_affixes.get(101021).unwrap().prop_value, 23.9);
     assert_eq!(item.reliquaries.len(), 4352);
     // A 5-star bracer of one set comes as a 3 and a 4 sub stat id.
     for (id, append_prop_num) in [(81543, 3), (81544, 4)] {

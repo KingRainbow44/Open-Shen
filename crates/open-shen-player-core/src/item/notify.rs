@@ -4,9 +4,9 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CheckAddItemExceedLimitNotify, Equip, Furniture, Item, ItemAddHintNotify,
     ItemHint, Material, PlayerStoreNotify, Reliquary as ReliquaryInfo, StoreItemChangeNotify,
-    StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
+    StoreItemDelNotify, StoreType, StoreWeightLimitNotify, Weapon as WeaponInfo, equip, item,
 };
-use open_shen_types::{ItemId, ItemType};
+use open_shen_types::{Guid, ItemId, ItemType};
 
 use super::equipment::{EquipLock, Reliquary, Weapon};
 use super::grant::ObtainedItem;
@@ -24,6 +24,7 @@ pub(super) enum BagCheck {
 #[derive(Component, Default)]
 pub(super) struct StoreBatch {
     changed: Vec<StoreChange>,
+    deleted: Vec<Guid>,
     hints: Vec<ItemAddHintNotify>,
 }
 
@@ -199,6 +200,15 @@ pub(super) fn queue_stack_change(world: &mut World, player: Entity, item_id: Ite
     }
 }
 
+/// The stack's guid, which `ItemStacks` has already forgotten.
+pub(super) fn queue_stack_deleted(world: &mut World, player: Entity, guid: Guid) {
+    let mut player = world.entity_mut(player);
+    let mut batch = player.entry::<StoreBatch>().or_default().into_mut();
+    if !batch.deleted.contains(&guid) {
+        batch.deleted.push(guid);
+    }
+}
+
 /// No hint for regen and resin purchases; a transform result also joins its id in `item_list`.
 pub(super) fn queue_hint(
     world: &mut World,
@@ -248,12 +258,14 @@ fn item_hint(item: &ObtainedItem) -> ItemHint {
     }
 }
 
-/// React system, after the prop flush: one store change per player per round, then the hints.
+/// React system, after the prop flush: per player and round a store change, a delete, the hints.
 pub(crate) fn flush_store(world: &mut World) {
     let mut batches = world.query::<(Entity, &StoreBatch)>();
     let players: Vec<Entity> = batches
         .iter(world)
-        .filter(|(_, batch)| !batch.changed.is_empty() || !batch.hints.is_empty())
+        .filter(|(_, batch)| {
+            !batch.changed.is_empty() || !batch.deleted.is_empty() || !batch.hints.is_empty()
+        })
         .map(|(player, _)| player)
         .collect();
     for player in players {
@@ -274,7 +286,11 @@ fn flush_store_for(world: &mut World, player: Entity) {
     let Some(mut batch) = world.get_mut::<StoreBatch>(player) else {
         return;
     };
-    let StoreBatch { changed, hints } = std::mem::take(&mut *batch);
+    let StoreBatch {
+        changed,
+        deleted,
+        hints,
+    } = std::mem::take(&mut *batch);
 
     let item_list: Vec<Item> = changed
         .into_iter()
@@ -290,6 +306,14 @@ fn flush_store_for(world: &mut World, player: Entity) {
             ..Default::default()
         };
         send(world, Recipient::Player(uid), change);
+    }
+    if !deleted.is_empty() {
+        let deleted = StoreItemDelNotify {
+            guid_list: deleted.into_iter().map(|guid| guid.0).collect(),
+            store_type: StoreType::PACK,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), deleted);
     }
 
     for hint in hints {

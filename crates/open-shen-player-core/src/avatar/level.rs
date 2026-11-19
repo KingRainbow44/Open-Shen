@@ -1,0 +1,785 @@
+//! Avatar exp, upgrades with exp books and promotion.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    ActionReasonType, AvatarPromoteReq, AvatarPromoteRsp, ProudSkillChangeNotify, Retcode,
+};
+use open_shen_resources::{
+    AvatarPromoteRow, AvatarTables, ConstValues, ItemUseOp, MaterialRow, MaterialType, QualityType,
+};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
+
+use super::{AvatarCore, AvatarDepots, by_guid, info, props};
+use crate::basic::open_state::OpenStateId;
+use crate::event::{PlayerEventKind, emit_player};
+use crate::item::{Cost, CostToken, check_cost, pay};
+
+const MORA: ItemId = ItemId(202);
+const OPEN_STATE_AVATAR_PROMOTE: OpenStateId = OpenStateId(3);
+const UPGRADE_COST_RATIO: &str = "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO";
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct AvatarExpOutcome {
+    pub old_level: u32,
+    pub new_level: u32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ExpApplied {
+    pub level: u32,
+    pub exp: u32,
+}
+
+/// Built only by `check_upgrade`.
+#[derive(Debug)]
+pub struct UpgradePlan {
+    avatar: Entity,
+    exp: u32,
+    cost: CostToken,
+}
+
+/// Built only by `check_promote`.
+#[derive(Debug)]
+pub struct PromotePlan {
+    avatar: Entity,
+    cost: CostToken,
+}
+
+/// Official `FormalAvatar::addExp`: zeroed at the cap, held at the row's exp with no next row.
+pub(crate) fn apply_exp(
+    required: &dyn Fn(u32) -> Option<u32>,
+    level: u32,
+    exp: u32,
+    max_level: u32,
+    gain: u32,
+) -> ExpApplied {
+    let mut applied = ExpApplied {
+        level,
+        exp: exp.saturating_add(gain),
+    };
+    while applied.level < max_level {
+        let Some(need) = required(applied.level) else {
+            break;
+        };
+        if applied.exp < need {
+            break;
+        }
+        if required(applied.level + 1).is_none() {
+            applied.exp = need;
+            break;
+        }
+
+        applied.exp -= need;
+        applied.level += 1;
+    }
+    if applied.level >= max_level {
+        applied.exp = 0;
+    }
+
+    applied
+}
+
+/// Official `getTotalExpToLevel`: the exp of every level below `level`.
+fn total_exp_to(tables: &AvatarTables, level: u32) -> u32 {
+    (1..level)
+        .filter_map(|below| tables.levels.get(below))
+        .fold(0, |total, row| total.saturating_add(row.exp))
+}
+
+/// The `unlockMaxLevel` of the avatar's current promote row.
+pub fn max_level(tables: &AvatarTables, avatar_id: AvatarId, promote_level: u32) -> Option<u32> {
+    promote_row(tables, avatar_id, promote_level).map(|row| row.unlock_max_level)
+}
+
+fn promote_row(
+    tables: &AvatarTables,
+    avatar_id: AvatarId,
+    promote_level: u32,
+) -> Option<&AvatarPromoteRow> {
+    let promote_id = tables.avatars.get(avatar_id)?.avatar_promote_id;
+    tables
+        .promotes
+        .get(promote_id)
+        .iter()
+        .find(|row| row.promote_level == promote_level)
+}
+
+/// Official `ConstValueExcelConfigMgr::getAvatarUpgradeCostRatio`; `None` for other qualities.
+fn upgrade_cost_ratio(consts: &ConstValues, quality: QualityType) -> Option<f32> {
+    let slot = match quality {
+        QualityType::OrangeSp => 0,
+        QualityType::Orange => 1,
+        QualityType::Purple => 2,
+        _ => return None,
+    };
+    let ratio: f32 = consts.get(UPGRADE_COST_RATIO)?.get(slot)?.parse().ok()?;
+    (ratio.abs() > f32::EPSILON).then_some(ratio)
+}
+
+/// The exp of one exp book: one `MATERIAL_EXP_FRUIT` use, `ITEM_USE_ADD_EXP`.
+fn book_exp(row: &MaterialRow) -> Option<u32> {
+    let [item_use] = row.item_use.as_slice() else {
+        return None;
+    };
+    if row.material_type != MaterialType::ExpFruit || item_use.use_op != ItemUseOp::AddExp {
+        return None;
+    }
+    item_use.use_param.first()?.parse().ok()
+}
+
+/// Walks the level table up to the promote cap; sends the changed props.
+pub fn add_exp(world: &mut World, avatar: Entity, exp: u32) -> AvatarExpOutcome {
+    let (Some(avatar_id), Some(before)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return AvatarExpOutcome {
+            old_level: 0,
+            new_level: 0,
+        };
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let max = max_level(tables, avatar_id, before.promote_level).unwrap_or(before.level);
+    let required = |level| tables.levels.get(level).map(|row| row.exp);
+    let applied = apply_exp(&required, before.level, before.exp, max, exp);
+
+    let after = AvatarCore {
+        level: applied.level,
+        exp: applied.exp,
+        ..before
+    };
+    if after != before {
+        world.entity_mut(avatar).insert(after);
+    }
+    if after.level != before.level {
+        props::rebuild_base(world, avatar);
+        info::write_scene_info(world, avatar);
+    }
+    info::send_changed_props(world, avatar, &before);
+
+    if after.level != before.level {
+        emit_level_up(world, avatar, before.level, after.level);
+    }
+    AvatarExpOutcome {
+        old_level: before.level,
+        new_level: after.level,
+    }
+}
+
+fn emit_level_up(world: &mut World, avatar: Entity, old_level: u32, new_level: u32) {
+    let (Some((player, _)), Some(guid)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+    ) else {
+        return;
+    };
+    let kind = PlayerEventKind::AvatarLevelUp {
+        guid,
+        old_level,
+        new_level,
+    };
+    emit_player(world, player, kind);
+}
+
+/// Official `checkAvatarUpgrade`.
+pub fn check_upgrade(
+    world: &World,
+    player: Entity,
+    guid: Guid,
+    item: ItemId,
+    count: u32,
+) -> Result<UpgradePlan, Retcode> {
+    if count == 0 {
+        return Err(Retcode::ITEM_COUNT_IS_ZERO);
+    }
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let (Some(avatar_id), Some(core)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return Err(Retcode::FAIL);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let max = max_level(tables, avatar_id, core.promote_level).ok_or(Retcode::FAIL)?;
+    if core.level >= max {
+        return Err(Retcode::FAIL);
+    }
+
+    let book = data
+        .item()
+        .materials
+        .get(item)
+        .and_then(book_exp)
+        .ok_or(Retcode::FAIL)?;
+    let quality = tables
+        .avatars
+        .get(avatar_id)
+        .ok_or(Retcode::FAIL)?
+        .quality_type;
+    let ratio = upgrade_cost_ratio(&data.item().const_values, quality).ok_or(Retcode::FAIL)?;
+    let gain = book.checked_mul(count).ok_or(Retcode::FAIL)?;
+    // Float to int saturates, as official `std::min` against the u32 max does.
+    let mora = ((gain as f32 * ratio) as u32).max(1);
+    let cost = Cost(vec![
+        ItemCount { item, count },
+        ItemCount {
+            item: MORA,
+            count: mora,
+        },
+    ]);
+    let cost = check_cost(world, player, &cost, ActionReasonType::AVATAR_UPGRADE)?;
+
+    let total = total_exp_to(tables, core.level).saturating_add(core.exp);
+    let cap_exp = total_exp_to(tables, max);
+    if book != 0 && cap_exp.saturating_add(book) <= total.saturating_add(gain) {
+        return Err(Retcode::FAIL);
+    }
+
+    Ok(UpgradePlan {
+        avatar,
+        exp: gain,
+        cost,
+    })
+}
+
+pub fn upgrade(world: &mut World, plan: UpgradePlan) -> AvatarExpOutcome {
+    pay(world, plan.cost);
+    add_exp(world, plan.avatar, plan.exp)
+}
+
+/// Official `checkAvatarPromote` and `checkUpgradePromoteLevel`.
+pub fn check_promote(world: &World, player: Entity, guid: Guid) -> Result<PromotePlan, Retcode> {
+    if !crate::basic::is_open(world, player, OPEN_STATE_AVATAR_PROMOTE) {
+        return Err(Retcode::OPEN_STATE_NOT_OPEN);
+    }
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let (Some(avatar_id), Some(core)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar).copied(),
+    ) else {
+        return Err(Retcode::FAIL);
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.avatar();
+    let promote_id = tables
+        .avatars
+        .get(avatar_id)
+        .ok_or(Retcode::FAIL)?
+        .avatar_promote_id;
+    let top = tables
+        .promotes
+        .get(promote_id)
+        .iter()
+        .map(|row| row.promote_level)
+        .max()
+        .unwrap_or(0);
+    if core.promote_level >= top {
+        return Err(Retcode::AVATAR_ON_MAX_BREAK_LEVEL);
+    }
+
+    let current = promote_row(tables, avatar_id, core.promote_level).ok_or(Retcode::FAIL)?;
+    if core.level < current.unlock_max_level {
+        return Err(Retcode::AVATAR_LEVEL_LESS_THAN);
+    }
+    let next = promote_row(tables, avatar_id, core.promote_level + 1).ok_or(Retcode::FAIL)?;
+    if crate::basic::level(world, player) < next.required_player_level {
+        return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
+    }
+
+    let mut cost = Cost(next.cost_items.clone());
+    if next.scoin_cost > 0 {
+        cost.0.push(ItemCount {
+            item: MORA,
+            count: next.scoin_cost,
+        });
+    }
+    let reason = ActionReasonType::AVATAR_PROMOTE;
+    let cost =
+        check_cost(world, player, &cost, reason).map_err(|_| Retcode::ITEM_COUNT_NOT_ENOUGH)?;
+
+    Ok(PromotePlan { avatar, cost })
+}
+
+/// Raises the cap, opens the inherent proud skills now reached and rebuilds the base props.
+pub fn promote(world: &mut World, plan: PromotePlan) {
+    let PromotePlan { avatar, cost } = plan;
+    let Some(before) = world.get::<AvatarCore>(avatar).copied() else {
+        return;
+    };
+    let proud_before = inherent_proud(world, avatar);
+    pay(world, cost);
+
+    let after = AvatarCore {
+        promote_level: before.promote_level + 1,
+        ..before
+    };
+    world.entity_mut(avatar).insert(after);
+    let data = world.resource::<GameData>().0.clone();
+    super::open_depots(world, avatar, data.avatar());
+    props::rebuild_base(world, avatar);
+    info::write_scene_info(world, avatar);
+
+    info::send_changed_props(world, avatar, &before);
+    if inherent_proud(world, avatar) != proud_before {
+        send_proud_skill_change(world, avatar);
+    }
+    emit_promoted(world, avatar, after.promote_level);
+}
+
+fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
+    world
+        .get::<AvatarDepots>(avatar)
+        .and_then(AvatarDepots::current_state)
+        .into_iter()
+        .flat_map(|depot| &depot.inherent_proud)
+        .map(|proud| proud.0)
+        .collect()
+}
+
+fn send_proud_skill_change(world: &mut World, avatar: Entity) {
+    let (Some((_, uid)), Some(guid), Some(depot)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+        world
+            .get::<AvatarDepots>(avatar)
+            .map(|depots| depots.current),
+    ) else {
+        return;
+    };
+    let notify = ProudSkillChangeNotify {
+        proud_skill_list: inherent_proud(world, avatar),
+        skill_depot_id: depot.0,
+        avatar_guid: guid.0,
+        entity_id: info::entity_id(world, avatar),
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+fn emit_promoted(world: &mut World, avatar: Entity, promote_level: u32) {
+    let (Some((player, _)), Some(guid)) = (
+        owner_of(world, avatar),
+        world.get::<ObjectGuid>(avatar).map(|guid| guid.0),
+    ) else {
+        return;
+    };
+    let kind = PlayerEventKind::AvatarPromoted {
+        guid,
+        promote_level,
+    };
+    emit_player(world, player, kind);
+}
+
+pub(crate) fn on_avatar_promote(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarPromoteReq,
+) -> AvatarPromoteRsp {
+    let retcode = match check_promote(world, ctx.player, Guid(req.guid)) {
+        Ok(plan) => {
+            promote(world, plan);
+            Retcode::SUCC
+        }
+        Err(retcode) => retcode,
+    };
+    AvatarPromoteRsp {
+        retcode: retcode.0,
+        guid: req.guid,
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::AvatarPropNotify;
+    use open_shen_resources::Table;
+    use open_shen_types::{EntityId, FightProp, SkillDepotId};
+
+    use super::*;
+    use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
+    use crate::basic::props::{PlayerProp, set_prop};
+    use crate::basic::testing::{
+        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, ORE, OTHER_AVATAR, WANDERERS_ADVICE,
+    };
+    use crate::item::{count, grant};
+
+    fn required(level: u32) -> Option<u32> {
+        AVATAR_EXP_7_2.get(level as usize - 1).copied()
+    }
+
+    fn with_avatar() -> (Harness, Entity, Guid) {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let ObtainOutcome::Created { guid } = outcome else {
+            panic!("no avatar: {outcome:?}");
+        };
+        harness.settle();
+        harness.sent();
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        (harness, avatar, guid)
+    }
+
+    fn fund(harness: &mut Harness, items: &[(ItemId, u32)]) {
+        let items: Vec<_> = items
+            .iter()
+            .map(|(item, count)| ItemCount {
+                item: *item,
+                count: *count,
+            })
+            .collect();
+        let player = harness.player;
+        grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+        harness.sent();
+    }
+
+    fn set_core(harness: &mut Harness, avatar: Entity, level: u32, exp: u32, promote_level: u32) {
+        let mut core = *harness.world.get::<AvatarCore>(avatar).unwrap();
+        core.level = level;
+        core.exp = exp;
+        core.promote_level = promote_level;
+        harness.world.entity_mut(avatar).insert(core);
+    }
+
+    fn core(harness: &Harness, avatar: Entity) -> (u32, u32, u32) {
+        let core = harness.world.get::<AvatarCore>(avatar).unwrap();
+        (core.level, core.exp, core.promote_level)
+    }
+
+    #[test]
+    fn six_heros_wits_take_an_avatar_from_1_to_19_with_13600_exp() {
+        let applied = apply_exp(&required, 1, 0, 20, 6 * 20000);
+        assert_eq!(
+            applied,
+            ExpApplied {
+                level: 19,
+                exp: 13600
+            }
+        );
+    }
+
+    #[test]
+    fn exp_stops_at_the_promote_cap_and_is_zeroed_there() {
+        let applied = apply_exp(&required, 1, 0, 20, 7 * 20000);
+        assert_eq!(applied, ExpApplied { level: 20, exp: 0 });
+        let short_cap = apply_exp(&required, 18, 100, 19, 13000);
+        assert_eq!(short_cap, ExpApplied { level: 19, exp: 0 });
+        let unwalked = apply_exp(&required, 3, 1699, 20, 0);
+        assert_eq!(
+            unwalked,
+            ExpApplied {
+                level: 3,
+                exp: 1699
+            }
+        );
+    }
+
+    #[test]
+    fn a_missing_next_level_row_stops_the_walk_with_the_exp_capped_at_the_row() {
+        let applied = apply_exp(&required, 20, 0, 40, 30000);
+        assert_eq!(
+            applied,
+            ExpApplied {
+                level: 20,
+                exp: 14875
+            }
+        );
+    }
+
+    #[test]
+    fn the_cost_ratio_slot_follows_the_quality() {
+        let rows = vec![open_shen_resources::ConstValueRow {
+            name: UPGRADE_COST_RATIO.to_owned(),
+            value: vec!["0.3".to_owned(), "0.2".to_owned(), "0.1".to_owned()],
+        }];
+        let consts = ConstValues::from_rows("consts", rows).unwrap();
+        let ratio = |quality| upgrade_cost_ratio(&consts, quality);
+        assert_eq!(ratio(QualityType::OrangeSp), Some(0.3));
+        assert_eq!(ratio(QualityType::Orange), Some(0.2));
+        assert_eq!(ratio(QualityType::Purple), Some(0.1));
+        assert_eq!(ratio(QualityType::Blue), None);
+    }
+
+    #[test]
+    fn upgrade_mora_is_one_fifth_of_the_exp_and_the_books_are_paid() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(HEROS_WIT, 6), (ItemId(202), 30000)]);
+        let player = harness.player;
+        let plan = check_upgrade(&harness.world, player, guid, HEROS_WIT, 6).unwrap();
+        let outcome = upgrade(&mut harness.world, plan);
+        assert_eq!(
+            outcome,
+            AvatarExpOutcome {
+                old_level: 1,
+                new_level: 19
+            }
+        );
+        assert_eq!(core(&harness, avatar), (19, 13600, 0));
+        assert_eq!(count(&harness.world, player, HEROS_WIT), 0);
+        assert_eq!(count(&harness.world, player, ItemId(202)), 30000 - 24000);
+    }
+
+    #[test]
+    fn an_upgrade_short_of_mora_or_books_is_refused_and_pays_nothing() {
+        let (mut harness, _, guid) = with_avatar();
+        fund(&mut harness, &[(HEROS_WIT, 2), (ItemId(202), 3999)]);
+        let player = harness.player;
+        let world = &harness.world;
+        let short_mora = check_upgrade(world, player, guid, HEROS_WIT, 1);
+        assert_eq!(short_mora.unwrap_err(), Retcode::SCOIN_NOT_ENOUGH);
+        let short_books = check_upgrade(world, player, guid, HEROS_WIT, 3);
+        assert_eq!(short_books.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
+        assert_eq!(count(world, player, HEROS_WIT), 2);
+    }
+
+    #[test]
+    fn a_count_of_zero_a_non_book_and_a_stranger_s_avatar_are_refused() {
+        let (mut harness, _, guid) = with_avatar();
+        fund(&mut harness, &[(ORE, 5), (ItemId(202), 100_000)]);
+        let player = harness.player;
+        let world = &harness.world;
+        let zero = check_upgrade(world, player, guid, WANDERERS_ADVICE, 0);
+        assert_eq!(zero.unwrap_err(), Retcode::ITEM_COUNT_IS_ZERO);
+        let ore = check_upgrade(world, player, guid, ORE, 1);
+        assert_eq!(ore.unwrap_err(), Retcode::FAIL);
+        let unknown = check_upgrade(world, player, Guid(guid.0 + 99), WANDERERS_ADVICE, 1);
+        assert_eq!(unknown.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn an_upgrade_that_still_reaches_the_cap_without_one_book_is_refused() {
+        let (mut harness, _, guid) = with_avatar();
+        fund(&mut harness, &[(HEROS_WIT, 8), (ItemId(202), 100_000)]);
+        let player = harness.player;
+        let world = &harness.world;
+        assert!(check_upgrade(world, player, guid, HEROS_WIT, 7).is_ok());
+        let wasted = check_upgrade(world, player, guid, HEROS_WIT, 8);
+        assert_eq!(wasted.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn an_avatar_at_its_cap_cannot_be_upgraded() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(WANDERERS_ADVICE, 1), (ItemId(202), 1000)]);
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let player = harness.player;
+        let capped = check_upgrade(&harness.world, player, guid, WANDERERS_ADVICE, 1);
+        assert_eq!(capped.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_level_up_sends_the_changed_props_rebuilds_the_base_and_emits_the_event() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let before = harness.world.get::<PropSources>(avatar).unwrap();
+        let base_hp = |sources: &PropSources| {
+            let base = sources.get(PropSource::Base).unwrap();
+            base.0
+                .iter()
+                .find(|(prop, _)| *prop == FightProp::BaseHp)
+                .unwrap()
+                .1
+        };
+        let hp_before = base_hp(before);
+
+        let outcome = add_exp(&mut harness.world, avatar, 1000 + 1325 + 5);
+        assert_eq!(
+            outcome,
+            AvatarExpOutcome {
+                old_level: 1,
+                new_level: 3
+            }
+        );
+        let sources = harness.world.get::<PropSources>(avatar).unwrap();
+        assert!((base_hp(sources) - 3.0 * hp_before).abs() < 0.01);
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.guid, guid.0);
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::AvatarPropNotify]);
+        let notify = AvatarPropNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(notify.avatar_guid, guid.0);
+        let props: Vec<_> = notify.prop_map.into_iter().collect();
+        assert_eq!(props, [(1001, 5), (4001, 3)]);
+        harness.settle();
+        let level_up = PlayerEventKind::AvatarLevelUp {
+            guid,
+            old_level: 1,
+            new_level: 3,
+        };
+        assert!(harness.events().contains(&level_up));
+    }
+
+    #[test]
+    fn exp_within_a_level_sends_only_the_exp_and_no_event() {
+        let (mut harness, avatar, _) = with_avatar();
+        add_exp(&mut harness.world, avatar, 10);
+        let sent = harness.sent();
+        let notify = AvatarPropNotify::try_from(sent[0].clone()).unwrap();
+        let props: Vec<_> = notify.prop_map.into_iter().collect();
+        assert_eq!(props, [(1001, 10)]);
+        harness.settle();
+        let levelled = harness
+            .events()
+            .into_iter()
+            .any(|event| matches!(event, PlayerEventKind::AvatarLevelUp { .. }));
+        assert!(!levelled);
+    }
+
+    #[test]
+    fn promotion_needs_the_cap_level_and_the_player_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        let player = harness.player;
+        let below_cap = check_promote(&harness.world, player, guid);
+        assert_eq!(below_cap.unwrap_err(), Retcode::AVATAR_LEVEL_LESS_THAN);
+
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let rank_short = check_promote(&harness.world, player, guid);
+        assert_eq!(rank_short.unwrap_err(), Retcode::PLAYER_LEVEL_LESS_THAN);
+
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        assert!(check_promote(&harness.world, player, guid).is_ok());
+    }
+
+    #[test]
+    fn a_promotion_short_of_any_cost_is_item_count_not_enough() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 100)]);
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        let short = check_promote(&harness.world, player, guid);
+        assert_eq!(short.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
+    }
+
+    #[test]
+    fn the_top_promote_row_is_the_max_break_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        set_core(&mut harness, avatar, 40, 0, 1);
+        let player = harness.player;
+        let top = check_promote(&harness.world, player, guid);
+        assert_eq!(top.unwrap_err(), Retcode::AVATAR_ON_MAX_BREAK_LEVEL);
+    }
+
+    #[test]
+    fn promotion_pays_raises_the_cap_and_unlocks_the_inherent_proud_skill_of_that_level() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        harness.sent();
+        let plan = check_promote(&harness.world, player, guid).unwrap();
+        promote(&mut harness.world, plan);
+
+        assert_eq!(core(&harness, avatar), (20, 0, 1));
+        assert_eq!(count(&harness.world, player, GEM), 0);
+        assert_eq!(count(&harness.world, player, ItemId(202)), 0);
+        let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
+        let prouds: Vec<_> = depots
+            .current_state()
+            .unwrap()
+            .inherent_proud
+            .iter()
+            .map(|p| p.0)
+            .collect();
+        assert_eq!(prouds, [903_101, 903_201]);
+        let data = harness.world.resource::<GameData>().0.clone();
+        assert_eq!(max_level(data.avatar(), OTHER_AVATAR, 1), Some(40));
+
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::AvatarPropNotify,
+                MessageKind::ProudSkillChangeNotify
+            ]
+        );
+        let props = AvatarPropNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(props.prop_map.into_iter().collect::<Vec<_>>(), [(1002, 1)]);
+        let proud = ProudSkillChangeNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(proud.avatar_guid, guid.0);
+        assert_eq!(proud.skill_depot_id, SkillDepotId(9003).0);
+        assert_eq!(proud.proud_skill_list, [903_101, 903_201]);
+        assert_eq!(proud.entity_id, 0);
+        harness.settle();
+        let promoted = PlayerEventKind::AvatarPromoted {
+            guid,
+            promote_level: 1,
+        };
+        assert!(harness.events().contains(&promoted));
+        let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.inherent_proud_skill_list, [903_101, 903_201]);
+    }
+
+    #[test]
+    fn the_proud_skill_change_carries_the_entity_id_the_world_view_reads() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        let view = WorldAvatarView {
+            entity_id: Some(|world, entity| {
+                world
+                    .get::<AvatarCore>(entity)
+                    .map(|_| EntityId::from_raw(0x0800_0007))
+            }),
+        };
+        harness.world.insert_resource(view);
+        harness.sent();
+
+        let plan = check_promote(&harness.world, player, guid).unwrap();
+        promote(&mut harness.world, plan);
+        let sent = harness.sent();
+        let proud = sent
+            .iter()
+            .find_map(|packet| ProudSkillChangeNotify::try_from(packet.clone()).ok())
+            .unwrap();
+        assert_eq!(proud.entity_id, 0x0800_0007);
+    }
+
+    #[test]
+    fn the_promote_handler_answers_the_check_retcode() {
+        let (mut harness, _, guid) = with_avatar();
+        let ctx = harness.ctx();
+        let req = AvatarPromoteReq {
+            guid: guid.0,
+            ..Default::default()
+        };
+        let rsp = on_avatar_promote(&mut harness.world, &ctx, req);
+        assert_eq!(rsp.retcode, Retcode::AVATAR_LEVEL_LESS_THAN.0);
+        assert_eq!(rsp.guid, guid.0);
+    }
+
+    #[test]
+    fn total_exp_to_a_level_sums_the_levels_below_it() {
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        assert_eq!(total_exp_to(data.avatar(), 1), 0);
+        assert_eq!(total_exp_to(data.avatar(), 3), 2325);
+        let empty = AvatarTables {
+            levels: Table::default(),
+            ..AvatarTables::default()
+        };
+        assert_eq!(total_exp_to(&empty, 20), 0);
+    }
+}

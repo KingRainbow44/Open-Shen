@@ -154,9 +154,10 @@ fn spawn_reliquary(
         main_prop,
         append_props,
     };
+    let summary = relic_summary(&relic);
     world
         .entity_mut(entity)
-        .insert((relic, EquipLock::Unlocked));
+        .insert((relic, EquipLock::Unlocked, summary));
     Ok(entity)
 }
 
@@ -176,30 +177,49 @@ pub(super) fn summary(row: &WeaponRow, weapon: &Weapon) -> EquipSummary {
     }
 }
 
+/// Artifacts have no promote level or affixes.
+pub(crate) fn relic_summary(relic: &Reliquary) -> EquipSummary {
+    EquipSummary {
+        item_id: relic.item_id,
+        level: relic.level,
+        promote_level: 0,
+        refinement: 0,
+        affixes: Vec::new(),
+    }
+}
+
 /// Called by the avatars' `Spawned` hook, which reads it. Ids the pack lacks get no summary.
 pub(crate) fn write_summaries(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     let Some(children) = world.get::<Children>(player) else {
         return;
     };
-    let weapons: Vec<(Entity, Weapon)> = children
-        .iter()
-        .copied()
-        .filter_map(|child| Some((child, *world.get::<Weapon>(child)?)))
-        .collect();
+
+    let children: Vec<Entity> = children.iter().copied().collect();
     let mut missing = BTreeSet::new();
-    for (entity, weapon) in weapons {
-        match data.weapon().weapons.get(weapon.item_id) {
-            Some(row) => {
-                world.entity_mut(entity).insert(summary(row, &weapon));
+    for child in children {
+        let summary = if let Some(weapon) = world.get::<Weapon>(child) {
+            match data.weapon().weapons.get(weapon.item_id) {
+                Some(row) => summary(row, weapon),
+                None => {
+                    missing.insert(weapon.item_id);
+                    continue;
+                }
             }
-            None => {
-                missing.insert(weapon.item_id);
+        } else if let Some(relic) = world.get::<Reliquary>(child) {
+            if !data.item().reliquaries.contains(relic.item_id) {
+                missing.insert(relic.item_id);
+                continue;
             }
-        }
+            relic_summary(relic)
+        } else {
+            continue;
+        };
+        world.entity_mut(child).insert(summary);
     }
+
     for item_id in missing {
-        warn!("weapon id {item_id} is not in the pack; kept and not shown");
+        warn!("equipment id {item_id} is not in the pack; kept and not shown");
     }
 }
 
@@ -314,7 +334,28 @@ mod tests {
                 Guid::new(UID, 1)
             );
             assert_eq!(world.get::<ChildOf>(entity).unwrap().parent(), player);
+            let summary = world.get::<EquipSummary>(entity).unwrap();
+            assert_eq!((summary.item_id, summary.level), (RELIC, 1));
         }
+    }
+
+    #[test]
+    fn a_loaded_artifact_gets_its_summary_and_one_the_pack_lacks_none() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let init = EquipInit::NEW_RELIQUARY;
+        let kept = spawn_equipment(&mut harness.world, player, RELIC, init).unwrap();
+        let lost = spawn_equipment(&mut harness.world, player, RELIC, init).unwrap();
+        let mut unknown = harness.world.get::<Reliquary>(lost).unwrap().clone();
+        unknown.item_id = ItemId(42);
+        harness.world.entity_mut(lost).insert(unknown);
+        harness.world.entity_mut(kept).remove::<EquipSummary>();
+        harness.world.entity_mut(lost).remove::<EquipSummary>();
+
+        write_summaries(&mut harness.world, player);
+        let summary = harness.world.get::<EquipSummary>(kept).unwrap();
+        assert_eq!((summary.item_id, summary.level), (RELIC, 1));
+        assert_eq!(harness.world.get::<EquipSummary>(lost), None);
     }
 
     #[test]

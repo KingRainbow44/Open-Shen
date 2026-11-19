@@ -1,8 +1,10 @@
 //! Avatar as creature: the scene entity and scene team's player-side avatar fields.
 
 use open_shen_ecs::prelude::{Entity, Registrar, World};
-use open_shen_player_core::avatar::{AvatarCore, avatar_info, level_prop_pair};
+use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
 use open_shen_proto::game::{SceneEntityInfo, SceneTeamAvatar};
+use open_shen_types::EntityId;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -11,7 +13,14 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
+        world.insert_resource(WorldAvatarView {
+            entity_id: Some(scene_entity_id),
+        });
     });
+}
+
+fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {
+    world.get::<InScene>(avatar).map(|in_scene| in_scene.id)
 }
 
 /// Official `Creature::toClient`'s level pair; world-combat's hook fills the fight props.

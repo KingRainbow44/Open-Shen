@@ -1,6 +1,7 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod info;
+mod level;
 mod obtain;
 mod persist;
 pub mod props;
@@ -13,7 +14,12 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
-pub use info::{avatar_data_notify, avatar_info, level_prop_pair, notify_all};
+pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
+pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
+pub use level::{
+    AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
+    promote, upgrade,
+};
 pub use obtain::{AddNotify, ObtainOutcome, obtain};
 pub use persist::AVATARS;
 pub use skill::{DepotState, ProudSkillId};
@@ -82,6 +88,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.on_request(level::on_avatar_promote);
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
@@ -109,7 +116,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     world.entity_mut(player).insert(roster);
 }
 
-fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
+pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
     let (Some(depots), Some(core)) = (
         world.get::<AvatarDepots>(avatar),
         world.get::<AvatarCore>(avatar),

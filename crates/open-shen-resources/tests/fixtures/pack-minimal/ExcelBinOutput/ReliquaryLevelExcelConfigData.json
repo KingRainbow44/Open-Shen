@@ -1,0 +1,6 @@
+[
+  { "rank": 1, "level": 1, "exp": 600,
+    "addProps": [{ "propType": "FIGHT_PROP_HP", "value": 129.0 }, {}] },
+  { "rank": 1, "level": 2,
+    "addProps": [{ "propType": "FIGHT_PROP_HP", "value": 178.0 }] }
+]

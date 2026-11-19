@@ -180,6 +180,7 @@ mod tests {
             prop_type,
             weight: weights.0,
             upgrade_weight: weights.1,
+            ..ReliquaryAffixRow::default()
         }
     }
 

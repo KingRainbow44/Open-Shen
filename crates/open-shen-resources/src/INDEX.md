@@ -36,15 +36,18 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
-- `excel/avatar.rs`: Avatar, skill depot, skill, curve, promote, costume, proud skill and talent
-  rows; `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+- `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
+  level caps), costume, proud skill and talent rows; `QualityType`, `InherentProudSkillOpen`,
+  `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level), `GatherRow` keyed by `pointType` (point location),
   `GadgetInteractRow` with `InteractAction` and `InteractCond`, padding dropped.
 - `excel/item.rs`: `ConstValues` (`ConstValueExcelConfigData` by name, slot parsing),
   `SpeedLimits`, `MaterialRow` (item type, stack limit, use on gain, drop gadget, `isSplitDrop`,
-  `MaterialType`, `autoEnterBag`), `ReliquaryRow` (main and append depots, `appendPropNum`, drop
-  gadget), `FurnitureRow` (stack limit, `SpecialFurnitureType`),
-  `ReliquaryMainPropRow` and `ReliquaryAffixRow` with the overlay weights.
+  `MaterialType`, `autoEnterBag`, `ItemUse` with `ItemUseOp`, padding uses dropped),
+  `ReliquaryRow` (main and append depots, `appendPropNum`, drop gadget, equip type, rank, set),
+  `ReliquaryLevelRow` keyed by rank and level, `ReliquarySetRow`, `EquipAffixRow` keyed by
+  `affixId`, `FurnitureRow` (stack limit, `SpecialFurnitureType`), `ReliquaryMainPropRow` and
+  `ReliquaryAffixRow` with the overlay weights.
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
@@ -57,7 +60,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID`,
   `WorldLevelRow` keyed by world level.
-- `excel/weapon.rs`: Weapon, weapon curve and weapon promote rows.
+- `excel/weapon.rs`: Weapon (with its weapon type), weapon curve and weapon promote rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
   `reachable_items`, every item a drop can give.

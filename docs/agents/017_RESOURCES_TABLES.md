@@ -1042,3 +1042,7 @@ In-game checks:
   `arriveRange` and `isReachEvent`; the folder is optional. Three parse tests (two seen failing on
   a `todo!()` stub; the duplicate one tests `Table`), an empty-pack test, and the real-pack scene
   test now pins 1,550 arrays.
+- [11-19-2026] (01:03:18) 056 agent: `AvatarLevelExcelConfigData`, `ReliquaryLevelExcelConfigData`,
+  `ReliquarySetExcelConfigData` and `EquipAffixExcelConfigData` loaded; promote cost and caps,
+  material type and item use, weapon type, artifact equip type, set and rank, and affix prop value
+  read; fixture and 7.2.0 real-pack tests pass.

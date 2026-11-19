@@ -161,6 +161,7 @@ mod tests {
                 add(FightProp::BaseAttack, 109.33523),
                 add(FightProp::CriticalHurt, 0.384),
             ],
+            ..AvatarPromoteRow::default()
         };
         let level_90 = curve(
             90,

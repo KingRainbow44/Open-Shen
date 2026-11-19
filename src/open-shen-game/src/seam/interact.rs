@@ -332,9 +332,11 @@ mod tests {
         };
         let unknown_bag_item = MaterialRow {
             id: UNKNOWN_BAG_ITEM,
+            item_type: ItemType::Material,
+            stack_limit: 1000,
             use_on_gain: true,
             auto_enter_bag: true,
-            ..particle
+            ..MaterialRow::default()
         };
         let coin = MaterialRow {
             id: COIN,

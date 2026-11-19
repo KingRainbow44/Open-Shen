@@ -75,6 +75,8 @@ message AvatarBin {
   repeated DepotBin depots = 8;
   // 0 when the avatar wears no weapon.
   fixed64 weapon_guid = 9;
+  // Bracer to dress, 0 for an empty slot; trailing empty slots may be left out.
+  repeated fixed64 relic_guids = 10;
 }
 
 message DepotBin {

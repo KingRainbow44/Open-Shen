@@ -32,14 +32,15 @@ pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
 pub use excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen, PropGrowCurve,
-    ProudSkillRow, QualityType,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen,
+    PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{
-    ConstValueRow, ConstValues, FurnitureRow, MaterialRow, MaterialType, ReliquaryAffixRow,
-    ReliquaryMainPropRow, ReliquaryRow, SpecialFurnitureType, SpeedLimits,
+    ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse, ItemUseOp, MaterialRow,
+    MaterialType, ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow,
+    ReliquarySetRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::monster::{
     AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,

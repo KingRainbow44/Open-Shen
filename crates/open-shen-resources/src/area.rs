@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use open_shen_types::{ElementType, FightProp, ItemType, SceneId, SceneType, WeaponType};
+use open_shen_types::{
+    ElementType, EquipType, FightProp, ItemType, SceneId, SceneType, WeaponType,
+};
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
@@ -10,12 +12,13 @@ use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
-    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
+    AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, ProudSkillRow, QualityType,
 };
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::{
-    ConstValues, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow,
+    ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow, ReliquaryLevelRow,
+    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
 };
 use crate::excel::monster::{
     EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -97,6 +100,7 @@ const AVATAR_SKILL_DEPOT_EXCEL: &str = "ExcelBinOutput/AvatarSkillDepotExcelConf
 const AVATAR_SKILL_EXCEL: &str = "ExcelBinOutput/AvatarSkillExcelConfigData.json";
 const AVATAR_CURVE_EXCEL: &str = "ExcelBinOutput/AvatarCurveExcelConfigData.json";
 const AVATAR_PROMOTE_EXCEL: &str = "ExcelBinOutput/AvatarPromoteExcelConfigData.json";
+const AVATAR_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarLevelExcelConfigData.json";
 const PLAYER_LEVEL_EXCEL: &str = "ExcelBinOutput/PlayerLevelExcelConfigData.json";
 const OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OpenStateConfigData.json";
 const PLAYER_LEVEL_LOCK_EXCEL: &str = "ExcelBinOutput/PlayerLevelLockExcelConfigData.json";
@@ -118,6 +122,9 @@ const RELIQUARY_EXCEL: &str = "ExcelBinOutput/ReliquaryExcelConfigData.json";
 const FURNITURE_EXCEL: &str = "ExcelBinOutput/HomeWorldFurnitureExcelConfigData.json";
 const RELIQUARY_MAIN_PROP_EXCEL: &str = "ExcelBinOutput/ReliquaryMainPropExcelConfigData.json";
 const RELIQUARY_AFFIX_EXCEL: &str = "ExcelBinOutput/ReliquaryAffixExcelConfigData.json";
+const RELIQUARY_LEVEL_EXCEL: &str = "ExcelBinOutput/ReliquaryLevelExcelConfigData.json";
+const RELIQUARY_SET_EXCEL: &str = "ExcelBinOutput/ReliquarySetExcelConfigData.json";
+const EQUIP_AFFIX_EXCEL: &str = "ExcelBinOutput/EquipAffixExcelConfigData.json";
 const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
@@ -166,6 +173,8 @@ pub struct AvatarTables {
     pub hero_entities: Table<AvatarHeroEntityRow>,
     pub proud_skills: Table<ProudSkillRow>,
     pub talents: Table<AvatarTalentRow>,
+    /// Keyed by level.
+    pub levels: Table<AvatarLevelRow>,
 }
 
 #[derive(Debug, Default)]
@@ -185,6 +194,11 @@ pub struct ItemTables {
     pub furniture: Table<FurnitureRow>,
     pub reliquary_main_props: Table<ReliquaryMainPropRow>,
     pub reliquary_affixes: Table<ReliquaryAffixRow>,
+    /// Keyed by rank and level.
+    pub reliquary_levels: Table<ReliquaryLevelRow>,
+    pub reliquary_sets: Table<ReliquarySetRow>,
+    /// Weapon refinements and artifact set bonuses.
+    pub equip_affixes: Table<EquipAffixRow>,
 }
 
 #[derive(Debug, Default)]
@@ -345,12 +359,27 @@ const AFFIX_UNKNOWN: &[UnknownField<ReliquaryAffixRow>] = &[("propType", |row| {
     usize::from(row.prop_type == FightProp::Unknown)
 })];
 
-const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[("weaponProp.propType", |row| {
-    row.weapon_prop
-        .iter()
-        .filter(|prop| prop.prop_type == FightProp::Unknown)
-        .count()
+const WEAPON_UNKNOWN: &[UnknownField<WeaponRow>] = &[
+    ("weaponProp.propType", |row| {
+        row.weapon_prop
+            .iter()
+            .filter(|prop| prop.prop_type == FightProp::Unknown)
+            .count()
+    }),
+    ("weaponType", |row| {
+        usize::from(row.weapon_type == WeaponType::Unknown)
+    }),
+];
+
+const RELIQUARY_UNKNOWN: &[UnknownField<ReliquaryRow>] = &[("equipType", |row| {
+    usize::from(row.equip_type == EquipType::Unknown)
 })];
+
+const RELIQUARY_LEVEL_UNKNOWN: &[UnknownField<ReliquaryLevelRow>] =
+    &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
+
+const EQUIP_AFFIX_UNKNOWN: &[UnknownField<EquipAffixRow>] =
+    &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
 
 const WEAPON_PROMOTE_UNKNOWN: &[UnknownField<WeaponPromoteRow>] =
     &[("addProps.propType", |row| unknown_add_props(&row.add_props))];
@@ -383,6 +412,7 @@ impl AvatarTables {
             hero_entities: load.read_table(AVATAR_HERO_ENTITY_EXCEL),
             proud_skills: load.table(PROUD_SKILL_EXCEL, proud_skills),
             talents: load.read_table(AVATAR_TALENT_EXCEL),
+            levels: load.read_table(AVATAR_LEVEL_EXCEL),
         };
         load.finish(tables)
     }
@@ -403,6 +433,7 @@ impl AvatarTables {
             self.hero_entities.len(),
             self.proud_skills.len(),
             self.talents.len(),
+            self.levels.len(),
         ]
     }
 }
@@ -453,13 +484,22 @@ impl ItemTables {
         let weighed = read_rows(pack, SUB_STAT_WEIGHT_OVERLAY, Presence::Optional)
             .and_then(|weights| weigh_affixes(SUB_STAT_WEIGHT_OVERLAY, &mut affixes, weights));
         load.errors.extend(weighed.err());
+        let reliquaries: Vec<ReliquaryRow> = load.rows(RELIQUARY_EXCEL);
+        warn_unknown(RELIQUARY_EXCEL, &reliquaries, RELIQUARY_UNKNOWN);
+        let levels: Vec<ReliquaryLevelRow> = load.rows(RELIQUARY_LEVEL_EXCEL);
+        warn_unknown(RELIQUARY_LEVEL_EXCEL, &levels, RELIQUARY_LEVEL_UNKNOWN);
+        let equip_affixes: Vec<EquipAffixRow> = load.rows(EQUIP_AFFIX_EXCEL);
+        warn_unknown(EQUIP_AFFIX_EXCEL, &equip_affixes, EQUIP_AFFIX_UNKNOWN);
         let tables = Self {
             const_values,
             materials: load.table(MATERIAL_EXCEL, materials),
-            reliquaries: load.read_table(RELIQUARY_EXCEL),
+            reliquaries: load.table(RELIQUARY_EXCEL, reliquaries),
             furniture: load.read_table(FURNITURE_EXCEL),
             reliquary_main_props: load.table(RELIQUARY_MAIN_PROP_EXCEL, main_props),
             reliquary_affixes: load.table(RELIQUARY_AFFIX_EXCEL, affixes),
+            reliquary_levels: load.table(RELIQUARY_LEVEL_EXCEL, levels),
+            reliquary_sets: load.read_table(RELIQUARY_SET_EXCEL),
+            equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
         };
         load.finish(tables)
     }
@@ -472,6 +512,9 @@ impl ItemTables {
             self.furniture.len(),
             self.reliquary_main_props.len(),
             self.reliquary_affixes.len(),
+            self.reliquary_levels.len(),
+            self.reliquary_sets.len(),
+            self.equip_affixes.len(),
         ]
     }
 }

@@ -3,10 +3,8 @@ use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, UnixMillis};
 
 use super::{AvatarCore, AvatarDepots, ChooseAvatar, DepotState, ProudSkillId};
+use crate::equip::EquipSlot;
 use crate::proto::{AvatarBin, AvatarCompBin, DepotBin};
-
-/// The client's `EQUIP_WEAPON`, the weapon's `LinkSlot` index.
-const WEAPON_SLOT: u32 = 6;
 
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
@@ -52,20 +50,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         }
         let guid = Guid(avatar.guid);
         let entity = cx.claim(guid)?;
-        if avatar.weapon_guid != 0 {
-            let slot = LinkSlot {
-                owner: Some(guid),
-                index: WEAPON_SLOT,
-            };
-            if let Some(weapon) = cx.link(slot, Guid(avatar.weapon_guid))? {
-                let equipment = Equipment {
-                    weapon: Some(weapon),
-                    ..Default::default()
-                };
-                cx.world().entity_mut(entity).insert(equipment);
-                cx.world().entity_mut(weapon).insert(EquippedBy(entity));
-            }
-        }
+        load_equipment(cx, entity, guid, &avatar)?;
         cx.world().entity_mut(entity).insert((
             Avatar {
                 avatar_id: AvatarId(avatar.avatar_id),
@@ -90,13 +75,70 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+const RELIC_SLOTS: [EquipSlot; 5] = [
+    EquipSlot::Bracer,
+    EquipSlot::Necklace,
+    EquipSlot::Shoes,
+    EquipSlot::Ring,
+    EquipSlot::Dress,
+];
+
+fn load_equipment(
+    cx: &mut LoadCx,
+    avatar: Entity,
+    guid: Guid,
+    bin: &AvatarBin,
+) -> Result<(), PartError> {
+    let mut equipment = Equipment {
+        weapon: link_equip(cx, guid, EquipSlot::Weapon, bin.weapon_guid)?,
+        ..Default::default()
+    };
+    for (index, (relic, slot)) in bin.relic_guids.iter().zip(RELIC_SLOTS).enumerate() {
+        equipment.relics[index] = link_equip(cx, guid, slot, *relic)?;
+    }
+    if equipment == Equipment::default() {
+        return Ok(());
+    }
+
+    let worn = equipment.relics.into_iter().chain([equipment.weapon]);
+    for item in worn.flatten() {
+        cx.world().entity_mut(item).insert(EquippedBy(avatar));
+    }
+    cx.world().entity_mut(avatar).insert(equipment);
+
+    Ok(())
+}
+
+/// `None` for an empty slot; the slot index is the client's `EquipType`.
+fn link_equip(
+    cx: &mut LoadCx,
+    owner: Guid,
+    slot: EquipSlot,
+    item: u64,
+) -> Result<Option<Entity>, PartError> {
+    if item == 0 {
+        return Ok(None);
+    }
+    let slot = LinkSlot {
+        owner: Some(owner),
+        index: slot.code(),
+    };
+    cx.link(slot, Guid(item))
+}
+
 fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin> {
     let avatar = object.get::<Avatar>()?;
     let core = object.get::<AvatarCore>()?;
     let depots = object.get::<AvatarDepots>();
-    let weapon = object
-        .get::<Equipment>()
-        .and_then(|equipment| equipment.weapon);
+    let equipment = object.get::<Equipment>().copied().unwrap_or_default();
+    let item_guid = |item: Option<Entity>| {
+        item.and_then(|item| cx.guid_of(item).ok())
+            .map_or(0, |item| item.0)
+    };
+    let mut relic_guids: Vec<u64> = equipment.relics.into_iter().map(item_guid).collect();
+    while relic_guids.last() == Some(&0) {
+        relic_guids.pop();
+    }
     Some(AvatarBin {
         guid: guid.0,
         avatar_id: avatar.avatar_id.0,
@@ -110,9 +152,8 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .flat_map(|depots| &depots.depots)
             .map(|(id, state)| depot_to_bin(*id, state))
             .collect(),
-        weapon_guid: weapon
-            .and_then(|weapon| cx.guid_of(weapon).ok())
-            .map_or(0, |weapon| weapon.0),
+        weapon_guid: item_guid(equipment.weapon),
+        relic_guids,
         ..Default::default()
     })
 }
@@ -150,8 +191,11 @@ mod tests {
 
     use super::*;
     use crate::avatar::{AddNotify, by_id, obtain};
-    use crate::basic::testing::{AETHER, DULL_BLADE, Harness, NOW, OTHER_AVATAR, UID};
-    use crate::item::Weapon;
+    use crate::basic::testing::{
+        AETHER, DULL_BLADE, Harness, NOW, OTHER_AVATAR, RELIC_NECKLACE, UID,
+    };
+    use crate::equip::{check_wear, wear};
+    use crate::item::{EquipInit, Weapon, grant_equipment};
 
     #[test]
     fn avatar_comp_bin_encodes_to_the_golden_bytes() {
@@ -250,6 +294,43 @@ mod tests {
         );
         let choose = world.get::<ChooseAvatar>(restored.player);
         assert_eq!(choose, Some(&ChooseAvatar(Guid::new(UID, 1))));
+    }
+
+    #[test]
+    fn worn_artifacts_round_trip_in_their_slots_with_their_props() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let init = EquipInit::NEW_RELIQUARY;
+        let report = grant_equipment(&mut harness.world, player, RELIC_NECKLACE, init);
+        let necklace = report.obtained[0].guid.unwrap();
+        let avatar_guid = Guid::new(UID, 1);
+        let plan = check_wear(&harness.world, player, avatar_guid, necklace).unwrap();
+        wear(&mut harness.world, plan);
+        let worn_props = harness
+            .world
+            .get::<PropSources>(aether)
+            .and_then(|sources| sources.get(PropSource::Equip).cloned())
+            .unwrap();
+
+        let envelope = harness.snapshot();
+        let blob = &envelope.components[AVATARS.tag];
+        let bin = AvatarCompBin::decode(&blob.data).unwrap();
+        assert_eq!(bin.avatars[0].relic_guids, [0, necklace.0]);
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        let aether = by_id(world, restored.player, AETHER).unwrap();
+        let relic = world.get::<Equipment>(aether).unwrap().relics[1].unwrap();
+        assert_eq!(world.get::<ObjectGuid>(relic), Some(&ObjectGuid(necklace)));
+        assert_eq!(world.get::<EquippedBy>(relic), Some(&EquippedBy(aether)));
+        assert_eq!(world.get::<Equipment>(aether).unwrap().relics[0], None);
+        let sources = world.get::<PropSources>(aether).unwrap();
+        assert_eq!(sources.get(PropSource::Equip), Some(&worn_props));
+        let scene = &world.get::<AvatarSceneInfo>(aether).unwrap().0;
+        assert_eq!(scene.reliquary_list.len(), 1);
     }
 
     #[test]

@@ -141,12 +141,26 @@ impl AvatarCurveRow {
     }
 }
 
+/// The exp to go from `level` to the next one.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarLevelRow {
+    pub level: u32,
+    pub exp: u32,
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AvatarPromoteRow {
     pub avatar_promote_id: u32,
     pub promote_level: u32,
     pub add_props: Vec<AddProp>,
+    /// What reaching this promote level costs, Mora apart.
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_items: Vec<ItemCount>,
+    pub scoin_cost: u32,
+    pub unlock_max_level: u32,
+    pub required_player_level: u32,
 }
 
 /// `{"propType": "FIGHT_PROP_BASE_HP", "value": 858.255}`; the value is omitted when zero.
@@ -195,7 +209,9 @@ pub struct AvatarTalentRow {
 }
 
 /// An `addProps` column with its `{}` padding dropped.
-fn add_props<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<AddProp>, D::Error> {
+pub(crate) fn add_props<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<AddProp>, D::Error> {
     let mut props = Vec::<AddProp>::deserialize(deserializer)?;
     props.retain(|prop| prop.prop_type != FightProp::None);
     Ok(props)
@@ -223,6 +239,13 @@ impl Row for AvatarSkillRow {
 }
 
 impl Row for AvatarCurveRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
+impl Row for AvatarLevelRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.level
@@ -287,6 +310,27 @@ mod tests {
         .unwrap();
         assert_eq!(promote.promote_level, 0);
         assert_eq!(promote.add_props[0].value, 0.0);
+        assert!(promote.cost_items.is_empty());
+    }
+
+    #[test]
+    fn a_promote_row_reads_its_cost_and_level_caps_and_drops_padding() {
+        let promote: AvatarPromoteRow = serde_json::from_str(
+            r#"{"avatarPromoteId": 2, "promoteLevel": 1, "requiredPlayerLevel": 15,
+                "scoinCost": 20000, "unlockMaxLevel": 40,
+                "costItems": [{"count": 1, "id": 104161}, {}, {"count": 3, "id": 101202}]}"#,
+        )
+        .unwrap();
+
+        let costs: Vec<(u32, u32)> = promote
+            .cost_items
+            .iter()
+            .map(|cost| (cost.item.0, cost.count))
+            .collect();
+        assert_eq!(costs, [(104161, 1), (101202, 3)]);
+        assert_eq!(promote.scoin_cost, 20000);
+        assert_eq!(promote.unlock_max_level, 40);
+        assert_eq!(promote.required_player_level, 15);
     }
 
     #[test]

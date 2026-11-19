@@ -5,16 +5,18 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AvatarCurveRow, AvatarHeroEntityRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow,
-    AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo, FurnitureRow,
-    InherentProudSkillOpen, ItemTables, LevelLockRow, MaterialRow, MultiTable, OpenStateCond,
-    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve,
-    ProudSkillRow, ReliquaryAffixRow, ReliquaryMainPropRow, ReliquaryRow, ResourcePack,
-    SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CurveInfo,
+    EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
+    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenStateCond, OpenStateCondType,
+    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
+    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, SpecialFurnitureType, Table, WeaponPromoteRow, WeaponProp, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ElementType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
-    MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId, ItemType,
+    MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -41,6 +43,8 @@ pub(crate) const DULL_BLADE: ItemId = ItemId(11101);
 pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 /// The 7.2 Favonius Sword: `initialLockState` 2.
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
+/// The 7.2 Hunter's Bow, which no test avatar can hold.
+pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
 /// The 7.2 Enhancement Ore, `stackLimit` 99999.
 pub(crate) const ORE: ItemId = ItemId(104_011);
 /// A made-up material with `stackLimit` 1.
@@ -49,8 +53,22 @@ pub(crate) const SINGLE: ItemId = ItemId(900_001);
 pub(crate) const ON_GAIN: ItemId = ItemId(900_002);
 /// A made-up artifact: two weighted main props, three sub stats, two of them to start with.
 pub(crate) const RELIC: ItemId = ItemId(900_101);
+/// A made-up necklace of `RELIC`'s set, rank 5 like it.
+pub(crate) const RELIC_NECKLACE: ItemId = ItemId(900_103);
+/// The made-up set of `RELIC` and `RELIC_NECKLACE`: bonuses at 2 and 4 pieces.
+pub(crate) const RELIC_SET: u32 = 9001;
 /// A made-up artifact whose main props have no weight, so it cannot be rolled.
 pub(crate) const UNWEIGHTED_RELIC: ItemId = ItemId(900_102);
+/// The 7.2 Wanderer's Advice and Hero's Wit: `ITEM_USE_ADD_EXP` 1000 and 20000.
+pub(crate) const WANDERERS_ADVICE: ItemId = ItemId(104_001);
+pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
+/// The 7.2 Vayuda Turquoise Sliver, the first ascension's gem in the test promote row.
+pub(crate) const GEM: ItemId = ItemId(104_161);
+/// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
+pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
+    1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
+    10750, 11725, 12725, 13775, 14875,
+];
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
@@ -110,18 +128,9 @@ fn test_pack() -> ResourcePack {
         skills: Table::from_rows("skills", skill_rows()).unwrap(),
         proud_skills: Table::from_rows("proud", proud_rows()).unwrap(),
         hero_entities: Table::from_rows("heroes", vec![hero(AETHER), hero(LUMINE)]).unwrap(),
-        curves: Table::from_rows(
-            "curves",
-            vec![curve_row(&["GROW_CURVE_HP_S4", "GROW_CURVE_ATTACK_S4"])],
-        )
-        .unwrap(),
-        promotes: MultiTable::from_rows(
-            "promotes",
-            vec![AvatarPromoteRow {
-                avatar_promote_id: 12,
-                ..Default::default()
-            }],
-        ),
+        curves: Table::from_rows("curves", avatar_curve_rows()).unwrap(),
+        promotes: MultiTable::from_rows("promotes", promote_rows()),
+        levels: Table::from_rows("levels", avatar_level_rows()).unwrap(),
         player_levels: Table::from_rows("levels", player_level_rows()).unwrap(),
         level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
         open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
@@ -146,19 +155,74 @@ fn test_pack() -> ResourcePack {
         furniture: Table::from_rows("furniture", vec![chair, virtual_chair]).unwrap(),
         reliquary_main_props: Table::from_rows("main props", main_prop_rows()).unwrap(),
         reliquary_affixes: Table::from_rows("affixes", affix_rows()).unwrap(),
+        reliquary_levels: Table::from_rows("relic levels", reliquary_level_rows()).unwrap(),
+        reliquary_sets: Table::from_rows("sets", reliquary_set_rows()).unwrap(),
+        equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
     });
     pack
 }
 
 fn reliquary_rows() -> Vec<ReliquaryRow> {
-    let relic = |id, main_prop_depot_id| ReliquaryRow {
+    let relic = |id, main_prop_depot_id, equip_type| ReliquaryRow {
         id,
         main_prop_depot_id,
         append_prop_depot_id: 901,
         append_prop_num: 2,
+        equip_type,
+        rank_level: 5,
+        set_id: RELIC_SET,
         ..ReliquaryRow::default()
     };
-    vec![relic(RELIC, 9000), relic(UNWEIGHTED_RELIC, 9001)]
+    vec![
+        relic(RELIC, 9000, EquipType::Bracer),
+        relic(UNWEIGHTED_RELIC, 9001, EquipType::Bracer),
+        relic(RELIC_NECKLACE, 9000, EquipType::Necklace),
+    ]
+}
+
+/// The 7.2 rank 5 level 1 values of the test main props.
+fn reliquary_level_rows() -> Vec<ReliquaryLevelRow> {
+    let add = |prop_type, value| AddProp { prop_type, value };
+    vec![ReliquaryLevelRow {
+        rank: 5,
+        level: 1,
+        exp: 3000,
+        add_props: vec![
+            add(FightProp::Hp, 717.0),
+            add(FightProp::HpPercent, 0.07),
+            add(FightProp::AttackPercent, 0.07),
+        ],
+    }]
+}
+
+fn reliquary_set_rows() -> Vec<ReliquarySetRow> {
+    vec![ReliquarySetRow {
+        set_id: RELIC_SET,
+        set_need_num: vec![2, 4],
+        equip_affix_id: 290_001,
+    }]
+}
+
+/// The 7.2 Aquila Favonia's first refinement, and made-up bonuses for the test set.
+fn equip_affix_rows() -> Vec<EquipAffixRow> {
+    let affix = |affix_id, id, level, add_props| EquipAffixRow {
+        affix_id,
+        id,
+        level,
+        add_props,
+        ..EquipAffixRow::default()
+    };
+    let add = |prop_type, value| AddProp { prop_type, value };
+    vec![
+        affix(
+            1_115_010,
+            111_501,
+            0,
+            vec![add(FightProp::AttackPercent, 0.2)],
+        ),
+        affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]),
+        affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]),
+    ]
 }
 
 fn main_prop_rows() -> Vec<ReliquaryMainPropRow> {
@@ -176,18 +240,19 @@ fn main_prop_rows() -> Vec<ReliquaryMainPropRow> {
 }
 
 fn affix_rows() -> Vec<ReliquaryAffixRow> {
-    let affix = |id, group_id, prop_type| ReliquaryAffixRow {
+    let affix = |id, group_id, prop_type, prop_value| ReliquaryAffixRow {
         id,
         depot_id: 901,
         group_id,
         prop_type,
+        prop_value,
         weight: 1,
         upgrade_weight: 1,
     };
     vec![
-        affix(901021, 2, FightProp::Hp),
-        affix(901031, 3, FightProp::HpPercent),
-        affix(901051, 5, FightProp::Attack),
+        affix(901021, 2, FightProp::Hp, 209.13),
+        affix(901031, 3, FightProp::HpPercent, 0.0408),
+        affix(901051, 5, FightProp::Attack, 13.62),
     ]
 }
 
@@ -199,11 +264,68 @@ fn material_rows() -> Vec<MaterialRow> {
         use_on_gain,
         ..MaterialRow::default()
     };
+    let exp_book = |id, exp: &str| MaterialRow {
+        material_type: MaterialType::ExpFruit,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::AddExp,
+            use_param: vec![exp.to_owned()],
+        }],
+        ..material(id, 99_999, false)
+    };
     vec![
         material(ORE, 99_999, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        material(GEM, 2000, false),
+        exp_book(WANDERERS_ADVICE, "1000"),
+        exp_book(HEROS_WIT, "20000"),
     ]
+}
+
+fn avatar_level_rows() -> Vec<AvatarLevelRow> {
+    (1..=20)
+        .zip(AVATAR_EXP_7_2)
+        .map(|(level, exp)| AvatarLevelRow { level, exp })
+        .collect()
+}
+
+/// Promote 0 caps at 20; promote 1, the top row, costs a gem and 20000 Mora at rank 15.
+fn promote_rows() -> Vec<AvatarPromoteRow> {
+    let first = AvatarPromoteRow {
+        avatar_promote_id: 12,
+        unlock_max_level: 20,
+        ..Default::default()
+    };
+    let second = AvatarPromoteRow {
+        avatar_promote_id: 12,
+        promote_level: 1,
+        cost_items: vec![ItemCount {
+            item: GEM,
+            count: 1,
+        }],
+        scoin_cost: 20000,
+        unlock_max_level: 40,
+        required_player_level: 15,
+        ..Default::default()
+    };
+    vec![first, second]
+}
+
+/// Made up: every curve is worth its level, so a level up shows in the base props.
+fn avatar_curve_rows() -> Vec<AvatarCurveRow> {
+    let curve = |level: u32, grow_curve: &str| CurveInfo {
+        grow_curve: grow_curve.to_owned(),
+        value: level as f32,
+    };
+    (1..=40)
+        .map(|level| AvatarCurveRow {
+            level,
+            curve_infos: vec![
+                curve(level, "GROW_CURVE_HP_S4"),
+                curve(level, "GROW_CURVE_ATTACK_S4"),
+            ],
+        })
+        .collect()
 }
 
 fn avatar_rows() -> Vec<AvatarRow> {
@@ -220,6 +342,8 @@ fn avatar_rows() -> Vec<AvatarRow> {
         defense_base: 57.225,
         critical: 0.05,
         critical_hurt: 0.5,
+        quality_type: QualityType::Orange,
+        weapon_type: WeaponType::SwordOneHand,
         prop_grow_curves: vec![
             grow(FightProp::BaseHp, "GROW_CURVE_HP_S4"),
             grow(FightProp::BaseAttack, "GROW_CURVE_ATTACK_S4"),
@@ -310,7 +434,7 @@ fn curve_row(curves: &[&str]) -> AvatarCurveRow {
     }
 }
 
-/// 7.2's Dull Blade, Aquila Favonia and Favonius Sword at level 1.
+/// 7.2's Dull Blade, Aquila Favonia, Favonius Sword and Hunter's Bow at level 1.
 fn weapon_tables() -> WeaponTables {
     let attack = |init_value, grow_curve: &str| WeaponProp {
         prop_type: FightProp::BaseAttack,
@@ -319,6 +443,7 @@ fn weapon_tables() -> WeaponTables {
     };
     let dull_blade = WeaponRow {
         id: DULL_BLADE,
+        weapon_type: WeaponType::SwordOneHand,
         gadget_id: GadgetId(50_011_101),
         rank_level: 1,
         weapon_promote_id: 11101,
@@ -328,6 +453,7 @@ fn weapon_tables() -> WeaponTables {
     };
     let aquila = WeaponRow {
         id: AQUILA_FAVONIA,
+        weapon_type: WeaponType::SwordOneHand,
         rank_level: 5,
         weapon_promote_id: 11501,
         weapon_prop: vec![attack(47.537, "GROW_CURVE_ATTACK_302")],
@@ -337,18 +463,27 @@ fn weapon_tables() -> WeaponTables {
     };
     let favonius = WeaponRow {
         id: FAVONIUS_SWORD,
+        weapon_type: WeaponType::SwordOneHand,
         rank_level: 4,
         weapon_promote_id: 11401,
         skill_affix: vec![111_401, 0],
         initial_lock_state: 2,
         ..Default::default()
     };
+    let bow = WeaponRow {
+        id: HUNTERS_BOW,
+        weapon_type: WeaponType::Bow,
+        rank_level: 1,
+        weapon_promote_id: 11101,
+        ..Default::default()
+    };
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         ..Default::default()
     };
+    let weapons = vec![dull_blade, aquila, favonius, bow];
     WeaponTables {
-        weapons: Table::from_rows("weapons", vec![dull_blade, aquila, favonius]).unwrap(),
+        weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
             "weapon curves",
             vec![curve_row(&[
@@ -475,7 +610,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     }
 }
 
-/// The 7.2 store limits.
+/// The 7.2 store limits and avatar upgrade Mora ratios.
 fn const_values() -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
@@ -487,6 +622,10 @@ fn const_values() -> ConstValues {
         row("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
         row("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
         row("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+        row(
+            "CONST_VALUE_AVATAR_UPGRADE_COST_RATIO",
+            &["0.2", "0.2", "0.2"],
+        ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }

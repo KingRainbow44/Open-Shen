@@ -3,12 +3,14 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{AvatarTables, avatar_base_props, weapon_base_props};
+use open_shen_resources::{
+    AvatarTables, ReliquarySetRow, ResourcePack, Table, avatar_base_props, weapon_base_props,
+};
 use open_shen_types::{AvatarId, ElementType, FightProp, SkillDepotId};
 use tracing::warn;
 
 use super::{AvatarCore, AvatarDepots};
-use crate::item::Weapon;
+use crate::item::{Reliquary, Weapon};
 
 /// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
 const CHARGE_EFFICIENCY: f32 = 1.0;
@@ -125,27 +127,127 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
     PropSources::set(&mut sources, PropSource::Base, props);
 }
 
-/// The worn weapon's curved base and sub stat; refinement affix props are not added yet.
+/// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
+pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary]) -> PropMap {
+    let mut props = PropMap::default();
+    if let Some(weapon) = weapon {
+        add_weapon(pack, weapon, &mut props);
+    }
+
+    let mut sets: Vec<(u32, u32)> = Vec::new();
+    for relic in relics {
+        add_relic(pack, relic, &mut props);
+        let Some(row) = pack.item().reliquaries.get(relic.item_id) else {
+            continue;
+        };
+        match sets.iter_mut().find(|(set_id, _)| *set_id == row.set_id) {
+            Some((_, count)) => *count += 1,
+            None if row.set_id != 0 => sets.push((row.set_id, 1)),
+            None => {}
+        }
+    }
+    for affix in active_set_affixes(&sets, &pack.item().reliquary_sets) {
+        add_affix(pack, affix, &mut props);
+    }
+
+    props
+}
+
+/// Bonus `i` of a set, affix `equipAffixId * 10 + i`, is active from `setNeedNum[i]` pieces.
+pub fn active_set_affixes(sets: &[(u32, u32)], set_rows: &Table<ReliquarySetRow>) -> Vec<u32> {
+    let mut active = Vec::new();
+    for (set_id, count) in sets {
+        let Some(row) = set_rows.get(*set_id) else {
+            continue;
+        };
+        for (bonus, need) in (0..).zip(&row.set_need_num) {
+            if *need > 0 && count >= need {
+                active.push(row.equip_affix_id * 10 + bonus);
+            }
+        }
+    }
+    active
+}
+
+fn add(props: &mut PropMap, prop: FightProp, value: f32) {
+    match props.0.iter_mut().find(|(held, _)| *held == prop) {
+        Some((_, held)) => *held += value,
+        None => props.0.push((prop, value)),
+    }
+}
+
+/// A refinement's affix is `skillAffix * 10 + refinement`.
+fn add_weapon(pack: &ResourcePack, weapon: &Weapon, props: &mut PropMap) {
+    let base = weapon_base_props(
+        pack.weapon(),
+        weapon.item_id,
+        weapon.level,
+        weapon.promote_level,
+    );
+    for (prop, value) in base.unwrap_or_default() {
+        add(props, prop, value);
+    }
+    let Some(row) = pack.weapon().weapons.get(weapon.item_id) else {
+        return;
+    };
+    for affix in row.skill_affix.iter().filter(|affix| **affix != 0) {
+        add_affix(pack, affix * 10 + weapon.refinement, props);
+    }
+}
+
+fn add_affix(pack: &ResourcePack, affix_id: u32, props: &mut PropMap) {
+    let Some(row) = pack.item().equip_affixes.get(affix_id) else {
+        return;
+    };
+    for prop in &row.add_props {
+        add(props, prop.prop_type, prop.value);
+    }
+}
+
+/// The main stat is its prop type's entry in the level row of the artifact's rank.
+fn add_relic(pack: &ResourcePack, relic: &Reliquary, props: &mut PropMap) {
+    let item = pack.item();
+    let Some(row) = item.reliquaries.get(relic.item_id) else {
+        return;
+    };
+    let main = item.reliquary_main_props.get(relic.main_prop);
+    let level = item.reliquary_levels.get((row.rank_level, relic.level));
+    if let (Some(main), Some(level)) = (main, level)
+        && let Some(value) = level
+            .add_props
+            .iter()
+            .find(|prop| prop.prop_type == main.prop_type)
+    {
+        add(props, main.prop_type, value.value);
+    }
+    for append in &relic.append_props {
+        if let Some(affix) = item.reliquary_affixes.get(*append) {
+            add(props, affix.prop_type, affix.prop_value);
+        }
+    }
+}
+
+/// The worn weapon's and artifacts' `equip_props`.
 pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
-    let weapon = world
-        .get::<Equipment>(avatar)
-        .and_then(|equipment| equipment.weapon)
+    let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
+    let weapon = equipment
+        .weapon
         .and_then(|weapon| world.get::<Weapon>(weapon))
         .copied();
+    let relics: Vec<Reliquary> = equipment
+        .relics
+        .iter()
+        .flatten()
+        .filter_map(|relic| world.get::<Reliquary>(*relic))
+        .cloned()
+        .collect();
+    let relics: Vec<&Reliquary> = relics.iter().collect();
     let data = world.resource::<GameData>().0.clone();
-    let props = weapon
-        .and_then(|weapon| {
-            weapon_base_props(
-                data.weapon(),
-                weapon.item_id,
-                weapon.level,
-                weapon.promote_level,
-            )
-        })
-        .unwrap_or_default();
+    let props = equip_props(&data, weapon.as_ref(), &relics);
+
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
-    PropSources::set(&mut sources, PropSource::Equip, PropMap(props));
+    PropSources::set(&mut sources, PropSource::Equip, props);
 }
 
 #[cfg(test)]
@@ -154,9 +256,10 @@ mod tests {
         AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
         CurveInfo, MultiTable, PropGrowCurve, Table,
     };
-    use open_shen_types::SkillId;
+    use open_shen_types::{ItemId, SkillId};
 
     use super::*;
+    use crate::basic::testing::{AQUILA_FAVONIA, OTHER_AVATAR, RELIC, RELIC_NECKLACE, RELIC_SET};
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
         props
@@ -197,6 +300,7 @@ mod tests {
                 add(FightProp::BaseAttack, 109.33523),
                 add(FightProp::CriticalHurt, 0.384),
             ],
+            ..AvatarPromoteRow::default()
         };
         let curve = |grow_curve: &str| CurveInfo {
             grow_curve: grow_curve.to_owned(),
@@ -250,6 +354,93 @@ mod tests {
         assert_eq!(map[&FightProp::CurDefense.code()], 60.0);
         assert_eq!(map[&FightProp::BaseHp.code()], 1000.0);
         assert_eq!(map[&FightProp::HpPercent.code()], 0.5);
+    }
+
+    fn pack() -> std::sync::Arc<ResourcePack> {
+        let harness = crate::basic::testing::Harness::spawned();
+        harness.world.resource::<GameData>().0.clone()
+    }
+
+    fn relic(item_id: ItemId, main_prop: u32, append_props: Vec<u32>) -> Reliquary {
+        Reliquary {
+            item_id,
+            level: 1,
+            exp: 0,
+            main_prop,
+            append_props,
+        }
+    }
+
+    #[test]
+    fn weapon_affix_id_is_skill_affix_times_ten_plus_refinement() {
+        let pack = pack();
+        let mut aquila = Weapon {
+            item_id: AQUILA_FAVONIA,
+            level: 1,
+            exp: 0,
+            promote_level: 0,
+            refinement: 0,
+        };
+        let props = equip_props(&pack, Some(&aquila), &[]);
+        assert!((value(&props, FightProp::BaseAttack) - 47.537).abs() < 1e-4);
+        assert_eq!(value(&props, FightProp::AttackPercent), 0.2);
+
+        aquila.refinement = 1;
+        let unrefined_row = equip_props(&pack, Some(&aquila), &[]);
+        assert_eq!(value(&unrefined_row, FightProp::AttackPercent), 0.0);
+    }
+
+    #[test]
+    fn main_stat_value_is_the_level_row_entry_of_its_prop_type() {
+        let pack = pack();
+        let bracer = relic(RELIC, 90001, vec![901021, 901051, 901021]);
+        let props = equip_props(&pack, None, &[&bracer]);
+        assert_eq!(value(&props, FightProp::HpPercent), 0.07);
+        assert!((value(&props, FightProp::Hp) - 2.0 * 209.13).abs() < 1e-3);
+        assert!((value(&props, FightProp::Attack) - 13.62).abs() < 1e-4);
+        assert_eq!(value(&props, FightProp::AttackPercent), 0.0);
+    }
+
+    #[test]
+    fn a_two_piece_set_activates_only_the_first() {
+        let pack = pack();
+        let sets = &pack.item().reliquary_sets;
+        assert_eq!(active_set_affixes(&[(RELIC_SET, 2)], sets), [2_900_010]);
+        assert!(active_set_affixes(&[(RELIC_SET, 1)], sets).is_empty());
+        assert!(active_set_affixes(&[(42, 4)], sets).is_empty());
+
+        let bracer = relic(RELIC, 90001, Vec::new());
+        let necklace = relic(RELIC_NECKLACE, 90002, Vec::new());
+        let props = equip_props(&pack, None, &[&bracer, &necklace]);
+        assert!((value(&props, FightProp::HpPercent) - (0.07 + 0.18)).abs() < 1e-6);
+        assert_eq!(value(&props, FightProp::AttackPercent), 0.07);
+        assert_eq!(value(&props, FightProp::Attack), 0.0);
+    }
+
+    #[test]
+    fn a_four_piece_set_activates_both_set_affixes() {
+        let pack = pack();
+        let sets = &pack.item().reliquary_sets;
+        let active = active_set_affixes(&[(RELIC_SET, 5)], sets);
+        assert_eq!(active, [2_900_010, 2_900_011]);
+    }
+
+    #[test]
+    fn an_unchanged_rebuild_does_not_mark_prop_sources_changed() {
+        let mut harness = crate::basic::testing::Harness::spawned();
+        let player = harness.player;
+        let reason = open_shen_proto::game::ActionReasonType::ADD_AVATAR;
+        let notify = crate::avatar::AddNotify::Skip;
+        crate::avatar::obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify);
+        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        harness.world.clear_trackers();
+        rebuild_equip(&mut harness.world, avatar);
+        let sources = harness
+            .world
+            .entity(avatar)
+            .get_ref::<PropSources>()
+            .unwrap();
+        assert!(!sources.is_changed());
     }
 
     #[test]
