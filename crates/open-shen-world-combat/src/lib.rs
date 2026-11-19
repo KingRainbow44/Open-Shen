@@ -1,6 +1,7 @@
 //! Creature combat state: fight props, HP, life, energy and in-scene stamina.
 
 pub mod config;
+pub mod debt;
 pub mod energy;
 pub mod error;
 pub mod events;
@@ -27,6 +28,10 @@ use open_shen_world_scene::world::WorldState;
 use tracing::error;
 
 pub use config::CombatConfig;
+pub use debt::{
+    DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
+    set_hp_debt_limit, split_heal,
+};
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
 };
