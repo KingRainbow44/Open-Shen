@@ -1234,4 +1234,6 @@ None.
   built: `AdminRequest.region` and `.server`, `run_command`, `nodes.rs`, the account, ban, mail,
   calendar, dead-letter, proto, maintenance and audit-read methods, the admin server and the CLI;
   an offline grant answers `PlayerOffline` until multi's `offline_op.add` exists.
-
+- [11-19-2026] (09:56:00) `GodmodeOp { bool on = 1; }` and `AdminOp.godmode = 14` added on
+  `feat/game-godmode` for 034's `godmode` command, as designed above; the router audits it as
+  `godmode`.

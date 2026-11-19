@@ -380,6 +380,8 @@ State machine, per creature:
 4. `LifeStateChangeNotify { entity_id, life_state, source_entity_id, attack_tag, die_type,
    move_reliable_seq, server_buff_list }` to the viewers; for an avatar also
    `AvatarLifeStateChangeNotify { avatar_guid, .. }` to every player in the avatar's scene.
+   `change_hp`'s death sets `move_reliable_seq` to the dying creature's
+   `Motion.last_reliable_seq` plus 50 (wrapping), as official `changeLifeState`; a revive sends 0.
 5. Emit `LifeStateChanged { entity, from, to, killer }`.
 
 `revive`: requires `Dead`; sets HP (`Ratio` of max or `Flat`, at least 1), then
@@ -924,3 +926,15 @@ None.
 - [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`: 048 now passes a
   group gadget's world level adjusted level to `init_gadget_props` (Gadget above), so guarded
   gadgets get their official curve HP; the 017 additions and init tasks are ticked.
+- [11-19-2026] (09:56:00) `DieInfo.move_reliable_seq` on `feat/game-godmode`: `change_hp`
+  builds the death's `DieInfo` itself (the `From<&HpChange>` impl is gone) with the dying
+  creature's `Motion.last_reliable_seq` plus 50, wrapping, or 50 with no `Motion`, as official
+  `Creature::changeLifeState` reads `last_move_reliable_seq_ + 50`. Every death goes through
+  `change_hp`, `kill` included, so no `HpChange` field and no `fall.rs` change was needed. One
+  difference: official runs `Avatar::setMotionState` (fall damage) before storing the landing's
+  seq, so a fall death there carries the previous move's seq; here world-scene's `ENTITY_MOVE`
+  handler stores the landing first, so it carries the landing's own. Tests
+  `a_death_carries_the_dead_creatures_last_move_seq_plus_fifty` and
+  `a_creature_that_never_moved_dies_with_seq_fifty`, seen failing on a `todo!()` stub first. The
+  034 `godmode` executor now inserts and removes `GmInvincible`, so `guard.rs`'s godmode in-game
+  check can run.
