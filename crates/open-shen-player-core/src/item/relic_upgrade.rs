@@ -287,7 +287,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> Upgraded {
     }
 }
 
-pub(super) fn on_reliquary_upgrade(
+pub fn on_reliquary_upgrade(
     world: &mut World,
     ctx: &HandlerCtx,
     req: ReliquaryUpgradeReq,

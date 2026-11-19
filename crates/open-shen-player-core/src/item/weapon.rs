@@ -512,7 +512,7 @@ fn food_guids(guids: &[u64]) -> Vec<Guid> {
     guids.iter().copied().map(Guid).collect()
 }
 
-pub(super) fn on_weapon_upgrade(
+pub fn on_weapon_upgrade(
     world: &mut World,
     ctx: &HandlerCtx,
     req: WeaponUpgradeReq,
@@ -537,7 +537,7 @@ pub(super) fn on_weapon_upgrade(
     rsp
 }
 
-pub(super) fn on_calc_return_items(
+pub fn on_calc_return_items(
     world: &mut World,
     ctx: &HandlerCtx,
     req: CalcWeaponUpgradeReturnItemsReq,
@@ -562,7 +562,7 @@ pub(super) fn on_calc_return_items(
     rsp
 }
 
-pub(super) fn on_weapon_promote(
+pub fn on_weapon_promote(
     world: &mut World,
     ctx: &HandlerCtx,
     req: WeaponPromoteReq,

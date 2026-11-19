@@ -29,9 +29,14 @@ pub use limits::{BagLimits, BagOverrides, LegendaryKeyLimit, Limit};
 pub use notify::{flush_item_notifies, item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
-pub use relic_upgrade::{RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded};
+pub use relic_upgrade::{
+    RelicExp, UpgradePlan as RelicUpgradePlan, Upgraded as RelicUpgraded, on_reliquary_upgrade,
+};
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
-pub use weapon::{FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan};
+pub use weapon::{
+    FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan,
+    on_calc_return_items, on_weapon_promote, on_weapon_upgrade,
+};
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,10 +148,6 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
-    registrar.on_request(weapon::on_weapon_upgrade);
-    registrar.on_request(weapon::on_calc_return_items);
-    registrar.on_request(weapon::on_weapon_promote);
-    registrar.on_request(relic_upgrade::on_reliquary_upgrade);
     registrar.react(|schedule| {
         schedule.add_systems(
             notify::flush_store
