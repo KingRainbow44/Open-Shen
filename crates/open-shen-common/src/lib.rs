@@ -163,6 +163,41 @@ mod tests {
     }
 
     #[test]
+    fn mail_bin_encoding_matches_the_golden_bytes() {
+        let bytes = [
+            0x08, 0x03, 0x12, 0x07, 0x12, 0x03, 0x0a, 0x01, 0x74, 0x28, 0x02, 0x18, 0xe8, 0x07,
+            0x20, 0xd0, 0x0f, 0x28, 0x01, 0x30, 0x02, 0x39, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x40, 0x01, 0x48, 0x02, 0x50, 0x07,
+        ];
+        let text = proto::MailText {
+            title: "t".into(),
+            ..proto::MailText::default()
+        };
+        let body = proto::MailBody {
+            content: Some(proto::mail_body::Content::Text(text)),
+            importance: proto::MailImportance::STARRED,
+            ..proto::MailBody::default()
+        };
+        let expected = proto::MailBin {
+            id: 3,
+            body: Some(body),
+            sent_at_ms: 1000,
+            expire_at_ms: 2000,
+            read: true,
+            attachment: proto::MailAttachmentState::CLAIMING,
+            claim_request: 9,
+            collect_state: 1,
+            source: proto::MailSource::GLOBAL,
+            global_id: 7,
+            ..proto::MailBin::default()
+        };
+
+        let bin = proto::MailBin::decode(&bytes).unwrap();
+        assert_eq!(bin, expected);
+        assert_eq!(bin.encode_to_vec(), bytes);
+    }
+
+    #[test]
     fn calendar_entry_bin_encoding_matches_the_golden_bytes() {
         let bytes = [
             0x08, 0x01, 0x10, 0x02, 0x18, 0x03, 0x20, 0xe8, 0x07, 0x28, 0xd0, 0x0f, 0x32, 0x06,

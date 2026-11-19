@@ -27,6 +27,17 @@ message MailAttachment
   field 1 item ItemCount implicit
   field 2 level uint32 implicit
   field 3 promote_level uint32 implicit
+message MailBin
+  field 1 id uint32 implicit
+  field 2 body MailBody implicit
+  field 3 sent_at_ms uint64 implicit
+  field 4 expire_at_ms uint64 implicit
+  field 5 read bool implicit
+  field 6 attachment MailAttachmentState implicit
+  field 7 claim_request fixed64 implicit
+  field 8 collect_state uint32 implicit
+  field 9 source MailSource implicit
+  field 10 global_id uint32 implicit
 message MailBody
   field 1 template MailTemplate implicit oneof content
   field 2 text MailText implicit oneof content
@@ -48,7 +59,16 @@ message VecBin
   field 1 x float implicit
   field 2 y float implicit
   field 3 z float implicit
+enum MailAttachmentState
+  value 0 MAIL_ATTACHMENT_STATE_NONE
+  value 1 MAIL_ATTACHMENT_STATE_UNCLAIMED
+  value 2 MAIL_ATTACHMENT_STATE_CLAIMING
+  value 3 MAIL_ATTACHMENT_STATE_CLAIMED
 enum MailImportance
   value 0 MAIL_IMPORTANCE_NONE
   value 1 MAIL_IMPORTANCE_NORMAL
   value 2 MAIL_IMPORTANCE_STARRED
+enum MailSource
+  value 0 MAIL_SOURCE_GAME
+  value 1 MAIL_SOURCE_ADMIN
+  value 2 MAIL_SOURCE_GLOBAL
