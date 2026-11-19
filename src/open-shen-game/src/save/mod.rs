@@ -32,7 +32,7 @@ use crate::login::node::{publish_status, status};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use cadence::LastSave;
 use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
-use wait::{SaveWaitEntry, WaitingBlock};
+use wait::{BlockCoverage, SaveWaitEntry, WaitingBlock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaveReason {
@@ -145,7 +145,8 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     }
     info!("player {} left: {reason:?}", uid.0);
     if let Some(online) = online {
-        enter_save_wait(cx.env(), uid, &online);
+        let held = owner_blocks(cx, uid, &versions);
+        enter_save_wait(cx.env(), uid, &online, held);
     }
 }
 
@@ -187,9 +188,14 @@ fn reenter(
 }
 
 /// Until its newest unacknowledged saves land, no other game may load the player; else `Offline`.
-pub(crate) fn enter_save_wait(env: &RuntimeEnv, uid: Uid, online: &OnlineEntry) {
+pub(crate) fn enter_save_wait(
+    env: &RuntimeEnv,
+    uid: Uid,
+    online: &OnlineEntry,
+    held: Option<BTreeMap<BlockId, WaitingBlock>>,
+) {
     let waiting = env.saves.with_latest(uid, |jobs| {
-        let entry = wait_entry(online, &jobs)?;
+        let entry = wait_entry(online, &jobs, held)?;
         env.login.waits.insert(uid, entry);
         Some(())
     });
@@ -201,9 +207,17 @@ pub(crate) fn enter_save_wait(env: &RuntimeEnv, uid: Uid, online: &OnlineEntry) 
 }
 
 /// `None` without a player save waiting: its block saves alone do not hold the player here.
-fn wait_entry(online: &OnlineEntry, jobs: &[&SaveJob]) -> Option<SaveWaitEntry> {
+fn wait_entry(
+    online: &OnlineEntry,
+    jobs: &[&SaveJob],
+    held: Option<BTreeMap<BlockId, WaitingBlock>>,
+) -> Option<SaveWaitEntry> {
+    let coverage = match held {
+        Some(_) => BlockCoverage::Every,
+        None => BlockCoverage::Unacked,
+    };
     let mut player = None;
-    let mut blocks = BTreeMap::new();
+    let mut blocks = held.unwrap_or_default();
     for job in jobs {
         match (job.key, &job.body) {
             (AggregateKey::Player(_), SaveBody::Player { envelope, .. }) => {
@@ -213,6 +227,7 @@ fn wait_entry(online: &OnlineEntry, jobs: &[&SaveJob]) -> Option<SaveWaitEntry> 
                 let waiting = WaitingBlock {
                     version: job.version,
                     groups: groups.clone(),
+                    acked: false,
                 };
                 blocks.insert(block, waiting);
             }
@@ -228,8 +243,32 @@ fn wait_entry(online: &OnlineEntry, jobs: &[&SaveJob]) -> Option<SaveWaitEntry> 
         account: online.account,
         created_at: online.created_at,
         blocks,
+        coverage,
         player_acked: false,
     })
+}
+
+/// Every block the owner's world holds, at its version; `None` in a world it does not own.
+fn owner_blocks(
+    cx: &WorldCx<'_>,
+    uid: Uid,
+    versions: &SaveVersions,
+) -> Option<BTreeMap<BlockId, WaitingBlock>> {
+    if cx.key().owner != uid {
+        return None;
+    }
+    let store = cx.world.get_resource::<BlockStore>()?;
+
+    let mut held = BTreeMap::new();
+    for (block, groups) in store.blocks() {
+        let waiting = WaitingBlock {
+            version: versions.blocks.get(&block).copied().unwrap_or_default(),
+            groups: Arc::new(groups.clone()),
+            acked: true,
+        };
+        held.insert(block, waiting);
+    }
+    Some(held)
 }
 
 /// The owner's dirty blocks at their versions plus one; a world without groups has none.
@@ -554,6 +593,7 @@ mod tests {
             account: AccountId(UID),
             created_at: UnixMillis(42),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(UID), waiting);
@@ -982,6 +1022,24 @@ mod tests {
         }
 
         #[tokio::test(start_paused = true)]
+        async fn a_save_wait_relogin_after_the_world_stopped_asks_dbgate_for_no_block() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            harness.dbgate.hold_block_saves();
+            log_out(&world).await;
+            written(harness.dbgate.next_save().await).await;
+            let _unanswered = harness.dbgate.next_block_save().await;
+            world.finished().await;
+            harness.start_login(8, UID);
+            harness.node.commit().await;
+            harness.gate.login_rsp(8).await;
+            let (group, versions) = held(&harness.world(UID)).await;
+            assert_eq!(group.as_ref(), picked().get(&GroupId(7)));
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(1))]));
+            assert_eq!(harness.dbgate.block_loads(), 0);
+        }
+
+        #[tokio::test(start_paused = true)]
         async fn a_save_wait_relogin_takes_its_waiting_block_over_the_dbgate_row() {
             let mut harness = born::stock_harness("").await;
             let stale = BlockGroups::from([(GroupId(7), SaveEnvelope::default())]);
@@ -995,6 +1053,7 @@ mod tests {
             let waiting = wait::WaitingBlock {
                 version: DataVersion(3),
                 groups: Arc::new(picked()),
+                acked: false,
             };
             let entry = SaveWaitEntry {
                 epoch: LoginEpoch::new(3).unwrap(),
@@ -1003,6 +1062,7 @@ mod tests {
                 account: AccountId(UID),
                 created_at: UnixMillis(42),
                 blocks: BTreeMap::from([(BLOCK, waiting)]),
+                coverage: BlockCoverage::Unacked,
                 player_acked: false,
             };
             harness.env.login.waits.insert(Uid(UID), entry);

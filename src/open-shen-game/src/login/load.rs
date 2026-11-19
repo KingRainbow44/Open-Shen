@@ -12,7 +12,7 @@ use open_shen_types::{BlockId, Retcode, Uid, UnixMillis};
 
 use super::driver::LoginError;
 use crate::save::envelope::{BlockGroups, EnvelopeError, open_block, open_player};
-use crate::save::wait::{SaveWaitCache, WaitingBlock};
+use crate::save::wait::{BlockCoverage, SaveWaitCache, WaitingBlock};
 
 pub(crate) struct LoadedPlayer {
     pub envelope: Arc<SaveEnvelope>,
@@ -30,15 +30,20 @@ pub(crate) struct LoadedBlock {
     pub groups: BlockGroups,
 }
 
-/// The save-wait entry when there is one: dbgate may still hold the older row.
+/// The save-wait entry when there is one: dbgate may still hold older rows.
 pub(crate) async fn load(
     broker: &Broker,
     waits: &SaveWaitCache,
     uid: Uid,
 ) -> Result<LoadedPlayer, LoginError> {
     if let Some(entry) = waits.get(uid) {
-        let rows = block_pages(broker, uid, Vec::new(), 0).await?;
-        let mut blocks = open_blocks(uid, rows).await?;
+        let mut blocks = match entry.coverage {
+            BlockCoverage::Every => BTreeMap::new(),
+            BlockCoverage::Unacked => {
+                let rows = block_pages(broker, uid, Vec::new(), 0).await?;
+                open_blocks(uid, rows).await?
+            }
+        };
         overlay_waiting(&mut blocks, &entry.blocks);
         return Ok(LoadedPlayer {
             envelope: entry.envelope,

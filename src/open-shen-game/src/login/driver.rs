@@ -599,6 +599,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         }
     }
@@ -706,7 +707,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_save_wait_hit_loads_the_player_without_asking_dbgate() {
+    async fn a_save_wait_hit_loads_without_asking_dbgate() {
         let mut harness = harness().await;
         let entry = SaveWaitEntry {
             epoch: LoginEpoch::new(3).unwrap(),
@@ -715,6 +716,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);
@@ -725,6 +727,7 @@ mod tests {
         assert!(harness.env.login.waits.get(Uid(10001)).is_none());
         let load = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_load());
         assert!(load.await.is_err(), "dbgate was not asked");
+        assert_eq!(harness.dbgate.block_loads(), 0);
         harness.shutdown().await;
     }
 
@@ -742,6 +745,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);
@@ -799,6 +803,7 @@ mod tests {
             account: open_shen_types::AccountId(10001),
             created_at: open_shen_types::UnixMillis(42),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), entry);

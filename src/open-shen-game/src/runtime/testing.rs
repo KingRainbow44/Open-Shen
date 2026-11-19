@@ -221,6 +221,7 @@ pub(crate) struct Dbgate {
     /// Block rows by id; saves write them at once unless held, loads page through them.
     blocks: BlockRows,
     hold_blocks: Arc<AtomicBool>,
+    block_loads: Arc<AtomicUsize>,
     held_block_saves: mpsc::UnboundedReceiver<Request<SaveBlocksReq, SaveBlocksRsp>>,
     block_tasks: [JoinHandle<()>; 2],
 }
@@ -250,9 +251,14 @@ impl Dbgate {
         let hold_blocks = Arc::new(AtomicBool::new(false));
         let (held, held_block_saves) = mpsc::unbounded_channel();
         let saver = answer_block_saves(block_saves, blocks.clone(), hold_blocks.clone(), held);
+        let loaded = Arc::<AtomicUsize>::default();
         let block_tasks = [
             tokio::spawn(saver),
-            tokio::spawn(answer_block_loads(block_loads, blocks.clone())),
+            tokio::spawn(answer_block_loads(
+                block_loads,
+                blocks.clone(),
+                loaded.clone(),
+            )),
         ];
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
@@ -265,6 +271,7 @@ impl Dbgate {
             lister,
             blocks,
             hold_blocks,
+            block_loads: loaded,
             held_block_saves,
             block_tasks,
         }
@@ -277,6 +284,11 @@ impl Dbgate {
 
     pub(crate) async fn next_block_save(&mut self) -> Request<SaveBlocksReq, SaveBlocksRsp> {
         within(self.held_block_saves.recv()).await.unwrap()
+    }
+
+    /// `block.load` requests answered so far.
+    pub(crate) fn block_loads(&self) -> usize {
+        self.block_loads.load(Ordering::Relaxed)
     }
 
     pub(crate) fn block_rows(&self) -> Vec<BlockData> {
@@ -384,8 +396,13 @@ async fn answer_block_saves(
     }
 }
 
-async fn answer_block_loads(mut loads: Service<LoadBlocksReq, LoadBlocksRsp>, rows: BlockRows) {
+async fn answer_block_loads(
+    mut loads: Service<LoadBlocksReq, LoadBlocksRsp>,
+    rows: BlockRows,
+    loaded: Arc<AtomicUsize>,
+) {
     while let Some(request) = loads.next().await {
+        loaded.fetch_add(1, Ordering::Relaxed);
         let (blocks, next_block_id) = block_page(&lock(&rows), request.message.after_block_id);
         let reply = LoadBlocksRsp {
             retcode: Retcode::SUCC.0,

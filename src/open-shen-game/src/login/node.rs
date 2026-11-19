@@ -365,6 +365,7 @@ mod tests {
             account: AccountId(10002),
             created_at: UnixMillis(0),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10002), waiting);
@@ -400,6 +401,7 @@ mod tests {
             account: AccountId(10001),
             created_at: UnixMillis(0),
             blocks: Default::default(),
+            coverage: crate::save::wait::BlockCoverage::Every,
             player_acked: false,
         };
         harness.env.login.waits.insert(Uid(10001), waiting);

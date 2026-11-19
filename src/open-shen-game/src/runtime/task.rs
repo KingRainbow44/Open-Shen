@@ -459,7 +459,7 @@ pub(super) async fn supervise(
         env.directory.remove(key, id);
         env.sessions.kick_world(id, CloseReason::ServerKick);
         for (uid, online) in env.login.locator.remove_world(id) {
-            save::enter_save_wait(&env, uid, &online);
+            save::enter_save_wait(&env, uid, &online, None);
         }
     }
     stats::world_stopped(key.kind);

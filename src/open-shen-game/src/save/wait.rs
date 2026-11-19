@@ -19,8 +19,9 @@ pub struct SaveWaitEntry {
     pub envelope: Arc<SaveEnvelope>,
     pub account: AccountId,
     pub created_at: UnixMillis,
-    /// Block saves not acknowledged yet; another game would load the older rows.
+    /// Official `block_info_map`: the owner's blocks, each acked or still saving.
     pub blocks: BTreeMap<BlockId, WaitingBlock>,
+    pub coverage: BlockCoverage,
     /// The player save at `version` is acknowledged; the entry waits on `blocks` alone.
     pub player_acked: bool,
 }
@@ -29,6 +30,17 @@ pub struct SaveWaitEntry {
 pub struct WaitingBlock {
     pub version: DataVersion,
     pub groups: Arc<BlockGroups>,
+    /// Its save at `version` landed; another game may load the row from dbgate.
+    pub acked: bool,
+}
+
+/// Which of the owner's blocks `SaveWaitEntry::blocks` holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlockCoverage {
+    /// Every block its world held at the leave, so a relogin asks dbgate for none.
+    Every,
+    /// Only the saves still queued, laid over dbgate's rows: no world store was at hand.
+    Unacked,
 }
 
 /// Std lock, never held across an await.
@@ -71,16 +83,14 @@ impl SaveWaitCache {
             AggregateKey::Player(_) if entry.version <= version => entry.player_acked = true,
             AggregateKey::Player(_) => {}
             AggregateKey::Block(_, block) => {
-                if entry
-                    .blocks
-                    .get(&block)
-                    .is_some_and(|waiting| waiting.version <= version)
+                if let Some(waiting) = entry.blocks.get_mut(&block)
+                    && waiting.version <= version
                 {
-                    entry.blocks.remove(&block);
+                    waiting.acked = true;
                 }
             }
         }
-        if !entry.player_acked || !entry.blocks.is_empty() {
+        if !entry.player_acked || entry.blocks.values().any(|waiting| !waiting.acked) {
             return None;
         }
 
@@ -141,6 +151,7 @@ mod tests {
             account: AccountId(1),
             created_at: UnixMillis(0),
             blocks: BTreeMap::new(),
+            coverage: BlockCoverage::Every,
             player_acked: false,
         }
     }
@@ -149,6 +160,7 @@ mod tests {
         WaitingBlock {
             version: DataVersion(version),
             groups: Arc::default(),
+            acked: false,
         }
     }
 
@@ -228,8 +240,22 @@ mod tests {
         assert!(cache.mark_acked(key, version).is_none());
         let (key, version) = block(4, 1);
         let done = cache.mark_acked(key, version).unwrap();
-        assert!(done.blocks.is_empty());
+        assert!(done.blocks.values().all(|waiting| waiting.acked));
         assert!(cache.is_empty());
+    }
+
+    #[test]
+    fn blocks_acked_before_the_leave_hold_nothing_back() {
+        let cache = SaveWaitCache::default();
+        let mut waiting_entry = entry(3);
+        let clean = WaitingBlock {
+            acked: true,
+            ..waiting(2)
+        };
+        waiting_entry.blocks = BTreeMap::from([(BlockId(1), clean)]);
+        cache.insert(UID, waiting_entry);
+        let (key, version) = player(3);
+        assert!(cache.mark_acked(key, version).is_some());
     }
 
     #[test]

@@ -67,6 +67,10 @@ impl BlockStore {
         self.0.get(&block)?.groups.get(&group)
     }
 
+    pub fn blocks(&self) -> impl Iterator<Item = (BlockId, &BTreeMap<GroupId, SaveEnvelope>)> {
+        self.0.iter().map(|(block, state)| (*block, &state.groups))
+    }
+
     pub(crate) fn store(&mut self, block: BlockId, group: GroupId, envelope: SaveEnvelope) {
         let state = self.0.entry(block).or_default();
         state.groups.insert(group, envelope);
