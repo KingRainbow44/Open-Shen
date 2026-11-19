@@ -25,6 +25,8 @@ pub struct DescriptorSet {
 pub struct MessageDescriptor {
     /// Base proto name, `"SceneEntityInfo"`.
     pub name: Cow<'static, str>,
+    /// The base `(open_shen.command)` id, its `MessageKind` value; None for any other message.
+    pub command: Option<u16>,
     pub fields: Cow<'static, [FieldDescriptor]>,
 }
 
@@ -32,6 +34,8 @@ pub struct MessageDescriptor {
 pub struct FieldDescriptor {
     /// Base proto field name.
     pub name: Cow<'static, str>,
+    /// Base `(open_shen.alts)`: other version field names that pair with it.
+    pub alts: Cow<'static, [Cow<'static, str>]>,
     /// In this set's numbering; 0 when the field is absent from it.
     pub number: u32,
     pub kind: FieldKind,
@@ -1056,6 +1060,7 @@ mod tests {
     fn field(name: &'static str, number: u32, kind: FieldKind, rule: FieldRule) -> FieldDescriptor {
         FieldDescriptor {
             name: Cow::Borrowed(name),
+            alts: Cow::Borrowed(&[]),
             number,
             kind,
             rule,
@@ -1069,6 +1074,7 @@ mod tests {
     fn message(name: &'static str, fields: Vec<FieldDescriptor>) -> MessageDescriptor {
         MessageDescriptor {
             name: Cow::Borrowed(name),
+            command: None,
             fields: Cow::Owned(fields),
         }
     }

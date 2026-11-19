@@ -49,6 +49,7 @@ mod tests {
 
     static PING_FIELDS: [FieldDescriptor; 1] = [FieldDescriptor {
         name: Cow::Borrowed("seq"),
+        alts: Cow::Borrowed(&[]),
         number: 1,
         kind: FieldKind::UInt32,
         rule: FieldRule::Implicit,
@@ -59,6 +60,7 @@ mod tests {
     }];
     static PING_MESSAGES: [MessageDescriptor; 1] = [MessageDescriptor {
         name: Cow::Borrowed("Ping"),
+        command: None,
         fields: Cow::Borrowed(&PING_FIELDS),
     }];
     static SET: DescriptorSet = DescriptorSet {

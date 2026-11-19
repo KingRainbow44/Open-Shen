@@ -17,7 +17,7 @@ pub(crate) fn emit_descriptor_set(
     if has_plain_field(schema, numbering) {
         // One call per field type-checks and const-evaluates faster than the full literal.
         w.line(format!(
-            "const fn {PLAIN_FIELD}(name: &'static str, number: u32, kind: {reflect}::FieldKind, rule: {reflect}::FieldRule) -> {reflect}::FieldDescriptor {{ {reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed(name), number, kind, rule, oneof: ::core::option::Option::None, mask: ::core::option::Option::None, entity_id: false, payload: ::core::option::Option::None }} }}"
+            "const fn {PLAIN_FIELD}(name: &'static str, number: u32, kind: {reflect}::FieldKind, rule: {reflect}::FieldRule) -> {reflect}::FieldDescriptor {{ {reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed(name), alts: ::std::borrow::Cow::Borrowed(&[]), number, kind, rule, oneof: ::core::option::Option::None, mask: ::core::option::Option::None, entity_id: false, payload: ::core::option::Option::None }} }}"
         ));
     }
     w.open(format!(
@@ -31,6 +31,11 @@ pub(crate) fn emit_descriptor_set(
             "name: ::std::borrow::Cow::Borrowed({}),",
             literal(&message.dotted)
         ));
+        let command = match message.command_id {
+            Some(id) => format!("::core::option::Option::Some({id})"),
+            None => "::core::option::Option::None".to_owned(),
+        };
+        w.line(format!("command: {command},"));
         w.open("fields: ::std::borrow::Cow::Borrowed(&[");
         for (index, field) in message.fields.iter().enumerate() {
             let (number, mask) = wire_of(schema, numbering, id, index);
@@ -69,9 +74,15 @@ pub(crate) fn emit_descriptor_set(
                 ),
                 None => "::core::option::Option::None".to_owned(),
             };
+            let alts: Vec<String> = field
+                .alts
+                .iter()
+                .map(|alt| format!("::std::borrow::Cow::Borrowed({})", literal(alt)))
+                .collect();
             w.line(format!(
-                "{reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed({}), number: {number}, kind: {reflect}::FieldKind::{}, rule: {rule}, oneof: {oneof}, mask: {mask}, entity_id: {}, payload: {payload} }},",
+                "{reflect}::FieldDescriptor {{ name: ::std::borrow::Cow::Borrowed({}), alts: ::std::borrow::Cow::Borrowed(&[{}]), number: {number}, kind: {reflect}::FieldKind::{}, rule: {rule}, oneof: {oneof}, mask: {mask}, entity_id: {}, payload: {payload} }},",
                 literal(&field.proto_name),
+                alts.join(", "),
                 field_kind(&field.ty),
                 field.entity_id
             ));
@@ -105,9 +116,13 @@ pub(crate) fn emit_descriptor_set(
 
 const PLAIN_FIELD: &str = "__plain_field";
 
-/// No oneof, mask, entity id or payload: the descriptor `PLAIN_FIELD` builds.
+/// No alts, oneof, mask, entity id or payload: the descriptor `PLAIN_FIELD` builds.
 fn is_plain(field: &FieldIr, mask: Option<&[open_shen_protobuf::MaskStep]>) -> bool {
-    field.oneof.is_none() && mask.is_none() && !field.entity_id && field.payload.is_none()
+    field.alts.is_empty()
+        && field.oneof.is_none()
+        && mask.is_none()
+        && !field.entity_id
+        && field.payload.is_none()
 }
 
 fn has_plain_field(schema: &Schema, numbering: Option<&Numbering>) -> bool {
