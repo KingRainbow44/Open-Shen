@@ -279,9 +279,11 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   promote level, opens the inherent proud skills now reached, rebuilds `Base` and the scene info,
   sends `AvatarPropNotify`, then `ProudSkillChangeNotify` when the inherent list changed (entity
   id through `WorldAvatarView`), and emits `AvatarPromoted`. Rebuilding `Talent` waits for
-  talents. Not built: official `internalUpgradePromoteLevel` sets current HP to full while alive
-  (042's current HP); `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade
-  and promotion both check, is never closed here.
+  talents. Not built: current HP goes to full while alive on promotion and on level-up alike
+  (official `internalUpgradePromoteLevel` and `upgradeLevel`, 042's current HP), while equip
+  changes alone keep the HP ratio (`wearEquipKeepHpRate`, `takeOffEquipKeepHpRate`);
+  `isAvatarSwitchClosed` (`FeatureSwitchMgr`, 142), which official upgrade and promotion both
+  check, is never closed here.
 - Promote rewards: `avatarPromoteRewardLevelList` and `avatarPromoteRewardIdList` of the avatar
   row; a reached level not in `taken_promote_rewards` is listed in
   `AvatarInfo.pending_promote_reward_list`; `AvatarPromoteGetRewardReq` grants it once with
@@ -912,7 +914,7 @@ Unit tests, in the file they cover:
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
-  `an_avatar_or_depot_id_of_zero_refuses_the_load`,
+  `an_avatar_or_depot_id_of_zero_refuses_the_load`; still to write:
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
 
@@ -1183,7 +1185,12 @@ None.
   0 off field; `fill_info` is added with world-combat. Correction: the 7.2 `AvatarUpgradeReq` is
   not mapped in v72 at all, so the 7.2 client's request goes unhandled and gets no response; it
   is not decoded as count 0. Base also lacks `item_param_list`, and the 7.2 `AvatarUpgradeRsp`
-  has no fight prop maps. Not built, and recorded: promotion sets current HP to full while alive
-  (official `internalUpgradePromoteLevel`, 042); `isAvatarSwitchClosed` (142) on upgrade and
+  has no fight prop maps. Not built, and recorded: promotion and level-up set current HP to full
+  while alive (official `internalUpgradePromoteLevel` and `upgradeLevel`, 042), equip changes
+  alone keep the ratio (`wearEquipKeepHpRate`); `isAvatarSwitchClosed` (142) on upgrade and
   promotion; the react system re-running `rebuild_equip` on 055 weapon or artifact upgrades;
   official `wearEquip`'s `useLevel` check (619), unused by 7.2 rows.
+- [11-19-2026] (01:40:35) Second review fixes: level-up refills HP like promotion (official
+  `upgradeLevel`), recorded for 042 with equip changes keeping the ratio; the three unbuilt
+  `persist.rs` tests are marked still to write; the world view test hook now answers only for an
+  avatar entity, so a call with the wrong entity fails it.
