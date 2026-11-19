@@ -24,6 +24,7 @@ const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
+const MAX_BLOCKS_PER_SAVE: usize = 1000;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub(crate) enum InvalidRequest {
@@ -35,6 +36,8 @@ pub(crate) enum InvalidRequest {
     ZeroVersion,
     #[error("offline op payload of {0} bytes is over 65536")]
     PayloadTooLarge(usize),
+    #[error("{0} blocks in one save, over {MAX_BLOCKS_PER_SAVE}")]
+    TooManyBlocks(usize),
     #[error("block {0} listed twice")]
     DuplicateBlock(u32),
     #[error("block id 0, the paging cursor's start")]
@@ -99,6 +102,9 @@ pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidReq
 
 pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
     let owner = uid(req.uid)?;
+    if req.blocks.len() > MAX_BLOCKS_PER_SAVE {
+        return Err(InvalidRequest::TooManyBlocks(req.blocks.len()));
+    }
     let mut seen = HashSet::with_capacity(req.blocks.len());
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
@@ -456,6 +462,26 @@ mod tests {
             ..SaveBlocksReq::default()
         };
         assert_eq!(block_writes(req), Err(InvalidRequest::DuplicateBlock(3)));
+    }
+
+    #[test]
+    fn a_save_over_the_block_limit_is_invalid() {
+        let blocks = |count: u32| SaveBlocksReq {
+            uid: 7,
+            blocks: (1..=count)
+                .map(|block_id| BlockData {
+                    block_id,
+                    data_version: 1,
+                    ..BlockData::default()
+                })
+                .collect(),
+            ..SaveBlocksReq::default()
+        };
+        assert_eq!(
+            block_writes(blocks(1001)),
+            Err(InvalidRequest::TooManyBlocks(1001))
+        );
+        assert_eq!(block_writes(blocks(1000)).unwrap().1.len(), 1000);
     }
 
     #[test]
