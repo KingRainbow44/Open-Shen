@@ -1484,6 +1484,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   off-by-default `[game]` option, stricter than official, call `stop` whenever the walk ends at a
   one way end, so a later `StartPlatform` restarts it (the answer's "not left running")? Until
   answered it stays started, as official (agent).
+- A pack without `BinOutput/LevelDesign/Routes` (built before format 2.1) loads no routes and
+  warns, so every `Config` platform is `UnknownRoute` and none moves (017, agent). Should those
+  platforms fall back to the old behaviour instead (a route counts as present when `route_id` is
+  nonzero, no simulation)? Recommended: warn only, since every format 2.1 pack carries the folder.
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
 
