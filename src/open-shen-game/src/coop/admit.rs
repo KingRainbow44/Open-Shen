@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::{
-    Entity, PlayerIndex, Resource, WallClock, World, WorldKind, WorldRole, emit,
+    Entity, PlayerIndex, PlayerUid, Resource, WallClock, World, WorldKind, WorldRole, emit,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{
-    Arrival, ScenePresence, TransferDest, TransferReason, jump_in_place,
+    Arrival, Destination, Entering, ScenePresence, TransferDest, TransferReason, jump_in_place,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
@@ -158,6 +158,58 @@ pub(crate) fn host_admits(world: &mut World, guest: Uid) -> Result<Arrival, Retc
         dest: join_dest(world, player, presence),
         reason: coop_reason(CoopReason::Apply, false, None),
     })
+}
+
+/// A guest's relogin re-enters its unfinished entry, where it stands, else the host's join.
+pub(crate) fn rejoin(world: &mut World, player: Entity) -> Option<Arrival> {
+    let owner = world.get_resource::<WorldState>()?.owner;
+    if world.get::<PlayerUid>(player)?.0 == owner {
+        return None;
+    }
+    if let Some(entering) = world.get::<Entering>(player).copied() {
+        // `begin_arrival` refuses a player mid-entry, so the relogin's arrival replaces it.
+        world.entity_mut(player).remove::<Entering>();
+        return Some(Arrival {
+            dest: dest_of(entering.dest),
+            reason: entering.reason,
+        });
+    }
+    if let Some(presence) = world.get::<ScenePresence>(player).copied() {
+        let location = world.get::<PlayerLocation>(player).copied();
+        let location = location.unwrap_or_default();
+        let dest = TransferDest::Pos {
+            scene_id: presence.scene_id,
+            pos: location.last_valid_pos,
+            rot: Some(location.last_valid_rot),
+        };
+        return Some(Arrival {
+            dest,
+            reason: TransferReason::Login,
+        });
+    }
+
+    let host = world.resource::<PlayerIndex>().get(owner)?;
+    let presence = world.get::<ScenePresence>(host).copied()?;
+
+    Some(Arrival {
+        dest: join_dest(world, host, presence),
+        reason: coop_reason(CoopReason::Apply, false, None),
+    })
+}
+
+fn dest_of(dest: Destination) -> TransferDest {
+    match dest.dungeon {
+        Some(dungeon_id) => TransferDest::Dungeon {
+            scene_id: dest.scene_id,
+            dungeon_id,
+            at: Some((dest.pos, dest.rot)),
+        },
+        None => TransferDest::Pos {
+            scene_id: dest.scene_id,
+            pos: dest.pos,
+            rot: Some(dest.rot),
+        },
+    }
 }
 
 /// Official `joinPlayerScene`: a host in a dungeon is joined in the big world it came from.

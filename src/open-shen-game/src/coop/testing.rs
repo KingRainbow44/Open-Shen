@@ -432,6 +432,24 @@ impl Coop {
         self.gate(session).send_packet(session, login.into(), 0);
         self.harness.node.commit().await;
         self.harness.answer_load(Some(blob), version).await;
+        self.logged_in(session).await
+    }
+
+    /// A login of `uid` on `session` while it is still online here: a rebind, nothing loaded.
+    pub(crate) async fn relogin(&mut self, session: u32, uid: Uid) -> Vec<Packet> {
+        self.gate(session)
+            .open_login(session, uid.0, u64::from(session));
+        let login = PlayerLoginReq {
+            client_token: session,
+            ..PlayerLoginReq::default()
+        };
+        self.gate(session).send_packet(session, login.into(), 0);
+        self.harness.node.commit().await;
+        self.logged_in(session).await
+    }
+
+    /// What reaches `session` up to its `PlayerLoginRsp` and its `PlayerEnterSceneNotify`.
+    async fn logged_in(&mut self, session: u32) -> Vec<Packet> {
         let last = MessageKind::PlayerLoginRsp;
         let mut packets = self.gate(session).packets_until(session, last).await;
         if !packets
@@ -441,6 +459,7 @@ impl Coop {
             let last = MessageKind::PlayerEnterSceneNotify;
             packets.extend(self.gate(session).packets_until(session, last).await);
         }
+
         packets
     }
 
@@ -454,6 +473,19 @@ impl Coop {
         }
         self.harness.shutdown().await;
     }
+}
+
+/// The login retcode, then the scene and reason of the entry, when `packets` hold both.
+pub(crate) fn entered(packets: &[Packet]) -> Option<(i32, u32, u32)> {
+    let retcode = packets.iter().find_map(|packet| match packet {
+        Packet::PlayerLoginRsp(rsp) => Some(rsp.retcode),
+        _ => None,
+    })?;
+    let (scene_id, reason) = packets.iter().find_map(|packet| match packet {
+        Packet::PlayerEnterSceneNotify(notify) => Some((notify.scene_id, notify.enter_reason)),
+        _ => None,
+    })?;
+    Some((retcode, scene_id, reason))
 }
 
 fn gate_of<'a>(here: &'a mut Gate, peer: &'a mut Option<Peer>, session: u32) -> &'a mut Gate {

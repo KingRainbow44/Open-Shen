@@ -326,6 +326,25 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_held_guest_logging_in_again_lands_back_in_the_hosts_scene() {
+        let mut coop = Coop::joined().await;
+        let mut batch = OutboundBatch::default();
+        batch.session_close(coop.harness.gate.key(9).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(batch).unwrap();
+        coop.pass(10).await;
+        let packets = coop.relogin(10, GUEST).await;
+        let entered = testing::entered(&packets);
+        assert_eq!(
+            entered,
+            Some((Retcode::SUCC.0, 3, TransferReason::Login.code()))
+        );
+        coop.placed(10, &packets).await;
+        assert_eq!(coop.harness.world(GUEST.0).key(), big(HOST));
+        assert_eq!(mode(&coop).await, WorldMode::Multi);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_stopping_coop_world_sends_every_guest_home() {
         let mut coop = Coop::joined().await;
         coop.world(HOST).shutdown().await;

@@ -221,7 +221,11 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     }
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
-    let call = EnterCall::Login(LoginEnterKind::Relogin);
+    // world-scene's `Resume` is the owner's; a guest without a host is refused by it and kicked.
+    let call = coop::rejoin(cx.world, player).map_or(
+        EnterCall::Login(LoginEnterKind::Relogin),
+        EnterCall::Arrival,
+    );
     let retcode = enter_or_await_born(cx, &input, player, call);
     let version = cx
         .world

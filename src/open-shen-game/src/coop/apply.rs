@@ -876,6 +876,63 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_guest_held_mid_arrival_logs_in_again_into_that_arrival() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        applied(&mut coop).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
+        coop.arrive(9, GUEST, target, (blob, version)).await;
+        let mut close = OutboundBatch::default();
+        close.session_close(coop.harness.gate.key(9).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(close).unwrap();
+        coop.pass(1).await;
+        let packets = coop.relogin(10, GUEST).await;
+        let entered = testing::entered(&packets);
+        assert_eq!(
+            entered,
+            Some((Retcode::SUCC.0, 3, TransferReason::TeamJoin.code()))
+        );
+        coop.placed(10, &packets).await;
+        assert_eq!(host_world_state(&coop).await, (WorldMode::Multi, true, 0));
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guest_held_before_its_first_entry_logs_in_again_at_the_host() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        applied(&mut coop).await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
+        let open = TunnelSessionOpen {
+            uid: GUEST.0,
+            account_id: GUEST.0,
+            login_epoch: 9,
+            transfer: Some(target),
+            ..TunnelSessionOpen::default()
+        };
+        coop.gate(9).open_with(9, &open, None);
+        let login = PlayerLoginReq {
+            client_token: 9,
+            ..PlayerLoginReq::default()
+        };
+        coop.gate(9).send_packet(9, login.into(), 0);
+        coop.harness.node.commit().await;
+        let mut close = OutboundBatch::default();
+        close.session_close(coop.harness.gate.key(9).session, CloseReason::ClientClose);
+        coop.harness.gate.tx.send(close).unwrap();
+        coop.pass(1).await;
+        coop.harness.answer_load(Some(blob), version).await;
+        coop.harness.dbgate.next_save().await;
+        let packets = coop.relogin(10, GUEST).await;
+        let entered = testing::entered(&packets);
+        assert_eq!(
+            entered,
+            Some((Retcode::SUCC.0, 3, TransferReason::TeamJoin.code()))
+        );
+        coop.placed(10, &packets).await;
+        assert_eq!(host_world_state(&coop).await, (WorldMode::Multi, true, 0));
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_transfer_waits_for_the_save_acknowledgement() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         applied(&mut coop).await;
