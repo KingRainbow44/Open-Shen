@@ -1849,3 +1849,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `MOVING_PLATFORM_USE_CONFIG`; replacement reads `is_replaceable` as above, with tests seen
   failing first. Official's Kahn ordering of replaceable groups (`ReplaceInfoMgr`) is not ported;
   the startup chain order stays.
+- [11-19-2026] (12:35:12) 039 knock-on from `feat/world-scene-weather-areas`: world-scene's
+  `set_weather_area` is removed; weather areas are per scene (`open_weather_area`,
+  `close_weather_area`). `load::weather_cell` is installed as 039's `WeatherCells` hook by
+  `PLUGIN`'s init, which every player's position weather needs, and the `weathers` gate passes
+  `scene_weather_areas` to `climate_at`.

@@ -1677,3 +1677,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `removeWeatherArea` on the context scene), with world-scene's scene weather areas and position
   weather (039, pick: official, banked); test
   `set_weather_area_state_fails_when_the_area_is_already_in_that_state`, seen failing first.
+- [11-19-2026] (12:35:12) On `feat/world-scene-weather-areas`: `EnterWeatherArea` bound in
+  `fns/scene.rs` over 039's `enter_weather_area` (official `findWeatherArea` on the frame's scene,
+  then `updateCurrentWeatherArea` for the context player): 0, or -1 when the height area is not
+  open or the player is offline; test
+  `enter_weather_area_needs_the_area_open_and_the_context_player_online`, seen failing first.

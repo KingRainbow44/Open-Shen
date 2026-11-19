@@ -849,7 +849,9 @@ runs on `join_scene` with no `prev` (official `playerEnter`), with no area on `l
 moved past 0.5 m on the plane or 10 m up or down from its `ClimateCheck` (official
 `updateClimateMeter` and `check_climate_position_`, with `prev`), for every player of the scene
 after `open_weather_area` with no `prev` (`onAddWeather`), and for the players standing in the
-area after `close_weather_area` with their `prev` (`WeatherArea::removeAllPlayers`). There is no
+area after `close_weather_area` with their `prev` (`WeatherArea::removeAllPlayers`), and from
+053's `EnterWeatherArea` through `enter_weather_area`, which gives a player an open height area
+of the scene wherever it stands (`WeatherAreaNotOpen` otherwise). There is no
 per-player set: official `SetWeatherAreaState` opens and closes the scene's area (053). The
 climate is the row's `defaultClimate` (7.2's `CLIMATE_VOLCANO_OUTSIDE` has no recovered code
 and stays `CLIMATE_NONE`). The weather lock is the owner's; official reads it only to hold the
@@ -876,6 +878,9 @@ pub fn scene_weather_areas(world: &World, scene: SceneId) -> WeatherAreas;
 pub fn open_weather_area(world: &mut World, scene: SceneId, area: WeatherAreaId)
     -> Result<(), SceneError>;
 pub fn close_weather_area(world: &mut World, scene: SceneId, area: WeatherAreaId)
+    -> Result<(), SceneError>;
+/// Official `ScriptLib::EnterWeatherArea`: `player` takes `area` if it is open in `scene`.
+pub fn enter_weather_area(world: &mut World, scene: SceneId, player: Entity, area: WeatherAreaId)
     -> Result<(), SceneError>;
 /// Official `findWeatherAreaByPosition`: the open height area's row at `pos`.
 pub fn weather_area_at<'t>(tables: &'t SceneTables, scene: SceneId, pos: Vec3, cell: MeshCell,
@@ -912,7 +917,15 @@ where official has no grid and the climate is `NONE`), and installs the same loo
 The scene's open and closed areas are `scene_weather_areas`: for a World or Room scene (official
 `isPlayerScene`) the owned world's `OwnedScene.weather_areas`, absent until an open or close and
 saved as official `PlayerWorldScene` does; for any other scene `SceneWeather` on its root while
-spawned, never saved; `WeatherAreas::init` over either.
+spawned, never saved. A read returns the stored state as is, else `init` over an empty state.
+`init` runs over the stored state once, when `get_or_spawn_scene_of_kind` spawns the scene, as
+official `Scene::init` calls `initWeatherArea` after `fromBin`; running it per read would close
+again a weather area whose other height area is shut after one of them was opened.
+Official `RoomScene::initWeatherArea` is a no-op, so a Room scene inits nothing and has no open
+area unless one is opened in it. Official `RoomScene::findWeatherAreaByPosition` looks the area
+up in the main world scene at the room's position in the world
+(`JsonConfigMgr::findRoomPositionInWorld`); no room position table exists, so that is not built
+and a player in a room has no weather area (7.2 ships no room weather shapes either).
 `init` is official `initWeatherArea` over the loaded state: each row of the scene whose height
 area is not open and whose weather area is not closed opens its height area when
 `isDefaultValid`, else closes its weather area, in ascending `areaID` (official walks a hash
@@ -1224,7 +1237,10 @@ Unit tests:
   `init_opens_valid_height_areas_and_closes_the_rest`,
   `climate_at_skips_a_closed_weather_area_and_reads_an_opened_one`,
   `a_height_area_not_open_is_climate_none`,
-  `opening_and_closing_moves_the_owner_scene_weather_areas`.
+  `opening_and_closing_moves_the_owner_scene_weather_areas`,
+  `opening_one_height_area_of_a_shut_weather_area_keeps_it_open`,
+  `entering_a_weather_area_needs_it_open_and_ignores_position`,
+  `a_saved_world_scene_takes_init_once_when_it_spawns`, `a_room_scene_inits_no_weather_areas`.
 - `time.rs`: `game_time_advances_one_minute_per_second`, `a_locked_game_time_does_not_advance`,
   `a_guest_pause_does_not_pause_the_world`, `set_game_time_never_moves_backwards`,
   `the_hour_timer_fires_at_each_game_hour`,
@@ -1611,3 +1627,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `weather.rs` tests, seen failing on stubs first; the five tests of the per-player
   `set_weather_area` went with it. 053 binds `SetWeatherAreaState`. Not built: the forecast
   refresh (`refreshWeatherArea`, the only reader of the weather lock) and 045's climate setter.
+- [11-19-2026] (12:35:12) Review fixes on `feat/world-scene-weather-areas`: `init` runs once at
+  scene spawn over the stored state and reads return it as is, so opening one height area of a
+  weather area whose rows all start shut no longer closes it again; a Room scene inits none and
+  room weather at the room's world position is not built (no room position table). Added
+  `enter_weather_area` for 053's `EnterWeatherArea`. Four new `weather.rs` tests, seen failing
+  first; the test pack's `RAINY` gained a second, shut height area.

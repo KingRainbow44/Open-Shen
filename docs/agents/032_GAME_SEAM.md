@@ -1483,3 +1483,7 @@ None.
 - [11-19-2026] (07:21:55) Watcher review fixes: the `QuestStateChanged` entry names its
   player-watcher route and `ParentQuestStateChanged` has its own entry; `AvatarDied` resolves a
   gadget killer to its top owner and reads official `getCreatureDescribeId`.
+- [11-19-2026] (12:35:12) 039 knock-on from `feat/world-scene-weather-areas`: world-scene's
+  `set_weather_area` is removed, so no executor will call it. Weather areas are per scene
+  (`open_weather_area`, `close_weather_area`); 045's `ChangeEnviroWeather` needs a climate setter
+  on the scene's weather area (039, not built).
