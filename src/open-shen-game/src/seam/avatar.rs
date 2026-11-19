@@ -2,8 +2,10 @@
 
 use open_shen_ecs::prelude::{Entity, PropSources, Registrar, World};
 use open_shen_player_core::avatar::props::fight_prop_map;
-use open_shen_player_core::avatar::{AvatarCore, avatar_info, level_prop_pair};
+use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
 use open_shen_proto::game::{FightPropPair, SceneEntityInfo, SceneTeamAvatar};
+use open_shen_types::EntityId;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -12,7 +14,14 @@ pub(super) fn register(r: &mut Registrar) {
         let mut hooks = world.resource_mut::<InfoHooks>();
         hooks.entity.push(avatar_entity_props);
         hooks.team_avatar.push(team_avatar_info);
+        world.insert_resource(WorldAvatarView {
+            entity_id: Some(scene_entity_id),
+        });
     });
+}
+
+fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {
+    world.get::<InScene>(avatar).map(|in_scene| in_scene.id)
 }
 
 /// Official `Creature::toClient`: the level pair, then the fight props without the ability layer.
