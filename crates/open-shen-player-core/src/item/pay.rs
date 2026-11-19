@@ -4,6 +4,7 @@ use open_shen_types::ItemCount;
 use tracing::error;
 
 use super::grant::merge;
+use super::notify::{queue_stack_change, queue_stack_deleted};
 use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
 use super::{Currency, ItemClass, classify};
 use crate::basic::props::queue_currency_notify;
@@ -21,7 +22,7 @@ pub struct CostToken {
     reason: ActionReasonType,
 }
 
-/// Equal ids are summed first; only currencies are payable until the material rows exist.
+/// Equal ids are summed first; currencies and materials are payable, nothing else.
 pub fn check_cost(
     world: &World,
     player: Entity,
@@ -38,15 +39,22 @@ pub fn check_cost(
         return Err(Retcode::FAIL);
     }
     for line in &lines {
-        let Some(ItemClass::Currency(currency)) = classify(&data, line.item) else {
-            return Err(Retcode::FAIL);
-        };
-        // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
-        let debt = world
-            .get::<CurrencyDebt>(player)
-            .map_or(0, |debt| debt.get(currency));
-        if debt > 0 || count(world, player, line.item) < line.count {
-            return Err(currency.not_enough());
+        let held = count(world, player, line.item);
+        match classify(&data, line.item) {
+            Some(ItemClass::Currency(currency)) => {
+                // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
+                let debt = world
+                    .get::<CurrencyDebt>(player)
+                    .map_or(0, |debt| debt.get(currency));
+                if debt > 0 || held < line.count {
+                    return Err(currency.not_enough());
+                }
+            }
+            Some(ItemClass::Material) if held < line.count => {
+                return Err(Retcode::ITEM_COUNT_NOT_ENOUGH);
+            }
+            Some(ItemClass::Material) => {}
+            _ => return Err(Retcode::FAIL),
         }
     }
     Ok(CostToken {
@@ -90,11 +98,18 @@ pub fn pay(world: &mut World, token: CostToken) {
         let mut entity = world.entity_mut(player);
         let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
         stacks.set(line.item, left);
-        if let Some(ItemClass::Currency(currency)) = classify(&data, line.item) {
-            queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
-            if currency == Currency::Resin {
-                resin::on_changed(world, player);
+        match classify(&data, line.item) {
+            Some(ItemClass::Currency(currency)) => {
+                queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
+                if currency == Currency::Resin {
+                    resin::on_changed(world, player);
+                }
             }
+            Some(ItemClass::Material) if left.count == 0 => {
+                queue_stack_deleted(world, player, stack.guid);
+            }
+            Some(ItemClass::Material) => queue_stack_change(world, player, line.item),
+            _ => {}
         }
         taken.push(ItemCount {
             item: line.item,
@@ -118,8 +133,11 @@ pub fn pay(world: &mut World, token: CostToken) {
 mod tests {
     use open_shen_types::ItemId;
 
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{StoreItemChangeNotify, StoreItemDelNotify, item};
+
     use super::*;
-    use crate::basic::testing::{DULL_BLADE, Harness};
+    use crate::basic::testing::{CHAIR, DULL_BLADE, Harness, ORE};
     use crate::event::PlayerEventKind;
     use crate::item::{Currency, count, grant};
 
@@ -183,6 +201,60 @@ mod tests {
             assert_eq!(check(&harness, &[line]).unwrap_err(), Retcode::FAIL);
         }
         assert!(check(&harness, &[]).is_ok());
+    }
+
+    #[test]
+    fn a_short_material_is_item_count_not_enough_and_furniture_is_not_payable() {
+        let harness = funded(&[(ORE, 5), (CHAIR, 1)]);
+        let short = check(&harness, &[(ORE, 6)]);
+        assert_eq!(short.unwrap_err(), Retcode::ITEM_COUNT_NOT_ENOUGH);
+        let token = check(&harness, &[(ORE, 2), (ORE, 3)]).unwrap();
+        assert_eq!(token.lines, cost(&[(ORE, 5)]).0);
+        assert_eq!(check(&harness, &[(CHAIR, 1)]).unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn paying_a_material_sends_its_count_then_deletes_an_emptied_stack() {
+        let mut harness = funded(&[(ORE, 5), (MORA, 10)]);
+        let player = harness.player;
+        let ore_guid = harness
+            .world
+            .get::<crate::item::ItemStacks>(player)
+            .and_then(|stacks| stacks.stack(ORE))
+            .unwrap()
+            .guid;
+        let token = check(&harness, &[(ORE, 2), (MORA, 1)]).unwrap();
+        pay(&mut harness.world, token);
+        harness.settle();
+        let sent = harness.sent();
+        let change = sent
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::StoreItemChangeNotify)
+            .unwrap();
+        let change = StoreItemChangeNotify::try_from(change.clone()).unwrap();
+        let shown: Vec<_> = change
+            .item_list
+            .iter()
+            .map(|shown| match &shown.detail {
+                Some(item::Detail::Material(material)) => (shown.guid, material.count),
+                other => panic!("not a material: {other:?}"),
+            })
+            .collect();
+        assert_eq!(shown, [(ore_guid.0, 3)]);
+        assert!(
+            sent.iter()
+                .all(|p| p.kind() != MessageKind::StoreItemDelNotify)
+        );
+
+        let token = check(&harness, &[(ORE, 3)]).unwrap();
+        pay(&mut harness.world, token);
+        harness.settle();
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::StoreItemDelNotify]);
+        let deleted = StoreItemDelNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(deleted.guid_list, [ore_guid.0]);
+        assert_eq!(count(&harness.world, player, ORE), 0);
     }
 
     #[test]
