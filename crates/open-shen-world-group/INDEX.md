@@ -82,6 +82,9 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
     puzzle step by step; at each step the next suite's gadgets show in their new states without
     the group reloading, and after walking away until it unloads and returning, it is back in
     the step reached.
+  - [ ] **In-game:** at flow group 144004005 (scene 4, near x -687, z -144), each moving platform
+    of the entered suite starts from the route point its disk's `route_index` names, not point 0.
+    Waits on its quest: the group is `dynamic_load` (058 calling 046's `register_dynamic_group`).
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.

@@ -723,7 +723,8 @@ Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suit
 `persistent` are re-created after the suite (official "create dynamic monster"). For monsters
 that is every live monster at save (official `GroupBin.monster_map`, save field 12
 `persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
-the suites; `cleanBin` forgets the list. A monster's `dropped_hp_percent` is not saved (049).
+the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the group state, so a
+monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
 Extra suites: `add_extra_suite` creates the suite's members and triggers without removing
 anything; `remove_extra_suite` removes members and triggers that no other active suite holds,
@@ -1157,12 +1158,17 @@ Flow groups (`init_config.io_type = 1`, 377 groups in the 7.2 pack), as official
   pushes logic state to entities, M3). Triggers, monsters and gadgets become the disk's: the
   others go (`delTrigger`, a silent removal), the missing ones are added (triggers as default
   triggers). A present gadget takes the disk state through `MemberBuilders::set_state`; a missing
-  one spawns in it, with `platform_info`'s `route_id` and `is_started` when given. Regions and NPCs
-  are only added. Then `main` is set and the suite notified.
-- Load (official `initFlowGroup`): the target suite, else the saved one while the disk has it,
-  else the init suite; `cleanBin` never runs. A refresh refreshes into `refresh_suite_index`'s
-  suite (the init suite for flow, 0 for any other nonzero `io_type`) and its `create` enters the
-  disk. `GROUP_REFRESH` carries the new suite in `param1` for every group, as official `setSuite`.
+  one spawns in it, with `platform_info`'s `route_id`, `route_index` (the platform's start index)
+  and `is_started` when given. Regions and NPCs are only added. Then `main` is set and the suite
+  notified.
+- Load (official `initFlowGroup`): with a target or no saved suite, `refresh_suite_index` picks;
+  else the saved suite stays, and one the disk lacks stays unentered (suite 0), as official
+  `goToFlowSuite` fails there. `cleanBin` itself never runs, but the `cleaned` hooks do at every
+  flow load: `flowToBin` saves no gadgets, so 048's parts must not restore states over the disk's.
+  A refresh refreshes into `refresh_suite_index`'s suite (the init suite for flow, 0 for any other
+  nonzero `io_type`) and its `create` enters the disk. Its clean keeps a kept gadget's state
+  (official `revertInitState(gadget, false)`), so only gadgets off their disk state change.
+  `GROUP_REFRESH` carries the new suite in `param1` for every group, as official `setSuite`.
 - Save (official `flowToBin`): `suite`, `last_refresh_ms` and `revise_level` only.
 - `go_to_flow_suite` refuses the current suite; `set_flow_suite` sets `main` only, for the next
   load (official `setSuiteIndex`).
@@ -1773,3 +1779,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the chunk of a group loaded during a Lua call loads in that call; `go_back_suite`;
   `is_logic_state`; save field 12 holds the live monsters, respawned outside the suite at load.
   `life_cycle` needs no hour-change reload: official only logs it.
+- [11-19-2026] (03:47:51) Review fixes (`feat/world-group-flow-suites`): a `GroupMembers` change
+  dirties the group state; a flow refresh keeps kept gadgets' states; flow platforms start at
+  `route_index`; every flow load runs the `cleaned` hooks; the flow pick text matches the code.
