@@ -20,6 +20,7 @@ pub use area::{
     Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
     SceneTables, WeaponTables,
 };
+pub use binout::ability::dynamic::{DynamicFloat, Op, Token};
 pub use binout::ability::{
     AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
     LocalId, key_hash,

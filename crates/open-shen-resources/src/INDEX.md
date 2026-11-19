@@ -19,6 +19,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   path order, two names sharing a hash fail), `ConfigAbility` with its name-sorted
   `ConfigModifier`s, `AbilityState`, `AbilityKey`, `key_hash` and `LocalId` (official
   `AbilityCommonLocalID` packing).
+- `binout/ability/dynamic.rs`: `DynamicFloat` (constant, override key or postfix expression of
+  `Token`s and `Op`s) and its `eval`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
