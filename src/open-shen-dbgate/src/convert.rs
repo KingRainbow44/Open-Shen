@@ -24,9 +24,6 @@ const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
-const MAX_BLOCKS_PER_SAVE: usize = 1000;
-/// The admin import sends the ids to delete in requests of at most this many.
-const MAX_BLOCKS_PER_DELETE: usize = 1000;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub(crate) enum InvalidRequest {
@@ -38,16 +35,16 @@ pub(crate) enum InvalidRequest {
     ZeroVersion,
     #[error("offline op payload of {0} bytes is over 65536")]
     PayloadTooLarge(usize),
-    #[error("{0} blocks in one save, over {MAX_BLOCKS_PER_SAVE}")]
-    TooManyBlocks(usize),
+    #[error("{count} blocks in one save, over {max}")]
+    TooManyBlocks { count: usize, max: usize },
     #[error("block {0} listed twice")]
     DuplicateBlock(u32),
     #[error("block id 0, the paging cursor's start")]
     ZeroBlock,
     #[error("nickname of {0} bytes is over 64")]
     NicknameTooLong(usize),
-    #[error("{0} block ids in one delete, over {MAX_BLOCKS_PER_DELETE}")]
-    TooManyDeletes(usize),
+    #[error("{count} block ids in one delete, over {max}")]
+    TooManyDeletes { count: usize, max: usize },
     #[error("dead seq {seq} is above upto_seq {upto}")]
     DeadAboveUpto { seq: u64, upto: u64 },
     #[error("park reason of {0} bytes is over 1024")]
@@ -104,10 +101,14 @@ pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidReq
     })
 }
 
-pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
+pub(crate) fn block_writes(
+    req: SaveBlocksReq,
+    max: usize,
+) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
     let owner = uid(req.uid)?;
-    if req.blocks.len() > MAX_BLOCKS_PER_SAVE {
-        return Err(InvalidRequest::TooManyBlocks(req.blocks.len()));
+    if req.blocks.len() > max {
+        let count = req.blocks.len();
+        return Err(InvalidRequest::TooManyBlocks { count, max });
     }
     let mut seen = HashSet::with_capacity(req.blocks.len());
     let mut writes = Vec::with_capacity(req.blocks.len());
@@ -127,9 +128,13 @@ pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>),
     Ok((owner, writes))
 }
 
-pub(crate) fn block_deletes(req: DeleteBlocksReq) -> Result<(Uid, Vec<BlockId>), InvalidRequest> {
-    if req.block_ids.len() > MAX_BLOCKS_PER_DELETE {
-        return Err(InvalidRequest::TooManyDeletes(req.block_ids.len()));
+pub(crate) fn block_deletes(
+    req: DeleteBlocksReq,
+    max: usize,
+) -> Result<(Uid, Vec<BlockId>), InvalidRequest> {
+    if req.block_ids.len() > max {
+        let count = req.block_ids.len();
+        return Err(InvalidRequest::TooManyDeletes { count, max });
     }
     let ids = req.block_ids.into_iter().map(BlockId).collect();
     Ok((uid(req.uid)?, ids))
@@ -382,6 +387,7 @@ mod tests {
     use open_shen_transport::proto::DeadLetter;
 
     use super::*;
+    use crate::config::DbgateConfig;
 
     fn save(data_version: u32) -> SavePlayerReq {
         SavePlayerReq {
@@ -473,14 +479,19 @@ mod tests {
             blocks: vec![block(3), block(4), block(3)],
             ..SaveBlocksReq::default()
         };
-        assert_eq!(block_writes(req), Err(InvalidRequest::DuplicateBlock(3)));
+        let max = DbgateConfig::default().max_blocks_per_save;
+        assert_eq!(
+            block_writes(req, max),
+            Err(InvalidRequest::DuplicateBlock(3))
+        );
     }
 
     #[test]
     fn a_save_over_the_block_limit_is_invalid() {
-        let blocks = |count: u32| SaveBlocksReq {
+        let blocks = |count: usize| SaveBlocksReq {
             uid: 7,
-            blocks: (1..=count)
+            blocks: (1..)
+                .take(count)
                 .map(|block_id| BlockData {
                     block_id,
                     data_version: 1,
@@ -489,31 +500,47 @@ mod tests {
                 .collect(),
             ..SaveBlocksReq::default()
         };
-        assert_eq!(
-            block_writes(blocks(1001)),
-            Err(InvalidRequest::TooManyBlocks(1001))
-        );
-        assert_eq!(block_writes(blocks(1000)).unwrap().1.len(), 1000);
+        let max = DbgateConfig::default().max_blocks_per_save;
+
+        let over = InvalidRequest::TooManyBlocks {
+            count: max + 1,
+            max,
+        };
+        assert_eq!(block_writes(blocks(max + 1), max), Err(over));
+        assert_eq!(block_writes(blocks(max), max).unwrap().1.len(), max);
+
+        let lowered = InvalidRequest::TooManyBlocks { count: 3, max: 2 };
+        assert_eq!(block_writes(blocks(3), 2), Err(lowered));
+        assert_eq!(block_writes(blocks(2), 2).unwrap().1.len(), 2);
     }
 
     #[test]
     fn a_delete_over_the_id_limit_is_invalid() {
-        let delete = |count: u32| DeleteBlocksReq {
+        let delete = |count: usize| DeleteBlocksReq {
             uid: 7,
-            block_ids: (1..=count).collect(),
+            block_ids: (1..).take(count).collect(),
             ..DeleteBlocksReq::default()
         };
-        assert_eq!(
-            block_deletes(delete(1001)),
-            Err(InvalidRequest::TooManyDeletes(1001))
-        );
-        let (uid, ids) = block_deletes(delete(1000)).unwrap();
-        assert_eq!((uid, ids.len(), ids[999]), (Uid(7), 1000, BlockId(1000)));
+        let max = DbgateConfig::default().max_blocks_per_delete;
+
+        let over = InvalidRequest::TooManyDeletes {
+            count: max + 1,
+            max,
+        };
+        assert_eq!(block_deletes(delete(max + 1), max), Err(over));
+        let (uid, ids) = block_deletes(delete(max), max).unwrap();
+        assert_eq!((uid, ids.len()), (Uid(7), max));
+
+        let lowered = InvalidRequest::TooManyDeletes { count: 3, max: 2 };
+        assert_eq!(block_deletes(delete(3), 2), Err(lowered));
+        let (_, ids) = block_deletes(delete(2), 2).unwrap();
+        assert_eq!(ids, [BlockId(1), BlockId(2)]);
+
         let unowned = DeleteBlocksReq {
             uid: 0,
             ..delete(1)
         };
-        assert_eq!(block_deletes(unowned), Err(InvalidRequest::ZeroUid));
+        assert_eq!(block_deletes(unowned, max), Err(InvalidRequest::ZeroUid));
     }
 
     #[test]
@@ -526,7 +553,8 @@ mod tests {
             }],
             ..SaveBlocksReq::default()
         };
-        assert_eq!(block_writes(req), Err(InvalidRequest::ZeroBlock));
+        let max = DbgateConfig::default().max_blocks_per_save;
+        assert_eq!(block_writes(req, max), Err(InvalidRequest::ZeroBlock));
     }
 
     #[test]

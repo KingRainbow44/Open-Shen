@@ -50,6 +50,10 @@ zero_fresh_transfer_fields = false
 [node]
 
 [dbgate]
+max_blocks_per_save = 1000
+max_blocks_per_delete = 1000
+# The block delete's node hold, never longer than `[broker] request_timeout_ms`.
+max_node_hold_ms = 1000
 
 [dbgate.database]
 url = "sqlite://data/region-dev.db"

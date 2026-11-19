@@ -103,10 +103,10 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
 - `029_DBGATE`: `FindPlayerReq/Rsp`, `PlayerRowSummary`, `LoadPlayerReq/Rsp`,
   `LoadBlocksReq/Rsp`, `ImportPlayerReq/Rsp`, `SaveBlocksReq/Rsp`, `SaveResult`;
   `R.dbgate.block.delete`, `DeleteBlocksReq { uid, block_ids }` to
-  `DeleteBlocksRsp { retcode, deleted }`, at most 1000 ids per request; dbgate takes the node hold
-  itself first and answers `ANOTHER_LOGIN` (with `deleted` 0) when the uid cannot be held
-  offline; the dead-letter subjects `R.dbgate.offline_op.dead.list` and
-  `R.dbgate.offline_op.dead.delete` (015's messages);
+  `DeleteBlocksRsp { retcode, deleted }`, at most `[dbgate] max_blocks_per_delete` ids per request
+  (1000 by default, 029); dbgate takes the node hold itself first and answers `ANOTHER_LOGIN`
+  (with `deleted` 0) when the uid cannot be held offline; the dead-letter subjects
+  `R.dbgate.offline_op.dead.list` and `R.dbgate.offline_op.dead.delete` (015's messages);
   `BanUidReq { uid, until_ms, reason }` on `R.dbgate.player.ban`, `UidReq { uid }` on
   `R.dbgate.player.{unban,delete,reactivate}`, both answered with `UidStandingRsp`. dbgate purges
   deleted players itself after the grace.
@@ -557,9 +557,9 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 5. `block.load` pages for stored block versions, then `block.save` in groups of 16 with each
    block at `stored + 1` (1 when new).
 6. Blocks stored for the uid but absent from the export are removed with
-   `R.dbgate.block.delete { uid, block_ids }`, at most 1000 ids per request (dbgate renews the
-   hold itself; `ANOTHER_LOGIN` is `BadArgument("player must be offline")`), so the import
-   replaces the whole player. A failure
+   `R.dbgate.block.delete { uid, block_ids }`, at most `[dbgate] max_blocks_per_delete` ids per
+   request (1000 by default, 029; dbgate renews the hold itself; `ANOTHER_LOGIN` is
+   `BadArgument("player must be offline")`), so the import replaces the whole player. A failure
    here is `Internal("import wrote the export but left <n> old blocks")` and the operator reruns
    the import, which is idempotent at this step.
 7. The hold expires by itself; the next login loads the imported save.
