@@ -7,7 +7,9 @@ use open_shen_world_group::group::Group;
 use open_shen_world_scene::ids::{SceneTagId, WeatherAreaId};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
-use open_shen_world_scene::tags::{SceneTagOp, TagOp, active_scene_tags, set_scene_tag};
+use open_shen_world_scene::tags::{
+    SceneTagOp, TagOp, active_scene_tags, scene_tags_reachable, set_scene_tag,
+};
 use open_shen_world_scene::time::{MINUTES_PER_DAY, game_minutes};
 use open_shen_world_scene::weather::{self, WeatherCells, close_weather_area, open_weather_area};
 use tracing::{debug, trace};
@@ -111,18 +113,17 @@ fn check_scene_tag(cx: &mut ScriptCx, (scene_id, tag): (u32, u32)) -> Result<boo
     Ok(active_scene_tags(cx.world, scene).contains(&SceneTagId(tag)))
 }
 
-/// Scene 0 is the frame's; official finds no scene for an id with no row, nor without the owner.
+/// Scene 0 is the frame's; official finds no scene without the owner or out of its reach.
 fn tag_scene(cx: &ScriptCx, scene_id: u32) -> Result<SceneId, ScriptError> {
     owner_player(cx)?;
     let scene = match scene_id {
         0 => frame_scene_id(cx)?,
         id => SceneId(id),
     };
-    let data = &cx.world.resource::<GameData>().0;
-    if !data.scene().scenes.contains(scene) {
+    if !scene_tags_reachable(cx.world, scene) {
         return Err(ScriptError::BadArgument {
             name: "scene_id",
-            message: format!("{scene} has no scene row"),
+            message: format!("{scene} has no row or no tags the owner reaches"),
         });
     }
 
@@ -377,6 +378,7 @@ mod tests {
     use open_shen_world_scene::scene::SceneRoot;
     use open_shen_world_scene::time::force_set_game_time;
     use open_shen_world_scene::weather::PlayerWeather;
+    use open_shen_world_scene::world::owned_world;
 
     use open_shen_proto::Packet;
     use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
@@ -461,6 +463,17 @@ mod tests {
         }
     }
 
+    /// A dungeon scene without the persistent subtype, as 20154 in the 7.2 pack.
+    const DUNGEON: u32 = 20154;
+
+    fn dungeon_row(id: u32) -> SceneRow {
+        SceneRow {
+            id: SceneId(id),
+            scene_type: SceneType::Dungeon,
+            ..SceneRow::default()
+        }
+    }
+
     fn rows<R: Row>(name: &str, rows: Vec<R>) -> ResourceTable<R> {
         ResourceTable::from_rows(name, rows).unwrap()
     }
@@ -499,11 +512,16 @@ mod tests {
         let tables = SceneTables {
             scenes: rows(
                 "SceneExcelConfigData.json",
-                vec![scene_row(3), scene_row(5)],
+                vec![scene_row(3), scene_row(5), dungeon_row(DUNGEON)],
             ),
             scene_tags: rows(
                 "SceneTagConfigData.json",
-                vec![tag(1, 3, true), tag(2, 3, false), tag(3, 5, false)],
+                vec![
+                    tag(1, 3, true),
+                    tag(2, 3, false),
+                    tag(3, 5, false),
+                    tag(4, DUNGEON, false),
+                ],
             ),
             ..SceneTables::default()
         };
@@ -521,15 +539,19 @@ mod tests {
             call("CheckSceneTag", 5, 3),
             call("AddSceneTag", 99, 2),
             call("CheckSceneTag", 99, 2),
+            call("AddSceneTag", DUNGEON, 4),
+            call("CheckSceneTag", DUNGEON, 4),
         ];
 
-        let (_, log, _) = run_over(tables, &calls.join("\n"));
+        let (harness, log, _) = run_over(tables, &calls.join("\n"));
 
         let expected = [
             "7 true", "7 false", "7 0", "7 true", "7 0", "7 false", "7 0", "7 false", "7 -1",
-            "7 false",
+            "7 false", "7 -1", "7 false",
         ];
         assert_eq!(log, expected);
+        let owned = owned_world(&harness.world).unwrap();
+        assert!(!owned.scenes.contains_key(&SceneId(DUNGEON)));
     }
 
     #[test]
