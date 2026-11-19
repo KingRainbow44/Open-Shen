@@ -71,8 +71,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** finish the born screen, log out, wait for the save, log in again; the weapon
     tab still lists the Dull Blade on the traveler and the bag header shows 2000 weapons as the
     limit.
-- `pay.rs`: `Cost`, `CostToken`, `check_cost` and `pay` for currencies and materials (a short
-  material is `ITEM_COUNT_NOT_ENOUGH`), `ItemsLost`; paying resin calls 054's `resin::on_changed`.
+- `pay.rs`: `Cost`, `CostToken` (`and` joins two), `check_cost` and `pay` for currencies and
+  materials (a short material is `ITEM_COUNT_NOT_ENOUGH`), `check_equipment_cost` for weapons and
+  artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
+  calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history and the currency debt.
   - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
@@ -83,5 +85,22 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
   three), `initial_appends`, `roll_new`, and `rollable`, which `classify` asks: true only when
   every weighted main prop leaves enough weighted sub stat groups for `appendPropNum` rolls.
+- `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
+  ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade`,
+  `upgrade`, `check_promote`, `promote`, the `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`
+  and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
+  weapon's avatar props and scene info are rebuilt.
+  - [ ] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7
+    and 1000 Mora is spent.
+  - [ ] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade
+    screen previewed is what is spent, and the overflow returns as enhancement ores in the result
+    popup.
+  - [ ] **In-game:** feed a weapon with a spare Dull Blade; the blade leaves the bag and the
+    level bar rises.
+  - [ ] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
+    selected, or the upgrade is refused.
+  - [ ] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
+    materials and Mora leave the bag, and the worn weapon's base ATK on the attributes page
+    rises.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory`, `count`, `CurrencyDebt`, and `Currency` with
   its item ids, props, debt props, and not-enough and exceed-limit retcodes.

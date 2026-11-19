@@ -24,6 +24,10 @@ pub struct CostToken {
 }
 
 impl CostToken {
+    pub(super) fn player(&self) -> Entity {
+        self.player
+    }
+
     /// Both costs in one payment; each was checked on its own, so they must not overlap.
     pub fn and(mut self, other: CostToken) -> CostToken {
         self.lines.extend(other.lines);

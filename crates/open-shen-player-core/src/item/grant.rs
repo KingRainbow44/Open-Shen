@@ -700,7 +700,7 @@ mod tests {
     const HOME_EXP: ItemId = ItemId(121);
     const LEGENDARY_KEY: ItemId = ItemId(107);
     /// In no table of the test pack.
-    const UNCLASSIFIED: ItemId = ItemId(104_013);
+    const UNCLASSIFIED: ItemId = ItemId(104_014);
 
     fn items(list: &[(ItemId, u32)]) -> Vec<ItemCount> {
         list.iter()

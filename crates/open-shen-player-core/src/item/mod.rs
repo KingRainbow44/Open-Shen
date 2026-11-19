@@ -8,6 +8,7 @@ mod pay;
 mod persist;
 mod relic;
 mod stacks;
+mod weapon;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
@@ -28,6 +29,7 @@ pub use notify::{flush_item_notifies, item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, check_equipment_cost, pay};
 pub use persist::ITEMS;
 pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
+pub use weapon::{FoodWeapon, PromotePlan as WeaponPromotePlan, UpgradePlan as WeaponUpgradePlan};
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,6 +141,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
+    registrar.on_request(weapon::on_weapon_upgrade);
+    registrar.on_request(weapon::on_calc_return_items);
+    registrar.on_request(weapon::on_weapon_promote);
     registrar.react(|schedule| {
         schedule.add_systems(
             notify::flush_store
@@ -236,7 +241,7 @@ mod tests {
         assert_eq!(classify(&data, RELIC), Some(ItemClass::Reliquary));
         assert_eq!(classify(&data, UNWEIGHTED_RELIC), None);
         assert_eq!(classify(&data, CHAIR), Some(ItemClass::Furniture));
-        assert_eq!(class(104_013), None);
+        assert_eq!(class(104_014), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);
     }

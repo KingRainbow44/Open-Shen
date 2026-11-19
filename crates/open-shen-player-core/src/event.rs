@@ -74,6 +74,20 @@ pub enum PlayerEventKind {
         guid: Guid,
         promote_level: u32,
     },
+    WeaponUpgraded {
+        guid: Guid,
+        old_level: u32,
+        new_level: u32,
+    },
+    WeaponPromoted {
+        guid: Guid,
+        promote_level: u32,
+    },
+    RelicUpgraded {
+        guid: Guid,
+        old_level: u32,
+        new_level: u32,
+    },
     /// Once per avatar whose slot changed, both of a swap.
     EquipChanged {
         avatar: Guid,
