@@ -10,6 +10,7 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
+use crate::{bargain, giving};
 
 pub struct ExecCx<'w> {
     pub world: &'w mut World,
@@ -38,7 +39,27 @@ pub struct ExecHandler {
     pub run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
 }
 
-pub(crate) static EXECS: &[ExecHandler] = &[];
+pub(crate) static EXECS: &[ExecHandler] = &[
+    official(QuestExecType::ActiveItemGiving, giving::active_item_giving),
+    official(QuestExecType::StartBargain, bargain::start_bargain),
+    official(QuestExecType::StopBargain, bargain::stop_bargain),
+    official(
+        QuestExecType::DeactiveItemGiving,
+        giving::deactive_item_giving,
+    ),
+];
+
+const fn official(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        run,
+    }
+}
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
 #[derive(Resource, Clone, Debug, Default)]

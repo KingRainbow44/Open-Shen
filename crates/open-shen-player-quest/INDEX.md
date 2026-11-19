@@ -12,7 +12,8 @@ deduction pages, the quest notifies and the quest save part.
 
 - `build.rs`: `InternalBuild` over `proto/` into package `open_shen.player_quest`.
 - `proto/save.proto`: Save messages `QuestCompBin`, `SubQuestBin`, `ParentQuestBin`,
-  `InferenceWordBin`, `ChapterBin`; pinned by `proto/schema.lock`.
+  `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
+  `proto/schema.lock`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.

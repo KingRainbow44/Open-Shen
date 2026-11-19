@@ -7,6 +7,7 @@ use crate::cond::{CONDS, CondHandler};
 use crate::content::{CONTENTS, ContentHandler};
 use crate::exec::{EXECS, ExecHandler};
 use crate::gate::HandlerKind;
+use crate::talk::talk_exec_handler;
 
 /// What a handler needs beyond this crate; the gate blocks the quest when it is missing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +60,7 @@ impl Handlers {
             HandlerKind::Cond(kind) => self.cond(kind).map(|handler| handler.needs),
             HandlerKind::Content(kind) => self.content(kind).map(|handler| handler.needs),
             HandlerKind::Exec(kind) => self.exec(kind).map(|handler| handler.needs),
+            HandlerKind::TalkExec(kind) => talk_exec_handler(kind).map(|handler| handler.needs),
         }
     }
 
@@ -67,6 +69,9 @@ impl Handlers {
             HandlerKind::Cond(kind) => self.cond(kind).map(|handler| handler.provenance),
             HandlerKind::Content(kind) => self.content(kind).map(|handler| handler.provenance),
             HandlerKind::Exec(kind) => self.exec(kind).map(|handler| handler.provenance),
+            HandlerKind::TalkExec(kind) => {
+                talk_exec_handler(kind).map(|handler| handler.provenance)
+            }
         }
     }
 }

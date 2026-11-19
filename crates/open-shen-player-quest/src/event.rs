@@ -1,5 +1,5 @@
 use open_shen_ecs::prelude::Event;
-use open_shen_types::{ChapterId, MainQuestId, QuestId, Uid};
+use open_shen_types::{ChapterId, MainQuestId, QuestId, TalkId, Uid};
 
 use crate::state::{ChapterState, ParentQuestState, QuestState};
 
@@ -31,7 +31,29 @@ pub struct ChapterStateChanged {
     pub state: ChapterState,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TalkFinished {
+    pub uid: Uid,
+    pub talk_id: TalkId,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemGivingFinished {
+    pub uid: Uid,
+    pub giving_id: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BargainFinished {
+    pub uid: Uid,
+    pub bargain_id: u32,
+    pub succeeded: bool,
+}
+
 impl Event for QuestStateChanged {}
 impl Event for ParentQuestStateChanged {}
 impl Event for QuestGlobalVarChanged {}
 impl Event for ChapterStateChanged {}
+impl Event for TalkFinished {}
+impl Event for ItemGivingFinished {}
+impl Event for BargainFinished {}

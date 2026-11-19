@@ -11,7 +11,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game as wire;
 use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
-use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId};
+use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId, TalkId};
 
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::lifecycle::check_state;
@@ -19,6 +19,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
+use crate::{bargain, giving, talk};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -98,6 +99,16 @@ pub enum ContentEvent {
         scene_id: SceneId,
         area_id: u32,
     },
+    Talk {
+        talk: TalkId,
+    },
+    ItemGiving {
+        giving: u32,
+    },
+    Bargain {
+        bargain: u32,
+        succeeded: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +134,7 @@ const fn official(
 /// Sorted by kind, the enum's declaration order; a test keeps it so.
 pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::KillMonster, group::kill_monster, None),
+    official(QuestContentType::CompleteTalk, talk::complete_talk, None),
     official(QuestContentType::MonsterDie, group::monster_die, None),
     official(QuestContentType::FinishPlot, client::finish_plot, None),
     official(
@@ -151,9 +163,19 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     ),
     official(QuestContentType::TeamDead, player::team_dead, None),
     official(
+        QuestContentType::CompleteAnyTalk,
+        talk::complete_any_talk,
+        None,
+    ),
+    official(
         QuestContentType::UnlockTransPoint,
         player::unlock_trans_point,
         Some(player::unlock_trans_point_now),
+    ),
+    official(
+        QuestContentType::FinishItemGiving,
+        giving::finish_item_giving,
+        None,
     ),
     official(
         QuestContentType::ItemLessThan,
@@ -186,6 +208,8 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         items::obtain_various_item,
         None,
     ),
+    official(QuestContentType::BargainSucc, bargain::bargain_succ, None),
+    official(QuestContentType::BargainFail, bargain::bargain_fail, None),
     official(
         QuestContentType::AnyManualTransport,
         scene::any_manual_transport,

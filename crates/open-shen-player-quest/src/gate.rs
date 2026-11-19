@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use open_shen_resources::TalkExecType;
 use open_shen_resources::{
     QuestCondType, QuestContentType, QuestExecType, QuestTables, SubQuestRow, TypeName,
 };
@@ -14,6 +15,7 @@ pub enum HandlerKind {
     Cond(QuestCondType),
     Content(QuestContentType),
     Exec(QuestExecType),
+    TalkExec(TalkExecType),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -91,6 +93,13 @@ pub(crate) fn startability_with(
     let mut reasons = BTreeSet::new();
     for row in subs.iter().filter_map(|&id| tables.subs.get(id)) {
         check_row(row, plugins, handlers, &mut reasons);
+    }
+    let talks = tables.talk.talks_of(main).iter();
+    for talk in talks.filter_map(|&id| tables.talk.talks.get(id)) {
+        for exec in &talk.finish_exec {
+            let found = type_of(&exec.kind, HandlerKind::TalkExec);
+            reasons.extend(block(found, plugins, handlers));
+        }
     }
 
     if reasons.is_empty() {

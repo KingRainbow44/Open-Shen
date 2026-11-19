@@ -74,6 +74,8 @@ pub(crate) enum QuestOp {
         main: MainQuestId,
         to: QuestId,
     },
+    /// Official `updateServerCondMeetStatus` over the quests checked since the last one.
+    CondMeet,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

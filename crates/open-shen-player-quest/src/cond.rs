@@ -10,6 +10,7 @@ use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
 
 use crate::handler::{Handlers, Needs, Provenance};
+use crate::{giving, talk};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
@@ -45,9 +46,18 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::PlayerLevelEqualGreater,
         player::player_level_equal_greater,
     ),
+    official(
+        QuestCondType::ItemGivingActived,
+        giving::item_giving_actived,
+    ),
+    official(
+        QuestCondType::ItemGivingFinished,
+        giving::item_giving_finished,
+    ),
     official(QuestCondType::QuestVarEqual, vars::quest_var_equal),
     official(QuestCondType::QuestVarGreater, vars::quest_var_greater),
     official(QuestCondType::QuestVarLess, vars::quest_var_less),
+    official(QuestCondType::CompleteTalk, talk::complete_talk_cond),
     official(QuestCondType::QuestGlobalVarEqual, vars::global_var_equal),
     official(
         QuestCondType::QuestGlobalVarGreater,
@@ -89,7 +99,8 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 15] = [
+    const M5_CONDS: [QuestCondType; 16] = [
+        QuestCondType::CompleteTalk,
         QuestCondType::StateEqual,
         QuestCondType::StateNotEqual,
         QuestCondType::PackHaveItem,
@@ -108,8 +119,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
-    const M5_CONDS_WAITING: [QuestCondType; 9] = [
-        QuestCondType::CompleteTalk,
+    const M5_CONDS_WAITING: [QuestCondType; 8] = [
         QuestCondType::LuaNotify,
         QuestCondType::TimeVarGtEq,
         QuestCondType::TimeVarPassDay,
@@ -121,7 +131,9 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 32] = [
+    const M5_CONTENTS: [QuestContentType; 34] = [
+        QuestContentType::CompleteTalk,
+        QuestContentType::CompleteAnyTalk,
         QuestContentType::KillMonster,
         QuestContentType::MonsterDie,
         QuestContentType::FinishPlot,
@@ -157,9 +169,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 15] = [
-        QuestContentType::CompleteTalk,
-        QuestContentType::CompleteAnyTalk,
+    const M5_CONTENTS_WAITING: [QuestContentType; 13] = [
         QuestContentType::LuaNotify,
         QuestContentType::AddQuestProgress,
         QuestContentType::TimeVarGtEq,
@@ -173,6 +183,18 @@ mod tests {
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,
         QuestContentType::WorktopSelect,
+    ];
+
+    /// Plan 060's slice A rows beyond 059's M5 lists.
+    const TALK_CONDS: [QuestCondType; 2] = [
+        QuestCondType::ItemGivingActived,
+        QuestCondType::ItemGivingFinished,
+    ];
+
+    const TALK_CONTENTS: [QuestContentType; 3] = [
+        QuestContentType::FinishItemGiving,
+        QuestContentType::BargainSucc,
+        QuestContentType::BargainFail,
     ];
 
     fn level_at_least_two(_: &CondCx, cond: &QuestCond) -> bool {
@@ -209,7 +231,10 @@ mod tests {
         for kind in M5_CONDS_WAITING {
             assert!(handlers.cond(kind).is_none(), "{kind:?} has no driver yet");
         }
-        assert_eq!(CONDS.len(), M5_CONDS.len());
+        for kind in TALK_CONDS {
+            assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
+        }
+        assert_eq!(CONDS.len(), M5_CONDS.len() + TALK_CONDS.len());
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
@@ -219,7 +244,10 @@ mod tests {
                 "{kind:?} has no driver yet"
             );
         }
-        assert_eq!(CONTENTS.len(), M5_CONTENTS.len());
+        for kind in TALK_CONTENTS {
+            assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
+        }
+        assert_eq!(CONTENTS.len(), M5_CONTENTS.len() + TALK_CONTENTS.len());
     }
 
     #[test]
