@@ -118,10 +118,19 @@ pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
 
 /// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
 pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
-    let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
+    if world.get::<InScene>(gadget).is_none() {
+        return;
+    }
+    notify_dead(world, gadget);
+    despawn_entities(world, &[gadget], vision);
+}
+
+/// Official `Creature::changeLifeState(LIFE_DEAD)`'s notify, to the entity's viewers.
+pub(crate) fn notify_dead(world: &mut World, entity: Entity) {
+    let Some(in_scene) = world.get::<InScene>(entity).copied() else {
         return;
     };
-    let viewers = viewers_of(world, gadget);
+    let viewers = viewers_of(world, entity);
     if !viewers.is_empty() {
         let notify = LifeStateChangeNotify {
             entity_id: in_scene.id.raw(),
@@ -130,7 +139,6 @@ pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionCon
         };
         send(world, Recipient::Players(viewers), notify);
     }
-    despawn_entities(world, &[gadget], vision);
 }
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
