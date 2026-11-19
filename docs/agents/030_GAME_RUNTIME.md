@@ -542,7 +542,8 @@ pub struct WorldCx<'a> {
     pub world: &'a mut World,
     pub registry: &'a Registry,
     sessions: &'a mut HashMap<Uid, SessionRef>,
-    stats: &'a WorldStats,
+    stats: &'a mut WorldStats,
+    react: &'a mut Schedule,
     key: WorldKey,
     env: &'a RuntimeEnv,
 }
@@ -551,6 +552,8 @@ impl WorldCx<'_> {
     pub fn key(&self) -> WorldKey;
     pub fn env(&self) -> &RuntimeEnv;
     pub fn stats(&self) -> &WorldStats;
+    /// Delivers what this call queued so far, as the settle after it would.
+    pub fn settle(&mut self);
     pub fn attach(&mut self, uid: Uid, session: SessionRef);
     pub fn detach(&mut self, uid: Uid) -> Option<SessionRef>;
     pub fn session(&self, uid: Uid) -> Option<&SessionRef>;

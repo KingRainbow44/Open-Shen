@@ -1036,8 +1036,10 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   owner; when no owner remains the group's save goes and the group unloads, as official
   `GroupsReplacementMgr::unregisterGroups` (`clearGroupBin` on the block, or a dungeon's seeds,
   then the group "marked unregister cleared" so its unload stores nothing), so the next
-  registration loads it fresh. Runtime only, as official: quest state re-registers on
-  `PlayerPhase::Spawned` (058).
+  registration loads it fresh. A `dynamic_load` group nobody holds is cleared the same way, as
+  official clears every dynamic group it is asked to unregister (a login's daily reset finds no
+  registration). No save stores a group marked unregister cleared (official `saveGroupToBin`).
+  Runtime only, as official: quest state re-registers on `PlayerPhase::Spawned` (058).
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
   revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
@@ -1922,3 +1924,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_daily_task_group_registered_again_loads_fresh_at_the_new_revise_level` and
   `unregistering_a_group_that_is_not_loaded_drops_its_save`, seen failing first. In-game check
   recorded unticked on `dynamic.rs`; not run.
+- [11-19-2026] (17:03:44) Second review fix on `feat/world-group-daily-revise`: the clear above
+  missed two daily reset paths. Unregistering a `dynamic_load` group with no `DynamicGroups`
+  entry (a login's reset, the entry being runtime only) now clears its save too, as official;
+  `store_group` skips an `UnregisterCleared` group, so a block save before its unload
+  (`collect_dirty_blocks`, a despawning scene) keeps it out; and 031's leave settles what the
+  `Leaving` hooks queued before the owner's last block save, so 060's logout unregister lands
+  first. Tests `unregistering_a_dynamic_group_nobody_registered_still_drops_its_save`,
+  `a_save_before_an_unregistered_group_unloads_leaves_it_out` and the game's
+  `a_logout_saves_the_blocks_its_leaving_hooks_queued_changes_to`, each seen failing first.

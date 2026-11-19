@@ -652,10 +652,11 @@ not a `LanguageType`, or 0, answers `PlayerSetLanguageRsp { retcode: FAIL }`; ot
    guest home first.
 3. `ForeignWrite`: `extract_player` and drop the envelope; close the session with
    `ServerKick`; publish `Offline`; done. Nothing may overwrite the newer save.
-4. Otherwise build the save before the extract: for the owner, `collect_dirty_blocks` and
-   `encode_block` each.
-   Then `registry.extract_player(world, uid)` (`Leaving` hooks, snapshot, despawn); the envelope
-   is sealed by the saver with `seal_player`. Versions from `SaveVersions` plus one each.
+4. Otherwise `registry.extract_player(world, uid)` (`Leaving` hooks, snapshot, despawn); the
+   envelope is sealed by the saver with `seal_player`. Then `WorldCx::settle` delivers what the
+   `Leaving` hooks queued (060's daily group unregister clears its groups' saves, as official
+   `onLogout` unregisters before the save), and for the owner `collect_dirty_blocks` and
+   `encode_block` each. Versions from `SaveVersions` plus one each.
 5. Detach the session. `Kick(r)` and `Shutdown` close it with `r` or `ServerShutdown`, `Logout`
    with `ClientClose`, `Relogin` leaves it to the rebind, `Transfer` keeps it open with route
    `Transferring`.
