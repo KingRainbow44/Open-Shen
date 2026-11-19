@@ -473,6 +473,27 @@ function action_once(context, evt) Record(context, "once") end
         );
     }
 
+    #[test]
+    fn a_replaceable_flag_set_by_script_survives_a_reload_over_its_entry() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            entry_keys: &[(
+                7,
+                "is_replaceable = { value = false, version = 0, new_bin_only = false }",
+            )],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::load::set_group_replaceable(&mut harness.world, group, true);
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!((records.is_replaceable, records.replaceable_version), (true, 1));
+    }
+
     const FLOW: &str = r#"
 variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {

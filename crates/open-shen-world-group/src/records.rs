@@ -27,12 +27,13 @@ pub struct GroupRecords {
 
 /// Official: a save keeps its flag only past the entry's version, or under `new_bin_only`.
 pub(crate) fn replaceable(entry: Option<Replaceable>, saved: Option<(bool, u32)>) -> (bool, u32) {
+    // Official stores the entry's version + 1, so a flag set after this load outlives the entry.
     match (entry, saved) {
         (Some(entry), Some((_, version))) if !entry.new_bin_only && version <= entry.version => {
-            (entry.value, entry.version)
+            (entry.value, entry.version.saturating_add(1))
         }
         (_, Some(saved)) => saved,
-        (Some(entry), None) => (entry.value, entry.version),
+        (Some(entry), None) => (entry.value, entry.version.saturating_add(1)),
         (None, None) => (false, 0),
     }
 }
@@ -191,12 +192,12 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
                 new_bin_only,
             })
         };
-        assert_eq!(replaceable(entry(true, 2, false), None), (true, 2));
+        assert_eq!(replaceable(entry(true, 2, false), None), (true, 3));
         assert_eq!(replaceable(None, None), (false, 0));
         assert_eq!(replaceable(None, Some((true, 0))), (true, 0));
         assert_eq!(
             replaceable(entry(true, 2, false), Some((false, 2))),
-            (true, 2)
+            (true, 3)
         );
         assert_eq!(
             replaceable(entry(true, 2, false), Some((false, 3))),
