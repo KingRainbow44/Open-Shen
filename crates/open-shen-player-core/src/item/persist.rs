@@ -1,12 +1,12 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{Guid, ItemId};
-use tracing::error;
+use tracing::{error, warn};
 
 use super::equipment::{EquipLock, Weapon};
-use super::stacks::{ItemHistory, ItemStacks, Stack};
+use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{ItemCompBin, StackBin, WeaponBin};
 
 pub const ITEMS: PersistEntry = PersistEntry {
@@ -22,6 +22,7 @@ pub const ITEMS: PersistEntry = PersistEntry {
 fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<ItemStacks>(cx)
         || changed_on_root::<ItemHistory>(cx)
+        || changed_on_root::<CurrencyDebt>(cx)
         || changed_on_objects::<Weapon>(cx)
         || changed_on_objects::<EquipLock>(cx)
 }
@@ -42,6 +43,10 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .get::<ItemHistory>()
             .map(|history| history.0.iter().map(|id| id.0).collect())
             .unwrap_or_default(),
+        currency_debt: root
+            .get::<CurrencyDebt>()
+            .map(debt_to_bin)
+            .unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -54,8 +59,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let mut seen = BTreeSet::new();
     let stacks = stacks_from_bin(bin.stacks, &mut seen);
     let history = ItemHistory(bin.history.into_iter().map(ItemId).collect());
+    let debt = debt_from_bin(&bin.currency_debt);
     let root = cx.root();
-    cx.world().entity_mut(root).insert((stacks, history));
+    cx.world().entity_mut(root).insert((stacks, history, debt));
     for weapon in bin.weapons {
         let guid = Guid(weapon.guid);
         if !seen.insert(guid) {
@@ -113,6 +119,28 @@ fn stacks_from_bin(bins: Vec<StackBin>, seen: &mut BTreeSet<Guid>) -> ItemStacks
         stacks.set(item_id, stack);
     }
     stacks
+}
+
+fn debt_to_bin(debt: &CurrencyDebt) -> BTreeMap<u32, u32> {
+    debt.0
+        .iter()
+        .map(|(currency, owed)| (currency.item_id().0, *owed))
+        .collect()
+}
+
+/// Only a debt currency with something owed is kept; anything else is dropped with a warning.
+fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
+    let mut debt = CurrencyDebt::default();
+    for (&item_id, &owed) in bins {
+        let currency = Currency::from_item(ItemId(item_id));
+        match currency.filter(|currency| currency.debt_prop().is_some()) {
+            Some(currency) if owed > 0 => {
+                debt.0.insert(currency, owed);
+            }
+            _ => warn!("dropped a saved debt of {owed} on item {item_id}, which carries none"),
+        }
+    }
+    debt
 }
 
 fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
@@ -299,6 +327,32 @@ mod tests {
         assert_eq!(
             world.get::<ItemStacks>(player).unwrap().item_by_guid(guid),
             Some(MORA)
+        );
+    }
+
+    #[test]
+    fn currency_debt_round_trips_and_drops_a_currency_without_debt() {
+        let bin = ItemCompBin {
+            currency_debt: [(201, 50), (106, 9), (42, 3), (202, 0)].into(),
+            ..Default::default()
+        };
+        let harness = restored(&bin);
+        let debt = harness.world.get::<CurrencyDebt>(harness.player).unwrap();
+        assert_eq!(debt.0, [(Currency::Primogem, 50)].into());
+
+        let mut harness = Harness::spawned();
+        let owed = CurrencyDebt([(Currency::Mora, 7), (Currency::GcgCoin, 2)].into());
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(owed.clone());
+        let envelope = harness.snapshot();
+        let saved = ItemCompBin::decode(&envelope.components[ITEMS.tag].data).unwrap();
+        assert_eq!(saved.currency_debt, [(202, 7), (205, 2)].into());
+        let restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(
+            restored.world.get::<CurrencyDebt>(restored.player),
+            Some(&owed)
         );
     }
 

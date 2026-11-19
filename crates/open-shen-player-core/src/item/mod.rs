@@ -26,7 +26,7 @@ pub use limits::{BagLimits, LegendaryKeyLimit, Limit};
 pub use notify::{item_proto, notify_all};
 pub use pay::{Cost, CostToken, check_cost, pay};
 pub use persist::ITEMS;
-pub use stacks::{Currency, ItemHistory, ItemStacks, Stack, count};
+pub use stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 
 /// Official `ActionReason`, the fields this crate reads; a refused bag check shows by default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -125,6 +125,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(ITEMS);
     registrar.login_notify(BURST_RANK, notify_all);
+    registrar.login_notify(BURST_RANK, crate::basic::resin::send_change);
     registrar.react(|schedule| {
         schedule.add_systems(
             notify::flush_store

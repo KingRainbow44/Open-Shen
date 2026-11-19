@@ -11,7 +11,7 @@ use tracing::warn;
 use super::open_state::{OpenStateId, OpenStates};
 use super::profile;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{Currency, count};
+use crate::item::{Currency, CurrencyDebt, count};
 
 /// The client's `PropType` numbers; names follow the `PROP_*` names of the 7.x client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -396,7 +396,7 @@ fn after_change(world: &mut World, player: Entity, prop: PlayerProp, old: i64, n
     }
 }
 
-/// Currency props read the item map; the debt props read 0 until currency debt exists.
+/// Currency props read the item map, the debt props its `CurrencyDebt`.
 pub fn prop(world: &World, player: Entity, prop: PlayerProp) -> i64 {
     match prop.owner() {
         PropOwner::Basic | PropOwner::Feature => world
@@ -409,9 +409,15 @@ pub fn prop(world: &World, player: Entity, prop: PlayerProp) -> i64 {
                 _ => i64::from(stamina.cur_persist.0),
             }
         }
-        PropOwner::Currency => Currency::from_prop(prop).map_or(0, |currency| {
-            i64::from(count(world, player, currency.item_id()))
-        }),
+        PropOwner::Currency => {
+            if let Some(currency) = Currency::from_debt_prop(prop) {
+                let debt = world.get::<CurrencyDebt>(player);
+                return i64::from(debt.map_or(0, |debt| debt.get(currency)));
+            }
+            Currency::from_prop(prop).map_or(0, |currency| {
+                i64::from(count(world, player, currency.item_id()))
+            })
+        }
     }
 }
 
@@ -665,6 +671,24 @@ mod tests {
         let notifies = prop_notifies(&harness.sent());
         assert_eq!(notifies.len(), 1);
         assert_eq!(notifies[0][&10016], prop_value(PlayerProp::Scoin, 300));
+    }
+
+    #[test]
+    fn debt_props_are_read_from_currency_debt() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let debt = BTreeMap::from([(Currency::Mora, 70), (Currency::GcgCoin, 5)]);
+        harness
+            .world
+            .entity_mut(player)
+            .insert(crate::item::CurrencyDebt(debt));
+
+        let world = &harness.world;
+        assert_eq!(prop(world, player, PlayerProp::WaitSubScoin), 70);
+        assert_eq!(prop(world, player, PlayerProp::WaitSubGcgCoin), 5);
+        assert_eq!(prop(world, player, PlayerProp::WaitSubHcoin), 0);
+        assert_eq!(prop(world, player, PlayerProp::Scoin), 0);
+        assert_eq!(all_props(world, player)[&PlayerProp::WaitSubScoin], 70);
     }
 
     #[test]

@@ -25,9 +25,14 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
-  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken.
+  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken;
+  `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
+  7.2 command id is unrecovered.
   - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
+  - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
+    world level from the paimon menu at adventure rank 45; it shows world level 3, a second
+    change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states), `summary` and `ProfileSummary`.
 - `notify.rs`: `notify_all`, the basic login burst, with `RegionId` and the taken level rewards.
@@ -51,11 +56,19 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
-  props from the item stacks), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
+  props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
-- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`.
+- `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
+  with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
+  `Spawned` catch-up, `OPEN_STATE_RESIN` and `buy`, which no handler calls yet (`BuyResinReq` has
+  no command id).
+  - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
+    the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
+    more are added and the menu shows the regen timer at once.
+  - [ ] **In-game:** once the protocol repository maps the 7.2 `BuyResinReq`, buy resin with
+    primogems from the resin menu; 60 resin is added and the next price shown rises to 100.
 - `testing.rs`: Test-only `Harness`, a world with the plugin and one restored player, over a
   pack with two travelers, two other avatars (one with an unknown initial weapon), their depot,
   skill and proud skill rows, three 7.2 weapons, the store limit constants, the 7.2 level, level

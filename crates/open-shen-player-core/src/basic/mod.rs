@@ -28,6 +28,7 @@ pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};
 use audit::AuditRules;
 use cond::{CondKind, CondTable};
 use daily::DailyRules;
+use level::WorldLevelAdjustRules;
 use open_state::OpenStateRules;
 use profile::{DefaultNameCard, NameLimits, Profile};
 use props::{PlayerProp, StaminaRules};
@@ -65,6 +66,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(props::on_set_player_prop);
     registrar.on_request(open_state::on_set_open_state);
     registrar.on_request(time::on_set_pause);
+    registrar.on_request(level::on_adjust_world_level);
 }
 
 /// The world preset inserts the config-backed rules first; these defaults fill a bare world.
@@ -79,6 +81,7 @@ fn init_world(world: &mut World, _: &WorldInit) {
         || !world.contains_resource::<NameLimits>()
         || !world.contains_resource::<StaminaRules>()
         || !world.contains_resource::<DefaultNameCard>()
+        || !world.contains_resource::<WorldLevelAdjustRules>()
     {
         let data = world.resource::<GameData>().0.clone();
         let consts = &data.item().const_values;
@@ -86,13 +89,20 @@ fn init_world(world: &mut World, _: &WorldInit) {
         let names = NameLimits::from_consts(consts);
         let stamina = StaminaRules::from_consts(consts);
         let name_card = DefaultNameCard::from_consts(consts);
-        if resin.is_none() || names.is_none() || stamina.is_none() || name_card.is_none() {
+        let adjust = WorldLevelAdjustRules::from_consts(consts);
+        if resin.is_none()
+            || names.is_none()
+            || stamina.is_none()
+            || name_card.is_none()
+            || adjust.is_none()
+        {
             warn!("the pack lacks a player const value; its 7.2 default fills in");
         }
         insert_missing(world, resin.unwrap_or_default());
         insert_missing(world, names.unwrap_or_default());
         insert_missing(world, stamina.unwrap_or_default());
         insert_missing(world, name_card.unwrap_or_default());
+        insert_missing(world, adjust.unwrap_or_default());
     }
 }
 
@@ -112,6 +122,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         crate::event::PlayerEventKind::StaminaLimitChanged { limit },
     );
     daily::on_spawned(world, player);
+    resin::on_spawned(world, player);
 }
 
 fn on_login(world: &mut World, player: Entity) {

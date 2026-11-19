@@ -57,6 +57,16 @@ pub fn count(world: &World, player: Entity, item: ItemId) -> u32 {
         .map_or(0, |stacks| stacks.count(item))
 }
 
+/// The official `wait_sub_*`: what is owed per currency; the stored count never goes below 0.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct CurrencyDebt(pub(crate) BTreeMap<Currency, u32>);
+
+impl CurrencyDebt {
+    pub fn get(&self, currency: Currency) -> u32 {
+        self.0.get(&currency).copied().unwrap_or(0)
+    }
+}
+
 /// Every item id ever obtained; drives `ItemHint.is_new`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemHistory(pub(crate) BTreeSet<ItemId>);
@@ -108,6 +118,24 @@ impl Currency {
         }
     }
 
+    /// Resin and Legendary Key never carry debt.
+    pub const fn debt_prop(self) -> Option<PlayerProp> {
+        match self {
+            Self::Primogem => Some(PlayerProp::WaitSubHcoin),
+            Self::Mora => Some(PlayerProp::WaitSubScoin),
+            Self::Genesis => Some(PlayerProp::WaitSubMcoin),
+            Self::RealmCurrency => Some(PlayerProp::WaitSubHomeCoin),
+            Self::GcgCoin => Some(PlayerProp::WaitSubGcgCoin),
+            Self::Resin | Self::LegendaryKey => None,
+        }
+    }
+
+    pub fn from_debt_prop(prop: PlayerProp) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|currency| currency.debt_prop() == Some(prop))
+    }
+
     pub const fn not_enough(self) -> Retcode {
         match self {
             Self::Primogem => Retcode::HCOIN_NOT_ENOUGH,
@@ -148,9 +176,13 @@ impl Currency {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::Uid;
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{ActionReasonType, PlayerPropNotify};
+    use open_shen_types::{ItemCount, Uid};
 
     use super::*;
+    use crate::basic::testing::Harness;
+    use crate::item::{Cost, GrantReport, check_cost, grant};
 
     const UID: Uid = Uid(10001);
 
@@ -277,5 +309,102 @@ mod tests {
         }
         assert_eq!(Currency::from_item(ItemId(102)), None);
         assert_eq!(Currency::from_prop(PlayerProp::WaitSubHcoin), None);
+    }
+
+    #[test]
+    fn resin_and_legendary_keys_carry_no_debt() {
+        let debt_props: Vec<_> = Currency::ALL
+            .into_iter()
+            .map(|currency| (currency, currency.debt_prop()))
+            .collect();
+        let golden = [
+            (Currency::Primogem, Some(PlayerProp::WaitSubHcoin)),
+            (Currency::Mora, Some(PlayerProp::WaitSubScoin)),
+            (Currency::Genesis, Some(PlayerProp::WaitSubMcoin)),
+            (Currency::RealmCurrency, Some(PlayerProp::WaitSubHomeCoin)),
+            (Currency::Resin, None),
+            (Currency::LegendaryKey, None),
+            (Currency::GcgCoin, Some(PlayerProp::WaitSubGcgCoin)),
+        ];
+        assert_eq!(debt_props, golden);
+        for (currency, prop) in golden {
+            if let Some(prop) = prop {
+                assert_eq!(Currency::from_debt_prop(prop), Some(currency));
+            }
+        }
+        assert_eq!(Currency::from_debt_prop(PlayerProp::Hcoin), None);
+    }
+
+    fn in_debt(currency: Currency, debt: u32) -> Harness {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let owed = CurrencyDebt(BTreeMap::from([(currency, debt)]));
+        harness.world.entity_mut(player).insert(owed);
+        harness
+    }
+
+    fn debt_of(harness: &Harness, currency: Currency) -> u32 {
+        harness
+            .world
+            .get::<CurrencyDebt>(harness.player)
+            .map_or(0, |debt| debt.get(currency))
+    }
+
+    fn give(harness: &mut Harness, currency: Currency, count: u32) -> GrantReport {
+        let item = ItemCount {
+            item: currency.item_id(),
+            count,
+        };
+        let player = harness.player;
+        grant(
+            &mut harness.world,
+            player,
+            &[item],
+            ActionReasonType::GM.into(),
+        )
+    }
+
+    #[test]
+    fn a_grant_repays_debt_before_adding() {
+        let mut harness = in_debt(Currency::Primogem, 50);
+        let player = harness.player;
+        let report = give(&mut harness, Currency::Primogem, 30);
+        assert_eq!(report.obtained[0].count, 30);
+        assert_eq!(count(&harness.world, player, ItemId(201)), 0);
+        assert_eq!(debt_of(&harness, Currency::Primogem), 20);
+
+        give(&mut harness, Currency::Primogem, 45);
+        assert_eq!(count(&harness.world, player, ItemId(201)), 25);
+        assert_eq!(debt_of(&harness, Currency::Primogem), 0);
+
+        harness.settle();
+        let props = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::PlayerPropNotify)
+            .map(|packet| PlayerPropNotify::try_from(packet).unwrap().prop_map)
+            .unwrap();
+        assert_eq!(props[&PlayerProp::WaitSubHcoin.id()].val, 0);
+        assert_eq!(props[&PlayerProp::Hcoin.id()].val, 25);
+    }
+
+    #[test]
+    fn a_player_in_debt_cannot_pay_even_with_the_count_held() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, Currency::Mora, 5);
+        let owed = CurrencyDebt(BTreeMap::from([(Currency::Mora, 10)]));
+        harness.world.entity_mut(player).insert(owed);
+        let cost = Cost(vec![ItemCount {
+            item: ItemId(202),
+            count: 1,
+        }]);
+        let checked = check_cost(
+            &harness.world,
+            harness.player,
+            &cost,
+            ActionReasonType::NONE,
+        );
+        assert_eq!(checked.unwrap_err(), Retcode::SCOIN_NOT_ENOUGH);
     }
 }

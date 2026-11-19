@@ -553,6 +553,10 @@ mod tests {
         );
         harness.settle();
 
-        assert_eq!(kinds(&harness.sent()), [MessageKind::PlayerPropNotify]);
+        let each_grant = [
+            MessageKind::PlayerPropNotify,
+            MessageKind::ResinChangeNotify,
+        ];
+        assert_eq!(kinds(&harness.sent()), each_grant.repeat(2));
     }
 }

@@ -1,15 +1,19 @@
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, PropChangeReason};
-use open_shen_resources::{LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
-use open_shen_types::{ItemCount, ItemId, MainQuestId};
+use open_shen_proto::game::{
+    ActionReasonType, AdjustWorldLevelReq, AdjustWorldLevelRsp, PropChangeReason, Retcode,
+};
+use open_shen_resources::{ConstValues, LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
+use open_shen_types::{ItemCount, ItemId, MainQuestId, UnixMillis};
 use tracing::warn;
 
 use super::cond::{self, CondKey, CondKind};
 use super::open_state;
-use super::props::{self, PlayerProp, PropNotify, level, prop, write_prop};
+use super::props::{self, PlayerProp, PropNotify, level, prop, set_prop, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
+use crate::team::facts::WorldFacts;
 
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
 const PLAYER_EXP_ITEM: ItemId = ItemId(102);
@@ -33,6 +37,45 @@ pub struct ExpOutcome {
 pub struct LevelLimits {
     pub level_cap: u32,
     pub world_level_limit: u32,
+}
+
+/// What `AdjustWorldLevelRsp` carries; the cooldown ends at `cd_over_secs`, Unix seconds.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AdjustOutcome {
+    pub old: u32,
+    pub new: u32,
+    pub cd_over_secs: u32,
+}
+
+/// `CONST_VALUE_WORLD_LEVEL_ADJUST`: pace, cooldown hours, the lowest level a lowering may reach.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldLevelAdjustRules {
+    pub pace: u32,
+    pub cooldown: Duration,
+    pub min_limit: u32,
+}
+
+impl Default for WorldLevelAdjustRules {
+    fn default() -> Self {
+        Self {
+            pace: 2,
+            cooldown: Duration::from_secs(24 * 3600),
+            min_limit: 1,
+        }
+    }
+}
+
+const WORLD_LEVEL_ADJUST: &str = "CONST_VALUE_WORLD_LEVEL_ADJUST";
+
+impl WorldLevelAdjustRules {
+    pub fn from_consts(consts: &ConstValues) -> Option<Self> {
+        let hours = consts.u32_at(WORLD_LEVEL_ADJUST, 1)?;
+        Some(Self {
+            pace: consts.u32_at(WORLD_LEVEL_ADJUST, 0)?,
+            cooldown: Duration::from_secs(u64::from(hours) * 3600),
+            min_limit: consts.u32_at(WORLD_LEVEL_ADJUST, 2)?,
+        })
+    }
 }
 
 /// One exp gain walked over the level table.
@@ -325,6 +368,79 @@ fn raise_world_level(
     }
 }
 
+/// Official `manualAdjustLevel`: only the limit, or the limit lowered by the pace.
+pub fn adjust_world_level(
+    world: &mut World,
+    player: Entity,
+    expect: u32,
+    now: UnixMillis,
+) -> Result<AdjustOutcome, Retcode> {
+    let rules = *world.resource::<WorldLevelAdjustRules>();
+    let limit = stored(world, player, PlayerProp::WorldLevelLimit);
+    if rules.min_limit.saturating_add(rules.pace) > limit {
+        return Err(Retcode::WORLD_LEVEL_ADJUST_MIN_LEVEL);
+    }
+    let now_secs = u32::try_from(now.0 / 1000).unwrap_or(u32::MAX);
+    if now_secs <= stored(world, player, PlayerProp::WorldLevelAdjustCd) {
+        return Err(Retcode::WORLD_LEVEL_ADJUST_CD);
+    }
+    let old = stored(world, player, PlayerProp::WorldLevel);
+    let data = world.resource::<GameData>().0.clone();
+    let target = expect == limit || expect.saturating_add(rules.pace) == limit;
+    if expect == old || !data.avatar().level_locks.contains(expect) || !target {
+        return Err(Retcode::FAIL);
+    }
+    let cooldown = u32::try_from(rules.cooldown.as_secs()).unwrap_or(u32::MAX);
+    let cd_over_secs = now_secs.saturating_add(cooldown);
+    let (old_value, new_value) = (i64::from(old), i64::from(expect));
+    set_prop(world, player, PlayerProp::WorldLevel, new_value);
+    let cd = i64::from(cd_over_secs);
+    set_prop(world, player, PlayerProp::WorldLevelAdjustCd, cd);
+    let reason = PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL;
+    let world_level = PlayerProp::WorldLevel;
+    props::queue_reason(world, player, world_level, old_value, new_value, reason);
+    let changed = PlayerEventKind::WorldLevelChanged { old, new: expect };
+    emit_player(world, player, changed);
+    Ok(AdjustOutcome {
+        old,
+        new: expect,
+        cd_over_secs,
+    })
+}
+
+/// Official `onAdjustWorldLevelReq`; its match and combat checks need world crates.
+pub(crate) fn on_adjust_world_level(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AdjustWorldLevelReq,
+) -> AdjustWorldLevelRsp {
+    let player = ctx.player;
+    let current = stored(world, player, PlayerProp::WorldLevel);
+    let expect = req.expect_world_level;
+    let facts = WorldFacts::of(world, player);
+    let checked = if req.cur_world_level != current || expect == current || expect == 0 {
+        Err(Retcode::FAIL)
+    } else if facts.in_mp() {
+        Err(Retcode::MP_IN_MP_MODE)
+    } else if facts.in_dungeon {
+        Err(Retcode::IS_IN_DUNGEON)
+    } else {
+        let now = world.resource::<WallClock>().now();
+        adjust_world_level(world, player, expect, now)
+    };
+    match checked {
+        Ok(outcome) => AdjustWorldLevelRsp {
+            after_world_level: outcome.new,
+            cd_over_time: outcome.cd_over_secs,
+            ..Default::default()
+        },
+        Err(retcode) => AdjustWorldLevelRsp {
+            retcode: retcode.0,
+            ..Default::default()
+        },
+    }
+}
+
 fn limits_of(world: &World, player: Entity, locks: &Table<LevelLockRow>) -> LevelLimits {
     let finished = |quest: MainQuestId| {
         let kind = CondKind::MainQuestFinished;
@@ -360,8 +476,7 @@ mod tests {
 
     use super::*;
     use crate::basic::open_state::OpenStateId;
-    use crate::basic::props::set_prop;
-    use crate::basic::testing::{Harness, PLAYER_EXP_7_2 as EXP_7_2};
+    use crate::basic::testing::{Harness, NOW, PLAYER_EXP_7_2 as EXP_7_2};
 
     const MAX_TOTAL: u32 = 1_880_200;
 
@@ -796,6 +911,188 @@ mod tests {
         set_world_level(&mut harness, 3, 4);
         harness.login();
         assert_eq!(world_level_of(&harness), (4, 5));
+    }
+
+    const HOUR_MS: u64 = 3_600_000;
+    const DAY_SECS: u32 = 86_400;
+
+    fn at_hours(hours: u64) -> UnixMillis {
+        UnixMillis(NOW.0 + hours * HOUR_MS)
+    }
+
+    fn secs(at: UnixMillis) -> u32 {
+        u32::try_from(at.0 / 1000).unwrap()
+    }
+
+    /// Rank 45 with no quests: world level 5, its limit.
+    fn at_world_level_five() -> Harness {
+        let mut harness = harness_at(45);
+        harness.login();
+        harness.sent();
+        assert_eq!(world_level_of(&harness), (5, 5));
+        harness
+    }
+
+    fn adjust(
+        harness: &mut Harness,
+        expect: u32,
+        now: UnixMillis,
+    ) -> Result<AdjustOutcome, Retcode> {
+        let player = harness.player;
+        adjust_world_level(&mut harness.world, player, expect, now)
+    }
+
+    #[test]
+    fn world_level_can_be_lowered_by_two_and_not_again_within_the_cooldown() {
+        let mut harness = at_world_level_five();
+        let lowered = AdjustOutcome {
+            old: 5,
+            new: 3,
+            cd_over_secs: secs(NOW) + DAY_SECS,
+        };
+        assert_eq!(adjust(&mut harness, 3, NOW), Ok(lowered));
+        assert_eq!(world_level_of(&harness), (3, 5));
+        let cd = prop(
+            &harness.world,
+            harness.player,
+            PlayerProp::WorldLevelAdjustCd,
+        );
+        assert_eq!(cd, i64::from(secs(NOW) + DAY_SECS));
+        harness.settle();
+        assert!(
+            harness
+                .events()
+                .contains(&PlayerEventKind::WorldLevelChanged { old: 5, new: 3 })
+        );
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(Packet::kind).collect();
+        let props_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerPropNotify);
+        let reason_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerPropChangeReasonNotify);
+        assert!(props_at.unwrap() < reason_at.unwrap());
+        let reason = PlayerPropChangeReasonNotify::try_from(sent[reason_at.unwrap()].clone());
+        let reason = reason.unwrap();
+        assert_eq!(reason.prop_type, PlayerProp::WorldLevel.id());
+        assert_eq!(reason.reason, PropChangeReason::MANUAL_ADJUST_WORLD_LEVEL);
+        assert_eq!((reason.old_value, reason.cur_value), (5.0, 3.0));
+
+        let cooldown = Err(Retcode::WORLD_LEVEL_ADJUST_CD);
+        assert_eq!(adjust(&mut harness, 5, at_hours(1)), cooldown);
+        assert_eq!(adjust(&mut harness, 5, at_hours(24)), cooldown);
+        assert_eq!(world_level_of(&harness), (3, 5));
+    }
+
+    #[test]
+    fn world_level_is_restored_to_the_limit_after_the_cooldown() {
+        let mut harness = at_world_level_five();
+        adjust(&mut harness, 3, NOW).unwrap();
+        let later = UnixMillis(at_hours(24).0 + 1000);
+        let restored = AdjustOutcome {
+            old: 3,
+            new: 5,
+            cd_over_secs: secs(later) + DAY_SECS,
+        };
+        assert_eq!(adjust(&mut harness, 5, later), Ok(restored));
+        assert_eq!(world_level_of(&harness), (5, 5));
+        harness.login();
+        assert_eq!(world_level_of(&harness), (5, 5));
+    }
+
+    #[test]
+    fn only_the_limit_and_the_pace_below_it_are_accepted() {
+        let mut harness = at_world_level_five();
+        for refused in [5, 4, 2, 0, 10] {
+            assert_eq!(adjust(&mut harness, refused, NOW), Err(Retcode::FAIL));
+        }
+        assert_eq!(world_level_of(&harness), (5, 5));
+        assert_eq!(
+            adjust(&mut harness, 3, NOW).map(|outcome| outcome.new),
+            Ok(3)
+        );
+    }
+
+    #[test]
+    fn a_limit_below_the_min_limit_plus_the_pace_cannot_be_adjusted() {
+        let mut harness = harness_at(25);
+        harness.login();
+        assert_eq!(world_level_of(&harness), (1, 1));
+        let refused = Err(Retcode::WORLD_LEVEL_ADJUST_MIN_LEVEL);
+        assert_eq!(adjust(&mut harness, 0, NOW), refused);
+
+        let mut harness = harness_at(30);
+        harness.login();
+        assert_eq!(world_level_of(&harness), (3, 3));
+        assert_eq!(
+            adjust(&mut harness, 1, NOW).map(|outcome| outcome.new),
+            Ok(1)
+        );
+    }
+
+    fn request(harness: &mut Harness, cur: u32, expect: u32) -> AdjustWorldLevelRsp {
+        let ctx = harness.ctx();
+        let req = AdjustWorldLevelReq {
+            cur_world_level: cur,
+            expect_world_level: expect,
+            ..Default::default()
+        };
+        on_adjust_world_level(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn the_adjust_request_is_refused_in_co_op_and_in_a_dungeon() {
+        let mut harness = at_world_level_five();
+        let player = harness.player;
+        assert_eq!(request(&mut harness, 4, 3).retcode, Retcode::FAIL.0);
+        assert_eq!(request(&mut harness, 5, 0).retcode, Retcode::FAIL.0);
+        assert_eq!(request(&mut harness, 5, 5).retcode, Retcode::FAIL.0);
+
+        let co_op = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(co_op);
+        assert_eq!(
+            request(&mut harness, 5, 3).retcode,
+            Retcode::MP_IN_MP_MODE.0
+        );
+        let dungeon = WorldFacts {
+            in_dungeon: true,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(dungeon);
+        assert_eq!(
+            request(&mut harness, 5, 3).retcode,
+            Retcode::IS_IN_DUNGEON.0
+        );
+        assert_eq!(world_level_of(&harness), (5, 5));
+
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts::default());
+        let rsp = request(&mut harness, 5, 3);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.after_world_level, 3);
+        assert_eq!(rsp.cd_over_time, secs(NOW) + DAY_SECS);
+    }
+
+    #[test]
+    // Not needless: 017 rows gain fields on another branch.
+    #[allow(clippy::needless_update)]
+    fn world_level_adjust_rules_read_the_7_2_const_values() {
+        let row = open_shen_resources::ConstValueRow {
+            name: "CONST_VALUE_WORLD_LEVEL_ADJUST".to_owned(),
+            value: ["2", "24", "1", "", "", ""].map(str::to_owned).to_vec(),
+            ..Default::default()
+        };
+        let consts = ConstValues::from_rows("ConstValueExcelConfigData.json", vec![row]).unwrap();
+        assert_eq!(
+            WorldLevelAdjustRules::from_consts(&consts),
+            Some(WorldLevelAdjustRules::default())
+        );
     }
 
     #[test]

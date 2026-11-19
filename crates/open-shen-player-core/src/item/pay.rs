@@ -4,9 +4,10 @@ use open_shen_types::ItemCount;
 use tracing::error;
 
 use super::grant::merge;
-use super::stacks::{ItemStacks, Stack, count};
-use super::{ItemClass, classify};
+use super::stacks::{CurrencyDebt, ItemStacks, Stack, count};
+use super::{Currency, ItemClass, classify};
 use crate::basic::props::queue_currency_notify;
+use crate::basic::resin;
 use crate::event::{PlayerEventKind, emit_player};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,7 +41,11 @@ pub fn check_cost(
         let Some(ItemClass::Currency(currency)) = classify(&data, line.item) else {
             return Err(Retcode::FAIL);
         };
-        if count(world, player, line.item) < line.count {
+        // Official `checkSubScoin` and its kin refuse any debt, whatever count is held.
+        let debt = world
+            .get::<CurrencyDebt>(player)
+            .map_or(0, |debt| debt.get(currency));
+        if debt > 0 || count(world, player, line.item) < line.count {
             return Err(currency.not_enough());
         }
     }
@@ -87,6 +92,9 @@ pub fn pay(world: &mut World, token: CostToken) {
         stacks.set(line.item, left);
         if let Some(ItemClass::Currency(currency)) = classify(&data, line.item) {
             queue_currency_notify(world, player, currency.prop(), i64::from(stack.count));
+            if currency == Currency::Resin {
+                resin::on_changed(world, player);
+            }
         }
         taken.push(ItemCount {
             item: line.item,

@@ -4,7 +4,7 @@ use open_shen_types::UnixMillis;
 use tracing::{error, warn};
 
 use super::audit;
-use super::resin::ResinRecord;
+use super::resin::{self, ResinRecord};
 use crate::event::{PlayerEventKind, emit_player};
 
 /// The last reset boundary the player passed; 0 before the first.
@@ -147,9 +147,11 @@ fn schedule_next(world: &mut World, player: Entity) {
 
 fn on_boundary(world: &mut World, fired: Fired) {
     let player = fired.owner;
-    if refresh(world, player) > 0
-        && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
-    {
+    let refreshed = refresh(world, player) > 0;
+    if refreshed {
+        resin::on_changed(world, player);
+    }
+    if refreshed && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
         let server_time = world.resource::<WallClock>().now().0;
         let notify = ServerTimeNotify {
             server_time,
@@ -164,10 +166,16 @@ fn on_boundary(world: &mut World, fired: Fired) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::{ActionReasonType, ResinChangeNotify};
+    use open_shen_types::ItemCount;
+
     use super::*;
     use crate::basic::audit::{AuditKind, AuditRules, ContentAudits};
     use crate::basic::profile::Profile;
+    use crate::basic::resin::ResinRules;
     use crate::basic::testing::{Harness, NOW};
+    use crate::item::Currency;
 
     const HOUR: u64 = 3_600_000;
     /// 2026-11-18 00:00 UTC.
@@ -287,6 +295,18 @@ mod tests {
     #[test]
     fn the_boundary_timer_refreshes_a_player_who_stays_online() {
         let mut harness = Harness::spawned();
+        let player = harness.player;
+        let full_resin = ItemCount {
+            item: Currency::Resin.item_id(),
+            count: ResinRules::default().regen_cap,
+        };
+        let reason = ActionReasonType::GM.into();
+        crate::item::grant(&mut harness.world, player, &[full_resin], reason);
+        harness
+            .world
+            .get_mut::<ResinRecord>(player)
+            .unwrap()
+            .bought_today = 3;
         harness.settle();
         harness.sent();
         harness.set_now(hours(MIDNIGHT, 28));
@@ -300,11 +320,16 @@ mod tests {
             .count();
         assert_eq!(refreshes, 2);
         let sent = harness.sent();
-        assert_eq!(sent.len(), 1);
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
         assert_eq!(
-            sent[0].kind(),
-            open_shen_proto::MessageKind::ServerTimeNotify
+            kinds,
+            [
+                MessageKind::ResinChangeNotify,
+                MessageKind::ServerTimeNotify
+            ]
         );
+        let change = ResinChangeNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!((change.cur_value, change.cur_buy_count), (200, 0));
         assert!(next_deadline(&harness.world) == Some(hours(MIDNIGHT, 52)));
     }
 

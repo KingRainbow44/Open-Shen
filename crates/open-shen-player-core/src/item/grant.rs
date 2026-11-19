@@ -11,12 +11,12 @@ use super::notify::{
     BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
     send_store_change,
 };
-use super::stacks::{ItemHistory, ItemStacks, Stack, count};
+use super::stacks::{CurrencyDebt, ItemHistory, ItemStacks, Stack, count};
 use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classify, stack_limit};
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
 use crate::basic::props::queue_currency_notify;
-use crate::basic::resin::ResinRules;
+use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::intent::SendOverflowMail;
 
@@ -323,11 +323,18 @@ fn add_currency(
         return;
     }
     let old = count(world, player, item);
-    if !add_to_stack(world, player, item, added) {
-        report.lost.push(ItemCount { item, count: added });
+    let stored = added - repay_debt(world, player, currency, added);
+    if stored > 0 && !add_to_stack(world, player, item, stored) {
+        report.lost.push(ItemCount {
+            item,
+            count: stored,
+        });
         return;
     }
     queue_currency_notify(world, player, currency.prop(), i64::from(old));
+    if currency == Currency::Resin {
+        resin::on_changed(world, player);
+    }
     report.obtained.push(ObtainedItem {
         item_id: item,
         count: added,
@@ -335,6 +342,28 @@ fn add_currency(
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// Official `addHcoin` and its kin: what is owed is paid first; the part repaid is returned.
+fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32) -> u32 {
+    let Some(debt_prop) = currency.debt_prop() else {
+        return 0;
+    };
+    let Some(mut debt) = world.get_mut::<CurrencyDebt>(player) else {
+        return 0;
+    };
+    let owed = debt.get(currency);
+    let repaid = owed.min(added);
+    if repaid == 0 {
+        return 0;
+    }
+    if owed == repaid {
+        debt.0.remove(&currency);
+    } else {
+        debt.0.insert(currency, owed - repaid);
+    }
+    queue_currency_notify(world, player, debt_prop, i64::from(owed));
+    repaid
 }
 
 /// False when the player has no guid left for a new stack.

@@ -1,8 +1,17 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{ActionReasonType, ResinChangeNotify, Retcode};
 use open_shen_resources::ConstValues;
-use open_shen_types::UnixMillis;
+use open_shen_types::{ItemCount, ItemId, UnixMillis};
+use tracing::error;
+
+use super::open_state::OpenStateId;
+use super::props::{self, is_open};
+use crate::item::{Cost, Currency, check_cost, check_grant, count, grant, pay};
+
+/// The official resin proxy's open state; the 7.2 row opens by default.
+pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
 
 /// The regen state of original resin; the count itself is item 106 in the item map.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,6 +63,11 @@ impl ResinRules {
     }
 }
 
+/// `ResinChangeNotify` carries Unix seconds.
+fn unix_secs(at: UnixMillis) -> u32 {
+    u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
+}
+
 /// Resin after catching up to `now`, and the next deadline; at or over the cap nothing regens.
 pub fn regen(
     value: u32,
@@ -76,11 +90,160 @@ pub fn regen(
     (value, next)
 }
 
+/// Runtime only: the regen timer at `ResinRecord.next_add_at`.
+#[derive(Component)]
+struct ResinTimer(TimerId);
+
+const RESIN: ItemId = Currency::Resin.item_id();
+
+/// Official `onAddValue`, `onSubValue` and `onResinChange`; 055 calls it on every resin change.
+pub fn on_changed(world: &mut World, player: Entity) {
+    let rules = world.resource::<ResinRules>().clone();
+    let now = world.resource::<WallClock>().now();
+    let value = count(world, player, RESIN);
+    let Some(record) = world.get::<ResinRecord>(player).copied() else {
+        return;
+    };
+    let next_add_at = match record.next_add_at {
+        _ if value >= rules.regen_cap => None,
+        None => Some(now.saturating_add(rules.regen_every)),
+        kept => kept,
+    };
+    if next_add_at != record.next_add_at {
+        let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
+        record.next_add_at = next_add_at;
+    }
+    reschedule(world, player, next_add_at, now);
+    props::flush_prop_notifies(world, player);
+    send_change(world, player);
+}
+
+/// Also the login burst's, since 031's silent stage drops the one the `Spawned` catch-up sent.
+pub(crate) fn send_change(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let Some(record) = world.get::<ResinRecord>(player).copied() else {
+        return;
+    };
+    let notify = ResinChangeNotify {
+        cur_value: count(world, player, RESIN),
+        next_add_timestamp: record.next_add_at.map_or(0, unix_secs),
+        cur_buy_count: record.bought_today,
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `onLogin`: the offline regen first, then the timer again, since timers do not persist.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    recover(world, player);
+}
+
+fn on_timer(world: &mut World, fired: Fired) {
+    recover(world, fired.owner);
+}
+
+/// Grants what `regen` gained since the deadline; the grant's `on_changed` sends and reschedules.
+fn recover(world: &mut World, player: Entity) {
+    let rules = world.resource::<ResinRules>().clone();
+    let now = world.resource::<WallClock>().now();
+    let Some(record) = world.get::<ResinRecord>(player).copied() else {
+        return;
+    };
+    let value = count(world, player, RESIN);
+    let (regened, next_add_at) = regen(value, record.next_add_at, now, &rules);
+    if next_add_at != record.next_add_at {
+        let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
+        record.next_add_at = next_add_at;
+    }
+    if regened == value {
+        on_changed(world, player);
+        return;
+    }
+    let gained = [ItemCount {
+        item: RESIN,
+        count: regened - value,
+    }];
+    let report = grant(
+        world,
+        player,
+        &gained,
+        ActionReasonType::AUTO_RECOVER.into(),
+    );
+    // A lost grant skips `on_changed`, which would leave no timer running.
+    if !report.obtained.iter().any(|item| item.item_id == RESIN) {
+        on_changed(world, player);
+    }
+}
+
+fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: UnixMillis) {
+    if let Some(ResinTimer(id)) = world.entity_mut(player).take::<ResinTimer>() {
+        cancel(world, id);
+    }
+    let Some(at) = at else {
+        return;
+    };
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: at.saturating_since(now),
+        repeat: Repeat::Once,
+        owner: player,
+        callback: on_timer,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(id) => {
+            world.entity_mut(player).insert(ResinTimer(id));
+        }
+        Err(error) => error!("resin timer for {player} not scheduled: {error}"),
+    }
+}
+
+/// Official `buyOnce`; the resin held after the purchase.
+pub fn buy(world: &mut World, player: Entity) -> Result<u32, Retcode> {
+    if !is_open(world, player, OPEN_STATE_RESIN) {
+        return Err(Retcode::RESIN_OPENSTATE_OFF);
+    }
+    let rules = world.resource::<ResinRules>().clone();
+    let bought = world
+        .get::<ResinRecord>(player)
+        .map_or(0, |record| record.bought_today);
+    let Some(&price) = usize::try_from(bought)
+        .ok()
+        .and_then(|bought| rules.buy_costs.get(bought))
+    else {
+        return Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED);
+    };
+    let reason = ActionReasonType::BUY_RESIN;
+    let cost = Cost(vec![ItemCount {
+        item: Currency::Primogem.item_id(),
+        count: price,
+    }]);
+    let token = check_cost(world, player, &cost, reason)?;
+    let bought_resin = [ItemCount {
+        item: RESIN,
+        count: rules.buy_amount,
+    }];
+    check_grant(world, player, &bought_resin, reason.into())?;
+    pay(world, token);
+    if let Some(mut record) = world.get_mut::<ResinRecord>(player) {
+        record.bought_today += 1;
+    }
+    grant(world, player, &bought_resin, reason.into());
+    Ok(count(world, player, RESIN))
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::basic::guid::GuidSeq;
+    use crate::basic::open_state;
+    use crate::basic::testing::{Harness, NOW};
+    use crate::event::PlayerEventKind;
 
     const MINUTE: u64 = 60_000;
     const START: UnixMillis = UnixMillis(1_000_000);
@@ -118,6 +281,244 @@ mod tests {
     fn spending_below_the_cap_starts_a_deadline() {
         let rules = ResinRules::default();
         assert_eq!(regen(180, None, at(0), &rules), (180, Some(at(8))));
+    }
+
+    const PRIMOGEM: ItemId = Currency::Primogem.item_id();
+
+    fn give(harness: &mut Harness, item: ItemId, count: u32) {
+        let player = harness.player;
+        let items = [ItemCount { item, count }];
+        grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::GM.into(),
+        );
+    }
+
+    fn record(harness: &Harness) -> ResinRecord {
+        *harness.world.get::<ResinRecord>(harness.player).unwrap()
+    }
+
+    fn resin(harness: &Harness) -> u32 {
+        count(&harness.world, harness.player, RESIN)
+    }
+
+    fn after(minutes: u64) -> UnixMillis {
+        UnixMillis(NOW.0 + minutes * MINUTE)
+    }
+
+    fn secs(at: UnixMillis) -> u32 {
+        u32::try_from(at.0 / 1000).unwrap()
+    }
+
+    fn resin_changes(harness: &mut Harness) -> Vec<ResinChangeNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::ResinChangeNotify)
+            .map(|packet| ResinChangeNotify::try_from(packet).unwrap())
+            .collect()
+    }
+
+    fn change(cur_value: u32, next: Option<UnixMillis>, cur_buy_count: u32) -> ResinChangeNotify {
+        ResinChangeNotify {
+            cur_value,
+            next_add_timestamp: next.map_or(0, secs),
+            cur_buy_count,
+            ..Default::default()
+        }
+    }
+
+    fn with_resin(value: u32) -> Harness {
+        let mut harness = Harness::spawned();
+        give(&mut harness, RESIN, value);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn the_regen_timer_adds_a_point_and_sends_the_change() {
+        let mut harness = with_resin(20);
+        assert_eq!(record(&harness).next_add_at, Some(after(8)));
+        assert_eq!(next_deadline(&harness.world), Some(after(8)));
+
+        harness.set_now(after(8));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(resin(&harness), 21);
+        assert_eq!(record(&harness).next_add_at, Some(after(16)));
+        assert_eq!(next_deadline(&harness.world), Some(after(16)));
+        harness.settle();
+        assert!(harness.events().contains(&PlayerEventKind::ItemsObtained {
+            items: vec![crate::item::ObtainedItem {
+                item_id: RESIN,
+                count: 1,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            }],
+            reason: ActionReasonType::AUTO_RECOVER,
+        }));
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let prop = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerPropNotify);
+        let change_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::ResinChangeNotify);
+        assert!(prop.unwrap() < change_at.unwrap());
+        let notify = ResinChangeNotify::try_from(sent[change_at.unwrap()].clone()).unwrap();
+        assert_eq!(notify, change(21, Some(after(16)), 0));
+    }
+
+    #[test]
+    fn a_regen_grant_that_cannot_land_still_schedules_the_next_timer() {
+        let mut harness = with_resin(0);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(GuidSeq(u32::MAX));
+        harness.set_now(after(8));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(resin(&harness), 0);
+        assert_eq!(next_deadline(&harness.world), Some(after(16)));
+    }
+
+    #[test]
+    fn spawn_catches_up_the_offline_regen_and_schedules_the_timer() {
+        let mut harness = with_resin(20);
+        let envelope = harness.snapshot();
+        let mut harness = Harness::restored(&envelope, after(8 * 60 + 7), false);
+        assert_eq!(resin(&harness), 80);
+        assert_eq!(record(&harness).next_add_at, Some(after(8 * 61)));
+        assert_eq!(next_deadline(&harness.world), Some(after(8 * 61)));
+        harness.settle();
+        let recovered = harness.events().into_iter().any(|event| {
+            matches!(event, PlayerEventKind::ItemsObtained { items, reason }
+                if reason == ActionReasonType::AUTO_RECOVER && items[0].count == 60)
+        });
+        assert!(recovered);
+    }
+
+    #[test]
+    fn the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store() {
+        let mut harness = with_resin(20);
+        let player = harness.player;
+        harness
+            .world
+            .get_mut::<ResinRecord>(player)
+            .unwrap()
+            .bought_today = 2;
+        let envelope = harness.snapshot();
+        let mut harness = Harness::restored(&envelope, after(16), false);
+        let player = harness.player;
+        harness.registry.run_login_burst(&mut harness.world, player);
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let store_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::PlayerStoreNotify);
+        let change_at = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::ResinChangeNotify);
+        assert!(store_at.unwrap() < change_at.unwrap());
+        let notify = ResinChangeNotify::try_from(sent[change_at.unwrap()].clone()).unwrap();
+        assert_eq!(notify, change(22, Some(after(24)), 2));
+    }
+
+    #[test]
+    fn a_grant_to_the_cap_stops_the_timer_and_a_payment_restarts_it() {
+        let mut harness = with_resin(20);
+        give(&mut harness, RESIN, 180);
+        assert_eq!(record(&harness).next_add_at, None);
+        assert_ne!(next_deadline(&harness.world), Some(after(8)));
+        assert_eq!(resin_changes(&mut harness), [change(200, None, 0)]);
+
+        harness.set_now(after(3));
+        let player = harness.player;
+        let cost = Cost(vec![ItemCount {
+            item: RESIN,
+            count: 40,
+        }]);
+        let token = check_cost(&harness.world, player, &cost, ActionReasonType::NONE).unwrap();
+        pay(&mut harness.world, token);
+        assert_eq!(record(&harness).next_add_at, Some(after(11)));
+        assert_eq!(next_deadline(&harness.world), Some(after(11)));
+        assert_eq!(
+            resin_changes(&mut harness),
+            [change(160, Some(after(11)), 0)]
+        );
+    }
+
+    fn funded(primogems: u32) -> Harness {
+        let mut harness = with_resin(0);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        give(&mut harness, PRIMOGEM, primogems);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn buying_charges_the_next_price_in_the_list() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        assert_eq!(buy(&mut harness.world, player), Ok(60));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 950);
+        assert_eq!(buy(&mut harness.world, player), Ok(120));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 850);
+        assert_eq!(record(&harness).bought_today, 2);
+        let changes = resin_changes(&mut harness);
+        assert_eq!(changes.last(), Some(&change(120, Some(after(8)), 2)));
+    }
+
+    #[test]
+    fn buying_past_the_daily_limit_is_refused() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        for _ in 0..6 {
+            buy(&mut harness.world, player).unwrap();
+        }
+        let refused = buy(&mut harness.world, player);
+        assert_eq!(refused, Err(Retcode::RESIN_BOUGHT_COUNT_EXCEEDED));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 200);
+        assert_eq!(resin(&harness), 360);
+    }
+
+    #[test]
+    fn buying_needs_the_resin_open_state() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        assert_eq!(
+            buy(&mut harness.world, player),
+            Err(Retcode::RESIN_OPENSTATE_OFF)
+        );
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 1_000);
+    }
+
+    #[test]
+    fn buying_past_the_hard_max_is_refused_and_charges_nothing() {
+        let mut harness = funded(1_000);
+        let player = harness.player;
+        give(&mut harness, RESIN, 1_950);
+        let refused = buy(&mut harness.world, player);
+        assert_eq!(refused, Err(Retcode::RESIN_EXCEED_LIMIT));
+        assert_eq!(count(&harness.world, player, PRIMOGEM), 1_000);
+        assert_eq!(record(&harness).bought_today, 0);
+    }
+
+    #[test]
+    fn a_short_purchase_is_refused_with_hcoin_not_enough() {
+        let mut harness = funded(49);
+        let player = harness.player;
+        assert_eq!(
+            buy(&mut harness.world, player),
+            Err(Retcode::HCOIN_NOT_ENOUGH)
+        );
+        assert_eq!(resin(&harness), 0);
+        assert_eq!(record(&harness).bought_today, 0);
     }
 
     #[test]
