@@ -27,6 +27,7 @@ use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
+use crate::server::chest_drop::ChestDrops;
 use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
@@ -123,6 +124,7 @@ const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
+const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -168,6 +170,8 @@ pub struct ItemTables {
 pub struct DropTables {
     /// Both drop overlays in one id space; empty when the pack has neither.
     pub drops: Table<DropRow>,
+    /// Chest drop tags; empty when the pack has none.
+    pub chest_drops: ChestDrops,
 }
 
 #[derive(Debug, Default)]
@@ -433,11 +437,17 @@ impl DropTables {
             load.errors.push(error);
             Table::default()
         });
-        load.finish(Self { drops })
+        let chest_drops = read_rows(pack, CHEST_DROP_OVERLAY, Presence::Optional)
+            .and_then(|rows| ChestDrops::from_rows(CHEST_DROP_OVERLAY, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                ChestDrops::default()
+            });
+        load.finish(Self { drops, chest_drops })
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.drops.len()]
+        vec![self.drops.len(), self.chest_drops.len()]
     }
 }
 

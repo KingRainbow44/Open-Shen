@@ -474,6 +474,8 @@ mod tests {
             drop_id: None,
             chest_drop_id: None,
             drop_count: None,
+            is_boss_chest: false,
+            is_blossom_chest: false,
             route_id: None,
             start_route: true,
             point_type: None,

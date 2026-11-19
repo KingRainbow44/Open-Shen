@@ -10,13 +10,13 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_proto::game::VisionType;
 use open_shen_resources::{
-    ConstValueRow, ConstValues, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow,
-    InteractAction, InteractCond, ItemTables, MonsterRow, MonsterTables, NpcRow, NpcTables,
-    ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
+    ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables, GadgetInteractRow, GadgetRow,
+    GadgetTables, GatherRow, InteractAction, InteractCond, ItemTables, MonsterRow, MonsterTables,
+    NpcRow, NpcTables, ResourcePack, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, MonsterId, NpcId, SceneId,
-    SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemId, MonsterId, NpcId,
+    SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
@@ -258,7 +258,27 @@ fn pack() -> ResourcePack {
     pack.set_npc(NpcTables {
         npcs: ResourceTable::from_rows("NpcExcelConfigData.json", npcs).unwrap(),
     });
+    pack.set_drops(DropTables {
+        chest_drops: chest_drops(),
+        ..DropTables::default()
+    });
     pack
+}
+
+/// Tag `low chest`: drop 3001 once from level 1, drop 3006 twice from level 6.
+fn chest_drops() -> ChestDrops {
+    let row = |min_level, drop_id, drop_count| ChestDropRow {
+        drop_tag: "low chest".to_owned(),
+        min_level,
+        drop_id: DropId(drop_id),
+        drop_count,
+        source_type: 19,
+    };
+    ChestDrops::from_rows(
+        "Server/ChestDrop.json",
+        vec![row(1, 3001, 1), row(6, 3006, 2)],
+    )
+    .unwrap()
 }
 
 fn sources(groups: &[(u32, Vec3, &str)]) -> Vec<(String, Vec<u8>)> {
@@ -548,6 +568,8 @@ pub(crate) fn gadget_script() -> open_shen_lua::GadgetScript {
         drop_id: None,
         chest_drop_id: None,
         drop_count: None,
+        is_boss_chest: false,
+        is_blossom_chest: false,
         route_id: None,
         start_route: true,
         point_type: None,

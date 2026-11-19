@@ -419,20 +419,30 @@ grants a chest under `OPEN_CHEST` and a gather under `GATHER` (official).
 ```rust
 #[derive(Component, Clone, Debug)]
 pub struct Chest { pub drop: Option<DropId>, pub drop_count: u32,   // script's, 1 when absent
-                   pub drop_tag: Option<String> }
-// Not built in M2: `showcutscene` and `kind: ChestKind { Common, Boss, Blossom }`.
+                   pub drop_tag: Option<String>, pub level: u32,     // script's level
+                   pub kind: ChestKind }
+pub enum ChestKind { Common, Boss, Blossom }
+// Not built in M2: `showcutscene`, and any `Boss` or `Blossom` behaviour.
 ```
 
-- Drop id: the script's `chest_drop_id`, else `drop_id`, else `drop_tag` resolved through the
-  overlay's chest drop mapping (017 `Drop` area), else none (agent order, after official
-  `findDropIdCountByFallbackDropIdOrDropTag`).
+- Drop id: the script's `chest_drop_id`, else `drop_id`, with the script's `drop_count`; else
+  `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at the script's
+  `level`: the tag's row at the highest `minLevel` not above it, with that row's `dropId` and
+  `dropCount` (official `findDropIdCountByFallbackDropIdOrDropTag` and `findChestDropConfig`);
+  else none. The id order is the agent's (open question below).
 - Check: state `Default`, any other state answers `Retcode::CHEST_IS_LOCKED`; only the world owner
   opens chests (official `isInMyPlayerWorld`; a guest gets `Retcode::NOT_IN_SELF_SCENE`); a
   one-off chest whose loot is banned by its record gets `Retcode::GADGET_NOT_INTERACTIVE` (not
-  built in M2). A chest whose only loot is a `drop_tag` with no resolved drop answers
-  `Retcode::GADGET_INTERACT_COND_NOT_MEET` until 017's chest drop mapping exists (agent, the
-  `condList` rule: opening records the chest for good, so unresolved loot would be lost). A chest
+  built in M2). A chest whose only loot is a `drop_tag` with no `ChestDrop` row at its level answers
+  `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent, the `condList` rule: opening records the chest
+  for good, so unresolved loot would be lost; official logs the miss and goes on with drop 0). A chest
   with no drop field opens with no reward.
+- Kind: official `EntityMgr::addGadgetComp` gives a `Chest` gadget `BossChestComp` when its
+  script's `boss_chest.monster_config_id` is nonzero, else `BlossomChestComp` when
+  `is_blossom_chest` is set, else `ChestComp`; `Chest.kind` copies that order from 019's
+  `GadgetScript`. Until their components are built (boss M3, blossom M8), `Boss` and `Blossom`
+  chests answer `Retcode::GADGET_INTERACT_COND_NOT_MEET` (agent): opened as common chests they
+  would roll at the script level, with no resin cost, `take_num` or `life_time`, and be recorded.
 - Plan: `Drop { drop, count: drop_count, owner_items: ItemLimit::Chest }`.
 - Full bag (human): the seam rolls the reward, runs 055's `check_loose` on it, then `grant`s it
   (032's worked example). A refused `check_loose` answers the request before `apply`, so the
@@ -815,11 +825,11 @@ All present in animegamedata2 at 7.2 unless stated:
   needed at M3); `autoEnterBag` is hidden in 7.2 (see world drops).
 - `BinOutput/Gadget` configs (704 hashed files) through 018's path index: HP presence, controller
   script name.
-- Overlay (018's tables): `Server/DropTable`, `Server/GadgetDropTag` (the chest drop mapping by
-  `drop_tag`) and `Server/DropMaterial` (only its `autoPick`, standing in for `autoEnterBag`),
-  seeded from AstaPS-Resource's `DropTableExcelConfigData`, `GadgetMapping` and
-  `DropMaterialExcelConfigData` (fan-made). Blocked without the first two: chest contents and
-  world drops.
+- Overlay (018's tables): `Server/DropTable` and `Server/DropSubTable` (seeded from
+  AstaPS-Resource's drop tables), `Server/ChestDrop` (the chest drop mapping by `drop_tag` and
+  `minLevel`, seeded from AstaPS `data/ChestDrop.json`, since AstaPS-Resource's `GadgetMapping`
+  carries no tags) and `Server/DropMaterial` (only its `autoPick`, standing in for
+  `autoEnterBag`, seeded from `DropMaterialExcelConfigData`); all fan-made.
 - Blocked: scene route data for platform reach points (hash-named, needs 018's name map).
 - Scripts: `Scripts/Gadget/*.lua` controller scripts (7.1-era) for M3 gadget controllers.
 
@@ -848,7 +858,10 @@ Unit tests:
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
   `chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag`,
   `a_chest_without_drop_count_plans_a_count_of_one`,
-  `a_chest_plans_its_script_drop_count`.
+  `a_chest_plans_its_script_drop_count`,
+  `a_drop_tag_chest_plans_the_tag_row_at_the_highest_min_level_not_above_its_level`,
+  `a_chest_drop_id_wins_over_the_drop_tag`,
+  `a_drop_tag_below_its_lowest_min_level_refuses_to_open`.
 - `trifle.rs`: `split_drops_sends_101_102_105_and_auto_enter_bag_items_direct`,
   `split_drops_sends_items_without_a_material_row_to_the_world`,
   `a_split_drop_material_becomes_single_count_drops_up_to_the_cap`,
@@ -997,7 +1010,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 ## Open questions
 
-None.
+- Official 3.4 `ChestComp` takes only the script's `chest_drop_id` (its `drop_id` is the death
+  drop) and rolls it with a count of 1, not the script's `drop_count`. The chest here takes
+  `chest_drop_id`, else `drop_id`, with `drop_count`. Follow official on both?
+- Boss chests resolve their tag at the boss's dead level (`BossChestComp::getBossDeadLevel`),
+  not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
+  `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
+  refusals (agent), or open them as common chests in the meantime?
 
 ## Progress
 
@@ -1076,3 +1095,20 @@ None.
   refuses every time. Gathered items take `check_grant` (official `GatherComp`), not
   `check_loose`, and rewards go out under `OPEN_CHEST` or `GATHER`. The `InteractReward` and
   `apply` doc comments now say the seam checks the reward before `apply`.
+- [11-18-2026] (20:36:45) Chest drop tags (`feat/resources-drop-tags`): `Chest` keeps the script
+  `level`, and `chest::reward` resolves a chest without a drop id through 017's new
+  `ChestDrops`: the tag's row at the highest `minLevel` not above the script level gives the drop
+  and its count, as official `findDropIdCountByFallbackDropIdOrDropTag`. A tag with no row at the
+  level refuses with `GADGET_INTERACT_COND_NOT_MEET`, now in `reward` instead of `check`. 3 new
+  tests, seen failing on a `todo!()` stub with the 8 existing chest plan tests. The 7.2.0 pack now
+  carries `Server/ChestDrop.json` (018). A scan of scene 3's 7.1-era scripts against the pack
+  finds no chest tag without a row; of the chests whose drop resolves, about 2,500 reach only
+  items 055 grants, about 5,200 can reach an artifact or furniture and so refuse at the seam's
+  pre-roll check, and 388 open empty (row `1000100` and other empty rows). Most Mondstadt common
+  chests (`解谜低级蒙德` and kin reach 1-star artifacts) therefore still refuse until 055 grants
+  artifacts; search points (`搜刮点解谜通用蒙德`) do not. Two open questions recorded: the id
+  path's count and field, and the boss chest level.
+- [11-18-2026] (20:54:14) Review fix: 019's `GadgetScript` reads `is_boss_chest` and
+  `is_blossom_chest`, `Chest` carries `ChestKind` in official `addGadgetComp` order, and boss and
+  blossom chests answer `GADGET_INTERACT_COND_NOT_MEET` until their kinds are built. The drop
+  overlays had made all 43 7.2 boss chests and the 176 blossom chests resolve as common chests.

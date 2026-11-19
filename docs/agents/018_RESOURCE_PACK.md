@@ -226,7 +226,7 @@ entry exists its consumer runs on its configured fallback.
 | `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | located (`TeamAbility_*` values) | 044 |
 | `Common/ConfigGlobalCombat.json` | `ECKEKIALKKH` or `DGMMHCBBEJK` | `dungeonAbilities` | added once 044 identifies it | 044, 045, 050 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
-| `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | located by value (90 to 95, 95 to 100) | 056 |
+| `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
@@ -469,11 +469,12 @@ Initial tables:
 | Table | Key | Rows from | Status for 7.2 | Consumer |
 |---|---|---|---|---|
 | `VisionLevel` | `level` | Grasscutter and AstaPS `config/ConfigContainer.java` `visionOptions` (six rows, fan-made) | seed available | 040, M1 |
-| `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made) | seed available | 017 Drop area, M3 |
-| `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seed available | M3 |
+| `ChestDrop` | `dropTag`, `minLevel` | AstaPS `data/ChestDrop.json` (fan-made; `index` written as `dropTag`, its `type` label left out) | seeded | 017 Drop area, 048, M2 |
+| `DropTable` | `id` | AstaPS-Resource `Server/DropTableExcelConfigData.json` (fan-made) | seeded | 017 Drop area, M2 |
+| `DropSubTable` | `id` | AstaPS-Resource `Server/DropSubTableExcelConfigData.json` | seeded | 017 Drop area, M2 |
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` | seed available; read only for `autoPick`, the stand-in for the hidden `autoEnterBag` until the name map locates it | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
-| `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available | 048, M3 |
+| `GadgetDropTag` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` | seed available; it holds `serverController` only, no drop tag, so `ChestDrop` carries the chest tags | 048, M3 |
 | `MonsterDropTag` | `monsterId` | AstaPS-Resource `Server/MonsterMapping.json` | seed available | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` (fan-made accept conds) | seed available | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
@@ -502,6 +503,15 @@ player level bounds `minLevel` and `maxLevel`, which the seed lacks and which de
 
 `countRange` is `"a"`, `"a;b"` or a decimal such as `"1.4"`, with the meaning 017's `drop::roll`
 gives it.
+
+`ChestDrop` is official `ChestDropExcelConfig` (`drop_tag`, `min_level`, `drop_id`,
+`drop_count`): `{ "dropTag": "解谜低级蒙德", "minLevel": 21, "dropId": 52010400, "dropCount": 1,
+"sourceType": 19 }`. The build keys it by `dropTag` and `minLevel` together. Its seed is AstaPS
+`data/ChestDrop.json`, keyed by tag (its `index`) and `minLevel`, since AstaPS-Resource's
+`GadgetMapping.json` carries no tags (agent, human pending). Drop rows whose `dropVec` is empty are
+kept empty, row `1000100` (the `chest_drop_id` of 479 chests in 346 of the 7.1-era scripts)
+among them, since official opens a truly empty row empty; `overlay/README.md` lists them as known
+stubs (agent, human pending).
 
 Gacha banner windows and battle pass seasons have no overlay columns or table: their windows exist
 only as operator entries in multi's calendar (063, 064, 036), since no data carries them.
@@ -838,3 +848,16 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   other table by `id`, as SPEC.md rule 3 says; the open question on the `id` stand-in stays open for
   the other tables. 2 tool tests (one replacing the `id`-only one), 63 in all; tool gate passes. The
   7.2.0 pack and zip are rebuilt with `Server/VisionLevel.json`.
+- [11-18-2026] (20:36:45) Drop overlays in `Open-Shen-Resources` (branch
+  `feat/pack-drop-overlays`, not merged): the build keys `ChestDrop` rows by `dropTag` and
+  `minLevel` together (SPEC.md rule 3; 1 new tool test seen failing first, 64 in all, tool gate
+  passes). `overlay/common/` seeds `DropTable` (13,823 rows) and `DropSubTable` (1,885) copied
+  unchanged from AstaPS-Resource, with its MIT notice in `overlay/README.md`, and `ChestDrop`
+  (1,771 rows over 215 tags) from AstaPS `data/ChestDrop.json`, `index` written as `dropTag` and
+  the fan-made `type` label left out. Known gaps in `overlay/README.md`: 1,459 drop rows with an
+  empty `dropVec`, `1000100` among them, and 625 rows of 25 boss tags naming drop ids the drop
+  tables lack, 25 of them with no `dropCount`. `names/excel/AvatarExtraLevelExcelConfigData.json`
+  names `DEBJGHMLJKG` `fromLevel` and `IICJAJNFIOC` `toLevel`, evidence in `names/SOURCES.md`.
+  The rebuilt 7.2.0 pack and zip carry `Server/DropTable.json`, `Server/DropSubTable.json` and
+  `Server/ChestDrop.json` and the renamed level columns; 017's ignored real pack tests pass on
+  both. Agent picks, human pending: the AstaPS seed for chest tags, and keeping `1000100` empty.

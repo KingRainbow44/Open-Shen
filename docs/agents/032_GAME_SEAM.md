@@ -1334,3 +1334,9 @@ None.
   past a stack limit that a chest takes.
 - [11-18-2026] (19:50:05) From 031 (login save): `RequestSave` now has its executor,
   `save::cadence::request_save`, registered in `seam/intents.rs`.
+- [11-18-2026] (20:36:45) Chest drop tags (`feat/resources-drop-tags`): 048's `chest::reward` now
+  resolves a `drop_tag` through 017's `ChestDrops`, so `interact.rs` rolls tag chests with the
+  row's drop and count; nothing in this file changed but its test pack literal. On the 7.2.0 pack
+  most Mondstadt common chests can reach a 1-star artifact, so the pre-roll check still refuses
+  them with `GADGET_INTERACT_COND_NOT_MEET` until 055 grants artifacts; search points and chests
+  whose drop reaches only items 055 grants roll and grant.

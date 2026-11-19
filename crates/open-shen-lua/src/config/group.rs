@@ -59,6 +59,9 @@ pub struct GadgetScript {
     pub drop_id: Option<u32>,
     pub chest_drop_id: Option<u32>,
     pub drop_count: Option<u32>,
+    /// A `boss_chest` table with a nonzero `monster_config_id`, official `BossChestComp`.
+    pub is_boss_chest: bool,
+    pub is_blossom_chest: bool,
     pub route_id: Option<u32>,
     /// Absent is true, as official `GadgetScriptConfig` starts it.
     pub start_route: bool,
@@ -276,6 +279,10 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         }),
         None => None,
     };
+    let boss_monster = match reader.child("boss_chest")? {
+        Some(boss_chest) => boss_chest.opt::<u32>("monster_config_id")?,
+        None => None,
+    };
     Ok(GadgetScript {
         config_id: reader.req::<u32>("config_id")?.into(),
         gadget_id: reader.req::<u32>("gadget_id")?.into(),
@@ -288,6 +295,8 @@ fn gadget(reader: &TableReader) -> Result<GadgetScript, LuaError> {
         drop_id: reader.opt("drop_id")?,
         chest_drop_id: reader.opt("chest_drop_id")?,
         drop_count: reader.opt("drop_count")?,
+        is_boss_chest: boss_monster.is_some_and(|monster| monster != 0),
+        is_blossom_chest: reader.flag("is_blossom_chest")?,
         route_id: reader.opt("route_id")?,
         start_route: reader.opt("start_route")?.unwrap_or(true),
         point_type: reader.opt("point_type")?,
@@ -738,6 +747,30 @@ suites = { { } }
         assert_eq!(group.triggers[0].event, 0);
         assert_eq!(group.suites[0].rand_weight, 10);
         assert_eq!(group.init_config, InitConfig::default());
+    }
+
+    #[test]
+    fn gadget_extraction_reads_boss_and_blossom_chests_as_official_picks_them() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70210106, pos = { x = 0, y = 0, z = 0 }, drop_tag = "boss", boss_chest = { monster_config_id = 1001, resin = 60, life_time = 1800, take_num = 1 } },
+	{ config_id = 2, gadget_id = 70210106, pos = { x = 0, y = 0, z = 0 }, boss_chest = { monster_config_id = 0 } },
+	{ config_id = 3, gadget_id = 70210113, pos = { x = 0, y = 0, z = 0 }, chest_drop_id = 1000100, is_blossom_chest = true },
+	{ config_id = 4, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+}
+"#,
+        )
+        .unwrap();
+        let kinds: Vec<_> = group
+            .gadgets
+            .iter()
+            .map(|gadget| (gadget.is_boss_chest, gadget.is_blossom_chest))
+            .collect();
+        assert_eq!(
+            kinds,
+            [(true, false), (false, false), (false, true), (false, false)]
+        );
     }
 
     #[test]
