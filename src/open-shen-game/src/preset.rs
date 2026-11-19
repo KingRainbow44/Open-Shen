@@ -13,7 +13,7 @@ use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
-use open_shen_world_combat::CombatConfig;
+use open_shen_world_combat::{CombatConfig, CombatLimits};
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
@@ -54,6 +54,7 @@ pub struct WorldPreset {
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
+    limits: CombatLimits,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -114,6 +115,10 @@ impl WorldPreset {
             combat: CombatConfig {
                 abyss_kill_limbo_monster: game.combat.abyss_kill_limbo_monster,
             },
+            limits: CombatLimits {
+                check_hit_sender: game.combat.check_hit_sender,
+                max_hit_damage: game.combat.max_hit_damage,
+            },
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
             },
@@ -149,6 +154,7 @@ impl WorldPreset {
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
+        world.insert_resource(self.limits);
         world.insert_resource(self.ability);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
@@ -509,6 +515,16 @@ mod tests {
 
         let ability = resource::<AbilityConfig>(&preset);
         assert_eq!(ability.max_instanced_modifier_id, 4000);
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_combat_hit_limits() {
+        let game = sections("[combat]\ncheck_hit_sender = true\nmax_hit_damage = 5000.0\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+
+        let limits = resource::<CombatLimits>(&preset);
+        assert!(limits.check_hit_sender);
+        assert_eq!(limits.max_hit_damage, Some(5000.0));
     }
 
     #[test]
