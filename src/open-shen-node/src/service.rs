@@ -419,7 +419,11 @@ impl Node {
             .to(self.broker.scope(), kind, id)
             .expect("regional kinds have ping subjects");
         let (broker, timeout) = (self.broker.clone(), self.probe_timeout);
-        let context = notify.context.clone();
+        // Trace only: the reporting login's uid would pin a server-wide DOWN on one player.
+        let context = Context {
+            trace: notify.context.trace,
+            uid: None,
+        };
         let probe = async move {
             let request = PingReq::default();
             let answer = broker
@@ -1521,7 +1525,7 @@ mod tests {
             incarnation: game_server.identity().incarnation.get(),
             ..ServerUnreachableNotify::default()
         };
-        let context = Context::new_trace();
+        let context = Context::new_trace().with_uid(Uid(7));
         let topic = gate.topic(&node::SERVER_UNREACHABLE);
         gate.publish(&topic, &notify, &context).await.unwrap();
         // Held unanswered, so the probe times out and node takes the game down.
@@ -1531,8 +1535,10 @@ mod tests {
         let change = change.unwrap();
 
         assert_eq!(pinged.context.trace, context.trace);
+        assert_eq!(pinged.context.uid, None);
         assert_eq!(change.message.change, ServerChange::DOWN);
         assert_eq!(change.context.trace, context.trace);
+        assert_eq!(change.context.uid, None);
         drop(pinged);
         node.stop().await;
     }
