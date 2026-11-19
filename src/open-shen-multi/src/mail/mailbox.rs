@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::mem;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
@@ -303,6 +304,7 @@ impl Mailbox {
 
         let id = oldest.ok_or(MailError::Full)?;
         self.mails.remove(&id);
+
         Ok(())
     }
 
@@ -423,36 +425,22 @@ impl Mailbox {
 
 /// Whether `op` changed the mail; for `Delete`, whether it may go.
 fn apply_update(op: MailUpdate, mail: &mut Mail) -> bool {
-    let (field, from, to) = match op {
-        MailUpdate::MarkRead => {
-            let changed = mail.read == ReadState::Unread;
-            mail.read = ReadState::Read;
-            return changed;
+    match op {
+        MailUpdate::MarkRead => mem::replace(&mut mail.read, ReadState::Read) == ReadState::Unread,
+        MailUpdate::Star => {
+            mem::replace(&mut mail.importance, Importance::Starred) == Importance::Normal
         }
-        MailUpdate::Star => (
-            &mut mail.importance,
-            Importance::Normal,
-            Importance::Starred,
-        ),
-        MailUpdate::Unstar => (
-            &mut mail.importance,
-            Importance::Starred,
-            Importance::Normal,
-        ),
+        MailUpdate::Unstar => {
+            mem::replace(&mut mail.importance, Importance::Normal) == Importance::Starred
+        }
         MailUpdate::Delete => {
             let held = matches!(
                 mail.attachment,
                 Attachment::Unclaimed | Attachment::Claiming(_)
             );
-            return !held && mail.importance != Importance::Starred;
+            !held && mail.importance != Importance::Starred
         }
-    };
-    if *field != from {
-        return false;
     }
-
-    *field = to;
-    true
 }
 
 fn merge_items(merged: &mut Vec<MailItem>, items: &[MailItem]) {
@@ -781,14 +769,15 @@ pub(crate) mod tests {
             let early = UnixMillis(NOW.0 - 1);
             assert!(
                 mailbox
-                    .deliver_global(&[window.clone()], created, early, caps(10))
+                    .deliver_global(std::slice::from_ref(&window), created, early, caps(10))
                     .is_empty()
             );
-            let delivered = mailbox.deliver_global(&[window.clone()], created, NOW, caps(10));
+            let delivered =
+                mailbox.deliver_global(std::slice::from_ref(&window), created, NOW, caps(10));
             assert_eq!(delivered, [id(1)]);
             assert!(
                 mailbox
-                    .deliver_global(&[window.clone()], created, NOW, caps(10))
+                    .deliver_global(std::slice::from_ref(&window), created, NOW, caps(10))
                     .is_empty()
             );
             assert_eq!(delivered_sources(&mailbox), [7]);
@@ -806,8 +795,12 @@ pub(crate) mod tests {
             let window = global(7, NOW, NOW.saturating_add(DAY));
             let created_before = window.created_before;
             let mut newcomer = Mailbox::default();
-            let delivered =
-                newcomer.deliver_global(&[window.clone()], created_before, NOW, caps(10));
+            let delivered = newcomer.deliver_global(
+                std::slice::from_ref(&window),
+                created_before,
+                NOW,
+                caps(10),
+            );
             assert!(delivered.is_empty());
 
             let mut veteran = Mailbox::default();
@@ -839,7 +832,8 @@ pub(crate) mod tests {
         fn a_global_mail_that_finds_the_mailbox_full_waits_for_room() {
             let window = global(3, NOW, NOW.saturating_add(DAY));
             let mut mailbox = mailbox_of(&[vec![]]);
-            let full = mailbox.deliver_global(&[window.clone()], UnixMillis(0), NOW, caps(1));
+            let full =
+                mailbox.deliver_global(std::slice::from_ref(&window), UnixMillis(0), NOW, caps(1));
             assert!(full.is_empty());
 
             mailbox.update(MailUpdate::MarkRead, &[id(1)]);
