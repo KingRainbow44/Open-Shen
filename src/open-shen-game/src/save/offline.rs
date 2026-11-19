@@ -1254,6 +1254,7 @@ pub(crate) mod tests {
         harness.shutdown().await;
     }
 
+    // dbgate answers an equal version WRITTEN, so this reply only pins the `Stale` arm.
     #[tokio::test(start_paused = true)]
     async fn a_stale_save_of_our_own_version_does_not_trim() {
         let mut harness = harness(&[row(1, &grant_op(3, 0))]).await;

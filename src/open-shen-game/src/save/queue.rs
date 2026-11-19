@@ -56,13 +56,13 @@ pub enum AfterAck {
     TrimOfflineOps { upto: OfflineOpSeq },
 }
 
-/// What dbgate did with an acknowledged save; only `Written` stored this job's bytes.
+/// What dbgate did with an acked save; only `Written` is a write it reported for this send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AckOutcome {
     Written,
-    /// Skipped for a newer save of ours that dbgate had queued behind it.
+    /// dbgate skipped it for a newer save of the row queued behind it.
     Superseded,
-    /// A newer send of ours landed first, so its bytes are stored instead.
+    /// Stale at or below the highest version sent; unreachable while one send is in flight.
     Stale,
 }
 
