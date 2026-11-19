@@ -11,7 +11,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetQuestState", get_quest_state)?;
     bind(lua, lib, "GetQuestStateByUid", get_quest_state_by_uid)?;
     bind(lua, lib, "GetHostQuestState", get_host_quest_state)?;
-    bind(lua, lib, "AddQuestProgress", add_quest_progress)
+    bind(lua, lib, "AddQuestProgress", add_quest_progress)?;
+    bind(lua, lib, "FinishRandTask", finish_rand_task)
 }
 
 /// Official `Scene::findEntity<Avatar>`; anything missing is `QUEST_STATE_NONE`, not -1.
@@ -80,6 +81,26 @@ fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError
     }
 
     lua_notify(cx.world, owner, &key);
+
+    Ok(0)
+}
+
+/// Official's group and world scene checks; no group is a rand task's while none spawns.
+fn finish_rand_task(
+    cx: &mut ScriptCx,
+    (_rand_task_id, _is_succ): (u32, bool),
+) -> Result<i64, ScriptError> {
+    cx.group()?;
+    let kind = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .map(|root| root.kind);
+    if kind != Some(SceneKind::BigWorld) {
+        return Err(ScriptError::BadArgument {
+            name: "context",
+            message: format!("{kind:?} is not a world scene"),
+        });
+    }
 
     Ok(0)
 }
@@ -187,6 +208,23 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
         assert_eq!(harness.call_with(by_guest), ["0"]);
         assert_eq!(harness.state(OWNER), QuestState::Finished);
         assert_eq!(harness.state(GUEST), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn finish_rand_task_answers_0_in_the_big_world_and_minus_one_elsewhere() {
+        let mut harness =
+            Harness::new("Record(context, ScriptLib.FinishRandTask(context, 1, true))");
+        assert_eq!(harness.call(), ["0"]);
+
+        for refused in [
+            SceneKind::Room,
+            SceneKind::Dungeon,
+            SceneKind::HomeWorld,
+            SceneKind::HomeRoom,
+        ] {
+            harness.set_scene_kind(refused);
+            assert_eq!(harness.call(), ["-1"], "{refused:?}");
+        }
     }
 
     #[test]
