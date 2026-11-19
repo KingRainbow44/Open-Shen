@@ -1174,9 +1174,10 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   waits on 057's force record), `RevokePlayerShowTemplateReminder` (7.2's
   `ShowTemplateReminderNotify` has no `is_revoke`, so a revoke would show the reminder), and the
   other catalogue-M2 names listed under Unbuilt names. Until the revoke is built, an assigned
-  reminder with a long `showTime` stays up until it expires: 204, 212 and 214 run 3600 s, and
-  `Boss_Battle_Process_Scaramouche.lua` (scene 20154) and `Activity_CatchMushroomMonster.lua`
-  revoke them early.
+  reminder with a long `showTime` stays up until it expires: 204, 212 and 214 run 3600 s, revoked
+  early as 214 by `Boss_Battle_Process_Scaramouche.lua` (scene 20154), 204 by
+  `Activity_CatchMushroomMonster.lua` and 212 by the `Activity_BattleMushroomMonster` battle and
+  quest groups.
 - `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
   set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map`, else
   `ServerMessageNotify { index }` to each listed uid in the scene. Built with an empty map
@@ -1493,9 +1494,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
   (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
   player-core scene progress), or wait for 057's force record (M4)? Built: nothing (agent).
-- Answered 2026-11-19: `SendServerMessageByLuaKey` is bound with an empty key map, so every
-  call is official's -1 for an unknown key, until a lua key source exists (the 7.2
-  `ReminderExcelConfigData` has no lua key column).
+- `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
+  an unknown key, or leave it unbound until a lua key source exists (the 7.2
+  `ReminderExcelConfigData` has no lua key column)? Built: bound with an empty map, always -1
+  (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -1746,7 +1748,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   (`Unrecovered`), `CreateMonsterFaceAvatar` (049's question) and `GetGatherConfigIdList` (no
   gather point list source; its stale second row dropped).
 - [11-19-2026] (14:42:07) Review fixes on `feat/script-m2-calls`: `SendServerMessageByLuaKey` is
-  bound in `fns/client.rs` with an empty lua key map (answered under Open questions), always -1
+  bound in `fns/client.rs` with an empty lua key map (agent pick, see Open questions), always -1
   with nothing sent; test `a_server_message_by_lua_key_is_minus_1_and_sends_nothing`, seen
   failing on a `todo!()` stub. `AssignPlayerShowTemplateReminder` is now -1 for a list element
   that does not read, as official's throwing cast; only a non-table `param_vec` or

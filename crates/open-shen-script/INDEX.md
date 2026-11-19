@@ -61,9 +61,10 @@ unbound name.
     skip it with the activity closed or on an account that has seen it.
   - [ ] **In-game:** in scene 3, start group 133108225's challenge by walking into region 225011
     (near x -396, y 202, z -683); 5 s later its time axis adds suite 5, and entering region
-    225022 calls `AssignPlayerShowTemplateReminder` with template reminder 160 (no activity,
-    3 s) and the reminder shows. Waits on the group loading: it is `dynamic_load`, loaded by
-    group link bundle 20104102, and its start needs `GetLanternRiteValue` at 0.
+    225022 calls `AssignPlayerShowTemplateReminder` with template reminder 160 (3 s) and
+    the reminder shows. Waits on the Lantern Rite salvage bundle 20104102 loading the
+    `dynamic_load` group, and on `GetLanternRiteValue` (an M8 stub returning -1, so the start
+    condition fails until it is bound).
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
     214 shows, and walking into region 1008 clears it. Waits on the 7.2 `is_revoke` field of
