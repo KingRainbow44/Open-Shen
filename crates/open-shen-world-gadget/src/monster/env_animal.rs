@@ -6,7 +6,7 @@ use open_shen_resources::AnimalEntity;
 use open_shen_types::{GadgetId, Uid};
 use open_shen_world_scene::entity::despawn_entities;
 
-use crate::gadget::{PICKUP, record_left};
+use crate::gadget::{PICKUP, notify_dead, record_left};
 use crate::interact::{
     InteractEffect, InteractKind, InteractOp, InteractPlan, InteractReward, ItemLimit, within_reach,
 };
@@ -64,14 +64,15 @@ pub(crate) fn plan(
 /// Dead until a refresh, as official `Group::delEntity`, but no kill event.
 pub(crate) fn capture(world: &mut World, monster: Entity) {
     record_left(world, monster);
+    notify_dead(world, monster);
     let leaving = with_weapons(world, monster);
     despawn_entities(world, &leaving, PICKUP);
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
-    use open_shen_types::{ConfigId, GadgetId, ItemCount, MonsterId, Vec3};
+    use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
+    use open_shen_types::{ConfigId, GadgetId, ItemCount, LifeState, MonsterId, Vec3};
     use open_shen_world_group::group::{Group, MemberKind};
     use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::records::GroupRecords;
@@ -151,6 +152,12 @@ mod tests {
         interact::apply(&mut harness.world, planned);
         assert!(harness.world.get_entity(lizard).is_err());
         assert!(harness.monster(group, 1).is_none());
+        let died = harness.sent::<LifeStateChangeNotify>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(
+            (died[0].1.entity_id, died[0].1.life_state),
+            (id.raw(), LifeState::Dead.code())
+        );
         let gone = harness.sent::<SceneEntityDisappearNotify>();
         assert_eq!(gone.len(), 1);
         assert_eq!(gone[0].1.entity_list, [id.raw()]);
