@@ -6,6 +6,7 @@ use tracing::{debug, warn};
 
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
+use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
@@ -133,6 +134,8 @@ const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
 pub(crate) const WORLD_AREA_SUFFIX: &str = "_worldArea.json";
+const POINT_ARRAY_DIR: &str = "BinOutput/Scene/PointArray";
+const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
@@ -228,6 +231,8 @@ pub struct SceneTables {
     pub world_levels: Table<WorldLevelRow>,
     /// Empty when the pack has no `BinOutput/Scene/WorldArea`.
     pub world_area_shapes: HashMap<SceneId, WorldAreaShapes>,
+    /// The 7.1-era set; empty when the pack has no `BinOutput/Scene/PointArray`.
+    pub point_arrays: ScenePointArrays,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -596,6 +601,7 @@ impl SceneTables {
         }
         debug!("{SCENE_POINT_DIR}: {other} points of a type the server does not implement");
         let world_area_shapes = world_area_shapes(&mut load);
+        let point_arrays = point_arrays(&mut load);
         load.finish(Self {
             scenes,
             points,
@@ -606,6 +612,7 @@ impl SceneTables {
             vision: vision_rows,
             world_levels,
             world_area_shapes,
+            point_arrays,
         })
     }
 
@@ -626,6 +633,7 @@ impl SceneTables {
             self.vision.len(),
             self.world_levels.len(),
             shapes,
+            self.point_arrays.len(),
         ]
     }
 }
@@ -649,6 +657,29 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
         }
     }
     shapes
+}
+
+fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
+    let mut arrays = ScenePointArrays::default();
+    if !load.pack.exists(POINT_ARRAY_DIR) {
+        debug!("{POINT_ARRAY_DIR}: not in the pack, no point array routes");
+        return arrays;
+    }
+    let files = read_dir::<Vec<PointArray>>(load.pack, POINT_ARRAY_DIR).unwrap_or_else(|errors| {
+        load.errors.extend(errors);
+        Vec::new()
+    });
+    for (name, file) in files {
+        let Some(scene) = scene_of_file(&name, POINT_ARRAY_SUFFIX) else {
+            warn!("{POINT_ARRAY_DIR}/{name}: not scene<N>_point_array.json, skipped");
+            continue;
+        };
+        let path = format!("{POINT_ARRAY_DIR}/{name}");
+        if let Err(error) = arrays.insert(&path, scene, file) {
+            load.errors.push(error);
+        }
+    }
+    arrays
 }
 
 #[cfg(test)]

@@ -417,6 +417,15 @@ fn a_pack_without_world_area_shapes_loads_them_empty() {
 }
 
 #[test]
+fn a_pack_without_point_arrays_loads_them_empty() {
+    let pack = TempPack::new("no-point-array", &[]);
+
+    let resources = pack.load_areas(&[Area::Scene]).unwrap();
+
+    assert!(resources.scene().point_arrays.is_empty());
+}
+
+#[test]
 fn a_pack_without_the_vision_overlay_loads_it_empty() {
     let pack = TempPack::new("no-vision", &[("Server/VisionLevel.json", None)]);
 
@@ -811,6 +820,9 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     // Inside area 1's bounding box, outside its polygon.
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
+    assert_eq!(scene.point_arrays.len(), 1550);
+    let seelie = scene.point_arrays.get(SceneId(3), 300200001).unwrap();
+    assert!(!seelie.platform_point_list.is_empty());
 }
 
 #[test]
