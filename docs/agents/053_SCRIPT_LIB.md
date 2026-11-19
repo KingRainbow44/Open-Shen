@@ -919,11 +919,17 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   `onLuaNotifyQuest`'s content half: `ContentEvent::LuaNotify { key }`, which moves a
   `LUA_NOTIFY` content whose `param_str` is `key` by 1. Its accept half (the `LUA_NOTIFY` cond,
   no 7.2 accept use) is not built. `ContentEvent` and `QuestOp` lose `Copy` for the key.
+- `FinishRandTask(context, rand_task_id, is_succ)`: official's checks only, a group in the frame
+  and the big world (`toPtr<PlayerWorldScene>`), else -1; then official asks the scene's
+  encounter component whether a rand task created the group and answers 0 when none did. Nothing
+  spawns rand tasks here (060's `SpawnRandTask` is blocked), so every group answers 0 and the
+  finish itself (official `SceneEncounterRandTask::finishRandTask`: the drop, the reward count,
+  the task's removal) is not built.
 
 Not bound: `ActiveGadgetItemGiving` (060's gadget givings, with their saved group, config and
 take-back materials, are not built), `NotifyQuestWorktopSelection` (official checks the gadget's
 `WorktopComp`, which is world-gadget's and outside this crate's dependencies; no 7.2 script calls
-it and no 7.2 quest uses `WORKTOP_SELECT`), `FinishRandTask` (060's `rand_task::on_finished`).
+it and no 7.2 quest uses `WORKTOP_SELECT`).
 
 Tests (`quest.rs`, through Lua on a world from the real plugins):
 `get_quest_state_reads_the_avatar_player_and_0_without_an_avatar`,
@@ -2096,3 +2102,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   in `OwnedWorld.scenes` (so a relog keeps scene 3 to 6 moves working) and refuses dungeons; 039's
   `scene_tags_reachable` takes a persistent dungeon only once it has an `OwnedWorld.scenes`
   record. Tests seen failing first.
+- [11-19-2026] (16:22:15) On `feat/world-group-daily-revise`: `open-shen-script-player-quest` binds
+  `FinishRandTask` as designed under Quest bindings, official 3.4 `ScriptLib::FinishRandTask`'s
+  group and world scene checks only (-1 without a group or outside the big world, else 0). The
+  rand task finish 060 was to build (`rand_task::on_finished`) does not exist: official finishes
+  through the scene encounter component, which no crate builds, and 060's reward cap row is
+  unrecovered. Test `finish_rand_task_answers_0_in_the_big_world_and_minus_one_elsewhere`, seen
+  failing on a `todo!()` stub first. The catalogue row (M5, provider `QUEST`) is unchanged.

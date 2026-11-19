@@ -1023,7 +1023,8 @@ pub struct PlayerEnteredRegion { pub uid: Uid, pub scene_id: SceneId, pub group_
 ```rust
 #[derive(Resource, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
-pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid> }
+pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid>,
+    pub revise_level: u32 }
 
 pub fn register_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId,
     suite: Option<u32>) -> Result<(), GroupError>;
@@ -1032,12 +1033,20 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
 
 - Registering marks the group loadable (validity rule 4) and loads it at once when its scene is
   running and a player is in range; `suite` becomes the target suite. Unregistering drops the
-  owner and unloads when no owner remains. Runtime only, as official: quest state re-registers
-  on `PlayerPhase::Spawned` (058).
+  owner; when no owner remains the group's save goes and the group unloads, as official
+  `GroupsReplacementMgr::unregisterGroups` (`clearGroupBin` on the block, or a dungeon's seeds,
+  then the group "marked unregister cleared" so its unload stores nothing), so the next
+  registration loads it fresh. A `dynamic_load` group nobody holds is cleared the same way, as
+  official clears every dynamic group it is asked to unregister (a login's daily reset finds no
+  registration). No save stores a group marked unregister cleared (official `saveGroupToBin`).
+  Runtime only, as official: quest state re-registers on `PlayerPhase::Spawned` (058).
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
-  groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId])`
-  and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
-  group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
+  groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
+  revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
+  functions above per group. As official `GroupsReplacementMgr::registerGroups`, the first
+  registration's revise level stays on the entry, and a load that restores no save sets
+  `GroupRecords::revise_level` from it (official `setReviseLevel` when not `from_bin`). 060's
+  `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
 - Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it replaces
   unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a replaceable
   one (official `isGroupReplaceable`: the loaded group's flag, else its saved `is_replaceable`
@@ -1900,3 +1909,27 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   second time when its last members die. Tests
   `a_finished_tide_raises_its_end_type_and_never_finishes_again` and
   `a_killed_tide_removes_its_members_without_a_death`, each seen failing on a `todo!()` stub.
+- [11-19-2026] (16:22:15) On `feat/world-group-daily-revise`, the 060 follow-up: `DynamicEntry` keeps the first
+  registration's revise level, `register_daily_task_groups` takes it, and `load_group` writes it
+  to `GroupRecords::revise_level` when no save was restored; the game seam forwards
+  `RegisterDailyTaskGroups.revise_level`, and 049's `group_spawn_level` adds the record to the
+  spawn level. Tests `a_daily_task_group_loads_at_the_revise_level_of_its_first_registration` and
+  `a_saved_group_keeps_its_saved_revise_level_over_the_registered_one`, seen failing on a
+  `todo!()` stub first. The unregister gap found here is fixed in the next entry.
+- [11-19-2026] (16:42:42) Review fix on `feat/world-group-daily-revise`: unregistering the last
+  owner of a dynamic group clears its save (`clear_group_bin`: the block store row, or a dungeon's
+  seed; official `clearGroupBin`) and marks a loaded group `UnregisterCleared`, whose unload
+  clears instead of storing, so a daily group registered again loads fresh at the new revise
+  level with its dead monsters back. Tests
+  `a_daily_task_group_registered_again_loads_fresh_at_the_new_revise_level` and
+  `unregistering_a_group_that_is_not_loaded_drops_its_save`, seen failing first. In-game check
+  recorded unticked on `dynamic.rs`; not run.
+- [11-19-2026] (17:03:44) Second review fix on `feat/world-group-daily-revise`: the clear above
+  missed two daily reset paths. Unregistering a `dynamic_load` group with no `DynamicGroups`
+  entry (a login's reset, the entry being runtime only) now clears its save too, as official;
+  `store_group` skips an `UnregisterCleared` group, so a block save before its unload
+  (`collect_dirty_blocks`, a despawning scene) keeps it out; and 031's leave settles what the
+  `Leaving` hooks queued before the owner's last block save, so 060's logout unregister lands
+  first. Tests `unregistering_a_dynamic_group_nobody_registered_still_drops_its_save`,
+  `a_save_before_an_unregistered_group_unloads_leaves_it_out` and the game's
+  `a_logout_saves_the_blocks_its_leaving_hooks_queued_changes_to`, each seen failing first.

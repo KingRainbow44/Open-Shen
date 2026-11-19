@@ -25,8 +25,8 @@ packets to it, dispatch, settle and the flush back to the gates.
     1110244 shows on both clients.
 - `guard.rs`: `PanicWindow`, `panic_message`, and the scene-entry requests whose panic kicks the
   session.
-- `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`),
-  `defer` and the `Deferred` queue.
+- `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,
+  `settle`), `defer` and the `Deferred` queue.
 - `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.

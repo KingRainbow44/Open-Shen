@@ -281,9 +281,12 @@ most 7.2 dungeons leave it unset). `Monster.level` and
 `CreatureLevel` hold the result; `spawn_monster` called directly (the console) keeps its level.
 `LevelPolicy` and `SpawnLevelOverride` wait for 050, whose dynamic-level dungeons take the
 created world level (official `getGroupInitWorldLevel` with `isDynamicLevel`).
+The group's revise level (`getFinalReviseLevel`: 046's `GroupRecords::revise_level`) is added to
+the base before the adjustment, and also when the group skips it, as official.
 Not built: a nonzero `CreateMonster` `level` stays unadjusted in official (no 7.2 script passes
-one), the group's revise level (`getFinalReviseLevel`) and the scene's revise level
-(`scene_revise_level`) added to the base, the activity world level limit that replaces the
+one), the activity growth half of `getFinalReviseLevel` (`ReviseLevelGrowExcelConfigData`, not
+loaded), the scene's revise level (`scene_revise_level`) added to the base, the cap at the
+highest monster curve level, the activity world level limit that replaces the
 owner's world level (`rely_activity_world_level_limit` when
 `rely_start_world_level_limit_activity_id_` is set), and the relevel of spawned monsters on a
 world level change (`Group::refreshMonsterLevel`).
@@ -974,3 +977,12 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-19-2026] (13:10:00) Review fix on `fix/world-combat-small-gaps`: a `SceneInitFinished`
   also clears `AlertMonsters` (official `disappearInCurScene` on a same-scene entry), test
   `entering_the_same_scene_again_ends_the_players_alert` seen failing on a `todo!()` stub first.
+- [11-19-2026] (16:22:15) On `feat/world-group-daily-revise`: `group_spawn_level` adds the group's
+  `GroupRecords::revise_level` to the base level before the world level adjustment, and to the
+  base a skipping group or dungeon keeps, as official `Group::getFinalReviseLevel` and the create
+  paths feeding `getAdjustedLevel`; gadgets take the same level. 046 fills the record from a
+  daily task registration (060's `findGroupReviseLevel`) or `RefreshGroup`'s
+  `refresh_level_revise`. Tests `the_group_revise_level_is_added_before_the_world_level_adjusts_it`
+  and `a_group_ignoring_the_world_level_still_takes_its_revise_level`, seen failing on a
+  `todo!()` stub first. In-game check recorded unticked on `monster/level.rs` (commission 10106 at
+  adventure rank 12 to 15); not run.
