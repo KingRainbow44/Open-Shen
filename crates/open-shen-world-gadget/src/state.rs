@@ -3,7 +3,9 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::GadgetStateNotify;
+use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::{ConfigId, GadgetId, GroupId};
+use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -31,6 +33,21 @@ impl Event for GadgetStateChanged {}
 
 pub fn gadget_state(world: &World, gadget: Entity) -> Option<u32> {
     world.get::<GadgetStateComp>(gadget).map(|state| state.0)
+}
+
+/// Official `changeGadgetStateHandler`: `setState` on a gadget target, nothing on any other.
+pub(crate) fn change_gadget_state(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::GadgetState(params) = action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    if let Err(error) = set_state(world, ctx.target, params.state) {
+        debug!("ability gadget state: {error}");
+    }
+    Ok(())
 }
 
 /// The current state is a no-op: official `tryTriggerStateChangeEvent` fires on change only.
@@ -148,7 +165,11 @@ pub(crate) fn notify_state(world: &mut World, gadget: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::ids::PlayerIndex;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_resources::{ActionKind, GadgetStateParams, TypeName};
     use open_shen_types::Vec3;
+    use open_shen_world_ability::InstancedAbilityId;
 
     use super::*;
     use crate::consts::GadgetState;
@@ -216,6 +237,40 @@ mod tests {
             new: GadgetState::GEAR_START,
         };
         assert_eq!(harness.events::<GadgetStateChanged>(), [changed]);
+    }
+
+    #[test]
+    fn the_ability_action_sets_a_gadget_target_and_skips_anything_else() {
+        let (mut harness, group) = harness();
+        let gear = harness.gadget(group, 1).unwrap();
+        let action = ConfigAction {
+            kind: ActionKind::ChangeGadgetState,
+            type_name: TypeName("ChangeGadgetState".into()),
+            params: ActionParams::GadgetState(GadgetStateParams {
+                state: GadgetState::GEAR_START,
+            }),
+        };
+        let payload = AbilityData::default();
+        let ctx = |target| ExecCtx {
+            entity: gear,
+            caster: gear,
+            target,
+            ability: InstancedAbilityId(1),
+            modifier: None,
+            payload: &payload,
+        };
+        let player = harness.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+
+        change_gadget_state(&mut harness.world, &ctx(player), &action).unwrap();
+        assert_eq!(
+            gadget_state(&harness.world, gear),
+            Some(GadgetState::GEAR_STOP)
+        );
+        change_gadget_state(&mut harness.world, &ctx(gear), &action).unwrap();
+        assert_eq!(
+            gadget_state(&harness.world, gear),
+            Some(GadgetState::GEAR_START)
+        );
     }
 
     #[test]

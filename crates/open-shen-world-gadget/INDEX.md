@@ -141,8 +141,10 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** watch a moving platform from start to end; it follows its route and other
     players entering view see it at the same point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
-- `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged` and
-  the `GadgetStateNotify` send.
+- `src/state.rs`: `set_state`, `set_interactable`, `revert_to_script`, `GadgetStateChanged`, the
+  `GadgetStateNotify` send and the `ChangeGadgetState` ability action registered in `lib.rs`.
+  - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
+    gadget; the gadget switches state for both players.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
