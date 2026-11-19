@@ -1879,3 +1879,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   calls `delMonsterTide` only once `cur_monster_config_id_map` is empty). Tests
   `tide_spawn_plan_has_no_cap_when_the_total_is_zero`, `a_tide_with_a_zero_total_refills_forever`,
   `a_finished_tide_index_with_monsters_alive_cannot_start_again`, each seen failing first.
+- [11-19-2026] (12:31:29) `finish_tide` (official `finishMonsterTide`: finished, then
+  `MONSTER_TIDE_OVER` with `end_type` as `param1` and `created - alive` as `param2`) and
+  `kill_tide` (official `delMonsterTide`: live members removed with `RemoveMode::Silent`, no
+  death) for 053's `EndMonsterTide` and `KillMonsterTide`. A finished tide no longer finishes a
+  second time when its last members die. Tests
+  `a_finished_tide_raises_its_end_type_and_never_finishes_again` and
+  `a_killed_tide_removes_its_members_without_a_death`, each seen failing on a `todo!()` stub.

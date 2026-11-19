@@ -967,7 +967,8 @@ Every row follows official 3.4 `script_lib.cpp`. "Own" is the frame's group, "0 
   is optional and overrides the spawn level when non-zero; `affix_list` replaces the script's
   affixes when it reads as a set, else is ignored as official logs and carries on; `pos` and
   `rot` must read as `{x, y, z}` when present. A `server_global_value` that is not a string to
-  number map is -1; a good one is accepted and dropped until server global values exist (M3).
+  number map is -1; a good one is set on the monster through 044's `set_server_global_value`
+  (M3 section below).
 - A dead one-off is 0 with no spawn (official `isOneoffMonsterDead`); a live member with that
   config id is -1, as official `Group::createMonster` refuses one in `config_id_2_eid_map_`.
 - A non-zero `delay_time` schedules the spawn on the scene's game clock (official
@@ -1256,7 +1257,8 @@ coordinator assigns them; catalogue-M2 rows stay M2 unless no M2 plan can provid
 catalogue's `Milestone` column matches this table. Built since and left out: `StartPlatform`,
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
 the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
-`SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`.
+`SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`, the M3 tide,
+HP and global value creates of `open-shen-script-world-gadget`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
 `CreateMonsterByConfigIdByPosByBornType`.
 
@@ -1286,20 +1288,13 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
-| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
-| `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
-| `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
-| `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
-| `EndMonsterTide` | 046's `finishMonsterTide` with `end_type` | M3 |
-| `KillMonsterTide` | 046's `delMonsterTide` | M3 |
-| `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`) | M3 |
-| `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
+| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId` | server global values (044, 045) | M3 |
+| `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`); banked pick: M7+ | M7 |
+| `CreateGadgetWave` | official `CreateGadgetWave`'s random grid layout of a suite's gadgets and its kill of the last wave by HP; no 7.1-era call | M3 |
 | `DelAllSubEntityByOriginOwnerConfigId` | sub entities and summons with an origin owner (044, 045) | M3 |
-| `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
+| `DropSubfield` | a subfield drop runtime: official reads the context gadget's or monster's ability `subfield` config and rolls its drop tree; nothing here holds either | M3 |
 | `ForceRefreshAuthorityByConfigId`, `TryReallocateEntityAuthority` | authority reallocation (039, 043) | M3 |
 | `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
-| `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
-| `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
 | `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
@@ -1760,3 +1755,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `the_skill_lock_skips_a_player_standing_in_another_scene` pin the scene filter. The setters
   read `set_server_global_value`'s refusal instead of a prefix check. The box count in-game
   check now looks for the skiff effect.
+- [11-19-2026] (12:31:29) M3 gadget-class bindings (`feat/script-m3-gadget-calls`), designed
+  under "M3 tide, HP and global value bindings", tests first, each seen failing on a `todo!()`
+  stub or a missing value: `PauseAutoMonsterTide`, `ContinueAutoMonster`, `EndMonsterTide` and
+  `KillMonsterTide` over 046's `pause_tide`, `resume_tide` and the new `finish_tide` and
+  `kill_tide`; `SetGadgetHp`, `SetMonsterHp`, `GetGadgetHpPercent`, `GetMonsterHpPercent`,
+  `GetMonsterHp`, `LockMonsterHp` and `UnlockMonsterHp` in the new `hp.rs` (the crate now depends
+  on world-combat); `CreateMonsterWithGlobalValue`, `CreateGadgetWithGlobalValue` and
+  `CreateGadgetByParamTable`, which, like `CreateMonster`'s `server_global_value`, set their
+  values through 044's `set_server_global_value`. The five pool tide rows move to M7 (banked
+  pick: pool tides are M7+). Not bound: `DropSubfield` (no subfield drop runtime) and
+  `CreateGadgetWave` (random layout plus an HP kill, no 7.1-era call). Agent picks: the creates
+  set the values after the spawn, so a `ServerGlobalValueChangeNotify` follows the appear where
+  official folds them into it; the script's own `server_global_value_map` is not loaded by 019.
