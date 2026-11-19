@@ -99,3 +99,16 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** once 054's `PlayerSetPauseReq` is handled (nothing emits `PauseChanged`
     before that), alone in your world, open the Paimon menu and wait one in-game hour's worth of
     seconds; the clock in the time menu has not moved.
+- `scene.rs`: The `UnlockTransPointReq` handler (official `onUnlockTransPointReq`: own world only,
+  player-core's `check_client_unlock`, world-scene's reach, then `unlock_point` and
+  `announce_point_unlock`), `SceneTransToPointReq` (point 0 the born spot, the world owner's
+  unlocks, `begin_transfer` with `TransPoint`; refused in a dungeon), `PersonalSceneJumpReq`
+  (without open hours), and the `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`.
+  - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
+    teleport to it from the map; the loading screen clears on the waypoint.
+  - [ ] **In-game:** open the map and try a waypoint never activated; the client shows it as
+    locked and nothing moves.
+  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging, and
+    waypoints unlocked before the relog still show unlocked.
+  - [ ] **In-game:** in co-op, the guest opens the map; it shows the host's unlocked waypoints, and
+    the guest can teleport to one of them.

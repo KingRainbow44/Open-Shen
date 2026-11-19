@@ -3,12 +3,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    EnterWorldAreaReq, EnterWorldAreaRsp, GetSceneAreaReq, GetSceneAreaRsp, GetScenePointReq,
-    GetScenePointRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify, SceneForceLockNotify,
-    SceneForceUnlockNotify,
+    EnterWorldAreaReq, EnterWorldAreaRsp, PlayerWorldSceneInfo, PlayerWorldSceneInfoListNotify,
+    SceneForceLockNotify, SceneForceUnlockNotify,
 };
 use open_shen_resources::{SceneTables, Table, WorldAreaRow, WorldAreaType};
-use open_shen_types::{Retcode, SceneId, SceneType, Uid, Vec3};
+use open_shen_types::{Retcode, SceneId, SceneType, Vec3};
 use tracing::debug;
 
 use crate::config::WorldSceneConfig;
@@ -191,52 +190,6 @@ fn find_area(
         };
         row.area_type == area_type && key == area_id
     })
-}
-
-/// Lists nothing until the player's scene progress records exist (057).
-pub(crate) fn on_get_scene_point(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: GetScenePointReq,
-) -> GetScenePointRsp {
-    if !in_this_world(world, ctx.uid, Uid(req.belong_uid)) {
-        return GetScenePointRsp {
-            retcode: Retcode::FAIL.0,
-            ..GetScenePointRsp::default()
-        };
-    }
-    GetScenePointRsp {
-        scene_id: req.scene_id,
-        ..GetScenePointRsp::default()
-    }
-}
-
-/// Lists nothing until the player's scene progress records exist (057).
-pub(crate) fn on_get_scene_area(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: GetSceneAreaReq,
-) -> GetSceneAreaRsp {
-    // Official reads 0 as the sender here, but not in `GetScenePointReq`.
-    let belong = match req.belong_uid {
-        0 => ctx.uid,
-        uid => Uid(uid),
-    };
-    if !in_this_world(world, ctx.uid, belong) {
-        return GetSceneAreaRsp {
-            retcode: Retcode::FAIL.0,
-            ..GetSceneAreaRsp::default()
-        };
-    }
-    GetSceneAreaRsp {
-        scene_id: req.scene_id,
-        ..GetSceneAreaRsp::default()
-    }
-}
-
-/// Official accepts any online player; a world task only knows its own.
-fn in_this_world(world: &World, sender: Uid, belong: Uid) -> bool {
-    belong == sender || world.resource::<PlayerIndex>().get(belong).is_some()
 }
 
 /// React: the owner's unlock facts changed while in a scene; before that the burst sends them.
@@ -529,66 +482,5 @@ mod tests {
 
         assert!(harness.sent::<PlayerWorldSceneInfoListNotify>().is_empty());
         assert!(harness.sent::<SceneForceUnlockNotify>().is_empty());
-    }
-
-    #[test]
-    fn scene_point_and_area_answers_echo_the_scene_and_list_nothing() {
-        let mut harness = testing::harness();
-        harness.entered_owner();
-        let ctx = harness.ctx(harness.owner);
-
-        let req = GetScenePointReq {
-            scene_id: 3,
-            belong_uid: harness.owner.0,
-            is_relogin: true,
-            ..GetScenePointReq::default()
-        };
-        let points = on_get_scene_point(&mut harness.world, &ctx, req);
-        assert_eq!(
-            points,
-            GetScenePointRsp {
-                scene_id: 3,
-                ..GetScenePointRsp::default()
-            }
-        );
-        let req = GetSceneAreaReq {
-            scene_id: 3,
-            belong_uid: 0,
-            ..GetSceneAreaReq::default()
-        };
-        let areas = on_get_scene_area(&mut harness.world, &ctx, req);
-        assert_eq!(
-            areas,
-            GetSceneAreaRsp {
-                scene_id: 3,
-                ..GetSceneAreaRsp::default()
-            }
-        );
-    }
-
-    #[test]
-    fn a_belong_uid_outside_the_world_fails() {
-        let mut harness = testing::harness();
-        harness.entered_owner();
-        harness.add_player(Uid(20));
-        let ctx = harness.ctx(harness.owner);
-        let point = |world: &mut World, belong_uid| {
-            let req = GetScenePointReq {
-                scene_id: 3,
-                belong_uid,
-                ..GetScenePointReq::default()
-            };
-            on_get_scene_point(world, &ctx, req).retcode
-        };
-        assert_eq!(point(&mut harness.world, 20), 0);
-        assert_eq!(point(&mut harness.world, 30), Retcode::FAIL.0);
-        assert_eq!(point(&mut harness.world, 0), Retcode::FAIL.0);
-        let req = GetSceneAreaReq {
-            scene_id: 3,
-            belong_uid: 30,
-            ..GetSceneAreaReq::default()
-        };
-        let rsp = on_get_scene_area(&mut harness.world, &ctx, req);
-        assert_eq!((rsp.retcode, rsp.scene_id), (Retcode::FAIL.0, 0));
     }
 }

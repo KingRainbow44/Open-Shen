@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    GetSceneAreaRsp, GetScenePointRsp, SceneAreaUnlockNotify, ScenePointUnlockNotify,
+    GetSceneAreaRsp, GetScenePointRsp, Retcode, SceneAreaUnlockNotify, ScenePointUnlockNotify,
 };
 use open_shen_resources::{ScenePoint, ScenePointKind, TransPointType, WorldAreaType};
-use open_shen_types::{PointId, Retcode, SceneId};
+use open_shen_types::{PointId, SceneId};
 use tracing::debug;
 
 use crate::event::{PlayerEventKind, emit_player};
@@ -216,7 +216,7 @@ fn config_point(world: &World, scene: SceneId, point: PointId) -> Option<&SceneP
 }
 
 /// The kinds official casts to `SceneTransPoint`.
-fn is_trans_point(kind: ScenePointKind) -> bool {
+pub fn is_trans_point(kind: ScenePointKind) -> bool {
     matches!(
         kind,
         ScenePointKind::SceneTransPoint

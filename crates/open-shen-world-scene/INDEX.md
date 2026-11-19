@@ -43,8 +43,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `ActiveParentQuests`, `AoiError`.
 - `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the scene and level 1
   polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its resend on
-  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`), the empty
-  `GetScenePointReq` and `GetSceneAreaReq` answers.
+  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
@@ -54,8 +53,6 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, sprint, then glide, from
     Mondstadt into Liyue; the banner shows on each crossing and the debug log shows no "from
     outside it" line.
-  - [ ] **In-game:** log in, open the map and the waypoint list; both open without hanging
-    (`GetScenePointRsp` and `GetSceneAreaRsp` answered, listing nothing yet).
   - [ ] **In-game:** with an unlocked airflow force of the current scene relocked through the scene
     unlock fact, that airflow disappears at once while the scene's other airflows stay
     (`SceneForceLockNotify`).
@@ -99,7 +96,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the guest's avatar vanishes.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
-- `src/enter/points.rs`: `check_point_reach`, `announce_point_unlock`.
+- `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file),
+  `announce_point_unlock`.
   - [ ] **In-game:** walk up to a locked waypoint and unlock it; the unlock animation plays and the
     waypoint is usable from the map at once.
 - `src/enter/state.rs`: `EnterToken`, `EnterState`, `EnterStep`, `advance`, `EnterError`.
