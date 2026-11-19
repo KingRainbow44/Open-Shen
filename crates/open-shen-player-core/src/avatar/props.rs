@@ -76,23 +76,39 @@ fn max_energy_prop(element: ElementType) -> Option<FightProp> {
     }
 }
 
-/// Every source summed, then the official totals, with HP full.
+/// Official `getFightPropValueMap(is_include_ability = false)`, with HP full.
 pub fn fight_prop_map(sources: &PropSources) -> BTreeMap<u32, f32> {
     let mut map = BTreeMap::new();
-    for (_, props) in sources.iter() {
+    let mut ability = BTreeMap::new();
+    for (source, props) in sources.iter() {
+        let sums = if source == PropSource::Ability {
+            &mut ability
+        } else {
+            &mut map
+        };
         for (prop, value) in &props.0 {
-            *map.entry(prop.code()).or_insert(0.0) += value;
+            *sums.entry(prop.code()).or_insert(0.0) += value;
         }
     }
+
     let get = |prop: FightProp| map.get(&prop.code()).copied().unwrap_or(0.0);
     let percent = |prop: FightProp| (1.0 + get(prop)).max(0.0);
-    let max_hp = (get(FightProp::BaseHp) * percent(FightProp::HpPercent) + get(FightProp::Hp))
-        * percent(FightProp::HpMpPercent);
+    let with_ability = |prop: FightProp| get(prop) + ability.get(&prop.code()).unwrap_or(&0.0);
+    let with_ability_percent = |prop: FightProp| (1.0 + with_ability(prop)).max(0.0);
+    let max_hp = (with_ability(FightProp::BaseHp) * with_ability_percent(FightProp::HpPercent)
+        + with_ability(FightProp::Hp))
+        * with_ability_percent(FightProp::HpMpPercent);
     let attack = (get(FightProp::BaseAttack) * percent(FightProp::AttackPercent)
         + get(FightProp::Attack))
         * percent(FightProp::AttackMpPercent);
     let defense =
         get(FightProp::BaseDefense) * percent(FightProp::DefensePercent) + get(FightProp::Defense);
+
+    // Max energy keeps the ability layer too, official `isMaxEnergyType` (codes 70 to 76).
+    let max_energy = FightProp::MaxFireEnergy.code()..=FightProp::MaxRockEnergy.code();
+    for (code, value) in ability.iter().filter(|(code, _)| max_energy.contains(code)) {
+        *map.entry(*code).or_insert(0.0) += value;
+    }
     map.insert(FightProp::MaxHp.code(), max_hp);
     map.insert(FightProp::CurHp.code(), max_hp);
     map.insert(FightProp::CurAttack.code(), attack);
@@ -465,6 +481,35 @@ mod tests {
         assert_eq!(map[&FightProp::CurDefense.code()], 60.0);
         assert_eq!(map[&FightProp::BaseHp.code()], 1000.0);
         assert_eq!(map[&FightProp::HpPercent.code()], 0.5);
+    }
+
+    #[test]
+    fn ability_props_reach_only_max_hp_and_max_energy() {
+        let mut world = World::new();
+        let avatar = world.spawn(PropSources::default()).id();
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = vec![
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::BaseAttack, 100.0),
+            (FightProp::Critical, 0.05),
+            (FightProp::MaxWindEnergy, 60.0),
+        ];
+        PropSources::set(&mut sources, PropSource::Base, PropMap(base));
+        let ability = vec![
+            (FightProp::HpPercent, 0.5),
+            (FightProp::AttackPercent, 0.5),
+            (FightProp::Critical, 0.1),
+            (FightProp::MaxWindEnergy, 10.0),
+        ];
+        PropSources::set(&mut sources, PropSource::Ability, PropMap(ability));
+
+        let map = fight_prop_map(world.get::<PropSources>(avatar).unwrap());
+        assert_eq!(map[&FightProp::MaxHp.code()], 1500.0);
+        assert_eq!(map[&FightProp::CurHp.code()], 1500.0);
+        assert_eq!(map[&FightProp::MaxWindEnergy.code()], 70.0);
+        assert_eq!(map[&FightProp::CurAttack.code()], 100.0);
+        assert_eq!(map[&FightProp::Critical.code()], 0.05);
+        assert_eq!(map.get(&FightProp::AttackPercent.code()), None);
     }
 
     fn pack() -> std::sync::Arc<ResourcePack> {

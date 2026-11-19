@@ -61,7 +61,8 @@ the avatar save part and the avatar login notifies.
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
   `rebuild_talent` (unlocked talents then inherent proud skills: `addProps` into
   `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
-  into `GrantedTalents`), `fight_prop_map` totals.
+  into `GrantedTalents`), `fight_prop_map` totals (the `Ability` source reaches only max HP and
+  max energy, as official).
   - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows
