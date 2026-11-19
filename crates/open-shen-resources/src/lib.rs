@@ -17,8 +17,8 @@ mod server;
 mod table;
 
 pub use area::{
-    Area, AvatarTables, DropTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
-    SceneTables, WeaponTables,
+    Area, AvatarTables, DropTables, DungeonTables, GadgetTables, ItemTables, MonsterTables,
+    NpcTables, SceneTables, WeaponTables,
 };
 pub use binout::ability::{
     AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
@@ -36,6 +36,7 @@ pub use excel::avatar::{
     AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen, PropGrowCurve,
     ProudSkillRow, QualityType,
 };
+pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{
     ConstValueRow, ConstValues, FurnitureRow, MaterialRow, MaterialType, ReliquaryAffixRow,
