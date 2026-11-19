@@ -80,9 +80,9 @@ detection, the per-version decode and encode, limits and the operator protocol c
   seed, the response, the key switch, repeats answered from the cached response.
   - [ ] **In-game:** log in fresh on a new account; the gate log shows the uid created by dbgate,
     node's grant, the session open, and the avatar spawns.
-  - [ ] **In-game:** with sdk, dbgate and node at `debug`, log in fresh; sdk's token check,
-    dbgate's uid lookup and node's `login of <uid> granted` all log under an `rpc` span with one
-    `trace`, and node's span also carries the uid.
+  - [ ] **In-game:** log in fresh on a new account; the gate's lines for that session, dbgate's
+    `created uid <uid> for account <id>` and node's `login of <uid> granted` all show one `trace`
+    (gate's in its `session` span, the others in their `rpc` span), and node's span carries the uid.
   - [ ] **In-game:** log in with a wrong or expired combo token (edit the stored token in sdk's
     database); the gate answers `ACCOUNT_VEIRFY_ERROR`, the client shows its prompt for it and
     returns to the title screen.
