@@ -382,6 +382,11 @@ pub fn load_group(
         world.despawn(group);
         return Err(error.into());
     }
+    // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
+    let version = entry_version(world, group);
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.expire_oneoff(version);
+    }
     let restored = world.resource::<GroupLoadHooks>().restored.clone();
     for hook in restored {
         hook(world, group);
@@ -440,23 +445,23 @@ pub(crate) fn on_load_chunk(world: &mut World, load: &LoadChunk) {
     }
 }
 
+fn entry_version(world: &World, group: Entity) -> u32 {
+    world
+        .get::<Group>(group)
+        .and_then(|held| held.entry.replaceable)
+        .map_or(0, |replaceable| replaceable.version)
+}
+
 /// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
 fn pick_load_suite(world: &mut World, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
     };
     let script = held.script.clone();
-    let version = held
-        .entry
-        .replaceable
-        .map_or(0, |replaceable| replaceable.version);
     let (scene_id, group_id) = (held.scene_id, held.key.group);
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
     if let Some(target) = take_target(world, scene_id, group_id) {
         state.target = target;
-    }
-    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        records.expire_oneoff(version);
     }
     if state.main != 0 && state.target == 0 {
         return;

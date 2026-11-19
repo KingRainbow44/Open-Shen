@@ -258,10 +258,14 @@ pub(crate) fn in_active_suite(script: &GroupScript, state: &SuiteState, config: 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_lua::Replaceable;
     use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
 
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::scripts::SceneScripts;
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
@@ -397,6 +401,60 @@ mod tests {
         assert!(harness.gadget(group, 1).is_some());
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.gather_refresh.is_empty());
+    }
+
+    fn reload(harness: &mut Harness, group: Entity) -> Entity {
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        harness.load(scene, 7)
+    }
+
+    fn bump_replaceable_version(harness: &mut Harness, version: u32) {
+        let mut scripts = harness.world.remove_resource::<SceneScripts>().unwrap();
+        let scenes = Arc::get_mut(&mut scripts.0).expect("the world holds the only handle");
+        for groups in scenes.values_mut() {
+            let groups = Arc::get_mut(groups).expect("no group holds its scene's handle");
+            if let Some((_, entry)) = groups.entries.get_mut(&GroupId(7)) {
+                entry.replaceable = Some(Replaceable {
+                    value: true,
+                    version,
+                    new_bin_only: false,
+                });
+            }
+        }
+        harness.world.insert_resource(scripts);
+    }
+
+    #[test]
+    fn a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {FLOWER}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = 1001, \
+               isOneoff = true }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(3600),
+        });
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let flower = harness.gadget(group, 1).unwrap();
+        pick(&mut harness, OWNER, flower).unwrap();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let key = (MemberKind::Gadget, ConfigId(1));
+        assert!(records.oneoff_dead.contains_key(&key));
+
+        bump_replaceable_version(&mut harness, 1);
+        let now = harness.world.resource::<WallClock>().now();
+        let later = now.saturating_add(Duration::from_secs(120));
+        harness.world.resource_mut::<WallClock>().set(later);
+        let group = reload(&mut harness, group);
+        assert!(harness.gadget(group, 1).is_some());
     }
 
     #[test]
