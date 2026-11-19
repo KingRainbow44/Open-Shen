@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_types::{
-    ConfigId, GroupId, ItemCount, ItemId, MainQuestId, PointId, QuestId, SceneId,
+    ConfigId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, PointId, QuestId, SceneId,
 };
 
 use crate::api::{Step, apply};
@@ -51,6 +51,10 @@ pub enum WatcherEvent {
     AvatarKilled {
         describe_id: u32,
     },
+    /// Official `MonsterBeKilledByHateListEvent`, raised for each player on the hate list.
+    BossKilledByHate {
+        monster_id: MonsterId,
+    },
     SceneEntered {
         scene: SceneClass,
     },
@@ -79,6 +83,7 @@ pub enum EventKind {
     AvatarPromoted,
     MonsterKilled,
     AvatarKilled,
+    BossKilledByHate,
     SceneEntered,
     PointUnlocked,
 }
@@ -96,6 +101,7 @@ impl WatcherEvent {
             Self::AvatarPromoted { .. } => EventKind::AvatarPromoted,
             Self::MonsterKilled { .. } => EventKind::MonsterKilled,
             Self::AvatarKilled { .. } => EventKind::AvatarKilled,
+            Self::BossKilledByHate { .. } => EventKind::BossKilledByHate,
             Self::SceneEntered { .. } => EventKind::SceneEntered,
             Self::PointUnlocked { .. } => EventKind::PointUnlocked,
         }
@@ -138,6 +144,7 @@ fn steps(world: &World, player: Entity, event: &WatcherEvent) -> Vec<(crate::Wat
                 world,
                 player,
                 cur: state.cur,
+                vars: &state.vars,
             };
             if let Some(found) = step(&cx, &state.config, event) {
                 steps.push((id, found));

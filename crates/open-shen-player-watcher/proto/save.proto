@@ -15,4 +15,6 @@ message WatcherProgressBin {
   uint32 kind = 1;
   uint32 id = 2;
   uint32 cur = 3;
+  // Official `WatcherBin.var_list`.
+  map<uint32, int32> vars = 4;
 }

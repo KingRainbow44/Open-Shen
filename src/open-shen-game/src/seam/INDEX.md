@@ -193,7 +193,11 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** rename a team on the party setup screen; the new name shows there, also
     after a relog, and a name of seventeen characters is refused.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
-  death for its killer (`MonsterKilled`), a scene entry (dungeon or not), and an avatar death to a
-  monster or a gadget it owns, as the monster's creature describe id.
+  death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
+  scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the
+  monster's creature describe id.
+  - [ ] **In-game:** once 062 adds activity watchers, join an activity whose watcher is a
+    `BATTLE_FOR_MONSTER_DIE_OR` row and defeat a listed boss in co-op; both players' progress on
+    it rises by one.
   - [ ] **In-game:** finish quest 7104409 (global row 1138, a `FINISH_QUEST_AND` watcher on it);
     tip 1138 enters the tips list with no relog.

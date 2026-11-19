@@ -284,7 +284,11 @@ impl Harness {
     pub fn set_dormant(&mut self, id: WatcherId, cur: u32) {
         let mut entity = self.world.entity_mut(self.player);
         let mut watchers = entity.entry::<Watchers>().or_default().into_mut();
-        watchers.dormant.insert(id, cur);
+        let saved = crate::state::Saved {
+            cur,
+            ..Default::default()
+        };
+        watchers.dormant.insert(id, saved);
     }
 
     pub fn obtain(&mut self, item: ItemId, count: u32) {
