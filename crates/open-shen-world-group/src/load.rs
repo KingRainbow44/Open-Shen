@@ -58,6 +58,15 @@ impl Default for GroupLoadConfig {
     }
 }
 
+/// Load steps another crate joins, each called with the group root.
+#[derive(Resource, Default)]
+pub struct GroupLoadHooks {
+    /// After the save restore, before the suite pick: official `refreshDeletedGatherInfo`.
+    pub restored: Vec<fn(&mut World, Entity)>,
+    /// After the suites spawn, before `GROUP_LOAD`: official `initEntity`'s saved gadgets.
+    pub created: Vec<fn(&mut World, Entity)>,
+}
+
 /// Official `last_reload_pos_map_` and `is_need_reload_group_`, per scene entity.
 #[derive(Resource, Debug, Default)]
 pub struct GroupReload(pub(crate) HashMap<Entity, SceneReload>);
@@ -373,6 +382,10 @@ pub fn load_group(
         world.despawn(group);
         return Err(error.into());
     }
+    let restored = world.resource::<GroupLoadHooks>().restored.clone();
+    for hook in restored {
+        hook(world, group);
+    }
     pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         variables.fill_defaults(&script);
@@ -381,6 +394,10 @@ pub fn load_group(
     create(world, group, state.main);
     for extra in &state.extra {
         create(world, group, *extra);
+    }
+    let created = world.resource::<GroupLoadHooks>().created.clone();
+    for hook in created {
+        hook(world, group);
     }
     let loaded = GroupEvent::new(
         EventType::GroupLoad,
