@@ -9,6 +9,7 @@ message InferenceWordBin
   field 3 interpreted bool implicit
   field 4 associated bool implicit
   field 5 submitted bool implicit
+  field 6 associated_with uint32 implicit
 message ParentQuestBin
   field 1 main_id uint32 implicit
   field 2 state uint32 implicit

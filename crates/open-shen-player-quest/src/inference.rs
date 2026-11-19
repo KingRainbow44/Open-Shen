@@ -47,6 +47,7 @@ pub(crate) fn pages_proto(
                 is_interpret: state.interpreted.is_yes(),
                 is_associate: state.associated.is_yes(),
                 is_submit: state.submitted.is_yes(),
+                associate_word_id: state.associated_with.unwrap_or(0),
                 ..Default::default()
             })
             .collect();
@@ -99,6 +100,7 @@ pub fn associate(world: &mut World, player: Entity, base: u32, other: u32) -> Re
         return Err(Retcode::INFERENCE_ASSOCIATE_WORD_ERROR);
     }
     state.associated = Done::Yes;
+    state.associated_with = Some(other);
     run_actions(parent, &row.associate_action, base);
 
     send_pages(world, player, inference, parent_id(inference, base));
@@ -281,6 +283,7 @@ mod tests {
 
         let open = words(&harness);
         assert_eq!(open[0].1.associated, Done::Yes);
+        assert_eq!(open[0].1.associated_with, Some(WORD_LINK));
         assert_eq!(
             open[2],
             (
@@ -293,7 +296,12 @@ mod tests {
         );
         let notify: wire::ParentQuestInferenceDataNotify = harness.only_sent();
         assert_eq!(notify.parent_quest_id, MAIN.0);
-        assert_eq!(notify.inference_page_list[0].unlock_word_list.len(), 3);
+        let sent = &notify.inference_page_list[0].unlock_word_list;
+        assert_eq!(sent.len(), 3);
+        assert_eq!(
+            (sent[0].word_id, sent[0].associate_word_id),
+            (WORD_BASE, WORD_LINK)
+        );
     }
 
     #[test]

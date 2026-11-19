@@ -36,13 +36,14 @@ message ParentQuestBin {
   repeated uint32 inference_conclusions = 15;
 }
 
-// `unlocked_by` 0 means the word was open from the start.
+// `unlocked_by` 0 means the word was open from the start, `associated_with` 0 not linked.
 message InferenceWordBin {
   uint32 word_id = 1;
   uint32 unlocked_by = 2;
   bool interpreted = 3;
   bool associated = 4;
   bool submitted = 5;
+  uint32 associated_with = 6;
 }
 
 message ChapterBin {

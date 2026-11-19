@@ -31,12 +31,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   each kind's needs and provenance) and the sorted table lookup.
 - `inference.rs`: Sumeru deduction pages after official `ParentQuest`: `init` opens the
   `defaultUnlock` words on the parent's first accept, `interpret`, `associate` (7.2's associate
-  list), `submit` (the word's conclusion, 407 when it has none), the unlock word action,
-  `ParentQuestInferenceDataNotify`, `pages_proto`, `clear` on finish, and the three request
-  handlers `on_interpret`, `on_associate`, `on_submit` for `handlers.rs` to register.
+  list, the linked partner kept and sent as `associate_word_id`), `submit` (the word's conclusion,
+  407 when it has none), the unlock word action, `ParentQuestInferenceDataNotify`, `pages_proto`,
+  `clear` on finish, and the three request handlers `on_interpret`, `on_associate`, `on_submit`
+  for `handlers.rs` to register.
   - [ ] **In-game:** on a Sumeru deduction page, interpret a clue, link it to its partner and
     submit the unlocked clue; each clue shows interpreted, linked or submitted at once, the
     linked clue reveals the new one, and after a relog the page still shows them.
+  - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
+    the partner chosen both times.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, the level-up start pass, `QuestUpdateQuestVarReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held

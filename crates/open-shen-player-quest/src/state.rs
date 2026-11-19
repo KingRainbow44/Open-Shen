@@ -121,6 +121,8 @@ pub struct WordState {
     pub unlocked_by: Option<u32>,
     pub interpreted: Done,
     pub associated: Done,
+    /// The partner the client linked; 7.2 lets a word list several.
+    pub associated_with: Option<u32>,
     pub submitted: Done,
 }
 

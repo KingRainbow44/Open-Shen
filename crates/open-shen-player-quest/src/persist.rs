@@ -103,6 +103,7 @@ fn parent_to_bin(parent: &ParentQuest) -> ParentQuestBin {
                 interpreted: word.interpreted.is_yes(),
                 associated: word.associated.is_yes(),
                 submitted: word.submitted.is_yes(),
+                associated_with: word.associated_with.unwrap_or(0),
                 ..Default::default()
             })
             .collect(),
@@ -179,6 +180,7 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
                 unlocked_by: (word.unlocked_by != 0).then_some(word.unlocked_by),
                 interpreted: word.interpreted.into(),
                 associated: word.associated.into(),
+                associated_with: (word.associated_with != 0).then_some(word.associated_with),
                 submitted: word.submitted.into(),
             };
             (word.word_id, state)
@@ -239,15 +241,16 @@ mod tests {
         parent.quest_vars = [1, -2, 0, 0, 3];
         parent.quest_var_seq = 4;
         let words = [
-            (7, None, [Done::Yes, Done::No, Done::No]),
-            (8, Some(7), [Done::No, Done::Yes, Done::No]),
-            (10, Some(8), [Done::No, Done::No, Done::Yes]),
+            (7, None, [Done::Yes, Done::No, Done::No], None),
+            (8, Some(7), [Done::No, Done::Yes, Done::No], Some(7)),
+            (10, Some(8), [Done::No, Done::No, Done::Yes], None),
         ];
-        for (word, unlocked_by, [interpreted, associated, submitted]) in words {
+        for (word, unlocked_by, [interpreted, associated, submitted], associated_with) in words {
             let state = WordState {
                 unlocked_by,
                 interpreted,
                 associated,
+                associated_with,
                 submitted,
             };
             parent.inference_words.insert(word, state);
