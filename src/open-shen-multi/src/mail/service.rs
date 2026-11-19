@@ -172,7 +172,8 @@ impl MailService {
         let claimed = bins(loaded(&guard), &settled.confirmed);
         drop(guard);
         self.push(uid, delivered).await;
-        if let Some(failure) = settled.failure {
+        // Answer what was confirmed even when another claim failed, so the game applies its op.
+        if let Some(failure) = settled.failure.filter(|_| claimed.is_empty()) {
             return Err(failure);
         }
 
@@ -857,6 +858,33 @@ mod tests {
         assert_eq!(requests.len(), CLAIM_TRIES as usize + 1);
         assert!(requests.iter().all(|request| *request == requests[0]));
         assert_eq!(fixture.db().queued.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_that_settles_part_of_its_mails_answers_what_it_confirmed() {
+        let fixture = Fixture::new().await;
+        for _ in 0..2 {
+            fixture
+                .service
+                .send(send_request(7, 0), fixture.game())
+                .await
+                .unwrap();
+        }
+        fixture.db().drop_appends = CLAIM_TRIES;
+        let stuck = fixture.service.claim(claim_request(7, &[1])).await;
+        assert!(stuck.is_err());
+
+        fixture.db().drop_appends = CLAIM_TRIES;
+        let partial = fixture
+            .service
+            .claim(claim_request(7, &[1, 2]))
+            .await
+            .unwrap();
+        let claimed: Vec<u32> = partial.claimed.iter().map(|mail| mail.id).collect();
+        assert_eq!(claimed, [2]);
+        assert_eq!(partial.seq, 2);
+        assert!(partial.op.is_some());
+        assert_eq!(fixture.service.stuck_uids(), [Uid(7)]);
     }
 
     #[tokio::test(start_paused = true)]
