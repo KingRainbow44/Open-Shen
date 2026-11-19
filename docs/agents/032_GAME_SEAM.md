@@ -1132,10 +1132,14 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   `spawn_world_drops`.
 - [ ] `avatar.rs`: team handlers, `AvatarDieAnimationEndReq`, `AvatarUpgradeReq` and the info
   hooks, after 056 and 057.
+  - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
+    registered here with the entity id only.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
     `split_drops` and the integration tests are not built.
+  - [x] `equip.rs` from 056 (M4): `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq`
+    handlers; no integration tests.
 - [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
   `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
@@ -1363,3 +1367,14 @@ None.
   script's `drop_count` is the death drop's) or the tag row's, and a chest with neither id nor
   resolvable tag answers `FAIL` from 048's `plan`. Wiring only, no seam test; the chest in-game
   check in `seam/INDEX.md` now reflects the seeded pack.
+- [11-19-2026] (01:36:10) From 056 (`feat/player-avatar-progression`): `WearEquipReq`,
+  `TakeoffEquipReq` and `AvatarUpgradeReq` are built in `seam/equip.rs`, so do not register them
+  again; `AvatarUpgradeReq` sits there, not in `avatar.rs` as the layout above says, beside the
+  other two player-core crossings. The equip handlers follow official order: `isCurAvatarOnScene`
+  (`AVATAR_NOT_ON_SCENE`, 103) through the seam's private `cur_avatar_on_scene`, then
+  `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`, 104). world-scene's `can_change_equip` is not used:
+  it answers `CUR_SCENE_IS_NULL` or `IN_TRANSFER` from `can_transfer`, not official's 103, and the
+  equip worked example's step 1 is stale on that point. `AvatarEquipChangeNotify` is sent by the
+  seam to the world, the weapon entity id from `OnField.weapon_id`, until 048's
+  `respawn_weapon_gadget` exists. `seam/avatar.rs` registers 056's `WorldAvatarView` with the
+  avatar's `InScene` entity id; `fill_info` waits for world-combat.
