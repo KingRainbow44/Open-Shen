@@ -949,9 +949,10 @@ Official 3.4 looks the gadget up in the context's own group only (`getGroupPtr`,
   needs 049's monster routes.
 - `GetPlatformArrayInfoByPointId` reads the frame's scene (official `getScenePtr`); `pos` and `rot`
   are `{ x, y, z }` tables, as scripts read only their fields.
-- Not bound: `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` read and move the
-  simulated route position; 048 simulates `Config` routes only so far, and binding both waits on
-  its `PointArray` simulation task.
+- `GetPlatformPointArray` is official's: the platform updates first, then `{point_array_id,
+  point_id}`, an empty table off a point array or for a gadget that is no platform.
+  `SetPlatformRouteIndexToNext` is 0, or -1 for a platform without a route or already moving
+  (048's `set_route_index_to_next`).
 
 Tests: `start_stop_and_route_bindings_drive_the_own_groups_platform`,
 `set_platform_point_array_starts_the_route_from_the_listed_points`,
@@ -1016,6 +1017,18 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   and furniture tables), else what `item::count` holds, currencies included.
 - `NotifyAllPlayerPerformOperation` refuses an `operate_type` other than `OPERATE_TYPE_EFFECT`
   and a `pos` or `rot` without all three axes, as official.
+- `IsPlayerAllAvatarDie` is true for a player not in the frame's scene (official `findPlayer`),
+  else whether no avatar of the player's scene team is `LIFE_ALIVE`; an avatar without a 042
+  `Life` yet counts as alive. `GetPlayerVehicleType` is -1 off the scene, else 0: no vehicle is
+  built, and official `getCurVehicleType` is 0 without one.
+- `UpdatePlayerValidPos { uid, pos, rot }` is -1 for a missing field, a player not in the scene
+  or entering one, a position outside the scene layout (official `isPosValid`) or a rotation
+  outside -1 to 361; else 039's `set_last_valid` writes the player's last valid location. Official
+  also sets the current avatar's, which nothing here keeps apart.
+- `SwitchSceneEnvAnimal` is -1 off the big world (official `PlayerWorldScene`) or past type 2,
+  else 0: no env animal spawner exists to switch (049 provides it in M8).
+- `SetGroupReplaceable` is 0 whatever happens, as official; group 0 is the own group, and a
+  registered group is loaded first. 046's `set_group_replaceable` reruns replacement on a change.
 - Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
   waits on 057's force record), `AssignPlayerShowTemplateReminder` and
   `RevokePlayerShowTemplateReminder` (not in the re-sweep's list; 7.2's
@@ -1072,14 +1085,12 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | Name | Needs | Milestone |
 |---|---|---|
 | `ActiveChallenge`, `AddChallengeDuration`, `AddChallengeProgress`, `AttachChildChallenge`, `CreateFatherChallenge`, `EndFatherChallenge`, `GetChallengeTransaction`, `IsChallengeStartedByChallengeId`, `IsChallengeStartedByChallengeIndex`, `ModifyFatherChallengeProperty`, `PauseChallenge`, `SetChallengeDuration`, `SetChallengeEventMark`, `StartChallenge`, `StartFatherChallenge`, `StopChallenge` | 047's M2 slice (002) | M2 |
-| `SetGroupReplaceable` | 046's replacement reading `is_replaceable` (official `isGroupReplaceable`: the loaded flag, else the saved one, else the block entry) and the replaceable version init; a runtime flag alone changes nothing | M2 |
 | `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
 | `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
 | `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
 | `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
-| `SetGroupReplaceable` | a 046 runtime replaceable flag on groups | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
 | `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
@@ -1087,18 +1098,13 @@ the four logic state calls, `GoBackGroupSuite` and persistent `CreateMonster`.
 | `GetGadgetStateBeginTime` | the `GadgetLuaCall` executor (048's `state_begin_time` is built; official has only the context form) | M2 |
 | `GetGatherConfigIdList` | the `GadgetLuaCall` executor and the group's gather point lists | M2 |
 | `GetGearStartValue`, `GetGearStopValue`, `SetGearStartValue`, `SetGearStopValue` | the `GadgetLuaCall` executor (official reads the context gadget; 048's `gear_value` and `set_gear_value` are built) | M2 |
-| `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `SetPlatformPointArray` (on a monster) | 049 monster routes (official `Monster::setupMonsterRoute`) | M2 |
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
-| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes | M2 |
-| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`), which resources does not load | M2 |
+| `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record | M2 |
+| `SendServerMessageByLuaKey` | the reminder excel's lua key to message index map (official `ReminderExcelConfigMgr::key_to_message_map`); the 7.2 `ReminderExcelConfigData` has no lua key column | M2 |
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
-| `IsPlayerAllAvatarDie` | 042 life state across the player's team (official `PlayerAvatarComp::isAllAvatarDead`) | M2 |
-| `UpdatePlayerValidPos` | a 039 write of the player's last valid location and the current avatar's (official `Scene::isPosValid`, `setPlayerLastValidLocation`, `Avatar::setLastValidPos`) | M2 |
-| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType`) | M2 |
-| `GetPlayerVehicleType` | player vehicles (official `PlayerVehicleComp::getCurVehicleType`), which nothing builds before `CreateVehicle` | M2 |
-| `SwitchSceneEnvAnimal` | 049's env animal refresh switch (official `SceneEnvAnimalComp::setIsEnableRefreshEnvAnimal`, `clearEnvAnimals`) | M2 |
+| `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue`, `SetEntityServerGlobalValueByConfigId`, `SetEntityServerGlobalValueByEntityId` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
@@ -1493,3 +1499,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   follows its group load and leave region triggers (nothing writes `RainState`, and no monster
   HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
   058 event it waits on. The `KeepRotType` pack count is 42, not 84.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: bound `GetPlatformPointArray` and
+  `SetPlatformRouteIndexToNext` (script-world-gadget), `IsPlayerAllAvatarDie`,
+  `GetPlayerVehicleType`, `UpdatePlayerValidPos`, `SwitchSceneEnvAnimal` and
+  `SetGroupReplaceable`, each test seen failing first; the core crate now depends on
+  world-combat. Still unbuilt, with their rows: `LockForce`, `UnlockForce`, `CloseClimateArea`,
+  `ModifyClimatePolygonParamTable` and `SendServerMessageByLuaKey`.

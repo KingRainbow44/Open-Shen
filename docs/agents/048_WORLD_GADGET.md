@@ -853,8 +853,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
   only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
-  the script position, and a restored platform is not moved to its saved point (agent), so a
-  restored running platform's first leg runs from the script position.
+  the script position; a restored platform with a saved route, or a flow disk platform under
+  `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
+  `initRouteState` with `is_use_last_index`; the `ROT_ROUND` rotation it also sets is not read).
 - Simulation state on `Platform` (official `PlatformComp`): `start_index` (`route_index_`, the
   last reached point), `route_time_ms` (time since it), `start_scene_ms`, `last_update_ms`,
   `temp_start_ms`, `from` (`platform_transform_`'s position), `first_trigger_remains` and the reach
@@ -870,7 +871,7 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
   started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
   route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
-  (rotation is not simulated, agent).
+  (a scene route's rotation is not simulated, agent; a point array's is, see Reach events).
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
   gadget's `Transform` to the simulated position, then arm the reach timer (official
   `checkNextReachTriggerPoint`) on the scene clock when the route has a reach point
@@ -884,7 +885,8 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
   stop notify goes out before the triggers' effects (agent; official runs the triggers first).
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
-  platform arms its reach timer on first view; the view exit update is not run.
+  platform arms its reach timer on first view; a view exit runs it too (official
+  `onExitPlayerView`), while the platform is still in the scene.
 - `start`, official `startMove`: no route (see above, or a `PointArray` platform with no point
   array set) is `UnknownRoute`; a running platform is `Ok` with nothing sent ("already started");
   else `Running`, `stop_scene_ms` 0, then `PlatformStartRouteNotify { entity_id, platform,
@@ -947,9 +949,15 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   and `PLATFORM_ARRIVAL` with the same fields, raised by the reach timer as above. Every seelie
   puzzle finishes on the first (the court's `GearStart`, `StopPlatform`, the seelie's kill and the
   chest suite); seelie route 310600152 (group 131061695) stops at its `reachStop` points 2, 4 and 6
-  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is not simulated
-  (its `ArrayRoutePoint` timing by time and rotation speed is not built): the client moves it and
-  no reach event is raised for it.
+  and ends at point 10, the only one with `hasReachEvent`. A `PointArray` platform is simulated as
+  official `ArrayRoutePoint::initByPointArray`: a leg's time is its distance over `velocity`, else
+  its `time`, and a `rotSpeed` turn that takes longer sets it; a point turns to its rotation, by
+  `rotSpeed` towards it, or spins about `rotAxis`; a `OneWay` route's last point raises a reach
+  unless `isTriggerOneWayEnd` is false; the array's `isSimulateTempRouteByTime` times the temp
+  route. Its reach events carry `param2` the point array id and `param3` the point's `point_id`.
+  `GetPlatformPointArray` updates the platform and returns `{point_array_id, point_id}`, empty off
+  a point array; `SetPlatformRouteIndexToNext` needs a stopped platform with a route and wraps
+  `route_index` even on `OneWay`.
 - `ClientScriptEventNotify`, official `SceneHandler::onClientScriptEventNotify`, handled in 046's
   `packet.rs`: the source entity is looked up in the sender's scene and must belong to a group,
   else dropped with a log; `event_type` must be `CLIENT_EXECUTE` 10, `AVATAR_NEAR_PLATFORM` 25 or
@@ -1544,10 +1552,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `platform.rs`: start, stop, route change, point arrays, first sight start, persistence.
 - [x] Platform route simulation for `Config` platforms (reach points, `PLATFORM_REACH_POINT` and
   `PLATFORM_ARRIVAL`, reach stops, the stop position) from the 7.2 scene routes (human).
-- [ ] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
+- [x] `PointArray` route simulation (`ArrayRoutePoint` timing by time and rotation speed), then
   `GetPlatformPointArray` and `SetPlatformRouteIndexToNext`.
-- [ ] Platform rotation along a route, the view exit update, and moving a restored platform to
-  its saved point (official `initRouteState` with `is_use_last_index`).
+- [x] The view exit update, point array rotation, and moving a restored platform to its saved
+  point (official `initRouteState` with `is_use_last_index`).
+- [ ] Rotation along a scene route (017's `rotType`, `rotAngleType` and waypoint rotations, official
+  `RoutePoint::simulateTowardsThisPointByPositionAndRotation`).
 - [ ] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [ ] Platform route simulation (reach points, `PLATFORM_REACH_POINT`, the stop position,
   `GetPlatformPointArray`, `SetPlatformRouteIndexToNext`), once the pack carries scene 3's routes.
@@ -2008,3 +2018,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   start their state clock at the spawn, as every official gadget does (new test seen failing
   first). Gears list the six `misc.gear` fields official `GearComp::initByConfig` copies and
   record why none is read here; 70900006's obfuscated `JDELNJFEIPI` is an open question.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: point array platforms are simulated
+  (`route.rs`, `rotation.rs`), with `GetPlatformPointArray` and `SetPlatformRouteIndexToNext` bound
+  in script-world-gadget; a view exit updates a platform; a restored or flow disk platform spawns
+  at its route index. A view exit may update a platform on its way out of the scene (agent). Scene
+  route rotation is not built. In-game checks are on the index, not run.

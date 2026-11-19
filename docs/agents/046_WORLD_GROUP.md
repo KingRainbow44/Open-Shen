@@ -1010,7 +1010,12 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   and `unregister_daily_task_groups(world, uid, scene, groups)` call the two functions above per
   group. 060's `SpawnRandTask` is blocked: no local data maps a random task id to its groups.
 - Replacement: when a group that replaces others (`replaced_by`) becomes valid, groups it
-  replaces unload with `UnloadReason::Replaced` and stay invalid while it is loaded. Chains are
+  replaces unload with `UnloadReason::Replaced` and stay invalid while it is loaded, but only a
+  replaceable one (official `isGroupReplaceable`: the loaded group's flag, else its saved
+  `is_replaceable` unless the block entry's version caught up and it is not `new_bin_only`, else
+  the entry's `value`). `GroupRecords` keeps the flag and its version (save fields 13 and 14,
+  official `GroupBin`); `set_group_replaceable` changes it and reloads the scene, which also
+  unloads a loaded group made replaceable beside its loaded replacement. Chains are
   resolved once per scene at startup by topological order; a cycle is logged and both groups load
   (agent). Emits `GroupsReplaced { scene_id, new: GroupId, old: Vec<GroupId> }`.
 - Pattern groups (quest exec `CREATE_PATTERN_GROUP`, M5; official
@@ -1158,8 +1163,10 @@ Flow groups (`init_config.io_type = 1`, 377 groups in the 7.2 pack), as official
   pushes logic state to entities, M3). Triggers, monsters and gadgets become the disk's: the
   others go (`delTrigger`, a silent removal), the missing ones are added (triggers as default
   triggers). A present gadget takes the disk state through `MemberBuilders::set_state`; a missing
-  one spawns in it, with `platform_info`'s `route_id` when nonzero (official `createGadget` keeps
-  the script's on 0), `route_index` (the platform's start index) and `is_started` when given.
+  one spawns in it. Only a `platform_info` with `move_type` `MOVING_PLATFORM_USE_CONFIG` (1) is
+  read, as official `createFlowGagdets`: its nonzero `route_id` replaces the script's (official
+  `createGadget` keeps the script's on 0), `route_index` is where the platform spawns and starts,
+  and `is_started` runs it; the script's `start_route` stays apart, as official `is_start_route`.
   Regions and NPCs are only added. Then `main` is set and the suite notified.
 - Load (official `initFlowGroup`): with a target or no saved suite, `refresh_suite_index` picks;
   else the saved suite stays, and one the disk lacks stays unentered (suite 0), as official
@@ -1819,3 +1826,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the sender's view still runs its trigger. The first handler test, renamed
   `an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ`, sends for a
   member the sender never saw; seen failing with `ENTITY_NOT_EXIST` before the fix.
+- [11-19-2026] (05:18:50) From `fix/m2-resweep2-gaps`: flow disks read `platform_info` only for
+  `MOVING_PLATFORM_USE_CONFIG`; replacement reads `is_replaceable` as above, with tests seen
+  failing first. Official's Kahn ordering of replaceable groups (`ReplaceInfoMgr`) is not ported;
+  the startup chain order stays.
