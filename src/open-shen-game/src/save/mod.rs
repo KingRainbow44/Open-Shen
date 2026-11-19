@@ -905,7 +905,7 @@ mod tests {
 
     mod blocks {
         use open_shen_ecs::prelude::{SaveEnvelope, SchemaVersion, StoredBlob};
-        use open_shen_transport::proto::{BlockSaveResult, SaveBlocksRsp};
+        use open_shen_transport::proto::{BlockSaveResult, SaveBlocksReq, SaveBlocksRsp};
         use open_shen_types::GroupId;
         use open_shen_world_group::persist::{insert_loaded_blocks, mark_block_dirty};
 
@@ -957,6 +957,25 @@ mod tests {
         async fn log_out(world: &WorldHandle) {
             let logout = |cx: &mut WorldCx<'_>| leave_world(cx, Uid(UID), LeaveReason::Logout);
             world.run(logout).await.unwrap();
+        }
+
+        async fn block_written(request: Request<SaveBlocksReq, SaveBlocksRsp>) -> u32 {
+            let [saved] = request.message.blocks.as_slice() else {
+                panic!("one block per save");
+            };
+            let version = saved.data_version;
+            let reply = SaveBlocksRsp {
+                retcode: Retcode::SUCC.0,
+                results: vec![BlockSaveResult {
+                    block_id: saved.block_id,
+                    result: SaveResult::WRITTEN,
+                    stored_data_version: version,
+                    ..BlockSaveResult::default()
+                }],
+                ..SaveBlocksRsp::default()
+            };
+            request.reply(&reply).await.unwrap();
+            version
         }
 
         #[tokio::test(start_paused = true)]
@@ -1065,15 +1084,22 @@ mod tests {
         #[tokio::test(start_paused = true)]
         async fn each_save_now_sends_a_dirty_block_one_version_above_the_last() {
             let (mut harness, world) = logged_in().await;
+            harness.dbgate.hold_block_saves();
             dirty(&world).await;
             world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
             written(harness.dbgate.next_save().await).await;
-            until(|| saved_versions(&harness) == [(BLOCK.0, 1)]).await;
+            assert_eq!(
+                block_written(harness.dbgate.next_block_save().await).await,
+                1
+            );
             let redirty = |cx: &mut WorldCx<'_>| mark_block_dirty(cx.world, BLOCK);
             world.run(redirty).await.unwrap();
             world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
             written(harness.dbgate.next_save().await).await;
-            until(|| saved_versions(&harness) == [(BLOCK.0, 2)]).await;
+            assert_eq!(
+                block_written(harness.dbgate.next_block_save().await).await,
+                2
+            );
             let (_, versions) = held(&world).await;
             assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(2))]));
         }
@@ -1098,9 +1124,13 @@ mod tests {
             let world = harness.world(UID);
             world.run(|cx| save_now(cx, Uid(UID))).await.unwrap();
             written(harness.dbgate.next_save().await).await;
+            harness.dbgate.hold_block_saves();
             dirty(&world).await;
             tokio::time::sleep(Duration::from_secs(11)).await;
-            until(|| saved_versions(&harness) == [(BLOCK.0, 1)]).await;
+            assert_eq!(
+                block_written(harness.dbgate.next_block_save().await).await,
+                1
+            );
             let save = tokio::time::timeout(Duration::from_secs(1), harness.dbgate.next_save());
             assert!(save.await.is_err(), "the player was clean");
         }
