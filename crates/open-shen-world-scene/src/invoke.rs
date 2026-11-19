@@ -279,7 +279,7 @@ pub fn plan_forwards(entries: &[ForwardItem], sender: Uid) -> Vec<(Vec<Uid>, Vec
 }
 
 /// Pure: each receiver of `lists`, grouped with those owed the same indexes, first seen first.
-pub(crate) fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
+pub fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
     let mut owed: Vec<(Uid, Vec<usize>)> = Vec::new();
     for (index, receivers) in lists.iter().enumerate() {
         for uid in receivers {
