@@ -972,7 +972,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   official's defaults (`is_recover_keep_current` true, the rest zero), each read on its own
   (agent: official reads them in one call whose failure it ignores). A `keep_rot_type` or
   `follow_type` outside its enum is -1. The `KeepRotType` Lua global holds official's
-  `KEEP_ROT_X` (0) and `KEEP_ROT_XY` (1), which 84 pack calls pass.
+  `KEEP_ROT_X` (0) and `KEEP_ROT_XY` (1), which 42 pack calls pass.
 - The 7.2 `BeginCameraSceneLookNotify` maps only `other_params`, `keep_rot_type`, `entity_id` and
   `duration`; `look_pos`, `is_force`, `follow_pos` and the flags are dropped on the 7.2 wire
   until 009 recovers them, so only a look by `look_configid` reaches the 7.2 client with a
@@ -1246,6 +1246,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Once 009 maps the 7.2 `BeginCameraSceneLookNotify` `look_pos`, `is_force`, `follow_pos`
   and flag fields (and the template notify's `look_pos` and `follow_pos`), run the look by
   position check in `crates/open-shen-script/INDEX.md`.
+- [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
+  1110204 for group 201032001, run the scene 1032 `unlock_input` check in
+  `crates/open-shen-script/INDEX.md`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1410,7 +1413,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (04:05:00) Review fixes on the M2 re-sweep names. `GetPlayerItemNum` follows
   official's decompiled body (`script_lib.cpp`): -1 also for an id in no item table (new
   `ScriptError::NoItem`). New `KeepRotType` Lua global (`KEEP_ROT_X` 0, `KEEP_ROT_XY` 1, as
-  official `script_lib_base`), without which 84 pack calls failed in Lua before the binding.
+  official `script_lib_base`), without which 42 pack calls failed in Lua before the binding.
   Bound from official `script_lib.cpp`: `ShowCommonPlayerTips`, `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState`, `IsPlayerTransmittable`,
   `GetSceneTimeSeconds`, `GetTimeOffsetSec`; the other catalogue-M2 names the sweep missed went
@@ -1425,3 +1428,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `a_player_in_the_scene_is_transmittable_until_a_transfer_starts`,
   `scene_time_is_the_scene_clock_in_seconds_and_the_offset_is_the_reset_hour`, each seen failing
   first (a wrong value, a Lua error or a `todo!()` stub).
+- [11-19-2026] (04:13:00) Second review fixes, docs only. The group 133212022 rain check now
+  follows its group load and leave region triggers (nothing writes `RainState`, and no monster
+  HP change is raised yet); the scene 1032 `unlock_input` check and a new task name the 050 or
+  058 event it waits on. The `KeepRotType` pack count is 42, not 84.

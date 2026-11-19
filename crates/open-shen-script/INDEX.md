@@ -32,10 +32,14 @@ unbound name.
     does not map yet (009).
   - [ ] **In-game:** in scene 20128, set group 220128004's `big_west` variable to 4 (its
     `VARIABLE_CHANGE_4127` trigger); after 1 s the camera turns to gadget 4013 for 4 s.
-  - [ ] **In-game:** fight monster 22001 of group 133212022 (scene 3, near x -3694, z -1763);
-    as its `RainState` variable changes, the heavy rain effect around it changes with it.
+  - [ ] **In-game:** go to group 133212022 (scene 3, near x -3696, z -1759) before its monster
+    has died; when the group loads, the heavy rain effect shows around x -3698, z -1756.
+  - [ ] **In-game:** with group 133212022 loaded, walk more than 30 m from x -3696, z -1759
+    (its region 22012); the heavy rain effect changes as its leave region trigger resets it.
   - [ ] **In-game:** in scene 1032 (group 201032010), let its `unlock_input` timer fire; the
-    player input its script disabled comes back.
+    player input its script disabled comes back. Waits on 050 raising `EVENT_DUNGEON_REVIVE` in
+    scene 1032, or 058 raising `EVENT_QUEST_FINISH` 1110204 for group 201032001's `tutorial`
+    timer; nothing else disables the input or starts that timer.
   - [ ] **In-game:** defeat every monster of group 133001306 (scene 3, near x 1875, z -1548);
     the horn sound `LevelHornSound001` plays at x 1868, z -1548.
   - [ ] **In-game:** start a character trial (scene 41005, group 241005003); the avatar try-out
