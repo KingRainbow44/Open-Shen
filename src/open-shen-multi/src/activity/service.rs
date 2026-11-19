@@ -269,6 +269,31 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn an_oversized_calendar_is_a_bad_request_and_stays_cached() {
+        let fixture = Fixture::new().await;
+        let activity = service(&fixture);
+        activity.set(set_request(1, 10)).await.unwrap();
+
+        let mut oversized = set_request(1, 11);
+        oversized.entries[0].payload = vec![0; 1 << 20];
+        let refused = activity.set(oversized).await.unwrap_err();
+        assert_eq!(refused.status, FailStatus::BadRequest);
+        let held = activity.get().await.unwrap();
+        assert_eq!((held.revision, held.entries.len()), (1, 1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_load_is_retried_on_the_next_call() {
+        let fixture = Fixture::new().await;
+        let activity = service(&fixture);
+        service(&fixture).set(set_request(1, 10)).await.unwrap();
+
+        fixture.db().fail_loads = 1;
+        assert!(activity.get().await.is_err());
+        assert_eq!(activity.get().await.unwrap().revision, 1);
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_stale_save_evicts_the_calendar_and_answers_internal() {
         let fixture = Fixture::new().await;
         let activity = service(&fixture);

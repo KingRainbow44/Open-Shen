@@ -32,6 +32,8 @@ pub(crate) struct DbState {
     pub(crate) fail_saves: u32,
     /// The next this many saves are stored but never answered, so the caller times out.
     pub(crate) drop_saves: u32,
+    /// The next this many loads fail with `Internal`.
+    pub(crate) fail_loads: u32,
     /// `(uid, request_id)` of every append dbgate saw, answered or not.
     pub(crate) appends: Vec<(u32, u64)>,
     /// Request id to seq of every queued op.
@@ -48,6 +50,7 @@ impl Default for DbState {
             players: BTreeSet::from([7, 9]),
             fail_saves: 0,
             drop_saves: 0,
+            fail_loads: 0,
             appends: Vec::new(),
             queued: BTreeMap::new(),
             drop_appends: 0,
@@ -163,6 +166,17 @@ async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
                 continue;
             };
             let asked = &request.message;
+            let failed = {
+                let mut db = state.lock().unwrap();
+                let failed = db.fail_loads > 0;
+                db.fail_loads -= u32::from(failed);
+                failed
+            };
+            if failed {
+                request.fail(FailStatus::Internal, "disk").await.unwrap();
+                continue;
+            }
+
             let blobs = state
                 .lock()
                 .unwrap()
