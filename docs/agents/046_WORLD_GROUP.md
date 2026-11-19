@@ -420,17 +420,22 @@ that turn these off, `is_forbid_special_vision_type_control_group_load` and
 
 1. An entry exists in `SceneGroups.entries`.
 2. Not in the scene's dead set (`SetGroupDead`, kept by `SCENE_GROUPS`).
-3. A `dynamic_load` group is valid exactly while `DynamicGroups` holds it, and the rules below are
+3. `load_strategy` (official `isGroupLoadStrategyValid`, also checked by `findGroup`):
+   `GROUP_LOAD_SINGLE` (1) fails while `WorldState.mode` is `Multi`, `GROUP_LOAD_MULTI` (2)
+   while it is `Single`; no strategy or 0 always passes.
+4. A `dynamic_load` group is valid exactly while `DynamicGroups` holds it, and the rules below are
    skipped (official `isGroupValid` returns there).
-4. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
+5. A `life_cycle` window contains the scene's game hour, `from <= hour < to` with no wrap
    (official).
-5. `weathers`, when set, contains the current weather. 039 supplies no weather yet, so a group
-   with `weathers` does not load until it does (agent: the wrong weather's content would show).
-6. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
+6. `weathers`, when set, contains the climate at the group's `pos` (official
+   `Scene::findWeatherByPosition`: the climate of the weather area there, 0 with none). 039 has
+   no weather area by position nor per area climate yet, so a group with `weathers` does not load
+   until it does (agent: the wrong weather's content would show).
+7. Vision type gate (official `isGroupVisionTypeValid`): a group with `is_load_by_vision_type`
    loads only when `vision_type` is 0 or some player in the scene holds it in 040's final
    `GroupVisionTypes` set (official `Scene::isGroupVisionTypeValidInScene`). Other groups pass.
    040 has no `GroupVisionTypes` yet, so a non-zero type never passes until it does.
-7. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
+8. `activity_id` or activity conditions: not loaded until a feature plan supplies activity facts
    (agent: loading them would show event content with no event running).
 
 Replacement is not a validity rule (official `isGroupValid` never reads it): the reload drops a
@@ -478,13 +483,11 @@ stays empty.
    an `Unloading` group as not loaded.
 
 A group whose scene entity is gone (world-scene's `despawn_scene` after the last player leaves a
-dungeon or room) is dropped by the next `update_group_loading` pass: timers cancelled, entity
+dungeon or room) is dropped on 039's `SceneDespawned` event: timers cancelled, entity
 despawned, no will-unload Lua and no notify, and the scene's `GroupReload` record goes
-(agent: its members went with the scene, and observers are banned, so the pass is the only
-place to notice). A group of a room scene is saved into `BlockStore` first, from its
+(agent: its members went with the scene). A group of a room scene is saved into `BlockStore` first, from its
 `Group.scene_kind`, as official saves block scene groups before they go; a dungeon or home
-group stores nothing, its seeds went with the scene. A world-scene hook on scene despawn would
-drop them at once (follow-up for 039).
+group stores nothing, its seeds went with the scene.
 
 ### The event queue (`event.rs`)
 
@@ -1342,6 +1345,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `unregistering_a_replacing_group_brings_the_replaced_one_back`,
   `a_registered_dynamic_group_unloads_out_of_range_after_the_delay`,
   `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
+  `a_despawned_scene_drops_its_groups_at_once`, `a_single_load_group_loads_only_out_of_coop`,
+  `a_multi_load_group_loads_only_in_coop`,
   `a_replaced_group_unloads_when_its_replacement_loads`,
   `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
   `unload_passes_respect_the_per_pass_cap`.
@@ -1363,13 +1368,14 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_recovered_dead_group_is_no_longer_dead`,
   `find_or_load_loads_an_entry_once_and_never_a_dead_or_unregistered_one`,
   `find_or_load_skips_a_group_whose_replacement_is_loaded`,
+  `find_or_load_refuses_a_group_of_the_other_mode`,
   `find_or_load_inside_a_lua_call_loads_the_chunk_after_the_call`.
 - `dynamic.rs`: `a_removed_pattern_group_unloads_and_frees_its_id`,
   `pattern_ids_wrap_after_9999_and_skip_live_ones`,
   `a_second_pattern_group_for_one_parent_quest_is_refused`.
 - `group.rs`: `a_player_leaves_group_viewers_when_its_last_member_leaves_view`.
 
-Integration, `tests/groups.rs`, against a fixture pack with three hand-written groups:
+Integration, `src/open-shen-game/tests/groups.rs`, against a hand-written pack with one camp group:
 `a_chest_group_unlocks_after_its_monsters_die`, `a_group_reloaded_after_logout_keeps_its_state`.
 
 In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
@@ -1469,8 +1475,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Packet handler `ExecuteGroupTriggerReq`.
 - [ ] Packet handler `ClientScriptEventNotify` (needs 048's platforms).
 - [x] `INDEX.md` with the in-game items; full gate.
-- [ ] Integration tests against the fixture pack (`tests/groups.rs`; need 048's builders and
-  031's block rows).
+- [x] Integration tests against a hand-written pack, in `src/open-shen-game/tests/groups.rs`
+  (world-group cannot dev-depend on world-gadget, which depends on it).
 - [ ] `RefreshPolicyExcelConfigData` in 017, then the `refresh_id` step of `load_group`.
 - [ ] `persistent_extra` members (proto field 12), with 053's persistent `CreateMonster`.
 - [x] `GroupLoadMesh::fill` reads `MonsterScript.vision_level` before the row level, tests first.
@@ -1482,7 +1488,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `PlayerEyePoint`).
 - [ ] Vision type load gate against 040's `GroupVisionTypes` (waits on 040); until then a
   non-zero `vision_type` with `is_load_by_vision_type` never loads.
-- [ ] `weathers` load gate against the scene's current weather (waits on 039).
+- [ ] `weathers` load gate against the climate at the group's `pos` (waits on 039's weather area
+  by position and per area climate).
 - [x] Region sources other than avatars, for regions whose triggers name one.
 - [x] Script support for 053's group and region classes: `find_or_load_group` with the deferred
   chunk, dead group calls, `is_group_registered`, `add_default_trigger`, temp values,
@@ -1493,12 +1500,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   design under "Script support for 053's group and region classes".
 - [ ] A synchronous chunk load from `&Lua` in 019, so `ExecuteGroupLua` runs a group loaded by
   the same call, as official.
-- [ ] `load_strategy` (`GROUP_LOAD_SINGLE`, `GROUP_LOAD_MULTI`): read official
-  `SceneBlockGroupComp`'s use of it first; no plan supplies it.
+- [x] `load_strategy` (`GROUP_LOAD_SINGLE`, `GROUP_LOAD_MULTI`): official
+  `isGroupLoadStrategyValid` in `isGroupValid` and `findGroup`, against `WorldState.mode`.
 - [ ] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
   with a retcode through `on_request`, as official.
-- [ ] Ask 039 for a scene despawn hook, so a despawned scene's groups drop at once instead of on
-  the next unload pass.
+- [x] 039's `SceneDespawned`, so a despawned scene's groups drop at once instead of on the next
+  unload pass.
 - [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
   `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
 - [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
@@ -1588,3 +1595,43 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-19-2026] (00:26:02) Review fixes: a go to the current main suite keeps default triggers, as
   official `goToGroupSuite` changes nothing there; non-avatar region entry is marked as a
   post-3.4 extension under open question 1; the sight-cell reload test keeps every sight cell.
+- [11-19-2026] (00:49:52) Design for the M2 sweep gaps (branch `feat/world-group-sweep-gaps`):
+  - Scene despawn hook: 039's `despawn_scene` emits `SceneDespawned { scene, scene_id }` after the
+    scene entity is gone; `load::on_scene_despawned` runs the orphan drop the unload pass ran, and
+    the pass stops sweeping. Test `a_despawned_scene_drops_its_groups_at_once` (settle, no time).
+  - `load_strategy`, official `isGroupLoadStrategyValid` (in `isGroupValid` after the dead check
+    and in `findGroup`): `GROUP_LOAD_SINGLE` (1) never loads while `WorldState.mode` is `Multi`,
+    `GROUP_LOAD_MULTI` (2) never while `Single`, anything else always. 159 7.2 groups set 1.
+    Tests `a_single_load_group_loads_only_out_of_coop`,
+    `a_multi_load_group_loads_only_in_coop`, `find_or_load_refuses_a_group_of_the_other_mode`.
+    An already loaded group of the other mode unloads on the next reload, as official.
+  - Integration tests in `src/open-shen-game/tests/groups.rs` (world-group cannot dev-depend on
+    world-gadget, which depends on it): `a_chest_group_unlocks_after_its_monsters_die` (real
+    scene, group, gadget and script plugins; `GetGroupMonsterCount` and
+    `SetGadgetStateByConfigId`) and `a_group_reloaded_after_logout_keeps_its_state` (dirty blocks
+    through `seal_block` and `open_block` into a fresh world's `insert_loaded_blocks`).
+  - `ExecuteGroupTriggerRsp`, `VISION_LEVEL_HALF_REMOTE` and the `weathers` gate: findings below,
+    nothing built that needs a value not recovered.
+- [11-19-2026] (00:58:24) M2 sweep gaps built: 039's `SceneDespawned` drops a despawned scene's
+  groups at once (the unload pass no longer sweeps), `load_strategy` gates `is_valid` and
+  `find_or_load_group` on the world mode, and the two integration tests run in
+  `src/open-shen-game/tests/groups.rs` (both already green against the built code; each was seen
+  failing with its rule broken: the camp's count condition, the block insert after the logout).
+  Not built, findings:
+  - `ExecuteGroupTriggerRsp`: not recoverable statically. The 7.2 client sends
+    `ExecuteGroupTriggerReq` (28215) fire and forget from its one caller and handles responses by
+    cmd id, not by type, so nothing in the binary names the Rsp class; 314 unmapped 7.2 commands
+    carry only `retcode`, and the dump and AstaPS have no id. The handler stays on `on_notify`
+    and answers nothing, which the client never waits on.
+  - `VISION_LEVEL_HALF_REMOTE`: the 7.2 client's level enum gives it code 6 (`VISION_LEVEL_NUM`
+    7), but its per level distance table has five entries (Normal to Nearby) and returns a
+    default past them, and no server grid width or range is in the client. `half_remote_level`
+    stays until a width and range are recovered from another source.
+  - `weathers`: official checks the climate of the weather area holding the group's `pos`
+    (`Scene::findWeatherByPosition`, 0 with no area). 039 lacks both halves: the weather area by
+    position (official `findWeatherAreaByPosition`, from the scene's weather grid and areas with
+    height areas; the pack's `Scripts/Scene/<s>/scene<s>_weather_areas.json`, `area_id` plus an
+    xz polygon, 348 areas in scene 3, which no table reads yet) and each area's climate (official
+    `WeatherArea::refreshWeatherArea`: `defaultClimate` when `isDefaultValid` or first refresh,
+    then `randWeather` over `WeatherTemplateExcelConfigData` on the weather change interval).
+    The 7.1-era scripts set `weathers = { 0 }` on 5 groups only, so the gate stays closed.

@@ -1413,3 +1413,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   and `SavedPresence.cur_scene` is set on every own-world join). The stale spawn came from 041's
   `Resume`, which now reads `last_valid_pos` live (official `getPlayerLocation`). New test: a walked
   owner saved and restored resumes at its last valid position.
+- [11-19-2026] (00:58:24) From 046's sweep: `despawn_scene` emits `SceneDespawned { scene,
+  scene_id }` after the scene entity is gone, so world-group drops its groups at once. The weather
+  note above is out of date on data: the 7.2 pack holds
+  `Scripts/Scene/<s>/scene<s>_weather_areas.json` (`area_id` plus an xz polygon; 348 areas in
+  scene 3). Weather by position still needs a table for them, official
+  `findWeatherAreaByPosition` (weather grid, height areas) and each area's climate from
+  `WeatherArea::refreshWeatherArea`; 046's `weathers` gate waits on both.

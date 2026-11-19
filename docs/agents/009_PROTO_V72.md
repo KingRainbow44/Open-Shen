@@ -776,3 +776,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   Gap summary: 1187 base fields absent, 598 commands without a cmd id.
 - [11-19-2026] (00:03:13) The design lists now name the `MonsterAlertChangeNotify` golden test
   and its unticked in-game check, as `v72/INDEX.md` words it.
+- [11-19-2026] (00:58:24) From 046's sweep: `ExecuteGroupTriggerRsp` has no recoverable 7.2 cmd
+  id. The client sends `ExecuteGroupTriggerReq` (28215) fire and forget and dispatches responses
+  by cmd id, so no code ties a class to the Rsp; 314 unmapped commands carry only `retcode`.
+  AstaPS lists it as unknown and the dump lacks it. It stays unmapped.
