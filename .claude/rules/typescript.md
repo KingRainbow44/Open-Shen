@@ -13,9 +13,9 @@ paths:
 
 # TypeScript and JavaScript code standards
 
-Comment rules live in `comments.md` and apply in full. TypeScript is a scripting language in this
-repository: build helpers, data converters, one-off tools. There is no TypeScript service or UI,
-so this file covers only what a script needs.
+Comment rules live in `comments.md` and blank-line rules in `whitespace.md`; both apply in
+full. TypeScript is a scripting language in this repository: build helpers, data converters,
+one-off tools. There is no TypeScript service or UI, so this file covers only what a script needs.
 
 ## Formatting
 

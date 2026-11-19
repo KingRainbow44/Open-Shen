@@ -8,13 +8,14 @@ paths:
 
 # Rust code standards
 
-Comment rules live in `comments.md` and apply in full. This file covers what's specific to Rust:
-formatting, the comment forms Rust has, errors, logging, structure and tests.
+Comment rules live in `comments.md` and blank-line rules in `whitespace.md`; both apply in
+full. This file covers what's specific to Rust: formatting, the comment forms Rust has, errors,
+logging, structure and tests.
 
 For anything this file and `comments.md` don't cover, fall back to the `rust-skills` skill
 (`.claude/skills/rust-skills/SKILL.md`, one rule per file under `rules/`). Where it disagrees with
-this file, `comments.md` or `testing.md`, the repository rule wins. Known cases: it suggests
-`# Errors` and `# Examples` doc sections, which `comments.md` restricts.
+this file, `comments.md`, `whitespace.md` or `testing.md`, the repository rule wins. Known cases:
+it suggests `# Errors` and `# Examples` doc sections, which `comments.md` restricts.
 
 ## Toolchain and formatting
 

@@ -13,6 +13,7 @@ Read these files only when relevant. Once relevant, they are binding, not advice
 | need a Rust rule `rust.md` doesn't state       | `.claude/skills/rust-skills/SKILL.md` |
 | write or edit TypeScript or JavaScript         | `.claude/rules/typescript.md`         |
 | write or edit a code comment, in any language  | `.claude/rules/comments.md`           |
+| write or edit a Rust or TypeScript function    | `.claude/rules/whitespace.md`         |
 | write a test, or decide whether one is needed  | `.claude/rules/testing.md`            |
 | commit, name a branch or open a pull request   | `.claude/rules/commits.md`            |
 | create or edit an `INDEX.md`                   | `.claude/skills/agent-index/SKILL.md` |
