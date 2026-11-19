@@ -786,4 +786,6 @@ None.
   `set_life_state(Dead)` in place of its own notify only if that still notifies an entity with
   no `Life` (official `changeLifeState` notifies `LIFE_NONE` to `LIFE_DEAD`); otherwise it keeps
   its own. `an_opened_chest_dies_for_its_viewers_before_it_disappears` and
-  `a_gathered_point_dies_for_its_viewers_before_it_disappears` must stay green.
+  `a_gathered_point_dies_for_its_viewers_before_it_disappears` must stay green. When this
+  crate's `InfoHooks::entity` fills `life_state`, an entity with no `Life` (an HP-less gadget)
+  gets 0 (`LIFE_NONE`), since official `Gadget::init` sets `LIFE_ALIVE` only when cur HP >= 0.01.

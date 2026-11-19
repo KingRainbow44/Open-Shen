@@ -1186,4 +1186,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `KillGroupEntity`; an alive gadget dies through `subCurHpToZero`, which ends in
   `changeLifeState`. Ours spawns every entity with `life_state` 1 (world-scene's `info.rs`), so
   a script kill sends a bare `VISION_DIE` to a gadget the client believes alive. Follow-up for
-  040: spawn HP-less gadgets with `life_state` 0. In-game check recorded on `gadget.rs`, not run.
+  042, whose `InfoHooks::entity` fills `life_state` over 039's default of 1: spawn HP-less
+  gadgets with `life_state` 0. In-game check recorded on `gadget.rs`, not run.
+- [11-18-2026] (22:41:15) Second review fixes on `fix/world-gadget-die-life-state`: the spawn
+  `life_state` follow-up now names 042 and 039's `info.rs` default, 042's pull-forward line says
+  what its info hook writes for an entity with no `Life`, and the `leave_dead` doc comment no
+  longer promises 042 takes the notify over.
