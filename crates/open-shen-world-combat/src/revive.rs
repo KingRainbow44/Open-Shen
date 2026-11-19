@@ -95,7 +95,7 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
 /// Official `initEnterSceneAvatar`, run on `InfoHooks::joined`: silent, the burst carries it.
 pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
     let avatars = on_field(world, player);
-    if avatars.iter().any(|avatar| is_alive(world, *avatar)) {
+    if avatars.is_empty() || avatars.iter().any(|avatar| is_alive(world, *avatar)) {
         return;
     }
 
@@ -312,6 +312,15 @@ mod tests {
 
         assert_eq!(state(&scene, first), LifeState::Dead);
         assert_eq!(state(&scene, second), LifeState::Alive);
+        assert!(!take_all_died_entry(&mut scene.world, scene.player));
+    }
+
+    #[test]
+    fn an_entry_with_no_field_avatars_marks_no_all_died_entry() {
+        let mut scene = Scene::new();
+
+        revive_on_entry(&mut scene.world, scene.player);
+
         assert!(!take_all_died_entry(&mut scene.world, scene.player));
     }
 
