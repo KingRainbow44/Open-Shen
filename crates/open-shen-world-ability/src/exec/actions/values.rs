@@ -410,7 +410,7 @@ mod tests {
     use crate::exec::testing::{Stage, TESTED, action, on_added};
     use crate::ids::InstancedAbilityId;
     use crate::modifier::{AppliedModifier, apply_modifier};
-    use crate::testing::{GUEST, modifier};
+    use crate::testing::{GUEST, OWNER, modifier};
     use crate::values::{GlobalValues, ServerGlobalValues};
 
     const BASE: [(FightProp, f32); 2] =
@@ -919,9 +919,48 @@ mod tests {
     }
 
     #[test]
+    fn get_fight_property_reads_the_caster_top_owner_into_the_target() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, turret) = (stage.avatar, stage.monster);
+        stage.props(avatar, &[(FightProp::BaseHp, 2000.0)]);
+        let scene = stage.harness.big_world();
+        let target = stage.harness.monster(scene, OWNER);
+        let world = &mut stage.harness.world;
+        world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+        });
+        world.entity_mut(turret).insert(TestOwner(avatar));
+        let sites = vec![(
+            on_added(1),
+            fight_property(FightPropSource::CasterOriginOwner),
+        )];
+        let id = stage.ability(turret, sites, &[]);
+        stage.harness.clear_sent();
+
+        stage.invoke(
+            turret,
+            id,
+            on_added(1),
+            Some(target),
+            AbilityData::default(),
+        );
+
+        assert_eq!(global(&stage, target, "_MaxHp"), Some(2000.0));
+        let world = &stage.harness.world;
+        let server = world.get::<ServerGlobalValues>(target).unwrap();
+        assert_eq!(server.get(key_hash("_MaxHp")), Some(2000.0));
+        let sent = stage.harness.sent::<ServerGlobalValueChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.entity_id, stage.harness.entity_id(target));
+    }
+
+    #[test]
     fn get_fight_property_from_an_unresolved_source_writes_and_sends_nothing() {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
+        stage.harness.world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+        });
         let sites = vec![
             (on_added(1), fight_property(FightPropSource::Other)),
             (
