@@ -1,0 +1,39 @@
+syntax = "proto3";
+package open_shen.transport;
+
+// A base message name, one of its field names and the wire number it moves to.
+message FieldRemapEntry {
+  string message = 1;
+  string field = 2;
+  uint32 number = 3;
+}
+
+message ProtoRemapReq {
+  string version = 1; // manifest name, "v72"
+  repeated FieldRemapEntry entries = 2;
+}
+
+message ProtoRemapRsp {
+  int32 retcode = 1; // SUCC, or FAIL with `error` set
+  string error = 2;
+}
+
+message ProtoClearRemapsReq {
+  string version = 1;
+}
+
+message ProtoClearRemapsRsp {
+  int32 retcode = 1;
+  string error = 2;
+}
+
+message ProtoLoadSchemaReq {
+  string version = 1;
+  string dir = 2; // a path on the gate's host
+}
+
+message ProtoLoadSchemaRsp {
+  int32 retcode = 1;
+  string error = 2;
+  repeated string warnings = 3;
+}

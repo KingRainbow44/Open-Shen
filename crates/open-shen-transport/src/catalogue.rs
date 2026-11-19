@@ -73,6 +73,22 @@ pub mod game {
         InstanceRpc::new(ServiceKind::Game, "tunnel.open");
 }
 
+pub mod gate {
+    use crate::identity::ServiceKind;
+    use crate::proto::{
+        ProtoClearRemapsReq, ProtoClearRemapsRsp, ProtoLoadSchemaReq, ProtoLoadSchemaRsp,
+        ProtoRemapReq, ProtoRemapRsp,
+    };
+    use crate::typed::InstanceRpc;
+
+    pub const PROTO_REMAP: InstanceRpc<ProtoRemapReq, ProtoRemapRsp> =
+        InstanceRpc::new(ServiceKind::Gate, "proto.remap");
+    pub const PROTO_CLEAR_REMAPS: InstanceRpc<ProtoClearRemapsReq, ProtoClearRemapsRsp> =
+        InstanceRpc::new(ServiceKind::Gate, "proto.clear_remaps");
+    pub const PROTO_LOAD_SCHEMA: InstanceRpc<ProtoLoadSchemaReq, ProtoLoadSchemaRsp> =
+        InstanceRpc::new(ServiceKind::Gate, "proto.load_schema");
+}
+
 pub mod node {
     use crate::identity::ServiceKind;
     use crate::proto::{
@@ -194,9 +210,18 @@ mod tests {
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
         subjects.push(game::TUNNEL_OPEN.to(&dev, id).unwrap().subject);
+        subjects.extend(gate_subjects(&dev, id));
         subjects.extend(node_subjects(&dev));
         subjects.extend(sdk_subjects());
         subjects
+    }
+
+    fn gate_subjects(dev: &Scope, id: ServerId) -> Vec<Subject> {
+        vec![
+            gate::PROTO_REMAP.to(dev, id).unwrap().subject,
+            gate::PROTO_CLEAR_REMAPS.to(dev, id).unwrap().subject,
+            gate::PROTO_LOAD_SCHEMA.to(dev, id).unwrap().subject,
+        ]
     }
 
     fn node_subjects(dev: &Scope) -> Vec<Subject> {
@@ -297,6 +322,21 @@ mod tests {
         for subject in &subjects {
             assert_eq!(&Subject::parse(subject.as_str()).unwrap(), subject);
         }
+    }
+
+    #[test]
+    fn gate_subjects_are_addressed_to_one_gate_instance() {
+        let dev = Scope::Region(Region::new("dev").unwrap());
+        let subjects: Vec<String> = gate_subjects(&dev, ServerId::new(3).unwrap())
+            .iter()
+            .map(|subject| subject.as_str().to_owned())
+            .collect();
+        let table = [
+            "dev.gate.3.proto.remap",
+            "dev.gate.3.proto.clear_remaps",
+            "dev.gate.3.proto.load_schema",
+        ];
+        assert_eq!(subjects, table);
     }
 
     #[test]
