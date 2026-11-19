@@ -206,6 +206,7 @@ fn installed_partial_directory_leaves_omitted_first_packets_on_their_compiled_cm
         Version::V99.kind(CmdId(106)),
         Some(MessageKind::OnlyInV99Req)
     );
+    assert!(Version::first_packet_candidates(CmdId(101)).contains(&Version::V99));
 }
 
 #[test]
@@ -256,6 +257,21 @@ fn installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared() {
     assert_eq!(Version::V99.cmd_id(MessageKind::PingReq), Some(CmdId(101)));
     assert_eq!(Version::V99.kind(CmdId(150)), None);
     assert_eq!(encode(Version::V99, ping()).0, CmdId(101));
+}
+
+#[test]
+fn first_packet_candidates_follow_an_installed_cmd_table_until_cleared() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "moved-first", |text| {
+        text.replace("(open_shen.cmd_id) = 101;", "(open_shen.cmd_id) = 150;")
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    assert_eq!(Version::first_packet_candidates(CmdId(150)), [Version::V99]);
+    assert_eq!(Version::first_packet_candidates(CmdId(101)), [Version::V98]);
+
+    Version::V99.clear_remaps();
+    assert_eq!(Version::first_packet_candidates(CmdId(150)), []);
+    assert!(Version::first_packet_candidates(CmdId(101)).contains(&Version::V99));
 }
 
 #[test]

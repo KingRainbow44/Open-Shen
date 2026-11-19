@@ -101,27 +101,12 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
         &format!("fn first_packets(self) -> &'static [({base}::MessageKind, {RT}::CmdId)]"),
         &|v| format!("{}::FIRST_PACKETS", crate_of(v)),
     );
+    w.line("/// Versions whose live cmd table reads `cmd_id` as one of their first packets.");
     w.open(format!(
-        "pub fn first_packet_candidates(cmd_id: {RT}::CmdId) -> &'static [Version] {{"
+        "pub fn first_packet_candidates(cmd_id: {RT}::CmdId) -> ::std::vec::Vec<Version> {{"
     ));
-    w.line(format!(
-        "static TABLE: ::std::sync::OnceLock<::std::vec::Vec<({RT}::CmdId, ::std::vec::Vec<Version>)>> = ::std::sync::OnceLock::new();"
-    ));
-    w.open("let table = TABLE.get_or_init(|| {");
-    w.line(format!("let mut table: ::std::vec::Vec<({RT}::CmdId, ::std::vec::Vec<Version>)> = ::std::vec::Vec::new();"));
-    w.open("for &version in Self::ALL {");
-    w.open("for &(_, first) in version.first_packets() {");
-    w.open("match table.binary_search_by_key(&first, |entry| entry.0) {");
-    w.line("Ok(index) => table[index].1.push(version),");
-    w.line("Err(index) => table.insert(index, (first, ::std::vec![version])),");
-    w.close("}");
-    w.close("}");
-    w.close("}");
-    w.line("table");
-    w.close("});");
-    w.line(
-        "table.binary_search_by_key(&cmd_id, |entry| entry.0).map_or(&[], |index| &table[index].1)",
-    );
+    w.line(format!("let first = |version: Version, kind: {base}::MessageKind| version.first_packets().iter().any(|entry| entry.0 == kind);"));
+    w.line("Self::ALL.iter().copied().filter(|&version| version.kind(cmd_id).is_some_and(|kind| first(version, kind))).collect()");
     w.close("}");
     each(
         &mut w,

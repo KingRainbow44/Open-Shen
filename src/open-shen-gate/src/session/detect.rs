@@ -29,7 +29,7 @@ pub(crate) fn detect_version(
     region: &Region,
 ) -> Result<Detected, DetectError> {
     let candidates = Version::first_packet_candidates(cmd_id);
-    detect_among(candidates, cmd_id, body, server_public, region)
+    detect_among(&candidates, cmd_id, body, server_public, region)
 }
 
 fn detect_among(
