@@ -8,12 +8,13 @@ use tracing::warn;
 
 use crate::bargain::Bargains;
 use crate::cond_meet::CondMeet;
+use crate::coop::{CoopBook, CoopChapter, MainCoop};
 use crate::daily::{DailyTask, DailyTasks};
 use crate::giving::{GivingRecord, Givings};
 use crate::personal_line::{PersonalLines, Unlockable};
 use crate::proto::{
-    DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin, GivingRecordBin,
-    PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
+    CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
+    GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
 };
 use crate::rand_task::RandTasks;
 use crate::tables;
@@ -69,6 +70,16 @@ pub const RAND_TASKS: PersistEntry = PersistEntry {
     changed: |cx| changed_on_root::<RandTasks>(cx),
     save: save_rand_tasks,
     load: load_rand_tasks,
+};
+
+pub const COOP: PersistEntry = PersistEntry {
+    tag: "player-quest/coop",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<CoopBook>(cx),
+    save: save_coop,
+    load: load_coop,
 };
 
 fn save_talks(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -241,6 +252,76 @@ pub(crate) fn rand_tasks_from_bin(bin: RandTaskCompBin) -> RandTasks {
     }
 }
 
+fn save_coop(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let book = cx.root().get::<CoopBook>().cloned().unwrap_or_default();
+    coop_to_bin(&book).encode(out);
+    Ok(())
+}
+
+fn load_coop(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let root = cx.root();
+    let book = coop_from_bin(CoopCompBin::decode(bytes)?);
+    cx.world().entity_mut(root).insert(book);
+    Ok(())
+}
+
+/// Official `CoopChapter::State::STATE_ACCEPT`, the only state a saved chapter has.
+const CHAPTER_ACCEPT: u32 = 3;
+/// Official `MainCoop::Status`.
+const COOP_RUNNING: u32 = 1;
+const COOP_FINISHED: u32 = 2;
+
+pub(crate) fn coop_to_bin(book: &CoopBook) -> CoopCompBin {
+    let chapters = book
+        .chapters
+        .iter()
+        .map(|(&chapter_id, chapter)| CoopChapterBin {
+            chapter_id,
+            state: CHAPTER_ACCEPT,
+            finished_ends: chapter.finished_ends.iter().copied().collect(),
+            taken_rewards: chapter.taken_rewards.iter().copied().collect(),
+            ..Default::default()
+        });
+    let main = book.main.as_ref().map(|main| MainCoopBin {
+        id: main.id,
+        status: if main.running {
+            COOP_RUNNING
+        } else {
+            COOP_FINISHED
+        },
+        save_points: main.save_points.clone(),
+        ..Default::default()
+    });
+    CoopCompBin {
+        chapters: chapters.collect(),
+        viewed: book.viewed.iter().copied().collect(),
+        point: book.point,
+        main,
+        ..Default::default()
+    }
+}
+
+pub(crate) fn coop_from_bin(bin: CoopCompBin) -> CoopBook {
+    let chapters = bin.chapters.into_iter().map(|chapter| {
+        let state = CoopChapter {
+            finished_ends: chapter.finished_ends.into_iter().collect(),
+            taken_rewards: chapter.taken_rewards.into_iter().collect(),
+        };
+        (chapter.chapter_id, state)
+    });
+    let main = bin.main.map(|main| MainCoop {
+        id: main.id,
+        running: main.status == COOP_RUNNING,
+        save_points: main.save_points,
+    });
+    CoopBook {
+        chapters: chapters.collect(),
+        viewed: bin.viewed.into_iter().collect(),
+        point: bin.point,
+        main,
+    }
+}
+
 pub(crate) fn talks_to_bin(book: &TalkBook) -> TalkCompBin {
     TalkCompBin {
         finished_talks: book.finished.iter().map(|talk| talk.0).collect(),
@@ -407,5 +488,29 @@ mod tests {
         let bin = RandTaskCompBin::decode(&bytes[..]).unwrap();
 
         assert_eq!(rand_tasks_from_bin(bin), tasks);
+    }
+
+    #[test]
+    fn coop_round_trips_with_its_running_coop() {
+        let chapter = CoopChapter {
+            finished_ends: BTreeSet::from([4]),
+            taken_rewards: BTreeSet::from([7, 8]),
+        };
+        let book = CoopBook {
+            chapters: BTreeMap::from([(103201, chapter)]),
+            viewed: BTreeSet::from([103201, 103202]),
+            point: 1032010,
+            main: Some(MainCoop {
+                id: 103201,
+                running: true,
+                save_points: vec![2, 5],
+            }),
+        };
+        let mut bytes = Vec::new();
+        coop_to_bin(&book).encode(&mut bytes);
+
+        let bin = CoopCompBin::decode(&bytes[..]).unwrap();
+
+        assert_eq!(coop_from_bin(bin), book);
     }
 }

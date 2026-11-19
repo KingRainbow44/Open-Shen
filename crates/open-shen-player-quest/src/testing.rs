@@ -10,13 +10,14 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
     AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
+    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopTables,
     DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
     DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
     InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LogicType, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
-    QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table, TypeName,
-    WeaponTables,
+    LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
+    PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
+    TypeName, WeaponTables,
 };
 use open_shen_types::{
     ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
@@ -152,6 +153,13 @@ const LINE_MAIN: MainQuestId = MainQuestId(938);
 pub(crate) const LINE_HIGH: u32 = 2;
 /// Starts in 2099.
 pub(crate) const LINE_LATER: u32 = 3;
+/// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
+pub(crate) const COOP_CHAPTER: u32 = 9401;
+pub(crate) const COOP_POINT: u32 = 940101;
+/// Opens in 2099.
+pub(crate) const COOP_LATER: u32 = 9402;
+/// Of series 94, `COOP_CHAPTER`'s.
+pub(crate) const COOP_MAIN: MainQuestId = MainQuestId(939);
 /// Each task drops one `MATERIAL` and shows this reward.
 pub(crate) const DAILY_PREVIEW: RewardId = RewardId(91);
 pub(crate) const SCORE_PREVIEW: RewardId = RewardId(92);
@@ -355,6 +363,10 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
+        MainQuestRow {
+            series: 94,
+            ..main_row(COOP_MAIN, PlayMode::All)
+        },
     ];
     let chapters = vec![
         ChapterRow {
@@ -392,7 +404,50 @@ pub(crate) fn test_tables() -> QuestTables {
     tables.bargains = Table::from_rows("bargains", vec![test_bargain()]).unwrap();
     tables.daily = test_daily();
     tables.personal_lines = Table::from_rows("personal lines", test_lines()).unwrap();
+    tables.coop = test_coop();
     tables
+}
+
+fn test_coop() -> CoopTables {
+    let coop_cond = |cond_type, arg| CoopCond {
+        cond_type,
+        args: vec![arg, 0],
+    };
+    let chapter = |id, begin: &str, unlock_cond| CoopChapterRow {
+        id,
+        begin_time_str: begin.to_owned(),
+        open_material_id: MATERIAL,
+        open_material_num: 1,
+        unlock_cond,
+    };
+    let conds = vec![
+        coop_cond(CoopCondType::FinishQuest, QUEST.0),
+        coop_cond(CoopCondType::PlayerLevel, 2),
+    ];
+    let chapters = vec![
+        chapter(COOP_CHAPTER, "2021-03-16 00:00:00", conds),
+        chapter(COOP_LATER, "2099-01-01 00:00:00", Vec::new()),
+    ];
+    let point = |id, chapter_id, point_type| CoopPointRow {
+        id,
+        chapter_id,
+        point_type,
+    };
+    let points = vec![
+        point(COOP_POINT, COOP_CHAPTER, CoopPointType::Start),
+        point(940102, COOP_CHAPTER, CoopPointType::End),
+        point(940201, COOP_LATER, CoopPointType::Start),
+    ];
+    let main = MainCoopRow {
+        id: COOP_CHAPTER,
+        main_quest_series: 94,
+    };
+    CoopTables {
+        mains: Table::from_rows("main coops", vec![main]).unwrap(),
+        chapters: Table::from_rows("coop chapters", chapters).unwrap(),
+        points: Table::from_rows("coop points", points).unwrap(),
+        rewards: Table::default(),
+    }
 }
 
 fn test_lines() -> Vec<PersonalLineRow> {

@@ -15,7 +15,7 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{bargain, daily, giving};
+use crate::{bargain, coop, daily, giving};
 
 pub(crate) use quest::change_global_var;
 pub(crate) use world::request_game_time;
@@ -218,6 +218,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::ChangeSceneLevelTag,
         world::change_scene_level_tag,
     ),
+    official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
     official(
         QuestExecType::RandomClosedQuestVar,

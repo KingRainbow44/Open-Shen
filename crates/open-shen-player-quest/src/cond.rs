@@ -10,7 +10,7 @@ use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{daily, giving, personal_line, talk};
+use crate::{coop, daily, giving, personal_line, talk};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
@@ -71,6 +71,11 @@ pub(crate) static CONDS: &[CondHandler] = &[
     official(
         QuestCondType::PersonalLineUnlock,
         personal_line::personal_line_unlock,
+    ),
+    official(QuestCondType::MainCoopStart, coop::main_coop_start),
+    official(
+        QuestCondType::MainCoopEnterSavePoint,
+        coop::main_coop_enter_save_point,
     ),
     official(QuestCondType::PlayerChooseMale, player::player_choose_male),
     official(
@@ -214,19 +219,22 @@ mod tests {
     ];
 
     /// Plan 060's slice B rows.
-    const TASK_CONDS: [QuestCondType; 5] = [
+    const TASK_CONDS: [QuestCondType; 7] = [
         QuestCondType::DailyTaskStart,
         QuestCondType::DailyTaskVarGt,
         QuestCondType::DailyTaskVarEq,
         QuestCondType::DailyTaskVarLt,
         QuestCondType::PersonalLineUnlock,
+        QuestCondType::MainCoopStart,
+        QuestCondType::MainCoopEnterSavePoint,
     ];
 
-    const TASK_EXECS: [QuestExecType; 4] = [
+    const TASK_EXECS: [QuestExecType; 5] = [
         QuestExecType::NotifyDailyTask,
         QuestExecType::SetDailyTaskVar,
         QuestExecType::IncDailyTaskVar,
         QuestExecType::DecDailyTaskVar,
+        QuestExecType::FailMaincoop,
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.

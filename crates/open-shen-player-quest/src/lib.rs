@@ -7,6 +7,7 @@ pub mod cond;
 mod cond_meet;
 mod config_time;
 pub mod content;
+pub mod coop;
 pub mod daily;
 pub mod error;
 pub mod event;
@@ -53,7 +54,7 @@ pub use gate::{BlockReason, BlockReasonKind, Gate, HandlerKind, Startability, st
 pub use handler::{Needs, Provenance};
 pub use ops::AcceptSource;
 pub use persist::QUEST_BOOK;
-pub use persist_tasks::{DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
+pub use persist_tasks::{COOP, DAILY_TASKS, GIVINGS, PERSONAL_LINES, RAND_TASKS, TALKS};
 pub use reads::WorldReads;
 pub use trigger::{Entered, QuestTrigger, trigger};
 pub use vars::{quest_global_var, quest_var, set_global_var};
@@ -71,6 +72,7 @@ const TALK_RANK: LoginRank = LoginRank(800);
 const GIVING_RANK: LoginRank = LoginRank(2000);
 /// The game's `RANK_DAILY_TASK`, pinned by the same test.
 const DAILY_TASK_RANK: LoginRank = LoginRank(1700);
+const COOP_RANK: LoginRank = LoginRank(4100);
 
 fn build(registrar: &mut Registrar) {
     registrar.add(open_shen_player_core::PLUGIN);
@@ -81,6 +83,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(DAILY_TASKS);
     registrar.persist(PERSONAL_LINES);
     registrar.persist(RAND_TASKS);
+    registrar.persist(COOP);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
     registrar.on_player(PlayerPhase::Login, personal_line::on_login);
@@ -89,6 +92,7 @@ fn build(registrar: &mut Registrar) {
     registrar.login_notify(TALK_RANK, talk::notify_all);
     registrar.login_notify(DAILY_TASK_RANK, daily::notify_all);
     registrar.login_notify(GIVING_RANK, giving::notify_all);
+    registrar.login_notify(COOP_RANK, coop::notify_all);
     registrar.on_event::<event::TalkFinished>(daily::on_talk_finished);
     registrar.on_event::<event::QuestStateChanged>(on_quest_state_changed);
     registrar.on_event::<event::DailyTaskFinished>(personal_line::on_daily_task_finished);
@@ -106,6 +110,13 @@ fn build(registrar: &mut Registrar) {
     registrar.on_request(personal_line::on_unlock);
     registrar.on_request(personal_line::on_redeem);
     registrar.on_request(personal_line::on_all_data);
+    registrar.on_request(coop::on_unlock_chapter);
+    registrar.on_request(coop::on_start_point);
+    registrar.on_request(coop::on_save_main_coop);
+    registrar.on_request(coop::on_finish_main_coop);
+    registrar.on_request(coop::on_cancel_task);
+    registrar.on_request(coop::on_take_reward);
+    registrar.on_request(coop::on_set_viewed);
 }
 
 fn init_world(world: &mut World, _: &WorldInit) {
@@ -126,6 +137,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::LevelUp { .. } => {
             trigger::on_player_event(world, event);
             personal_line::refresh(world, event.player, true);
+            coop::refresh(world, event.player);
         }
         _ => trigger::on_player_event(world, event),
     }
@@ -140,6 +152,7 @@ fn on_quest_state_changed(world: &mut World, event: &event::QuestStateChanged) {
     };
     daily::on_quest_finished(world, player, event.quest_id);
     personal_line::on_quest_finished(world, player, event.quest_id);
+    coop::refresh(world, player);
 }
 
 /// Official `ParentQuest::refreshTodayFinishCount` at the daily reset.
@@ -177,5 +190,7 @@ mod tests {
         assert_eq!((TALK_RANK, GIVING_RANK), (LoginRank(800), LoginRank(2000)));
         assert!(burst.contains("pub const RANK_DAILY_TASK: LoginRank = LoginRank(1700);"));
         assert_eq!(DAILY_TASK_RANK, LoginRank(1700));
+        assert!(burst.contains("pub const RANK_COOP: LoginRank = LoginRank(4100);"));
+        assert_eq!(COOP_RANK, LoginRank(4100));
     }
 }
