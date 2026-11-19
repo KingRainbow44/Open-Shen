@@ -24,6 +24,7 @@ use tracing::{debug, warn};
 use super::queue::AfterAck;
 use crate::login::LoginError;
 use crate::login::born::AwaitingBornData;
+use crate::multi::ServerCalls;
 use crate::multi::mail::Relayed;
 use crate::proto::OfflineOpCursorBin;
 use crate::runtime::{RuntimeEnv, WorldCx, WorldHandle, defer};
@@ -365,10 +366,11 @@ pub(crate) fn resume(cx: &mut WorldCx<'_>, uid: Uid) {
             return debug!("offline op stop of {uid} dropped, its world is stopping");
         };
         let env = cx.env().clone();
+        let calls = crate::multi::calls(cx.world);
         let task = async move {
             match step {
                 Stop::Park(reason) => park(env, world, player, uid, stopped, reason).await,
-                Stop::Relay => relay(env, world, player, uid, stopped).await,
+                Stop::Relay => relay(env, calls, world, player, uid, stopped).await,
             }
         };
         cx.env().login.spawn(task);
@@ -443,8 +445,15 @@ async fn park(
 }
 
 /// Off the world task; multi inserts a mail once per seq, so a resend after a lost reply is safe.
-async fn relay(env: RuntimeEnv, world: WorldHandle, player: Entity, uid: Uid, row: OfflineOpRow) {
-    let settled = match crate::multi::mail::relay(&env.broker, uid, &row).await {
+async fn relay(
+    env: RuntimeEnv,
+    calls: ServerCalls,
+    world: WorldHandle,
+    player: Entity,
+    uid: Uid,
+    row: OfflineOpRow,
+) {
+    let settled = match crate::multi::mail::relay(&calls, uid, &row).await {
         Relayed::Inserted => Settled::Relayed,
         Relayed::Refused(reason) => {
             warn!("offline op {} of {uid} parks: {reason}", row.seq.0);
