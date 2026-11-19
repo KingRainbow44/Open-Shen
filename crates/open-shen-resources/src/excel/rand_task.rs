@@ -57,7 +57,7 @@ impl RandTaskTables {
     /// Official `findDropId`: zone 0 is band 0, 1 to 5 band 1, the last drop past the end.
     pub fn drop_id(&self, reward: u32, zone_level: u32) -> Option<DropId> {
         let drops = &self.rewards.get(reward)?.drop_vec;
-        let band = (zone_level as usize + 4) / 5;
+        let band = zone_level.div_ceil(5) as usize;
         drops.get(band).or(drops.last()).copied()
     }
 }
