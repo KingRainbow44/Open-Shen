@@ -285,12 +285,12 @@ fn is_dead(cx: &mut ScriptCx, group_id: u32) -> Result<bool, ScriptError> {
     Ok(is_group_dead(cx.world, cx.frame.scene, group_id))
 }
 
+/// Official passes `group_id` straight on, unlike `SetGroupDead`, so 0 is never the own group.
 fn recover_dead(cx: &mut ScriptCx, group_id: u32) -> Result<i64, ScriptError> {
-    let group_id = own_id_if_zero(cx, group_id);
     Ok(status(recover_dead_group(
         cx.world,
         cx.frame.scene,
-        group_id,
+        GroupId(group_id),
     )))
 }
 
@@ -592,13 +592,17 @@ suites = {
              Record(context, ScriptLib.SetGroupDead(context, 99))\n\
              Record(context, ScriptLib.RecoverDeadGroup(context, 8))\n\
              Record(context, ScriptLib.RecoverDeadGroup(context, 8))\n\
-             Record(context, ScriptLib.IsGroupDead(context, 8))",
+             Record(context, ScriptLib.IsGroupDead(context, 8))\n\
+             Record(context, ScriptLib.SetGroupDead(context, 0))\n\
+             Record(context, ScriptLib.RecoverDeadGroup(context, 0))\n\
+             Record(context, ScriptLib.IsGroupDead(context, 0))",
             "",
         );
         assert_eq!(
             log,
             [
-                "7 0", "7 -1", "7 true", "7 false", "7 -1", "7 0", "7 -1", "7 false"
+                "7 0", "7 -1", "7 true", "7 false", "7 -1", "7 0", "7 -1", "7 false", "7 0",
+                "7 -1", "7 true"
             ]
         );
         let scene = harness.scene;
