@@ -9,8 +9,11 @@ use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::entities::TeamEntity;
 use tracing::{debug, trace, warn};
 
+use crate::grant::{avatar_wanted, reconcile};
 use crate::instance::{Abilities, InitState};
 use crate::invoke::{can_handle, dispatch, invoke_ctx, notify_players, resolve};
+use crate::modifier::{AppliedModifier, ModifierKey, Modifiers, remove_modifier};
+use crate::sync::PoseParameters;
 
 /// Official `onClientAbilityInitFinishNotify` caps; a boss monster's 200 waits for 049.
 const INIT_INVOKES: usize = 50;
@@ -170,6 +173,24 @@ fn dispatch_into<'a>(
     }
 }
 
+/// Official `clearAbilityComp` on an avatar leaving its scene; global values survive, as official.
+pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
+    let keys: Vec<ModifierKey> = world
+        .get::<Modifiers>(avatar)
+        .map(|modifiers| modifiers.iter().map(AppliedModifier::key).collect())
+        .unwrap_or_default();
+    for key in keys {
+        remove_modifier(world, avatar, key);
+    }
+
+    world
+        .entity_mut(avatar)
+        .remove::<PoseParameters>()
+        .insert(Abilities::default());
+    let wanted = avatar_wanted(world, avatar);
+    reconcile(world, avatar, &wanted);
+}
+
 fn finish_init(world: &mut World, entity: Entity) {
     world
         .entity_mut(entity)
@@ -182,14 +203,24 @@ fn finish_init(world: &mut World, entity: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType,
+        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
         ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
     };
+    use open_shen_resources::AbilityState;
     use open_shen_types::Vec3;
+    use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 
     use super::*;
-    use crate::testing::{GUEST, Harness, OWNER};
+    use crate::instance::{DEFAULT_OVERRIDE, Origin, add_ability};
+    use crate::modifier::apply_modifier;
+    use crate::state::{AbilityStateChanged, AbilityStates, StateChange};
+    use crate::testing::{self, GUARDED, GUEST, Harness, OWNER};
     use crate::values::GlobalValues;
+
+    const MISS: VisionContext = VisionContext {
+        kind: VisionType::MISS,
+        param: 0,
+    };
 
     fn global(entity_id: u32, name: &str) -> AbilityInvokeEntry {
         let value = AbilityScalarValueEntry {
@@ -398,6 +429,57 @@ mod tests {
             harness.sent::<ClientAbilityChangeNotify>(),
             [(Recipient::Players(vec![GUEST]), msg)]
         );
+    }
+
+    #[test]
+    fn an_avatar_leaving_its_scene_drops_its_ability_state_but_keeps_global_values() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let embryos = crate::sync::ability_control_block(&harness.world, avatar);
+        let client = add_ability(
+            &mut harness.world,
+            avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let guard = AppliedModifier {
+            state: Some(AbilityState::Invincible),
+            ..testing::modifier(avatar, client, 7)
+        };
+        apply_modifier(&mut harness.world, avatar, guard).unwrap();
+        let id = harness.entity_id(avatar);
+        let ctx = harness.ctx(OWNER);
+        let msg = ClientAbilityInitFinishNotify {
+            entity_id: id,
+            invokes: vec![global(id, "Kept")],
+            ..ClientAbilityInitFinishNotify::default()
+        };
+        on_init_finish(&mut harness.world, &ctx, msg);
+        harness
+            .world
+            .entity_mut(avatar)
+            .insert(PoseParameters::default());
+
+        despawn_entities(&mut harness.world, &[avatar], MISS);
+        harness.settle();
+
+        let states = harness.world.get::<AbilityStates>(avatar).unwrap();
+        assert!(!states.has(AbilityState::Invincible));
+        let removed = harness.events::<AbilityStateChanged>();
+        assert_eq!(removed.last().unwrap().change, StateChange::Removed);
+        let sync = crate::sync::ability_sync_state(&harness.world, avatar);
+        assert!(sync.applied_modifiers.is_empty() && !sync.is_inited);
+        assert_eq!(sync.dynamic_value_map.len(), 1);
+        assert_eq!(
+            crate::sync::ability_control_block(&harness.world, avatar),
+            embryos
+        );
+        assert!(harness.world.get::<PoseParameters>(avatar).is_none());
+        let abilities = harness.world.get::<Abilities>(avatar).unwrap();
+        assert!(abilities.get(client).is_none());
     }
 
     #[test]

@@ -22,9 +22,12 @@ the ability sync late joiners and new authorities read.
 - `src/init.rs`: `ClientAbilityInitFinishNotify`, `ClientAbilitiesInitFinishCombineNotify` and
   `ClientAbilityChangeNotify` handlers with official's caps; each dispatches, finishes init and
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
-  (every other scene player for a change notify).
+  (every other scene player for a change notify); `clear_abilities`, official's
+  `clearAbilityComp` on `InfoHooks::avatar_left`.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
+  - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
+    domain; after loading the avatar has no shield, takes damage and its skills still work.
 - `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance`, `Origin`,
   `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
 - `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
