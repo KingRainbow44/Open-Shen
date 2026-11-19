@@ -944,7 +944,11 @@ mod tests {
     async fn client_refuses_a_hello_ok_whose_proof_does_not_match() {
         let dials = Dials::default();
         let wrong = Bytes::from_static(&[0; 32]);
-        let client = HubClient::start(silent_hub(wrong, 7, dials.clone()), link(Some(secret())), 16);
+        let client = HubClient::start(
+            silent_hub(wrong, 7, dials.clone()),
+            link(Some(secret())),
+            16,
+        );
 
         assert!(!client.wait_connected(Duration::from_secs(5)).await);
         assert!(lock(&dials).len() >= 2, "the client did not retry");
