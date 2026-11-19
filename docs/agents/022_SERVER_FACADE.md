@@ -1377,3 +1377,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (01:42:12) From 044: `[game.ability] max_instanced_modifier_id` now defaults to 2000
   (official `modifier_id_error_num`, `4294967295` lifts it); the `[game.ability]` line of the
   TOML sample above is stale.
+- [11-19-2026] (03:36:58) From 045: `[game.ability]` gains `use_server_override_map = false`
+  (official `is_use_server_override_map`): evals and the ability sync read the server override
+  map first only when it is on.

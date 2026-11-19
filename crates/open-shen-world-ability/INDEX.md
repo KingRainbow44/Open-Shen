@@ -29,7 +29,8 @@ authorities read.
 - `src/exec/mixins/`: Stage 1 mixin executors: `CostStaminaMixin` invokes (`stamina.rs`).
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, one `MixinFn` per
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
-  `local_id`) and `eval` of a `DynamicFloat`; test `Stage`.
+  `local_id`; an unstored modifier or team instance is unseen) and `eval` of a `DynamicFloat`
+  (a malformed one is 0); test `Stage`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
   abilities, `defaultAvatarAbilities`, then grants in source order), the embryo diff `reconcile`
   and its once-per-hash warning for an ability the pack lacks.
@@ -47,8 +48,9 @@ authorities read.
     guest's monsters play their idle and attack abilities in sync with the host's.
   - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
     domain; after loading the avatar has no shield, takes damage and its skills still work.
-- `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance`, `Origin`,
-  `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
+- `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance` (client and
+  server override maps), `Origin`, `add_ability`, `remove_ability` (with its modifiers on any
+  entity), `find_by_hash`.
 - `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
   notify of more than 49 entries is dropped whole, every entry is forwarded by its
   `forward_type` to official's `notify_players` (nobody for a non-authority sender without
@@ -63,7 +65,8 @@ authorities read.
 - `src/meta.rs`: The meta invoke rows: modifier change, special float argument, override params,
   global values, add and remove ability, modifier apply entity and durability, pose parameter.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the
-  modifier id bound, official 2000 by default), `apply_modifier` and `remove_modifier`.
+  modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
+  `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back.
 - `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
   `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info
