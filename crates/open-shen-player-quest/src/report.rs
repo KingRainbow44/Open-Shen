@@ -150,6 +150,21 @@ pub fn render_json(report: &QuestReport) -> String {
     .to_string()
 }
 
+/// One main's startability: `{"main": 351, "startable": false, "reasons": ["NoSubQuests"]}`.
+pub fn render_main_json(main: MainQuestId, startability: &Startability) -> String {
+    let reasons: Vec<String> = match startability {
+        Startability::Startable => Vec::new(),
+        Startability::Blocked(reasons) => reasons.iter().map(describe).collect(),
+    };
+
+    serde_json::json!({
+        "main": main.0,
+        "startable": reasons.is_empty(),
+        "reasons": reasons,
+    })
+    .to_string()
+}
+
 pub fn describe(reason: &BlockReason) -> String {
     match reason {
         BlockReason::NoSubQuests => "NoSubQuests".to_owned(),
@@ -295,6 +310,24 @@ mod tests {
         assert_eq!(json["blocked"][0]["main"], 3);
         assert_eq!(json["blocked"][0]["reasons"].as_array().unwrap().len(), 3);
         assert_eq!(json["recovered"][0]["main"], 2);
+    }
+
+    #[test]
+    fn one_main_s_json_says_whether_it_starts_and_why_not() {
+        let blocked = Startability::Blocked(vec![BlockReason::NoSubQuests]);
+
+        let blocked = render_main_json(MainQuestId(4), &blocked);
+        let startable = render_main_json(MainQuestId(1), &Startability::Startable);
+
+        let parse = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+        assert_eq!(
+            parse(&blocked),
+            serde_json::json!({ "main": 4, "startable": false, "reasons": ["NoSubQuests"] })
+        );
+        assert_eq!(
+            parse(&startable),
+            serde_json::json!({ "main": 1, "startable": true, "reasons": [] })
+        );
     }
 
     #[test]

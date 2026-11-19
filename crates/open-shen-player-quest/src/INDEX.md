@@ -66,7 +66,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
-  `describe`.
+  `render_main_json` (one main's startability), `describe`.
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
     command answers refused and the quest log is unchanged.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
