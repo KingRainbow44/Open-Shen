@@ -812,6 +812,44 @@ variables["also"] = { config_id = 3, name = "also", value = 2 }
     }
 
     #[test]
+    fn listed_and_later_keyed_members_load_in_integer_key_order() {
+        let group = load(
+            r#"
+gadgets = {
+	{ config_id = 1, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 2, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } },
+	{ config_id = 9, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+}
+gadgets[3001] = { config_id = 3001, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+gadgets[0] = { config_id = 7, gadget_id = 70210101, pos = { x = 0, y = 0, z = 0 } }
+"#,
+        )
+        .unwrap();
+        let ids: Vec<_> = group.gadgets.iter().map(|g| g.config_id).collect();
+        assert_eq!(
+            ids,
+            [
+                ConfigId(7),
+                ConfigId(1),
+                ConfigId(2),
+                ConfigId(9),
+                ConfigId(3001)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_member_under_a_boolean_key_fails_naming_the_table() {
+        let error = load(r#"gadgets = { [true] = { config_id = 1 } }"#)
+            .err()
+            .unwrap();
+        assert_eq!(
+            error.to_string(),
+            "Scene/3/scene3_group133001004.lua: gadgets: unexpected boolean key Boolean(true)"
+        );
+    }
+
+    #[test]
     fn a_keyed_member_missing_a_field_names_its_key_in_the_path() {
         let error =
             load(r#"gadgets = { [94023] = { config_id = 94023, pos = { x = 0, y = 0, z = 0 } } }"#)

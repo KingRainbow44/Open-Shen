@@ -72,7 +72,7 @@ impl TableReader {
         Ok(items)
     }
 
-    /// Every entry, integer keys first: scripts write `[94009] = {..}`, modules `variables[name] = v`.
+    /// Every entry, integer keys then string keys: `[94009] = {..}` and `variables[name] = v`.
     pub fn members(&self, key: &str) -> Result<Vec<TableReader>, LuaError> {
         let Some(map) = self.child(key)? else {
             return Ok(Vec::new());
@@ -84,7 +84,7 @@ impl TableReader {
                 Value::Integer(index) => MemberKey::Index(index),
                 Value::String(name) => MemberKey::Name(name.to_string_lossy()),
                 other => {
-                    let message = format!("unexpected {} key", other.type_name());
+                    let message = format!("unexpected {} key {other:?}", other.type_name());
                     return Err(map.error_at(&map.field, message));
                 }
             };
