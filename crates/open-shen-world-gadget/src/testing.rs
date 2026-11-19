@@ -46,6 +46,13 @@ pub(crate) const CHEST: GadgetId = GadgetId(70210101);
 /// Typed `Chest` in the excel, yet named by a gather row, like 7.2's search points.
 pub(crate) const SEARCH_POINT: GadgetId = GadgetId(70210102);
 pub(crate) const FLOWER: GadgetId = GadgetId(70520001);
+/// Typed `GatherPoint`, the model-less id 7.2 scripts give every gather point.
+pub(crate) const GATHER_POINT: GadgetId = GadgetId(70500000);
+/// Names `FLOWER` with `POINT_AIR`, like 7.2's apples.
+pub(crate) const IN_AIR_POINT: u32 = 3011;
+/// Names `NEARBY_PLANT`, a `VISION_LEVEL_NEARBY` row, like 7.2's point 2036.
+pub(crate) const NEARBY_POINT: u32 = 2036;
+pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
@@ -150,6 +157,8 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(CHEST, "Chest", "VISION_LEVEL_LITTLE_REMOTE"),
         gadget_row(SEARCH_POINT, "Chest", ""),
         gadget_row(FLOWER, "GatherObject", ""),
+        gadget_row(GATHER_POINT, "GatherPoint", ""),
+        gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
     ];
@@ -163,9 +172,23 @@ fn gadget_tables() -> GadgetTables {
                 refresh_id: 999930,
                 is_forbid_guest: *is_forbid_guest,
                 init_disable_interact: *init_disable_interact,
+                ..GatherRow::default()
             },
         )
         .collect();
+    gathers.push(GatherRow {
+        point_type: IN_AIR_POINT,
+        gadget_id: FLOWER,
+        item_id: FLOWER_ITEM,
+        point_location: "POINT_AIR".into(),
+        ..GatherRow::default()
+    });
+    gathers.push(GatherRow {
+        point_type: NEARBY_POINT,
+        gadget_id: NEARBY_PLANT,
+        item_id: FLOWER_ITEM,
+        ..GatherRow::default()
+    });
     gathers.push(GatherRow {
         point_type: 9111,
         gadget_id: SEARCH_POINT,
@@ -319,6 +342,7 @@ fn levels() -> MemberLevels {
         CHEST,
         SEARCH_POINT,
         FLOWER,
+        GATHER_POINT,
         WORKTOP,
     ] {
         levels

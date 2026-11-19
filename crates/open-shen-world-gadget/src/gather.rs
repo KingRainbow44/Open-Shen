@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{GroupScript, ScriptEvent};
-use open_shen_proto::game::Retcode;
+use open_shen_lua::{GadgetScript, GroupScript, ScriptEvent};
+use open_shen_proto::game::{GadgetBornType, Retcode};
 use open_shen_resources::{GatherRow, ResourcePack};
 use open_shen_types::{ConfigId, GadgetId, GroupId, ItemId, Uid, UnixMillis};
 use open_shen_world_group::consts::EventType;
@@ -24,6 +24,8 @@ pub struct Gather {
     pub point_type: u32,
     pub item: ItemId,
     pub forbid_guest: bool,
+    /// Official `GatherComp::toClient` sends this in place of the gadget's own born type.
+    pub born: GadgetBornType,
 }
 
 impl Gather {
@@ -32,9 +34,16 @@ impl Gather {
             point_type: row.point_type,
             item: row.item_id,
             forbid_guest: row.is_forbid_guest,
+            born: if row.point_location == POINT_AIR {
+                GadgetBornType::IN_AIR
+            } else {
+                GadgetBornType::NONE
+            },
         }
     }
 }
+
+const POINT_AIR: &str = "POINT_AIR";
 
 /// `[game.world.gather]`: one flat period until the save type refresh policies are built.
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -84,6 +93,14 @@ pub fn gather_row_for(
         return None;
     }
     gathers.iter().find(|row| row.gadget_id == gadget)
+}
+
+/// Official `Group::getModifiedCreateGadgetId`: 7.2 places points as model-less 70500000.
+pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId {
+    script
+        .point_type
+        .and_then(|point_type| pack.gadget().gathers.get(point_type))
+        .map_or(script.gadget_id, |row| row.gadget_id)
 }
 
 /// Official `GatherComp::interactCheck` answers -1, `FAIL`, to a forbidden guest.

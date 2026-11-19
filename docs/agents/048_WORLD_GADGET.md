@@ -219,8 +219,11 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
    visibility: Visibility::Range(level), authority: AuthorityRule::Viewer, id:
    SpawnId::Allocate })], VisionContext { kind: VISION_BORN, param: 0 })`: 039 allocates the id,
-   inserts `InScene` and sends the appear batch. `level` is `VisionLevel::from_name` of
-   `row.vision_level`, the name string 017 declares, Normal when it is empty.
+   inserts `InScene` and sends the appear batch. For a group gadget, `level` is the script's
+   `vision_level` when set, else the level of the script's own `gadget_id` row, Normal without
+   one (official `Gadget::init` through `GadgetScriptConfig::getVisionLevel`). Otherwise it is
+   `VisionLevel::from_name` of `row.vision_level`, the name string 017 declares, Normal when it
+   is empty.
    `VISION_LEVEL_HALF_REMOTE` (64 7.2 rows) is a level 040's `VisionLevel` lacks, so `from_name`
    gives `None` for those gadgets; until it is recovered (046's Tasks) they take 046's
    configurable `GroupLoadConfig::half_remote_level` (default Normal) here too. An `Err` despawns
@@ -496,7 +499,7 @@ pub struct DropSplit { pub direct: Vec<ItemCount>, pub world: Vec<ItemCount> }
 
 ```rust
 #[derive(Component, Clone, Debug)]
-pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool }
+pub struct Gather { pub point_type: u32, pub item: ItemId, pub forbid_guest: bool, pub born: GadgetBornType }
 
 /// `[game.world.gather]`: `respawn_after` 48 h (human) and `check_every` 60 s (agent).
 #[derive(Resource, Clone, Copy, Debug, PartialEq)]
@@ -504,12 +507,23 @@ pub struct GatherConfig { pub respawn_after: Duration, pub check_every: Duration
 
 pub fn gather_row_for(pack: &ResourcePack, gadget: GadgetId, point_type: Option<u32>)
     -> Option<&GatherRow>;
+pub fn created_gadget_id(pack: &ResourcePack, script: &GadgetScript) -> GadgetId;
 fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, every check_every
 ```
 
 - A gadget is a gather point when a `GatherRow` matches its `point_type` (group script, official)
   or, without one, a row names its gadget id and its excel type is not `Chest` (agent; 7.2 types
   4 search points `Chest`, and official needs a `point_type`). 7.2 has 763 rows.
+- A group gadget whose `point_type` names a row spawns as that row's `gadget_id` (official
+  `Group::getModifiedCreateGadgetId`); its type and components come from that row, while its
+  vision level stays the script's (official `GadgetScriptConfig::getVisionLevel` reads the
+  script's `gadget_id`, `spawn_gadget` step 3), matching 046's load mesh, which keeps the script's
+  id as official `SceneScriptConfig::checkGadget` does. 12 of the 763 7.2 rows are not Normal.
+  7.2 scripts place each of their 27,429 scene 3 gather points as the placeholder `GatherPoint`
+  70500000 (one 70500001), which has no model, so without the swap the client draws nothing.
+- Appear: a gather gadget's `born_type` is `IN_AIR` for a row with `pointLocation` `POINT_AIR`
+  (fruit on its tree, 329 of the 763 7.2 rows) and `NONE` otherwise (official
+  `GatherComp::toClient` overwrites the gadget's own born type).
 - Check: `forbid_guest` refuses guests with `Retcode::FAIL` (official `GatherComp::interactCheck`
   answers -1); a banned one-off loot record refuses the same way (not built in M2).
 - Plan: `Items([ItemCount { item, count: 1 }])` with `ItemLimit::Gather`, effect `Gather`; the
@@ -814,7 +828,7 @@ All present in animegamedata2 at 7.2 unless stated:
   json_name, vision_level, camp_id, interact_name_hash }`, `vision_level` the `visionLevel` name
   string, empty when absent (017).
 - `GatherExcelConfigData` (763): `GatherRow { gadget_id, item_id, point_type, refresh_id,
-  save_type, is_forbid_guest, init_disable_interact, area_id }`.
+  save_type, is_forbid_guest, init_disable_interact, point_location, area_id }`.
 - `GadgetInteractExcelConfigData` (370): `GadgetInteractRow { interact_id, action_list,
   cond_list, cost_items, is_mp_mode_interact, is_guest_interact }` (new, Gadget area).
 - `RefreshPolicyExcelConfigData` (20): gather respawn period (shared with 046).
@@ -841,6 +855,10 @@ Unit tests:
   `the_7_1_extra_gadget_states_are_listed`.
 - `gadget.rs`: `a_group_gadget_spawns_with_its_script_state`,
   `a_gather_row_with_init_disable_interact_starts_disabled`,
+  `a_gather_point_spawns_as_its_rows_gadget`,
+  `a_point_type_without_a_row_keeps_the_scripts_gadget`,
+  `a_gather_point_takes_its_scripts_vision_level_not_its_rows`,
+  `an_in_air_gather_point_appears_born_in_air`,
   `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
@@ -889,6 +907,10 @@ Unit tests:
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`.
 
+Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
+
+- `tests/pack.rs`: `every_big_world_gather_point_spawns_as_a_modelled_gadget`.
+
 In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 - `chest.rs`:
@@ -902,6 +924,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - [ ] **In-game:** claim the open-world weekly boss reward three times in one week; the first
     three claims cost the discounted resin (30), the fourth the full cost.
 - `gather.rs`:
+  - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
+    show (berries on the bush, apples on their tree) and one can be picked.
   - [ ] **In-game:** pick a Windwheel Aster; the flower disappears, one item is added, and it is
     back after its respawn time.
   - [ ] **In-game:** pick a gather point a group script watches with an `ANY_GADGET_DIE` trigger;
@@ -1112,3 +1136,15 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `is_blossom_chest`, `Chest` carries `ChestKind` in official `addGadgetComp` order, and boss and
   blossom chests answer `GADGET_INTERACT_COND_NOT_MEET` until their kinds are built. The drop
   overlays had made all 43 7.2 boss chests and the 176 blossom chests resolve as common chests.
+- [11-18-2026] (21:04:33) Gather plants were invisible in-game: 7.2 scripts place every gather
+  point as the model-less `GatherPoint` 70500000 with a `point_type`, and the spawn kept that id.
+  `created_gadget_id` now swaps in the gather row's `gadget_id` (official
+  `Group::getModifiedCreateGadgetId`), and a row with `pointLocation` `POINT_AIR` appears with
+  `born_type` `IN_AIR` (official `GatherComp::toClient`). The ignored `tests/pack.rs` pins all
+  20,136 block-listed scene 3 points (694 around Starfell Valley) to a modelled gadget; before the
+  fix every one was the placeholder. In-game check recorded, not run.
+- [11-18-2026] (21:20:24) Review fixes to the gather swap: a group gadget's vision level is the
+  script's `vision_level`, else its script `gadget_id` row (official
+  `GadgetScriptConfig::getVisionLevel`), not the swapped row's, so the 12 non-Normal 7.2 rows keep
+  Normal as official does; the Tests section lists the new unit test, the ignored pack test and
+  the plant in-game check.

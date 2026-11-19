@@ -997,3 +997,5 @@ In-game checks:
   is not ported either. `the_scene_of_a_world_area_file_comes_from_its_name` tests the
   `_worldArea.json` suffix the loader uses (seen failing with `_WorldArea.json`); the test list
   now names `a_level_one_id_twice_in_one_file_fails_its_read`.
+- [11-18-2026] (21:04:33) `GatherRow.point_location` (`pointLocation`, `POINT_AIR` on 329 of the
+  763 7.2 rows, empty otherwise) for 048's in-air born type.

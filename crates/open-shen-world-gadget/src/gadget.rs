@@ -24,7 +24,7 @@ use open_shen_world_scene::ids::InScene;
 use crate::chest::{Chest, clear_opened, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
-use crate::gather::{Gather, gather_row_for};
+use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
 use crate::worktop::Worktop;
 
@@ -98,7 +98,21 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
-    let level = vision_level(world, &row.vision_level);
+    // Official `GadgetScriptConfig::getVisionLevel`: the script's gadget, not the gather swap.
+    let level = match spawn.script {
+        Some(script) => script
+            .vision_level
+            .and_then(VisionLevel::from_code)
+            .unwrap_or_else(|| {
+                data.gadget()
+                    .gadgets
+                    .get(script.gadget_id)
+                    .map_or(VisionLevel::Normal, |row| {
+                        vision_level(world, &row.vision_level)
+                    })
+            }),
+        None => vision_level(world, &row.vision_level),
+    };
     let gadget = Gadget {
         gadget_id: spawn.gadget_id,
         kind,
@@ -215,10 +229,11 @@ pub(crate) fn build_member(
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
     clear_opened(world, spec.group, spec.config_id);
+    let gadget_id = created_gadget_id(&world.resource::<GameData>().0, script);
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),
         scene: spec.scene,
-        gadget_id: script.gadget_id,
+        gadget_id,
         pos: script.pos,
         rot: script.rot,
         born: GadgetBornType::NONE,
@@ -303,7 +318,9 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
         group_id: from.map_or(0, |from| from.group_id.0),
         config_id: from.map_or(0, |from| from.config_id.0),
         owner_entity_id: entity_id(gadget.owner),
-        born_type: gadget.born,
+        born_type: world
+            .get::<Gather>(entity)
+            .map_or(gadget.born, |gather| gather.born),
         gadget_state: world
             .get::<GadgetStateComp>(entity)
             .map_or(0, |state| state.0),
@@ -328,7 +345,8 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, HALF_REMOTE, Harness, OWNER, PLAIN, SEARCH_POINT,
+        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, NEARBY_PLANT,
+        NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -393,6 +411,73 @@ mod tests {
             harness.world.get::<Interactable>(gadget),
             Some(&Interactable::Disabled)
         );
+    }
+
+    #[test]
+    fn a_gather_point_spawns_as_its_rows_gadget() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {GATHER_POINT}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, point_type = 1001 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let held = harness.world.get::<Gadget>(gadget).unwrap();
+        assert_eq!(
+            (held.gadget_id, held.kind),
+            (FLOWER, GadgetType::GatherObject)
+        );
+        assert_eq!(
+            harness.world.get::<Gather>(gadget).unwrap().item,
+            FLOWER_ITEM
+        );
+    }
+
+    #[test]
+    fn a_point_type_without_a_row_keeps_the_scripts_gadget() {
+        let source = group(&format!(
+            "{{ config_id = 1, gadget_id = {GATHER_POINT}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, point_type = 4242 }}"
+        ));
+        let (harness, _, gadget) = loaded(&source);
+        let held = harness.world.get::<Gadget>(gadget).unwrap();
+        assert_eq!(held.gadget_id, GATHER_POINT);
+        assert!(harness.world.get::<Gather>(gadget).is_none());
+    }
+
+    #[test]
+    fn a_gather_point_takes_its_scripts_vision_level_not_its_rows() {
+        let spawned = |extra: &str| {
+            let source = group(&format!(
+                "{{ config_id = 1, gadget_id = {GATHER_POINT}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, \
+                   point_type = {NEARBY_POINT}{extra} }}"
+            ));
+            let (harness, _, gadget) = loaded(&source);
+            let held = harness.world.get::<Gadget>(gadget).unwrap().gadget_id;
+            (held, harness.world.get::<Visibility>(gadget).copied())
+        };
+        let normal = Some(Visibility::Range(VisionLevel::Normal));
+        assert_eq!(spawned(""), (NEARBY_PLANT, normal));
+        let remote = Some(Visibility::Range(VisionLevel::Remote));
+        assert_eq!(spawned(", vision_level = 2"), (NEARBY_PLANT, remote));
+    }
+
+    #[test]
+    fn an_in_air_gather_point_appears_born_in_air() {
+        let born = |point_type: u32| {
+            let source = group(&format!(
+                "{{ config_id = 1, gadget_id = {GATHER_POINT}, \
+                   pos = {{ x = 150, y = 0, z = 150 }}, level = 1, point_type = {point_type} }}"
+            ));
+            let (harness, _, gadget) = loaded(&source);
+            let mut info = SceneEntityInfo::default();
+            scene_gadget_info(&harness.world, gadget, &mut info);
+            let Some(scene_entity_info::Entity::Gadget(gadget)) = info.entity else {
+                panic!("no gadget member");
+            };
+            gadget.born_type
+        };
+        assert_eq!(born(IN_AIR_POINT), GadgetBornType::IN_AIR);
+        assert_eq!(born(1001), GadgetBornType::NONE);
     }
 
     #[test]
