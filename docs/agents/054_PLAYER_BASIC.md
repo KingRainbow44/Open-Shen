@@ -467,7 +467,9 @@ queued on `PendingPropNotify`, so it goes out after the round's `PlayerPropNotif
 Current stamina is 020's shared `Stamina { cur_persist, cur_temporary }` (in `StaminaValue`,
 hundredths of a point) on the player entity. world-combat (042) is its only writer: it drains it,
 saves it in its own player-scope tag and sends `PlayerPropNotify` for the two current values.
-player-core only reads it, for `PlayerDataNotify`.
+player-core reads it for `PlayerDataNotify`, and on `Spawned` inserts it at the limit when no part
+loaded one: official `onFirstLogin` starts `cur_persist_stamina_` at `getMaxStamina`, and this is
+042's own rule for a missing part, so a later world-combat load wins (agent).
 
 The limit crosses as an event, not a component. player-core keeps it as `PlayerProp::MaxStamina`
 in `PlayerProps` (default `CONST_VALUE_STAMINA_LIMIT` 100, so 10000; read once into the world
@@ -1425,3 +1427,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `an_audit_result_op_settles_the_waiting_text_it_names`. Open question 2 is untouched: a submission
   sequence would be a new `AuditResult` field. In-game check recorded unticked in `seam/INDEX.md`;
   not run.
+- [11-18-2026] (20:59:36) `PROP_CUR_PERSIST_STAMINA` read 0 in the 7.2 client, so the avatar could
+  not sprint: nothing ever inserted the shared `Stamina`, since world-combat (042) is not built.
+  `on_spawned` now inserts a missing `Stamina` at the limit it emits (`fill_missing_stamina` in
+  `basic/mod.rs`), which repairs existing saves too, as none ever held current stamina. Official
+  has no login repair (`fromBin` loads the saved value, `onLogin` leaves it), so a loaded
+  `Stamina` is kept as is. Tests: `a_first_login_starts_with_full_stamina`,
+  `a_save_without_current_stamina_logs_in_full_at_its_raised_limit`,
+  `spawning_keeps_a_current_stamina_already_loaded`. Drain and recovery stay with 042. In-game
+  check recorded unticked in `basic/INDEX.md`; not run.
