@@ -3,9 +3,7 @@ use std::sync::Arc;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_quest::state::{ParentQuestState, QuestBook, QuestState};
-use open_shen_player_quest::{
-    AcceptSource, Gate, PLUGIN, QuestError, force_accept, force_finish, notify,
-};
+use open_shen_player_quest::{AcceptSource, PLUGIN, force_finish, notify};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{FinishedParentQuestNotify, QuestListNotify};
 use open_shen_resources::{
@@ -122,24 +120,19 @@ impl Server {
 }
 
 #[test]
-fn a_gm_walks_a_main_quest_to_its_end_and_the_save_keeps_it() {
+fn a_main_quest_walks_to_its_end_and_the_save_keeps_it() {
     let data = Arc::new(pack());
     let mut server = Server::new(data.clone());
     let player = server.restore(&SaveEnvelope::default());
 
-    let gated =
-        open_shen_player_quest::accept(&mut server.world, player, FIRST, AcceptSource::Cond);
-    assert!(matches!(gated, Err(QuestError::Blocked(MAIN, _))));
-
-    force_accept(&mut server.world, player, FIRST, Gate::Skip).unwrap();
+    open_shen_player_quest::accept(&mut server.world, player, FIRST, AcceptSource::Cond).unwrap();
     force_finish(&mut server.world, player, FIRST).unwrap();
     server.settle();
     assert!(
-        server.book(player).quest(LAST).is_none(),
-        "the post quest honours the gate"
+        server.book(player).quest(LAST).is_some(),
+        "the post quest's state cond holds"
     );
 
-    force_accept(&mut server.world, player, LAST, Gate::Skip).unwrap();
     force_finish(&mut server.world, player, LAST).unwrap();
     server.settle();
     let parent = server.book(player).parent(MAIN).unwrap().clone();

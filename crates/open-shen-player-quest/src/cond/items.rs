@@ -1,0 +1,136 @@
+//! Accept conds on the bag and the obtain history.
+
+use open_shen_player_core::item::{self, ItemHistory};
+use open_shen_resources::QuestCond;
+use open_shen_types::ItemId;
+
+use crate::cond::CondCx;
+
+/// Official `getPackMaterialCount` against `params[1]`.
+fn held(cx: &CondCx, cond: &QuestCond) -> Option<(i64, i64)> {
+    let [item, count, ..] = cond.params[..] else {
+        return None;
+    };
+    let have = u32::try_from(item).map_or(0, |item| item::count(cx.world, cx.player, ItemId(item)));
+    Some((i64::from(have), count))
+}
+
+pub(super) fn pack_have_item(cx: &CondCx, cond: &QuestCond) -> bool {
+    held(cx, cond).is_some_and(|(have, count)| have >= count)
+}
+
+pub(super) fn item_num_less_than(cx: &CondCx, cond: &QuestCond) -> bool {
+    held(cx, cond).is_some_and(|(have, count)| have < count)
+}
+
+pub(super) fn history_got_any_item(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some(history) = cx.world.get::<ItemHistory>(cx.player) else {
+        return false;
+    };
+    cond.params
+        .iter()
+        .filter_map(|&item| u32::try_from(item).ok())
+        .any(|item| history.contains(ItemId(item)))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::item::{Cost, check_cost, grant, pay};
+    use open_shen_proto::game::ActionReasonType;
+    use open_shen_resources::{QuestCondType, TypeName};
+    use open_shen_types::ItemCount;
+
+    use super::*;
+    use crate::testing::{Harness, MAIN, MATERIAL};
+
+    fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
+        QuestCond {
+            kind: TypeName::Known(kind),
+            params: params.to_vec(),
+            ..QuestCond::default()
+        }
+    }
+
+    fn line(count: u32) -> ItemCount {
+        ItemCount {
+            item: MATERIAL,
+            count,
+        }
+    }
+
+    #[test]
+    fn pack_have_item_needs_the_full_count() {
+        let mut harness = Harness::new();
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line(2)],
+            ActionReasonType::GM.into(),
+        );
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            main: MAIN,
+        };
+        let item = i64::from(MATERIAL.0);
+
+        assert!(pack_have_item(
+            &cx,
+            &cond(QuestCondType::PackHaveItem, &[item, 2])
+        ));
+        assert!(!pack_have_item(
+            &cx,
+            &cond(QuestCondType::PackHaveItem, &[item, 3])
+        ));
+        assert!(item_num_less_than(
+            &cx,
+            &cond(QuestCondType::ItemNumLessThan, &[item, 3])
+        ));
+        assert!(!item_num_less_than(
+            &cx,
+            &cond(QuestCondType::ItemNumLessThan, &[item, 2])
+        ));
+        assert!(!pack_have_item(
+            &cx,
+            &cond(QuestCondType::PackHaveItem, &[item])
+        ));
+    }
+
+    #[test]
+    fn history_got_any_item_holds_after_the_item_is_spent() {
+        let mut harness = Harness::new();
+        grant(
+            &mut harness.world,
+            harness.player,
+            &[line(1)],
+            ActionReasonType::GM.into(),
+        );
+        let cost = Cost(vec![line(1)]);
+        let token = check_cost(
+            &harness.world,
+            harness.player,
+            &cost,
+            ActionReasonType::QUEST_ITEM,
+        )
+        .unwrap();
+        pay(&mut harness.world, token);
+        let (world, player) = (&harness.world, harness.player);
+        let cx = CondCx {
+            world,
+            player,
+            main: MAIN,
+        };
+
+        assert_eq!(item::count(world, player, MATERIAL), 0);
+        let any = cond(
+            QuestCondType::HistoryGotAnyItem,
+            &[7, i64::from(MATERIAL.0)],
+        );
+        assert!(history_got_any_item(&cx, &any));
+        assert!(!history_got_any_item(
+            &cx,
+            &cond(QuestCondType::HistoryGotAnyItem, &[7])
+        ));
+    }
+}

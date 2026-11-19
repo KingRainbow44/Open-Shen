@@ -1,5 +1,10 @@
 //! Accept cond handlers, keyed by `QuestCondType`.
 
+mod items;
+mod player;
+mod state;
+mod vars;
+
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
@@ -20,7 +25,42 @@ pub struct CondHandler {
     pub eval: fn(&CondCx, &QuestCond) -> bool,
 }
 
-pub(crate) static CONDS: &[CondHandler] = &[];
+const fn official(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        eval,
+    }
+}
+
+/// Sorted by kind, the enum's declaration order; a test keeps it so.
+pub(crate) static CONDS: &[CondHandler] = &[
+    official(QuestCondType::StateEqual, state::state_equal),
+    official(QuestCondType::StateNotEqual, state::state_not_equal),
+    official(QuestCondType::PackHaveItem, items::pack_have_item),
+    official(QuestCondType::ItemNumLessThan, items::item_num_less_than),
+    official(QuestCondType::OpenStateEqual, player::open_state_equal),
+    official(
+        QuestCondType::PlayerLevelEqualGreater,
+        player::player_level_equal_greater,
+    ),
+    official(QuestCondType::QuestVarEqual, vars::quest_var_equal),
+    official(QuestCondType::QuestVarGreater, vars::quest_var_greater),
+    official(QuestCondType::QuestVarLess, vars::quest_var_less),
+    official(QuestCondType::QuestGlobalVarEqual, vars::global_var_equal),
+    official(
+        QuestCondType::QuestGlobalVarGreater,
+        vars::global_var_greater,
+    ),
+    official(QuestCondType::QuestGlobalVarLess, vars::global_var_less),
+    official(QuestCondType::PlayerChooseMale, player::player_choose_male),
+    official(
+        QuestCondType::HistoryGotAnyItem,
+        items::history_got_any_item,
+    ),
+    official(QuestCondType::SceneLevelTagEq, player::scene_level_tag_eq),
+];
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
     Handlers::BUILT.cond(kind)

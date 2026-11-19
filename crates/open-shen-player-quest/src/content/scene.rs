@@ -1,0 +1,262 @@
+//! Contents on where the player is: scenes entered and left, quest ranges, level tags, game time.
+
+use open_shen_resources::QuestContent;
+use open_shen_types::{SceneId, Vec3};
+
+use super::{ContentCx, ContentEvent, Step, first_is};
+use crate::reads::WorldReads;
+use crate::trigger::{Entered, QuestTrigger};
+
+/// Official `GameDaySeconds` and `GameHourSeconds`: a game minute passes each real second.
+const MINUTES_PER_DAY: u64 = 1440;
+const MINUTES_PER_HOUR: u64 = 60;
+
+fn entered(event: &ContentEvent) -> Option<(SceneId, Entered)> {
+    let ContentEvent::World(QuestTrigger::EnterScene { scene_id, kind }) = *event else {
+        return None;
+    };
+    Some((scene_id, kind))
+}
+
+/// Any scene but `params[0]`; an empty param list never matches.
+pub(super) fn leave_scene(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (scene_id, _) = entered(event)?;
+    let left = *content.params.first()? != i64::from(scene_id.0);
+    left.then_some(Step::Set(1))
+}
+
+pub(super) fn leave_scene_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+    (*content.params.first()? != i64::from(scene_id.0)).then_some(1)
+}
+
+pub(super) fn enter_my_world(
+    _: &ContentCx,
+    _: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (_, kind) = entered(event)?;
+    (kind == Entered::MyWorld).then_some(Step::Add(1))
+}
+
+pub(super) fn enter_my_world_scene(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (scene_id, kind) = entered(event)?;
+    (kind == Entered::MyWorld && first_is(content, scene_id.0)).then_some(Step::Add(1))
+}
+
+pub(super) fn enter_room(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (scene_id, kind) = entered(event)?;
+    (kind == Entered::MyRoom && first_is(content, scene_id.0)).then_some(Step::Add(1))
+}
+
+pub(super) fn any_manual_transport(
+    _: &ContentCx,
+    _: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    (*event == ContentEvent::World(QuestTrigger::ManualTransport)).then_some(Step::Add(1))
+}
+
+/// A `LEAVE_SCENE_RANGE` content's range, registered with the world when its quest starts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneRange {
+    pub scene_id: SceneId,
+    pub center: Vec3,
+    pub radius: f32,
+}
+
+/// `[3_14832:2449.336,194.600,-2011.861]`: 7.2 rows hold the centre where official named a point.
+pub fn scene_range(content: &QuestContent) -> Option<SceneRange> {
+    let [scene, radius] = content.params[..] else {
+        return None;
+    };
+    let inner = content
+        .param_str
+        .trim()
+        .strip_prefix('[')?
+        .strip_suffix(']')?;
+    let (_, coords) = inner.split_once(':')?;
+    let mut axes = coords.split(',').map(|axis| axis.trim().parse::<f32>());
+    let (Some(Ok(x)), Some(Ok(y)), Some(Ok(z)), None) =
+        (axes.next(), axes.next(), axes.next(), axes.next())
+    else {
+        return None;
+    };
+
+    Some(SceneRange {
+        scene_id: SceneId(u32::try_from(scene).ok()?),
+        center: Vec3 { x, y, z },
+        radius: radius as f32,
+    })
+}
+
+pub(super) fn leave_scene_range(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::LeaveQuestSceneRange { quest }) = *event else {
+        return None;
+    };
+    scene_range(content)?;
+    (quest == cx.quest).then_some(Step::Set(1))
+}
+
+/// Official `isNotInSceneRange`: another scene is outside, no scene or a transfer is neither.
+pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let range = scene_range(content)?;
+    let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+    let outside = scene_id != range.scene_id || pos.distance(range.center) > range.radius;
+    outside.then_some(1)
+}
+
+pub(super) fn scene_level_tag_eq(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::LevelTag { level_tag }) = *event else {
+        return None;
+    };
+    first_is(content, level_tag).then_some(Step::Set(1))
+}
+
+pub(super) fn scene_level_tag_eq_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let tag = u32::try_from(*content.params.first()?).ok()?;
+    let tags = (WorldReads::of(cx.world).level_tags)(cx.world, cx.player);
+    tags.contains(&tag).then_some(1)
+}
+
+/// Official `isGameTimeTickParamMatch`: `params[0]` days after the start, in the `param_str` hours.
+fn tick_matches(content: &QuestContent, start_minutes: u32, now_minutes: u64) -> bool {
+    let Some(days) = content
+        .params
+        .first()
+        .and_then(|&days| u64::try_from(days).ok())
+    else {
+        return false;
+    };
+    let hours: Vec<Option<u64>> = content
+        .param_str
+        .split(',')
+        .map(|hour| hour.trim().parse().ok())
+        .collect();
+    let [Some(begin), Some(end)] = hours[..] else {
+        return false;
+    };
+    let first_day = days + u64::from(start_minutes) / MINUTES_PER_DAY;
+    let (day, hour) = (
+        now_minutes / MINUTES_PER_DAY,
+        now_minutes % MINUTES_PER_DAY / MINUTES_PER_HOUR,
+    );
+    if first_day > day {
+        return false;
+    }
+
+    if begin < end {
+        (begin..end).contains(&hour)
+    } else {
+        (hour >= end || days == 0 || first_day != day) && (hour < end || hour >= begin)
+    }
+}
+
+pub(super) fn game_time_tick(
+    cx: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::GameTime { minutes }) = *event else {
+        return None;
+    };
+    tick_matches(content, cx.start_game_minutes, minutes).then_some(Step::Set(1))
+}
+
+pub(super) fn game_time_tick_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let minutes = (WorldReads::of(cx.world).game_minutes)(cx.world)?;
+    tick_matches(content, cx.start_game_minutes, minutes).then_some(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{QuestContentType, TypeName};
+
+    use super::*;
+
+    fn tick(days: i64, hours: &str) -> QuestContent {
+        QuestContent {
+            kind: TypeName::Known(QuestContentType::GameTimeTick),
+            params: vec![days, 0],
+            param_str: hours.into(),
+            ..QuestContent::default()
+        }
+    }
+
+    fn at(day: u64, hour: u64) -> u64 {
+        day * MINUTES_PER_DAY + hour * MINUTES_PER_HOUR
+    }
+
+    #[test]
+    fn game_time_tick_matches_a_window_that_wraps_midnight() {
+        let night = tick(1, "20,6");
+        let start = u32::try_from(at(2, 12)).unwrap();
+
+        assert!(!tick_matches(&night, start, at(2, 22)));
+        assert!(!tick_matches(&night, start, at(3, 3)));
+        assert!(tick_matches(&night, start, at(3, 21)));
+        assert!(tick_matches(&night, start, at(4, 3)));
+        assert!(!tick_matches(&night, start, at(4, 12)));
+    }
+
+    #[test]
+    fn game_time_tick_matches_a_plain_window_from_the_start_day_on() {
+        let morning = tick(0, "6,10");
+        let start = u32::try_from(at(5, 23)).unwrap();
+
+        assert!(tick_matches(&morning, start, at(5, 6)));
+        assert!(!tick_matches(&morning, start, at(5, 10)));
+        assert!(!tick_matches(&morning, start, at(4, 7)));
+        assert!(tick_matches(&tick(0, "0,24"), start, at(9, 23)));
+        assert!(!tick_matches(&tick(0, "0,24,1"), start, at(9, 23)));
+        assert!(!tick_matches(&tick(0, ""), start, at(9, 23)));
+    }
+
+    #[test]
+    fn a_scene_range_reads_its_centre_from_param_str() {
+        let content = QuestContent {
+            kind: TypeName::Known(QuestContentType::LeaveSceneRange),
+            params: vec![3, 420],
+            param_str: "[3_14832:2449.336,194.600,-2011.861]".into(),
+            ..QuestContent::default()
+        };
+
+        let range = scene_range(&content).unwrap();
+
+        assert_eq!(range.scene_id, SceneId(3));
+        assert_eq!(range.radius, 420.0);
+        assert_eq!(
+            range.center,
+            Vec3 {
+                x: 2449.336,
+                y: 194.6,
+                z: -2011.861
+            }
+        );
+        let named = QuestContent {
+            param_str: "Q3007CityCenterPos".into(),
+            ..content.clone()
+        };
+        assert_eq!(scene_range(&named), None);
+    }
+}

@@ -1,28 +1,618 @@
-//! Finish and fail content handlers, keyed by `QuestContentType`.
+//! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
-use open_shen_resources::QuestContentType;
+mod client;
+mod group;
+mod items;
+mod player;
+mod quest;
+pub(crate) mod scene;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::game as wire;
+use open_shen_resources::{PlayMode, QuestContent, QuestContentType, SubQuestRow};
+use open_shen_types::{ItemId, MainQuestId, PointId, QuestId, SceneId};
 
 use crate::handler::{Handlers, Needs, Provenance};
+use crate::lifecycle::check_state;
+use crate::notify::audience;
+use crate::state::{QuestBook, QuestState};
+use crate::tables;
+use crate::trigger::QuestTrigger;
+
+/// What a content's update and refresh read besides the world: the quest it belongs to.
+pub struct ContentCx<'w> {
+    pub world: &'w World,
+    pub player: Entity,
+    pub quest: QuestId,
+    pub main: MainQuestId,
+    pub start_game_minutes: u32,
+}
+
+/// Official update modes; nothing caps the counter at the content's `count`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Add(u32),
+    Set(u32),
+    /// Floored at 0.
+    Sub(u32),
+}
+
+impl Step {
+    fn apply(self, counter: u32) -> u32 {
+        match self {
+            Self::Add(add) => counter.saturating_add(add),
+            Self::Set(value) => value,
+            Self::Sub(sub) => counter.saturating_sub(sub),
+        }
+    }
+}
 
 pub struct ContentHandler {
     pub kind: QuestContentType,
     pub needs: Needs,
     pub provenance: Provenance,
+    /// Official `isParamMatch` and the mode its caller passes; `None` leaves the counter alone.
+    pub update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
+    /// Official `refreshProgress`, run on start and at login; `None` writes nothing.
+    pub refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
 }
 
-pub(crate) static CONTENTS: &[ContentHandler] = &[];
+/// One official `updateQuestContentProgress` input, queued as `QuestOp::Update`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContentEvent {
+    World(QuestTrigger),
+    /// `AddQuestContentProgressReq`, plot types only.
+    Plot {
+        kind: QuestContentType,
+        param: u32,
+        add: u32,
+    },
+    QuestState {
+        quest: QuestId,
+        state: QuestState,
+    },
+    QuestVar {
+        main: MainQuestId,
+    },
+    GlobalVar,
+    /// `held` is the count after the change.
+    Item {
+        item: ItemId,
+        held: u32,
+        change: ItemChange,
+    },
+    LevelUp {
+        level: u32,
+    },
+    ItemUsed {
+        item: ItemId,
+        count: u32,
+    },
+    Nickname,
+    PointUnlocked {
+        scene_id: SceneId,
+        point_id: PointId,
+    },
+    AreaUnlocked {
+        scene_id: SceneId,
+        area_id: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemChange {
+    Obtained(u32),
+    Lost(u32),
+}
+
+const fn official(
+    kind: QuestContentType,
+    update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
+    refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
+) -> ContentHandler {
+    ContentHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Official,
+        update,
+        refresh,
+    }
+}
+
+/// Sorted by kind, the enum's declaration order; a test keeps it so.
+pub(crate) static CONTENTS: &[ContentHandler] = &[
+    official(QuestContentType::KillMonster, group::kill_monster, None),
+    official(QuestContentType::MonsterDie, group::monster_die, None),
+    official(QuestContentType::FinishPlot, client::finish_plot, None),
+    official(
+        QuestContentType::ObtainItem,
+        items::obtain_item,
+        Some(items::obtain_item_now),
+    ),
+    official(QuestContentType::TriggerFire, group::trigger_fire, None),
+    official(
+        QuestContentType::ClearGroupMonster,
+        group::clear_group_monster,
+        None,
+    ),
+    official(
+        QuestContentType::NotFinishPlot,
+        client::not_finish_plot,
+        None,
+    ),
+    official(QuestContentType::EnterMyWorld, scene::enter_my_world, None),
+    official(QuestContentType::NickName, player::nick_name, None),
+    official(QuestContentType::EnterRoom, scene::enter_room, None),
+    official(
+        QuestContentType::GameTimeTick,
+        scene::game_time_tick,
+        Some(scene::game_time_tick_now),
+    ),
+    official(QuestContentType::TeamDead, player::team_dead, None),
+    official(
+        QuestContentType::UnlockTransPoint,
+        player::unlock_trans_point,
+        Some(player::unlock_trans_point_now),
+    ),
+    official(
+        QuestContentType::ItemLessThan,
+        items::item_less_than,
+        Some(items::item_less_than_now),
+    ),
+    official(
+        QuestContentType::PlayerLevelUp,
+        player::player_level_up,
+        Some(player::player_level_up_now),
+    ),
+    official(
+        QuestContentType::UnlockArea,
+        player::unlock_area,
+        Some(player::unlock_area_now),
+    ),
+    official(
+        QuestContentType::QuestVarEqual,
+        quest::quest_var_equal,
+        None,
+    ),
+    official(
+        QuestContentType::QuestVarGreater,
+        quest::quest_var_greater,
+        None,
+    ),
+    official(QuestContentType::QuestVarLess, quest::quest_var_less, None),
+    official(
+        QuestContentType::ObtainVariousItem,
+        items::obtain_various_item,
+        None,
+    ),
+    official(
+        QuestContentType::AnyManualTransport,
+        scene::any_manual_transport,
+        None,
+    ),
+    official(QuestContentType::UseItem, items::use_item, None),
+    official(
+        QuestContentType::EnterMyWorldScene,
+        scene::enter_my_world_scene,
+        None,
+    ),
+    official(
+        QuestContentType::QuestStateEqual,
+        quest::quest_state_equal,
+        Some(quest::quest_state_equal_now),
+    ),
+    official(
+        QuestContentType::QuestStateNotEqual,
+        quest::quest_state_not_equal,
+        Some(quest::quest_state_not_equal_now),
+    ),
+    official(
+        QuestContentType::SceneLevelTagEq,
+        scene::scene_level_tag_eq,
+        Some(scene::scene_level_tag_eq_now),
+    ),
+    official(
+        QuestContentType::LeaveScene,
+        scene::leave_scene,
+        Some(scene::leave_scene_now),
+    ),
+    official(
+        QuestContentType::LeaveSceneRange,
+        scene::leave_scene_range,
+        Some(scene::leave_scene_range_now),
+    ),
+    official(
+        QuestContentType::GadgetStateChange,
+        group::gadget_state_change,
+        Some(group::gadget_state_change_now),
+    ),
+    official(
+        QuestContentType::QuestGlobalVarEqual,
+        quest::global_var_equal,
+        Some(quest::global_var_equal_now),
+    ),
+    official(
+        QuestContentType::QuestGlobalVarGreater,
+        quest::global_var_greater,
+        Some(quest::global_var_greater_now),
+    ),
+    official(
+        QuestContentType::QuestGlobalVarLess,
+        quest::global_var_less,
+        Some(quest::global_var_less_now),
+    ),
+];
 
 pub fn content_handler(kind: QuestContentType) -> Option<&'static ContentHandler> {
     Handlers::BUILT.content(kind)
 }
 
+/// Official default `isParamMatch`: `params[0]` names the event's first param.
+pub(crate) fn first_is(content: &QuestContent, value: u32) -> bool {
+    content.params.first() == Some(&i64::from(value))
+}
+
+/// Official `internalUpdateQuestContentProgress` over every live `Unfinished` quest.
+pub(crate) fn apply_update(world: &mut World, player: Entity, event: &ContentEvent) {
+    let facts = WorldFacts::of(world, player);
+    let data = tables(world);
+    let handlers = Handlers::of(world);
+    let live = unfinished(world, player);
+    for quest in live {
+        let Some(row) = data.quest().subs.get(quest) else {
+            continue;
+        };
+        let single = data
+            .quest()
+            .mains
+            .get(row.main)
+            .is_some_and(|main| main.active_mode == PlayMode::Single);
+        if facts.in_mp() && (single || !facts.in_own_world) {
+            continue;
+        }
+
+        let Some(progress) = stepped(world, player, &handlers, row, event) else {
+            continue;
+        };
+        write_progress(world, player, quest, progress);
+        send_progress(world, player, quest);
+        check_state(world, player, quest);
+    }
+}
+
+/// Official `Quest::refreshProgress`; the progress notify goes out even when nothing moved.
+pub(crate) fn refresh_quest(world: &mut World, player: Entity, quest: QuestId) {
+    let data = tables(world);
+    let handlers = Handlers::of(world);
+    let Some(row) = data.quest().subs.get(quest) else {
+        return;
+    };
+    let Some(cx) = content_cx(world, player, quest) else {
+        return;
+    };
+    let Some(live) = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+        .filter(|live| live.state == QuestState::Unfinished)
+    else {
+        return;
+    };
+
+    let mut finish = live.finish_progress.clone();
+    let mut fail = live.fail_progress.clone();
+    refresh_all(&cx, &handlers, &row.finish_cond, &mut finish);
+    refresh_all(&cx, &handlers, &row.fail_cond, &mut fail);
+
+    write_progress(world, player, quest, (finish, fail));
+    send_progress(world, player, quest);
+    check_state(world, player, quest);
+}
+
+fn unfinished(world: &World, player: Entity) -> Vec<QuestId> {
+    world
+        .get::<QuestBook>(player)
+        .map_or_else(Vec::new, |book| {
+            book.quests()
+                .filter(|quest| quest.state == QuestState::Unfinished)
+                .map(|quest| quest.id)
+                .collect()
+        })
+}
+
+/// The quest's counters after `event`, or `None` when no content of it matched.
+fn stepped(
+    world: &World,
+    player: Entity,
+    handlers: &Handlers,
+    row: &SubQuestRow,
+    event: &ContentEvent,
+) -> Option<(Vec<u32>, Vec<u32>)> {
+    let cx = content_cx(world, player, row.id)?;
+    let live = world.get::<QuestBook>(player)?.quest(row.id)?;
+    let mut finish = live.finish_progress.clone();
+    let mut fail = live.fail_progress.clone();
+
+    let finish_moved = step_all(&cx, handlers, &row.finish_cond, &mut finish, event);
+    let fail_moved = step_all(&cx, handlers, &row.fail_cond, &mut fail, event);
+
+    (finish_moved || fail_moved).then_some((finish, fail))
+}
+
+fn content_cx(world: &World, player: Entity, quest: QuestId) -> Option<ContentCx<'_>> {
+    let live = world.get::<QuestBook>(player)?.quest(quest)?;
+    Some(ContentCx {
+        world,
+        player,
+        quest,
+        main: live.main,
+        start_game_minutes: live.start_game_minutes,
+    })
+}
+
+/// A matched content counts as moved even when its counter keeps its value, as official.
+fn step_all(
+    cx: &ContentCx,
+    handlers: &Handlers,
+    contents: &[QuestContent],
+    progress: &mut Vec<u32>,
+    event: &ContentEvent,
+) -> bool {
+    progress.resize(contents.len(), 0);
+    let mut moved = false;
+    for (content, counter) in contents.iter().zip(progress.iter_mut()) {
+        let Some(handler) = content.kind.known().and_then(|kind| handlers.content(kind)) else {
+            continue;
+        };
+        if let Some(step) = (handler.update)(cx, content, event) {
+            *counter = step.apply(*counter);
+            moved = true;
+        }
+    }
+
+    moved
+}
+
+fn refresh_all(
+    cx: &ContentCx,
+    handlers: &Handlers,
+    contents: &[QuestContent],
+    progress: &mut Vec<u32>,
+) {
+    progress.resize(contents.len(), 0);
+    for (content, counter) in contents.iter().zip(progress.iter_mut()) {
+        let refresh = content
+            .kind
+            .known()
+            .and_then(|kind| handlers.content(kind))
+            .and_then(|handler| handler.refresh);
+        if let Some(value) = refresh.and_then(|refresh| refresh(cx, content)) {
+            *counter = value;
+        }
+    }
+}
+
+fn write_progress(
+    world: &mut World,
+    player: Entity,
+    quest: QuestId,
+    progress: (Vec<u32>, Vec<u32>),
+) {
+    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
+        return;
+    };
+    if let Some(live) = book.quests.get_mut(&quest) {
+        (live.finish_progress, live.fail_progress) = progress;
+    }
+}
+
+/// Official `notifyQuestProgress`: both lists whole; the 7.2 wire drops the fail list.
+fn send_progress(world: &mut World, player: Entity, quest: QuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let Some(live) = world
+        .get::<QuestBook>(player)
+        .and_then(|book| book.quest(quest))
+    else {
+        return;
+    };
+    let notify = wire::QuestProgressUpdateNotify {
+        quest_id: quest.0,
+        finish_progress_list: live.finish_progress.clone(),
+        fail_progress_list: live.fail_progress.clone(),
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_proto::MessageKind;
+
     use super::*;
+    use crate::api::state;
+    use crate::gate::Gate;
     use crate::handler::is_sorted_without_repeats;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::testing::{Harness, MAIN, QUEST, SINGLE_QUEST, VAR_QUEST, kinds, of, plot};
+    use crate::vars::{VarOp, VarWrite, set_global_var, write_quest_vars};
+
+    fn plot_of(quest: QuestId, add: u32) -> QuestOp {
+        QuestOp::Update(ContentEvent::Plot {
+            kind: QuestContentType::FinishPlot,
+            param: u32::try_from(plot(quest)).unwrap(),
+            add,
+        })
+    }
+
+    fn accept_by_gm(harness: &mut Harness, quest: QuestId) {
+        harness.push(QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+    }
+
+    fn progress(harness: &Harness, quest: QuestId) -> (Vec<u32>, Vec<u32>) {
+        let live = harness.book().quest(quest).unwrap();
+        (live.finish_progress.clone(), live.fail_progress.clone())
+    }
 
     #[test]
     fn the_content_table_is_sorted_by_kind_without_repeats() {
         assert!(is_sorted_without_repeats(CONTENTS, |handler| handler.kind));
+    }
+
+    #[test]
+    fn progress_is_notified_before_the_finish() {
+        let mut harness = Harness::with_live_quest();
+
+        harness.push(plot_of(QUEST, 1));
+
+        let sent = harness.sent();
+        let sent_kinds = kinds(&sent);
+        let progress = sent_kinds
+            .iter()
+            .position(|&kind| kind == MessageKind::QuestProgressUpdateNotify);
+        let finished = sent_kinds
+            .iter()
+            .position(|&kind| kind == MessageKind::QuestListUpdateNotify);
+        assert!(progress.unwrap() < finished.unwrap(), "{sent_kinds:?}");
+        let notify: Vec<wire::QuestProgressUpdateNotify> = of(&sent);
+        assert_eq!(notify[0].quest_id, QUEST.0);
+        assert_eq!(notify[0].finish_progress_list, [1]);
+        assert_eq!(notify[0].fail_progress_list, [0]);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn an_event_step_is_not_capped_at_the_target() {
+        let mut harness = Harness::with_live_quest();
+
+        harness.push(plot_of(QUEST, 3));
+
+        assert_eq!(progress(&harness, QUEST).0, [3]);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_matched_content_notifies_even_when_its_counter_keeps_its_value() {
+        let mut harness = Harness::with_live_quest();
+
+        harness.push(plot_of(QUEST, 0));
+        harness.push(plot_of(SINGLE_QUEST, 1));
+
+        let notify: Vec<wire::QuestProgressUpdateNotify> = of(&harness.sent());
+        assert_eq!(notify.len(), 1);
+        assert_eq!(notify[0].finish_progress_list, [0]);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_guest_does_not_progress_any_quest() {
+        let mut harness = Harness::with_live_quest();
+        harness.world.entity_mut(harness.player).insert(WorldFacts {
+            in_own_world: false,
+            is_host: false,
+            players: 2,
+            ..WorldFacts::default()
+        });
+
+        harness.push(plot_of(QUEST, 1));
+
+        assert_eq!(progress(&harness, QUEST).0, [0]);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_single_mode_quest_does_not_progress_in_multiplayer() {
+        let mut harness = Harness::with_live_quest();
+        accept_by_gm(&mut harness, SINGLE_QUEST);
+        harness.set_players(2);
+        harness.sent();
+
+        harness.push(plot_of(SINGLE_QUEST, 1));
+        harness.push(plot_of(QUEST, 1));
+
+        assert_eq!(progress(&harness, SINGLE_QUEST).0, [0]);
+        assert_eq!(
+            state(&harness.world, harness.player, QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_finished_quest_ignores_later_triggers() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(plot_of(QUEST, 1));
+        harness.sent();
+
+        harness.push(plot_of(QUEST, 1));
+
+        assert_eq!(progress(&harness, QUEST).0, [1]);
+        let notify: Vec<wire::QuestProgressUpdateNotify> = of(&harness.sent());
+        assert!(notify.is_empty());
+    }
+
+    #[test]
+    fn a_state_content_is_refreshed_on_start() {
+        let mut harness = Harness::new();
+        set_global_var(&mut harness.world, harness.player, 9001, 3);
+        harness.sent();
+
+        accept_by_gm(&mut harness, VAR_QUEST);
+
+        assert_eq!(
+            state(&harness.world, harness.player, VAR_QUEST),
+            QuestState::Finished
+        );
+        let notify: Vec<wire::QuestProgressUpdateNotify> = of(&harness.sent());
+        assert_eq!(notify[0].finish_progress_list, [1]);
+    }
+
+    #[test]
+    fn a_global_var_write_moves_its_contents() {
+        let mut harness = Harness::new();
+        accept_by_gm(&mut harness, VAR_QUEST);
+        assert_eq!(progress(&harness, VAR_QUEST), (vec![0], vec![0]));
+
+        set_global_var(&mut harness.world, harness.player, 9001, 3);
+
+        assert_eq!(
+            state(&harness.world, harness.player, VAR_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_quest_var_write_moves_only_its_own_parents_contents() {
+        let mut harness = Harness::with_live_quest();
+        accept_by_gm(&mut harness, VAR_QUEST);
+        let two = VarWrite {
+            index: 0,
+            value: 2,
+            op: VarOp::Set,
+        };
+        let var_main = harness.book().quest(VAR_QUEST).unwrap().main;
+
+        write_quest_vars(&mut harness.world, harness.player, MAIN, &[two]).unwrap();
+        assert_eq!(progress(&harness, VAR_QUEST).1, [0]);
+
+        write_quest_vars(&mut harness.world, harness.player, var_main, &[two]).unwrap();
+        assert_eq!(
+            state(&harness.world, harness.player, VAR_QUEST),
+            QuestState::Failed
+        );
     }
 }

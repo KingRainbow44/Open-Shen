@@ -9,14 +9,16 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, ItemTables, LogicType, MainQuestRow, OverlaySource,
-    PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType,
-    QuestGlobalVarRow, QuestTables, ResourcePack, SubQuestRow, Table, TypeName, WeaponTables,
+    AcceptData, AvatarTables, ChapterRow, ConstValueRow, ConstValues, ItemTables, LogicType,
+    MainQuestRow, MaterialRow, OverlaySource, PlayMode, QuestCond, QuestCondType, QuestContent,
+    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
+    SubQuestRow, Table, TypeName, WeaponTables,
 };
-use open_shen_types::{ChapterId, ClientSeq, MainQuestId, QuestId, SceneId, Uid, UnixMillis};
+use open_shen_types::{
+    ChapterId, ClientSeq, ItemId, ItemType, MainQuestId, QuestId, SceneId, Uid, UnixMillis,
+};
 
 use crate::cond::{CondCx, CondHandler};
-use crate::content::ContentHandler;
 use crate::event::{ParentQuestStateChanged, QuestStateChanged};
 use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
@@ -60,6 +62,11 @@ pub(crate) const MIDDLE: QuestId = QuestId(90802);
 const WATCH_MAIN: MainQuestId = MainQuestId(909);
 pub(crate) const WATCH_SINGLE: QuestId = QuestId(90901);
 pub(crate) const WATCH_REWIND: QuestId = QuestId(90902);
+/// Accepted only by a GM: finishes on global var 9001 reaching 3, fails on quest var 0 reaching 2.
+pub(crate) const VAR_QUEST: QuestId = QuestId(91001);
+const VAR_MAIN: MainQuestId = MainQuestId(910);
+/// A material of the test pack.
+pub(crate) const MATERIAL: ItemId = ItemId(100305);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -75,11 +82,17 @@ fn cond(kind: QuestCondType, params: &[i64]) -> QuestCond {
     }
 }
 
-fn content(kind: TypeName<QuestContentType>) -> QuestContent {
+pub(crate) fn content(kind: QuestContentType, params: &[i64]) -> QuestContent {
     QuestContent {
-        kind,
+        kind: TypeName::Known(kind),
+        params: params.to_vec(),
         ..QuestContent::default()
     }
+}
+
+/// The plot id each test step's `FINISH_PLOT` waits on: its own quest id.
+pub(crate) fn plot(quest: QuestId) -> i64 {
+    i64::from(quest.0)
 }
 
 fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
@@ -93,7 +106,7 @@ fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> Sub
             begin_exec: Vec::new(),
             source: OverlaySource::Curated,
         }),
-        finish_cond: vec![content(TypeName::Known(QuestContentType::FinishPlot))],
+        finish_cond: vec![content(QuestContentType::FinishPlot, &[plot(id)])],
         ..SubQuestRow::default()
     }
 }
@@ -126,7 +139,7 @@ pub(crate) fn test_tables() -> QuestTables {
     };
 
     let mut first = sub(QUEST, MAIN, 1, level());
-    first.fail_cond = vec![content(TypeName::Known(QuestContentType::TeamDead))];
+    first.fail_cond = vec![content(QuestContentType::TeamDead, &[0, 0])];
     first.finish_exec = vec![set_global("9002", "5")];
     first.fail_parent = true;
     first.is_rewind = true;
@@ -135,7 +148,10 @@ pub(crate) fn test_tables() -> QuestTables {
     let after_fail = sub(AFTER_FAIL, MAIN, 3, state(QUEST, QuestState::Failed));
 
     let mut blocked = sub(BLOCKED_QUEST, MainQuestId(904), 1, level());
-    blocked.finish_cond = vec![content(TypeName::Unknown("QUEST_CONTENT_LATER".into()))];
+    blocked.finish_cond = vec![QuestContent {
+        kind: TypeName::Unknown("QUEST_CONTENT_LATER".into()),
+        ..QuestContent::default()
+    }];
 
     let mut rewind = sub(REWIND, REWIND_MAIN, 1, level());
     rewind.is_rewind = true;
@@ -164,7 +180,7 @@ pub(crate) fn test_tables() -> QuestTables {
             &[i64::from(quest.0), i64::from(state.code())],
         )]
     };
-    let subs = vec![
+    let mut subs = vec![
         first,
         last,
         after_fail,
@@ -200,6 +216,16 @@ pub(crate) fn test_tables() -> QuestTables {
             not_state(REWIND_NEXT, QuestState::Unfinished),
         ),
     ];
+    let mut var_step = sub(
+        VAR_QUEST,
+        VAR_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    var_step.finish_cond = vec![content(QuestContentType::QuestGlobalVarEqual, &[9001, 3])];
+    var_step.fail_cond = vec![content(QuestContentType::QuestVarEqual, &[0, 2])];
+    subs.push(var_step);
+
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
     let mains = vec![
@@ -211,6 +237,7 @@ pub(crate) fn test_tables() -> QuestTables {
         repeat,
         main_row(ENTRANCE_MAIN, PlayMode::All),
         main_row(WATCH_MAIN, PlayMode::All),
+        main_row(VAR_MAIN, PlayMode::All),
     ];
     let chapters = vec![
         ChapterRow {
@@ -248,7 +275,28 @@ fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
     pack.set_weapon(WeaponTables::default());
-    pack.set_item(ItemTables::default());
+    let material = MaterialRow {
+        id: MATERIAL,
+        item_type: ItemType::Material,
+        stack_limit: 999,
+        ..MaterialRow::default()
+    };
+    let limit = |name: &str, values: &[&str]| ConstValueRow {
+        name: name.to_owned(),
+        value: values.iter().map(|value| (*value).to_owned()).collect(),
+    };
+    let limits = vec![
+        limit("CONST_VALUE_MATERIAL_ITEM_LIMIT", &["2600", "3000"]),
+        limit("CONST_VALUE_WEAPON_ITEM_LIMIT", &["2000", "2400"]),
+        limit("CONST_VALUE_RELIQUARY_ITEM_LIMIT", &["2700", "2900"]),
+        limit("CONST_VALUE_FURNITURE_ITEM_LIMIT", &["2600", "3000"]),
+        limit("CONST_VALUE_PACK_MAX_WEIGHT", &["30000"]),
+    ];
+    pack.set_item(ItemTables {
+        const_values: ConstValues::from_rows("consts", limits).unwrap(),
+        materials: Table::from_rows("materials", vec![material]).unwrap(),
+        ..ItemTables::default()
+    });
     pack.set_quest(test_tables());
     pack
 }
@@ -289,14 +337,6 @@ const fn cond_entry(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) 
     }
 }
 
-const fn content_entry(kind: QuestContentType) -> ContentHandler {
-    ContentHandler {
-        kind,
-        needs: Needs::Core,
-        provenance: Provenance::Official,
-    }
-}
-
 static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
     cond_entry(QuestCondType::StateNotEqual, state_not_equal),
@@ -307,11 +347,6 @@ static REFUSE_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
     cond_entry(QuestCondType::StateNotEqual, state_not_equal),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_refused),
-];
-
-static CONTENTS: &[ContentHandler] = &[
-    content_entry(QuestContentType::FinishPlot),
-    content_entry(QuestContentType::TeamDead),
 ];
 
 static EXECS: &[ExecHandler] = &[ExecHandler {
@@ -416,7 +451,7 @@ impl Harness {
         };
         self.world.insert_resource(Handlers {
             conds,
-            contents: CONTENTS,
+            contents: crate::content::CONTENTS,
             execs: EXECS,
         });
     }

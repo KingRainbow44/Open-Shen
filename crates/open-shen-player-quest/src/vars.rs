@@ -2,12 +2,15 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
+use open_shen_resources::QuestCondType;
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 
+use crate::content::ContentEvent;
 use crate::event::QuestGlobalVarChanged;
 use crate::notify::{audience, uid};
 use crate::state::{QUEST_VAR_COUNT, QuestBook};
 use crate::tables;
+use crate::trigger::{accept_by_cond, quest_var_changed, update};
 
 /// One write to a parent's quest var, as the client's `QuestVarOp` and the var execs make it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +39,7 @@ pub fn write_quest_vars(
     parent.quest_var_seq = parent.quest_var_seq.wrapping_add(1);
 
     send_quest_vars(world, player, main);
+    quest_var_changed(world, player, main);
     Ok(())
 }
 
@@ -59,6 +63,20 @@ pub fn quest_var(world: &World, player: Entity, main: MainQuestId, index: usize)
     parent.quest_vars.get(index).copied()
 }
 
+/// Official `ParentQuest::getQuestVar`: any index past the vars reads 0; no parent, no value.
+pub(crate) fn parent_var(
+    world: &World,
+    player: Entity,
+    main: MainQuestId,
+    index: i64,
+) -> Option<i32> {
+    let parent = world.get::<QuestBook>(player)?.parent(main)?;
+    let var = usize::try_from(index)
+        .ok()
+        .and_then(|index| parent.quest_vars.get(index).copied());
+    Some(var.unwrap_or(0))
+}
+
 /// The stored value, else the row default, else 0 for a key with no row.
 pub fn quest_global_var(world: &World, player: Entity, key: u32) -> i32 {
     let stored = world
@@ -75,7 +93,7 @@ fn default_global(world: &World, key: u32) -> i32 {
         .map_or(0, |row| row.default_value)
 }
 
-/// Stores only values that differ from the row default, then notifies and emits.
+/// Stores only non-default values; a key with a row re-runs the global var accepts and contents.
 pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     let default = default_global(world, key);
     let Some(mut book) = world.get_mut::<QuestBook>(player) else {
@@ -102,7 +120,20 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
         send(world, Recipient::Player(uid), notify);
     }
     emit(world, QuestGlobalVarChanged { uid, key, value });
+
+    if tables(world).quest().global_vars.contains(key) {
+        for kind in GLOBAL_VAR_CONDS {
+            accept_by_cond(world, player, kind, None);
+        }
+        update(world, player, ContentEvent::GlobalVar);
+    }
 }
+
+const GLOBAL_VAR_CONDS: [QuestCondType; 3] = [
+    QuestCondType::QuestGlobalVarEqual,
+    QuestCondType::QuestGlobalVarGreater,
+    QuestCondType::QuestGlobalVarLess,
+];
 
 /// Official `notifyAllQuestGlobalVar`: every key with a row, default or stored.
 pub(crate) fn send_all_global_vars(world: &mut World, player: Entity) {
@@ -194,7 +225,10 @@ fn update_by_client(
         .iter()
         .map(|op| resolve(&before, op))
         .collect();
-    apply(&mut parent.quest_vars, &writes)
+    apply(&mut parent.quest_vars, &writes)?;
+
+    quest_var_changed(world, player, main);
+    Ok(())
 }
 
 /// An add reads the var as it stood before the request, so two adds to one index count once.
