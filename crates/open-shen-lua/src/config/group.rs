@@ -44,6 +44,7 @@ pub struct MonsterScript {
     pub is_elite: bool,
     pub title_id: Option<u32>,
     pub special_name_id: Option<u32>,
+    pub ai_config_id: Option<u32>,
     /// Overrides the `MonsterRow` level when set.
     pub vision_level: Option<u32>,
 }
@@ -324,6 +325,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         is_elite: reader.flag("is_elite")?,
         title_id: reader.opt("title_id")?,
         special_name_id: reader.opt("special_name_id")?,
+        ai_config_id: reader.opt("ai_config_id")?,
         vision_level: vision_level(reader)?,
     })
 }
