@@ -15,8 +15,8 @@ required-features = ["all-servers"]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi"]
-all-logic = ["feature-craft", "feature-social"]
-all-scripts = ["script-world-ability", "script-world-gadget"]
+all-logic = ["player-quest", "feature-craft", "feature-social"]
+all-scripts = ["script-player-quest", "script-world-ability", "script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
 dispatch = ["dep:open-shen-dispatch"]
@@ -29,9 +29,12 @@ multi = ["dep:open-shen-multi"]
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
 world-ability = ["game", "open-shen-game/world-ability"]
+player-quest = ["game", "open-shen-game/player-quest"]
 feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
 
+script-player-quest = ["world-group", "player-quest", "open-shen-game/script-player-quest",
+                       "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "open-shen-game/script-world-ability",
                         "dep:open-shen-script-world-ability"]
 script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-world-gadget",
@@ -58,6 +61,7 @@ open-shen-player-core = { workspace = true, optional = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
+open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-sdk = { workspace = true, optional = true }

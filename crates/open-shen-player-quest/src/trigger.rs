@@ -80,6 +80,11 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
     update(world, player, ContentEvent::World(trigger));
 }
 
+/// Official `onLuaNotifyQuest`, the content half: `LUA_NOTIFY` contents whose key is `key`.
+pub fn lua_notify(world: &mut World, player: Entity, key: &str) {
+    update(world, player, ContentEvent::LuaNotify { key: key.into() });
+}
+
 pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
     push(world, player, QuestOp::Update(event));
 }

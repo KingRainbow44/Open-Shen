@@ -1,0 +1,203 @@
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{self, Lua, Table};
+use open_shen_player_quest::{lua_notify, state};
+use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
+use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::SceneRoot;
+
+pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    bind(lua, lib, "GetQuestState", get_quest_state)?;
+    bind(lua, lib, "GetQuestStateByUid", get_quest_state_by_uid)?;
+    bind(lua, lib, "GetHostQuestState", get_host_quest_state)?;
+    bind(lua, lib, "AddQuestProgress", add_quest_progress)
+}
+
+/// Official `Scene::findEntity<Avatar>`; anything missing is `QUEST_STATE_NONE`, not -1.
+fn get_quest_state(
+    cx: &mut ScriptCx,
+    (entity_id, quest_id): (u32, u32),
+) -> Result<OrZero, ScriptError> {
+    let id = EntityId::from_raw(entity_id);
+    let player = cx
+        .scene_entity(id)
+        .filter(|_| id.category() == Some(EntityCategory::Avatar))
+        .and_then(|avatar| owner_of(cx.world, avatar))
+        .map(|(player, _)| player)
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "entity_id",
+            message: format!("no avatar {entity_id} in this scene"),
+        })?;
+    Ok(OrZero(quest_state(cx, player, quest_id)))
+}
+
+/// Official `Scene::findPlayer`: only a player standing in the frame's scene.
+fn get_quest_state_by_uid(
+    cx: &mut ScriptCx,
+    (uid, quest_id): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let uid = Uid(uid);
+    let player = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .filter(|&player| {
+            cx.world
+                .get::<ScenePresence>(player)
+                .is_some_and(|presence| presence.scene == cx.frame.scene)
+        })
+        .ok_or(ScriptError::NoPlayer(uid))?;
+    Ok(quest_state(cx, player, quest_id))
+}
+
+/// Official passes a single-player dungeon too; no dungeon def reaches the scene yet.
+fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptError> {
+    let kind = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .map(|root| root.kind);
+    if !matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
+        return Err(ScriptError::BadArgument {
+            name: "context",
+            message: format!("{kind:?} is not a player scene"),
+        });
+    }
+
+    let owner = scene_owner(cx)?;
+
+    Ok(quest_state(cx, owner, quest_id))
+}
+
+/// Official checks the owner before the key; guests in the scene get nothing.
+fn add_quest_progress(cx: &mut ScriptCx, key: String) -> Result<i64, ScriptError> {
+    let owner = scene_owner(cx)?;
+    if key.is_empty() {
+        return Err(ScriptError::BadArgument {
+            name: "quest_param",
+            message: "empty".into(),
+        });
+    }
+
+    lua_notify(cx.world, owner, &key);
+
+    Ok(0)
+}
+
+/// Official `Scene::getOwnPlayer`.
+fn scene_owner(cx: &ScriptCx) -> Result<Entity, ScriptError> {
+    let uid = cx.frame.owner_uid;
+    cx.world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))
+}
+
+fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
+    state(cx.world, player, QuestId(quest_id)).code().into()
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_lua::ScriptEvent;
+    use open_shen_player_quest::state::QuestState;
+    use open_shen_types::EntityCategory;
+    use open_shen_world_scene::kind::SceneKind;
+
+    use crate::testing::{GUEST, Harness, OWNER};
+
+    const STATES: &str = "\
+Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 90101))
+Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
+
+    #[test]
+    fn get_quest_state_reads_the_avatar_player_and_0_without_one_in_the_scene() {
+        let mut harness = Harness::new(STATES);
+        harness.accept(OWNER);
+        let scene = harness.scene();
+        let elsewhere = harness.other_scene();
+        let weapon = harness.owned(OWNER, EntityCategory::Weapon, scene);
+        let avatar = harness.owned(OWNER, EntityCategory::Avatar, scene);
+        let away = harness.owned(OWNER, EntityCategory::Avatar, elsewhere);
+        let on = |target| ScriptEvent {
+            target_eid: Some(target),
+            ..ScriptEvent::default()
+        };
+
+        assert_ne!(away, avatar);
+        assert_eq!(harness.call(), ["0", "0"]);
+        assert_eq!(harness.call_with(on(weapon)), ["0", "0"]);
+        assert_eq!(harness.call_with(on(away)), ["0", "0"]);
+        assert_eq!(harness.call_with(on(avatar)), ["2", "0"]);
+    }
+
+    #[test]
+    fn get_quest_state_by_uid_needs_the_player_in_the_frame_scene() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetQuestStateByUid(context, 1, 90101))\n\
+             Record(context, ScriptLib.GetQuestStateByUid(context, 1, 4242))\n\
+             Record(context, ScriptLib.GetQuestStateByUid(context, 2, 90101))",
+        );
+        harness.accept(OWNER);
+        assert_eq!(harness.call(), ["-1", "-1", "-1"]);
+
+        let elsewhere = harness.other_scene();
+        harness.enter(OWNER, elsewhere);
+        assert_eq!(harness.call(), ["-1", "-1", "-1"]);
+
+        let scene = harness.scene();
+        harness.enter(OWNER, scene);
+        assert_eq!(harness.call(), ["2", "0", "-1"]);
+    }
+
+    #[test]
+    fn get_host_quest_state_reads_the_owner_in_a_player_scene_only() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetHostQuestState(context, 90101))\n\
+             Record(context, ScriptLib.GetHostQuestState(context, 4242))",
+        );
+        harness.accept(OWNER);
+        assert_eq!(harness.call(), ["2", "0"]);
+
+        harness.set_scene_kind(SceneKind::Room);
+        assert_eq!(harness.call(), ["2", "0"]);
+
+        for refused in [
+            SceneKind::Dungeon,
+            SceneKind::HomeWorld,
+            SceneKind::HomeRoom,
+        ] {
+            harness.set_scene_kind(refused);
+            assert_eq!(harness.call(), ["-1", "-1"], "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn add_quest_progress_notifies_only_the_scene_owner() {
+        let mut harness =
+            Harness::new("Record(context, ScriptLib.AddQuestProgress(context, 'Q90101'))");
+        harness.add_guest();
+        harness.accept(OWNER);
+        harness.accept(GUEST);
+        let by_guest = ScriptEvent {
+            uid: Some(GUEST),
+            ..ScriptEvent::default()
+        };
+
+        assert_eq!(harness.call_with(by_guest), ["0"]);
+        assert_eq!(harness.state(OWNER), QuestState::Finished);
+        assert_eq!(harness.state(GUEST), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn add_quest_progress_with_an_empty_key_returns_minus_one() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.AddQuestProgress(context, ''))\n\
+             Record(context, ScriptLib.AddQuestProgress(context, 'Q9010'))",
+        );
+        harness.accept(OWNER);
+
+        assert_eq!(harness.call(), ["-1", "0"]);
+        assert_eq!(harness.state(OWNER), QuestState::Unfinished);
+    }
+}

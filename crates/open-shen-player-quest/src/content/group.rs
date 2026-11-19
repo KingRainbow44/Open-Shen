@@ -1,4 +1,4 @@
-//! Contents on group members: gadget states, fired triggers, cleared groups and monster deaths.
+//! Contents on group members and group Lua: gadget states, triggers, monster deaths, Lua notifies.
 
 use open_shen_resources::QuestContent;
 use open_shen_types::{ConfigId, GroupId};
@@ -83,6 +83,18 @@ pub(super) fn destroy_gadget(
     first_is(content, gadget_id.0).then_some(Step::Add(1))
 }
 
+/// Official `isParamMatch`: the whole `param_str` is the key, no trim.
+pub(super) fn lua_notify(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::LuaNotify { key } = event else {
+        return None;
+    };
+    (*content.param_str == **key).then_some(Step::Add(1))
+}
+
 pub(super) fn kill_monster(
     _: &ContentCx,
     content: &QuestContent,
@@ -148,6 +160,30 @@ mod tests {
         );
         assert_eq!(gadget_state_change(&cx, &opened, &gadget_at(0)), None);
         assert_eq!(gadget_state_change_now(&cx, &opened), None);
+    }
+
+    #[test]
+    fn lua_notify_matches_its_param_str_key() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+        let notified = QuestContent {
+            param_str: "Q1000303".into(),
+            ..content(QuestContentType::LuaNotify, &[0, 0])
+        };
+        let key = |key: &str| ContentEvent::LuaNotify { key: key.into() };
+        let plot = ContentEvent::Plot {
+            kind: QuestContentType::LuaNotify,
+            param: 0,
+            add: 1,
+        };
+
+        assert_eq!(
+            lua_notify(&cx, &notified, &key("Q1000303")),
+            Some(Step::Add(1))
+        );
+        assert_eq!(lua_notify(&cx, &notified, &key("Q100030")), None);
+        assert_eq!(lua_notify(&cx, &notified, &key(" Q1000303")), None);
+        assert_eq!(lua_notify(&cx, &notified, &plot), None);
     }
 
     #[test]

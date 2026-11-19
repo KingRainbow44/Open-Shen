@@ -36,8 +36,8 @@ pub(crate) enum Settle {
 
 pub(crate) fn run(world: &mut World, player: Entity, op: QuestOp) {
     let result = match op {
-        QuestOp::Update(event) => {
-            content::apply_update(world, player, &event);
+        QuestOp::Update(ref event) => {
+            content::apply_update(world, player, event);
             Ok(())
         }
         QuestOp::Accept {

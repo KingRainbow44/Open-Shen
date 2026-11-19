@@ -302,7 +302,6 @@ pub enum QuestTrigger {
     WorktopSelect { group_id: GroupId, config_id: ConfigId, option: u32 },
     GroupTrigger { group_id: GroupId, config_id: ConfigId },
     GroupCleared { group_id: GroupId },
-    LuaNotify { key: Arc<str> },
     GameHour { day: u32, hour: u32 },
     TeamDead,
     SkillCast { skill_id: u32 },
@@ -892,6 +891,9 @@ Unit tests, each in the file of the handler group:
   `a_finished_quest_ignores_later_triggers`.
 - As built, the event and state tests sit in `content/group.rs`, `content/items.rs` and
   `content/scene.rs`; `kill_monster_counts_one_per_kill` is in `content/group.rs`.
+- As built, the Lua notify key travels as `ContentEvent::LuaNotify { key }`, not a `QuestTrigger`
+  variant (`QuestTrigger` stays `Copy`), and its test is `content/group.rs`:
+  `lua_notify_matches_its_param_str_key`.
 - `content/event.rs`: `lua_notify_matches_on_param_str_only`,
   `complete_any_talk_matches_any_listed_talk`,
   `worktop_select_needs_both_config_and_option`,
@@ -1162,3 +1164,10 @@ None.
   `SET_GAME_TIME` reads a bad hour as 0 and fails only a missing one, as official, through
   `exec::request_game_time`, which the talk exec shares; the global var execs' body is
   `exec::change_global_var`, also called by the talk execs.
+- [11-19-2026] (14:47:04) On `feat/script-player-quest`: the `LUA_NOTIFY` content is built
+  (official `isParamMatch`: `param_str` equals the key, no trim), driven by the new pub
+  `trigger::lua_notify`, which 053's `AddQuestProgress` calls for the scene owner; `ContentEvent`
+  carries the key, so it and `QuestOp` are `Clone`, no longer `Copy`. Test
+  `lua_notify_matches_its_param_str_key`, seen failing first. Still not built: the `LUA_NOTIFY`
+  cond (official sets the key parsed as a number while the accepts run; no 7.2 accept uses it)
+  and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).

@@ -104,9 +104,9 @@ added with the first binding that calls it: stage 1 needs `open-shen-lua`,
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
 Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
-provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`) and the
-infrastructure crates (`open-shen-ecs`, `open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for
-its derive macros and `tracing`) only:
+provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`),
+`open-shen-world-scene` (always on with `game`) and the infrastructure crates (`open-shen-ecs`,
+`open-shen-lua`, `open-shen-types`, plus `bevy_ecs` for its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -117,7 +117,7 @@ its derive macros and `tracing`) only:
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
-| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `exploration.rs`: blossom, hunting, aranara |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
@@ -899,6 +899,39 @@ scene's owning player (`Scene::getOwnPlayer`, the frame's `owner_uid`) with a `L
 event for `key`, through 058's `lua_notify`. An empty `key`, or an owner not in this world,
 returns -1 with a log line. Other players in the scene get nothing.
 
+### Quest bindings (`open-shen-script-player-quest`, `quest.rs`)
+
+Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestState` code):
+
+- `GetQuestState(context, entity_id, quest_id)`: official `Scene::findEntity<Avatar>` in the
+  frame's scene, then the avatar's player (020's `owner_of`). A missing avatar or player is 0,
+  official's `QUEST_STATE_NONE`, so the binding returns `OrZero`.
+- `GetQuestStateByUid(context, uid, quest_id)`: official `Scene::findPlayer`, a player whose
+  `ScenePresence` is the frame's scene; -1 when none.
+- `GetHostQuestState(context, quest_id)`: the frame's scene must be a player scene (official
+  `isPlayerScene`: the big world or a room), else -1; then the scene owner (`Scene::getOwnPlayer`,
+  the frame's `owner_uid`) in this world, else -1. Official also passes a dungeon whose involve
+  type is `INVOLVE_ONLY_SINGLE`; that waits on 050's `DungeonDef::involve` (resources loads no
+  dungeon excel and a dungeon scene carries no def yet), so every dungeon is -1.
+- `AddQuestProgress(context, key)`: the owner first, then the empty key, as official; then
+  player-quest's `lua_notify(world, owner, key)` and 0. `lua_notify` is official
+  `onLuaNotifyQuest`'s content half: `ContentEvent::LuaNotify { key }`, which moves a
+  `LUA_NOTIFY` content whose `param_str` is `key` by 1. Its accept half (the `LUA_NOTIFY` cond,
+  no 7.2 accept use) is not built. `ContentEvent` and `QuestOp` lose `Copy` for the key.
+
+Not bound: `ActiveGadgetItemGiving` (060's gadget givings, with their saved group, config and
+take-back materials, are not built), `NotifyQuestWorktopSelection` (official checks the gadget's
+`WorktopComp`, which is world-gadget's and outside this crate's dependencies; no 7.2 script calls
+it and no 7.2 quest uses `WORKTOP_SELECT`), `FinishRandTask` (060's `rand_task::on_finished`).
+
+Tests (`quest.rs`, through Lua on a world from the real plugins):
+`get_quest_state_reads_the_avatar_player_and_0_without_an_avatar`,
+`get_quest_state_by_uid_needs_the_player_in_the_frame_scene`,
+`get_host_quest_state_reads_the_owner_in_a_player_scene_only`,
+`add_quest_progress_notifies_only_the_scene_owner`,
+`add_quest_progress_with_an_empty_key_returns_minus_one`; player-quest's `content/group.rs`:
+`lua_notify_matches_its_param_str_key`.
+
 ### Stage 1 gadget bindings (`open-shen-script-world-gadget`, `gadget.rs`)
 
 Each finds its gadget with 046's `member(.., MemberKind::Gadget, config_id)` in the group
@@ -1563,6 +1596,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
   1110204 for group 201032001, run the scene 1032 `unlock_input` check in
   `crates/open-shen-script/INDEX.md`.
+- [ ] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
+  the scene, and flip the `Dungeon` case in
+  `get_host_quest_state_reads_the_owner_in_a_player_scene_only` with it.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
   `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
   list stays `Kill`, which leaves an HP-less gadget with no death.
@@ -1928,3 +1964,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   and reach the appear's `sgv_dynamic_value_map` with no change notify; a failed build despawns
   the seeded placeholder), and the dungeon 3033 in-game check now reads five alive and a one-shot
   15 s elite, as group 235813002's `tide_suite_config` and `ELITE_AXIS` give.
+- [11-19-2026] (14:47:04) On `feat/script-player-quest`: the new binding crate
+  `open-shen-script-player-quest` (`PLUGIN` `script-player-quest`, registered after
+  player-quest's; game and facade features `player-quest` and `script-player-quest`, in
+  `all-scripts`) binds `GetQuestState`, `GetQuestStateByUid`, `GetHostQuestState` and
+  `AddQuestProgress` as designed under Quest bindings, with player-quest's new `lua_notify` and
+  `LUA_NOTIFY` content (059). Tests in `quest.rs` and player-quest's `content/group.rs`, each seen
+  failing first. Not built: `ActiveGadgetItemGiving`, `NotifyQuestWorktopSelection`,
+  `FinishRandTask` (after `feat/player-quest-daily-coop` merges), the dungeon branch of
+  `GetHostQuestState` and the `LUA_NOTIFY` cond.
+- [11-19-2026] (15:03:50) Review fixes on `feat/script-player-quest`: `player-quest` joins
+  `all-logic` as 022 lists it; binding crates may depend on `open-shen-world-scene`; the
+  `GetHostQuestState` dungeon branch waits on 050's `DungeonDef::involve` (new task); the
+  `GetQuestState` test now refuses the owner's avatar in another scene.

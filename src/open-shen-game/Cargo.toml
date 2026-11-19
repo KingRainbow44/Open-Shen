@@ -6,12 +6,14 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Gate nothing yet: world-group, world-gadget and world-ability still link unconditionally.
+# Gate nothing yet: the world-* crates and player-quest still link unconditionally.
 world-group = []
 world-ability = []
 world-gadget = ["world-group"]
+player-quest = []
 feature-craft = ["dep:open-shen-feature-craft"]
 feature-social = ["dep:open-shen-feature-social"]
+script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
 
@@ -32,6 +34,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
+open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }

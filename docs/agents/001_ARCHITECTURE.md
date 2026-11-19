@@ -267,7 +267,7 @@ no other feature: `open-shen-feature-activity`, `-gacha`, `-shop`, `-mail`, `-so
 | Crate | Owns | Depends on |
 |---|---|---|
 | `crates/open-shen-script` | `ScriptLib` core: the binding layer, stubs, the gadget and ability Lua call executors, the bindings of the crates it depends on | lua, ecs, world-scene, world-combat, world-group, player-core |
-| `crates/open-shen-script-<provider>` | `ScriptLib` bindings for one provider: world-ability, world-gadget, world-dungeon, world-play, world-home, player-quest, feature-exploration, feature-activity, feature-widget | open-shen-script, that provider |
+| `crates/open-shen-script-<provider>` | `ScriptLib` bindings for one provider: world-ability, world-gadget, world-dungeon, world-play, world-home, player-quest, feature-exploration, feature-activity, feature-widget | open-shen-script, that provider, world-group, world-scene |
 | `crates/open-shen-gcg-engine` | Card duel simulation and AI, hosted by `multi` | types, resources |
 | `crates/open-shen-bootstrap` | Config loading, logging, shutdown and the `main` helper every server shares; the HTTP client address and address limiter helpers sdk and dispatch share | transport |
 | `crates/open-shen-admin-api` | gRPC schema and tonic types shared by `admin` and `cli` | none |
@@ -389,3 +389,5 @@ nothing in it says "None".
 - [11-19-2026] (11:47:33) Keep-crate follow-up: the core `open-shen-script` no longer lists
   world-ability; its skill lock and server global value calls are bound in
   `open-shen-script-world-ability` (human).
+- [11-19-2026] (14:47:04) `open-shen-script-player-quest` built (053); the binding crate row now
+  names world-group and world-scene, which every built binding crate depends on.

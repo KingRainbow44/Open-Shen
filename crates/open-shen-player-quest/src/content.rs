@@ -7,6 +7,8 @@ mod player;
 mod quest;
 pub(crate) mod scene;
 
+use std::sync::Arc;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::game as wire;
@@ -60,7 +62,7 @@ pub struct ContentHandler {
 }
 
 /// One official `updateQuestContentProgress` input, queued as `QuestOp::Update`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContentEvent {
     World(QuestTrigger),
     /// `AddQuestContentProgressReq`, plot types only.
@@ -113,6 +115,10 @@ pub enum ContentEvent {
     Bargain {
         bargain: u32,
         succeeded: bool,
+    },
+    /// Group Lua's `AddQuestProgress`.
+    LuaNotify {
+        key: Arc<str>,
     },
 }
 
@@ -167,6 +173,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         scene::game_time_tick,
         Some(scene::game_time_tick_now),
     ),
+    official(QuestContentType::LuaNotify, group::lua_notify, None),
     official(QuestContentType::TeamDead, player::team_dead, None),
     official(
         QuestContentType::CompleteAnyTalk,
