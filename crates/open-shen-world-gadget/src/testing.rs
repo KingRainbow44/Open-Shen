@@ -600,25 +600,15 @@ impl Harness {
     pub fn assert_died_then_left(&mut self, id: EntityId) {
         let pushed = self.world.resource_mut::<Outbox>().take();
         self.unread.extend(pushed);
-        let order: Vec<MessageKind> = self
+
+        let life = self
             .unread
             .iter()
-            .map(|entry| entry.packet.kind())
-            .filter(|kind| {
-                [
-                    MessageKind::LifeStateChangeNotify,
-                    MessageKind::SceneEntityDisappearNotify,
-                ]
-                .contains(kind)
-            })
-            .collect();
-        assert_eq!(
-            order,
-            [
-                MessageKind::LifeStateChangeNotify,
-                MessageKind::SceneEntityDisappearNotify
-            ]
-        );
+            .position(|entry| entry.packet.kind() == MessageKind::LifeStateChangeNotify)
+            .expect("no LifeStateChangeNotify sent");
+        let next = self.unread.get(life + 1).map(|entry| entry.packet.kind());
+        assert_eq!(next, Some(MessageKind::SceneEntityDisappearNotify));
+
         let died = LifeStateChangeNotify {
             entity_id: id.raw(),
             life_state: LifeState::Dead.code(),
@@ -628,7 +618,10 @@ impl Harness {
             self.sent::<LifeStateChangeNotify>(),
             [(Recipient::Players(vec![OWNER]), died)]
         );
+
         let gone = self.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].0, Recipient::Player(OWNER));
         assert_eq!(gone[0].1.entity_list, [id.raw()]);
         assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
     }
