@@ -114,11 +114,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `SceneDespawned`,
-  and the enter and team events (`EnteredScene`, `TransferFinished` and others).
+  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, and the enter and
+  team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id`, `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-- `src/info.rs`: `InfoHooks`, `build_entity_info`, `ShownLook` and the avatar costume notify.
+- `src/info.rs`: `InfoHooks` (with the scene `despawning` hooks), `build_entity_info`,
+  `ShownLook` and the avatar costume notify.
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
@@ -146,8 +147,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene` (emits `SceneDespawned`),
-  `players_in_scene`.
+  `SceneLayout(s)`, `get_or_spawn_scene_of_kind`, `despawn_scene` (runs the `despawning` hooks
+  first), `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh

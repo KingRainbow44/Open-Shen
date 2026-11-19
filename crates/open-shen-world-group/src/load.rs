@@ -10,7 +10,7 @@ use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::events::{SceneDespawned, SceneEnterDone};
+use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::game_minutes;
@@ -574,17 +574,19 @@ fn drop_unused_chunk(world: &mut World, group: GroupId) {
 }
 
 /// Groups of a despawned scene go without Lua or notify; only a block scene's are saved.
-fn drop_orphans(world: &mut World) {
-    let orphans: Vec<(Entity, GroupId, BlockId)> = {
+fn drop_groups(world: &mut World, gone: impl Fn(&World, Entity) -> bool) {
+    let dropped: Vec<(Entity, GroupId, BlockId, SceneKind)> = {
         let mut query = world.query::<(Entity, &Group)>();
         query
             .iter(world)
-            .filter(|(_, group)| world.get::<SceneRoot>(group.key.scene).is_none())
-            .map(|(entity, group)| (entity, group.key.group, group.block))
+            .filter(|(_, group)| gone(world, group.key.scene))
+            .map(|(entity, group)| (entity, group.key.group, group.block, group.scene_kind))
             .collect()
     };
-    for (group, group_id, block) in orphans {
-        if let Err(error) = store_group(world, group, block) {
+    for (group, group_id, block, kind) in dropped {
+        if !keeps_seeds(kind)
+            && let Err(error) = store_group(world, group, block)
+        {
             error!("group {group_id}: save with its despawned scene failed: {error}");
         }
         cancel_group_timers(world, group);
@@ -592,15 +594,15 @@ fn drop_orphans(world: &mut World) {
         drop_unused_chunk(world, group_id);
         debug!("group {group_id} dropped with its despawned scene");
     }
+
     world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
-        reloads
-            .0
-            .retain(|scene, _| world.get::<SceneRoot>(*scene).is_some());
+        reloads.0.retain(|scene, _| !gone(world, *scene));
     });
 }
 
-pub(crate) fn on_scene_despawned(world: &mut World, _: &SceneDespawned) {
-    drop_orphans(world);
+/// 039's despawning hook: members still exist, so a room group saves its gadget parts.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    drop_groups(world, |_, held| held == scene);
 }
 
 /// Official `saveGroupToBin`: dungeon and home scenes keep no block data, the rest blocks.
@@ -1071,7 +1073,6 @@ function action_ping(context, evt) Record(context, "ping") end
         let dungeon = harness.dungeon();
         let group = harness.load(dungeon, 7);
         despawn_scene(&mut harness.world, dungeon);
-        harness.settle();
         assert!(harness.world.get_entity(group).is_err());
     }
 

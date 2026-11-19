@@ -15,13 +15,15 @@ use open_shen_types::{
 };
 use open_shen_world_gadget::{GadgetState, gadget_state, kill_monster};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
-use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
 use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_group::{ScriptInputs, member};
 use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
+use open_shen_world_scene::scene::{
+    SceneLayout, SceneLayouts, despawn_scene, get_or_spawn_scene_of_kind,
+};
 
 const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -163,16 +165,18 @@ fn scene_scripts(cache: &Arc<ScriptCache>) -> SceneScripts {
     )
 }
 
-/// One owner's big world: a fresh one stands for the world task after a logout.
+/// One owner's world: a fresh one stands for the world task after a logout.
 struct OwnerWorld {
     world: World,
     registry: Arc<Registry>,
     react: Schedule,
     scene: Entity,
+    kind: SceneKind,
 }
 
 impl OwnerWorld {
-    fn new() -> Self {
+    /// A `Room` kind spawns scene 3 as a room, as world-group's own harness does with 1001.
+    fn new(kind: SceneKind) -> Self {
         let cache = script_cache();
         let scripts = scene_scripts(&cache);
         let inputs = ScriptInputs {
@@ -214,14 +218,21 @@ impl OwnerWorld {
                 WorldRole::Owner,
             )
             .unwrap();
-        let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+        let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, kind).unwrap();
 
         Self {
             world,
             registry,
             react: parts.react,
             scene,
+            kind,
         }
+    }
+
+    fn respawn_scene(&mut self) {
+        despawn_scene(&mut self.world, self.scene);
+        self.settle();
+        self.scene = get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, self.kind).unwrap();
     }
 
     fn load_camp(&mut self) -> Entity {
@@ -268,7 +279,7 @@ impl OwnerWorld {
 
 #[test]
 fn a_chest_group_unlocks_after_its_monsters_die() {
-    let mut owner = OwnerWorld::new();
+    let mut owner = OwnerWorld::new(SceneKind::BigWorld);
     let camp = owner.load_camp();
     assert_eq!(owner.chest_state(camp), Some(GadgetState::CHEST_LOCKED));
 
@@ -281,7 +292,7 @@ fn a_chest_group_unlocks_after_its_monsters_die() {
 
 #[test]
 fn a_group_reloaded_after_logout_keeps_its_state() {
-    let mut before = OwnerWorld::new();
+    let mut before = OwnerWorld::new(SceneKind::BigWorld);
     let camp = before.load_camp();
     before.kill(camp, 1);
     before.kill(camp, 2);
@@ -297,9 +308,35 @@ fn a_group_reloaded_after_logout_keeps_its_state() {
     assert_eq!(saved.len(), 1);
     drop(before);
 
-    let mut after = OwnerWorld::new();
+    let mut after = OwnerWorld::new(SceneKind::BigWorld);
     insert_loaded_blocks(&mut after.world, saved);
     let camp = after.load_camp();
     assert_eq!(after.chest_state(camp), Some(GadgetState::DEFAULT));
     assert_eq!(after.monster_count(camp), 0);
+}
+
+#[test]
+fn a_room_group_keeps_its_chest_state_after_the_room_despawns() {
+    let mut owner = OwnerWorld::new(SceneKind::Room);
+    let camp = owner.load_camp();
+    owner.kill(camp, 1);
+    owner.kill(camp, 2);
+
+    owner.respawn_scene();
+    let camp = owner.load_camp();
+    assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
+    assert_eq!(owner.monster_count(camp), 0);
+}
+
+#[test]
+fn a_room_group_unloading_when_the_room_despawns_keeps_its_chest_state() {
+    let mut owner = OwnerWorld::new(SceneKind::Room);
+    let camp = owner.load_camp();
+    owner.kill(camp, 1);
+    owner.kill(camp, 2);
+    unload_group(&mut owner.world, camp, UnloadReason::OutOfRange);
+
+    owner.respawn_scene();
+    let camp = owner.load_camp();
+    assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
 }

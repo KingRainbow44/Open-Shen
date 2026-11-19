@@ -27,6 +27,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ExecuteGroupTriggerReq;
 use open_shen_world_scene::aoi::{ViewHooks, update_sight};
+use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
@@ -77,7 +78,6 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_finish_unload);
     r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);
-    r.on_event(load::on_scene_despawned);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
     r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);
@@ -101,6 +101,10 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<ViewHooks>();
     hooks.entered.push(group::on_members_entered_view);
     hooks.exited.push(group::on_members_left_view);
+    world
+        .resource_mut::<InfoHooks>()
+        .despawning
+        .push(load::on_scene_despawning);
     let every = world.resource::<load::GroupLoadConfig>().pass_every;
     let spec = TimerSpec {
         clock: Clock::Wall,

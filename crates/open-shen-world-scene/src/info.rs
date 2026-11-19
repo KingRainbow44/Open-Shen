@@ -22,6 +22,8 @@ pub struct InfoHooks {
     pub team_enter: Vec<fn(&World, Entity, &mut TeamEnterSceneInfo)>,
     /// Run on a copy of the list right after a server-owned entity spawns.
     pub spawned: Vec<fn(&mut World, Entity, ServerEntity)>,
+    /// Run by `despawn_scene` while the scene and its members still exist.
+    pub despawning: Vec<fn(&mut World, Entity)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +156,17 @@ mod tests {
         world.resource_mut::<Order>().0.push("spawned");
     }
 
+    fn count_members(world: &mut World, scene: Entity) {
+        assert!(world.get::<crate::scene::SceneRoot>(scene).is_some());
+        let mut members = world.query::<&InScene>();
+        let held = members
+            .iter(world)
+            .filter(|in_scene| in_scene.scene == scene);
+        if held.count() == 1 {
+            world.resource_mut::<Order>().0.push("despawning");
+        }
+    }
+
     fn costume(world: &mut World, avatar: Entity, costume_id: u32, trace_effect_id: u32) {
         let mut info = world.get_mut::<AvatarSceneInfo>(avatar).unwrap();
         info.0.costume_id = costume_id;
@@ -272,6 +285,23 @@ mod tests {
             .push(mark_scene);
         harness.big_world();
         assert_eq!(harness.world.resource::<Order>().0, ["spawned"]);
+    }
+
+    #[test]
+    fn despawning_hooks_run_while_the_scene_members_exist() {
+        let mut harness = testing::harness();
+        harness.world.init_resource::<Order>();
+        harness
+            .world
+            .resource_mut::<InfoHooks>()
+            .despawning
+            .push(count_members);
+        let scene = harness.big_world();
+        let monster = harness.spawn_in(scene, EntityCategory::Monster, Vec3::ZERO);
+
+        crate::scene::despawn_scene(&mut harness.world, scene);
+        assert_eq!(harness.world.resource::<Order>().0, ["despawning"]);
+        assert!(harness.world.get_entity(monster).is_err());
     }
 
     #[test]

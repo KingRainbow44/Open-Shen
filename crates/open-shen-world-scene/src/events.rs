@@ -95,15 +95,6 @@ pub struct LeftScene {
 
 impl Event for LeftScene {}
 
-/// Emitted by `despawn_scene` once the scene entity and its members are gone.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SceneDespawned {
-    pub scene: Entity,
-    pub scene_id: SceneId,
-}
-
-impl Event for SceneDespawned {}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneInitFinished {
     pub uid: Uid,
