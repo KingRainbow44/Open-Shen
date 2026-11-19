@@ -22,6 +22,10 @@ pub struct ScenePoint {
     pub tran_pos: Vec3,
     pub tran_rot: Vec3,
     pub tran_scene_id: SceneId,
+    #[serde(rename = "type")]
+    pub point_type: ScenePointType,
+    /// Unlocked for everyone from the start, official `SceneJsonConfig::unlocked_point_set`.
+    pub unlocked: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -33,6 +37,27 @@ pub enum ScenePointKind {
     DungeonExit,
     /// Any `$type` the server does not implement, or none.
     #[default]
+    #[serde(other)]
+    Other,
+}
+
+impl ScenePointKind {
+    /// Official `SceneTransPoint` and the point classes deriving from it.
+    pub const fn is_trans_point(self) -> bool {
+        matches!(
+            self,
+            Self::SceneTransPoint | Self::VirtualTransPoint | Self::DungeonEntry
+        )
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ScenePointType {
+    #[default]
+    Normal,
+    Tower,
+    Portal,
     #[serde(other)]
     Other,
 }
@@ -53,6 +78,8 @@ mod tests {
                   "pos": {"x": 104.5, "y": 10.5, "z": 126.25}, "rot": {"y": 180.5},
                   "tranPos": {"x": 9617.5, "y": -323.0, "z": 4350.75}, "tranRot": {"y": 154.0},
                   "tranSceneId": 3, "unlocked": true},
+            "3": {"$type": "SceneTransPoint", "type": "TOWER"},
+            "5": {"$type": "DungeonEntry", "type": "PORTAL"},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "9": {"alias": "", "pos": {"z": 2.0}}
         },
@@ -82,6 +109,32 @@ mod tests {
         let quit = points.get(PointId(7)).unwrap();
         assert_eq!(quit.pos, Vec3::new(1.0, 0.0, 0.0));
         assert_eq!(quit.tran_pos, Vec3::ZERO);
+    }
+
+    #[test]
+    fn the_point_type_defaults_to_normal_and_unlocked_to_false() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+        let point = |id| points.get(PointId(id)).unwrap();
+
+        assert_eq!(
+            (point(1).point_type, point(1).unlocked),
+            (ScenePointType::Normal, true)
+        );
+        assert_eq!(
+            (point(3).point_type, point(3).unlocked),
+            (ScenePointType::Tower, false)
+        );
+        assert_eq!(point(5).point_type, ScenePointType::Portal);
+    }
+
+    #[test]
+    fn dungeon_entries_and_virtual_points_are_trans_points_and_jump_points_are_not() {
+        assert!(ScenePointKind::SceneTransPoint.is_trans_point());
+        assert!(ScenePointKind::VirtualTransPoint.is_trans_point());
+        assert!(ScenePointKind::DungeonEntry.is_trans_point());
+        assert!(!ScenePointKind::PersonalSceneJumpPoint.is_trans_point());
+        assert!(!ScenePointKind::DungeonExit.is_trans_point());
+        assert!(!ScenePointKind::Other.is_trans_point());
     }
 
     #[test]
