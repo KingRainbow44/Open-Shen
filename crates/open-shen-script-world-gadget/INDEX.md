@@ -88,10 +88,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     240021019's two `AutoMonsterTide` calls spawn two monsters of tide 17 and one of tide 18, and
     each one killed is replaced by the next of its list.
   - [ ] **In-game:** in dungeon 3033 (scene 35813), step into region 2116 and pick option 30110
-    on worktop 2021 of group 235813002 (`FightingStage_ByTime.lua`); tide 1 sends four at a
-    time, each elite that spawns every 15 s pauses it (`PauseAutoMonsterTide`), killing the
-    elite resumes it (`ContinueAutoMonster`), and after 60 s `EndMonsterTide` stops it
-    refilling. Waits on 050's dungeon entry, 062's sumo activity and the gallery calls.
+    on worktop 2021 of group 235813002 (`FightingStage_ByTime.lua`); tide 1 keeps five alive.
+    15 s in an elite spawns and pauses it (`PauseAutoMonsterTide`), killing the elite resumes it
+    (`ContinueAutoMonster`) and the next elite comes 15 s later; at 60 s `EndMonsterTide` stops
+    tide 1 refilling. Waits on 050's dungeon entry, 062's sumo activity and the gallery calls.
   - [ ] **In-game:** with group 133220388's hunting suite 4 up (scene 3, near x -2869, y 200,
     z -4275), walk into region 388050; its four 50-monster tides start. Kill the hunted boss;
     `HUNTING_FINISH_FINAL_388056` sets `IS_BOSS_DEAD`, `VARIABLE_CHANGE_388057` calls
