@@ -1033,8 +1033,11 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
 
 - Registering marks the group loadable (validity rule 4) and loads it at once when its scene is
   running and a player is in range; `suite` becomes the target suite. Unregistering drops the
-  owner and unloads when no owner remains. Runtime only, as official: quest state re-registers
-  on `PlayerPhase::Spawned` (058).
+  owner; when no owner remains the group's save goes and the group unloads, as official
+  `GroupsReplacementMgr::unregisterGroups` (`clearGroupBin` on the block, or a dungeon's seeds,
+  then the group "marked unregister cleared" so its unload stores nothing), so the next
+  registration loads it fresh. Runtime only, as official: quest state re-registers on
+  `PlayerPhase::Spawned` (058).
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
   revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
@@ -1910,7 +1913,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `RegisterDailyTaskGroups.revise_level`, and 049's `group_spawn_level` adds the record to the
   spawn level. Tests `a_daily_task_group_loads_at_the_revise_level_of_its_first_registration` and
   `a_saved_group_keeps_its_saved_revise_level_over_the_registered_one`, seen failing on a
-  `todo!()` stub first. Gap found, not built: official unregisters with `clear_bin` (the group's
-  bin is deleted after the unload), while `on_finish_unload` here stores it, so a daily group
-  registered again later restores its old records (dead monsters, revise level) instead of
-  loading fresh.
+  `todo!()` stub first. The unregister gap found here is fixed in the next entry.
+- [11-19-2026] (16:42:42) Review fix on `feat/world-group-daily-revise`: unregistering the last
+  owner of a dynamic group clears its save (`clear_group_bin`: the block store row, or a dungeon's
+  seed; official `clearGroupBin`) and marks a loaded group `UnregisterCleared`, whose unload
+  clears instead of storing, so a daily group registered again loads fresh at the new revise
+  level with its dead monsters back. Tests
+  `a_daily_task_group_registered_again_loads_fresh_at_the_new_revise_level` and
+  `unregistering_a_group_that_is_not_loaded_drops_its_save`, seen failing first. In-game check
+  recorded unticked on `dynamic.rs`; not run.
