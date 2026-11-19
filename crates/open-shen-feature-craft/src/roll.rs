@@ -10,8 +10,8 @@ pub(crate) fn unit(rng: &mut WorldRng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// Above any count a bag can pay for; a client count past it must not cost one draw per trial.
-const EXACT_TRIALS: u32 = 1 << 16;
+/// Above the largest 7.2 stack limit (1,000,000), so any count a bag can pay for draws exactly.
+const EXACT_TRIALS: u32 = 1 << 20;
 
 /// `std::binomial_distribution(trials, probability)`, normal past `EXACT_TRIALS` trials.
 pub(crate) fn binomial(rng: &mut WorldRng, trials: u32, probability: f64) -> u32 {
