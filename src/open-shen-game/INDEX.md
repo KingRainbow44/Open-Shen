@@ -43,8 +43,8 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
 - `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
-  subcommand: loads only the quest area, reports the gate against the stock plugins as text,
-  JSON or one main quest's reasons, and fails only on bad arguments or a pack load error.
+  subcommand: loads only the quest area, reports the gate against the stock plugins, or one main
+  quest's reasons, as text or JSON; fails on bad arguments, an unknown main or a pack load error.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`, `[game]
   region_id`, `[game.player.bag]` (the store overrides as `BagOverrides`, `legendary_key_limit`)
