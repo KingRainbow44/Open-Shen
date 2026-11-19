@@ -203,8 +203,8 @@ async fn drain_audits(audits: &TaskTracker, within: Duration) {
     }
 }
 
-/// 019's agent default; official `lua_script_cache_map_clear_time` is 300 s.
-const GROUP_IDLE: Duration = Duration::from_secs(600);
+/// Official `lua_script_cache_map_clear_time`.
+const GROUP_IDLE: Duration = Duration::from_secs(300);
 /// Official `lua_gc_interval`.
 const GROUP_EVICT_EVERY: Duration = Duration::from_secs(120);
 
@@ -274,7 +274,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_evict_timer_drops_a_group_no_world_fetched_for_ten_minutes() {
+    async fn the_evict_timer_drops_a_group_no_world_fetched_for_five_minutes() {
         let path = "Scene/3/scene3_group7.lua";
         let source = "gadgets = {}\ninit_config = { suite = 1 }\n";
         let cache = ScriptCache::preload([(path.to_owned(), source.as_bytes().to_vec())]);
