@@ -706,6 +706,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - Overlay tables are all keyed by `id` until 017's `server/` row structs exist; the tool has no
   per-table key list, so `VisionLevel` (key `level`) fails the build until then. Is that the
   intended stand-in?
+- `Scripts/` is copied from the 7.1-era scripts with no script overlay, so a fix to a group script
+  (the 3,674 bare chests in `docs/wiki/missing-resources/chest-drops.md` need a `drop_tag` or
+  `chest_drop_id`) is lost on the next build. Should the build gain a script overlay, or should
+  such fixes live in a `Server/` table keyed by scene, group and config id?
 
 ## Progress
 

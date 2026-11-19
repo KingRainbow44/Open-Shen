@@ -924,7 +924,7 @@ Unit tests:
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`.
 
-Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
+Pack test, run when `OPEN_SHEN_TEST_PACK` names the 7.2 pack and skipped with a line when unset:
 
 - `tests/pack.rs`: `every_big_world_gather_point_spawns_as_a_modelled_gadget`.
 
@@ -1067,6 +1067,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   not the script level, and take resin, `take_num` and `life_time` from `boss_chest`. Until
   `ChestKind::Boss` is built (M3) boss chests refuse, as do blossom chests until M8. Keep both
   refusals (agent), or open them as common chests in the meantime?
+- Where does a community-collected drop for a bare chest go? 018's build has no script overlay
+  (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
+  but no file that survives a pack rebuild.
 
 ## Progress
 
@@ -1244,3 +1247,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   output is identical from the 7.2.0 directory and zip. Linked from `docs/INDEX.md` and the
   `chest.rs` entry of the crate index. `tests/pack.rs` now skips with a line when
   `OPEN_SHEN_TEST_PACK` is unset instead of being `#[ignore]` (016 and 019 human answer).
+- [11-19-2026] (00:28:32) Review fixes on the missing resource lists: the generator prints and
+  counts each scene, block or group script that fails to load (1,469 on the 7.2.0 pack, all listed
+  by a scene or block script but absent: 1,467 block scripts and 2 group scripts) and stops on a Lua
+  memory failure, and every header states the count. `empty-drop-rows.md` gains a table column (841
+  `DropTable`, 568 `DropSubTable`, read from `Server/DropSubTable.json` through the now public
+  `PackDir::read`). The drop row headers point at the resource pack repository's
+  `overlay/common/<Table>.json` and 018's layout; `chest-drops.md` says where a script fix goes is
+  still open (new open question). Chest counts are unchanged; output identical from the 7.2.0
+  directory and zip. The design text no longer calls `tests/pack.rs` ignored.
