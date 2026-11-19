@@ -485,10 +485,13 @@ reaches only max HP and the max energy props, as world-combat's `appear_map`.
 `AbilityKey` is the resources type above, re-exported from `key.rs`.
 
 For 053's `AddTeamServerGlobalValue`, `add_server_global_value(world, entity, key, delta) ->
-Option<f32>` is official `Creature::addOrCreateServerGlobalValue`: `None` for a key without the
-`SGV_` prefix (`is_server_global_key`, official `isServerGlobalValueKey`), else a key the entity
-lacks takes `delta` as it is and a held one adds it clamped to 0 and above, written and sent
-through `set_server_global_value`; it returns the new value.
+Option<f32>` is official `Creature::addOrCreateServerGlobalValue`: a key the entity's
+`dynamic_value` lacks (global values, then server global values: official's single map, so an
+`SGV_` key `SetGlobalValueV2` wrote counts) takes `delta` as it is and a held one adds it clamped
+to 0 and above, written and sent through `set_server_global_value`; it returns the new value, or
+`None` when `set_server_global_value` refuses the key. `set_server_global_value` also overwrites a
+global values copy of the key, so `dynamic_value` reads what it wrote. `dynamic_value` is public
+for 053's `GetTeamServerGlobalValue`.
 
 ```rust
 #[derive(Clone, Debug, Default)]
@@ -839,7 +842,8 @@ Unit tests:
 - `avatar/props.rs` (player-core): `ability_props_reach_only_max_hp_and_max_energy`.
 - `seam/avatar.rs` (game): `avatar_info_leaves_ability_buffs_out_of_the_attack`.
 - `values.rs`: `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
-  `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`.
+  `adding_a_server_global_value_creates_it_unclamped_then_floors_the_sum_at_zero`,
+  `adding_to_an_sgv_key_held_as_a_dynamic_value_sums_the_single_map`.
 - `exec/mod.rs`: `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`,
   `a_malformed_expression_evaluates_to_zero_and_fails_nothing`,
   `a_server_global_value_is_read_only_under_the_switch`,

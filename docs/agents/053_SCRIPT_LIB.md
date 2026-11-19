@@ -754,11 +754,15 @@ Per class, how a binding reaches the state and why (001 section 5):
   each `(context, target, key, value)`), in `open-shen-script-world-ability`. The target is a
   creature (avatar, monster, gadget, team, mp level, play team or scene entity; never an NPC or a
   region): `ByConfigId` a monster or gadget of the frame's own group (official
-  `Group::findEntityByConfigId<Creature>`), `ByEntityId` a creature of the frame's scene, and the
+  `Group::findEntityByConfigId<Creature>`), `ByEntityId` a creature of the frame's scene (the
+  scene entity by its `SceneRoot`, since its id's category bits read as a monster), and the
   team calls the team entity of the player `uid` names, who must stand in the frame's scene
   (official `Scene::findPlayer`, then `getTeamEntity`). A missing target or a key without the
   `SGV_` prefix (official `isServerGlobalValueKey`) is -1, else 0. The setters call 044's
   `set_server_global_value`; `AddTeamServerGlobalValue` calls 044's `add_server_global_value`.
+  `GetTeamServerGlobalValue(context, uid, key)` finds the same team entity and returns its 044
+  `dynamic_value` under `key`, any key as official `hasDynamicValue`; a missing player, team
+  entity or key is 0.0, as official's float return.
 - **Scene points** (M5): `HideScenePoint`, `UnhideScenePoint` and `LockCurScenePoint` act on the
   frame scene's owner player with the frame's scene id (official `Scene::getOwnPlayer`, then
   `PlayerSceneComp::hidePoint`, `unhidePoint` and `lockPoint`): 057's `set_point_hidden(..,
