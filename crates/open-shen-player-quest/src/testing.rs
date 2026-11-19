@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
@@ -35,6 +37,25 @@ pub(crate) const SINGLE: MainQuestId = MainQuestId(903);
 pub(crate) const SINGLE_QUEST: QuestId = QuestId(90301);
 /// Its finish content is a type this build cannot parse.
 pub(crate) const BLOCKED_QUEST: QuestId = QuestId(90401);
+/// In `MAIN`, accepted once `QUEST` has failed.
+pub(crate) const AFTER_FAIL: QuestId = QuestId(90103);
+/// A rewind step with a begin exec, and the step after it.
+pub(crate) const REWIND_MAIN: MainQuestId = MainQuestId(905);
+pub(crate) const REWIND: QuestId = QuestId(90501);
+pub(crate) const REWIND_NEXT: QuestId = QuestId(90502);
+/// Begins `HIGH_CHAPTER`, which needs adventure rank `HIGH_LEVEL`.
+pub(crate) const HIGH_QUEST: QuestId = QuestId(90601);
+const HIGH_MAIN: MainQuestId = MainQuestId(906);
+pub(crate) const HIGH_CHAPTER: ChapterId = ChapterId(9002);
+pub(crate) const HIGH_LEVEL: u32 = 30;
+/// Repeatable; `STEP` finishes it, `PARALLEL` waits on `STEP` being unfinished.
+pub(crate) const REPEAT_MAIN: MainQuestId = MainQuestId(907);
+pub(crate) const STEP: QuestId = QuestId(90701);
+pub(crate) const PARALLEL: QuestId = QuestId(90702);
+/// `ENTRANCE` waits on another main; `MIDDLE` holds on a fresh account but is no entrance.
+const ENTRANCE_MAIN: MainQuestId = MainQuestId(908);
+pub(crate) const ENTRANCE: QuestId = QuestId(90801);
+pub(crate) const MIDDLE: QuestId = QuestId(90802);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TestHandlers {
@@ -74,38 +95,113 @@ fn sub(id: QuestId, main: MainQuestId, order: u32, conds: Vec<QuestCond>) -> Sub
 }
 
 fn main_row(id: MainQuestId, active_mode: PlayMode) -> MainQuestRow {
+    let chapter_id = match id {
+        MAIN => Some(CHAPTER),
+        HIGH_MAIN => Some(HIGH_CHAPTER),
+        _ => None,
+    };
     MainQuestRow {
         id,
         active_mode,
+        chapter_id,
         ..MainQuestRow::default()
     }
 }
 
 pub(crate) fn test_tables() -> QuestTables {
     let level = || vec![cond(QuestCondType::PlayerLevelEqualGreater, &[1])];
+    let state = |quest: QuestId, state: QuestState| {
+        vec![cond(
+            QuestCondType::StateEqual,
+            &[i64::from(quest.0), i64::from(state.code())],
+        )]
+    };
+    let set_global = |key: &str, value: &str| QuestExec {
+        kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
+        params: vec![key.into(), value.into()],
+    };
+
     let mut first = sub(QUEST, MAIN, 1, level());
     first.fail_cond = vec![content(TypeName::Known(QuestContentType::TeamDead))];
-    first.finish_exec = vec![QuestExec {
-        kind: TypeName::Known(QuestExecType::SetQuestGlobalVar),
-        params: vec!["9002".into(), "5".into()],
-    }];
-    let finished_first = vec![cond(QuestCondType::StateEqual, &[i64::from(QUEST.0), 3])];
-    let mut last = sub(NEXT, MAIN, 2, finished_first);
+    first.finish_exec = vec![set_global("9002", "5")];
+    first.fail_parent = true;
+    first.is_rewind = true;
+    let mut last = sub(NEXT, MAIN, 2, state(QUEST, QuestState::Finished));
     last.finish_parent = true;
+    let after_fail = sub(AFTER_FAIL, MAIN, 3, state(QUEST, QuestState::Failed));
+
     let mut blocked = sub(BLOCKED_QUEST, MainQuestId(904), 1, level());
     blocked.finish_cond = vec![content(TypeName::Unknown("QUEST_CONTENT_LATER".into()))];
-    let subs = vec![first, last, sub(SINGLE_QUEST, SINGLE, 1, level()), blocked];
+
+    let mut rewind = sub(REWIND, REWIND_MAIN, 1, level());
+    rewind.is_rewind = true;
+    if let Some(accept) = &mut rewind.accept {
+        accept.begin_exec = vec![set_global("9001", "7")];
+    }
+    let rewind_next = sub(
+        REWIND_NEXT,
+        REWIND_MAIN,
+        2,
+        state(REWIND, QuestState::Finished),
+    );
+
+    let mut step = sub(STEP, REPEAT_MAIN, 1, level());
+    step.finish_parent = true;
+    let parallel = sub(
+        PARALLEL,
+        REPEAT_MAIN,
+        2,
+        state(STEP, QuestState::Unfinished),
+    );
+
+    let not_finished = vec![cond(
+        QuestCondType::StateNotEqual,
+        &[i64::from(ENTRANCE.0), 3],
+    )];
+    let subs = vec![
+        first,
+        last,
+        after_fail,
+        sub(SINGLE_QUEST, SINGLE, 1, level()),
+        blocked,
+        rewind,
+        rewind_next,
+        sub(HIGH_QUEST, HIGH_MAIN, 1, level()),
+        step,
+        parallel,
+        sub(
+            ENTRANCE,
+            ENTRANCE_MAIN,
+            1,
+            state(BLOCKED_QUEST, QuestState::Finished),
+        ),
+        sub(MIDDLE, ENTRANCE_MAIN, 2, not_finished),
+    ];
+    let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
+    repeat.repeatable = true;
     let mains = vec![
         main_row(MAIN, PlayMode::All),
         main_row(SINGLE, PlayMode::Single),
         main_row(MainQuestId(904), PlayMode::All),
+        main_row(REWIND_MAIN, PlayMode::All),
+        main_row(HIGH_MAIN, PlayMode::All),
+        repeat,
+        main_row(ENTRANCE_MAIN, PlayMode::All),
     ];
-    let chapter = ChapterRow {
-        id: CHAPTER,
-        begin_quest_id: QUEST,
-        end_quest_id: NEXT,
-        need_player_level: 1,
-    };
+    let chapters = vec![
+        ChapterRow {
+            id: CHAPTER,
+            begin_quest_id: QUEST,
+            end_quest_id: NEXT,
+            need_player_level: 1,
+        },
+        ChapterRow {
+            id: HIGH_CHAPTER,
+            begin_quest_id: HIGH_QUEST,
+            end_quest_id: QuestId(0),
+            need_player_level: HIGH_LEVEL,
+        },
+    ];
     let global_vars = vec![
         QuestGlobalVarRow {
             id: 9001,
@@ -119,7 +215,7 @@ pub(crate) fn test_tables() -> QuestTables {
     QuestTables::new(
         Table::from_rows("mains", mains).unwrap(),
         Table::from_rows("subs", subs).unwrap(),
-        Table::from_rows("chapters", vec![chapter]).unwrap(),
+        Table::from_rows("chapters", chapters).unwrap(),
         Table::from_rows("global vars", global_vars).unwrap(),
     )
 }
@@ -149,6 +245,10 @@ fn state_equal(cx: &CondCx, cond: &QuestCond) -> bool {
     crate::api::state(cx.world, cx.player, quest).code() == u32::try_from(state).unwrap()
 }
 
+fn state_not_equal(cx: &CondCx, cond: &QuestCond) -> bool {
+    !state_equal(cx, cond)
+}
+
 fn set_global(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let key = exec.params[0].parse().unwrap();
     let value = exec.params[1].parse().unwrap();
@@ -175,11 +275,13 @@ const fn content_entry(kind: QuestContentType) -> ContentHandler {
 
 static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
+    cond_entry(QuestCondType::StateNotEqual, state_not_equal),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_holds),
 ];
 
 static REFUSE_CONDS: &[CondHandler] = &[
     cond_entry(QuestCondType::StateEqual, state_equal),
+    cond_entry(QuestCondType::StateNotEqual, state_not_equal),
     cond_entry(QuestCondType::PlayerLevelEqualGreater, level_refused),
 ];
 
@@ -324,6 +426,15 @@ impl Harness {
             is_host: true,
             in_dungeon: false,
         });
+    }
+
+    pub fn set_level(&mut self, level: u32) {
+        set_prop(
+            &mut self.world,
+            self.player,
+            PlayerProp::PlayerLevel,
+            i64::from(level),
+        );
     }
 
     pub fn book(&self) -> &QuestBook {

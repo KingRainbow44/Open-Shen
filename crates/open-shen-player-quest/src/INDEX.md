@@ -11,9 +11,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
   `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
   player-core evaluators for `QuestFinished` and `MainQuestFinished`.
-- `chapter.rs`: `set_state` (forward only, official `setChapterStateByParentQuestId`),
-  `begin_state` (the chapter's level gate), `notify_unsent` and `ChapterStateNotify`; the
-  `Refreshing` marker holds notifies back during the `Login` refresh.
+- `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
+  `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
+  `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
   - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
     the chapter card shows the chapter as done.
 - `cond.rs`: `CondHandler`, `CondCx`, the empty `CONDS` table, `cond_handler`, `eval_conds`
@@ -30,21 +30,27 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   the sorted table lookup.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst rank, the `Login` refresh, the daily reset of
   `today_finish_count`, `QuestUpdateQuestVarReq`.
-- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start, finish
-  and fail with post quests and the chapter end, remove, parent finish, fail and cancel with the
-  child states recorded, rollback, `settle` (official `checkAndUpdateState`), and the `Login`
-  refresh that accepts every quest whose conds hold.
+- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
+  `Unstarted` under the chapter's level), finish and fail with post quests and the chapter end,
+  remove, parent finish with the child states recorded, parent fail and cancel that drop the
+  parent, rollback of a rewind step, `settle` (official `checkAndUpdateState`), and the `Login`
+  refresh that accepts entrances and children whose conds hold.
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
-- `notify.rs`: `quest_proto`, `parent_proto`, the list update, delete and finished parent
-  update notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
+  - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; the chapter
+    card shows the rank lock and the quest waits; reach the rank and relog, and the quest starts.
+  - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
+    once, and after a relog it can be accepted again.
+- `notify.rs`: `quest_proto`, `parent_proto`, the `Refreshing` marker that silences every quest
+  notify during the `Login` refresh, the list update, delete, finished parent update and cancel
+  finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters).
   - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
-- `ops.rs`: `QuestOp`, `AcceptSource`, `QuestOps` and `push`, the official `QuestOperator` queue
-  with its 2000 op drain cap.
+- `ops.rs`: `QuestOp`, `AcceptSource`, `Tell`, `RemoveKind`, `QuestOps`, `push` and `push_all`,
+  the official `QuestOperator` queue and guard with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
   dropped, progress counters are fitted to the row.
 - `proto.rs`: Generated `open_shen.player_quest` messages and the lock test.

@@ -20,6 +20,8 @@ pub enum QuestError {
     SingleMode(QuestId),
     #[error("parent {0} is finished and not repeatable")]
     ParentDone(MainQuestId),
+    #[error("quest {0} is not a rewind step")]
+    NotRewind(QuestId),
 }
 
 impl QuestError {

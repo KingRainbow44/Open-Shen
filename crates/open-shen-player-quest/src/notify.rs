@@ -46,12 +46,24 @@ pub fn parent_proto(parent: &ParentQuest) -> wire::ParentQuest {
     }
 }
 
+/// Set while the `Login` refresh runs, official `refreshQuestComp(is_notify = false)`.
+#[derive(Component, Debug)]
+pub(crate) struct Refreshing;
+
 pub(crate) fn uid(world: &World, player: Entity) -> Option<Uid> {
     world.get::<PlayerUid>(player).map(|uid| uid.0)
 }
 
+/// Whom a quest notify goes to; nobody during the `Login` refresh, the burst carries the state.
+pub(crate) fn audience(world: &World, player: Entity) -> Option<Uid> {
+    if world.get::<Refreshing>(player).is_some() {
+        return None;
+    }
+    uid(world, player)
+}
+
 pub(crate) fn send_list_update(world: &mut World, player: Entity, quest: QuestId) {
-    let Some(uid) = uid(world, player) else {
+    let Some(uid) = audience(world, player) else {
         return;
     };
     let Some(quest) = book(world, player).and_then(|book| book.quest(quest)) else {
@@ -65,7 +77,7 @@ pub(crate) fn send_list_update(world: &mut World, player: Entity, quest: QuestId
 }
 
 pub(crate) fn send_del(world: &mut World, player: Entity, quest: QuestId) {
-    let Some(uid) = uid(world, player) else {
+    let Some(uid) = audience(world, player) else {
         return;
     };
     let notify = wire::QuestDelNotify {
@@ -76,7 +88,7 @@ pub(crate) fn send_del(world: &mut World, player: Entity, quest: QuestId) {
 }
 
 pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQuestId) {
-    let Some(uid) = uid(world, player) else {
+    let Some(uid) = audience(world, player) else {
         return;
     };
     let Some(parent) = book(world, player).and_then(|book| book.parent(main)) else {
@@ -84,6 +96,18 @@ pub(crate) fn send_parent_update(world: &mut World, player: Entity, main: MainQu
     };
     let notify = wire::FinishedParentQuestUpdateNotify {
         parent_quest_list: vec![parent_proto(parent)],
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
+/// Official `notifyCancelFinishParentQuest`.
+pub(crate) fn send_cancel_finished(world: &mut World, player: Entity, main: MainQuestId) {
+    let Some(uid) = audience(world, player) else {
+        return;
+    };
+    let notify = wire::CancelFinishParentQuestNotify {
+        parent_quest_id: main.0,
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);

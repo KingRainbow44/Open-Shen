@@ -23,11 +23,18 @@ pub enum AcceptSource {
     Reputation,
 }
 
-/// Whether a removal tells the client; a parent's end removes its children silently.
+/// Whether a removal tells the client; a parent's finish removes its children silently.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Tell {
     Client,
     Nobody,
+}
+
+/// Official remove log types; only a rollback's removal skips the post quests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RemoveKind {
+    ParentEnded,
+    Rollback,
 }
 
 /// Official `QuestOperator` ops: quest state never changes re-entrantly.
@@ -47,6 +54,10 @@ pub(crate) enum QuestOp {
     Remove {
         quest: QuestId,
         tell: Tell,
+        kind: RemoveKind,
+    },
+    RemoveParent {
+        main: MainQuestId,
     },
     FinishParent {
         main: MainQuestId,
@@ -80,20 +91,31 @@ pub(crate) type RunOp = fn(&mut World, Entity, QuestOp);
 
 /// Pushes `op` and drains unless a drain is already running further up the stack.
 pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
-    push_with(world, player, op, crate::lifecycle::run);
+    push_all(world, player, [op]);
 }
 
-/// [`push`] with the op runner passed in, so the queue is tested on its own.
-pub(crate) fn push_with(world: &mut World, player: Entity, op: QuestOp, run: RunOp) {
-    let Some(mut ops) = world.get_mut::<QuestOps>(player) else {
-        error!("dropped {op:?} for {player}, which has no quest book");
+/// Official `QuestOperatorGuard`: every op is queued before the first one runs.
+pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
+    push_with(world, player, ops, crate::lifecycle::run);
+}
+
+/// [`push_all`] with the op runner passed in, so the queue is tested on its own.
+pub(crate) fn push_with(
+    world: &mut World,
+    player: Entity,
+    ops: impl IntoIterator<Item = QuestOp>,
+    run: RunOp,
+) {
+    let Some(mut queue) = world.get_mut::<QuestOps>(player) else {
+        let dropped: Vec<QuestOp> = ops.into_iter().collect();
+        error!("dropped {dropped:?} for {player}, which has no quest book");
         return;
     };
-    ops.queue.push_back(op);
-    if ops.draining == Draining::Busy {
+    queue.queue.extend(ops);
+    if queue.draining == Draining::Busy {
         return;
     }
-    ops.draining = Draining::Busy;
+    queue.draining = Draining::Busy;
 
     let mut ran = 0;
     while let Some(op) = next(world, player) {
@@ -105,8 +127,8 @@ pub(crate) fn push_with(world: &mut World, player: Entity, op: QuestOp, run: Run
         ran += 1;
     }
 
-    if let Some(mut ops) = world.get_mut::<QuestOps>(player) {
-        ops.draining = Draining::Idle;
+    if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
+        queue.draining = Draining::Idle;
     }
 }
 
@@ -157,7 +179,7 @@ mod tests {
             _ => &[],
         };
         for &id in pushed {
-            push_with(world, player, finish(id), nest);
+            push_with(world, player, [finish(id)], nest);
         }
     }
 
@@ -166,14 +188,14 @@ mod tests {
         let QuestOp::Finish { quest } = op else {
             return;
         };
-        push_with(world, player, finish(quest.0 + 1), forever);
+        push_with(world, player, [finish(quest.0 + 1)], forever);
     }
 
     #[test]
     fn ops_pushed_during_a_drain_run_after_the_current_op() {
         let (mut world, player) = world();
 
-        push_with(&mut world, player, finish(1), nest);
+        push_with(&mut world, player, [finish(1)], nest);
 
         let ran = &world.resource::<Ran>().0;
         assert_eq!(ran, &[finish(1), finish(2), finish(3), finish(4)]);
@@ -184,10 +206,23 @@ mod tests {
     }
 
     #[test]
+    fn ops_pushed_together_all_queue_before_the_first_runs() {
+        let (mut world, player) = world();
+
+        push_with(&mut world, player, [finish(1), finish(5)], nest);
+
+        let ran = &world.resource::<Ran>().0;
+        assert_eq!(
+            ran,
+            &[finish(1), finish(5), finish(2), finish(3), finish(4)]
+        );
+    }
+
+    #[test]
     fn a_runaway_drain_stops_at_the_cap_and_clears_the_queue() {
         let (mut world, player) = world();
 
-        push_with(&mut world, player, finish(1), forever);
+        push_with(&mut world, player, [finish(1)], forever);
 
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP);
         let ops = world.get::<QuestOps>(player).unwrap();
@@ -197,9 +232,9 @@ mod tests {
         push_with(
             &mut world,
             player,
-            QuestOp::FinishParent {
+            [QuestOp::FinishParent {
                 main: MainQuestId(1),
-            },
+            }],
             forever,
         );
         assert_eq!(world.resource::<Ran>().0.len(), DRAIN_CAP + 1);
@@ -211,7 +246,7 @@ mod tests {
         world.init_resource::<Ran>();
         let player = world.spawn_empty().id();
 
-        push_with(&mut world, player, finish(1), nest);
+        push_with(&mut world, player, [finish(1)], nest);
 
         assert!(world.resource::<Ran>().0.is_empty());
     }

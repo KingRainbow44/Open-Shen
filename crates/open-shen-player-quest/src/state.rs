@@ -29,7 +29,7 @@ pub enum ParentQuestState {
     Canceled = 3,
 }
 
-/// Wire values: proto `ChapterState`; a chapter only moves forward.
+/// Wire values: proto `ChapterState`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum ChapterState {
@@ -100,10 +100,10 @@ pub struct SubQuest {
 pub struct ParentQuest {
     pub id: MainQuestId,
     pub state: ParentQuestState,
-    /// Each child's last state, recorded when the parent ended.
+    /// Each child's last state, recorded when the parent finished.
     pub children: BTreeMap<QuestId, QuestState>,
     pub quest_vars: [i32; QUEST_VAR_COUNT],
-    /// Bumped on every var write; the client sends it back with its own writes.
+    /// Bumped on every server var write; the client sends it back with its own writes.
     pub quest_var_seq: u32,
     pub reward_index: u32,
     pub total_finish_count: u32,
@@ -136,7 +136,7 @@ pub struct Chapter {
     pub notified: Notified,
 }
 
-/// The player's quests; a finished parent stays for ever with its counts.
+/// The player's quests; a finished parent stays for ever, a failed or cancelled one is dropped.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct QuestBook {
     pub(crate) quests: BTreeMap<QuestId, SubQuest>,

@@ -5,7 +5,7 @@ use open_shen_proto::game as wire;
 use open_shen_types::{MainQuestId, QuestId, Retcode};
 
 use crate::event::QuestGlobalVarChanged;
-use crate::notify::uid;
+use crate::notify::{audience, uid};
 use crate::state::{QUEST_VAR_COUNT, QuestBook};
 use crate::tables;
 
@@ -90,15 +90,17 @@ pub fn set_global_var(world: &mut World, player: Entity, key: u32, value: i32) {
     let Some(uid) = uid(world, player) else {
         return;
     };
-    let notify = wire::QuestGlobalVarNotify {
-        var_list: vec![wire::QuestGlobalVar {
-            key,
-            value,
+    if audience(world, player).is_some() {
+        let notify = wire::QuestGlobalVarNotify {
+            var_list: vec![wire::QuestGlobalVar {
+                key,
+                value,
+                ..Default::default()
+            }],
             ..Default::default()
-        }],
-        ..Default::default()
-    };
-    send(world, Recipient::Player(uid), notify);
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
     emit(world, QuestGlobalVarChanged { uid, key, value });
 }
 
@@ -126,7 +128,7 @@ pub(crate) fn send_all_global_vars(world: &mut World, player: Entity) {
 }
 
 fn send_quest_vars(world: &mut World, player: Entity, main: MainQuestId) {
-    let Some(uid) = uid(world, player) else {
+    let Some(uid) = audience(world, player) else {
         return;
     };
     let Some(parent) = world

@@ -2,18 +2,16 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
-use open_shen_types::{ChapterId, MainQuestId};
+use open_shen_resources::{ChapterRow, QuestTables};
+use open_shen_types::{ChapterId, MainQuestId, QuestId};
+use tracing::warn;
 
 use crate::event::ChapterStateChanged;
-use crate::notify::uid;
+use crate::notify::{audience, uid};
 use crate::state::{Chapter, ChapterState, Notified, QuestBook};
 use crate::tables;
 
-/// Set on the player while the `Login` refresh runs, whose packets the login drops.
-#[derive(Component, Debug)]
-pub(crate) struct Refreshing;
-
-/// Forward only; the client hears now, or at the login burst when this runs inside `Login`.
+/// A backward move is applied with a warn, as official does; a changed state is told again.
 pub(crate) fn set_state(
     world: &mut World,
     player: Entity,
@@ -29,7 +27,10 @@ pub(crate) fn set_state(
         notified: Notified::No,
     });
     if entry.state > state {
-        return;
+        warn!(
+            "chapter {chapter} falls back from {:?} to {state:?}",
+            entry.state
+        );
     }
     let changed = entry.state != state;
     if changed {
@@ -45,70 +46,91 @@ pub(crate) fn set_state(
         };
         emit(world, changed);
     }
-    if world.get::<Refreshing>(player).is_none() {
-        send_chapter(world, player, chapter, state);
-    }
+    send_chapter(world, player, chapter);
 }
 
-/// Official `canStartParentQuest` on the chapter's level gate; the begin time is not read.
-pub(crate) fn begin_state(
-    world: &World,
-    player: Entity,
+/// Official `findChapterConfigByParentQuestId`: the chapter the main row names.
+pub(crate) fn chapter_of(quests: &QuestTables, main: MainQuestId) -> Option<&ChapterRow> {
+    let chapter = quests.mains.get(main)?.chapter_id?;
+    quests.chapters.get(chapter)
+}
+
+/// Official `isChapterBeginMainQuest`.
+pub(crate) fn begun_by_main(quests: &QuestTables, main: MainQuestId) -> Option<ChapterId> {
+    let chapter = chapter_of(quests, main)?;
+    let begin = quests.subs.get(chapter.begin_quest_id)?;
+    (begin.main == main).then_some(chapter.id)
+}
+
+/// Official `isChapterBeginQuest`.
+pub(crate) fn begun_by_quest(
+    quests: &QuestTables,
     main: MainQuestId,
-) -> Option<(ChapterId, ChapterState)> {
-    let data = tables(world);
-    let chapter = data.quest().chapter_begun_by(main)?;
-    let need = data.quest().chapters.get(chapter)?.need_player_level;
-    let level = open_shen_player_core::basic::level(world, player);
-    let state = if level >= need {
-        ChapterState::Begin
-    } else {
-        ChapterState::UnableToBegin
-    };
-    Some((chapter, state))
+    quest: QuestId,
+) -> Option<ChapterId> {
+    let chapter = chapter_of(quests, main)?;
+    (chapter.begin_quest_id == quest).then_some(chapter.id)
 }
 
-/// Official `tryNotifyAllBeginChapter`: every chapter the client has not heard yet.
+/// Official `canStartParentQuest` on the chapter's level; the activity pre-open is not read.
+pub(crate) fn can_start_parent(world: &World, player: Entity, main: MainQuestId) -> bool {
+    let data = tables(world);
+    let Some(chapter) = chapter_of(data.quest(), main) else {
+        return true;
+    };
+    open_shen_player_core::basic::level(world, player) >= chapter.need_player_level
+}
+
+/// Official `tryNotifyAllBeginChapter`: every begun chapter the client has not heard yet.
 pub(crate) fn notify_unsent(world: &mut World, player: Entity) {
-    let unsent: Vec<Chapter> = world
+    let unsent: Vec<ChapterId> = world
         .get::<QuestBook>(player)
         .map(|book| {
             book.chapters
                 .values()
-                .filter(|chapter| chapter.notified == Notified::No)
-                .copied()
+                .filter(|chapter| chapter.state == ChapterState::Begin)
+                .map(|chapter| chapter.id)
                 .collect()
         })
         .unwrap_or_default();
     for chapter in unsent {
-        send_chapter(world, player, chapter.id, chapter.state);
+        send_chapter(world, player, chapter);
     }
 }
 
-fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId, state: ChapterState) {
-    let Some(uid) = uid(world, player) else {
+/// Official `Chapter::notifyChapter`: a chapter already told stays silent.
+fn send_chapter(world: &mut World, player: Entity, chapter: ChapterId) {
+    let Some(uid) = audience(world, player) else {
         return;
     };
+    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
+        return;
+    };
+    let Some(entry) = book.chapters.get_mut(&chapter) else {
+        return;
+    };
+    if entry.notified == Notified::Yes {
+        return;
+    }
+    entry.notified = Notified::Yes;
+    let state = entry.state;
+
     let notify = wire::ChapterStateNotify {
         chapter_id: chapter.0,
         chapter_state: wire::ChapterState(state.code() as i32),
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
-    if let Some(mut book) = world.get_mut::<QuestBook>(player)
-        && let Some(entry) = book.chapters.get_mut(&chapter)
-    {
-        entry.notified = Notified::Yes;
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::notify::Refreshing;
     use crate::testing::{CHAPTER, Harness};
 
     #[test]
-    fn a_chapter_never_moves_back() {
+    fn a_chapter_moving_back_takes_the_new_state_and_is_told_again() {
         let mut harness = Harness::new();
         let (world, player) = (&mut harness.world, harness.player);
 
@@ -117,10 +139,23 @@ mod tests {
 
         assert_eq!(
             harness.book().chapter(CHAPTER).unwrap().state,
-            ChapterState::End
+            ChapterState::Begin
         );
+        let sent: Vec<wire::ChapterStateNotify> = crate::testing::of(&harness.sent());
+        let states: Vec<i32> = sent.iter().map(|notify| notify.chapter_state.0).collect();
+        assert_eq!(states, [3, 2]);
+    }
+
+    #[test]
+    fn a_chapter_already_told_its_state_is_not_told_again() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        set_state(world, player, CHAPTER, ChapterState::Begin);
+        set_state(world, player, CHAPTER, ChapterState::Begin);
+
         let notify: wire::ChapterStateNotify = harness.only_sent();
-        assert_eq!(notify.chapter_state, wire::ChapterState(3));
+        assert_eq!(notify.chapter_id, CHAPTER.0);
     }
 
     #[test]
@@ -136,6 +171,19 @@ mod tests {
         let notify: wire::ChapterStateNotify = harness.only_sent();
         assert_eq!(notify.chapter_id, CHAPTER.0);
         notify_unsent(&mut harness.world, player);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn an_unsent_chapter_that_is_not_begun_stays_silent_at_login() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(Refreshing);
+        set_state(&mut harness.world, player, CHAPTER, ChapterState::End);
+        harness.world.entity_mut(player).remove::<Refreshing>();
+
+        notify_unsent(&mut harness.world, player);
+
         assert!(harness.sent().is_empty());
     }
 }

@@ -75,8 +75,9 @@ pub fn force_fail(world: &mut World, player: Entity, quest: QuestId) -> Result<(
     Ok(())
 }
 
+/// Official `cancelParentQuest`; a finished parent is cancelled too, and its record dropped.
 pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
-    if parent_state(world, player, main) != Some(ParentQuestState::None) {
+    if parent_state(world, player, main).is_none() {
         return Err(Retcode::QUEST_NOT_EXIST);
     }
     push(world, player, QuestOp::CancelParent { main });
@@ -88,7 +89,7 @@ pub fn check_state(world: &mut World, player: Entity, quest: QuestId) {
     crate::lifecycle::check_state(world, player, quest);
 }
 
-/// Official `rollbackParentQuest`: later steps removed, `to` started again.
+/// Official `rollbackParentQuest`: later steps removed, a rewind `to` accepted again.
 pub fn rollback_parent(
     world: &mut World,
     player: Entity,
