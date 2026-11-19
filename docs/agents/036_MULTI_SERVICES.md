@@ -1372,3 +1372,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `BlueprintBin` moved to `open_shen/common.proto` and `multi.proto` gained `LookupBlueprintRsp`.
   `open-shen-common` pins `MailBody` (both `content` arms), `CalendarEntryBin` and `BlueprintBin`
   with golden tests, every field set. The `run` and `serve_alive` docs name a stopped task.
+- [11-19-2026] (15:00:42) 029 now serves `R.dbgate.multi.{load,save,delete}`, so `BlobStore` has
+  a real dbgate behind it, one lane per `(kind, owner)`.

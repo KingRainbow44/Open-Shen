@@ -640,7 +640,7 @@ id store 0 and are never deduplicated.
 | Operation | Retried with the same body | Why it is safe |
 |---|---|---|
 | uid | same uid | `allocate_uid` returns the existing row |
-| loads, find | same data | reads |
+| loads, find, multi load | same data | reads |
 | player, home, block save | `WRITTEN` again | equal `data_version` overwrites with equal bytes (014) |
 | append with a request id | `DUPLICATE`, original seq | unique `(uid, request_id)` |
 | append without one | a second row | nothing; 036 decides whether to send an id |
@@ -648,6 +648,8 @@ id store 0 and are never deduplicated.
 | reactivate | `SUCC` with the standing again | a player no longer deleted is not refused |
 | block delete | deletes 0 the second time | delete by id; the hold is only extended |
 | park | `SUCC` again, nothing changes | insert guarded by `(uid, seq)` |
+| multi save | `WRITTEN` again | equal `data_version` overwrites (036, the `save_player` rule) |
+| multi delete | `SUCC` again, nothing deleted | delete by key |
 | dead delete | `deleted = false` the second time | delete by key |
 | import | `STALE` the second time | `expected_data_version` no longer matches |
 
@@ -727,7 +729,7 @@ pub enum DbgateError {
 Metrics, through the `metrics` facade and the bootstrap's `/metrics` (022), named under 022's
 rules and with no unbounded label (no uid, account or block id):
 `open_shen_dbgate_jobs_total{operation, outcome}`, `open_shen_dbgate_saves_total{aggregate,
-result}` (`SaveResult` per player, home and block), `open_shen_dbgate_lane_full_total`,
+result}` (`SaveResult` per player, home, block and multi blob), `open_shen_dbgate_lane_full_total`,
 `open_shen_dbgate_job_seconds{operation}` (histogram), `open_shen_dbgate_login_block_pages`
 (histogram), `open_shen_dbgate_offline_ops_parked_total{via}` (`park` or `trim`).
 
@@ -766,7 +768,15 @@ Unit tests:
   `a_delete_over_the_id_limit_is_invalid`, `a_save_over_the_block_limit_is_invalid`,
   `a_dead_seq_above_upto_is_invalid`,
   `a_dead_reason_over_1024_bytes_is_invalid`,
-  `a_uid_ban_answers_black_uid_with_its_end_and_reason`.
+  `a_uid_ban_answers_black_uid_with_its_end_and_reason`,
+  `a_multi_blob_kind_over_u16_is_invalid`, `a_multi_save_without_a_blob_is_invalid`,
+  `a_multi_save_with_data_version_zero_is_invalid`,
+  `a_multi_blob_round_trips_between_the_wire_and_the_row`.
+- `service.rs`, in-process broker on an in-memory SQLite `Store`:
+  `multi_blob_saves_for_one_owner_run_in_order` (the owner's lane held until all are queued),
+  `a_saved_multi_blob_loads_back_by_owner_and_by_key`,
+  `a_multi_blob_save_below_the_stored_version_is_stale_and_names_it`,
+  `deleting_a_multi_blob_twice_reports_false_the_second_time`.
 - `lanes.rs`: `the_same_uid_always_maps_to_the_same_lane`,
   `jobs_for_one_uid_run_in_submit_order` (paused time, a slow first job),
   `a_full_lane_refuses_without_awaiting`, `drain_finishes_queued_jobs_before_returning`.
@@ -796,7 +806,6 @@ Integration tests in `tests/ops.rs`, on an in-memory SQLite `Store`:
 - `list_returns_ops_after_the_cursor_and_reports_more`
 - `an_append_for_a_uid_without_a_player_row_is_no_such_player`
 - `two_appends_without_a_request_id_both_queue`
-- `multi_blob_saves_for_one_owner_run_in_order`
 - `find_by_nickname_never_returns_blobs`
 - `import_with_a_wrong_expected_version_writes_nothing`
 - `a_banned_uid_is_answered_black_uid`
@@ -895,7 +904,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
 - [ ] `ops.rs`: the integration suite red, then each operation until green.
 - [ ] `purge.rs`: purge tests on paused time, then the task.
 - [x] `service.rs` and `run`: service tests on the in-process broker, then the serve loop,
-  presence, drain and the metrics (except `R.dbgate.multi.*`, waiting on 036).
+  presence, drain and the metrics.
+- [x] `R.dbgate.multi.{load,save,delete}` over 036's store methods: convert and service tests
+  first, then the handlers on one `LaneKey::Multi` lane per `(kind, owner)`.
 - [x] `load_config` and the three-line `main.rs` (022).
 - [x] Record the in-game checks in `src/open-shen-dbgate/INDEX.md`; run the full gate.
 - [x] `paging.rs`: the cap test builds a full page of `MAX_BLOCK_PAGE` (30) blocks instead of
@@ -1000,3 +1011,15 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
 - [11-18-2026] (22:45:35) Review fixes: the block delete text names `max_node_hold_ms` as its
   hold cap, and plan 035's import sends deletes of at most `max_blocks_per_delete` ids. Docs
   only, no new tests or in-game checks.
+- [11-19-2026] (15:00:42) `R.dbgate.multi.{load,save,delete}` served (caller multi), each a
+  straight call to 036's `load_multi_blobs`, `save_multi_blob` and `delete_multi_blob` on one
+  `LaneKey::Multi { kind, owner }` lane. Agent picks: a `kind` over `u16` is
+  `InvalidRequest::BlobKindTooLarge`, a save without its `MultiBlob` is `NoMultiBlob`, and a save
+  at `data_version` 0 is `ZeroVersion` like the other saves, all `BadRequest`; no supersede skip,
+  as for blocks; multi saves count under `open_shen_dbgate_saves_total{aggregate="multi"}`.
+  `multi_blob_saves_for_one_owner_run_in_order` moved from `tests/ops.rs` to `service.rs`'s unit
+  tests, since the order comes from the lanes, which `ops` never sees. Every new test was seen
+  failing on `todo!()` first, and the ordering test also against an unkeyed lane.
+  `an_undecodable_request_is_answered_with_bad_request` now waits for `player.find` itself
+  rather than `player.uid`, which it raced. No new in-game checks: no client-visible behaviour
+  uses these blobs until multi's mail slice.

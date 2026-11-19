@@ -1,7 +1,8 @@
 # Index of `open-shen-dbgate/`
 
 The dbgate server: the region's only door to player, block and home rows, offline ops and their
-dead-letter list, region bans, player deletes and wish history, served as queue-group rpcs.
+dead-letter list, region bans, player deletes, wish history and multi's blobs, served as
+queue-group rpcs.
 
 ## Notes
 
@@ -14,9 +15,9 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
   refused, as `heartbeat_interval`, and `[broker] request_timeout_ms`, capped at
   `max_node_hold_ms`, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
-  ways, the uid lookup reply with a ban's end and reason.
-- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
-  `SupersedeTable`.
+  ways, the uid lookup reply with a ban's end and reason, the multi blob key and record.
+- `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey` (player,
+  home, account, multi blob `(kind, owner)`, unkeyed), `Job`, `SupersedeTable`.
 - `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
   `load_config` re-export.
   - [ ] **In-game:** start the region and log in; node's `/metrics` reads

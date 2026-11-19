@@ -193,14 +193,12 @@ async fn an_undecodable_request_is_answered_with_bad_request() {
     let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
     let served = start(&bus, 1, &db, &shutdown);
     let client = broker(&bus, ServiceKind::Admin, 1);
-    until_served(&client).await;
 
     let garbage = AppendOfflineOpReq {
         payload: vec![0xff, 0xfe],
         ..AppendOfflineOpReq::default()
     };
-    let route = client.route(&FIND_WITH_BYTES);
-    let result = client.request(&route, &garbage, &Context::default()).await;
+    let result = once_served(&client, &FIND_WITH_BYTES, &garbage).await;
     assert!(matches!(
         result,
         Err(BrokerError::Remote {

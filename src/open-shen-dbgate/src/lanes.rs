@@ -15,6 +15,10 @@ pub(crate) enum LaneKey {
     Player(Uid),
     Home(Uid),
     Account(AccountId),
+    Multi {
+        kind: u32,
+        owner: u32,
+    },
     /// Admin finds and the dead-letter list of every uid, spread by a counter.
     Unkeyed(u64),
 }
@@ -30,7 +34,7 @@ impl LaneKey {
     pub(crate) fn uid(self) -> Option<Uid> {
         match self {
             Self::Player(uid) | Self::Home(uid) => Some(uid),
-            Self::Account(_) | Self::Unkeyed(_) => None,
+            Self::Account(_) | Self::Multi { .. } | Self::Unkeyed(_) => None,
         }
     }
 }
