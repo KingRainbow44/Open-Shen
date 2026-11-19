@@ -140,6 +140,12 @@ pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId)
         return false;
     }
 
+    remove_child_modifiers(world, entity, id);
+    true
+}
+
+/// Every modifier on any entity whose parent is `id` on `entity`.
+pub(crate) fn remove_child_modifiers(world: &mut World, entity: Entity, id: InstancedAbilityId) {
     let mut holders = world.query::<(Entity, &Modifiers)>();
     let children: Vec<_> = holders
         .iter(world)
@@ -156,7 +162,6 @@ pub fn remove_ability(world: &mut World, entity: Entity, id: InstancedAbilityId)
     for (holder, key) in children {
         remove_modifier(world, holder, key);
     }
-    true
 }
 
 pub fn find_by_hash(

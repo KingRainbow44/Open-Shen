@@ -10,7 +10,9 @@ use tracing::debug;
 
 use crate::error::AbilityError;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
-use crate::instance::{Abilities, AbilityInstance, DEFAULT_OVERRIDE, Origin, remove_ability};
+use crate::instance::{
+    Abilities, AbilityInstance, DEFAULT_OVERRIDE, Origin, remove_ability, remove_child_modifiers,
+};
 use crate::invoke::resolve;
 use crate::modifier::{
     AppliedModifier, Durability, ModifierKey, ModifierScope, Modifiers, apply_modifier,
@@ -95,10 +97,14 @@ pub(crate) fn handle(
         {
             let id = InstancedAbilityId(head.instanced_ability_id);
             if remove_ability(world, entity, id) {
-                Ok(())
-            } else {
-                Err(missing_instance(world, entity, id))
+                return Ok(());
             }
+
+            let error = missing_instance(world, entity, id);
+            if matches!(error, AbilityError::Unseen(..)) {
+                remove_child_modifiers(world, entity, id);
+            }
+            Err(error)
         }
         AbilityData::AbilityMetaSetModifierApplyEntity(apply) => {
             if let Some(modifier) = modifier_mut(world, entity, &head) {

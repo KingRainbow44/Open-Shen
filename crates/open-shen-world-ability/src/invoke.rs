@@ -226,10 +226,12 @@ mod tests {
         ability_scalar_value_entry, ability_string,
     };
     use open_shen_proto::{Command, Version};
-    use open_shen_resources::key_hash;
+    use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
 
     use super::*;
+    use crate::modifier::Modifiers;
+    use crate::state::AbilityStates;
     use crate::testing::{GUEST, Harness, OWNER};
     use crate::values::GlobalValues;
 
@@ -606,6 +608,49 @@ mod tests {
             ]),
         );
 
+        assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
+    }
+
+    #[test]
+    fn removing_an_unseen_ability_removes_its_modifiers_and_their_states() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let id = harness.entity_id(avatar);
+        harness.clear_sent();
+        let added = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
+            parent_ability_name: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str("Test_Guarded".to_owned())),
+                ..AbilityString::default()
+            }),
+            modifier_local_id: 1,
+            ..AbilityMetaModifierChange::default()
+        });
+        let invincible = |harness: &Harness| {
+            harness
+                .world
+                .get::<AbilityStates>(avatar)
+                .is_some_and(|states| states.has(AbilityState::Invincible))
+        };
+
+        harness.ability_invoke(
+            OWNER,
+            notify(vec![
+                raw(id, AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY),
+                on_unseen(id, added),
+            ]),
+        );
+        assert!(invincible(&harness));
+        let mut remove = raw(id, AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY);
+        remove.head = Some(AbilityInvokeEntryHead {
+            instanced_ability_id: 40,
+            ..AbilityInvokeEntryHead::default()
+        });
+        harness.ability_invoke(OWNER, notify(vec![remove]));
+
+        let modifiers = harness.world.get::<Modifiers>(avatar).unwrap();
+        assert_eq!(modifiers.iter().count(), 0);
+        assert!(!invincible(&harness));
         assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
     }
 
