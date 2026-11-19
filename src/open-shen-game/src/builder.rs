@@ -49,7 +49,12 @@ impl GameBuilder {
     }
 
     pub fn stock() -> Self {
-        let builder = Self::new().offline_op(OfflineOpKind::GrantItems, offline::grant_items);
+        let builder = Self::new()
+            .offline_op(OfflineOpKind::GrantItems, offline::grant_items)
+            .offline_op(
+                OfflineOpKind::AuditResult,
+                crate::seam::audit::on_audit_result,
+            );
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))
@@ -234,9 +239,11 @@ mod tests {
     }
 
     #[test]
-    fn the_stock_builder_handles_grants() {
+    fn the_stock_builder_handles_grants_and_audit_verdicts() {
         let table = GameBuilder::stock().assemble().unwrap().offline_ops;
-        assert!(table.contains_key(&OfflineOpKind::GrantItems));
+        for kind in [OfflineOpKind::GrantItems, OfflineOpKind::AuditResult] {
+            assert!(table.contains_key(&kind), "{kind:?}");
+        }
     }
 
     #[test]

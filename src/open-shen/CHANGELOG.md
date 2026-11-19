@@ -47,7 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`CoreOmitted`, `OmittedButRequired`, `Command`, `Registry`); the game's own plugins and
   `game-seam` always register last.
 - `GameBuilder::offline_op` and `BuildError::DuplicateOfflineOp`; the stock builder registers
-  the `GrantItems` handler, and an op whose kind has no handler is parked.
+  the `GrantItems` and `AuditResult` handlers, and an op whose kind has no handler is parked.
 - The game's counters `open_shen_game_offline_ops_applied_total` and
   `open_shen_game_offline_ops_parked_total` (label `kind`) and
   `open_shen_game_offline_op_holds_total` (label `step`).
