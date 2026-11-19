@@ -739,7 +739,7 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
-    use open_shen_world_scene::aoi::{Eye, SceneSight};
+    use open_shen_world_scene::aoi::SceneSight;
     use open_shen_world_scene::events::SceneEnterDone;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -834,10 +834,10 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
     fn an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads() {
         let setup = Setup {
             groups: &[(1, NEAR, PLAIN)],
-            layout_begin: Vec2::new(50.0, 50.0),
+            layout_begin: Vec2::new(55.0, 55.0),
             ..Setup::default()
         };
-        let (from, to) = (Vec3::new(160.0, 0.0, 150.0), Vec3::new(210.0, 0.0, 150.0));
+        let (from, to) = (Vec3::new(196.0, 0.0, 150.0), Vec3::new(204.0, 0.0, 150.0));
         let mut harness = Harness::new(setup);
         let scene = harness.big_world();
         harness.enter(OWNER, scene, from);
@@ -845,15 +845,11 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
         harness.tick();
 
         let sight = harness.world.get::<SceneSight>(scene).unwrap();
-        let normal_cell = |pos| match sight.eye(avatar, pos) {
-            Eye::Grid { cells } => cells[VisionLevel::Normal as usize],
-            Eye::Room(_) => unreachable!("the big world sights by grid"),
-        };
-        assert_eq!(normal_cell(from), normal_cell(to));
+        assert_eq!(sight.eye(avatar, from), sight.eye(avatar, to));
 
         harness.walk(avatar, to);
         let record = &harness.world.resource::<GroupReload>().0[&scene];
-        assert_eq!(record.last_pos[&OWNER], Vec2::new(210.0, 150.0));
+        assert_eq!(record.last_pos[&OWNER], Vec2::new(204.0, 150.0));
     }
 
     const RELOAD_REGION: &str = r#"
