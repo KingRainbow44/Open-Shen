@@ -943,6 +943,29 @@ mod tests {
         }
 
         #[tokio::test(start_paused = true)]
+        async fn a_login_from_dbgate_takes_its_rows_over_a_world_still_running() {
+            let (mut harness, world) = logged_in().await;
+            dirty(&world).await;
+            log_out(&world).await;
+            let (blob, version) = born::saved_offline(&mut harness).await;
+            let foreign = BlockGroups::from([(GroupId(7), SaveEnvelope::default())]);
+            let row = open_shen_transport::proto::BlockData {
+                block_id: BLOCK.0,
+                data_version: 5,
+                blob: envelope::seal_block(&foreign).unwrap().as_bytes().to_vec(),
+                ..open_shen_transport::proto::BlockData::default()
+            };
+            harness.dbgate.put_block(row);
+            harness.start_login(8, UID);
+            harness.node.commit().await;
+            harness.answer_load(Some(blob), version).await;
+            harness.gate.login_rsp(8).await;
+            let (group, versions) = held(&harness.world(UID)).await;
+            assert_eq!(group, Some(SaveEnvelope::default()));
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(5))]));
+        }
+
+        #[tokio::test(start_paused = true)]
         async fn a_shutdown_saves_the_owners_dirty_blocks() {
             let (mut harness, world) = logged_in().await;
             dirty(&world).await;

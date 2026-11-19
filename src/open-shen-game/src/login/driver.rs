@@ -231,6 +231,12 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let offline_ops = offline::list(&env.broker, uid, cursor)
         .await
         .map_err(committed)?;
+    // Left running since the owner went offline, its blocks may be older than dbgate's rows.
+    if !loaded.from_wait
+        && let Some(stale) = env.directory.get(big(uid))
+    {
+        stale.shutdown().await;
+    }
     // Sent at once: a handle held across a whole idle window can find its world gone.
     let world = env.directory.get_or_start(big(uid), &env);
     let mut versions = SaveVersions {
