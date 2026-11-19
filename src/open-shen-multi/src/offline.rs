@@ -3,7 +3,9 @@ use std::time::Duration;
 use open_shen_data::OfflineOpRequestId;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::dbgate;
-use open_shen_transport::proto::{AppendOfflineOpReq, AppendResult, OfflineOp, offline_op};
+use open_shen_transport::proto::{
+    AppendOfflineOpReq, AppendOfflineOpRsp, AppendResult, OfflineOp, offline_op,
+};
 use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
 use open_shen_types::{Retcode, Uid};
 
@@ -28,6 +30,23 @@ pub(crate) async fn append(
     op: &OfflineOp,
     tries: u32,
 ) -> Appended {
+    match send(broker, uid, request, op, tries).await {
+        Err(error) => judge_failure(&error),
+        Ok(reply) if Retcode(reply.retcode) != Retcode::SUCC => {
+            Appended::Unsettled(format!("dbgate answered retcode {}", reply.retcode))
+        }
+        Ok(reply) => judge_result(reply.result, reply.seq),
+    }
+}
+
+/// dbgate's answer to the append, every timeout but the last resent under the same request id.
+async fn send(
+    broker: &Broker,
+    uid: Uid,
+    request: OfflineOpRequestId,
+    op: &OfflineOp,
+    tries: u32,
+) -> Result<AppendOfflineOpRsp, BrokerError> {
     let message = AppendOfflineOpReq {
         uid: uid.0,
         kind: kind(op),
@@ -42,11 +61,7 @@ pub(crate) async fn append(
         left -= 1;
         match reply {
             Err(BrokerError::Timeout { .. }) if left > 0 => tokio::time::sleep(RETRY_PAUSE).await,
-            Err(error) => return judge_failure(&error),
-            Ok(reply) if Retcode(reply.retcode) != Retcode::SUCC => {
-                return Appended::Unsettled(format!("dbgate answered retcode {}", reply.retcode));
-            }
-            Ok(reply) => return judge_result(reply.result, reply.seq),
+            reply => return reply,
         }
     }
 }
