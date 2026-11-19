@@ -78,6 +78,7 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_event(challenge::on_ability_state_changed);
+    r.on_event(challenge::on_creature_damaged);
     r.on_event(challenge::on_hp_ratio_changed);
     r.on_event(challenge::on_life_state_changed);
     r.on_event(event::on_dispatch);

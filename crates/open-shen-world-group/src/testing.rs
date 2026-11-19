@@ -380,6 +380,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(5, "CHALLENGE_LUA_COUNT"),
         settles,
         row(7, "CHALLENGE_ELEMENT_TRIAL"),
+        row(8, "CHALLENGE_MONSTER_DAMAGE_COUNT"),
     ]
 }
 
