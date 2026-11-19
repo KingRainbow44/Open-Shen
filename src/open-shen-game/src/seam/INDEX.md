@@ -83,7 +83,7 @@ and info hooks, and the moderation callout.
 - `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
   the script `drop_id` (else its `drop_tag` row from `Server/MonsterDropTag` at the monster's
   level, rolled `dropCount` times) then the excel `kill_drop_id`, each rolled with `drop::roll` at
-  the owner's level, split, bag lines granted under
+  the owner's level, split, refused whole by a failed `check_loose`, bag lines granted under
   `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
   monster.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in

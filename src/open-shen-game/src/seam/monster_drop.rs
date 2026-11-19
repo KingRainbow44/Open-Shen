@@ -1,7 +1,7 @@
 //! Official `Monster::dropDie`: the script drop, then the excel kill drop, per drop owner.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::item::{ActionReason, flush_item_notifies, grant};
+use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::{ResourcePack, drop};
 use open_shen_types::{DropId, Uid};
@@ -10,6 +10,8 @@ use open_shen_world_gadget::trifle::{
 };
 use open_shen_world_gadget::MonsterDied;
 use tracing::warn;
+
+use super::interact::bag_checked;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
@@ -58,7 +60,7 @@ fn player_level(world: &World, uid: Uid) -> u32 {
         .map_or(1, |level| level.0)
 }
 
-/// Official `dropItemsForPlayers` for one owner: bag lines granted, the rest on the ground.
+/// Official `dropItemsForPlayers` for one owner: a full bag refuses the roll, as world pickups do.
 fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, level: u32) {
     let Some(player) = world.resource::<PlayerIndex>().get(origin.owner) else {
         return;
@@ -76,9 +78,13 @@ fn drop_for(world: &mut World, origin: &DropOrigin, drop: DropId, count: u32, le
 
     let max_split_count = world.resource::<DropConfig>().max_split_count;
     let drops = split_drops(&data, &items, max_split_count);
+    let reason = ActionReason::new(origin.reason);
+    if check_loose(world, player, &bag_checked(&data, &drops), reason).is_err() {
+        return;
+    }
     let bag = bag_items(&drops);
     if !bag.is_empty() {
-        grant(world, player, &bag, ActionReason::new(origin.reason));
+        grant(world, player, &bag, reason);
         flush_item_notifies(world, player);
     }
 
