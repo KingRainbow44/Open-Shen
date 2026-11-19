@@ -600,3 +600,14 @@ None.
     state) and `SET_GAME_TIME` (float hours) onto 059's `NotifyGroupLua` and `SetGameTime` intents.
   - Left for slice B: daily commissions, rand tasks, coop and personal lines, with their resources,
     saves and burst hooks.
+- [11-19-2026] (11:52:05) Main merged into `feat/player-quest-talk`, with the merge follow-ups above done:
+  - The giving and bargain execs sit in main's sorted `EXECS`; `cond.rs` lists them as
+    `TALK_EXECS` beside 059's M5 lists, and `COMPLETE_TALK` and `COMPLETE_ANY_TALK` count as built.
+  - Talk exec params read through `ExecParams::new`; `talk::param` is gone.
+  - Talk `SET_GAME_TIME` is official's quest version: hours as a float, a missing param fails, a
+    bad number reads 0 (059's quest exec refuses a bad number instead).
+  - Talk `NOTIFY_GROUP_LUA` differs from the quest exec: param 0 is a quest id, param 1 a trimmed
+    group list, and each group's scene comes from the scripts (`WorldReads::group_scene`, official
+    `getSceneIdByGroupId`). A quest the player lacks is skipped; a quest neither unfinished,
+    finished nor failed, or a group in no scene, fails the talk. Official also fails a group in a
+    scene that is neither a dungeon nor the player's own; here the seam ignores that intent instead.
