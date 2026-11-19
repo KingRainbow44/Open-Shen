@@ -1202,3 +1202,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-19-2026] (00:41:05) Review fix: `tests/catalogue.rs` reads the pack's scripts through 016's
   `PackDir::read_scripts`, so it runs on a zip pack too; 328 functions and 246,783 calls from both
   the 7.2.0 directory and zip, the same as the old directory walk.
+- [11-19-2026] (01:19:03) `SetGadgetTalkByConfigId(context, group_id, config_id, talk_state)` in
+  `open-shen-script-world-gadget`'s `gadget.rs`, official 3.4 `script_lib.cpp`: the group through
+  `Scene::findGroup` (`load_group_in_scene`, so group id 0 is -1), the gadget by config id in it,
+  then 048's `set_talk_state` (`GadgetTalkChangeNotify` on a change); 0, else -1. 1 test, seen
+  failing on a `todo!()` stub. In-game check recorded, not run.

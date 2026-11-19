@@ -1596,3 +1596,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   check, official has none), the first three `param_list` entries as `param1` to `param3`, and
   `AVATAR_NEAR_PLATFORM`'s `param1` the source's config id. `PLATFORM_ARRIVAL` is dropped: official
   raises it only for a monster on a point array route. 4 tests, seen failing on a `todo!()` stub.
+- [11-19-2026] (01:19:03) 048 agent (`feat/world-gadget-sweep-gaps`): `load.rs` has
+  `GroupLoadHooks`, two lists of `fn(&mut World, Entity)` that `load_group` calls with the group
+  root, `restored` between the save restore and the suite pick (step 2 to 3; official
+  `refreshDeletedGatherInfo`) and `created` after the suites spawn, before `GROUP_LOAD` (step 5
+  to 6; official `initEntity`'s saved gadgets). 048 pushes its due gather refresh and its spawn of
+  saved gadgets no suite holds. Wiring only, so no test here; 048's tests cover both.

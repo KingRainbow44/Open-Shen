@@ -106,8 +106,7 @@ crates/open-shen-world-gadget/src/
 
 ```rust
 pub const GADGET_STATE: ConstTable;   // values below
-pub const GADGET_BORN_TYPE: ConstTable;   // NONE 0, IN_AIR 1, PLAYER 2, MONSTER_HIT 3,
-                                          // MONSTER_DIE 4, GADGET 5, GROUND 6
+pub const GADGET_BORN_TYPE: ConstTable;   // NONE 0, GROUND 6: all official 3.4 binds
 pub const ROUTE_TYPE: ConstTable;     // OneWay 0, Reciprocate 1, Loop 2 (official 3.4)
 ```
 
@@ -254,7 +253,8 @@ since none has HP before 042, so 046's `RemoveMode::KillIfAlive` leaves gadgets 
 as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else (049's monsters).
 
 `scene_gadget_info` fills `gadget_id`, `group_id`, `config_id`, `owner_entity_id`,
-`born_type`, `gadget_state`, `gadget_type` (excel type code), `is_enable_interact`, `interact_id`,
+`born_type`, `gadget_state`, `gadget_type` (excel type code), `gadget_talk_state` (`TalkState`,
+the script's `talk_state` at spawn, as official `createGadget`), `is_enable_interact`, `interact_id`,
 `mark_flag`, `prop_owner_entity_id`, `authority_peer_id`, and the `content` oneof from the kind
 component: `trifle_item`, `gather_gadget { item_id, is_forbid_guest }`, `worktop { option_list,
 is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`. It also gives the
@@ -271,6 +271,8 @@ pub fn set_state(world: &mut World, gadget: Entity, state: u32) -> Result<(), Ga
 pub fn set_interactable(world: &mut World, gadget: Entity, value: Interactable)
     -> Result<(), GadgetError>;
 pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript);
+/// Official `setGadgetTalkState`: `GadgetTalkChangeNotify` to the viewers on a change only.
+pub fn set_talk_state(world: &mut World, gadget: Entity, talk: u32) -> Result<(), GadgetError>;
 ```
 
 - Setting the current state is a no-op: no notify, no event (official `tryTriggerStateChangeEvent`
@@ -283,8 +285,7 @@ pub fn revert_to_script(world: &mut World, gadget: Entity, script: &GadgetScript
 - `revert_to_script` (046's `revert` builder, used by suite refresh) sets the script state and
   the script's `is_enable_interact` alone (official `revertInitState` never reruns
   `GatherComp::initByConfig`, so a kept gather point with `initDisableInteract` comes back
-  enabled), clears worktop options to the script's (empty until 019 parses
-  `worktop_config`, see worktops), drops the group's saved parts (official `cleanBin`) and leaves a
+  enabled), resets worktop options to the script's `worktop_config.init_options`, drops the group's saved parts (official `cleanBin`) and leaves a
   platform alone (official `PlatformComp` has no revert). A chest recorded in `opened_chests` stays `ChestOpened` and disabled, so a
   kept refresh never reopens it; 046's `clean` clears the records first, so under
   `ChestRecords::Clear` a kept chest closes again.
@@ -632,9 +633,10 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   events, `ANY_GADGET_DIE` first.
 - Respawn: every `check_every` for active groups, a gathered point older than `respawn_after` is
   spawned again in the active suites and its record cleared; a one-off point never comes back.
-  Official also respawns at group load (`refreshDeletedGatherInfo`); that needs a 046 hook between
-  restore and create, so until then a due point appears within `check_every` of its group
-  loading.
+  At group load 046's `GroupLoadHooks::restored` clears the records of due points before the
+  suites spawn (official `refreshDeletedGatherInfo` in `Group::init`), so they come back with the
+  load. Official also revives a dead gather point that has no refresh time; every gather here
+  records one, so that case is not built.
 - Official periods go by save type: `GatherExcelConfigMgr::rewriteGatherExcelConfig` and
   `Group::getGatherRefreshTime` replace each row's refresh id through
   `ConstValueExcelConfigMgr::getGatherRefreshIdMap`, read from
@@ -706,7 +708,8 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
 
 ```rust
 #[derive(Component, Clone, Debug, Default)]
-pub struct Worktop { pub options: BTreeSet<u32>, pub guest_can_operate: bool }
+pub struct Worktop { pub options: BTreeSet<u32>, pub guest_can_operate: bool,
+                     pub persistent: bool }   // `persistent` and `worktop_config.is_persistent`
 
 pub fn set_options(world: &mut World, gadget: Entity, options: &[u32]) -> Result<(), GadgetError>;
 pub fn del_option(world: &mut World, gadget: Entity, option: u32) -> Result<(), GadgetError>;
@@ -714,9 +717,12 @@ fn select_option(world: &mut World, ctx: &HandlerCtx, req: SelectWorktopOptionRe
     -> SelectWorktopOptionRsp;
 ```
 
-- Options start empty. Official `WorktopComp::initByConfig` seeds them from the script's
-  `worktop_config.init_options` (312 7.2 group scripts), and `is_persistent` worktops are saved;
-  019's `GadgetScript` does not parse `worktop_config` yet (Tasks).
+- Options start as the script's `worktop_config.init_options` (official
+  `WorktopComp::initByConfig`; 592 7.2 group gadgets carry a `worktop_config`). They are saved
+  only when the gadget is `persistent` and the config `is_persistent` (`Worktop.persistent`):
+  official `Group::createGadget` sets the worktop's persistence only for both, and
+  `WorktopComp::toBin` and `fromBin` skip a worktop without it, so its part keeps state and
+  interactability and the options come back as `init_options`.
 - `set_options` adds (official `SetWorktopOptionsByGroupId` appends) and `del_option` removes;
   each sends `WorktopOptionNotify { gadget_entity_id, option_list }` to viewers when the set
   changed.
@@ -986,8 +992,9 @@ pub enum GadgetError {
 
 ### Functions for 053
 
-`set_state`, `set_interactable`, `set_options`, `del_option`, `platform::{start, stop,
-set_route, set_point_array, point_array_point}`, `gadget_state(world, gadget) -> Option<u32>`,
+`set_state`, `set_interactable`, `set_talk_state`, `set_options`, `del_option`,
+`platform::{start, stop, set_route, set_point_array, point_array_point}`,
+`gadget_state(world, gadget) -> Option<u32>`,
 `spawn_world_drops` (for `ScriptLib.DropSubfield`-style calls), all by entity; 053 resolves `(group, config_id)` through
 046's `member`.
 
@@ -1001,7 +1008,7 @@ message GroupGadgetsCompBin { map<uint32, GadgetPartBin> gadgets = 1; }   // by 
 message GadgetPartBin {
   uint32 state = 1;
   bool interact_disabled = 2;
-  uint32 talk_state = 3;
+  uint32 talk_state = 3;              // official GroupGadgetBin gadget_talk_state
   WorktopPartBin worktop = 101;       // official GroupGadgetBin field numbers kept for 101 to 107
   PlatformPartBin platform = 102;
 }
@@ -1020,8 +1027,10 @@ At runtime the group root keeps `SavedGadgets`, the parts restored at load. Each
 spawn takes its part out, so the part applies once, as official `initEntity` consumes
 `gadget_bin_map_`; a member removed later keeps nothing and comes back in its script state. A save
 encodes live members only, as official `toBin`. A suite refresh drops what is left (official
-`cleanBin`). Parts of members not spawned at load stay until then; official spawns those as
-dynamic gadgets at load (a Task below).
+`cleanBin`). At the end of the load, 046's `GroupLoadHooks::created` (official `initEntity`)
+spawns the gadget of each part left that is not live, not in an active suite and not a dead
+one-off, outside the suites through `spawn_by_config`, which takes its part; a gadget the script
+lacks only logs. Every other part is dropped, so no part outlives its load.
 
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
 changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
@@ -1105,7 +1114,8 @@ All present in animegamedata2 at 7.2 unless stated:
 Unit tests:
 
 - `consts.rs`: `gadget_state_values_match_the_official_table`,
-  `the_7_1_extra_gadget_states_are_listed`.
+  `the_7_1_extra_gadget_states_are_listed`, `gadget_born_type_values_match_the_official_table`,
+  `group_scripts_read_the_born_and_route_type_tables`.
 - `gadget.rs`: `a_group_gadget_spawns_with_its_script_state`,
   `a_gather_row_with_init_disable_interact_starts_disabled`,
   `a_gather_point_spawns_as_its_rows_gadget`,
@@ -1114,10 +1124,11 @@ Unit tests:
   `an_in_air_gather_point_appears_born_in_air`,
   `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`,
   `a_bramble_chest_appears_with_its_state_and_an_empty_ability_info`,
-  `scene_gadget_info_keeps_an_ability_info_another_hook_filled`.
+  `scene_gadget_info_keeps_an_ability_info_another_hook_filled`,
+  `a_group_gadget_spawns_and_appears_with_its_script_talk_state`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
-  `revert_to_script_restores_state_and_options`.
+  `revert_to_script_restores_state_and_options`, `a_talk_state_change_notifies_the_viewers_once`.
 - `interact/`: `plan_refuses_a_disabled_gadget`, `plan_refuses_a_gadget_beyond_the_reject_distance`,
   `plan_accepts_a_gadget_at_the_reject_distance`,
   `plan_accepts_a_gadget_between_the_log_and_reject_distances`,
@@ -1157,7 +1168,8 @@ Unit tests:
   `gathering_records_the_time_and_despawns_the_point`,
   `a_gathered_point_dies_for_its_viewers_before_it_disappears`,
   `gathering_raises_any_gadget_die_then_gather`,
-  `a_gather_point_respawns_after_its_refresh_period`.
+  `a_gather_point_respawns_after_its_refresh_period`,
+  `a_due_gather_point_is_back_as_soon_as_its_group_loads`.
 - `env_animal.rs`: `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
   `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
   `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -1175,7 +1187,8 @@ Unit tests:
 - `worktop.rs`: `set_options_appends_and_notifies_once`,
   `selecting_a_missing_option_returns_worktop_option_not_exist`,
   `selecting_beyond_the_reject_distance_returns_distance_long`,
-  `selecting_an_option_raises_select_option_with_config_and_option`.
+  `selecting_an_option_raises_select_option_with_config_and_option`,
+  `a_worktop_starts_with_its_scripts_init_options`.
 - `client.rs`: `a_client_gadget_outside_the_scene_bounds_is_dropped`,
   `a_client_gadget_keeps_the_clients_entity_id`, `a_taken_client_entity_id_is_dropped`,
   `a_by_owner_gadget_with_a_dead_owner_notifies_owner_left_scene`,
@@ -1189,7 +1202,10 @@ Unit tests:
 - `client.rs`: `a_client_gadget_in_a_scene_with_a_level_override_takes_that_level`.
 - `ability.rs`: `create_gadget_spawns_the_configured_gadget_at_the_target`.
 - `persist.rs`: `persistent_gadget_parts_round_trip`, `a_non_persistent_gadget_is_not_saved`,
-  `a_persistent_platform_round_trips_its_route_index_and_run_state`.
+  `a_persistent_platform_round_trips_its_route_index_and_run_state`,
+  `a_worktop_without_is_persistent_comes_back_with_its_init_options`,
+  `a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part`,
+  `a_saved_part_of_a_dead_one_off_is_dropped_at_load`.
 - `platform.rs`: `a_platform_type_gadget_gets_a_config_platform_with_its_route_id`,
   `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
   `a_route_id_on_another_gadget_type_attaches_no_platform`,
@@ -1365,13 +1381,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   row was found in the 7.2 client's native code), then add
   `GatherRow.save_type` and 017's `RefreshPolicyExcelConfigData` rows and respawn by interval or
   day begin; keep `respawn_after` for a row with no save type.
-- [ ] Respawn due gather points at group load, once 046 has a hook between restore and create.
-- [ ] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
+- [x] Respawn due gather points at group load, once 046 has a hook between restore and create.
+- [x] Worktop `init_options` and `is_persistent`, once 019 parses `worktop_config`.
 - [x] Chest revert under `ChestRecords::Clear`: once 046's suite `clean` runs
   `clean_for_refresh` before its member loop, add the test: open, Keep refresh, Clear refresh;
   `plan` answers `Ok` with `OpenChest`.
-- [ ] Spawn saved gadgets no suite holds at load as dynamic gadgets (official `initEntity`), or
+- [x] Spawn saved gadgets no suite holds at load as dynamic gadgets (official `initEntity`), or
   drop their parts, once 046 has a hook between restore and create.
+- [x] `TalkState` with `SceneGadgetInfo.gadget_talk_state`, `set_talk_state` for 053's
+  `SetGadgetTalkByConfigId`, saved as `GadgetPartBin.talk_state`.
+- [x] The `GadgetBornType` Lua table.
 - [x] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1396,6 +1415,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
   treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
   next script start sends its start notify from there?
+- `plan_changes_nothing_in_the_world` (Tests): `plan` takes `&World` and no world state here has
+  interior mutability, so the compiler proves it and testing.md says to write nothing for that.
+  Drop it from the Tests list (agent), or write it anyway?
 - Where does a community-collected drop for a bare chest go? 018's build has no script overlay
   (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
   but no file that survives a pack rebuild.
@@ -1663,3 +1685,22 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `chest-drops.md` says where a script fix goes is still open (new open question). Chest counts
   are unchanged; output identical from the 7.2.0 directory and zip. The design text no longer
   calls `tests/pack.rs` ignored.
+- [11-19-2026] (01:19:03) M2 sweep gaps (`feat/world-gadget-sweep-gaps`), test-first, each test
+  seen failing on a `todo!()` stub or with its code removed. `GadgetBornType` joins
+  `SANDBOX_TABLES` with official 3.4 `script_lib_base`'s two members, `NONE` 0 and `GROUND` 6,
+  not the proto's seven (no 7.2 script reads the table); `RouteType` was already installed.
+  `TalkState` takes the script's `talk_state` (019 now reads it, 42 7.2 gadgets set one), rides
+  `SceneGadgetInfo.gadget_talk_state` (v72 field 26), changes through `set_talk_state` with
+  `GadgetTalkChangeNotify` as official `setGadgetTalkState`, and is saved as
+  `GadgetPartBin.talk_state` 3 (schema lock blessed); 053 binds `SetGadgetTalkByConfigId`.
+  Worktops start with the script's `worktop_config.init_options` (019 now reads the table), a
+  refresh reverts to them, and the options are saved only for a `persistent` gadget whose config
+  `is_persistent`. 046 gained `GroupLoadHooks` (`restored` after the save restore, `created`
+  after the suites): due gather points come back with their group's load, and saved parts no
+  suite takes spawn their gadget outside the suites or are dropped, as official `initEntity`.
+  Not written: `plan_changes_nothing_in_the_world`. `plan` takes `&World` and no world state in
+  this workspace has interior mutability, so the compiler already proves it (testing.md: write
+  nothing for what the type system proves); a version checking state, records, outbox and events
+  passed, and a sabotaged `plan` mutating the world did not compile. Open question for the human:
+  keep it out of the Tests list, or write it anyway. Not built: the script's `is_guest_can_operate`
+  (387 7.2 worktops), which official copies into the worktop. In-game checks recorded, not run.
