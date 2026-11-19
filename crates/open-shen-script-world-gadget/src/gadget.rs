@@ -7,7 +7,7 @@ use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
 use open_shen_world_gadget::{
     Gadget, GadgetError, Interactable, del_option, gadget_state, set_interactable, set_options,
-    set_state,
+    set_state, set_talk_state,
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
@@ -34,6 +34,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         get_gadget_state_by_config_id,
     )?;
     bind(lua, lib, "ChangeGroupGadget", change_group_gadget)?;
+    bind(
+        lua,
+        lib,
+        "SetGadgetTalkByConfigId",
+        set_gadget_talk_by_config_id,
+    )?;
     bind(lua, lib, "CreateGadget", create_gadget)?;
     bind(
         lua,
@@ -118,6 +124,20 @@ fn change_group_gadget(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptEr
     if let Ok(Some(state)) = params.get::<Option<u32>>("state") {
         set_state(cx.world, gadget, state).map_err(|error| refused(cx, 0, config_id, error))?;
     }
+    Ok(0)
+}
+
+/// Official `Scene::findGroup`, so group id 0 is -1, not the calling group.
+fn set_gadget_talk_by_config_id(
+    cx: &mut ScriptCx,
+    (group_id, config_id, talk): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    let gadget = member(cx.world, group, MemberKind::Gadget, ConfigId(config_id))
+        .ok_or_else(|| no_entity(cx, group_id, config_id))?;
+    set_talk_state(cx.world, gadget, talk)
+        .map_err(|error| refused(cx, group_id, config_id, error))?;
+
     Ok(0)
 }
 
@@ -388,7 +408,7 @@ mod tests {
     use open_shen_lua::ScriptEvent;
     use open_shen_types::{ConfigId, EntityId, Vec3};
     use open_shen_world_gadget::worktop::Worktop;
-    use open_shen_world_gadget::{Interactable, gadget_state};
+    use open_shen_world_gadget::{Interactable, TalkState, gadget_state};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
@@ -470,6 +490,27 @@ mod tests {
         let own = harness.load(7);
         harness.notify(own);
         assert_eq!(harness.log(), ["0", "0", "201", "-1", "-1"]);
+    }
+
+    #[test]
+    fn set_gadget_talk_finds_the_gadget_in_the_named_group_only() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.SetGadgetTalkByConfigId(context, 8, 1, 6800101))\n\
+             Record(context, ScriptLib.SetGadgetTalkByConfigId(context, 7, 1, 6800102))\n\
+             Record(context, ScriptLib.SetGadgetTalkByConfigId(context, 0, 1, 5))\n\
+             Record(context, ScriptLib.SetGadgetTalkByConfigId(context, 7, 3, 5))\n\
+             Record(context, ScriptLib.SetGadgetTalkByConfigId(context, 9, 1, 5))",
+        );
+        let own = harness.load(7);
+        let other = harness.load(8);
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0", "0", "-1", "-1", "-1"]);
+        let talk = |group| {
+            let gadget = harness.gadget(group, 1).unwrap();
+            harness.world.get::<TalkState>(gadget).copied()
+        };
+        assert_eq!(talk(other), Some(TalkState(6800101)));
+        assert_eq!(talk(own), Some(TalkState(6800102)));
     }
 
     #[test]
