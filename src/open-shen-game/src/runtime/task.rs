@@ -14,6 +14,7 @@ use open_shen_ecs::prelude::{
 };
 use open_shen_transport::tunnel::CloseReason;
 use open_shen_types::Uid;
+use open_shen_world_scene::aoi::AoiStats;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at, sleep_until};
 use tracing::{debug, debug_span, error, field, info, trace_span, warn};
@@ -36,6 +37,7 @@ pub(super) struct WorldTask {
     pub(super) sessions: HashMap<Uid, SessionRef>,
     pub(super) stats: WorldStats,
     pub(super) env: RuntimeEnv,
+    aoi_seen: AoiStats,
     rx: mpsc::Receiver<WorldInput>,
     state: TaskState,
     stop_reason: CloseReason,
@@ -78,6 +80,7 @@ impl WorldTask {
             parts,
             sessions: HashMap::new(),
             stats: WorldStats::default(),
+            aoi_seen: AoiStats::default(),
             rx,
             state: TaskState::Sleeping { since: now },
             stop_reason: CloseReason::ServerKick,
@@ -144,11 +147,13 @@ impl WorldTask {
                     break;
                 },
             }
+            self.count_aoi();
             if self.state == TaskState::Stopping {
                 break;
             }
         }
         self.stop();
+        self.count_aoi();
         info!("world stopped");
     }
 
@@ -191,6 +196,12 @@ impl WorldTask {
                 }
             }
             _ => {}
+        }
+    }
+
+    fn count_aoi(&mut self) {
+        if let Some(now) = self.parts.world.get_resource::<AoiStats>() {
+            stats::aoi_growth(&mut self.aoi_seen, now);
         }
     }
 
