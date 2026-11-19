@@ -22,17 +22,17 @@ The game server: world tasks, login and save, offline operations.
   hotfix `version`).
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command
   table, indexed in `src/console/INDEX.md`.
-- `src/lib.rs`: `GameServer` (`run`: pack, vision table and scene layout load, the world preset, saver, tunnel
-  listener, presence, accept loop, then the shutdown order: logins, worlds, save flush with the
-  audit `POST`s in flight up to the same deadline, readers), `GameError` and `stock_registry`,
-  the stock plugins with the seam last.
+- `src/lib.rs`: `GameServer` (`run`: pack, vision table and scene layout load, the world preset,
+  saver, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds, save
+  flush with the audit `POST`s in flight up to the same deadline, readers), `GameError` and
+  `stock_registry`, the stock plugins with the seam last.
 - `src/login/`: Player login, online directory, node bookkeeping, ping, indexed in
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `stock_registry`.
 - `src/preset.rs`: `WorldPreset` (`[game.world]`, `[game.audit]` and `[game.daily]` as world
   resources, `SceneLayouts`, `VisionTable`), `vision_table` from the pack's vision overlay
-  (the seed rows, with one warning, when it is missing or bad), `scene_layouts` from the pack's
+  (the seed rows, with the seed warning, when it is missing or bad), `scene_layouts` from the pack's
   scene meta scripts (any broken one refuses the start), `require_main_scene` (no scene 3 layout
   refuses it too).
   - [ ] **In-game:** log in and walk from Mondstadt city gate toward Windrise; trees, chests and
