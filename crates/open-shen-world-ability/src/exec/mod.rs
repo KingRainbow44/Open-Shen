@@ -24,7 +24,7 @@ use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
 use crate::meta::{has_unseen_adds, missing_instance, missing_modifier, modifier_key, parent_of};
-use crate::modifier::{ModifierKey, Modifiers};
+use crate::modifier::{AbilityConfig, ModifierKey, Modifiers};
 use crate::values::GlobalValues;
 
 pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
@@ -212,7 +212,14 @@ pub(crate) fn eval(world: &World, ctx: &ExecCtx, kind: &TypeName, value: &Dynami
         .get::<Abilities>(ctx.caster)
         .and_then(|abilities| abilities.get(ctx.ability));
     let globals = world.get::<GlobalValues>(ctx.caster);
+    let server_first = world
+        .get_resource::<AbilityConfig>()
+        .is_some_and(|config| config.use_server_override_map);
     let lookup = |key: AbilityKey| {
+        let server = instance.filter(|_| server_first);
+        if let Some(value) = server.and_then(|instance| instance.server_overrides.get(key)) {
+            return value;
+        }
         if let Some(value) = instance.and_then(|instance| instance.overrides.get(key)) {
             return value;
         }
@@ -420,14 +427,18 @@ mod tests {
         )
     }
 
-    fn override_of(
+    fn server_override_of(
         stage: &Stage,
         entity: Entity,
         id: InstancedAbilityId,
         key: &str,
     ) -> Option<f32> {
         let abilities = stage.harness.world.get::<Abilities>(entity).unwrap();
-        abilities.get(id).unwrap().overrides.get(key_hash(key))
+        abilities
+            .get(id)
+            .unwrap()
+            .server_overrides
+            .get(key_hash(key))
     }
 
     fn fails(stage: &mut Stage) -> Vec<String> {
@@ -451,7 +462,7 @@ mod tests {
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-        assert_eq!(override_of(&stage, avatar, id, "Out"), Some(3.0));
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(3.0));
         assert!(fails(&mut stage).is_empty());
     }
 
@@ -491,12 +502,39 @@ mod tests {
             stage.invoke(avatar, id, on_added(action), None, AbilityData::default());
         }
 
-        let read = |key| override_of(&stage, avatar, id, key);
+        let read = |key| server_override_of(&stage, avatar, id, key);
         assert_eq!(read("A"), Some(9.0));
         assert_eq!(read("B"), Some(2.0));
         assert_eq!(read("C"), Some(4.0));
         assert_eq!(read("D"), Some(1000.0));
         assert_eq!(read("E"), Some(0.0));
+    }
+
+    #[test]
+    fn a_server_override_is_read_first_only_under_the_switch() {
+        let mut stage = Stage::new(&BASE);
+        let avatar = stage.avatar;
+        let read = set_value("Out", DynamicFloat::Key(key_hash("Tuned")));
+        let id = stage.ability(avatar, vec![(on_added(1), read)], &[]);
+        {
+            let world = &mut stage.harness.world;
+            let mut abilities = world.get_mut::<Abilities>(avatar).unwrap();
+            let instance = abilities.get_mut(id).unwrap();
+            instance.overrides.set(key_hash("Tuned"), 1.0);
+            instance.server_overrides.set(key_hash("Tuned"), 7.0);
+        }
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let off = server_override_of(&stage, avatar, id, "Out");
+        stage
+            .harness
+            .world
+            .resource_mut::<AbilityConfig>()
+            .use_server_override_map = true;
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        let on = server_override_of(&stage, avatar, id, "Out");
+
+        assert_eq!((off, on), (Some(1.0), Some(7.0)));
     }
 
     #[test]
@@ -526,7 +564,7 @@ mod tests {
 
         stage.invoke_head(monster, head, AbilityData::default());
 
-        assert_eq!(override_of(&stage, avatar, id, "Out"), Some(5.0));
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(5.0));
         assert!(fails(&mut stage).is_empty());
     }
 
@@ -642,7 +680,7 @@ mod tests {
 
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
-        assert_eq!(override_of(&stage, avatar, id, "Out"), Some(0.0));
+        assert_eq!(server_override_of(&stage, avatar, id, "Out"), Some(0.0));
         assert!(fails(&mut stage).is_empty());
     }
 

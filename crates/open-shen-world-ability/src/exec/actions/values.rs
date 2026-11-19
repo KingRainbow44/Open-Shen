@@ -4,7 +4,7 @@ use open_shen_resources::{ActionParams, ConfigAction, key_hash};
 use crate::exec::{ExecCtx, ExecError, eval};
 use crate::instance::Abilities;
 
-/// Into the instance's override map, which late joiners and later evals read.
+/// Official `setServerFloatParam`: the server's own map, read only under the switch.
 pub(super) fn set_override_map_value(
     world: &mut World,
     ctx: &ExecCtx,
@@ -26,7 +26,7 @@ pub(super) fn set_override_map_value(
         .and_then(|abilities| abilities.into_inner().get_mut(ctx.ability));
     if let Some(instance) = instance {
         instance
-            .overrides
+            .server_overrides
             .set(key_hash(&params.override_map_key), value);
     }
     Ok(())
@@ -42,7 +42,7 @@ mod tests {
     use crate::exec::testing::{Stage, action, on_added};
 
     #[test]
-    fn a_limited_value_is_clamped_to_its_range() {
+    fn a_limited_value_is_clamped_into_the_server_map_only() {
         let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
         let avatar = stage.avatar;
         let params = SetOverrideMapValueParams {
@@ -61,7 +61,8 @@ mod tests {
         stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
 
         let abilities = stage.harness.world.get::<Abilities>(avatar).unwrap();
-        let overrides = &abilities.get(id).unwrap().overrides;
-        assert_eq!(overrides.get(key_hash("Stack")), Some(5.0));
+        let instance = abilities.get(id).unwrap();
+        assert_eq!(instance.server_overrides.get(key_hash("Stack")), Some(5.0));
+        assert_eq!(instance.overrides.get(key_hash("Stack")), None);
     }
 }

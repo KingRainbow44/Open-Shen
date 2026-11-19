@@ -14,12 +14,15 @@ use crate::state::{pop_state, push_state};
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct AbilityConfig {
     pub max_instanced_modifier_id: u32,
+    /// Official `is_use_server_override_map`: evals and syncs prefer the server's overrides.
+    pub use_server_override_map: bool,
 }
 
 impl Default for AbilityConfig {
     fn default() -> Self {
         Self {
             max_instanced_modifier_id: 2000,
+            use_server_override_map: false,
         }
     }
 }
@@ -247,6 +250,7 @@ mod tests {
         let mut harness = Harness::new();
         harness.world.insert_resource(AbilityConfig {
             max_instanced_modifier_id: u32::MAX,
+            ..AbilityConfig::default()
         });
         let entity = harness.world.spawn_empty().id();
         let modifier = testing::modifier(entity, InstancedAbilityId(1), 5_000_000);
