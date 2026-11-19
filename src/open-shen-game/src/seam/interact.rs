@@ -63,10 +63,11 @@ fn act(world: &mut World, player: Entity, plan: InteractPlan) -> Result<(), Retc
     if let Some(token) = token {
         pay(world, token);
     }
-    interact::apply(world, plan);
+    // Official chest, gather and env animal comps add the items before the die event.
     if !items.is_empty() {
         grant(world, player, &items, reason);
     }
+    interact::apply(world, plan);
     Ok(())
 }
 
