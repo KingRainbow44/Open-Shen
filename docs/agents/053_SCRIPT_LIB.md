@@ -115,7 +115,7 @@ its derive macros and `tracing`) only:
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
-| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`, `ActiveGadgetItemGiving` |
+| `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
 | `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `exploration.rs`: blossom, hunting, aranara |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
@@ -1756,3 +1756,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   then `updateCurrentWeatherArea` for the context player): 0, or -1 when the height area is not
   open or the player is offline; test
   `enter_weather_area_needs_the_area_open_and_the_context_player_online`, seen failing first.
+- [11-19-2026] (14:47:04) On `feat/script-player-quest`: the new binding crate
+  `open-shen-script-player-quest` (`PLUGIN` `script-player-quest`, registered after
+  player-quest's; game and facade features `player-quest` and `script-player-quest`, in
+  `all-scripts`) binds `GetQuestState`, `GetQuestStateByUid`, `GetHostQuestState` and
+  `AddQuestProgress` as designed under Quest bindings, with player-quest's new `lua_notify` and
+  `LUA_NOTIFY` content (059). Tests in `quest.rs` and player-quest's `content/group.rs`, each seen
+  failing first. Not built: `ActiveGadgetItemGiving`, `NotifyQuestWorktopSelection`,
+  `FinishRandTask` (after `feat/player-quest-daily-coop` merges), the dungeon branch of
+  `GetHostQuestState` and the `LUA_NOTIFY` cond.

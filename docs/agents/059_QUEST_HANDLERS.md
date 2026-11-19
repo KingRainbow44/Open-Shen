@@ -1162,3 +1162,10 @@ None.
   `SET_GAME_TIME` reads a bad hour as 0 and fails only a missing one, as official, through
   `exec::request_game_time`, which the talk exec shares; the global var execs' body is
   `exec::change_global_var`, also called by the talk execs.
+- [11-19-2026] (14:47:04) On `feat/script-player-quest`: the `LUA_NOTIFY` content is built
+  (official `isParamMatch`: `param_str` equals the key, no trim), driven by the new pub
+  `trigger::lua_notify`, which 053's `AddQuestProgress` calls for the scene owner; `ContentEvent`
+  carries the key, so it and `QuestOp` are `Clone`, no longer `Copy`. Test
+  `lua_notify_matches_its_param_str_key`, seen failing first. Still not built: the `LUA_NOTIFY`
+  cond (official sets the key parsed as a number while the accepts run; no 7.2 accept uses it)
+  and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).
