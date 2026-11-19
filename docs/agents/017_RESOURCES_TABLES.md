@@ -427,6 +427,16 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   and `GadgetSpawns.json`) and is read only with 049's `[game.world] world_spawns` switch on
   (018, 049), so it is an area of its own, `Area::WorldSpawns`, which the game asks for only
   then (agent).
+- `MaterialRow` (055, built): `id`, `item_type` (`itemType`, an `ItemType` counted by rule 5;
+  7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
+  that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` holds only `id`, so `drop::roll`'s
+  item check knows an artifact. Both live in `ItemTables` beside `ConstValues`.
+- `DropTables` (`Area::Drop`, built): `drops: Table<DropRow>` from `Server/DropTable.json` and
+  `Server/DropSubTable.json`, both optional, in one id space (a duplicate id across the two fails
+  the load). `DropRow { id, random_type, min_level, max_level, entries: Vec<DropEntry { id,
+  count: CountRange, weight }> }`; `dropLevel`, `nodeType`, `fallToGround`, `sourceType` and the
+  three limits are read, so a typo fails under rule 4 of 018, but not kept. A malformed
+  `countRange` fails the load as `PackError::Invalid` naming file and row.
 - `MaterialRow`: `is_split_drop` (`isSplitDrop`, 287 rows in 7.2) and `auto_enter_bag`
   (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's map locates it, so it reads
   false and 048 falls back to `Server/DropMaterial`'s `autoPick`) (048).
@@ -714,6 +724,12 @@ In-game checks:
 - [x] Update `crates/open-shen-resources/INDEX.md` for every new file.
 - [x] Full gate.
 - [ ] `NameIndex::name`, tests first (024 waits on it).
+- [x] M2 (for 048 and 055): `MaterialRow`, `ReliquaryRow`, `DropTables` and `drop::roll` with
+  `CountRange`, tests first, and the 7.2 material golden.
+- [ ] Chest drop mapping by `drop_tag`: 018's `GadgetDropTag` seed (AstaPS-Resource
+  `GadgetMapping.json`) holds only `gadgetId` and `serverController`, no drop tag, so no seed is
+  named for it yet.
+- [ ] Count drop table cycles in 016's validation for `validate --strict`.
 
 ## Progress
 
@@ -859,3 +875,13 @@ In-game checks:
 - [11-18-2026] (13:45:52) `WeaponRow.gadget_id` (`gadgetId`) added for 055's field weapon, with a made-up
   fixture value and the 7.2 golden (11101 -> 50011101, 11509 -> 50011509); the golden passes
   against the 7.2.0 directory and zip. Gate passes.
+- [11-18-2026] (19:32:41) M2 drop slice (`feat/game-gadget-interact`), written into "Rows and fields
+  other plans declare": `MaterialRow` and `ReliquaryRow` in `ItemTables`, `DropTables` in the new
+  `Drop` area, and `drop::roll` as designed above, its tests scripting each draw.
+  `the_real_pack_item_rows_match_the_7_2_data` passes against the 7.2.0 directory; that pack has no
+  drop overlay yet, so `drops` loads empty and no chest drops anything until 018 seeds
+  `Server/DropTable.json`. Deviation: the two drop overlays share one table, since drop rows name
+  sub-table ids. Not built: the chest `drop_tag` mapping (no seed carries the tags, see Tasks),
+  `reward::items`, the cycle count in 016's validation, and `RefreshPolicyExcelConfigData`, which
+  gather respawn needs only once 048's save type task is settled (the flat 48 h `respawn_after`
+  stands until then).

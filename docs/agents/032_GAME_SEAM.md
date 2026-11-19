@@ -1123,6 +1123,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   hooks, after 056 and 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
+  - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,
+    `split_drops` and the integration tests are not built.
 - [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
   `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
@@ -1288,3 +1290,18 @@ None.
   `grant`; a full bag refuses the interaction before `apply` and the chest stays closed. Written
   into the worked example; `interact.rs` is not built yet. The game now registers world-gadget's
   and script's plugins, so the M2 gadget in-game checks wait only on this handler.
+- [11-18-2026] (19:32:41) `interact.rs` built (`feat/game-gadget-interact`), as the worked example:
+  `plan`, then 048's `record_distance` whatever `plan` answered, `check_cost` on the plan's cost,
+  the reward to items (`Drop` through `drop::roll` with the plan's count and the player's
+  `PlayerLevel`, `Items` as planned), `check_loose` with `GADGET_INTERACT`; then `pay`,
+  `interact::apply`, `grant`. The response carries the request's `gadget_entity_id`, `gadget_id` and
+  `op_type`, the plan's interact type (`NONE` after a refused plan) and the retcode. The handler
+  registers only when world-gadget is in the registry. Deviations: no `txn.rs` (`check_loose` takes
+  `&mut World` to send its notify, so the check half cannot be a `&World` closure; the handler
+  orders the steps itself); every item is granted direct, since 048's `split_drops` and
+  `spawn_world_drops` are M3; `ItemLimit` is not applied (055 has no output limits). Not built: the
+  open-world boss chest cost (057), the statue path (050),
+  `a_rejected_chest_interaction_charges_nothing` and
+  `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`, which need a gadget in a game
+  world harness; the full-bag order is an in-game check. The `InteractPlan` field names here already
+  follow 048. In-game checks recorded unticked in `src/open-shen-game/src/seam/INDEX.md`.

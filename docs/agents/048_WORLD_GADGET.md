@@ -409,9 +409,8 @@ chests and gathering are world pickups: the seam checks the batch with 055's `ch
 which refuses only when a store the batch needs is already full and then sends the full-bag
 notice with `is_drop`, and grants the direct part with `grant` once it passes.
 
-032's worked example names `InteractPlan { gadget, cost: Option<Cost>, reward: RewardId,
-next_state }`; this plan's `InteractCost`, `InteractReward` and `InteractEffect` replace those
-fields (agent; 032 needs the three names updated).
+032's worked example and its `interact.rs` use this plan's `InteractPlan`, with `InteractCost`,
+`InteractReward` and `InteractEffect` (agent).
 
 ### Chests (`chest.rs`)
 
@@ -1055,3 +1054,13 @@ None.
 - [11-18-2026] (19:00:25) Second review fix: a `Kill` on an HP-less gadget despawns it with
   `VISION_DIE` and no death, so no `ANY_GADGET_DIE` and no dead or one-off record (test
   `a_kill_despawns_a_gadget_without_hp_and_raises_no_die`).
+- [11-18-2026] (19:32:41) Seam follow-up (`feat/game-gadget-interact`): 032's `interact.rs` now
+  answers `GadgetInteractReq`: `plan`, `record_distance` (also after a refused plan, so rejects are
+  logged), `check_cost`, the `Drop` reward rolled with 017's `drop::roll` at the player's level and
+  the chest's `drop_count`, `check_loose` on the batch, then `pay`, `apply` and `grant`. A full bag
+  answers before `apply`, so the chest stays closed (human answer). Gathered items take the same
+  path. Every item goes to the bag: `split_drops` and world drops are M3. 055's materials now
+  classify, so a gathered plant reaches the bag. Still blocked in-game: the 7.2.0 pack has no
+  `Server/DropTable.json`, and chests with only a `drop_tag` (most common chests in the 7.1-era
+  scripts) refuse, since 018's `GadgetDropTag` seed carries no drop tags. Nothing in this crate
+  changed.
