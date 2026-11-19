@@ -11,19 +11,21 @@ the avatar save part and the avatar login notifies.
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
-  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and its weapon
-  (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair` (the
-  `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify` with
-  the level, exp and promote level that changed).
+  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and
+  its weapon (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair`
+  (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify`
+  with the level, exp and promote level that changed), `WorldAvatarView` (the seam's reader of the
+  avatar's scene entity id, 0 when unset or off field).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
     traveler's level 1 base HP, ATK and DEF.
-- `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap), `check_upgrade` and
-  `upgrade` for exp books (official `checkAvatarUpgrade`: Mora from the quality's cost ratio, a
-  feed that reaches the cap without one book refused), `check_promote`, `promote` and the
-  `AvatarPromoteReq` handler (official `checkUpgradePromoteLevel` retcodes), `max_level`, the
-  `AvatarLevelUp` and `AvatarPromoted` events, `ProudSkillChangeNotify` when a promotion opens an
+- `level.rs`: `add_exp` (official `FormalAvatar::addExp`: zeroed at the cap, held at the last
+  level row), `check_upgrade` and `upgrade` for exp books (official `checkAvatarUpgrade`: Mora
+  from the quality's cost ratio, a feed that reaches the cap without one book refused),
+  `check_promote`, `promote` and the `AvatarPromoteReq` handler (official
+  `checkUpgradePromoteLevel` retcodes), `max_level`, the `AvatarLevelUp` and `AvatarPromoted`
+  events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a promotion opens an
   inherent proud skill.
   - [ ] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
     bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the

@@ -338,7 +338,6 @@ fn inherent_proud(world: &World, avatar: Entity) -> Vec<u32> {
         .collect()
 }
 
-/// The entity id stays 0 until the world fills it in.
 fn send_proud_skill_change(world: &mut World, avatar: Entity) {
     let (Some((_, uid)), Some(guid), Some(depot)) = (
         owner_of(world, avatar),
@@ -353,6 +352,7 @@ fn send_proud_skill_change(world: &mut World, avatar: Entity) {
         proud_skill_list: inherent_proud(world, avatar),
         skill_depot_id: depot.0,
         avatar_guid: guid.0,
+        entity_id: info::entity_id(world, avatar),
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -396,10 +396,10 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::AvatarPropNotify;
     use open_shen_resources::Table;
-    use open_shen_types::{FightProp, SkillDepotId};
+    use open_shen_types::{EntityId, FightProp, SkillDepotId};
 
     use super::*;
-    use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
+    use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, ORE, OTHER_AVATAR, WANDERERS_ADVICE,
@@ -719,6 +719,7 @@ mod tests {
         assert_eq!(proud.avatar_guid, guid.0);
         assert_eq!(proud.skill_depot_id, SkillDepotId(9003).0);
         assert_eq!(proud.proud_skill_list, [903_101, 903_201]);
+        assert_eq!(proud.entity_id, 0);
         harness.settle();
         let promoted = PlayerEventKind::AvatarPromoted {
             guid,
@@ -727,6 +728,29 @@ mod tests {
         assert!(harness.events().contains(&promoted));
         let scene = &harness.world.get::<AvatarSceneInfo>(avatar).unwrap().0;
         assert_eq!(scene.inherent_proud_skill_list, [903_101, 903_201]);
+    }
+
+    #[test]
+    fn the_proud_skill_change_carries_the_entity_id_the_world_view_reads() {
+        let (mut harness, avatar, guid) = with_avatar();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        set_core(&mut harness, avatar, 20, 0, 0);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+        let view = WorldAvatarView {
+            entity_id: Some(|_, _| Some(EntityId::from_raw(0x0800_0007))),
+        };
+        harness.world.insert_resource(view);
+        harness.sent();
+
+        let plan = check_promote(&harness.world, player, guid).unwrap();
+        promote(&mut harness.world, plan);
+        let sent = harness.sent();
+        let proud = sent
+            .iter()
+            .find_map(|packet| ProudSkillChangeNotify::try_from(packet.clone()).ok())
+            .unwrap();
+        assert_eq!(proud.entity_id, 0x0800_0007);
     }
 
     #[test]

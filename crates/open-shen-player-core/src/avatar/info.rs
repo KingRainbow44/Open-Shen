@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
     SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
-use open_shen_types::LifeState;
+use open_shen_types::{EntityId, LifeState};
 
 use super::{AvatarCore, AvatarDepots, Roster, props};
 use crate::team;
@@ -26,6 +26,21 @@ enum AvatarProp {
 const DEFAULT_FLYCLOAK: u32 = 140_001;
 /// Friendship of a new avatar, until friendship exp exists.
 const FIRST_FETTER_LEVEL: u32 = 1;
+
+/// Set by the game seam, so player-core notifies carry world-owned fields without naming them.
+#[derive(Resource, Clone, Copy, Default)]
+pub struct WorldAvatarView {
+    pub entity_id: Option<fn(&World, Entity) -> Option<EntityId>>,
+}
+
+/// 0 when off field or when no game registered a view.
+pub(crate) fn entity_id(world: &World, avatar: Entity) -> u32 {
+    world
+        .get_resource::<WorldAvatarView>()
+        .and_then(|view| view.entity_id)
+        .and_then(|read| read(world, avatar))
+        .map_or(0, EntityId::raw)
+}
 
 /// `None` when `avatar` is not an avatar.
 pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
