@@ -47,9 +47,10 @@ Files the servers and their deployments read at run time: config, keys, compose 
   databases come from each service's environment.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with
   SQLite under `data/`.
-- `region-compose.yml`: One region of the deployment, one Compose project per region (`-p`):
-  its Postgres `db` on the project's own network, node, dbgate, `game-1` (TLS tunnel advertised
-  as `<region>-game-1`), `gate-1` on `GATE_1_PORT` and multi, joined to `open-shen`'s NATS.
+- `region-compose.yml`: One region of the deployment, one Compose project per region, named
+  `open-shen-<region>` after `REGION`: its Postgres `db` on the project's own network, node,
+  dbgate, `game-1` (TLS tunnel advertised as `<region>-game-1`), `gate-1` on `GATE_1_PORT` and
+  multi, joined to `open-shen`'s NATS.
   - [ ] **In-game:** with the global stack and one region up, start a second region project with
     its own env file and add it to `REGIONS` and `DISPATCH_REGIONS`; the client's region list
     shows both, and a login to each reaches a gate of that region (gate logs).

@@ -1,3 +1,5 @@
+name: open-shen-${REGION:?set REGION}
+
 networks:
     open-shen: { external: true, name: open-shen }
     region: {}

@@ -560,6 +560,7 @@ docker compose -p open-shen-na -f resources/region-compose.yml --env-file resour
 ```
 
 ```yaml
+name: open-shen-${REGION:?set REGION}           # a run without -p still gets its own project
 networks:
   open-shen: { external: true, name: open-shen }
   region: {}                                   # this project's own
