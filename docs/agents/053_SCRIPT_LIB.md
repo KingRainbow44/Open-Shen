@@ -101,8 +101,9 @@ entity. A dependency is added with the first binding that calls it: stage 1 need
 `open-shen-ecs`, `open-shen-proto`, `open-shen-types`, `open-shen-world-scene` and
 `open-shen-world-group`, and its `PLUGIN` adds world-group's.
 
-Every other provider crate Lua reaches has its own binding crate, which depends on the core and
-that provider only:
+Every other provider crate Lua reaches has its own binding crate, which depends on the core, that
+provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `world-group`) and the
+infrastructure crates (`open-shen-ecs`, `open-shen-lua`, `open-shen-types`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
@@ -775,7 +776,8 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
   read as an unsigned integer, as official skips a `state` whose read fails.
 - `CreateGadget` returns 0 and spawns nothing for a one-off gadget in 046's
   `GroupRecords::oneoff_dead` (official `isOneoffGadgetDead`); a config id the group script lacks
-  is -1. An already spawned gadget is 0 (046's `spawn_by_config` returns it as it is).
+  is -1. An already spawned gadget is -1, as official `Group::createGadget` refuses a config id
+  in `config_id_2_eid_map_`.
 - `SetWorktopOptionsByGroupId` reads the options inside the binding, so an entry that is not an
   unsigned integer is -1 as official `getTableValueAsVector` gives, not a Lua error. A gadget
   without a worktop is -1 in both worktop bindings (048's `NotAWorktop`).
@@ -786,9 +788,9 @@ group), then calls 048. A missing group or gadget is `NoGroup` or `NoEntity`, so
   own gadget wait for the `GadgetLuaCall` executor; the platform functions for 048's platforms.
 
 Tests: one binding test per row with logic of its own (the own-group and group-0 lookup, the
-missing gadget, the optional state, the one-off skip, the option parsing); `set_state`'s events
-and notifies are 048's tests. In-game: a group script setting a gadget state shows on the
-gadget.
+missing gadget, the optional state, the one-off skip, the live refusal, the option parsing);
+`set_state`'s events and notifies are 048's tests. In-game: a group script setting a gadget state
+shows on the gadget.
 
 ### Staging
 
@@ -924,9 +926,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `ScriptLib` into 046's `VmInstallers`; `script_lib` and the public binding API; the
   double-binding and absent-binding-crate tests.
 - [ ] One binding crate skeleton per provider as each is first needed: `Cargo.toml` depending on
-  `open-shen-script` and the provider only, `PLUGIN` adding both, `init_world` pushing its
-  installer; add each to `crates/INDEX.md` and the workspace members, matching 022's
-  `script-<provider>` feature.
+  `open-shen-script`, the provider and the crates listed under Crates only, `PLUGIN` adding both,
+  `init_world` pushing its installer; add each to `crates/INDEX.md` and the workspace members,
+  matching 022's `script-<provider>` feature.
 - [x] `frame.rs` against 046's `CurrentCall`; trigger-call tests through 046's `evaluate`.
 - [x] Nested `ExecuteGroupLua` on 019's `ENVS_REGISTRY`.
 - [ ] Stage 1 bindings, one class file per sitting: log, group, region, scene, challenge, entity;
@@ -937,9 +939,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `MarkPlayerAction`, `MarkGroupLuaAction`, `KillEntityByConfigId`, `RemoveEntityByConfigId`.
 - [x] Stage 1 `KillGroupEntity` and `ShowReminderRadius`.
 - [x] `open-shen-script-world-gadget` skeleton, its `PLUGIN` registered in the game after the
-  core's, and the eight stage 1 gadget bindings in the table above with their tests; platforms
-  wait for 048's, the context-gadget functions for the `GadgetLuaCall` executor, `monster.rs`
-  for 049.
+  core's under the facade's and game's `script-world-gadget` feature, and the eight stage 1
+  gadget bindings in the table above with their tests; platforms wait for 048's, the
+  context-gadget functions for the `GadgetLuaCall` executor, `monster.rs` for 049.
 - [ ] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`): needs a
   public reader of 046's `RegionMembers`.
 - [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
@@ -1002,5 +1004,10 @@ None.
   `open_shen_script::PLUGIN`. Bound: `SetGadgetStateByConfigId`, `SetGroupGadgetStateByConfigId`,
   `GetGadgetStateByConfigId`, `ChangeGroupGadget` (state only), `CreateGadget` (dead one-offs
   skipped), `SetGadgetEnableInteract`, `SetWorktopOptionsByGroupId`, `DelWorktopOptionByGroupId`.
-  No 022 facade exists yet, so there is no `script-world-gadget` feature to match; the game
-  depends on the crate directly.
+  The 022 facade's binding-crate test fails until the facade and game `script-world-gadget`
+  features land.
+- [11-18-2026] (19:38:06) Review fixes: `CreateGadget` on a live gadget is -1, as official
+  `Group::createGadget`; the facade has `world-group`, `world-gadget`, `script-world-gadget` and
+  `all-scripts` (in `full`), the game the same three with only `script-world-gadget` gating the
+  optional binding dep and its `stock_registry` line; `world-group` needs `game`, not
+  `world-ability`, until the combat crates exist.
