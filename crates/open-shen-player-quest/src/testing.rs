@@ -14,7 +14,7 @@ use open_shen_resources::{
     DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
     DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
     InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
+    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
     PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
     QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
     TypeName, WeaponTables,
@@ -153,6 +153,8 @@ const LINE_MAIN: MainQuestId = MainQuestId(938);
 pub(crate) const LINE_HIGH: u32 = 2;
 /// Starts in 2099.
 pub(crate) const LINE_LATER: u32 = 3;
+/// In `CHAPTER`, waits on `DAILY_CITY_QUEST`, whose main has no chapter, so it never holds.
+pub(crate) const LINE_LOOSE: u32 = 4;
 /// Open since 2021, needs `QUEST` finished and level 2, costs one `MATERIAL`; one ending.
 pub(crate) const COOP_CHAPTER: u32 = 9401;
 pub(crate) const COOP_POINT: u32 = 940101;
@@ -468,6 +470,10 @@ fn test_lines() -> Vec<PersonalLineRow> {
         },
         line(LINE_HIGH, HIGH_CHAPTER, Vec::new(), "2021-01-01 00:00:00"),
         line(LINE_LATER, CHAPTER, Vec::new(), "2099-01-01 00:00:00"),
+        PersonalLineRow {
+            start_quest_id: QuestId(93802),
+            ..line(LINE_LOOSE, CHAPTER, vec![DAILY_CITY_QUEST], "")
+        },
     ]
 }
 
@@ -718,8 +724,15 @@ fn test_pack() -> ResourcePack {
         id: 57,
         ..OpenStateRow::default()
     };
+    let level_lock = LevelLockRow {
+        world_level: 0,
+        player_level_upper_limit: 60,
+        unlock_player_level: 0,
+        unlock_main_quest_id: MainQuestId(0),
+    };
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
+        level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
         ..AvatarTables::default()
     });
     pack.set_weapon(WeaponTables::default());

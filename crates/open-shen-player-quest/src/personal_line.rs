@@ -3,14 +3,15 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::level::level_limits;
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::{PlayerProp, is_open, level, prop, set_prop};
 use open_shen_player_core::item::{ActionReason, Cost, check_cost, check_grant, grant, pay};
 use open_shen_proto::game::{self as wire, ActionReasonType};
 use open_shen_resources::{QuestCond, QuestCondType, ResourcePack};
-use open_shen_types::{ChapterId, ItemCount, ItemId, QuestId, Retcode};
+use open_shen_types::{ChapterId, ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
-use crate::api::{is_quest_finished, state};
+use crate::api::{is_quest_finished, main_quest_finished_cond, state};
 use crate::cond::CondCx;
 use crate::config_time::has_passed;
 use crate::event::DailyTaskFinished;
@@ -42,7 +43,7 @@ pub enum Refusal {
     Code(Retcode),
     NotStarted,
     Level(u32),
-    /// The lowest-level chapter holding an unfinished pre quest, 0 when none has one.
+    /// The lowest-level chapter, under the level limit, holding an unfinished pre quest.
     Quest(ChapterId),
 }
 
@@ -73,20 +74,32 @@ pub fn check_unlockable(world: &World, player: Entity, line: u32) -> Result<(), 
     if level(world, player) < chapter.need_player_level {
         return Err(Refusal::Level(chapter.need_player_level));
     }
-
-    let mut unfinished = row
-        .pre_quest_id
-        .iter()
-        .filter(|&&quest| !is_quest_finished(world, player, quest))
-        .peekable();
-    if unfinished.peek().is_none() {
+    if row.start_quest_id.0 == 0 {
         return Ok(());
     }
-    let chapters = unfinished.filter_map(|&quest| chapter_of(&data, quest));
-    let lowest = chapters.min_by_key(|&(need, _)| need);
-    Err(Refusal::Quest(
-        lowest.map_or(ChapterId(0), |(_, chapter)| chapter),
-    ))
+
+    let mut lowest = None;
+    let mut below = level_limit(world, player);
+    for &quest in &row.pre_quest_id {
+        if is_quest_finished(world, player, quest) {
+            continue;
+        }
+        if let Some((need, chapter)) = chapter_of(&data, quest)
+            && need < below
+        {
+            below = need;
+            lowest = Some(chapter);
+        }
+    }
+    lowest.map_or(Ok(()), |chapter| Err(Refusal::Quest(chapter)))
+}
+
+/// Official `getPlayerLevelLimit`: the level cap of the player's world level band.
+fn level_limit(world: &World, player: Entity) -> u32 {
+    let data = tables(world);
+    let finished = |main: MainQuestId| main_quest_finished_cond(world, player, [main.0, 0]);
+    let locks = &data.avatar().level_locks;
+    level_limits(locks, level(world, player), &finished).level_cap
 }
 
 /// The need level and id of the chapter whose main quest holds `quest`.
@@ -351,7 +364,8 @@ mod tests {
     use crate::event::DailyTaskFinished;
     use crate::ops::QuestOp;
     use crate::testing::{
-        CHAPTER, HIGH_LEVEL, Harness, LINE, LINE_HIGH, LINE_LATER, LINE_QUEST, QUEST, UID, of,
+        CHAPTER, HIGH_LEVEL, Harness, LINE, LINE_HIGH, LINE_LATER, LINE_LOOSE, LINE_QUEST, QUEST,
+        UID, of,
     };
 
     fn open(harness: &mut Harness) {
@@ -468,7 +482,7 @@ mod tests {
 
         let rsp = all_data(&mut harness.world, harness.player);
 
-        assert!(rsp.can_be_unlocked_personal_line_list.is_empty());
+        assert_eq!(rsp.can_be_unlocked_personal_line_list, [LINE_LOOSE]);
         let locked: Vec<_> = rsp
             .locked_personal_line_list
             .iter()
@@ -491,6 +505,15 @@ mod tests {
         let rsp = all_data(&mut harness.world, harness.player);
 
         assert_eq!(rsp.ongoing_personal_line_list, [LINE]);
+    }
+
+    #[test]
+    fn a_pre_quest_in_no_chapter_never_holds_a_line_back() {
+        let harness = Harness::new();
+
+        let loose = check_unlockable(&harness.world, harness.player, LINE_LOOSE);
+
+        assert_eq!(loose, Ok(()));
     }
 
     #[test]
