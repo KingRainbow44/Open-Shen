@@ -1186,3 +1186,7 @@ None.
   it, which `MonsterDefendMixin` zeroes) and `unresolved` (045's 18:30:00 entry). The
   `OriginOwner` walk stops after 10 owners as official `findTopOwner` (test
   `the_origin_owner_walk_gives_up_past_ten_owners`, seen failing with the cap raised).
+- [11-19-2026] (16:14:00) Second review fixes: the `None`s 18:30:00 left silent now log too (a hit
+  without an attacker, a weapon or massive entity defender, no `DamageHooks.attack`, and each
+  site lookup in world-ability: no ability identifier, an attacker out of scene, an unresolved
+  caster, an ability the caster does not hold).

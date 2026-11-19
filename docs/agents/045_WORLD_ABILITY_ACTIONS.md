@@ -1060,6 +1060,7 @@ Unit tests:
   `a_modify_damage_mixin_skips_an_attack_tag_it_does_not_list`,
   `a_listed_damage_mixin_with_an_unread_key_keeps_the_client_damage`,
   `a_modify_damage_count_mixin_keeps_the_client_damage`,
+  `a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage`,
   `a_shielded_defender_keeps_the_client_damage`, `monster_defend_zeroes_a_hit_the_client_blocked`,
   `an_unknown_element_code_keeps_the_client_damage`,
   `an_attack_through_a_modifier_keeps_the_client_damage`,
@@ -1700,3 +1701,12 @@ the design above, official is built:
   16:45:00 are settled by hk4e-sources and the built behaviour matches official. Tests (resources
   `damage_mixins_read_their_fields_and_mark_unread_keys`, renamed, and the new `exec/damage.rs`
   ones in Tests) seen failing with each fix reverted, then passing.
+- [11-19-2026] (16:14:00) Second review fixes on `feat/world-combat-recompute`: 7.2 damage mixins
+  with no 3.4 hook keep the client number, by type name since `MixinKind` has no variant for them:
+  `DamageLoanLendMixin`, `DamageLoanPayMixin`, `DamageShareMixin`, `HPMapToShieldMixin`,
+  `ModifyBeHitDamageCountMixin`, `ModifyBeHitNewElementReactionDamageMixin` and
+  `ModifyBeHitNewElementReactionDamageCountMixin` on the defender's `onBeingHit`;
+  `ModifyNewElementReactionDamageMixin`, `ModifyNewElementReactionDamageCountMixin` and
+  `ModifyDamageCountAfterAmplifyReactionMixin` on the attacker's `onHittingOther` (each seen in the
+  7.2 pack). Every early return of `DamageHooks.attack` now logs its reason. Test
+  `a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage`, seen failing first.
