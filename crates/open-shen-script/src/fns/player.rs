@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, MultiValue, Table};
 use open_shen_player_core::item;
-use open_shen_types::{ItemId, LifeState, SceneId, Uid, Vec3};
+use open_shen_types::{ItemId, LifeState, SceneId, SceneType, Uid, Vec3};
 use open_shen_world_combat::Life;
 use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, begin_transfer, is_entering,
@@ -10,6 +10,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::movement::set_last_valid;
 use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, scene_entity};
 use open_shen_world_scene::team::OnField;
+use open_shen_world_scene::world::{WorldState, owned_world};
 use tracing::{debug, trace};
 
 use super::scene::frame_scene_id;
@@ -138,7 +139,7 @@ fn spots_around(pos: Vec3, radius: f32) -> [Vec3; SPOTS] {
     ]
 }
 
-/// `scene_id` 0 is the frame's; another needs a big world frame, the owner and the scene here.
+/// 0 is the frame's scene; another needs a big world frame and a world or room this world holds.
 fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
     let here = frame_scene_id(cx)?;
     let scene_id = params.get::<Option<u32>>("scene_id").ok().flatten();
@@ -158,7 +159,18 @@ fn trans_scene(cx: &ScriptCx, params: &Table) -> Result<SceneId, ScriptError> {
         });
     }
     owner_player(cx)?;
-    if scene_entity(cx.world, scene_id).is_none() {
+    let personal = cx
+        .world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(scene_id)
+        .is_some_and(|row| matches!(row.scene_type, SceneType::World | SceneType::Room));
+    let known = scene_entity(cx.world, scene_id).is_some()
+        || cx.world.resource::<WorldState>().main_scene == Some(scene_id)
+        || owned_world(cx.world).is_some_and(|owned| owned.scenes.contains_key(&scene_id));
+    if !personal || !known {
         return Err(ScriptError::BadArgument {
             name: "scene_id",
             message: format!("{scene_id} is not in this world"),
@@ -272,6 +284,7 @@ mod tests {
     use open_shen_world_scene::location::PlayerLocation;
     use open_shen_world_scene::movement::place_player;
     use open_shen_world_scene::scene::{SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
+    use open_shen_world_scene::world::{OwnedScene, WorldState, owned_world_mut};
 
     use crate::testing::{Harness, OWNER, group_script};
 
@@ -360,8 +373,8 @@ mod tests {
         assert!(entering(&harness, OWNER).is_none());
     }
 
-    #[test]
-    fn trans_player_to_pos_needs_another_scene_already_in_this_world() {
+    /// Group 7 in scene 3 sends the owner to scene 5 once `setup` has run; the log.
+    fn trans_to_scene_5(scene_5: SceneType, setup: fn(&mut Harness)) -> (Harness, Vec<String>) {
         let call = "Record(context, ScriptLib.TransPlayerToPos(context, { uid_list = { 1 }, \
                     pos = { x = 100, y = 5, z = 100 }, scene_id = 5 }))";
         let script = group_script(
@@ -377,10 +390,7 @@ mod tests {
             scene_type,
             ..SceneRow::default()
         };
-        let scenes = vec![
-            scene_row(3, SceneType::World),
-            scene_row(5, SceneType::World),
-        ];
+        let scenes = vec![scene_row(3, SceneType::World), scene_row(5, scene_5)];
         harness.set_scene_tables(SceneTables {
             scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
             ..SceneTables::default()
@@ -390,15 +400,43 @@ mod tests {
         harness
             .world
             .insert_resource(SceneLayouts(Arc::new(layouts.into())));
+        setup(&mut harness);
 
         harness.notify(group);
+
+        let log = harness.log();
+        (harness, log)
+    }
+
+    #[test]
+    fn trans_player_to_pos_needs_another_scene_already_in_this_world() {
+        let spawned: fn(&mut Harness) = |harness| {
+            get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::BigWorld)
+                .unwrap();
+        };
+        let saved: fn(&mut Harness) = |harness| {
+            let mut owned = owned_world_mut(&mut harness.world).unwrap();
+            owned.scenes.insert(SceneId(5), OwnedScene::default());
+        };
+        let main: fn(&mut Harness) = |harness| {
+            harness.world.resource_mut::<WorldState>().main_scene = Some(SceneId(5));
+        };
+        let dungeon: fn(&mut Harness) = |harness| {
+            get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::Dungeon).unwrap();
+        };
+
+        let (harness, unknown) = trans_to_scene_5(SceneType::World, |_| {});
+        assert_eq!(unknown, ["7 -1"]);
         assert!(entering(&harness, OWNER).is_none());
-        get_or_spawn_scene_of_kind(&mut harness.world, SceneId(5), SceneKind::BigWorld).unwrap();
-        harness.notify(group);
-
-        assert_eq!(harness.log(), ["7 -1", "7 0"]);
-        let owner = entering(&harness, OWNER).unwrap();
-        assert_eq!(owner.dest.scene_id, SceneId(5));
+        for setup in [spawned, saved, main] {
+            let (harness, log) = trans_to_scene_5(SceneType::World, setup);
+            assert_eq!(log, ["7 0"]);
+            let owner = entering(&harness, OWNER).unwrap();
+            assert_eq!(owner.dest.scene_id, SceneId(5));
+        }
+        let (harness, in_dungeon) = trans_to_scene_5(SceneType::Dungeon, dungeon);
+        assert_eq!(in_dungeon, ["7 -1"]);
+        assert!(entering(&harness, OWNER).is_none());
     }
 
     #[test]
