@@ -13,20 +13,22 @@ pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
-- `src/chest.rs`: `Chest`, `ChestOpened`, the chest check, reward and open, the opened chest
-  record that outranks script and saved state, and the opened chest cleanup once its group
-  unloads.
-  - [ ] **In-game:** open a common chest; it plays the open animation and its items reach the
-    bag. Needs a pack with the drop overlay seeded; a chest with only a `drop_tag` still refuses.
+- `src/chest.rs`: `Chest`, `ChestOpened`, the chest check, the reward (drop id, else the
+  `drop_tag` row of 017's `ChestDrops` at the script level) and open, the opened chest record that
+  outranks script and saved state, and the opened chest cleanup once its group unloads.
+  - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
+    `解谜低级蒙德`); it plays the open animation and its items reach the bag. Refuses
+    (`GADGET_INTERACT_COND_NOT_MEET`) while 055 cannot grant the artifacts its drop can reach.
+  - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
+    gadget 70210101); its items reach the bag.
   - [ ] **In-game:** open a chest, walk out of range until its group unloads, return; the chest
     is gone and nothing can be opened in its place.
   - [ ] **In-game:** open a chest whose group a script then refreshes keeping chest records
     (`ChestRecords::Keep`); the chest comes back opened and cannot be opened again.
   - [ ] **In-game:** open a chest, have its script refresh the group with `ChestRecords::Keep`,
     then with `ChestRecords::Clear` keeping the chest; it opens again.
-  - [ ] **In-game:** try a chest whose script gives only a `drop_tag`; it refuses to open
-    (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed. Holds until 017's chest drop mapping
-    exists.
+  - [ ] **In-game:** try a chest whose `drop_tag` has no `Server/ChestDrop` row at its level;
+    it refuses to open (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua

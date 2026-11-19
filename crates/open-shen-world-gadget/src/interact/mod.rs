@@ -158,7 +158,8 @@ pub fn plan(
     };
     if let Some(chest) = world.get::<Chest>(gadget) {
         chest::check(world, uid, gadget)?;
-        plan.reward = chest::reward(chest);
+        let data = world.resource::<GameData>().0.clone();
+        plan.reward = chest::reward(chest, &data.drops().chest_drops)?;
         plan.effect = InteractEffect::OpenChest;
     } else if let Some(gather) = world.get::<Gather>(gadget) {
         gather::check(world, uid, gadget)?;
