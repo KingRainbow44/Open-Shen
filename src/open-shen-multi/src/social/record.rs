@@ -22,6 +22,7 @@ pub(crate) struct SocialLimits {
     pub(crate) max_friends: usize,
     pub(crate) max_asks: usize,
     pub(crate) max_blacklist: usize,
+    pub(crate) friend_caps_at_ask: bool,
 }
 
 /// One record's part of a pair operation; idempotent by value, so a resend changes nothing.
@@ -29,7 +30,7 @@ pub(crate) struct SocialLimits {
 pub(crate) enum Half {
     /// The asker: checks only.
     Ask,
-    /// The target keeps the ask, or silently nothing when it blocks the asker.
+    /// The target keeps the ask.
     Asked {
         at: UnixMillis,
     },
@@ -68,6 +69,10 @@ pub(crate) enum SocialError {
     AlreadyFriends,
     #[error("target is in your blacklist")]
     TargetBlocked,
+    #[error("you are in the target's blacklist")]
+    BlockedByTarget,
+    #[error("already asked that player")]
+    AlreadyAsked,
     #[error("your friend list is full")]
     OwnListFull,
     #[error("target's friend list is full")]
@@ -80,20 +85,25 @@ pub(crate) enum SocialError {
     NotFriends,
     #[error("your blacklist is full")]
     BlacklistFull,
+    #[error("already in your blacklist")]
+    AlreadyBlocked,
 }
 
 impl SocialError {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 13] = [
         Self::SelfTarget,
         Self::NoSuchPlayer,
         Self::AlreadyFriends,
         Self::TargetBlocked,
+        Self::BlockedByTarget,
+        Self::AlreadyAsked,
         Self::OwnListFull,
         Self::TargetListFull,
         Self::TargetAsksFull,
         Self::NoRequest,
         Self::NotFriends,
         Self::BlacklistFull,
+        Self::AlreadyBlocked,
     ];
 
     /// 066's table; the game hands it to the client as is.
@@ -103,12 +113,15 @@ impl SocialError {
             Self::NoSuchPlayer => Retcode::PLAYER_NOT_EXIST,
             Self::AlreadyFriends => Retcode::PLAYER_ALREADY_IS_FRIEND,
             Self::TargetBlocked => Retcode::BLACKLIST_PLAYER_CANNOT_ADD_FRIEND,
+            Self::BlockedByTarget => Retcode::IN_TARGET_BLACKLIST,
+            Self::AlreadyAsked => Retcode::ALREADY_SENT_ADD_REQUEST,
             Self::OwnListFull => Retcode::FRIEND_COUNT_EXCEEDED,
             Self::TargetListFull => Retcode::TARGET_FRIEND_COUNT_EXCEED,
             Self::TargetAsksFull => Retcode::ASK_FRIEND_LIST_FULL,
             Self::NoRequest => Retcode::PLAYER_NOT_ASK_FRIEND,
             Self::NotFriends => Retcode::NOT_FRIEND,
             Self::BlacklistFull => Retcode::PLAYER_BLACKLIST_FULL,
+            Self::AlreadyBlocked => Retcode::ALREADY_IN_BLACKLIST,
         }
     }
 
@@ -176,31 +189,34 @@ impl SocialRecord {
         if self.blacklist.contains(&other) {
             return Err(SocialError::TargetBlocked);
         }
-        if self.friends.len() >= limits.max_friends {
+        if limits.friend_caps_at_ask && self.friends.len() >= limits.max_friends {
             return Err(SocialError::OwnListFull);
         }
 
         Ok(Applied::Unchanged)
     }
 
-    /// A blocked asker is told nothing, so the block check comes first.
+    /// Official 3.4's order: the target's blacklist, its ask cap, then a repeat ask.
     fn take_ask(
         &mut self,
         other: Uid,
         at: UnixMillis,
         limits: &SocialLimits,
     ) -> Result<Applied, SocialError> {
-        if self.blacklist.contains(&other) || self.asks_in.contains_key(&other) {
-            return Ok(Applied::Unchanged);
+        if self.blacklist.contains(&other) {
+            return Err(SocialError::BlockedByTarget);
         }
         if self.friends.contains_key(&other) {
             return Err(SocialError::AlreadyFriends);
         }
-        if self.friends.len() >= limits.max_friends {
+        if limits.friend_caps_at_ask && self.friends.len() >= limits.max_friends {
             return Err(SocialError::TargetListFull);
         }
         if self.asks_in.len() >= limits.max_asks {
             return Err(SocialError::TargetAsksFull);
+        }
+        if self.asks_in.contains_key(&other) {
+            return Err(SocialError::AlreadyAsked);
         }
 
         self.asks_in.insert(other, at);
@@ -233,12 +249,13 @@ impl SocialRecord {
         Ok(Applied::Changed)
     }
 
+    /// A full blacklist is checked before a repeat block, as official 3.4 does.
     fn block(&mut self, other: Uid, limits: &SocialLimits) -> Result<Applied, SocialError> {
-        if self.blacklist.contains(&other) {
-            return Ok(Applied::Unchanged);
-        }
         if self.blacklist.len() >= limits.max_blacklist {
             return Err(SocialError::BlacklistFull);
+        }
+        if self.blacklist.contains(&other) {
+            return Err(SocialError::AlreadyBlocked);
         }
 
         let applied = self.drop_pair(other);
@@ -278,6 +295,7 @@ mod tests {
         max_friends: 2,
         max_asks: 2,
         max_blacklist: 2,
+        friend_caps_at_ask: false,
     };
     const AT: UnixMillis = UnixMillis(1000);
     const A: Uid = Uid(1);
@@ -330,15 +348,23 @@ mod tests {
     }
 
     #[test]
-    fn asking_a_full_target_fails_with_target_list_full() {
-        let (mut asker, mut target) = (SocialRecord::default(), friends_with(&[5, 6]));
-        let refused = pair(
-            (&mut asker, Half::Ask),
-            (&mut target, Half::Asked { at: AT }),
-            (A, B),
+    fn friend_caps_refuse_an_ask_only_when_checked_at_ask() {
+        let full = friends_with(&[5, 6]);
+        let asked = Half::Asked { at: AT };
+        assert_eq!(
+            full.clone().apply(B, Half::Ask, &LIMITS),
+            Ok(Applied::Unchanged)
         );
-        assert_eq!(refused, Err(SocialError::TargetListFull));
-        assert!(target.asks_in.is_empty());
+        assert_eq!(full.clone().apply(A, asked, &LIMITS), Ok(Applied::Changed));
+
+        let caps = SocialLimits {
+            friend_caps_at_ask: true,
+            ..LIMITS
+        };
+        let own = full.clone().apply(B, Half::Ask, &caps);
+        assert_eq!(own, Err(SocialError::OwnListFull));
+        let target = full.clone().apply(A, asked, &caps);
+        assert_eq!(target, Err(SocialError::TargetListFull));
     }
 
     #[test]
@@ -350,9 +376,7 @@ mod tests {
     }
 
     #[test]
-    fn asking_with_a_full_list_or_a_blocked_target_or_a_friend_is_refused() {
-        let full = friends_with(&[5, 6]).apply(B, Half::Ask, &LIMITS);
-        assert_eq!(full, Err(SocialError::OwnListFull));
+    fn asking_a_blocked_target_or_a_friend_is_refused() {
         let mut blocking = SocialRecord::default();
         blocking.blacklist.insert(B);
         let blocked = blocking.apply(B, Half::Ask, &LIMITS);
@@ -362,13 +386,33 @@ mod tests {
     }
 
     #[test]
-    fn asking_someone_who_blocked_you_reports_success_and_stores_nothing() {
+    fn asking_someone_who_blocked_you_is_refused_and_stores_nothing() {
         let mut target = SocialRecord::default();
         target.blacklist.insert(A);
         let before = target.clone();
-        let applied = target.apply(A, Half::Asked { at: AT }, &LIMITS);
-        assert_eq!(applied, Ok(Applied::Unchanged));
+        let refused = target.apply(A, Half::Asked { at: AT }, &LIMITS);
+        assert_eq!(refused, Err(SocialError::BlockedByTarget));
         assert_eq!(target, before);
+    }
+
+    #[test]
+    fn asking_twice_is_refused_after_the_ask_cap() {
+        let mut target = SocialRecord::default();
+        target.asks_in.insert(A, AT);
+        let again = Half::Asked {
+            at: UnixMillis(2000),
+        };
+        assert_eq!(
+            target.apply(A, again, &LIMITS),
+            Err(SocialError::AlreadyAsked)
+        );
+
+        target.asks_in.insert(Uid(5), AT);
+        assert_eq!(
+            target.apply(A, again, &LIMITS),
+            Err(SocialError::TargetAsksFull)
+        );
+        assert_eq!(target.asks_in[&A], AT);
     }
 
     #[test]
@@ -455,7 +499,7 @@ mod tests {
             (&mut blocked, Half::Blocked),
             (A, B),
         );
-        assert_eq!(again, Ok((Applied::Unchanged, Applied::Unchanged)));
+        assert_eq!(again, Err(SocialError::AlreadyBlocked));
     }
 
     #[test]
@@ -466,7 +510,7 @@ mod tests {
         assert_eq!(refused, Err(SocialError::BlacklistFull));
         assert_eq!(
             blocker.apply(Uid(5), Half::Block, &LIMITS),
-            Ok(Applied::Unchanged)
+            Err(SocialError::BlacklistFull)
         );
     }
 

@@ -111,7 +111,6 @@ message GetFriendsRsp {
   repeated open_shen.common.FriendAskBin asks = 3;   // who asked this player
   repeated uint32 blacklist = 4;
 }
-// Blocked by the target answers SUCC and stores nothing.
 message AskFriendReq { uint32 from = 1; uint32 to = 2; }
 message AskFriendRsp { int32 retcode = 1; }
 message DealFriendReq { uint32 uid = 1; uint32 asker = 2; bool accept = 3; }

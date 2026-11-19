@@ -69,6 +69,8 @@ pub struct SocialConfig {
     /// Messages kept per conversation, the official `appendPrivateChat` trim.
     pub chat_history: usize,
     pub chat_text_max_bytes: usize,
+    /// Also refuse an ask on either side's friend cap; official 3.4 checks it only at accept.
+    pub friend_caps_at_ask: bool,
 }
 
 impl Default for SocialConfig {
@@ -79,6 +81,7 @@ impl Default for SocialConfig {
             max_blacklist: 50,
             chat_history: 100,
             chat_text_max_bytes: 500,
+            friend_caps_at_ask: false,
         }
     }
 }
@@ -259,6 +262,7 @@ mod tests {
             (social.chat_history, social.chat_text_max_bytes),
             (100, 500)
         );
+        assert!(!social.friend_caps_at_ask);
         let set = load("[multi.social]\nmax_friends = 60").unwrap();
         assert_eq!(set.social.max_friends, 60);
         let keys = [

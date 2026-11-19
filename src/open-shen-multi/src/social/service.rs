@@ -118,6 +118,7 @@ impl SocialService {
                 max_friends: social.max_friends,
                 max_asks: social.max_asks,
                 max_blacklist: social.max_blacklist,
+                friend_caps_at_ask: social.friend_caps_at_ask,
             },
             chat_history: social.chat_history,
             chat_text_max_bytes: social.chat_text_max_bytes,
@@ -194,7 +195,6 @@ impl SocialService {
         Ok(RemoveBlacklistRsp::default())
     }
 
-    /// A target that blocks the asker answers `SUCC`, stores nothing and hears nothing.
     pub(crate) async fn ask(
         &self,
         partition: Partition,
@@ -209,26 +209,22 @@ impl SocialService {
             )
             .await?;
 
-        let retcode = match asked {
-            Ok((_, Applied::Unchanged)) => Retcode::SUCC,
-            Ok(_) => {
-                let brief = self.brief_of(partition, from).await;
-                let push = FriendAsked {
-                    from: from.0,
-                    brief,
-                    at_ms: at.0,
-                    ..FriendAsked::default()
-                };
-                self.push(to, social_push_notify::Push::Asked(push)).await;
-                Retcode::SUCC
-            }
-            Err(refused) => refused.retcode(),
-        };
+        if let Err(refused) = asked {
+            return Ok(AskFriendRsp {
+                retcode: refused.retcode().0,
+                ..AskFriendRsp::default()
+            });
+        }
 
-        Ok(AskFriendRsp {
-            retcode: retcode.0,
-            ..AskFriendRsp::default()
-        })
+        let push = FriendAsked {
+            from: from.0,
+            brief: self.brief_of(partition, from).await,
+            at_ms: at.0,
+            ..FriendAsked::default()
+        };
+        self.push(to, social_push_notify::Push::Asked(push)).await;
+
+        Ok(AskFriendRsp::default())
     }
 
     pub(crate) async fn deal(
@@ -1167,6 +1163,7 @@ mod tests {
             panic!("the target hears the ask");
         };
         assert_eq!((asked.from, asked.brief), (7, Some(brief(7))));
+        assert_eq!(fixture.ask(7, 9).await, Retcode::ALREADY_SENT_ADD_REQUEST.0);
 
         assert_eq!(fixture.deal(9, 7, true).await, 0);
         let added = inbox.next().await.unwrap().message;
@@ -1187,7 +1184,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn asking_someone_who_blocked_you_is_answered_succ_and_never_reaches_them() {
+    async fn asking_someone_who_blocked_you_is_refused_and_never_reaches_them() {
         let fixture = Fixture::new(1, &[0]).await;
         fixture.publish_brief(9).await;
         fixture.go_online(9);
@@ -1196,7 +1193,7 @@ mod tests {
         fixture.put_record(9, &blocking);
         let mut inbox = fixture.inbox().await;
 
-        assert_eq!(fixture.ask(7, 9).await, 0);
+        assert_eq!(fixture.ask(7, 9).await, Retcode::IN_TARGET_BLACKLIST.0);
         assert!(quiet(&mut inbox).await);
         assert_eq!(fixture.stored_record(9), (1, blocking));
     }
