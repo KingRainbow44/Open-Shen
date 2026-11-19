@@ -14,13 +14,36 @@ const TALENT_DIR: &str = "BinOutput/Talent";
 #[derive(Debug, Default)]
 pub struct OpenConfigTable(BTreeMap<String, Vec<TalentMixin>>);
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "$type")]
 pub enum TalentMixin {
     #[serde(rename_all = "camelCase")]
     AddAbility {
         #[serde(default)]
         ability_name: String,
+    },
+    /// The talent half of official `getAbilitySpecial`: `(1 + ratios) * (value + deltas)`.
+    #[serde(rename_all = "camelCase")]
+    ModifyAbility {
+        #[serde(default)]
+        ability_name: String,
+        /// 7.2-only and unnamed; every value is `Hexenzirkel`, and what it gates is unrecovered.
+        #[serde(default, rename = "LFHPNLONGMK")]
+        condition: Option<String>,
+        #[serde(default)]
+        param_special: String,
+        #[serde(default)]
+        param_delta: TalentArg,
+        #[serde(default)]
+        param_ratio: TalentArg,
+    },
+    /// Read only by `ByUnlockTalentParam`, which matches both names exactly.
+    #[serde(rename_all = "camelCase")]
+    UnlockTalentParam {
+        #[serde(default)]
+        ability_name: String,
+        #[serde(default)]
+        talent_param: String,
     },
     #[serde(rename_all = "camelCase")]
     AddTalentExtraLevel {
@@ -39,6 +62,54 @@ pub enum TalentMixin {
     },
     #[serde(other)]
     Other,
+}
+
+/// Official `DynamicArgument`: a number, or `"%n"` and `"-%n"` for the talent's `paramList[n - 1]`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum TalentArg {
+    Number(f32),
+    Param(String),
+}
+
+impl TalentArg {
+    /// Official `evaluateParam`: a malformed index, or one past `params`, is 0.
+    pub fn resolve(&self, params: &[f32]) -> f32 {
+        let text = match self {
+            Self::Number(value) => return *value,
+            Self::Param(text) => text,
+        };
+        let (sign, index) = match text.strip_prefix('-') {
+            Some(rest) => (-1.0, rest),
+            None => (1.0, text.as_str()),
+        };
+        let Some(Ok(number)) = index.strip_prefix('%').map(str::parse::<usize>) else {
+            return 0.0;
+        };
+
+        number
+            .checked_sub(1)
+            .and_then(|index| params.get(index))
+            .map_or(0.0, |param| sign * param)
+    }
+}
+
+impl Default for TalentArg {
+    fn default() -> Self {
+        Self::Number(0.0)
+    }
+}
+
+impl From<f32> for TalentArg {
+    fn from(value: f32) -> Self {
+        Self::Number(value)
+    }
+}
+
+impl From<&str> for TalentArg {
+    fn from(param: &str) -> Self {
+        Self::Param(param.to_owned())
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -104,15 +175,23 @@ impl OpenConfigTable {
 mod tests {
     use super::*;
 
-    /// 7.2's `Valeriy` constellations, cut to two entries, and a mixin the server does not run.
+    /// Cut-down 7.2 entries of three avatars, and a mixin the server does not run.
     const VALERIY: &str = r#"{
         "Valeriy_Constellation_3": [
             {"$type": "AddTalentExtraLevel", "extraLevel": 3, "talentIndex": 1,
              "talentType": "AvatarSkill"}
         ],
         "Valeriy_Constellation_1": [
-            {"$type": "ModifyAbility", "abilityName": "Valeriy", "paramSpecial": "%1"},
+            {"$type": "UnlockControllerConditions", "conditionName": "Unlock_Strike3"},
             {"$type": "AddAbility", "abilityName": "Valeriy_Constellation_1"}
+        ],
+        "Bennett_Constellation_1": [
+            {"$type": "UnlockTalentParam", "abilityName": "Avatar_Bennett_ElementalBurst_Gadget",
+             "talentParam": "Unlock_AttackUp"},
+            {"$type": "ModifyAbility", "abilityName": "Avatar_Bennett_ElementalBurst_Gadget",
+             "paramDelta": "%1", "paramSpecial": "AttackUpRatio"},
+            {"$type": "ModifyAbility", "abilityName": "Barbara_Eff_WetShiled",
+             "paramDelta": 5.0, "paramRatio": "-%2", "paramSpecial": "Max"}
         ],
         "Ganyu_Constellation_2": [
             {"$type": "ModifySkillPoint", "pointDelta": 1, "skillID": 10372}
@@ -142,6 +221,77 @@ mod tests {
     }
 
     #[test]
+    fn modify_ability_and_unlock_talent_param_read_their_fields() {
+        let table = OpenConfigTable::from_files(vec![file(VALERIY)]);
+
+        let gadget = "Avatar_Bennett_ElementalBurst_Gadget";
+        let unlock = TalentMixin::UnlockTalentParam {
+            ability_name: gadget.to_owned(),
+            talent_param: "Unlock_AttackUp".to_owned(),
+        };
+        let percent = TalentMixin::ModifyAbility {
+            ability_name: gadget.to_owned(),
+            condition: None,
+            param_special: "AttackUpRatio".to_owned(),
+            param_delta: "%1".into(),
+            param_ratio: TalentArg::default(),
+        };
+        let number = TalentMixin::ModifyAbility {
+            ability_name: "Barbara_Eff_WetShiled".to_owned(),
+            condition: None,
+            param_special: "Max".to_owned(),
+            param_delta: 5.0.into(),
+            param_ratio: "-%2".into(),
+        };
+        assert_eq!(
+            table.get("Bennett_Constellation_1"),
+            [unlock, percent, number]
+        );
+    }
+
+    #[test]
+    fn a_modify_ability_reads_its_unnamed_7_2_condition() {
+        let text = r#"{"Albedo_Constellation_1": [
+            {"$type": "ModifyAbility", "LFHPNLONGMK": "Hexenzirkel",
+             "abilityName": "Avatar_Albedo_HexenzirkelSkill", "paramDelta": "%3",
+             "paramSpecial": "Duration"}
+        ]}"#;
+        let table = OpenConfigTable::from_files(vec![file(text)]);
+
+        let gated = TalentMixin::ModifyAbility {
+            ability_name: "Avatar_Albedo_HexenzirkelSkill".to_owned(),
+            condition: Some("Hexenzirkel".to_owned()),
+            param_special: "Duration".to_owned(),
+            param_delta: "%3".into(),
+            param_ratio: TalentArg::default(),
+        };
+        assert_eq!(table.get("Albedo_Constellation_1"), [gated]);
+    }
+
+    #[test]
+    fn a_talent_arg_resolves_like_official_evaluate_param() {
+        let params = [0.25, 1.5];
+
+        let cases = [
+            (TalentArg::from(0.5), 0.5),
+            ("%1".into(), 0.25),
+            ("-%2".into(), -1.5),
+            ("%3".into(), 0.0),
+            ("%0".into(), 0.0),
+            ("%".into(), 0.0),
+            ("-".into(), 0.0),
+            ("".into(), 0.0),
+            ("1".into(), 0.0),
+            ("%x".into(), 0.0),
+            ("--%1".into(), 0.0),
+            (TalentArg::default(), 0.0),
+        ];
+        for (arg, expected) in cases {
+            assert_eq!(arg.resolve(&params), expected, "{arg:?}");
+        }
+    }
+
+    #[test]
     fn an_extra_level_mixin_reads_its_index_and_levels() {
         let table = OpenConfigTable::from_files(vec![file(VALERIY)]);
 
@@ -160,7 +310,7 @@ mod tests {
         let later = r#"{"Valeriy_Constellation_3": []}"#;
         let table = OpenConfigTable::from_files(vec![file(VALERIY), file(later)]);
 
-        assert_eq!(table.len(), 3);
+        assert_eq!(table.len(), 4);
         assert_eq!(table.get("Valeriy_Constellation_3").len(), 1);
     }
 }
