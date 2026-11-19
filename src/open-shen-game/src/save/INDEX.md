@@ -10,13 +10,13 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 ---
 
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
-  passed, then the ping timeout. `request_save`, the `RequestSave` executor.
+  passed (the owner's dirty blocks alone for a clean player), then the ping timeout. `request_save`, the `RequestSave` executor.
 - `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
   `seal_player`, `open_player`, `BlockGroups` and `encode_block`, `decode_block`, `seal_block`,
   `open_block`, `EnvelopeError`.
-- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`
-  (player and block row versions), the owner's dirty block saves with every save and leave,
-  `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
+- `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `save_blocks`,
+  `SaveVersions` (player and block row versions), the owner's dirty block saves with every save
+  and leave, `enter_save_wait` (every block of the owner's world in the entry), the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
   retry in a stopping world, the `PlayerLogoutReq` handler.
   - [ ] **In-game:** log in, then stop the game server with Ctrl-C; the client shows the server
@@ -55,5 +55,5 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     in; the chest is opened and its rewards are in the bag.
 - `state.rs`: `AggregateState`: one job in flight and one queued, stale and foreign replies, the
   retry backoff.
-- `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`, `WaitingBlock`: left players whose player or block
-  saves are not all acknowledged yet.
+- `wait.rs`: `SaveWaitCache`, `SaveWaitEntry`, `WaitingBlock`, `BlockCoverage`: left players
+  whose player or block saves are not all acknowledged yet, with their blocks.

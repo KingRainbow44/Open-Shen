@@ -1448,3 +1448,6 @@ None.
   into a world still running never puts older rows over newer state
   (`a_loaded_block_never_replaces_one_the_store_holds`). The block store now reaches dbgate
   through 031's block saves; before that every group record was lost with its world task.
+- [11-18-2026] (23:48:31) `BlockStore::blocks` lists every held block for 031's save-wait entry.
+  031 now starts a fresh world for a login loaded from dbgate, so `insert_loaded_blocks` keeps a
+  held block only on a save-wait login into a world still running, where the store is current.

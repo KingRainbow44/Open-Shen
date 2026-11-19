@@ -48,6 +48,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   crate's `pack-minimal`), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
   `Dbgate` (offline op lists answered from its queue, rows held until the next list answered,
   parks and trims left to the test, block rows written at once unless held and loaded a row a
-  page), `Node` and `Sdk` services, the login `Harness` (`with_world`
+  page, `block.load` requests counted), `Node` and `Sdk` services, the login `Harness` (`with_world`
   for real plugins, `with_offline_ops` for a handler table, `start` for both) and the `LEVEL`
   saved test component.

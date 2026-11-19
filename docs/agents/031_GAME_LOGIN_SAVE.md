@@ -290,17 +290,26 @@ current.
    timeout allows). `SUPERSEDED` or `NOT_PENDING` stops the attempt.
 2. The player load (the permissions come from step 0):
    - `SaveWaitCache::get(uid)` hit: the entry's encoded envelope, blocks, versions and creation
-     time. The entry stays in the cache until the login succeeds.
+     time, with no dbgate call (official `loadPlayerDataFromSaveWait` copies the entry's
+     `block_info_map`). A leave puts every block of the owner's world in the entry
+     (`BlockCoverage::Every`); an entry made with no world store at hand (a world that died outside
+     its guard) holds only the saves still queued (`Unacked`), laid over dbgate's block pages. An
+     entry with no player envelope (only block saves were left waiting) reads the player row from
+     `R.dbgate.player.load`. The entry stays in the cache until the login succeeds.
    - Else `R.dbgate.player.load`, then `R.dbgate.block.load` while `next_block_id != 0`.
-     `exists = false` is a new player with an empty envelope and version 0. `created_at_ms` is
-     the player's creation time (014's `player_uid.created_at`), present for a new player too.
+     `exists = false` is a new player with an empty envelope and version 0; block rows dbgate
+     still holds for it (a player save lost after its block saves landed) keep their versions and
+     drop their groups, so the first block save goes above them. `created_at_ms` is the player's
+     creation time (014's `player_uid.created_at`), present for a new player too.
 3. Decode: `open_player(uid, &blob)` (015; never `SealedBlob::open` directly). Any failure,
    including `PersistError` from a part newer than this build later on, refuses the login with
    `Retcode::LOGIN_INIT_FAIL` and writes nothing (015 rule 2).
 4. Offline ops: the cursor is read from the envelope's `game/offline-op-cursor` part; pages of
    `R.dbgate.offline_op.list(uid, cursor, 100)` until `more` is false.
 5. Pick the world: no transfer target is `WorldKey { Big, uid }` through
-   `WorldDirectory::get_or_start`. A player or home target is resolved by 033's
+   `WorldDirectory::get_or_start`. A load from dbgate first stops the owner's big world if it is
+   still running, so state it kept past the save-wait never lies over rows a foreign write or
+   another game stored since. A player or home target is resolved by 033's
    `coop::admit(env, uid, target) -> Admission`, which names the world, the role and the
    `Arrival`, or falls back to the player's own world with a retcode.
 6. `world.run(move |cx| enter_world(cx, input))`.
@@ -340,9 +349,9 @@ pub(crate) fn enter_call(kind: LoginKind, is_new: bool, arrival: Option<Arrival>
 pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), LoginError>;
 ```
 
-1. Mark `outbox.len()`. `registry.restore_player(world, uid, &envelope, role)`; its `Spawned`
-   hooks run (021).
-2. Owner role only: `decode_block` each row, then `insert_loaded_blocks(world, blocks)` (046).
+1. Mark `outbox.len()`. Owner role only: the rows `open_block` decoded at the load go to
+   `insert_loaded_blocks(world, blocks)` (046), before any group can load.
+2. `registry.restore_player(world, uid, &envelope, role)`; its `Spawned` hooks run (021).
 3. Insert `SaveVersions`, `AccountPermissions(permissions)`, `LoginInfo { kind, is_new }`,
    `PlayerCreatedAt(created_at)` and `ClientLanguage` from `req.language_type`, all runtime only,
    on the player entity. `PlayerCreatedAt` is what the mail glue sends with every mailbox call
@@ -787,7 +796,8 @@ reports it lost.
 
 One repeating wall timer per present player, every `check_interval` (1 s, the official
 `Player::onTimer` period, `MiTimer::startS(1)`): when `needs_save` is `Dirty` and the last save is
-older than `save_interval`, save; then the ping timeout check above. `save_interval` is 60 s, the
+older than `save_interval`, save (for a clean player, the owner's dirty blocks alone through
+`save_blocks`); then the ping timeout check above. `save_interval` is 60 s, the
 official `timer_save_time_interval` (human):
 the official `Player::onTimer` enqueues a save whenever that much time has passed since the last
 one, and at once when the player is flagged `is_need_save_`. The dirty check only skips writes that
@@ -1116,12 +1126,12 @@ Unit tests:
   `a_hold_armed_once_stop_began_does_not_delay_it`.
 - `save/state.rs`: `a_second_submit_waits_for_the_first_ack`,
   `a_newer_queued_job_replaces_an_older_one`,
-  `queued_block_maps_merge_keeping_the_newer_version_per_block`,
   `stale_at_or_below_the_highest_sent_version_counts_as_acked`,
   `stale_above_the_highest_sent_version_is_foreign`,
   `transient_errors_back_off_doubling_up_to_the_cap`, `a_retry_resends_the_same_version`,
   `submits_while_in_flight_keep_one_queued_job_per_aggregate`.
-- `save/wait.rs`: `an_entry_completes_only_when_player_and_blocks_are_acked`,
+- `save/wait.rs`: `an_entry_completes_only_when_its_player_and_blocks_are_acked`,
+  `blocks_acked_before_the_leave_hold_nothing_back`,
   `an_ack_for_an_older_version_does_not_complete_the_entry`, `a_reinsert_keeps_the_newer_versions`.
 - `save/mod.rs`: `disconnect_saves_at_once_and_logs_out_after_the_hold`,
   `a_login_within_the_grace_rebinds_instead_of_loading`, `logout_closes_with_client_close`,
@@ -1137,7 +1147,13 @@ Unit tests:
   `a_relogin_and_fresh_hold_give_a_held_again_player_another_hold`,
   `a_disconnect_after_login_stops_arms_no_hold_and_the_world_stop_saves_it`,
   `a_kick_whose_leave_aborts_still_closes_with_its_reason`,
-  `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`.
+  `a_refused_leave_save_keeps_the_save_wait_entry_for_a_relogin_here`; blocks:
+  `a_login_from_dbgate_takes_its_rows_over_a_world_still_running`,
+  `a_save_wait_relogin_after_the_world_stopped_asks_dbgate_for_no_block`,
+  `a_save_wait_entry_without_a_player_save_loads_the_player_from_dbgate`,
+  `a_new_player_saves_above_block_rows_left_without_a_player_row`,
+  `each_save_now_sends_a_dirty_block_one_version_above_the_last`,
+  `the_cadence_saves_a_dirty_block_of_a_clean_player`.
 - `save/queue.rs`: `a_lost_aggregate_stays_listed_until_a_later_save_is_acknowledged`.
 - `save/offline.rs`: `a_pushed_op_right_after_the_cursor_applies_without_listing`,
   `a_pushed_op_past_a_gap_reports_the_gap`, `a_pushed_op_at_or_below_the_cursor_is_skipped`,
@@ -1668,3 +1684,17 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `save/wait.rs`, `login/driver.rs` (`block_pages_are_fetched_until_the_cursor_is_zero`) and
   `save/mod.rs` (logout, restart and login, shutdown, save-wait relogin). In-game check unticked
   in `save/INDEX.md`.
+- [11-18-2026] (23:48:31) Block save review fixes. A save-wait entry now holds every block of the
+  owner's world with its version and an `acked` flag (`BlockCoverage::Every`, official
+  `block_info_map`), so a save-wait relogin asks dbgate for no block and a dbgate outage no longer
+  refuses it; an entry made where no world store was at hand (a world that died outside its guard)
+  holds only the queued saves (`Unacked`) over dbgate's pages. Block saves alone now hold a player
+  in save-wait (`envelope: None`, the player row read from dbgate on a relogin), and the entry a
+  login used goes by its own version (`LoginInput::from_wait: Option<DataVersion>`). A login from
+  dbgate stops the owner's big world first if it still runs, so blocks it kept never lie over rows
+  a foreign write or another game stored since (agent pick over replacing clean held blocks, since
+  live group roots would keep the old state). A new player keeps the versions of block rows left
+  without a player row and drops their groups (agent pick over `block.delete`). The cadence saves
+  a clean player's dirty blocks through `save_blocks`. Tests listed under `save/mod.rs` blocks,
+  `save/wait.rs` and `runtime/task.rs`
+  (`a_world_dying_with_only_a_block_save_queued_still_holds_its_player`).
