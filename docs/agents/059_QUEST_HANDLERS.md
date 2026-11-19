@@ -1134,3 +1134,7 @@ None.
   `UNLOCK_POINT`, `UNLOCK_AREA`, `DEL_PACK_ITEM_BATCH` or `DEL_ALL_SPECIFIC_PACK_ITEM` is refused.
   The rollback move moved from 058's task list to a follow-up in its Progress, with no in-game
   item until it is built.
+- [11-19-2026] (12:33:39) From plan 060's review on `feat/player-quest-talk`: quest
+  `SET_GAME_TIME` reads a bad hour as 0 and fails only a missing one, as official, through
+  `exec::request_game_time`, which the talk exec shares; the global var execs' body is
+  `exec::change_global_var`, also called by the talk execs.

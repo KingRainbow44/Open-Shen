@@ -486,8 +486,8 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 ## Tasks
 
 - [ ] Resources: rows for talk, giving, bargain, daily task, rand task, coop, personal line tables.
-- [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; seam handler task
-  for 032.
+- [x] `talk.rs`: tests, then `on_talk`, the talk exec table, the cond-meet list; the `NpcTalkReq`
+  handler (in this crate, no 032 seam handler).
 - [x] Recover the three post-3.4 talk execs by 059's rule, with their evidence and in-game items.
 - [x] `giving.rs`: `check_offer` tests, then the request handlers.
 - [x] `bargain.rs`: transcribe `offerPrice` into `offer` with branch tests, then handlers.
@@ -513,12 +513,14 @@ None.
     `CGPPAACMLLK` and `GNCHFFNAKOO` are `singleFailMoodDeduction` and `moodAlertLimit`, equal on
     all 11 rows, so either serves.
   - `NpcTalkReq` is this crate's request handler, no seam: official checks no NPC entity and no
-    distance; no scene (`WorldReads::location` empty) is `FAIL`. `on_talk`: unknown talk `FAIL`;
-    `current = talk`; finish execs in data order, a type with no handler skipped (official
-    `default:`), a failing one stops the talk with `FAIL` and leaves `current` set (official); then
-    the accept check for `COMPLETE_TALK` (cond: `params[0] == current`), contents `COMPLETE_TALK`
-    (`params[0]`) and `COMPLETE_ANY_TALK` (`param_str` list), event `TalkFinished`, `current`
-    cleared. The response echoes `entity_id`, `talk_id` as `cur_talk_id` and `npc_entity_id`.
+    distance; no scene (`WorldReads::location` empty) is `FAIL`, then the current avatar off the
+    scene (`WorldReads::cur_avatar_on_scene`) is `AVATAR_NOT_ON_SCENE` (103). `on_talk`: unknown
+    talk `FAIL`; `current = talk`; finish execs in data order, a type with no handler skipped
+    (official `default:`), a failing one stops the talk with `FAIL` and leaves `current` set
+    (official); then the accept check for `COMPLETE_TALK` (cond: `params[0] == current`), contents
+    `COMPLETE_TALK` (`params[0]`) and `COMPLETE_ANY_TALK` (`param_str` list), event `TalkFinished`,
+    `current` cleared. The response echoes `entity_id`, `talk_id` as `cur_talk_id` and
+    `npc_entity_id`.
   - Talk execs built: `SET/INC/DEC_QUEST_VAR` (index, value, parent id; the parent must be live, the
     write result is ignored as official), `SET/INC/DEC_QUEST_GLOBAL_VAR` (key, value),
     `SAVE_TALK_ID` (a known talk id; a new one sends the full `FinishedTalkIdListNotify`). Not built:
@@ -539,17 +541,18 @@ None.
   - Giving: `Givings` (id to `finished`, `last_group`), saved. `activate` (official
     `activeItemGiving`: refused for an unknown row or a finished non-repeatable record, else the
     record restarts unfinished; `GivingRecordChangeNotify`; accepts for `ITEM_GIVING_ACTIVED`),
-    `deactivate` (drops it with an `is_deactive` notify). `ItemGivingReq` in order: a repeated item
-    `FAIL`, a zero count or no items `ITEM_COUNT_NOT_ENOUGH`, no record `GIVING_NOT_ACTIVED`,
-    finished `GIVING_IS_FINISHED`, no row `NOT_FOUND_CONFIG`, no scene `FAIL`, not held
-    `ITEM_COUNT_NOT_ENOUGH`, then pure `check_offer`: `EXACT` the exact item map, `GROUP` every item
-    in one of the groups and the total equal to `givingGroupCount`, `VAGUE_GROUP` one item line of
-    `givingGroupCount` whose group is answered, anything else (7.2's `FAST`) `FAIL`; wrong items
-    `GIVING_ITEM_WRONG`. Then pay (`ITEM_GIVING`) when `isRemoveItem`, a repeatable giving that
-    removes nothing `FAIL`, record finished, notify, accepts for `ITEM_GIVING_FINISHED`, content
-    `FINISH_ITEM_GIVING` set to 1, event `ItemGivingFinished`, and a repeatable `isReset` quest
-    giving restarts. Not built: gadget givings and `TakeBackGivingItemReq` (only gadget givings take
-    back, and the `ActiveGadgetItemGiving` binding is unbuilt), the `FAST` method (post-3.4).
+    `deactivate` (drops it with an `is_deactive` notify). `ItemGivingReq` in order: each item line a
+    repeat `FAIL`, then a zero count `ITEM_COUNT_NOT_ENOUGH`; no items `ITEM_COUNT_NOT_ENOUGH`; no
+    record `GIVING_NOT_ACTIVED`, finished `GIVING_IS_FINISHED`, no row `NOT_FOUND_CONFIG`, no scene
+    `FAIL`, not held `ITEM_COUNT_NOT_ENOUGH`, then pure `check_offer`: `EXACT` the exact item map,
+    `GROUP` every item in one of the groups and the total equal to `givingGroupCount`, `VAGUE_GROUP`
+    one item line of `givingGroupCount` whose group is answered, anything else (7.2's `FAST`)
+    `FAIL`; wrong items `GIVING_ITEM_WRONG`. Then pay (`ITEM_GIVING`) when `isRemoveItem`, a
+    repeatable giving that removes nothing `FAIL`, record finished, notify, accepts for
+    `ITEM_GIVING_FINISHED`, content `FINISH_ITEM_GIVING` set to 1, event `ItemGivingFinished`, and a
+    repeatable `isReset` quest giving restarts. Not built: gadget givings and
+    `TakeBackGivingItemReq` (only gadget givings take back, and the `ActiveGadgetItemGiving` binding
+    is unbuilt), the `FAST` method (post-3.4).
   - Bargain: runtime `Bargains`. `start` (exec `START_BARGAIN`): an unknown row refuses; a started
     bargain is left alone; otherwise expected price and mood are drawn evenly from the two-entry
     `expectedValue` and `randomMood`, low limit `expected - space` (wrapping `u32`),
@@ -605,9 +608,17 @@ None.
     `TALK_EXECS` beside 059's M5 lists, and `COMPLETE_TALK` and `COMPLETE_ANY_TALK` count as built.
   - Talk exec params read through `ExecParams::new`; `talk::param` is gone.
   - Talk `SET_GAME_TIME` is official's quest version: hours as a float, a missing param fails, a
-    bad number reads 0 (059's quest exec refuses a bad number instead).
+    bad number reads 0. Both execs now share `exec::request_game_time`.
   - Talk `NOTIFY_GROUP_LUA` differs from the quest exec: param 0 is a quest id, param 1 a trimmed
     group list, and each group's scene comes from the scripts (`WorldReads::group_scene`, official
     `getSceneIdByGroupId`). A quest the player lacks is skipped; a quest neither unfinished,
-    finished nor failed, or a group in no scene, fails the talk. Official also fails a group in a
-    scene that is neither a dungeon nor the player's own; here the seam ignores that intent instead.
+    finished nor failed, a group in no scene, or a group out of reach
+    (`WorldReads::reaches_group`: not loaded, or in a scene neither the player's dungeon nor their
+    own world) fails the talk, as official.
+- [11-19-2026] (12:33:39) Review fixes on `feat/player-quest-talk`: `NpcTalkReq` answers 103 with
+  the current avatar off the scene; quest `SET_GAME_TIME` reads a bad hour as 0 like the talk one,
+  both through `request_game_time`, and the talk global var execs call the quest ones'
+  `change_global_var` (official's unseen `strToNum<float>` may keep a prefix such as `7.5x`, which
+  reads 0 here; the 7.2 data has only clean hours); giving lines are checked one at a time; a talk
+  `NOTIFY_GROUP_LUA` group out of reach fails the talk; the cond-meet flush waits for the last
+  queued `QuestOp::CondMeet`, so a quest checked again in one drain is judged after its accepts.
