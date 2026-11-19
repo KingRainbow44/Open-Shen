@@ -71,7 +71,7 @@ tunnel's framing and negotiation (013_TRANSPORT_TUNNEL); config loading and proc
   VmLimits }`, the world resource that carries both (019 has no `bevy_ecs`, so `VmLimits` is not
   a `Resource` itself).
 - 015_SAVE_FORMAT: `OfflineOpKind`, `OfflineOpHandler`; 022 builds the `OfflineOpTable`.
-- 039_WORLD_SCENE_CORE (assumed): `open_shen_world_scene::players_in_scene(&World, Entity) ->
+- 039_WORLD_SCENE_CORE: `open_shen_world_scene::scene::players_in_scene(&World, Entity) ->
   Vec<Uid>`. 040_WORLD_SCENE_AOI: the `AoiStats` world resource, exported on `/metrics`.
 - 059_QUEST_HANDLERS: `QuestExecFailures`, one per process, shared by every world.
   062_FEATURE_ACTIVITY: `ActivityKinds`, built by `GameBuilder::build` (022).
@@ -707,10 +707,11 @@ pub(crate) fn group(world: &World, attached: &HashMap<Uid, SessionRef>, entries:
 pub(crate) fn send(batches: Vec<GateBatch>) -> u64;
 ```
 
-`resolve` reads the `World` for 039's `players_in_scene`. Batches are grouped by the `SessionRef`'s reader, one per
-tunnel: while a gate's replacement tunnel takes over, the old tunnel's sessions and the new one's
-share a gate id, and grouping by it sent the new sessions' frames down the dead tunnel (agent).
-A fan-out frame carries no `client_seq`; only responses set one, and they name one player.
+`resolve` reads the `World` for 039's `players_in_scene`. Batches are grouped by the
+`SessionRef`'s reader, one per tunnel: while a gate's replacement tunnel takes over, the old
+tunnel's sessions and the new one's share a gate id, and grouping by it sent the new sessions'
+frames down the dead tunnel (agent). A fan-out frame carries no `client_seq`; only responses set
+one, and they name one player.
 
 1. `Outbox::take()`.
 2. Resolve each entry: `Player` and `Players` as given; `Scene { scene, except }` through
@@ -913,9 +914,7 @@ and a real in-process tunnel pair from 013 where a tunnel is needed:
   `every_new_world_holds_the_builder_activity_kinds`,
   `a_plugin_init_world_reads_the_combat_limits_from_the_config`,
   `a_new_world_holds_the_daily_offset_as_home_week_clock`.
-- `runtime/stats.rs` (with 040): `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`;
-  `a_scene_recipient_skips_its_except_uid` holds the `except` check, split out of the first
-  after it went green.
+- `runtime/stats.rs` (with 040): `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`.
 - `runtime/task.rs` also: `a_deferred_closure_runs_after_the_flush_in_push_order`,
   `a_player_held_for_reconnect_keeps_the_world_running`.
 - `runtime/sessions.rs` also (with 031): `a_closed_login_session_reaches_on_session_closed`.
@@ -927,7 +926,7 @@ session to a test-only handle whose inbox nobody reads, so it fills on paused ti
 tick test alone runs on real time over four workers: its tick has to block its worker past the
 period, and paused time cannot pass inside a synchronous system.
 
-In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime/INDEX.md`:
+In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.rs` unless named:
 
 - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
   rubber-banding, and the ping display stays steady.
@@ -935,6 +934,11 @@ In-game checks, recorded on `runtime/task.rs` in `src/open-shen-game/src/runtime
   clears and the avatar lands on the chosen waypoint every time.
 - [ ] **In-game:** log out, then log back in within ten seconds; the avatar appears where it stood,
   with the same team and HP.
+- [ ] **In-game:** `flush.rs`, (M6 co-op, M2 `ShowReminder`) two players in co-op in scene 3, one
+  walks into region 4018 of group 133001004 near (1989, 221, -1564); reminder 1110244 shows on
+  both clients.
+- [ ] **In-game:** `stats.rs`, log in fresh and walk across a few AOI cells while reading the
+  game's `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 
 ## References
 
@@ -1105,3 +1109,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   expected nobody) and `aoi_counters_grow_by_the_aoi_stats_delta_of_each_wake`;
   `a_scene_recipient_skips_its_except_uid` holds the `except` check, split out of the first
   after it went green.
+- [11-18-2026] (19:43:57) Review fixes: the 039 dependency names its real path
+  `open_shen_world_scene::scene::players_in_scene`, the in-game list adds the `flush.rs` and
+  `stats.rs` checks, and the `flush.rs` one names group 133001004's region 4018 and its
+  milestones (M6 co-op, M2 `ShowReminder`).
