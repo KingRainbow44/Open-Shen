@@ -169,21 +169,26 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    logs "no service in multiserver" and keeps running; failing is clearer) (agent).
 2. Read the region's partition count from node's server list: a multi already registered with
    a different `partitions` count is `MultiError::PartitionCountMismatch`, so the count stays one
-   region-wide value.
+   region-wide value. The entry with this process's own server id is skipped: node may still
+   list its previous incarnation from before a stop-the-region count change (agent).
 3. For each enabled service and each partition this process serves, request
-   `R.multi.{part}.<label>.alive` (`ServiceAliveReq`) with a 1 s timeout. A reply means another
+   `R.multi.{part}.<label>.alive` (`ServiceAliveReq` to `ServiceAliveRsp { int32 retcode = 1; }`,
+   in `multi.proto`) with a 1 s timeout. A reply, a failed reply included, means another
    process serves that partition: `MultiError::AnotherInstance(service, part)`. Only
    `NoResponders` or `Timeout` continues. This is node's guard (028) per service and partition
    (agent).
 4. Start `Presence` (028) with `Endpoint { name: "services", address: "mail,social,..." }` and
-   `Endpoint { name: "partitions", address: "<count>:<served list>" }`, and an empty `commands`
+   `Endpoint { name: "partitions", address: "<count>:<served list>" }` (`"2:0,1"`, written by
+   `PartitionMap::endpoint`), and an empty `commands`
    list; node stores both endpoints verbatim. No schema hash is
    registered: `GamePayload` carries 008's stable command ids, so multi and game servers built
    from different protocol revisions interoperate and roll independently.
 5. Spawn each service's task set per served partition into one `JoinSet`; each serves its
    partition's subjects with `Delivery::Queue(QueueGroup::service(ServiceKind::Multi))` plus its
    `alive` subject. The region-wide services (activity, blueprint, and 037's mp and match) run
-   only where partition 0 is served.
+   only where partition 0 is served; a process that lists one without serving partition 0 logs
+   a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
+   node lists the process only once a second multi's guard would see it.
 6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`.
 
 One instance per service per partition: every service keeps state in memory, and 011 notes a
@@ -200,6 +205,10 @@ pub enum MultiError {
     AnotherInstance(MultiService, Partition),
     #[error("region runs {region} partitions, this multi is configured for {configured}")]
     PartitionCountMismatch { region: u16, configured: u16 },
+    #[error("node answered the server list with retcode {0}")]
+    ServerList(i32),
+    #[error("another multi registered with this id")]
+    Superseded,                         // node's PresenceEvent::Superseded, as in dbgate
     #[error("config: {0}")]
     Config(String),
     #[error("broker: {0}")]
@@ -235,6 +244,8 @@ impl PartitionMap {
     pub fn count(self) -> u16;
     pub fn of_uid(self, uid: Uid) -> Partition;      // uid % count
     pub fn of_key(self, key: u32) -> Partition;      // key % count: duel ids (037)
+    /// The `partitions` endpoint a multi serving `served` registers.
+    pub fn endpoint(self, served: &[Partition]) -> Endpoint;
 }
 ```
 
@@ -381,6 +392,9 @@ pub enum StoreError {
     TooLarge { kind: BlobKind, owner: u32, key: u32, size: usize },
     #[error("decode {kind:?}/{owner}/{key}: {source}")]
     Decode { kind: BlobKind, owner: u32, key: u32, source: DecodeError },
+    /// A retcode other than `SUCC`, or a save result other than written or stale.
+    #[error("{kind:?}/{owner}/{key}: dbgate answered retcode {retcode}, save result {result}")]
+    Refused { kind: BlobKind, owner: u32, key: u32, retcode: i32, result: i32 },
 }
 ```
 
@@ -402,9 +416,11 @@ impl<K: Copy + Eq + Hash + Ord, T> Slots<K, T> {
     pub async fn lock<F, Fut>(&self, key: K, load: F)
         -> Result<OwnedMutexGuard<Slot<T>>, StoreError>
     where F: FnOnce() -> Fut, Fut: Future<Output = Result<Versioned<T>, StoreError>>;
-    /// Locks two keys in ascending order so two players editing each other never deadlock.
+    /// Locks two keys in ascending order so two players editing each other never deadlock;
+    /// `a == b` panics, callers refuse a self-target first. Guards come back as `(a, b)`.
     pub async fn lock_pair<F, Fut>(&self, a: K, b: K, load: F)
-        -> Result<(OwnedMutexGuard<Slot<T>>, OwnedMutexGuard<Slot<T>>), StoreError>;
+        -> Result<(OwnedMutexGuard<Slot<T>>, OwnedMutexGuard<Slot<T>>), StoreError>
+    where F: Fn(K) -> Fut, Fut: Future<Output = Result<Versioned<T>, StoreError>>;
     /// Drops unlocked slots untouched for `idle`; run every 60 s.
     pub fn sweep(&self, now: Instant) -> usize;
 }
@@ -1071,8 +1087,10 @@ pub struct MultiConfig {                 // [multi]
     pub social: SocialConfig,            // [multi.social]
     pub r#match: MatchConfig,            // [multi.match], 037
     pub gcg: GcgConfig,                  // [multi.gcg], 037; operation_timers (076), default none
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,    // [broker] heartbeat_interval_ms, as dbgate reads it
 }
-pub fn load_config(path: &Path) -> Result<MultiConfig, ConfigError>;   // 022's loader
+pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError>;   // 022's loader shape
 ```
 
 ```toml
@@ -1255,19 +1273,19 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Tasks
 
-- [ ] Report to the lead: 011 catalogue lines above in their partitioned form (added, renamed and
+- [x] Report to the lead: 011 catalogue lines above in their partitioned form (added, renamed and
   removed), `R.dbgate.multi.*` for 029, the `ServerCalls` glue for 032, the `partitions` endpoint
   for 028, the calendar subjects, the global mail filter and the partition addressing for 035,
   the creation time on the loaded player for 031, `OpOutcome::Handoff` for 015.
-- [ ] `open_shen_transport::multi`: `Partition`, `PartitionMap` and `from_servers`, tests first;
+- [x] `open_shen_transport::multi`: `Partition`, `PartitionMap` and `from_servers`, tests first;
   then multi's `partition.rs` count check and the per-partition guard in `service.rs`.
-- [ ] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
+- [x] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
   first against SQLite.
 - [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
   golden tests.
-- [ ] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
-- [ ] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
-- [ ] `push.rs` against a fake node serving `R.node.player.locate`.
+- [x] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
+- [x] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
+- [x] `push.rs` against a fake node serving `R.node.player.locate`.
 - [ ] `mail/mailbox.rs` and `mail/global.rs` tests with `todo!()` bodies, then implement.
 - [ ] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
   `insert_from_op` for 065's durable mails.
@@ -1289,10 +1307,33 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Open questions
 
-None.
+1. `store.proto` cannot hold `GlobalMailBin` and `CalendarBin` as written: they name
+   `open_shen.transport.MailBody` and `open_shen.transport.CalendarEntryBin`, and an internal
+   proto may import only its own directory and `open_shen/common.proto`. Likewise transport's
+   `LookupBlueprintRsp` names multi's `BlueprintBin`. Move these three into transport's
+   `multi.proto` (stored payloads then live in transport's lock file), store the shared parts as
+   bytes, or teach `InternalBuild` to import another crate's package? Recommended: move them into
+   `multi.proto`. Built: nothing; `store.proto` waits on the answer.
 
 ## Progress
 
 - [11-17-2026] (22:01:52) 028 knock-on (the 028 answer on pending presence): `Pusher::locate`
   counts a `PLAYER_PRESENCE_PENDING` entry as offline, as it was while `locate` omitted such
   entries; the login it belongs to lists the offline op queue and re-fetches caches on spawn.
+- [11-19-2026] (11:41:10) Slice A built: `open_shen_transport::multi` (`Partition`,
+  `PartitionMap`, the `partitions` endpoint written as `"<count>:0,1"`), `multi_blob` (0003, both
+  backends) with its four `Store` methods, the `multi.proto` messages the plan gives in full
+  (alive guard, mail sends, offline op add, calendar) and the `MultiBlob` dbgate messages with
+  `dbgate::MULTI_LOAD`, `MULTI_SAVE` and `MULTI_DELETE`, and the crate: `config.rs`,
+  `partition.rs`, `service.rs` (`MultiService`, the `alive` guard), `run` (registers once the
+  `alive` subjects are served), `blobs.rs`, `slots.rs` and `push.rs`. Agent picks recorded
+  above: `ServiceAliveRsp`, `MultiError::{ServerList, Superseded}`, `StoreError::Refused`, the
+  own-id skip in the count check, a region-wide service skipped with a `warn!` off partition 0,
+  `lock_pair` taking `Fn(K)`. Not built: `store.proto` (open question 1); the `MailboxBin`,
+  `SocialBin`, `BriefBin`, `ChatBin` layouts and `PlayerBrief` (its `MpSetting` is unnamed) are
+  left to the mail and social slices. Left for later slices: mail, social, offline, the
+  calendar, metrics, blueprints and the game glue; `run` serves only the `alive` subjects of the
+  enabled services until then. dbgate's `R.dbgate.multi.*` handlers are 029's, so nothing serves
+  `BlobStore` outside tests yet. The facade's `multi` feature (in `all-servers`) came with the
+  library, as its feature test requires; the all-in-one does not start multi yet. Every test
+  was seen failing on `todo!()` first. One in-game check added, unrun.
