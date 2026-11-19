@@ -1244,3 +1244,6 @@ None.
   on an avatar asks each held `SwitchHealToHPDebtsMixin` first. E35c: `ability_sync_state` fills
   `mixin_recover_infos` from `MixinStates`, abilities then modifiers, as official `toClient`;
   `is_serverbuff_modifier` is set for a server buff modifier, though 7.2 does not map it.
+- [11-19-2026] (14:32:20) E35c orders `mixin_recover_infos` as official `foreachMixin`: abilities,
+  then server buff modifiers, then ability modifiers; E20's `HealHP` runs every held switch, and a
+  switch is inert on 7.2 (045's 14:32:20 entry).
