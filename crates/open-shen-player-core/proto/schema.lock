@@ -28,6 +28,7 @@ message BasicCompBin
   field 14 audit_month uint32 implicit
   field 15 tick_pivot_client_secs double implicit
   field 16 tick_pivot_unix_secs double implicit
+  field 17 client_total_tick_secs double implicit
 message ContentAuditBin
   field 1 content string implicit
   field 2 submit_time_ms fixed64 implicit

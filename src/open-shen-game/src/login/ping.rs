@@ -249,6 +249,7 @@ mod tests {
         let expected = TickPivot {
             client_secs: 100.0,
             unix_secs: NOW_SECS - TICK_MAX_DELAY_SECS,
+            ..TickPivot::default()
         };
         assert_eq!(pivot, expected);
     }

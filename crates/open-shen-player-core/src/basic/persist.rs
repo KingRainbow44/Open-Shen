@@ -30,7 +30,7 @@ pub const BASIC: PersistEntry = PersistEntry {
 const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 2] =
     [(PlayerProp::PlayerLevel, 1), (PlayerProp::IsDiveable, 1)];
 
-/// The clock and tick pivot are left out: they move every tick or ping, and saves carry them.
+/// The clock is left out: it moves every tick.
 fn changed(cx: &DirtyCx) -> bool {
     changed_on_root::<Profile>(cx)
         || changed_on_root::<ContentAudits>(cx)
@@ -41,6 +41,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Registration>(cx)
         || changed_on_root::<GuidSeq>(cx)
         || changed_on_root::<LevelRewardsTaken>(cx)
+        || changed_on_root::<TickPivot>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -89,6 +90,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         TickPivot {
             client_secs: bin.tick_pivot_client_secs,
             unix_secs: bin.tick_pivot_unix_secs,
+            total_tick_secs: bin.client_total_tick_secs,
         },
     ));
     Ok(())
@@ -130,6 +132,7 @@ fn to_bin(root: EntityRef) -> BasicCompBin {
         audit_month: audits.month,
         tick_pivot_client_secs: pivot.client_secs,
         tick_pivot_unix_secs: pivot.unix_secs,
+        client_total_tick_secs: pivot.total_tick_secs,
         ..Default::default()
     }
 }
@@ -231,6 +234,7 @@ mod tests {
             b"\x4a\x02\x05\x0a",
             b"\x70\x83\xbe\x01",
             b"\x79\x00\x00\x00\x00\x00\x00\xf8\x3f",
+            b"\x89\x01\x00\x00\x00\x00\x00\x00\x14\x40",
         ]
         .concat();
         let bin = BasicCompBin::decode(&bytes).unwrap();
@@ -245,6 +249,7 @@ mod tests {
             reward_taken_levels: vec![5, 10],
             audit_month: 2026 * 12 + 11,
             tick_pivot_client_secs: 1.5,
+            client_total_tick_secs: 5.0,
             ..Default::default()
         };
         assert_eq!(bin, expected);
@@ -286,6 +291,7 @@ mod tests {
         let pivot = TickPivot {
             client_secs: 1_234.5,
             unix_secs: 1_795_046_370.25,
+            total_tick_secs: 1_250.0,
         };
         let audits = ContentAudits {
             nickname: ContentAudit {
@@ -352,5 +358,25 @@ mod tests {
         );
         assert_eq!(world.get::<WorldLevel>(player), Some(&WorldLevel(3)));
         assert_eq!(world.get::<TickPivot>(player), Some(&pivot));
+    }
+
+    #[test]
+    fn a_tick_pivot_moved_alone_reaches_the_next_save() {
+        let mut harness = Harness::spawned();
+        harness.snapshot();
+        let pivot = TickPivot {
+            client_secs: 40.0,
+            unix_secs: 1_795_046_370.0,
+            total_tick_secs: 70.0,
+        };
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(pivot);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(
+            restored.world.get::<TickPivot>(restored.player),
+            Some(&pivot)
+        );
     }
 }

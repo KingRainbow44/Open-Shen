@@ -23,6 +23,8 @@ message BasicCompBin {
   // The total tick time check's pivot, official `pivot_client_time` and `pivot_unix_time`.
   double tick_pivot_client_secs = 15;
   double tick_pivot_unix_secs = 16;
+  // The highest `PingReq.total_tick_time` seen, official `client_total_tick_time`.
+  double client_total_tick_secs = 17;
 }
 
 message ContentAuditBin {
