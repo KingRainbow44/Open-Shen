@@ -11,10 +11,9 @@ use tracing::debug;
 
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::BargainFinished;
-use crate::exec::{ExecCx, ExecError};
+use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::notify::{audience, uid};
 use crate::tables;
-use crate::talk::param;
 use crate::trigger::update;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -291,7 +290,7 @@ fn ended(content: &QuestContent, event: &ContentEvent, won: bool) -> Option<Step
 
 /// Official ignores what `startBargain` answers; only a bad param fails the exec.
 pub(crate) fn start_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let id = param(&exec.params, 0, "a bargain id")?;
+    let id = ExecParams::of(exec).u32(0)?;
 
     if let Err(code) = start(cx.world, cx.player, id) {
         debug!("quest {}: bargain {id} not started: {code:?}", cx.quest);
@@ -300,7 +299,7 @@ pub(crate) fn start_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
 }
 
 pub(crate) fn stop_bargain(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let id = param(&exec.params, 0, "a bargain id")?;
+    let id = ExecParams::of(exec).u32(0)?;
 
     if let Err(code) = stop(cx.world, cx.player, id) {
         debug!("quest {}: bargain {id} not stopped: {code:?}", cx.quest);

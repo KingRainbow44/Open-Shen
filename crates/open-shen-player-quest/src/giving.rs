@@ -15,11 +15,10 @@ use tracing::debug;
 use crate::cond::CondCx;
 use crate::content::{ContentCx, ContentEvent, Step, first_is};
 use crate::event::ItemGivingFinished;
-use crate::exec::{ExecCx, ExecError};
+use crate::exec::{ExecCx, ExecError, ExecParams};
 use crate::notify::{audience, uid};
 use crate::reads::WorldReads;
 use crate::tables;
-use crate::talk::param;
 use crate::trigger::{accept_by_cond, update};
 
 /// Giving id to its record; only quest givings, gadget givings are not built.
@@ -260,7 +259,7 @@ pub(crate) fn finish_item_giving(
 
 /// Official ignores what `activeItemGiving` answers; only a bad param fails the exec.
 pub(crate) fn active_item_giving(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let giving = param(&exec.params, 0, "a giving id")?;
+    let giving = ExecParams::of(exec).u32(0)?;
 
     if let Err(code) = activate(cx.world, cx.player, giving) {
         debug!(
@@ -272,7 +271,7 @@ pub(crate) fn active_item_giving(cx: &mut ExecCx, exec: &QuestExec) -> Result<()
 }
 
 pub(crate) fn deactive_item_giving(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let giving = param(&exec.params, 0, "a giving id")?;
+    let giving = ExecParams::of(exec).u32(0)?;
 
     deactivate(cx.world, cx.player, giving);
     Ok(())
