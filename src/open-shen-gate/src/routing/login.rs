@@ -189,7 +189,7 @@ impl Routing {
         self.pending = Some(Box::pin(async move {
             let ready = deps.tunnel(grant.game).await;
             if let Err(error) = &ready {
-                report_unreachable(&deps, grant.game, error).await;
+                report_unreachable(&deps, &context, grant.game, error).await;
                 if fresh {
                     abort_login(&deps, &context, uid, grant.epoch).await;
                 }
@@ -310,9 +310,14 @@ pub(super) async fn abort_login(deps: &RoutingDeps, context: &Context, uid: Uid,
 }
 
 /// `tunnel.open` met no game: node probes whichever incarnation it has registered (0).
-async fn report_unreachable(deps: &RoutingDeps, game: ServerId, error: &TunnelError) {
+async fn report_unreachable(
+    deps: &RoutingDeps,
+    context: &Context,
+    game: ServerId,
+    error: &TunnelError,
+) {
     if let TunnelError::Negotiate(BrokerError::NoResponders { .. }) = error {
-        router::report_unreachable(&deps.broker, game, 0).await;
+        router::report_unreachable(&deps.broker, context, game, 0).await;
     }
 }
 
@@ -709,14 +714,18 @@ mod tests {
             (Retcode::FAIL, ClientSeq(3))
         );
         assert!(matches!(harness.routing.phase, Phase::AwaitLogin));
-        let abort = next_message(&mut aborts).await.message;
+        let aborted = next_message(&mut aborts).await;
+        let abort = aborted.message;
         assert_eq!((abort.uid, abort.login_epoch), (UID, EPOCH));
-        let report: ServerUnreachableNotify = next_message(&mut unreachable).await.message;
+        let reported = next_message(&mut unreachable).await;
+        let report: ServerUnreachableNotify = reported.message;
         let game = ServiceKind::Game as u32;
         assert_eq!(
             (report.kind, report.server_id, report.incarnation),
             (game, GAME.get(), 0)
         );
+        assert!(aborted.context.trace.is_some());
+        assert_eq!(reported.context.trace, aborted.context.trace);
         assert_eq!(harness.handle().game(), None);
     }
 
