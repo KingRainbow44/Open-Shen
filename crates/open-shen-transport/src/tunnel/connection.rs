@@ -292,6 +292,7 @@ impl TxInner {
                 client_seq,
                 flags,
                 body,
+                sent_ms,
             } => {
                 let Some(kind) = known_kind(kind, self.role) else {
                     return Ok(None);
@@ -306,6 +307,7 @@ impl TxInner {
                     client_seq,
                     flags,
                     body,
+                    sent_ms,
                 })
             }
             Frame::DataFanout {
@@ -428,6 +430,7 @@ mod tests {
             kind: known_kind(),
             client_seq: ClientSeq(seq),
             body: Bytes::from(seq.to_be_bytes().to_vec()),
+            sent_ms: None,
         }
     }
 
@@ -453,6 +456,7 @@ mod tests {
             client_seq: ClientSeq(seq),
             flags: FrameFlags::default(),
             body: Bytes::new(),
+            sent_ms: None,
         }
     }
 

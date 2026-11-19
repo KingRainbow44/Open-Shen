@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use bytes::{BufMut, Bytes, BytesMut};
 use open_shen_protobuf::Message;
+use open_shen_types::UnixMillis;
 
 use crate::proto::{
     TunnelGoAway, TunnelHello, TunnelHelloOk, TunnelSessionClose, TunnelSessionOpen,
@@ -12,6 +13,7 @@ use crate::tunnel::{ProtocolError, Role};
 
 const LEN_PREFIX: usize = 4;
 pub(crate) const HEADER_LEN: usize = 16;
+const SENT_MS_LEN: usize = 8;
 /// `frame_len` counts the bytes after itself, so a bare header is 12.
 const MIN_FRAME_LEN: u32 = (HEADER_LEN - LEN_PREFIX) as u32;
 /// The largest `frame_len` either end accepts; the peer loses the tunnel on a longer one.
@@ -67,7 +69,9 @@ pub struct FrameFlags(u8);
 impl FrameFlags {
     /// Last frame of one outbox batch for these sessions; the gate flushes KCP on it.
     pub const BATCH_END: Self = Self(0x01);
-    pub const KNOWN: u8 = 0x01;
+    /// Gate to game `Data` only: the body opens with the client head's `sent_ms`, a `u64`.
+    pub(crate) const SENT_MS: Self = Self(0x02);
+    pub const KNOWN: u8 = 0x03;
 
     pub const fn is_batch_end(self) -> bool {
         self.0 & Self::BATCH_END.0 != 0
@@ -87,6 +91,7 @@ pub(crate) enum Frame {
         client_seq: ClientSeq,
         flags: FrameFlags,
         body: Bytes,
+        sent_ms: Option<UnixMillis>,
     },
     DataFanout {
         sessions: Arc<[SessionId]>,
@@ -134,6 +139,7 @@ pub(crate) struct WireFrame {
     kind: u16,
     pub(crate) target: Target,
     client_seq: ClientSeq,
+    sent_ms: Option<UnixMillis>,
     body: Bytes,
 }
 
@@ -145,6 +151,7 @@ impl WireFrame {
             kind: 0,
             target,
             client_seq: ClientSeq::NONE,
+            sent_ms: None,
             body,
         }
     }
@@ -157,10 +164,17 @@ impl WireFrame {
         )
     }
 
-    pub(crate) fn data(session: SessionId, kind: u16, client_seq: ClientSeq, body: Bytes) -> Self {
+    pub(crate) fn data(
+        session: SessionId,
+        kind: u16,
+        client_seq: ClientSeq,
+        sent_ms: Option<UnixMillis>,
+        body: Bytes,
+    ) -> Self {
         Self {
             kind,
             client_seq,
+            sent_ms,
             ..Self::new(FrameType::Data, Target::One(session), body)
         }
     }
@@ -200,9 +214,13 @@ impl WireFrame {
         }
     }
 
+    fn sent_ms_len(&self) -> usize {
+        self.sent_ms.map_or(0, |_| SENT_MS_LEN)
+    }
+
     /// Bytes on the wire, length prefix included.
     pub(crate) fn len(&self) -> usize {
-        HEADER_LEN + self.fanout_list_len() + self.body.len()
+        HEADER_LEN + self.fanout_list_len() + self.sent_ms_len() + self.body.len()
     }
 
     pub(crate) fn encode(&self, out: &mut Vec<u8>) {
@@ -211,13 +229,20 @@ impl WireFrame {
             Target::None | Target::Fanout(_) => 0,
         };
         let frame_len = u32::try_from(self.len() - LEN_PREFIX).unwrap_or(u32::MAX);
+        let flags = match self.sent_ms {
+            Some(_) => self.flags.0 | FrameFlags::SENT_MS.0,
+            None => self.flags.0,
+        };
         out.reserve(self.len());
         out.put_u32(frame_len);
         out.put_u8(self.frame_type as u8);
-        out.put_u8(self.flags.0);
+        out.put_u8(flags);
         out.put_u16(self.kind);
         out.put_u32(session);
         out.put_u32(self.client_seq.0);
+        if let Some(sent_ms) = self.sent_ms {
+            out.put_u64(sent_ms.0);
+        }
         if let Target::Fanout(sessions) = &self.target {
             let count = u16::try_from(sessions.len()).expect("OutboundBatch splits fan-outs");
             out.put_u16(count);
@@ -234,12 +259,13 @@ fn fanout_list_len(count: usize) -> usize {
 }
 
 /// `frame_len` of the `Data` frame, or for several targets the fullest fan-out, carrying `body`.
-pub(crate) fn data_frame_len(body: usize, targets: usize) -> usize {
-    let list = match targets {
+pub(crate) fn data_frame_len(body: usize, targets: usize, sent_ms: bool) -> usize {
+    let extra = match targets {
+        0 | 1 if sent_ms => SENT_MS_LEN,
         0 | 1 => 0,
         targets => fanout_list_len(targets.min(MAX_FANOUT)),
     };
-    MIN_FRAME_LEN as usize + list + body
+    MIN_FRAME_LEN as usize + extra + body
 }
 
 impl Frame {
@@ -275,9 +301,10 @@ impl Frame {
                 client_seq,
                 flags,
                 body,
+                sent_ms,
             } => WireFrame {
                 flags: *flags,
-                ..WireFrame::data(*session, *kind, *client_seq, body.clone())
+                ..WireFrame::data(*session, *kind, *client_seq, *sent_ms, body.clone())
             },
             Self::DataFanout {
                 sessions,
@@ -325,10 +352,11 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
     let body = frame.slice(HEADER_LEN..);
 
     let frame_type = FrameType::from_u8(type_byte).ok_or(ProtocolError::UnknownType(type_byte))?;
-    if flags & !FrameFlags::KNOWN != 0 {
+    let stamped = flags & FrameFlags::SENT_MS.0 != 0;
+    if flags & !FrameFlags::KNOWN != 0 || (stamped && frame_type != FrameType::Data) {
         return Err(ProtocolError::UnknownFlags(flags));
     }
-    let flags = FrameFlags(flags);
+    let flags = FrameFlags(flags & !FrameFlags::SENT_MS.0);
     let session = || SessionId::new(session).ok_or(ProtocolError::ZeroSession);
     let nonce = || {
         let bytes = body
@@ -341,13 +369,17 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
         FrameType::HelloOk => Frame::HelloOk(TunnelHelloOk::decode(&body)?),
         FrameType::Ping => Frame::Ping(nonce()?),
         FrameType::Pong => Frame::Pong(nonce()?),
-        FrameType::Data => Frame::Data {
-            session: session()?,
-            kind,
-            client_seq,
-            flags,
-            body,
-        },
+        FrameType::Data => {
+            let (sent_ms, body) = split_sent_ms(frame_len, stamped, body)?;
+            Frame::Data {
+                session: session()?,
+                kind,
+                client_seq,
+                flags,
+                body,
+                sent_ms,
+            }
+        }
         FrameType::DataFanout => parse_fanout(frame_len, kind, flags, body)?,
         FrameType::SessionOpen => Frame::SessionOpen {
             session: session()?,
@@ -363,6 +395,23 @@ fn parse(frame_len: u32, frame: Bytes) -> Result<Frame, ProtocolError> {
         },
         FrameType::GoAway => Frame::GoAway(TunnelGoAway::decode(&body)?),
     })
+}
+
+fn split_sent_ms(
+    frame_len: u32,
+    stamped: bool,
+    body: Bytes,
+) -> Result<(Option<UnixMillis>, Bytes), ProtocolError> {
+    if !stamped {
+        return Ok((None, body));
+    }
+
+    let sent_ms = body
+        .first_chunk::<SENT_MS_LEN>()
+        .ok_or(ProtocolError::Length(frame_len))?;
+    let sent_ms = UnixMillis(u64::from_be_bytes(*sent_ms));
+
+    Ok((Some(sent_ms), body.slice(SENT_MS_LEN..)))
 }
 
 fn parse_fanout(
@@ -449,6 +498,15 @@ mod tests {
                 client_seq: ClientSeq(42),
                 flags: FrameFlags::BATCH_END,
                 body: Bytes::from_static(b"\x08\x01"),
+                sent_ms: None,
+            },
+            Frame::Data {
+                session: session(7),
+                kind: 1235,
+                client_seq: ClientSeq(43),
+                flags: FrameFlags::default(),
+                body: Bytes::from_static(b"\x08\x02"),
+                sent_ms: Some(UnixMillis(1_795_046_400_123)),
             },
             Frame::DataFanout {
                 sessions: Arc::from([session(1), session(2), session(3)]),
@@ -464,6 +522,7 @@ mod tests {
                     login_epoch: 99,
                     client_ip: vec![127, 0, 0, 1],
                     transfer: Some(target.clone()),
+                    trace_id: 0x0102_0304_0506_0708,
                     ..TunnelSessionOpen::default()
                 },
             },
@@ -515,6 +574,7 @@ mod tests {
             client_seq: ClientSeq(0x1122_3344),
             flags: FrameFlags::BATCH_END,
             body: Bytes::from_static(&[0xAA, 0xBB, 0xCC]),
+            sent_ms: None,
         };
         let golden = [
             0x00, 0x00, 0x00, 0x0F, // frame_len: 12 header bytes after it, 3 body bytes
@@ -525,6 +585,48 @@ mod tests {
         ];
         assert_eq!(&encoded(&frame)[..], &golden);
         assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn a_sent_ms_data_frame_golden_bytes_put_sent_ms_ahead_of_the_body() {
+        let frame = Frame::Data {
+            session: session(0x0A0B_0C0D),
+            kind: 0x0102,
+            client_seq: ClientSeq(0x1122_3344),
+            flags: FrameFlags::BATCH_END,
+            body: Bytes::from_static(&[0xAA, 0xBB, 0xCC]),
+            sent_ms: Some(UnixMillis(0x0000_0192_3456_789A)),
+        };
+        let golden = [
+            0x00, 0x00, 0x00,
+            0x17, // frame_len: 12 header bytes, 8 sent_ms bytes, 3 body bytes
+            0x05, 0x03, 0x01, 0x02, // Data, BATCH_END | SENT_MS, message_kind
+            0x0A, 0x0B, 0x0C, 0x0D, // session_id
+            0x11, 0x22, 0x33, 0x44, // client_seq
+            0x00, 0x00, 0x01, 0x92, 0x34, 0x56, 0x78, 0x9A, // sent_ms
+            0xAA, 0xBB, 0xCC,
+        ];
+
+        assert_eq!(&encoded(&frame)[..], &golden);
+        assert_eq!(frame.to_wire().len(), golden.len());
+        assert_eq!(decode_all(&golden).unwrap(), Some(frame));
+    }
+
+    #[test]
+    fn decode_rejects_sent_ms_on_a_frame_other_than_data() {
+        let mut bytes = header(20, FrameType::Ping as u8, FrameFlags::SENT_MS.0, 0);
+        bytes.extend_from_slice(&[0; 8]);
+        assert!(matches!(
+            decode_all(&bytes),
+            Err(ProtocolError::UnknownFlags(0x02))
+        ));
+    }
+
+    #[test]
+    fn decode_rejects_a_sent_ms_data_frame_too_short_for_its_sent_ms() {
+        let mut bytes = header(19, FrameType::Data as u8, FrameFlags::SENT_MS.0, 1);
+        bytes.extend_from_slice(&[0; 7]);
+        assert!(matches!(decode_all(&bytes), Err(ProtocolError::Length(19))));
     }
 
     #[test]
@@ -546,10 +648,10 @@ mod tests {
 
     #[test]
     fn decode_rejects_unknown_flag_bits() {
-        let bytes = header(12, FrameType::Data as u8, 0x02, 1);
+        let bytes = header(12, FrameType::Data as u8, 0x04, 1);
         assert!(matches!(
             decode_all(&bytes),
-            Err(ProtocolError::UnknownFlags(0x02))
+            Err(ProtocolError::UnknownFlags(0x04))
         ));
     }
 

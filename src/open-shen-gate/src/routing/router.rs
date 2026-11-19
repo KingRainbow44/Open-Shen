@@ -72,6 +72,7 @@ impl Router {
                 client_seq,
                 flags,
                 body,
+                ..
             } => {
                 let input = TunnelInput::Frame {
                     kind,
@@ -305,6 +306,7 @@ mod tests {
             client_seq: ClientSeq(4),
             flags: FrameFlags::BATCH_END,
             body: body.into(),
+            sent_ms: None,
         }
     }
 
