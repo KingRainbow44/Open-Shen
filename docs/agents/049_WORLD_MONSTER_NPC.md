@@ -668,3 +668,17 @@ None.
   dynamic-level dungeon case (`isDynamicLevel`, adjusted by the created world level).
 - [11-19-2026] (02:47:38) 043 knock-on: `DieReason` is not built. `CreatureDied.reason` is 042's
   `HpReason`, so step 6's `DeathCause::Unnatural` is `HpReason::SubFall` or `HpReason::SubDrawn`.
+- [11-19-2026] (04:21:35) Design for `hp_drop.rs` (branch `feat/world-combat-energy-particles`),
+  official 3.4 `Monster::dropChangeHp`: `DroppedHpPercent(f32)` on the monster, absent means 100
+  (official `dropped_hp_percent_`, a watermark, not one bit per drop). On `HpRatioChanged` with
+  `hp = ratio * 100 < dropped`, the excel `hp_drops` from the highest percent down fire while
+  `hp <= percent`, each only below the watermark, which moves to the lowest fired percent.
+  `crossed(drops, dropped, hp) -> (Vec<DropId>, f32)` is the pure part; test
+  `each_hp_threshold_drops_once`. Each fired drop emits `MonsterHpDropped { scene, entity_id, pos,
+  rot, born, monster_id, drop, owners }`; owners as `MonsterDied`'s with no killer (official's
+  `KillDropSightRange` is not recovered), born from 048's `drop_origin`, which now reads `Life`
+  (alive `MONSTER_HIT`, else `MONSTER_DIE`). The seam rolls each drop once per owner under
+  `MONSTER_CHANGE_HP` through the same path as `MonsterDied`. Not built: the watermark in saves
+  (official `GroupMonsterBin.dropped_hp_percent`), the ban flags, and the
+  `SPECIFIC_MONSTER_HP_CHANGE` group event (official raises it on a change of ten-percent band
+  with the old and new percent, which needs the old HP the event does not carry).

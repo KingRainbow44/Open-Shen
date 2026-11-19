@@ -821,3 +821,6 @@ None.
 - [11-19-2026] (03:02:00) Second review fixes: under a strict `CombatLimits` switch the combined
   hit notify forwards only the 50 hits it took; the Design section's `AcceptedHit`, hit-kill
   attack tag and `BEING_HEALED_NTF` step now match the code.
+- [11-19-2026] (04:21:35) 045 knock-on: world-ability now installs `HpDebtHooks::COMBAT` at init,
+  so `AddHPDebts`, `ReduceHPDebts` and `HealHP` on an avatar reach `change_hp_debts` and
+  `heal_paying_debts` in the game, not only in tests.

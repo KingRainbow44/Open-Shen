@@ -870,3 +870,12 @@ None.
   `the_saved_view_shows_what_the_first_recalc_restores`,
   `an_avatar_without_a_saved_state_has_no_saved_view` and the seam's
   `an_avatar_not_yet_summed_carries_its_saved_hp_and_life_state`, seen failing first.
+- [11-19-2026] (04:21:35) Design for particle pickup energy (branch
+  `feat/world-combat-energy-particles`), official 3.4 `internalUseItem`: `item_energy(&ItemUse,
+  count) -> Option<EnergyGain>` (`ADD_ELEM_ENERGY` params element, same, other; `ADD_ALL_ENERGY`
+  param 0; times `count`; None for any other op or a param that does not parse) and
+  `use_energy_item(world, player, &MaterialRow, count) -> bool`, which runs `add_energy` from the
+  player's current avatar with `PROP_CHANGE_REASON_ENERGY_BALL` and the item id as param. The
+  seam's trifle pickup calls it for every picked `useOnGain` line. Tests:
+  `an_elem_energy_item_reads_element_same_and_other_times_count`,
+  `an_all_energy_item_reads_param_zero`, `a_picked_particle_fills_the_pickers_team`.
