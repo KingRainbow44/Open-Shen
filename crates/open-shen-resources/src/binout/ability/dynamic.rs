@@ -67,7 +67,11 @@ impl DynamicFloat {
     fn from_value(value: &Value) -> Result<Self, String> {
         match value {
             Value::Number(number) => Ok(Self::Const(float(number)?)),
-            Value::String(key) => Ok(Self::Key(key_hash(key))),
+            Value::String(text) => Ok(match string_token(text) {
+                Token::Num(value) => Self::Const(value),
+                Token::Key(key) => Self::Key(key),
+                Token::Op(_) => Self::Key(key_hash(text)),
+            }),
             Value::Array(items) => {
                 let tokens: Result<Vec<Token>, String> =
                     items.iter().map(Token::from_value).collect();
@@ -82,9 +86,7 @@ impl Token {
     fn from_value(value: &Value) -> Result<Self, String> {
         match value {
             Value::Number(number) => Ok(Self::Num(float(number)?)),
-            Value::String(name) => {
-                Ok(Op::from_name(name).map_or(Self::Key(key_hash(name)), Self::Op))
-            }
+            Value::String(name) => Ok(Op::from_name(name).map_or(string_token(name), Self::Op)),
             other => Err(format!("{other} is not an expression token")),
         }
     }
@@ -110,6 +112,17 @@ impl Op {
             Self::Div if right.abs() < 0.0001 => left,
             Self::Div => left / right,
         }
+    }
+}
+
+/// Official `createNodeFromStr`: `%key` is `key` and a numeric string is that number.
+fn string_token(text: &str) -> Token {
+    if let Some(key) = text.strip_prefix('%') {
+        return Token::Key(key_hash(key));
+    }
+    match text.parse::<f32>() {
+        Ok(value) if value.is_finite() => Token::Num(value),
+        _ => Token::Key(key_hash(text)),
     }
 }
 
@@ -145,6 +158,25 @@ mod tests {
     fn a_string_parses_as_a_key() {
         let key = parse(r#""Shotgun_HealAmount""#).unwrap();
         assert_eq!(key, DynamicFloat::Key(key_hash("Shotgun_HealAmount")));
+    }
+
+    #[test]
+    fn a_percent_string_is_the_key_without_its_prefix() {
+        let key = parse(r#""%GV_FuelSpeed""#).unwrap();
+        assert_eq!(key, DynamicFloat::Key(key_hash("GV_FuelSpeed")));
+        let expr = parse(r#"["%Ratio", 2, "MUL"]"#).unwrap();
+        let ratio = key_hash("Ratio");
+        assert_eq!(
+            expr.eval(|key| if key == ratio { 0.5 } else { 0.0 }),
+            Some(1.0)
+        );
+    }
+
+    #[test]
+    fn a_numeric_string_is_a_constant_as_official() {
+        assert_eq!(parse(r#""12""#).unwrap(), DynamicFloat::Const(12.0));
+        let expr = parse(r#"["1.5", 2, "MUL"]"#).unwrap();
+        assert_eq!(expr.eval(|_| 0.0), Some(3.0));
     }
 
     #[test]

@@ -1,15 +1,17 @@
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
     AbilityMetaModifierChange, ModifierAction, ability_invoke_entry::AbilityData,
 };
-use open_shen_resources::AbilityKey;
+use open_shen_resources::{AbilityKey, DynamicFloat};
 use open_shen_types::AbilityHash;
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
 use crate::error::AbilityError;
-use crate::exec::eval_with;
+use crate::exec::{ExecError, eval_with, run_lose_hp};
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
 use crate::instance::{
     Abilities, AbilityInstance, DEFAULT_OVERRIDE, Origin, remove_ability, remove_child_modifiers,
@@ -19,11 +21,25 @@ use crate::modifier::{
     AppliedModifier, Durability, ModifierKey, ModifierScope, Modifiers, apply_modifier,
     remove_modifier,
 };
+use crate::props;
 use crate::sync::PoseParameters;
 use crate::values::{clear_global_value, float_of, key_of, set_global_value};
 
 /// Official `metaRemoteInvokeHandler`; every argument not matched here is relayed only.
 pub(crate) fn handle(
+    world: &mut World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    entry: &AbilityInvokeEntry,
+) -> Result<(), ExecError> {
+    if let AbilityData::AbilityMetaLoseHp(lose) = &entry.ability_data {
+        return run_lose_hp(world, sender, entity, entry, lose);
+    }
+
+    Ok(handle_state(world, sender, entity, entry)?)
+}
+
+fn handle_state(
     world: &mut World,
     sender: &InvokeCtx,
     entity: Entity,
@@ -284,20 +300,24 @@ fn modifier_change(
         .and_then(|index| config.modifier(index))
         .ok_or(AbilityError::NoModifierConfig(config.hash, local_id))?;
 
-    let hp_threshold_ratio = modifier_config.hp_threshold_ratio.as_ref().map(|ratio| {
-        let caster = parent.unwrap_or(entity);
-        let instance = parent
-            .and_then(|parent| world.get::<Abilities>(parent))
-            .and_then(|abilities| abilities.get(parent_ability));
-        eval_with(
-            world,
-            caster,
-            instance,
-            Some(&config.specials),
-            "Actor_HpThresholdRatio",
-            ratio,
-        )
-    });
+    let caster = parent.unwrap_or(entity);
+    let instance = parent
+        .and_then(|parent| world.get::<Abilities>(parent))
+        .and_then(|abilities| abilities.get(parent_ability));
+    let eval = |what: &str, value: &DynamicFloat| {
+        eval_with(world, caster, instance, Some(&config.specials), what, value)
+    };
+    let hp_threshold_ratio = modifier_config
+        .hp_threshold_ratio
+        .as_ref()
+        .map(|ratio| eval("Actor_HpThresholdRatio", ratio));
+    let ability_properties = props::evaluate(modifier_config, &eval);
+    let duration = modifier_config
+        .duration
+        .as_ref()
+        .map(|duration| eval("duration", duration))
+        .filter(|seconds| *seconds > 0.0)
+        .and_then(|seconds| Duration::try_from_secs_f32(seconds).ok());
     let properties = change
         .properties
         .iter()
@@ -323,6 +343,8 @@ fn modifier_change(
         server_buff_uid: head.server_buff_uid,
         properties,
         hp_threshold_ratio,
+        ability_properties,
+        duration,
         applied_at: world.resource::<WallClock>().now(),
     };
     apply_modifier(world, entity, modifier)
@@ -413,7 +435,7 @@ mod tests {
                 entity_id: self.harness.entity_id(self.avatar),
                 ..AbilityInvokeEntry::default()
             };
-            handle(&mut self.harness.world, &self.sender, self.avatar, &entry)
+            handle_state(&mut self.harness.world, &self.sender, self.avatar, &entry)
         }
 
         fn instance(&self, id: u32) -> AbilityInstance {
@@ -537,6 +559,44 @@ mod tests {
         let guards = meta.harness.world.get::<HpGuards>(meta.avatar).unwrap();
         assert!(guards.limbo.is_set());
         assert_eq!(guards.hp_threshold_ratio, 0.4);
+    }
+
+    #[test]
+    fn modifier_change_evaluates_its_config_properties_on_the_parent_instance() {
+        let mut meta = Meta::new();
+        let world = &mut meta.harness.world;
+        let id = add_ability(
+            world,
+            meta.avatar,
+            GUARDED,
+            DEFAULT_OVERRIDE,
+            Origin::Client,
+        )
+        .unwrap();
+        let mut abilities = world.get_mut::<Abilities>(meta.avatar).unwrap();
+        let instance = abilities.get_mut(id).unwrap();
+        instance.overrides.set(key_hash("BuffRatio"), 0.35);
+
+        let head = AbilityInvokeEntryHead {
+            instanced_ability_id: id.0,
+            instanced_modifier_id: 7,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let change = AbilityMetaModifierChange {
+            modifier_local_id: 3,
+            ..AbilityMetaModifierChange::default()
+        };
+        meta.run(head, AbilityData::AbilityMetaModifierChange(change))
+            .unwrap();
+
+        let modifier = meta.modifier(7).unwrap();
+        let buff = props::ModifierProperty {
+            prop: "Actor_AttackRatio",
+            value: 0.35,
+            limited: false,
+        };
+        assert_eq!(modifier.ability_properties, [buff]);
+        assert_eq!(modifier.duration, Some(Duration::from_secs(5)));
     }
 
     #[test]

@@ -411,36 +411,49 @@ pub struct AbilityStates(pub BTreeMap<AbilityState, Pile>);
 Stacking (`Unique` 8,651 uses, `Multiple` 1,835, `RefreshUniqueDurability` 518, ...) is decided by
 the client, which sends add and remove for each instance; the server mirrors what it is told and
 does not re-run stacking, as under the official model the authority client owns modifier
-lifetimes. The server only expires a modifier whose `duration` ran out without a remove, after a
-grace of one second, as a leak guard (`tick_modifiers`).
+lifetimes. Official never expires a modifier; as a leak guard, off by default, the server can
+expire one whose `duration` ran out without a remove, after a grace of one second
+(`tick_modifiers`).
 
 ### Ability props (`props.rs`)
 
-A modifier's `properties` use ability prop names. 140 distinct names in 7.2; the ones that are
-fight props map through a hand-written table (agent), the rest (`Actor_EndureDelta`,
-`Animator_*`, `Entity_*`, `Actor_ElemReact*Delta`) are kept for the recompute stage only:
+A modifier's `properties` use ability prop names. 140 distinct names in 7.2; `props.rs` maps them
+through official 3.4's table (the `AbilityDataMgr` constructor). A name that table lacks (props
+7.2 added, and props with no fight prop such as `Actor_EndureDelta`, `Animator_*`, `Entity_*`,
+`Actor_ElemReact*Delta`) is dropped, as are the reaction crit props `FightProp` has no variant for.
+Where a fight prop has a `NONEXTRA_` twin, the plain prop moves both and its `Extra` form moves
+the fight prop alone:
 
 | Ability prop | Fight prop |
 |---|---|
 | `Actor_MaxHPRatio`, `Actor_MaxHPDelta` | `HP_PERCENT`, `HP` |
-| `Actor_AttackRatio`, `Actor_AttackDelta` | `ATTACK_PERCENT`, `ATTACK` |
-| `Actor_DefenceRatio`, `Actor_DefenceDelta` | `DEFENSE_PERCENT`, `DEFENSE` |
-| `Actor_CriticalDelta`, `Actor_CriticalHurtDelta`, `Actor_AntiCriticalDelta` | `CRITICAL`, `CRITICAL_HURT`, `ANTI_CRITICAL` |
-| `Actor_ChargeEfficiencyDelta`, `Actor_ElemMasteryDelta` | `CHARGE_EFFICIENCY`, `ELEMENT_MASTERY` |
-| `Actor_HealAddDelta`, `Actor_HealedAddDelta` | `HEAL_ADD`, `HEALED_ADD` |
-| `Actor_AddHurtDelta`, `Actor_SubHurtDelta` | `ADD_HURT`, `SUB_HURT` |
-| `Actor_<Element>AddHurtDelta`, `Actor_<Element>SubHurtDelta` (7 elements and physical) | `<ELEMENT>_ADD_HURT`, `<ELEMENT>_SUB_HURT` |
-| `Actor_SkillCDMinusRatio`, `Actor_ShieldCostMinusRatio` | `SKILL_CD_MINUS_RATIO`, `SHIELD_COST_MINUS_RATIO` |
+| `Actor_AttackRatio`, `Actor_DefenceRatio` | `ATTACK_PERCENT`, `DEFENSE_PERCENT` |
+| `Actor_AttackDelta`, `Actor_DefenceDelta` | `ATTACK` and `NONEXTRA_ATTACK`, `DEFENSE` and `NONEXTRA_DEFENSE` |
+| `Actor_AttackExtraDelta`, `Actor_DefenceExtraDelta` | `ATTACK`, `DEFENSE` |
+| `Actor_CriticalDelta`, `Actor_CriticalHurtDelta`, `Actor_AntiCriticalDelta`, `Actor_ChargeEfficiencyDelta`, `Actor_ElemMasteryDelta` | the fight prop and its `NONEXTRA_` twin; the `ExtraDelta` form the fight prop alone |
+| `Actor_<Element>AddHurtDelta`, `Actor_<Element>SubHurtDelta` (7 elements and physical) | `<ELEMENT>_ADD_HURT`, `<ELEMENT>_SUB_HURT` and their `NONEXTRA_` twins; the `ExtraDelta` form the fight prop alone |
+| `Actor_SkillCDMinusRatio`, `Actor_ShieldCostMinusRatio` | `SKILL_CD_MINUS_RATIO`, `SHIELD_COST_MINUS_RATIO` and their `NONEXTRA_` twins; the `ExtraRatio` form the fight prop alone |
+| `Actor_AddHurtDelta`, `Actor_SubHurtDelta`, `Actor_HealAddDelta`, `Actor_HealedAddDelta` | `ADD_HURT`, `SUB_HURT`, `HEAL_ADD`, `HEALED_ADD` |
+| `Actor_EffectHitDelta`, `Actor_EffectResistDelta`, `Actor_FreezeResistDelta`, `Actor_DizzyResistDelta`, `Actor_FreezeShortenDelta`, `Actor_DizzyShortenDelta` | `EFFECT_HIT`, `EFFECT_RESIST`, `FREEZE_RESIST`, `DIZZY_RESIST`, `FREEZE_SHORTEN`, `DIZZY_SHORTEN` |
+| `Actor_HitHeadDmgRatio` | `HIT_HEAD_ADD_HURT` |
+| `Actor_DefenseIgnoreRatio`, `Actor_DefenseIgnoreDelta` | `DEFENCE_IGNORE_RATIO`, `DEFENCE_IGNORE_DELTA` |
 
 `Actor_HpThresholdRatio` (the official `ACTOR_HP_THRESHOLD_RATIO`) is not a fight prop: it is an
 official `Top` pile (default 0 at index 0, each modifier at the lowest free index, the highest
 index wins), and its value is written to 042's `HpGuards::hp_threshold_ratio`, which the limbo
 rule reads.
 
-`PropSource::Ability` is the per-fight-prop sum over every applied modifier, clamped to the row's
-`overallMin`..`overallMax` from `AbilityPropExcelConfigData` (63 rows) when the modifier has
-`isLimitedProperties` (agent reading of `AbilityClampFightPropValue`). It is written through 020's
-`PropSources::set`, so an unchanged sum costs nothing downstream.
+`PropSource::Ability` follows official `AbilityComp::addProperty` and `FightPropComp`: each
+ability prop is a `Sum` pile per entity, its unlimited entries summed and its limited ones
+(`isLimitedProperties` with an `AbilityPropExcelConfigData` row, 63 rows) summed and clamped to
+that row's `overallMin`..`overallMax`; each fight prop sums the piles of every prop naming it,
+and the fight props official defines with `defineAbilityClampFightProp` (crit, crit hurt, anti
+crit, charge efficiency, element and physical add and sub hurt, skill CD and shield cost) clamp
+that sum to their prop's row. Only the 3.4 prop names count. It is written through 020's
+`PropSources::set`, so an unchanged sum costs nothing downstream. Player-core's `fight_prop_map`
+(`AvatarInfo` and `AvatarUpgradeRsp`) and the game seam's `AvatarInfo` fill for an avatar in a
+scene follow official `getFightPropValueMap(is_include_ability = false)`: the `Ability` source
+reaches only max HP and the max energy props, as world-combat's `appear_map`.
 
 ### Values (`values.rs`)
 
@@ -464,10 +477,15 @@ pub struct EvalScope<'a> { pub overrides: &'a OverrideMap, pub globals: &'a Glob
 
 `DynamicFloat` (045) is a number, a key, or a postfix expression (`[0.2, "HealAmount", "MUL"]`;
 8,267 expressions in 7.2 using `MUL`, `ADD`, `SUB`, `DIV` and fight prop names). `eval` resolves a
-key in order: override map, global values, server global values, fight props by name, else 0 with
-a throttled `debug!`. Before the lookup, a `%key` reads `key` and `-%key` reads it negated; a key
-that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
-as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
+key in official `evaluateFloatSpecial` order: server overrides under the switch, the override
+map, the ability's `abilitySpecials` entry (as adjusted by talent `ModifyAbility`), the entity's
+dynamic value (held when a global or server global value is; the client's value, or the server
+global value under official `is_use_server_dynamic_value`, off by default), fight props by name,
+else 0. Under that switch official also reads 0 for a key the server map lacks whose name ends
+with `ElementDefine.SUFFIX_REACTION_DAMAGE`; the suffix is server config the 7.2 pack does not
+carry and keys are held as hashes, so that rule is not built (switch off by default).
+A `%key` string reads `key` and a string that parses as a number is that constant
+(official `createNodeFromStr`); official has no `-%key`. A
 client write to a key starting `SGV_` is ignored (the official
 `isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
@@ -530,7 +548,7 @@ Meta arguments the server handles, everything else is forward-only:
 | 18 `MetaSetPoseParameter` | `AbilityMetaSetPoseParameter` | store in `PoseParameters` on the entity for late joiners |
 | 19 `MetaUpdateBaseReactionDamage` | `AbilityMetaUpdateBaseReactionDamage` | store for recompute |
 | 20 `MetaTriggerElementReaction` | `AbilityMetaTriggerElementReaction` | 043 `record_reaction` |
-| 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` through 045 |
+| 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` of the modifier's parent instance, else its named config (fixed values only, no caster terms), through 045 |
 | 22 `MetaDurabilityIsZero` | `AbilityMetaDurabilityIsZero` | mark the modifier durability zero |
 
 Forward-only metas and arguments: 0, 2, 10, 12, 17, 23 to 49, and every action (50 to 66) and
@@ -740,7 +758,15 @@ Unit tests:
   `a_list_of_lists_numbers_each_inner_list_in_order`, `an_empty_nested_list_numbers_nothing`,
   `a_kind_missing_from_the_3_4_table_uses_its_recovered_order`,
   `a_predicated_action_local_id_matches_the_capture` (golden id from a captured session),
-  `invoke_site_finds_a_nested_action`.
+  `invoke_site_finds_a_nested_action`, `a_modifier_reads_its_duration_and_properties`.
+- `binout/ability/dynamic.rs` (resources): `a_percent_string_is_the_key_without_its_prefix`,
+  `a_numeric_string_is_a_constant_as_official`, `an_array_parses_as_a_postfix_expression`.
+- `excel/ability_prop.rs` (resources): `ability_prop_rows_load_by_name`,
+  `a_repeated_ability_prop_name_fails_the_table`.
+- `tests/load.rs` (resources): `ability_prop_rows_load_with_the_ability_area`,
+  `a_repeated_ability_prop_name_fails_the_load_naming_the_table`, and with `OPEN_SHEN_TEST_PACK`
+  `the_real_pack_ability_tables_match_the_7_2_data` (63 prop rows, `Actor_CriticalDelta` -3..3,
+  Bennett's `UNIQUE_WarmField_AttackUp` duration, property and `isLimitedProperties`).
 - `instance.rs`: `embryos_get_ids_one_to_n_in_embryo_order`,
   `a_client_added_ability_keeps_its_id`, `removing_an_ability_removes_its_modifiers`.
 - `grant.rs`: `avatar_embryo_order_matches_the_documented_sources`,
@@ -756,30 +782,43 @@ Unit tests:
   `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
   `the_threshold_ratio_is_the_highest_pile_index`,
   `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
-  `a_modifier_past_its_duration_and_grace_is_expired`,
+  `a_modifier_past_its_duration_and_grace_is_expired`, `modifiers_never_expire_by_default`,
   `a_modifier_id_above_2000_is_refused_by_default_as_official`,
   `a_raised_bound_accepts_a_larger_modifier_id`,
   `a_state_emits_added_once_and_removed_when_its_pile_empties`.
 - `props.rs`: `modifier_properties_sum_into_the_ability_source`,
   `limited_properties_are_clamped_by_the_ability_prop_row`,
-  `unmapped_ability_props_do_not_touch_fight_props`.
-- `values.rs`: `eval_resolves_overrides_before_globals`, `eval_computes_a_postfix_expression`,
-  `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`,
-  `minus_percent_prefix_negates_the_override`, `a_numeric_key_is_a_key_hash`,
-  `ability_specials_are_the_last_fallback`.
+  `a_clamp_prop_clamps_the_whole_fight_prop_ability_value`,
+  `unmapped_ability_props_do_not_touch_fight_props`,
+  `removing_a_modifier_takes_its_properties_back`,
+  `a_max_hp_property_refills_a_monster_but_not_an_avatar`.
+- `avatar/props.rs` (player-core): `ability_props_reach_only_max_hp_and_max_energy`.
+- `seam/avatar.rs` (game): `avatar_info_leaves_ability_buffs_out_of_the_attack`.
+- `values.rs`: `a_client_write_to_an_sgv_key_is_ignored`, `a_non_finite_global_value_is_dropped`.
+- `exec/mod.rs`: `a_key_reads_the_override_then_the_special_then_global_values_then_a_fight_prop`,
+  `a_malformed_expression_evaluates_to_zero_and_fails_nothing`,
+  `a_server_global_value_is_read_only_under_the_switch`,
+  `a_key_held_only_as_a_server_global_value_reads_zero_by_default`,
+  `lose_hp_runs_the_lose_hp_site_of_the_modifier`,
+  `lose_hp_without_a_parent_instance_runs_the_named_config_on_fixed_values`,
+  `lose_hp_without_a_parent_ignores_a_same_id_instance_on_the_holder`,
+  `lose_hp_with_no_parent_instance_and_an_unknown_config_fails`,
+  `lose_hp_without_the_modifier_fails`, `lose_hp_at_a_site_that_is_not_lose_hp_fails`.
 - `invoke.rs`: `only_fifty_entries_are_handled`,
   `a_non_authority_invoke_is_neither_forwarded_nor_dispatched`,
   `team_entity_invokes_are_dispatched_for_any_sender`,
   `a_scene_entity_invoke_is_dispatched_and_forwarded_to_nobody`, `forward_peer_reaches_that_peer`,
   `a_missing_site_sends_an_invocation_fail_notify`, `forward_only_arguments_change_no_state`.
 - `meta.rs`: one test per handled row of the meta table, named for the state it changes
-  (`modifier_change_added_applies_the_modifier`, `reinit_override_map_replaces_the_map`, ...).
+  (`modifier_change_added_applies_the_modifier`, `reinit_override_map_replaces_the_map`, ...),
+  plus `modifier_change_evaluates_its_config_properties_on_the_parent_instance`.
 - `init.rs`: `init_finish_dispatches_then_forwards_once`, `init_begin_clears_client_state`,
   `init_finish_caps_invokes_by_entity_kind`, `a_change_notify_for_a_monster_is_ignored`.
 - `sync.rs`: `sync_state_lists_every_applied_modifier`, `control_block_is_in_instance_order`,
   `default_override_name_encodes_as_an_empty_ability_string`,
   `applied_abilities_skip_a_monster_without_overrides`,
-  `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`.
+  `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`,
+  `entity_info_replays_pose_parameters_in_name_id_order`.
 
 In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
@@ -1038,3 +1077,69 @@ None.
   threshold on the named config's `abilitySpecials`, so the keyed limbo lines of
   `Watcher_Primo_02` and `Volkodlak` hold at 60% and 25%, not 1 HP. Test
   `a_threshold_modifier_change_without_an_instance_reads_the_named_config_specials`.
+- [11-19-2026] (09:58:33) Modifier props, branch `feat/world-ability-modifier-props`, design step,
+  against official 3.4 (the Design text above now says the same):
+  - Resources: `ConfigModifier` gains `duration`, `properties` (every entry, by name, as
+    `DynamicFloat`) and `is_limited_properties`; `element`, `stacking` and `think_interval` stay
+    unread until a reader exists (043 `element.rs`). `AbilityTables.props` holds
+    `AbilityPropRow { prop_name, overall_min, overall_max }` from `AbilityPropExcelConfigData` by
+    name (a missing field is 0, a missing file loads empty, a name twice keeps the first). Tests
+    `a_modifier_reads_its_duration_and_properties`, `ability_prop_rows_load_by_name`,
+    `a_repeated_ability_prop_row_keeps_the_first`.
+  - `DynamicFloat` strings as official `createNodeFromStr`: `%key` is `key`, a numeric string is
+    a constant (not a key hash, Starlight's reading); `-%key` has no official form and stays a
+    plain key; 3.4 infix strings do not occur in 7.2 and are not built. Tests
+    `a_percent_string_is_the_key_without_its_prefix`, `a_numeric_string_is_a_constant_as_official`.
+  - `eval_with` as official `evaluateFloatSpecial`: a key held in `GlobalValues` or
+    `ServerGlobalValues` reads the client value (0 if only the server holds it), or the server
+    value when `AbilitySwitches::use_server_dynamic_value` (official `is_use_server_dynamic_value`,
+    off like `use_server_override_map`; `[game.ability]` wiring is left to the 022/030 owner).
+    Tests `a_server_global_value_is_read_only_under_the_switch`,
+    `a_key_held_only_as_a_server_global_value_reads_zero_by_default`.
+  - `props.rs` (official `ActorModifier::addProperties`, `AbilityComp::addProperty`,
+    `PileValue::updateValue`, the `AbilityDataMgr` constructor, `AbilityClampFightPropValue`):
+    `AppliedModifier.ability_properties` holds each config property official's 3.4 table maps to a
+    fight prop, evaluated like the threshold (parent instance, else the named config's specials);
+    `AbilityProps` keeps one `Sum` pile per prop (limited entries clamped by the last row set, as
+    `setLimit` leaves it); the per fight prop sum, clamped for the clamp props, is written as
+    `PropSource::Ability` without zeros. A max HP property refills a non-avatar to full (official
+    `setCurHpFull`). Props 7.2 added, props without a fight prop and the reaction crit props
+    `FightProp` lacks change nothing. Official moves fight props only after server ability init;
+    here every modifier arrives after it. Tests `modifier_properties_sum_into_the_ability_source`,
+    `limited_properties_are_clamped_by_the_ability_prop_row`,
+    `a_clamp_prop_clamps_the_whole_fight_prop_ability_value`,
+    `unmapped_ability_props_do_not_touch_fight_props`,
+    `removing_a_modifier_takes_its_properties_back`,
+    `a_max_hp_property_refills_a_monster_but_not_an_avatar`,
+    `modifier_change_evaluates_its_config_properties_on_the_parent_instance`.
+  - E21 `tick_modifiers` in the tick schedule: official never expires, so it runs only under
+    `AbilitySwitches::expire_modifiers` (off); the config `duration`, evaluated at apply, counts
+    when above 0, plus one second. Tests `a_modifier_past_its_duration_and_grace_is_expired`,
+    `modifiers_never_expire_by_default`.
+  - T10e: `sync_granted_abilities` runs `.before(CombatSet::Recalc)`; in-game check only.
+  - E12 row 21 (official `metaHandleLoseHp`): the head's modifier (none: "ability config not
+    found"), the site at `lose_hp_config_idx` in its parent config (none, or not `LoseHP`: fail),
+    run through 045's `LoseHP` executor with the entry's entity, the modifier's parent holder as
+    caster and `target_id` (else the entity) as target. Tests
+    `lose_hp_runs_the_lose_hp_site_of_the_modifier`, `lose_hp_without_the_modifier_fails`,
+    `lose_hp_at_a_site_that_is_not_lose_hp_fails`.
+  - E35b (official `EntityAnimatorComp::toClient`): `PoseParameters` fill
+    `EntityAuthorityInfo.pose_para_list` in name id order. Test
+    `entity_info_replays_pose_parameters_in_name_id_order`.
+- [11-19-2026] (10:12:00) Modifier props built as designed at 09:58:33. `meta::handle` now
+  returns `ExecError` so row 21's failures reach `AbilityInvocationFailNotify`; `invoke.rs`
+  drops its now identity `map_err`. `AbilitySwitches` is a resource of its own because
+  `AbilityConfig` is built field by field in the game preset; wiring both switches into
+  `[game.ability]` is left to the 022/030 owner.
+- [11-19-2026] (10:33:32) Review fixes: row 21 runs on the modifier's named config when its parent
+  instance is not held (official `getParentConfig`), and `LoseHP` with no parent ability reads
+  fixed values only and skips the caster terms, as official `calcLoseHpAmount`; player-core's
+  `fight_prop_map` leaves the `Ability` source out but for max HP and max energy; a repeated
+  `AbilityPropExcelConfigData` name now fails the load as official (7.2 repeats none; the earlier
+  claim that it repeats `Actor_MaxHPRatio` was wrong); the real pack test pins the 63 prop rows and
+  one limited modifier. The `SUFFIX_REACTION_DAMAGE` rule under `use_server_dynamic_value` is not
+  built: its suffix is not in the 7.2 pack and keys are held as hashes.
+- [11-19-2026] (10:45:19) Second review fixes: `LoseHP` treats an unparented modifier as having no
+  parent ability even when its holder has an instance with the same id; the game seam's
+  `AvatarInfo` fill uses `appear_map`, so a buffed avatar in a scene no longer sends its buffs;
+  the co-op check reads the attributes page; the tests list names only real tests.

@@ -1,3 +1,4 @@
+pub(crate) mod ability_prop;
 pub(crate) mod avatar;
 pub(crate) mod craft;
 pub(crate) mod dungeon;

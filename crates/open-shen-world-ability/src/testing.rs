@@ -8,10 +8,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{AbilityInvocationsNotify, VisionType};
 use open_shen_resources::{
-    AbilityConfigs, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow, AvatarTables,
-    ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, DynamicFloat, EntityAbility,
-    GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash,
-    PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table, key_hash,
+    AbilityConfigs, AbilityProps, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow,
+    AvatarTables, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities, DynamicFloat,
+    EntityAbility, GadgetRow, GadgetTables, ItemTables, MonsterAffixRow, MonsterRow, MonsterTables,
+    PathHash, PathHashIndex, PathHashRow, ResourcePack, SceneRow, SceneTables, Sites, Table,
+    key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -117,6 +118,17 @@ fn entity(names: &[(&str, bool)]) -> ConfigEntity {
     }
 }
 
+fn plain_modifier() -> ConfigModifier {
+    ConfigModifier {
+        name: String::new(),
+        state: None,
+        hp_threshold_ratio: None,
+        duration: None,
+        properties: Vec::new(),
+        is_limited_properties: false,
+    }
+}
+
 pub(crate) fn ability_tables() -> AbilityTables {
     let mut configs: Vec<ConfigAbility> = NAMES
         .iter()
@@ -136,21 +148,33 @@ pub(crate) fn ability_tables() -> AbilityTables {
         modifiers: vec![
             ConfigModifier {
                 name: "A_Plain".to_owned(),
-                state: None,
-                hp_threshold_ratio: None,
+                ..plain_modifier()
             },
             ConfigModifier {
                 name: "B_Guard".to_owned(),
                 state: Some(AbilityState::Invincible),
-                hp_threshold_ratio: None,
+                ..plain_modifier()
             },
             ConfigModifier {
                 name: "C_Limbo".to_owned(),
                 state: Some(AbilityState::Limbo),
                 hp_threshold_ratio: Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
+                ..plain_modifier()
+            },
+            ConfigModifier {
+                name: "D_Buff".to_owned(),
+                duration: Some(DynamicFloat::Const(5.0)),
+                properties: vec![(
+                    "Actor_AttackRatio".to_owned(),
+                    DynamicFloat::Key(key_hash("BuffRatio")),
+                )],
+                ..plain_modifier()
             },
         ],
-        specials: BTreeMap::from([(key_hash("LimboHPRatio"), 0.25)]),
+        specials: BTreeMap::from([
+            (key_hash("LimboHPRatio"), 0.25),
+            (key_hash("BuffRatio"), 0.1),
+        ]),
         sites: Sites::default(),
     });
     let avatar = ConfigEntity {
@@ -195,6 +219,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
             monster_elite_ability_name: "Elite_Test".to_owned(),
             ..DefaultAbilities::default()
         },
+        props: AbilityProps::default(),
     }
 }
 
@@ -312,6 +337,8 @@ pub(crate) fn modifier(owner: Entity, parent: InstancedAbilityId, id: u32) -> Ap
         server_buff_uid: 0,
         properties: Vec::new(),
         hp_threshold_ratio: None,
+        ability_properties: Vec::new(),
+        duration: None,
         applied_at: START,
     }
 }

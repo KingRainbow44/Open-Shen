@@ -23,7 +23,8 @@ and info hooks, and the moderation callout.
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
   hook fills the fight props. `WorldAvatarView`: the avatar's entity id from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
-  its live fight props and life state, in `AvatarInfo`.
+  its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
+  stay out but for max HP and max energy, as official.
   - [ ] **In-game:** finish the born screen with a fresh account; the numbers on the field HP bar
     read `912/912`, the level 1 traveler's max HP, not `0/0` or blank.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar

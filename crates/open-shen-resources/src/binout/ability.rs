@@ -16,6 +16,7 @@ use crate::binout::ability::site::{Sites, TypeNames, number_sites};
 use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{DefaultAbilities, GLOBAL_COMBAT, GlobalCombatFile};
 use crate::error::PackError;
+use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::json::{read_dir, read_json};
 use crate::pack::{Depth, PackDir, join};
 
@@ -23,6 +24,7 @@ const ABILITY_DIR: &str = "BinOutput/Ability";
 const AVATAR_CONFIG_DIR: &str = "BinOutput/Avatar";
 const MONSTER_CONFIG_DIR: &str = "BinOutput/Monster";
 const GADGET_CONFIG_DIR: &str = "BinOutput/Gadget";
+const ABILITY_PROP_EXCEL: &str = "ExcelBinOutput/AbilityPropExcelConfigData.json";
 
 /// The ability area: configs, entity ability lists and the global defaults.
 #[derive(Debug, Default)]
@@ -33,6 +35,7 @@ pub struct AbilityTables {
     /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
     pub defaults: DefaultAbilities,
+    pub props: AbilityProps,
 }
 
 impl AbilityTables {
@@ -78,6 +81,15 @@ impl AbilityTables {
             DefaultAbilities::default()
         };
 
+        let mut props = AbilityProps::default();
+        if pack.exists(ABILITY_PROP_EXCEL) {
+            let rows = read_json::<Vec<AbilityPropRow>>(pack, ABILITY_PROP_EXCEL);
+            match rows.and_then(|rows| AbilityProps::from_rows(ABILITY_PROP_EXCEL, rows)) {
+                Ok(rows) => props = rows,
+                Err(error) => errors.push(error),
+            }
+        }
+
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -86,6 +98,7 @@ impl AbilityTables {
             entities,
             gadgets,
             defaults,
+            props,
         })
     }
 
@@ -312,8 +325,12 @@ impl AbilityState {
 pub struct ConfigModifier {
     pub name: String,
     pub state: Option<AbilityState>,
-    /// `properties.Actor_HpThresholdRatio`, the limbo line; the other properties are not read.
+    /// `properties.Actor_HpThresholdRatio`, the limbo line.
     pub hp_threshold_ratio: Option<DynamicFloat>,
+    pub duration: Option<DynamicFloat>,
+    /// Every `properties` entry, by name.
+    pub properties: Vec<(String, DynamicFloat)>,
+    pub is_limited_properties: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -441,20 +458,21 @@ struct RawAbility {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawModifier {
     #[serde(default)]
     state: Option<String>,
     #[serde(default)]
-    properties: RawProperties,
+    duration: Option<DynamicFloat>,
+    #[serde(default)]
+    properties: BTreeMap<String, DynamicFloat>,
+    #[serde(default)]
+    is_limited_properties: bool,
     #[serde(flatten)]
     lists: Map<String, Value>,
 }
 
-#[derive(Default, Deserialize)]
-struct RawProperties {
-    #[serde(rename = "Actor_HpThresholdRatio")]
-    hp_threshold_ratio: Option<DynamicFloat>,
-}
+const HP_THRESHOLD_RATIO: &str = "Actor_HpThresholdRatio";
 
 fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
     let mut configs = Vec::with_capacity(file.len());
@@ -478,7 +496,10 @@ fn configs_of(file: AbilityFile, names: &mut TypeNames) -> Vec<ConfigAbility> {
             .map(|(name, modifier)| ConfigModifier {
                 name,
                 state: modifier.state.as_deref().map(AbilityState::from_name),
-                hp_threshold_ratio: modifier.properties.hp_threshold_ratio,
+                hp_threshold_ratio: modifier.properties.get(HP_THRESHOLD_RATIO).cloned(),
+                duration: modifier.duration,
+                properties: modifier.properties.into_iter().collect(),
+                is_limited_properties: modifier.is_limited_properties,
             })
             .collect();
         configs.push(ConfigAbility {
@@ -564,6 +585,37 @@ mod tests {
                 Some(DynamicFloat::Key(key_hash("LimboHPRatio"))),
                 None
             ]
+        );
+    }
+
+    #[test]
+    fn a_modifier_reads_its_duration_and_properties() {
+        let configs = parse(
+            r#"[{ "Default": { "abilityName": "A", "modifiers": {
+                "Buff": { "duration": "BuffTime", "isLimitedProperties": true,
+                          "properties": { "Actor_CriticalDelta": 0.2,
+                                          "Actor_AttackRatio": ["Ratio", 2, "MUL"] } },
+                "Plain": {}
+            } } }]"#,
+        );
+        let buff = configs[0].modifier(0).unwrap();
+        assert_eq!(buff.duration, Some(DynamicFloat::Key(key_hash("BuffTime"))));
+        assert!(buff.is_limited_properties);
+        let names: Vec<&str> = buff
+            .properties
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect();
+        assert_eq!(names, ["Actor_AttackRatio", "Actor_CriticalDelta"]);
+        assert_eq!(buff.properties[1].1, DynamicFloat::Const(0.2));
+        let plain = configs[0].modifier(1).unwrap();
+        assert_eq!(
+            (
+                plain.duration.as_ref(),
+                plain.properties.len(),
+                plain.is_limited_properties
+            ),
+            (None, 0, false)
         );
     }
 

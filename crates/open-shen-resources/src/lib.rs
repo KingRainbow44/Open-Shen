@@ -45,6 +45,7 @@ pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
+pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, CurveInfo,

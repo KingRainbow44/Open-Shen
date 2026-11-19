@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::AbilityAttachedModifier;
 use open_shen_resources::{AbilityKey, AbilityState};
@@ -8,6 +10,7 @@ use tracing::debug;
 
 use crate::error::AbilityError;
 use crate::ids::{InstancedAbilityId, InstancedModifierId};
+use crate::props::{ModifierProperty, add_properties, remove_properties};
 use crate::state::{add_threshold, pop_state, push_state, remove_threshold};
 
 /// `[game.ability]`; the bound is official `modifier_id_error_num`, `u32::MAX` lifts it.
@@ -26,6 +29,18 @@ impl Default for AbilityConfig {
         }
     }
 }
+
+/// Switches `[game.ability]` does not carry yet; both off, as official runs.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct AbilitySwitches {
+    /// Official `is_use_server_dynamic_value`, minus its reaction-damage key rule (suffix unknown).
+    pub use_server_dynamic_value: bool,
+    /// Expire a modifier `MODIFIER_GRACE` past its config `duration`; official never does.
+    pub expire_modifiers: bool,
+}
+
+/// How long a modifier outlives its `duration` before `tick_modifiers` takes it.
+const MODIFIER_GRACE: Duration = Duration::from_secs(1);
 
 /// The two id spaces of official `findAppliedModifier(id, is_server_modifier)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -65,6 +80,10 @@ pub struct AppliedModifier {
     pub properties: Vec<(AbilityKey, f32)>,
     /// The config's `Actor_HpThresholdRatio`, evaluated on the parent ability when applied.
     pub hp_threshold_ratio: Option<f32>,
+    /// The config properties that move fight props, evaluated like the threshold.
+    pub ability_properties: Vec<ModifierProperty>,
+    /// The config `duration` when above 0, evaluated when applied.
+    pub duration: Option<Duration>,
     pub applied_at: UnixMillis,
 }
 
@@ -113,6 +132,7 @@ pub fn apply_modifier(
         debug!("{target}: modifier {key:?} replaced");
     }
     let (state, ratio) = (modifier.state, modifier.hp_threshold_ratio);
+    let properties = modifier.ability_properties.clone();
     world
         .entity_mut(target)
         .entry::<Modifiers>()
@@ -122,6 +142,9 @@ pub fn apply_modifier(
         .insert(key, modifier);
     if let Some(ratio) = ratio {
         add_threshold(world, target, key, ratio);
+    }
+    if !properties.is_empty() {
+        add_properties(world, target, key, &properties);
     }
     if let Some(state) = state {
         push_state(world, target, state);
@@ -138,10 +161,40 @@ pub fn remove_modifier(
     if removed.hp_threshold_ratio.is_some() {
         remove_threshold(world, target, key);
     }
+    if !removed.ability_properties.is_empty() {
+        remove_properties(world, target, key);
+    }
     if let Some(state) = removed.state {
         pop_state(world, target, state);
     }
     Some(removed)
+}
+
+/// Tick schedule: under `expire_modifiers`, removes each modifier past its duration and grace.
+pub(crate) fn tick_modifiers(world: &mut World, held: &mut QueryState<(Entity, &Modifiers)>) {
+    if !world.resource::<AbilitySwitches>().expire_modifiers {
+        return;
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let expired: Vec<(Entity, ModifierKey)> = held
+        .iter(world)
+        .flat_map(|(entity, modifiers)| {
+            modifiers
+                .iter()
+                .filter(|it| {
+                    it.duration.is_some_and(|duration| {
+                        now >= it.applied_at.saturating_add(duration + MODIFIER_GRACE)
+                    })
+                })
+                .map(move |it| (entity, it.key()))
+        })
+        .collect();
+
+    for (entity, key) in expired {
+        debug!("{entity}: modifier {key:?} expired");
+        remove_modifier(world, entity, key);
+    }
 }
 
 #[cfg(test)]
@@ -372,6 +425,72 @@ mod tests {
         let modifier = testing::modifier(entity, InstancedAbilityId(1), 5_000_000);
 
         apply_modifier(&mut harness.world, entity, modifier).unwrap();
+    }
+
+    fn lasting(owner: Entity, id: u32, seconds: u64) -> AppliedModifier {
+        AppliedModifier {
+            duration: Some(Duration::from_secs(seconds)),
+            ..testing::modifier(owner, InstancedAbilityId(1), id)
+        }
+    }
+
+    fn advance(harness: &mut Harness, by: Duration) {
+        let now = harness.world.resource::<WallClock>().now();
+        harness
+            .world
+            .resource_mut::<WallClock>()
+            .set(now.saturating_add(by));
+        harness.tick();
+    }
+
+    #[test]
+    fn a_modifier_past_its_duration_and_grace_is_expired() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(AbilitySwitches {
+            expire_modifiers: true,
+            ..AbilitySwitches::default()
+        });
+        let entity = harness.world.spawn_empty().id();
+        let start = harness.world.resource::<WallClock>().now();
+        let world = &mut harness.world;
+        for (id, seconds) in [(1, 5), (2, 60)] {
+            let modifier = AppliedModifier {
+                applied_at: start,
+                ..lasting(entity, id, seconds)
+            };
+            apply_modifier(world, entity, modifier).unwrap();
+        }
+        let plain = AppliedModifier {
+            applied_at: start,
+            ..testing::modifier(entity, InstancedAbilityId(1), 3)
+        };
+        apply_modifier(world, entity, plain).unwrap();
+
+        advance(&mut harness, Duration::from_millis(5_900));
+        let held = |harness: &Harness| -> Vec<u32> {
+            let modifiers = harness.world.get::<Modifiers>(entity).unwrap();
+            modifiers.iter().map(|modifier| modifier.id.0).collect()
+        };
+        assert_eq!(held(&harness), [1, 2, 3]);
+        advance(&mut harness, Duration::from_millis(200));
+        assert_eq!(held(&harness), [2, 3]);
+    }
+
+    #[test]
+    fn modifiers_never_expire_by_default() {
+        let mut harness = Harness::new();
+        let entity = harness.world.spawn_empty().id();
+        let start = harness.world.resource::<WallClock>().now();
+        let modifier = AppliedModifier {
+            applied_at: start,
+            ..lasting(entity, 1, 1)
+        };
+        apply_modifier(&mut harness.world, entity, modifier).unwrap();
+
+        advance(&mut harness, Duration::from_secs(60));
+
+        let modifiers = harness.world.get::<Modifiers>(entity).unwrap();
+        assert_eq!(modifiers.iter().count(), 1);
     }
 
     #[test]

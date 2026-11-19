@@ -25,10 +25,10 @@ fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {
     world.get::<InScene>(avatar).map(|in_scene| in_scene.id)
 }
 
-/// Official `Avatar::toClient`: the saved state until world-combat sums the props, then live.
+/// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.
 fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
     if let Some((props, life)) = saved_view(world, avatar) {
-        info.fight_prop_map = props.client_map();
+        info.fight_prop_map = props.appear_map();
         info.life_state = life.code();
         return;
     }
@@ -37,7 +37,7 @@ fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
         .get::<FightProps>(avatar)
         .filter(|props| props.max_hp() > 0.0);
     if let Some(props) = summed {
-        info.fight_prop_map = props.client_map();
+        info.fight_prop_map = props.appear_map();
     }
     if let Some(life) = world.get::<Life>(avatar) {
         info.life_state = life.state.code();
@@ -166,7 +166,7 @@ mod tests {
         PropSources::set(&mut sources, PropSource::Base, base);
         let mut props = FightProps::default();
         refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
-        let expected = props.client_map();
+        let expected = props.appear_map();
         let dead = Life {
             state: LifeState::Dead,
             die_type: PlayerDieType::Fall,
@@ -178,6 +178,25 @@ mod tests {
 
         assert_eq!(info.fight_prop_map, expected);
         assert_eq!(info.life_state, LifeState::Dead.code());
+    }
+
+    #[test]
+    fn avatar_info_leaves_ability_buffs_out_of_the_attack() {
+        let (mut world, avatar) = world_with_avatar(WorldMode::Single);
+        world.entity_mut(avatar).insert(PropSources::default());
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = vec![(FightProp::BaseHp, 500.0), (FightProp::BaseAttack, 100.0)];
+        PropSources::set(&mut sources, PropSource::Base, PropMap(base));
+        let buff = vec![(FightProp::AttackPercent, 0.5)];
+        PropSources::set(&mut sources, PropSource::Ability, PropMap(buff));
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
+        world.entity_mut(avatar).insert(props);
+        let mut info = snapshot();
+
+        world_avatar_fields(&world, avatar, &mut info);
+
+        assert_eq!(info.fight_prop_map[&FightProp::CurAttack.code()], 100.0);
     }
 
     #[test]

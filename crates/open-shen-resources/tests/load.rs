@@ -6,12 +6,12 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
-    CookFoodType, CountRange, DropEntry, ItemUseOp, ItemUseTarget, Lang, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir,
-    PackError, PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType,
-    QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType,
-    ServerBuffType, Site, SpecialFurnitureType, TalentMixin, TalentType, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaType,
+    CookFoodType, CountRange, DropEntry, DynamicFloat, ItemUseOp, ItemUseTarget, Lang, LogicType,
+    MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType,
+    OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, TalentMixin,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -634,6 +634,7 @@ fn a_pack_without_ability_files_loads_the_ability_area_empty() {
     assert!(ability.entities.is_empty());
     assert!(ability.gadgets.is_empty());
     assert!(ability.defaults.default_avatar_abilities.is_empty());
+    assert!(ability.props.is_empty());
 }
 
 const SWORD_ABILITIES: &str = r#"[
@@ -725,6 +726,39 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
         ability.defaults.default_mp_level_abilities,
         ["SceneAbility_Thunder"]
     );
+}
+
+#[test]
+fn ability_prop_rows_load_with_the_ability_area() {
+    let rows = r#"[
+        { "propName": "Actor_CriticalDelta", "overallMin": -3.0, "overallMax": 3.0 },
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 }
+    ]"#;
+    let pack = TempPack::new(
+        "ability-props",
+        &[("ExcelBinOutput/AbilityPropExcelConfigData.json", Some(rows))],
+    );
+
+    let resources = pack.load_areas(&[Area::Ability]).unwrap();
+
+    let props = &resources.ability().props;
+    assert_eq!(props.len(), 2);
+    assert_eq!(props.get("Actor_CriticalDelta").unwrap().overall_max, 3.0);
+}
+
+#[test]
+fn a_repeated_ability_prop_name_fails_the_load_naming_the_table() {
+    let path = "ExcelBinOutput/AbilityPropExcelConfigData.json";
+    let rows = r#"[
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.9, "overallMax": 9999.0 },
+        { "propName": "Actor_MaxHPRatio", "overallMin": -0.5, "overallMax": 1.0 }
+    ]"#;
+    let pack = TempPack::new("ability-props-repeated", &[(path, Some(rows))]);
+
+    let errors = pack.load_areas(&[Area::Ability]).unwrap_err();
+
+    assert_eq!(errors.len(), 1);
+    assert_eq!(error_path(&errors[0]), path);
 }
 
 #[test]
@@ -1087,6 +1121,32 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
             is_lock_hp: true,
             is_invincible: true
         }
+    );
+    assert_eq!(ability.props.len(), 63);
+    let crit = ability.props.get("Actor_CriticalDelta").unwrap();
+    assert_eq!((crit.overall_min, crit.overall_max), (-3.0, 3.0));
+    let warm_field = ability
+        .configs
+        .get("Avatar_Bennett_ElementalBurst_Gadget")
+        .unwrap();
+    let attack_up = warm_field
+        .modifiers
+        .iter()
+        .find(|modifier| modifier.name == "UNIQUE_WarmField_AttackUp")
+        .unwrap();
+    assert!(attack_up.is_limited_properties);
+    assert_eq!(attack_up.duration, Some(DynamicFloat::Const(2.1)));
+    let ratio = [
+        Token::Key(key_hash("AttackUpRatio")),
+        Token::Key(key_hash("Bennett_WarmField_BaseAttack")),
+        Token::Op(Op::Mul),
+    ];
+    assert_eq!(
+        attack_up.properties,
+        [(
+            "Actor_AttackExtraDelta".to_owned(),
+            DynamicFloat::Expr(Box::from(ratio))
+        )]
     );
 
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
