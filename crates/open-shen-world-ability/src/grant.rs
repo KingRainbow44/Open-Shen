@@ -570,6 +570,36 @@ mod tests {
     }
 
     #[test]
+    fn a_talent_change_in_scene_only_overwrites_the_server_overrides() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        open_configs(&mut harness);
+        grant(&mut harness, avatar, AbilitySource::Talent, vec![GUARDED]);
+        set_talents(&mut harness, avatar, vec![talent("Talent_A", &[0.25, 0.5])]);
+
+        let tuned = key_hash("Tuned");
+        let mut abilities = harness.world.get_mut::<Abilities>(avatar).unwrap();
+        let id = abilities.find_by_hash(GUARDED).unwrap();
+        abilities.get_mut(id).unwrap().server_overrides.set(tuned, 7.0);
+
+        set_talents(&mut harness, avatar, vec![talent("Talent_B", &[0.5])]);
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(1.125));
+        assert_eq!(guarded.server_overrides.get(tuned), Some(7.0));
+
+        set_talents(&mut harness, avatar, Vec::new());
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(
+            guarded.server_overrides.get(LIMBO_RATIO),
+            Some(1.125),
+            "kept until the next scene entry"
+        );
+    }
+
+    #[test]
     fn an_unlock_talent_param_lands_in_talent_params() {
         let mut harness = Harness::new();
         let avatar = talented_avatar(&mut harness, Vec::new(), vec![talent("Talent_Unlock", &[])]);
