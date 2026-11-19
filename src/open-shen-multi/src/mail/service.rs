@@ -1,11 +1,12 @@
 use std::collections::BTreeSet;
-use std::num::NonZeroU64;
+use std::num::{NonZeroU16, NonZeroU64};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use open_shen_common::proto::{ItemCount, MailBin};
 use open_shen_data::{DataVersion, OfflineOpRequestId};
 use open_shen_transport::catalogue::{dbgate, game, multi};
+use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
     ClaimMailsReq, ClaimMailsRsp, FindPlayerReq, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
     GlobalMailNotify, GrantItems, MailUpdateOp, NewMailNotify, OfflineOp, OfflineOpNotify,
@@ -47,6 +48,7 @@ pub(crate) struct MailService {
     stuck: Mutex<BTreeSet<Uid>>,
     caps: MailCaps,
     default_expire_days: u32,
+    partitions: PartitionMap,
 }
 
 /// What appending a batch of claims did to a mailbox.
@@ -69,7 +71,24 @@ impl MailService {
             stuck: Mutex::new(BTreeSet::new()),
             caps: MailCaps::OFFICIAL,
             default_expire_days: config.mail.default_expire_days,
+            partitions: PartitionMap::new(
+                NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
+            ),
         }
+    }
+
+    /// Refuses a uid another partition owns, so one mailbox never has two writers.
+    pub(crate) fn check_owner(&self, partition: Partition, uid: u32) -> Result<(), Fail> {
+        let owner = self.partitions.of_uid(Uid(uid));
+        if owner == partition {
+            return Ok(());
+        }
+
+        let reason = format!(
+            "uid {uid} is partition {}'s, not {}'s",
+            owner.0, partition.0
+        );
+        Err(Fail::bad_request(reason))
     }
 
     pub(crate) fn broker(&self) -> &Broker {
@@ -1002,6 +1021,19 @@ mod tests {
         assert!(fixture.service.send_global(send).await.is_err());
         let announced = tokio::time::timeout(Duration::from_secs(5), changed.next());
         assert!(announced.await.expect("announced").is_some());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_uid_another_partition_owns_is_a_bad_request() {
+        let fixture = Fixture::new().await;
+        let config = MultiConfig {
+            partitions: 2,
+            ..MultiConfig::default()
+        };
+        let service = MailService::new(fixture.service.broker().clone(), &config);
+        assert!(service.check_owner(Partition(1), 7).is_ok());
+        let refused = service.check_owner(Partition(0), 7);
+        assert_eq!(refused.unwrap_err().status, FailStatus::BadRequest);
     }
 
     #[tokio::test(start_paused = true)]

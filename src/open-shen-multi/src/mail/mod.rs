@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::{Partition, PartitionMap};
+use open_shen_transport::proto::{ClaimMailsReq, GetMailsReq, SendMailReq, UpdateMailsReq};
 use open_shen_transport::{BrokerError, Delivery};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
@@ -79,30 +80,42 @@ async fn serve_partition(
     let tag = (MultiService::Mail, partition);
 
     let mail = Arc::clone(service);
-    let list = move |request, _| {
+    let list = move |request: GetMailsReq, _| {
         let mail = Arc::clone(&mail);
-        async move { mail.list(request).await }
+        async move {
+            mail.check_owner(partition, request.uid)?;
+            mail.list(request).await
+        }
     };
     serve_rpc(broker, &multi::MAIL_LIST, tag, limit, tasks, list).await?;
 
     let mail = Arc::clone(service);
-    let send = move |request, sender| {
+    let send = move |request: SendMailReq, sender| {
         let mail = Arc::clone(&mail);
-        async move { mail.send(request, sender).await }
+        async move {
+            mail.check_owner(partition, request.to_uid)?;
+            mail.send(request, sender).await
+        }
     };
     serve_rpc(broker, &multi::MAIL_SEND, tag, limit, tasks, send).await?;
 
     let mail = Arc::clone(service);
-    let update = move |request, _| {
+    let update = move |request: UpdateMailsReq, _| {
         let mail = Arc::clone(&mail);
-        async move { mail.update(request).await }
+        async move {
+            mail.check_owner(partition, request.uid)?;
+            mail.update(request).await
+        }
     };
     serve_rpc(broker, &multi::MAIL_UPDATE, tag, limit, tasks, update).await?;
 
     let mail = Arc::clone(service);
-    let claim = move |request, _| {
+    let claim = move |request: ClaimMailsReq, _| {
         let mail = Arc::clone(&mail);
-        async move { mail.claim(request).await }
+        async move {
+            mail.check_owner(partition, request.uid)?;
+            mail.claim(request).await
+        }
     };
     serve_rpc(broker, &multi::MAIL_CLAIM, tag, limit, tasks, claim).await?;
 
