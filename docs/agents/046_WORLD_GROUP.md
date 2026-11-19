@@ -1438,3 +1438,6 @@ None.
   signature: scene and block scripts on the startup `Vm`, group loads on it and its `Vm::fork`s
   (019), one mesh per scene per thread, results in listing order. The pack's script compile runs
   one compiler state per thread too.
+- [11-18-2026] (21:16:55) Startup fix review: the parallel group load, mesh build and
+  script compile spawn with `thread::Builder` and run the first worker on the calling thread, so
+  a refused spawn logs a warning and the work runs on fewer threads instead of panicking.
