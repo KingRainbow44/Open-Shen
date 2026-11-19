@@ -86,6 +86,13 @@ pub struct EnvAnimalGatherRow {
     pub entity_type: AnimalEntity,
     #[serde(rename = "gatherItemList", deserialize_with = "item_counts")]
     pub gather_items: Vec<ItemCount>,
+    /// 0 lives forever.
+    #[serde(rename = "aliveTime")]
+    pub alive_time_s: u32,
+    #[serde(rename = "escapeRadius")]
+    pub escape_radius_m: u32,
+    #[serde(rename = "escapeTime")]
+    pub escape_time_s: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -185,7 +192,7 @@ mod tests {
             r#"[{"animalId": 28010201, "areaId": 999, "entityType": "Monster",
                  "gatherItemList": [{"count": 1, "id": 100083}, {}, {}]},
                 {"aliveTime": 60, "animalId": 70590006, "entityType": "Gadget",
-                 "escapeRadius": 4, "gatherItemList": [{}, {}, {}]},
+                 "escapeRadius": 4, "escapeTime": 1, "gatherItemList": [{}, {}, {}]},
                 {"animalId": 1, "entityType": "Avatar"}]"#,
         )
         .unwrap();
@@ -197,6 +204,16 @@ mod tests {
         assert_eq!(rows[0].gather_items, [tail]);
         assert_eq!(rows[1].key(), (AnimalEntity::Gadget, 70590006));
         assert!(rows[1].gather_items.is_empty());
+        let butterfly = &rows[1];
+        assert_eq!(
+            (
+                butterfly.alive_time_s,
+                butterfly.escape_radius_m,
+                butterfly.escape_time_s
+            ),
+            (60, 4, 1)
+        );
+        assert_eq!((rows[0].alive_time_s, rows[0].escape_time_s), (0, 0));
         assert_eq!(rows[2].entity_type, AnimalEntity::Unknown);
     }
 

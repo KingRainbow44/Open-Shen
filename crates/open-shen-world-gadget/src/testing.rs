@@ -290,11 +290,13 @@ fn monster_tables() -> MonsterTables {
         animal_id: LIZARD.0,
         entity_type: AnimalEntity::Monster,
         gather_items: vec![tail, unset],
+        ..EnvAnimalGatherRow::default()
     };
     let same_id_gadget = EnvAnimalGatherRow {
         animal_id: ROWLESS_ANIMAL.0,
         entity_type: AnimalEntity::Gadget,
         gather_items: vec![tail],
+        ..EnvAnimalGatherRow::default()
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
