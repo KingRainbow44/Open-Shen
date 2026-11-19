@@ -701,6 +701,7 @@ pub enum ItemEffect {
     ElemEnergy { element: u32, same: f32, other: f32 },   // times the count
     AllEnergy { value: f32 },                             // times the count
     Stamina { points: f32 },                              // not times the count, as official
+    CurHp { hp: f32 },                                    // times the count
 }
 
 #[derive(Resource, Default)]
@@ -713,12 +714,16 @@ The game seam handles `UseItemReq` (official `onUseItemReq`): `isCurAvatarOnScen
 `consume`, and applies each effect through world-combat: `ElemEnergy` and `AllEnergy` as
 `EnergyGain::Ball` and `EnergyGain::All` with `add_energy` on the current avatar (reason
 `ENERGY_BALL`, the item id as param; world-combat picks the scene team), `Stamina` as
-`change_stamina(points * 100)`. `item_id` is set on success.
+`change_stamina(points * 100)`, `CurHp` as `heal` (`HpReason::AddItem`) on each avatar of the
+player's scene team, which skips the dead as official heals only `LIFE_ALIVE` members. `item_id`
+is set on success.
 
 `check_use` rules, in official order, each with its retcode:
 
-1. A count of 0 is `FAIL`; the guid must be a stack in the map (`ITEM_NOT_EXIST`) whose row is an
-   `ITEM_MATERIAL` (`ITEM_NOT_USABLE`).
+1. A count of 0 is `FAIL`; the guid must be a stack in the map whose row is an `ITEM_MATERIAL`
+   (`ITEM_NOT_USABLE`). A guid that is no stack is `ITEM_NOT_USABLE` when it names one of the
+   player's weapons or artifacts, as official `findItem` searches the whole pack, and
+   `ITEM_NOT_EXIST` otherwise.
 2. The count is at most `maxUseCount`, or `stackLimit` for a `useOnGain` row
    (`ITEM_INVALID_USE_COUNT`); `useLevel` against the player level (`ITEM_NEED_PLAYER_LEVEL`); the
    `cdGroup` cooldown (`ITEM_IN_COOLDOWN`); the held count (`ITEM_INVALID_USE_COUNT`, official
@@ -737,7 +742,7 @@ The game seam handles `UseItemReq` (official `onUseItemReq`): `isCurAvatarOnScen
 Built ops, in row order inside `consume`, grants with reason `PLAYER_USE_ITEM`: `ADD_ITEM` (item
 and per-use count), `OPEN_RANDOM_CHEST` (`drop::roll` with the used count and the player level,
 then `grant`), and the world effects `ADD_ELEM_ENERGY` (`[element, same, other]`, blank is 0),
-`ADD_ALL_ENERGY` and `ADD_CUR_STAMINA`. Then `ItemUsed { item, count }` and the cooldown
+`ADD_ALL_ENERGY`, `ADD_CUR_STAMINA` and `ADD_CUR_HP` (the HP times the count). Then `ItemUsed { item, count }` and the cooldown
 (`ItemCooldowns`, official `item_cd_map_` in the player's game time, `cdTime` seconds; one
 `ItemCdGroupTimeNotify` with the group at once, and all live ones in the login burst).
 
@@ -746,8 +751,11 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
 - Blocked on server buffs (043): `ITEM_USE_ADD_SERVER_BUFF`, which every 7.2 healing dish carries,
   and `ITEM_USE_RELIVE_AVATAR`, which every 7.2 revive dish pairs with a server buff; also the
   satiation the healing and revive dishes fill.
-- Not built for scope: `ADD_CUR_HP`, `GAIN_NAME_CARD` and `ADD_ALL_ENERGY` on particles (all
-  `useOnGain`, applied on gain, not through `UseItemReq`); `ADD_PERSIST_STAMINA`,
+- Not built for scope: the `useOnGain` rows of `ADD_CUR_HP`, `GAIN_NAME_CARD` and
+  `ADD_ALL_ENERGY` on particles, applied on gain, not through `UseItemReq`. The 7.2 `ADD_CUR_HP`
+  rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
+  HP), which are built, and seven `MATERIAL_NOTICE_ADD_HP` items, refused for their single
+  avatar target and satiation. Also `ADD_PERSIST_STAMINA`,
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
   `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
@@ -1024,7 +1032,9 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `with_four_stats_an_upgrade_picks_only_present_stats`,
   `weighted_picks_follow_the_scripted_draws`, `power_up_multiplies_the_gain`,
   `an_empty_qualifying_depot_rolls_nothing_and_still_levels`.
-- `use_item.rs`: `a_dead_avatar_target_is_refused_for_a_healing_item`,
+- `use_item.rs`: `a_weapon_guid_is_not_usable`,
+  `a_team_hp_item_heals_its_param_times_the_count`,
+  `a_dead_avatar_target_is_refused_for_a_healing_item`,
   `a_revive_item_needs_a_dead_target`, `an_item_in_cooldown_is_refused`,
   `an_op_nobody_claims_makes_the_item_unusable`, `a_blocked_world_op_makes_the_item_unusable`,
   `consume_returns_world_effects_in_row_order`,
@@ -1404,3 +1414,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   the server buff dishes (healing, and revive with its server buff) wait on 043; the other unbuilt
   ops are listed under Item use. Not built: `WeaponAwakenReq`, `DestroyMaterialReq`, expiring
   materials. In-game checks recorded unticked in `src/item/INDEX.md` and the seam's index.
+- [11-19-2026] (06:10:00) Second review fixes (`feat/player-item-upgrade`): a weapon or artifact
+  guid in `UseItemReq` answers `ITEM_NOT_USABLE`, as official; `ADD_CUR_HP` is built for the
+  quest items that reach `UseItemReq`, healing the living scene team through world-combat's
+  `heal`; the item index is sorted and carries the Sweet Madame heal check for 043. Kept as
+  official: `ADD_ITEM`'s check clears the exceed notify flag (official writes 0 to it after the
+  `ActionReason` constructor), and a chest count past the drop roll's bound is unreachable (every
+  non-`useOnGain` 7.2 chest allows 99 at most and `classify` stores no `useOnGain` material).
