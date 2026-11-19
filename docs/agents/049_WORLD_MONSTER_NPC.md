@@ -413,6 +413,10 @@ drop fields), 7, 8, 9 and 10. Both events carry `param4`, the monster type code,
 `kill_monster` is official `killSuiteEntity`: a monster with HP goes to zero through world-combat's
 `kill` with `SubScript` (official `subCurHpToZero`), so `SPECIFIC_MONSTER_HP_CHANGE` and the HP
 drops see it and the pipeline runs from `CreatureDied`; one without HP runs the pipeline at once.
+As the gadget path, a one-off is recorded dead at the kill (`createMonster` then refuses it in the
+same action), and the deferred pipeline passes `DeathKind::Removed` when a create in that action
+refilled the slot; `records.dead` waits for the settle, so a same-action create or suite add
+respawns a non-one-off, gadgets alike.
 Still open: step 4 and step 6's cause. A monster already
 gone is left alone, so a second kill does nothing. `Silent` removes the monster and its weapons
 with `VISION_MISS` and no events. Every leave also takes the living summons alive by the monster,
@@ -433,8 +437,10 @@ drop, owners }` for the same seam route (official `Monster::dropChangeHp`). Then
 config_id, param1: config_id, param2: old percent, param3: new percent, param4: monster type
 code, source_eid }` when `percent / 10` changes, each percent whole and truncated. The old
 percent is kept on the monster (`LastHpPercent`, absent is 100) since `HpRatioChanged` carries
-only the new ratio; the new one is that change's own ratio times 100, truncated as official
-`cur_hp * 100 / max_hp` (a hit batch settles after every hit, so `FightProps` holds the last one).
+only the new ratio; the new one is that change's own ratio times 100 (subscribers run after a
+whole hit batch, so `FightProps` holds only the last hit). It matches official
+`cur_hp * 100 / max_hp` except rarely at a band edge, exact once world-combat's `HpRatioChanged`
+carries cur and max HP (not built).
 
 ### Environment animals and capture (`env_animal.rs`)
 
@@ -738,6 +744,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   switch on; tests first.
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
+- [ ] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
+  `HpRatioChanged` carries cur and max HP.
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
 - [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
   `SetPlatformPointArray` on a monster.
@@ -933,3 +941,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   monster with HP, as official `killSuiteEntity`; living summons alive by a monster leave the scene
   with it (official `onBeforeLeaveScene`). The `isLogIgnored` alert gate and `RoundMonsterDieEvent`
   are recorded as not built. New tests seen failing first; in-game checks unticked, not run.
+- [11-19-2026] (10:40:08) Second review fixes on `feat/world-gadget-monster-alert-death`: a
+  script kill through HP records a one-off dead at the kill and the deferred pipeline passes
+  `DeathKind::Removed` for a refilled slot, as the gadget path; the HP change percent is worded as
+  near official with the exact form a task. New tests seen failing first; no new in-game checks.
