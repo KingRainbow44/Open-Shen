@@ -6,14 +6,14 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
     AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues, CountRange,
-    CurveInfo, DropEntry, DropRow, DropTables, EquipAffixRow, FurnitureRow, InherentProudSkillOpen,
-    ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow, MaterialRow, MaterialType,
-    MultiTable, OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow,
-    PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
-    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    SpecialFurnitureType, Table, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow,
-    WeaponTables,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
+    ConstValueRow, ConstValues, CountRange, CurveInfo, DropEntry, DropRow, DropTables,
+    EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
+    ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable,
+    OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow,
+    PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow, ReliquaryLevelRow,
+    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack, SpecialFurnitureType, Table,
+    TalentMixin, TalentType, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -24,6 +24,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
+use crate::avatar::TraceEffectId;
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -100,6 +101,21 @@ pub(crate) const WANDERERS_ADVICE: ItemId = ItemId(104_001);
 pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
 /// The 7.2 Vayuda Turquoise Sliver, the first ascension's gem in the test promote row.
 pub(crate) const GEM: ItemId = ItemId(104_161);
+/// A made-up constellation material, the cost of each of `OTHER_AVATAR`'s talents.
+pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
+/// `OTHER_AVATAR`'s talents: ability and recharge, +3 to `skills[1]`, +3 burst and a charge.
+pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
+/// The ability and open config of `TALENTS[0]`.
+pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
+/// The ability and open config of `OTHER_AVATAR`'s promote 0 passive.
+pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
+/// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
+pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
+/// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
+pub(crate) const STELLA: ItemId = ItemId(104_300);
+/// Made-up trace effects of `OTHER_AVATAR` and of Aether.
+pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
+pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -171,6 +187,9 @@ fn test_pack() -> ResourcePack {
         level_locks: Table::from_rows("locks", level_lock_rows()).unwrap(),
         open_states: Table::from_rows("open states", open_state_rows()).unwrap(),
         overflow_transforms: Table::from_rows("overflow", vec![exp_overflow_row()]).unwrap(),
+        talents: Table::from_rows("talents", talent_rows()).unwrap(),
+        open_configs: open_configs(),
+        trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -398,6 +417,8 @@ fn material_rows() -> Vec<MaterialRow> {
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         material(GEM, 2000, false),
+        material(CONSTELLATION, 2000, false),
+        material(STELLA, 2000, false),
         exp_book(WANDERERS_ADVICE, "1000"),
         exp_book(HEROS_WIT, "20000"),
     ]
@@ -501,6 +522,7 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         skills: vec![SkillId(90031), SkillId(90032), SkillId(0), SkillId(0)],
         sub_skills: vec![SkillId(90034)],
         energy_skill: SkillId(90033),
+        talents: vec![TALENTS[0], TALENTS[1], TALENTS[2], 0, 0, 0],
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
@@ -522,7 +544,10 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         skill(90011, 9011),
         skill(90021, 9021),
         skill(90031, 9301),
-        skill(90032, 9302),
+        AvatarSkillRow {
+            max_charge_num: 1,
+            ..skill(90032, 9302)
+        },
         energy,
         skill(90034, 0),
     ]
@@ -536,10 +561,97 @@ fn proud_rows() -> Vec<ProudSkillRow> {
         ..Default::default()
     };
     vec![
-        proud(903_101, 9031, 1),
+        ProudSkillRow {
+            open_config: PASSIVE_ABILITY.to_owned(),
+            param_list: vec![2.0],
+            ..proud(903_101, 9031, 1)
+        },
         proud(903_102, 9031, 2),
-        proud(903_201, 9032, 1),
+        ProudSkillRow {
+            open_config: PROMOTE_PASSIVE_ABILITY.to_owned(),
+            ..proud(903_201, 9032, 1)
+        },
+        proud(930_101, 9301, 1),
+        ProudSkillRow {
+            coin_cost: 125,
+            cost_items: vec![ItemCount {
+                item: GEM,
+                count: 1,
+            }],
+            ..proud(930_102, 9301, 2)
+        },
+        ProudSkillRow {
+            break_level: 1,
+            ..proud(930_103, 9301, 3)
+        },
     ]
+}
+
+fn talent_rows() -> Vec<AvatarTalentRow> {
+    let talent = |talent_id, prev_talent, open_config: &str| AvatarTalentRow {
+        talent_id,
+        main_cost_item_id: CONSTELLATION,
+        main_cost_item_count: 1,
+        prev_talent,
+        open_config: open_config.to_owned(),
+        ..Default::default()
+    };
+    let first = AvatarTalentRow {
+        add_props: vec![AddProp {
+            prop_type: FightProp::ChargeEfficiency,
+            value: 0.16,
+        }],
+        param_list: vec![0.5],
+        ..talent(TALENTS[0], 0, TALENT_ABILITY)
+    };
+    vec![
+        first,
+        talent(TALENTS[1], TALENTS[0], "Other_Constellation_2"),
+        talent(TALENTS[2], TALENTS[1], "Other_Constellation_3"),
+    ]
+}
+
+fn trace_effect_rows() -> Vec<AvatarTraceEffectRow> {
+    let trace = |trace: TraceEffectId, avatar_id| AvatarTraceEffectRow {
+        item_id: ItemId(trace.0),
+        avatar_id,
+    };
+    vec![
+        trace(OTHER_TRACE, OTHER_AVATAR),
+        trace(AETHER_TRACE, AETHER),
+    ]
+}
+
+fn open_configs() -> OpenConfigTable {
+    let extra = |talent_index| {
+        vec![TalentMixin::AddTalentExtraLevel {
+            talent_type: TalentType::AvatarSkill,
+            talent_index,
+            extra_level: 3,
+        }]
+    };
+    let add = |ability_name: &str| TalentMixin::AddAbility {
+        ability_name: ability_name.to_owned(),
+    };
+    let mut third = extra(9);
+    third.push(TalentMixin::ModifySkillPoint {
+        skill_id: SkillId(90032),
+        point_delta: 1,
+    });
+    let file = [
+        (
+            TALENT_ABILITY.to_owned(),
+            vec![TalentMixin::Other, add(TALENT_ABILITY)],
+        ),
+        ("Other_Constellation_2".to_owned(), extra(2)),
+        ("Other_Constellation_3".to_owned(), third),
+        (PASSIVE_ABILITY.to_owned(), vec![add(PASSIVE_ABILITY)]),
+        (
+            PROMOTE_PASSIVE_ABILITY.to_owned(),
+            vec![add(PROMOTE_PASSIVE_ABILITY)],
+        ),
+    ];
+    OpenConfigTable::from_files(vec![file.into_iter().collect()])
 }
 
 fn curve_row(curves: &[&str]) -> AvatarCurveRow {
@@ -794,6 +906,11 @@ fn const_values() -> ConstValues {
         row(
             "CONST_VALUE_UPGRADE_WEAPON_RETURN_MATERIAL_ID",
             &["104013", "104012", "104011"],
+        ),
+        row("CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL", &["10"]),
+        row(
+            "CONST_VALUE_RARE_GROWTH_PARAM",
+            &["5", "225", "104300", "7016", "6"],
         ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()

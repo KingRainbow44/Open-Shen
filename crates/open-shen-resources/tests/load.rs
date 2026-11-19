@@ -10,7 +10,7 @@ use open_shen_resources::{
     MixinParams, NameKind, NameMatch, OpenStateCondType, OverlaySource, PackDir, PackError,
     PathHash, PlayMode, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
     RecipeType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, Site,
-    SpecialFurnitureType, TypeName, WorldAreaType,
+    SpecialFurnitureType, TalentMixin, TalentType, TypeName, WorldAreaType,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
@@ -461,6 +461,8 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 9011);
     assert_eq!(talent.open_config, "Fixture_Constellation_2");
+    assert_eq!(talent.add_props.len(), 1);
+    assert_eq!(talent.add_props[0].prop_type, FightProp::ChargeEfficiency);
     assert_eq!(avatar.talents.get(9011).unwrap().param_list, [0.5, 0.0]);
 }
 
@@ -1457,6 +1459,16 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
         .collect();
     assert_eq!(opens, [(221, 1), (222, 4), (223, 0)]);
     assert_eq!(depot.leader_talent, 211);
+    let third = avatar.open_configs.get("Ayaka_Constellation_3");
+    let extra = TalentMixin::AddTalentExtraLevel {
+        talent_type: TalentType::AvatarSkill,
+        talent_index: 9,
+        extra_level: 3,
+    };
+    assert_eq!(third, [extra]);
+    assert_eq!(avatar.trace_effects.len(), 25);
+    let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
+    assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
         .skill_depots
         .iter()
@@ -1539,6 +1551,11 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     assert_eq!(talent.main_cost_item_count, 1);
     assert_eq!(talent.prev_talent, 21);
     assert_eq!(talent.open_config, "Ayaka_Constellation_2");
+    assert!(talent.add_props.is_empty());
+    let anemo = avatar.talents.get(72).unwrap();
+    assert_eq!(anemo.add_props.len(), 1);
+    assert_eq!(anemo.add_props[0].prop_type, FightProp::ChargeEfficiency);
+    assert_eq!(anemo.add_props[0].value, 0.16);
     assert_eq!(
         avatar.talents.get(21).unwrap().param_list[..3],
         [0.5, 0.3, 0.1]

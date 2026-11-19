@@ -2,7 +2,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, UnixMillis};
 
-use super::{AvatarCore, AvatarDepots, ChooseAvatar, DepotState, ProudSkillId};
+use super::{
+    AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, DepotState, ProudSkillId, TalentId,
+    TraceEffectId, Wardrobe,
+};
 use crate::equip::EquipSlot;
 use crate::proto::{AvatarBin, AvatarCompBin, DepotBin};
 
@@ -20,6 +23,8 @@ fn changed(cx: &DirtyCx) -> bool {
     changed_on_objects::<AvatarCore>(cx)
         || changed_on_objects::<AvatarDepots>(cx)
         || changed_on_objects::<Equipment>(cx)
+        || changed_on_objects::<AvatarFashion>(cx)
+        || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
 }
 
@@ -32,8 +37,16 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .root()
         .get::<ChooseAvatar>()
         .map_or(0, |choose| choose.0.0);
+    let trace_effects = cx
+        .root()
+        .get::<Wardrobe>()
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.trace_effects)
+        .map(|trace| trace.0)
+        .collect();
     AvatarCompBin {
         avatars,
+        trace_effects,
         choose_avatar_guid: choose,
         ..Default::default()
     }
@@ -66,6 +79,19 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 depots: avatar.depots.into_iter().map(depot_from_bin).collect(),
             },
         ));
+        if avatar.trace_effect_id != 0 {
+            let fashion = AvatarFashion {
+                trace_effect: Some(TraceEffectId(avatar.trace_effect_id)),
+            };
+            cx.world().entity_mut(entity).insert(fashion);
+        }
+    }
+    if !bin.trace_effects.is_empty() {
+        let root = cx.root();
+        let wardrobe = Wardrobe {
+            trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
+        };
+        cx.world().entity_mut(root).insert(wardrobe);
     }
     if bin.choose_avatar_guid != 0 {
         let root = cx.root();
@@ -154,6 +180,10 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .collect(),
         weapon_guid: item_guid(equipment.weapon),
         relic_guids,
+        trace_effect_id: object
+            .get::<AvatarFashion>()
+            .and_then(|fashion| fashion.trace_effect)
+            .map_or(0, |trace| trace.0),
         ..Default::default()
     })
 }
@@ -166,6 +196,7 @@ fn depot_to_bin(id: SkillDepotId, state: &DepotState) -> DepotBin {
             .iter()
             .map(|(skill, level)| (skill.0, *level))
             .collect(),
+        talents: state.talents.iter().map(|talent| talent.0).collect(),
         inherent_proud: state.inherent_proud.iter().map(|proud| proud.0).collect(),
         ..Default::default()
     }
@@ -178,6 +209,7 @@ fn depot_from_bin(bin: DepotBin) -> (SkillDepotId, DepotState) {
             .into_iter()
             .map(|(skill, level)| (SkillId(skill), level))
             .collect(),
+        talents: bin.talents.into_iter().map(TalentId).collect(),
         inherent_proud: bin.inherent_proud.into_iter().map(ProudSkillId).collect(),
     };
     (SkillDepotId(bin.depot_id), state)
@@ -192,7 +224,8 @@ mod tests {
     use super::*;
     use crate::avatar::{AddNotify, by_id, obtain};
     use crate::basic::testing::{
-        AETHER, DULL_BLADE, Harness, NOW, OTHER_AVATAR, RELIC_NECKLACE, UID,
+        AETHER, AETHER_TRACE, DULL_BLADE, Harness, NOW, OTHER_AVATAR, OTHER_TRACE, RELIC_NECKLACE,
+        UID,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, Weapon, grant_equipment};
@@ -361,5 +394,61 @@ mod tests {
             );
             assert!(restored.is_err(), "{avatar_id} {depot_id}");
         }
+    }
+
+    #[test]
+    fn unlocked_talents_round_trip_in_their_depot() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let mut saved = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let depot = saved.depots.get_mut(&SkillDepotId(9003)).unwrap();
+        depot.talents.extend([TalentId(901), TalentId(902)]);
+        harness.world.entity_mut(avatar).insert(saved.clone());
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(restored.world.get::<AvatarDepots>(avatar), Some(&saved));
+    }
+
+    #[test]
+    fn owned_and_worn_trace_effects_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let wardrobe = Wardrobe {
+            trace_effects: [OTHER_TRACE, AETHER_TRACE].into_iter().collect(),
+        };
+        harness.world.entity_mut(player).insert(wardrobe.clone());
+        let fashion = AvatarFashion {
+            trace_effect: Some(OTHER_TRACE),
+        };
+        harness.world.entity_mut(avatar).insert(fashion);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        assert_eq!(world.get::<Wardrobe>(restored.player), Some(&wardrobe));
+        let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
     }
 }

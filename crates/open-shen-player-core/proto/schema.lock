@@ -10,8 +10,10 @@ message AvatarBin
   field 8 depots DepotBin repeated
   field 9 weapon_guid fixed64 implicit
   field 10 relic_guids fixed64 repeated
+  field 19 trace_effect_id uint32 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
+  field 5 trace_effects uint32 repeated
   field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
@@ -39,6 +41,7 @@ message ContentAuditBin
 message DepotBin
   field 1 depot_id uint32 implicit
   field 2 skill_levels map<uint32,uint32> repeated
+  field 3 talents uint32 repeated
   field 4 inherent_proud uint32 repeated
 message ItemCompBin
   field 1 stacks StackBin repeated

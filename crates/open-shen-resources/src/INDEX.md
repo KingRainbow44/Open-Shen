@@ -50,6 +50,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `ConfigRoute` fields official `PlatformRoute::init` reads) from every block file of
   `BinOutput/LevelDesign/Routes`, by the file's `sceneId` and `localId`; a route id twice in one
   scene fails, and the folder is read into `SceneTables` when present.
+- `binout/talent.rs`: `OpenConfigTable`, the `BinOutput/Talent/**` open configs by name (a name in
+  two files keeps the first in path order), `TalentMixin` (`AddAbility`, `AddTalentExtraLevel`,
+  `ModifySkillPoint`, `Other` for the rest) and `TalentType`, read into `AvatarTables.open_configs`.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
@@ -58,7 +61,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
   `LoadError`.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
-  level caps), costume, proud skill (with its life effect type and params) and talent rows;
+  level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
+  effect rows;
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/craft.rs`: The craft area's cook recipe, cook bonus, compound, compound boost, forge,
   forge update and combine rows; `CookFoodType`, `CookMethodType`, `CookBonusType`,

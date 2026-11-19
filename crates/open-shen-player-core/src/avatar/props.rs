@@ -1,15 +1,16 @@
-//! The avatar's `PropSources::Base` and `Equip`, and the fight prop totals `AvatarInfo` carries.
+//! The avatar's `Base`, `Equip` and `Talent` sources, and the fight prop totals of `AvatarInfo`.
 
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AvatarTables, ReliquarySetRow, ResourcePack, Table, avatar_base_props, weapon_base_props,
+    AddProp, AvatarTables, ReliquarySetRow, ResourcePack, Table, TalentMixin, avatar_base_props,
+    weapon_base_props,
 };
-use open_shen_types::{AvatarId, ElementType, FightProp, SkillDepotId};
+use open_shen_types::{AbilityHash, AvatarId, ElementType, FightProp, SkillDepotId, SkillId};
 use tracing::warn;
 
-use super::{AvatarCore, AvatarDepots};
+use super::{AvatarCore, AvatarDepots, DepotState};
 use crate::item::{Reliquary, Weapon};
 
 /// Official `getLevelProp` turns a 0 into 1; `AvatarRow` does not read `chargeEfficiency`.
@@ -125,6 +126,110 @@ pub(crate) fn rebuild_base(world: &mut World, avatar: Entity) {
     let mut entity = world.entity_mut(avatar);
     let mut sources = entity.entry::<PropSources>().or_default().into_mut();
     PropSources::set(&mut sources, PropSource::Base, props);
+}
+
+/// What the unlocked talents and inherent proud skills give the `Talent` sources.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TalentSources {
+    pub props: PropMap,
+    pub abilities: Vec<AbilityHash>,
+    pub talents: Vec<GrantedTalent>,
+}
+
+/// One official `BaseTalent`: an unlocked talent or an inherent proud skill.
+struct TalentRow<'a> {
+    open_config: &'a str,
+    params: &'a [f32],
+    add_props: &'a [AddProp],
+}
+
+/// Unlocked talents in id order, then inherent proud skills in id order.
+fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRow<'a>> {
+    let mut rows = Vec::new();
+    for talent in depot
+        .talents
+        .iter()
+        .filter_map(|id| tables.talents.get(id.0))
+    {
+        rows.push(TalentRow {
+            open_config: &talent.open_config,
+            params: &talent.param_list,
+            add_props: &talent.add_props,
+        });
+    }
+    for proud in depot
+        .inherent_proud
+        .iter()
+        .filter_map(|id| tables.proud_skills.get(id.0))
+    {
+        rows.push(TalentRow {
+            open_config: &proud.open_config,
+            params: &proud.param_list,
+            add_props: &proud.add_props,
+        });
+    }
+    rows
+}
+
+/// Official `getProp` and `getTargetAbilitiesFromTalent` over every talent, in order.
+pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources {
+    let mut sources = TalentSources::default();
+    for row in talent_rows(tables, depot) {
+        for prop in row.add_props {
+            add(&mut sources.props, prop.prop_type, prop.value);
+        }
+        if row.open_config.is_empty() {
+            continue;
+        }
+        for mixin in tables.open_configs.get(row.open_config) {
+            if let TalentMixin::AddAbility { ability_name } = mixin {
+                sources.abilities.push(AbilityHash::of(ability_name));
+            }
+        }
+        sources.talents.push(GrantedTalent {
+            open_config: row.open_config.to_owned(),
+            params: row.params.to_vec(),
+        });
+    }
+    sources
+}
+
+/// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.
+pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<SkillId, i32> {
+    let mut deltas = BTreeMap::new();
+    for row in talent_rows(tables, depot) {
+        for mixin in tables.open_configs.get(row.open_config) {
+            if let TalentMixin::ModifySkillPoint {
+                skill_id,
+                point_delta,
+            } = mixin
+            {
+                *deltas.entry(*skill_id).or_default() += point_delta;
+            }
+        }
+    }
+    deltas
+}
+
+/// Writes `PropSources`, `GrantedAbilities` and `GrantedTalents` under `Talent`.
+pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
+    let Some(depot) = world
+        .get::<AvatarDepots>(avatar)
+        .and_then(AvatarDepots::current_state)
+        .cloned()
+    else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let sources = talent_sources(data.avatar(), &depot);
+
+    let mut entity = world.entity_mut(avatar);
+    let mut props = entity.entry::<PropSources>().or_default().into_mut();
+    PropSources::set(&mut props, PropSource::Talent, sources.props);
+    let mut abilities = entity.entry::<GrantedAbilities>().or_default().into_mut();
+    GrantedAbilities::set(&mut abilities, AbilitySource::Talent, sources.abilities);
+    let mut talents = entity.entry::<GrantedTalents>().or_default().into_mut();
+    GrantedTalents::set(&mut talents, AbilitySource::Talent, sources.talents);
 }
 
 /// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
@@ -252,14 +357,20 @@ pub(crate) fn rebuild_equip(world: &mut World, avatar: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::ActionReasonType;
     use open_shen_resources::{
         AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
         CurveInfo, MultiTable, PropGrowCurve, Table,
     };
-    use open_shen_types::{ItemId, SkillId};
+    use open_shen_types::{Guid, ItemCount, ItemId, SkillId};
 
     use super::*;
-    use crate::basic::testing::{AQUILA_FAVONIA, OTHER_AVATAR, RELIC, RELIC_NECKLACE, RELIC_SET};
+    use crate::avatar::{AddNotify, ProudSkillId, TalentId, check_unlock_talent, unlock_talent};
+    use crate::basic::props::{PlayerProp, set_prop};
+    use crate::basic::testing::{
+        AQUILA_FAVONIA, CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, PASSIVE_ABILITY,
+        PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET, TALENT_ABILITY, TALENTS,
+    };
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
         props
@@ -441,6 +552,160 @@ mod tests {
             .get_ref::<PropSources>()
             .unwrap();
         assert!(!sources.is_changed());
+    }
+
+    #[test]
+    fn talent_sources_keep_talent_then_proud_skill_order() {
+        let harness = crate::basic::testing::Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let depot = DepotState {
+            talents: TALENTS.into_iter().map(TalentId).collect(),
+            inherent_proud: [ProudSkillId(903_101)].into(),
+            ..DepotState::default()
+        };
+
+        let sources = talent_sources(data.avatar(), &depot);
+
+        assert_eq!(
+            sources.props,
+            PropMap(vec![(FightProp::ChargeEfficiency, 0.16)])
+        );
+        let abilities = [
+            AbilityHash::of(TALENT_ABILITY),
+            AbilityHash::of(PASSIVE_ABILITY),
+        ];
+        assert_eq!(sources.abilities, abilities);
+        let configs: Vec<_> = sources
+            .talents
+            .iter()
+            .map(|talent| (talent.open_config.as_str(), talent.params.clone()))
+            .collect();
+        assert_eq!(
+            configs,
+            [
+                (TALENT_ABILITY, vec![0.5]),
+                ("Other_Constellation_2", vec![]),
+                ("Other_Constellation_3", vec![]),
+                (PASSIVE_ABILITY, vec![2.0]),
+            ]
+        );
+        let deltas = charge_deltas(data.avatar(), &depot);
+        assert_eq!(
+            deltas.into_iter().collect::<Vec<_>>(),
+            [(SkillId(90032), 1)]
+        );
+    }
+
+    fn with_other() -> (Harness, Entity, Guid) {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        crate::avatar::obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = crate::avatar::by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        (harness, avatar, guid)
+    }
+
+    fn fund(harness: &mut Harness, items: &[(ItemId, u32)]) {
+        let items: Vec<_> = items
+            .iter()
+            .map(|&(item, count)| ItemCount { item, count })
+            .collect();
+        let player = harness.player;
+        crate::item::grant(
+            &mut harness.world,
+            player,
+            &items,
+            ActionReasonType::GM.into(),
+        );
+        harness.settle();
+        harness.sent();
+    }
+
+    fn granted(world: &World, avatar: Entity) -> Vec<AbilityHash> {
+        let abilities = world.get::<GrantedAbilities>(avatar).unwrap();
+        abilities.all().collect()
+    }
+
+    fn talent_props(world: &World, avatar: Entity) -> Vec<(FightProp, f32)> {
+        let sources = world.get::<PropSources>(avatar).unwrap();
+        sources.get(PropSource::Talent).unwrap().0.clone()
+    }
+
+    #[test]
+    fn unlocking_a_talent_rebuilds_the_talent_source() {
+        let (mut harness, avatar, guid) = with_other();
+        fund(&mut harness, &[(CONSTELLATION, 1)]);
+        let player = harness.player;
+        assert_eq!(
+            granted(&harness.world, avatar),
+            [AbilityHash::of(PASSIVE_ABILITY)]
+        );
+
+        let plan = check_unlock_talent(&harness.world, player, guid, TalentId(TALENTS[0]));
+        unlock_talent(&mut harness.world, plan.unwrap());
+
+        let recharge = [(FightProp::ChargeEfficiency, 0.16)];
+        assert_eq!(talent_props(&harness.world, avatar), recharge);
+        let abilities = [
+            AbilityHash::of(TALENT_ABILITY),
+            AbilityHash::of(PASSIVE_ABILITY),
+        ];
+        assert_eq!(granted(&harness.world, avatar), abilities);
+        let talents = harness.world.get::<GrantedTalents>(avatar).unwrap();
+        let first = talents.iter().next().unwrap();
+        assert_eq!(first.0, AbilitySource::Talent);
+        assert_eq!(first.1.open_config, TALENT_ABILITY);
+        assert_eq!(first.1.params, [0.5]);
+    }
+
+    #[test]
+    fn a_promotion_grants_the_ability_of_the_passive_it_opens() {
+        let (mut harness, avatar, guid) = with_other();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 20000)]);
+        let mut core = *harness.world.get::<AvatarCore>(avatar).unwrap();
+        core.level = 20;
+        harness.world.entity_mut(avatar).insert(core);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
+
+        let plan = crate::avatar::check_promote(&harness.world, player, guid).unwrap();
+        crate::avatar::promote(&mut harness.world, plan);
+
+        let abilities = [
+            AbilityHash::of(PASSIVE_ABILITY),
+            AbilityHash::of(PROMOTE_PASSIVE_ABILITY),
+        ];
+        assert_eq!(granted(&harness.world, avatar), abilities);
+    }
+
+    #[test]
+    fn a_restored_avatar_s_unlocked_talent_is_in_the_talent_source() {
+        let (mut harness, avatar, _) = with_other();
+        let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let current = depots.current;
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.talents.insert(TalentId(TALENTS[0]));
+        harness.world.entity_mut(avatar).insert(depots);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        let avatar = crate::avatar::by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        let recharge = [(FightProp::ChargeEfficiency, 0.16)];
+        assert_eq!(talent_props(world, avatar), recharge);
+        let abilities = [
+            AbilityHash::of(TALENT_ABILITY),
+            AbilityHash::of(PASSIVE_ABILITY),
+        ];
+        assert_eq!(granted(world, avatar), abilities);
     }
 
     #[test]

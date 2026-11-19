@@ -40,13 +40,14 @@ pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes};
+pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen,
-    PropGrowCurve, ProudSkillRow, QualityType,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, CurveInfo,
+    InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
 };
 pub use excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
