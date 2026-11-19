@@ -16,6 +16,7 @@ the `Broker` handle and its hub and in-process backends.
   `ReplyStatus`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
+- `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
 - `proto/sdk.proto`: Sdk's operations: token verify, account lookup, create, permissions, bans,
@@ -48,6 +49,7 @@ the `Broker` handle and its hub and in-process backends.
   undecodable messages skipped or answered `BAD_REQUEST`.
 - `src/lib.rs`: Re-exports and the lock test.
 - `src/metrics.rs`: Broker and hub metric names and the helpers that record them.
+- `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
 - `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
