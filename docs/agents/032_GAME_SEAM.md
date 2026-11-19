@@ -91,7 +91,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   drop_origin, spawn_world_drops, DropConfig, Trifle}`, `spawn_at_avatar`, `set_state`,
   `respawn_weapon_gadget` (react system),
   events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
-  `GadgetInteracted`; `GadgetDied` carries the gadget's `drop_count` (asked of 048).
+  `GadgetInteracted`.
 - 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
   `BossKilledByHate`.
 - 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
@@ -208,7 +208,7 @@ fn build(r: &mut Registrar) {
     equip::register(r);
     item_use::register(r);
     interact::register(r);
-    drops::register(r);
+    monster_drop::register(r);
     #[cfg(feature = "player-quest")]
     if r.has(open_shen_player_quest::PLUGIN.name) { quest::register(r); }
     #[cfg(feature = "world-dungeon")]
@@ -273,18 +273,19 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `ChallengeFinished { scene_id, group_id, index, challenge_id, result, .. }` (world-group, 047):
   quest, watcher.
 - `MonsterDied { scene, pos, killer, monster_id, group_id, config_id, drop, drop_tag, owners,
-  kind }` (world-gadget, 049): `drops::on_monster_died`, quest `KillMonster` trigger, watcher,
-  069 hunting (the bounty monster) and routine (a kill in a routine group). No codex row: the
-  codex counts kills from `BossKilledByHate` only.
-- `MonsterHpDropped { scene, pos, drop, owners }` (049): `drops::roll_and_spawn`.
+  kind }` (world-gadget, 049): `monster_drop::on_monster_died`, quest `KillMonster` trigger,
+  watcher, 069 hunting (the bounty monster) and routine (a kill in a routine group). No codex
+  row: the codex counts kills from `BossKilledByHate` only.
+- `MonsterHpDropped { scene, pos, drop, owners }` (049): no route yet (see the drop route
+  below).
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
   (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
   uid in `uids`, each on that player's entity (official
   `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
-- `GadgetDied { scene, pos, gadget_id, group_id, config_id, killer, drop, drop_count, owners }`
-  (048): `drops::roll_and_spawn` when `drop` is set, with the gadget's `drop_count` and the scene
-  owner's level, quest `DESTROY_GADGET`.
+- `GadgetDied { scene, entity_id, pos, rot, killer, gadget_id, group_id, config_id, owners,
+  drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
+  owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
 - `ChestOpened { uid, gadget_id, chest_kind, group_id, config_id }` (048): quest `OpenChest`
   trigger, watcher, 069 blossom (`ChestKind::Blossom`) and `explore::on_explore_event`.
 - `Gathered { uid, gadget, gadget_id, group_id, config_id, item }` (048): quest content,

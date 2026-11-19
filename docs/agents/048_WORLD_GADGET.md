@@ -441,8 +441,9 @@ pub enum ChestKind { Common, Boss, Blossom }
 ```
 
 - Drop id (human: follow official), looked up on `Finish` only: the script's nonzero
-  `chest_drop_id` with a count of 1 (official reads 0 as none); the script's
-  `drop_id` and `drop_count` are its death drop (`death.rs`) and play no part. Without a
+  `chest_drop_id` with a count of 1 (official reads 0 as none); the script's `drop_id` is its
+  death drop (`death.rs`, count 1) and `drop_count` plays no part; neither is read by the
+  chest. Without a
   `chest_drop_id`, `drop_tag` resolved through 017's `ChestDrops` (`Server/ChestDrop.json`) at
   the script's `level`: the tag's row at the highest `minLevel` not above it, with that row's
   `dropId` and `dropCount` (official `findDropIdCountByFallbackDropIdOrDropTag` and
@@ -1060,7 +1061,9 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 4. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid,
    uid: killer }`. A script kill settles after its action, so when a create in that action has
    refilled the slot the death is recorded as `Removed` (no dead or one-off record) and the event
-   still raised.
+   still raised. A one-off is recorded at the script kill itself (`record_oneoff_death`, official
+   `Group::onGroupGadgetDieEvent` runs at the kill), so a create of it in that action is refused
+   as official `Group::createGadget` refuses a dead one-off.
 
 ### Ability executors (`ability.rs`)
 
@@ -1950,3 +1953,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   client shield of `Gather_Ore` runs `KillSelf`, which the ability branch builds (044 E9/E16,
   045); its ore needs `DropSubfield` there too. 2 tests added, both seen failing first. Death
   rewritten to the build; the script-kill drop question resolved.
+- [11-19-2026] (06:17:05) Second review fixes on `feat/world-combat-gadget-hp-drop-tags`: a
+  script kill of a one-off gadget with HP records its one-off at the kill (046
+  `record_oneoff_death`, official `onGroupGadgetDieEvent`), and `spawn_by_config` refuses a dead
+  one-off (official `createGadget`), so a kill and create of it in one action leaves it dead.
+  1 test added, seen failing first. 032's event routes and the chest drop line now match the
+  built `GadgetDied` and `monster_drop` route.

@@ -819,6 +819,9 @@ Rules (agent unless marked official):
 - `dead` and gadget parts clear on a suite refresh; `oneoff_dead` clears only when the block
   entry's replaceable version is newer than the recorded one.
 - `Removed` (suite clean, `RemoveEntityByConfigId`) records nothing.
+- `record_oneoff_death(world, from)` writes only the one-off record, for 048's script kill of a
+  gadget with HP, whose death settles after the action. `spawn_by_config` refuses a config in
+  `oneoff_dead` with `GroupError::OneoffDead` (official `createMonster` and `createGadget`).
 - After the last monster of the group dies, emit `GroupMonstersCleared` (quest content
   `CLEAR_GROUP_MONSTER`).
 
