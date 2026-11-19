@@ -46,6 +46,10 @@ pub struct WorldPreset {
     region: RegionId,
     legendary_keys: LegendaryKeyLimit,
     ping_checks: PingChecks,
+    #[cfg(feature = "feature-social")]
+    contact: open_shen_feature_social::contact::ContactProfile,
+    #[cfg(feature = "feature-social")]
+    chat: crate::console::chat::ChatFrontend,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -95,6 +99,12 @@ impl WorldPreset {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
             },
+            #[cfg(feature = "feature-social")]
+            contact: crate::console::chat::contact_profile(&game.console),
+            #[cfg(feature = "feature-social")]
+            chat: crate::console::chat::ChatFrontend {
+                enabled: game.console.chat,
+            },
         }
     }
 
@@ -118,6 +128,10 @@ impl WorldPreset {
         world.insert_resource(self.region);
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
+        #[cfg(feature = "feature-social")]
+        world.insert_resource(self.contact.clone());
+        #[cfg(feature = "feature-social")]
+        world.insert_resource(self.chat);
     }
 }
 

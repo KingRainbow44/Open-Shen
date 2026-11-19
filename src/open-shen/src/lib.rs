@@ -18,6 +18,11 @@ pub mod game {
     };
 }
 
+pub mod feature {
+    #[cfg(feature = "feature-social")]
+    pub use open_shen_feature_social as social;
+}
+
 pub mod servers {
     #[cfg(feature = "dbgate")]
     pub use open_shen_dbgate as dbgate;

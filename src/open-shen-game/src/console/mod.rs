@@ -1,6 +1,8 @@
 //! Admin commands: specs, the registry, the shared line path, the executor and the frontends.
 
 pub mod args;
+#[cfg(feature = "feature-social")]
+pub(crate) mod chat;
 pub mod commands;
 pub mod exec;
 pub mod frontend;
