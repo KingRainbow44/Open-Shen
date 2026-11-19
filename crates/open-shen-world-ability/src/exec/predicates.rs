@@ -243,7 +243,7 @@ fn by_target_global_value(world: &World, ctx: &PredicateCtx, predicate: &ConfigP
     let server_first = world
         .get_resource::<AbilitySwitches>()
         .is_some_and(|switches| switches.use_server_dynamic_value);
-    let held = if server_first { server } else { client }.unwrap_or(0.0);
+    let held = server.filter(|_| server_first).or(client).unwrap_or(0.0);
     let kind = &predicate.type_name;
     let value = eval(world, ctx.exec, kind, &params.value);
     let max = eval(world, ctx.exec, kind, &params.max_value);
@@ -684,6 +684,28 @@ mod tests {
         )));
         assert!(on(compare("_None", RelationType::NoneOrEqual, 5.0, 0.0)));
         assert!(!on(compare("_None", RelationType::Equal, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn by_target_global_value_reads_a_client_only_value_under_the_server_switch() {
+        let mut stage = stage();
+        let monster = stage.monster;
+        global(&mut stage, monster, "_Phase", 2.0);
+        stage.harness.world.insert_resource(AbilitySwitches {
+            use_server_dynamic_value: true,
+            ..AbilitySwitches::default()
+        });
+        let params = GlobalValueParams {
+            key: "_Phase".to_owned(),
+            value: DynamicFloat::Const(2.0),
+            ..GlobalValueParams::default()
+        };
+        let equal = predicate(
+            PredicateKind::TargetGlobalValue,
+            PredicateParams::GlobalValue(Box::new(params)),
+        );
+
+        assert!(holds(&stage, Some(monster), &[equal]));
     }
 
     #[test]
