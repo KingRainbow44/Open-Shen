@@ -812,13 +812,12 @@ unknown. Until the mapping is recovered from the 7.2 client (the friend list sho
 limits are the config values above; once it is, the table's values become the defaults and config
 still overrides them.
 
-Friend operations lock both records in ascending uid order, writes in uid order. When both uids
-are in one partition that is `lock_pair`; across partitions the request is served by the
-partition of the lower uid (the game addresses it there), which locks its record, then asks the
-higher uid's partition to apply its half with `R.multi.{part}.social.peer.apply`
-(`PeerEditReq { edit, request_id }`, idempotent by `request_id`), which locks the other record.
-Locks are always taken low then high, so two players acting on each other never deadlock, and a
-failed peer half reverts the first as below.
+Friend operations lock both records in ascending uid order, writes in uid order. The request is
+served by the partition of the lower uid (the game addresses it there), which locks its record,
+then applies the higher uid's half itself when it owns that uid too, or asks the higher uid's
+partition with `R.multi.{part}.social.peer.apply` (`PeerEditReq`, idempotent by value, slice C
+picks below), which locks the other record. Locks are always taken low then high, so two players
+acting on each other never deadlock, and a failed peer half reverts the first as below.
 
 - Ask (`social.friend.ask`): `check_ask`; insert into `to.asks_in`; save `to`; push
   `FriendAsked { from: brief }` to `to`. Blocked-by-target replies `Ok` and stores nothing, so a
@@ -899,6 +898,65 @@ count, and no age limit applies.
 
 `social.chat.pull` pages one conversation; `social.chat.recent` returns the last message and
 unread count of each `chat_peers` entry; `social.chat.read` (topic) marks read.
+
+Social slice shapes and picks (agent, from slice C):
+
+- Shapes carried by both multi's store and transport's replies are common's (010):
+  `PlayerBrief`, `ShowAvatar`, `BriefStat`, `FriendBin { uid, since_ms, remark }`,
+  `FriendAskBin { uid, at_ms }` and `ChatMessageBin { seq, from, at_ms, oneof body { text, icon }
+  }`. `PlayerBrief.mp_setting` is a `uint32` holding the client's `MpSettingType`, as
+  `MailBin.collect_state` holds `MailCollectState`. Multi's `store.proto` adds `SocialBin
+  { friends, asks_in, blacklist, chat_peers }`, `BriefBin { brief }` and `ChatBin { last_seq,
+  messages, read_low, read_high }`.
+- Each pair operation is two halves, one per record (`record::Half`): `Ask`/`Asked`,
+  `Accept`/`Accepted`, `Reject`, `Delete`/`Deleted`, `Block`/`Blocked`, `ChatPeer`.
+  `SocialRecord::apply(half, &SocialLimits) -> Result<bool, SocialError>` checks the half against
+  its own record, then edits it, and answers whether it changed. This replaces the two-record
+  `check_ask` and `check_accept`: across partitions neither side holds the other's record, so
+  each side checks its own half (`Asked` checks the target's caps and blacklist, `Accepted` the
+  asker's cap).
+- The lower uid's partition serves a pair operation: it locks its record, applies and saves the
+  lower half, then applies the higher half under the higher record's lock, itself when it owns
+  that uid or through `peer.apply`; a refused or failed higher half reverts the lower one. One
+  path serves both cases, so `lock_pair` is not used. Halves are idempotent by value, so a timed-out `peer.apply` is resent (three
+  tries) while the lower lock is still held, and `PeerEditReq { uid, other, kind, at_ms }` needs
+  no request id. A higher half still unanswered after the tries is reverted on the lower side
+  only and answers `Unavailable`; the higher record may keep its half until the next operation
+  on that pair rewrites it.
+- An `Asked` half also needs the target's stored brief (`NoSuchPlayer` without one), read by the
+  partition that applies it.
+- `friend.remark` and `block.remove` edit only the caller and go to the caller's partition;
+  `friend.ask`, `friend.deal` (both results), `friend.delete` and `block.add` go to the lower
+  uid's.
+- Blocking twice is `Ok` and stores nothing; a full blacklist is `SocialError::BlacklistFull`
+  (`PLAYER_BLACKLIST_FULL`); removing a uid not blocked is `Ok`. `BlockedByTarget` is not a
+  variant, since an ask to a blocking target answers `Ok`.
+- A block ends the friendship on both sides and an accept needs a live ask, which a block drops
+  both ways, so friends are never blocked. `chat.send` therefore checks only the lower uid's
+  friendship and is refused `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`; an empty text is
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, one over `chat_text_max_bytes` is
+  `PRIVATE_CHAT_CONTENT_TOO_LONG`. The first message adds the higher uid's `chat_peers` entry
+  through `peer.apply` before the lower one, so a failed peer half is retried by the next
+  message.
+- `chat.recent` reads conversations in other partitions with `R.multi.{part}.social.chat.peek`
+  (`PeekChatsReq { viewer, peers }`, one request per partition holding some), as `brief.get`
+  does with `brief.peek`. `chat.pull` and `chat.read` go to the pair's lower uid.
+- Lock order: social records ascending by uid, then a conversation. No conversation lock is held
+  while a social record is locked or `peer.apply` is awaited, and `chat.recent` copies
+  `chat_peers` and drops its lock before peeking.
+- `SocialError` answers in the reply's retcode with 066's table; a multi reply is `Fail` only for
+  store and broker failures and a uid another partition owns. Pushes ride
+  `R.game.{id}.push.social` (`SocialPushNotify { uid, oneof { asked, added, removed, chat } }`):
+  `FriendAsked` and `FriendAdded` carry the other player's brief when one is stored.
+- The friend list (`social.friend.list`) answers the record (friends with remarks, asks,
+  blacklist); briefs come from `brief.get`.
+- `brief.update` and `chat.read` are queue-group topics served under the in-flight cap, waiting
+  for a permit instead of dropping.
+- Unit tests: the halves, the conversation ring, read marks and paging, the text checks, the
+  partition of a pair, the bin round trips and golden bytes. Service tests on the in-process
+  broker: same-partition and cross-partition accepts, a refused and an unanswered peer half,
+  briefs peeked once per partition, chat to an offline friend, the partition owner check.
+  Friend lists, requests and chat as the client sees them are in-game checks.
 
 ### Offline operation service
 
@@ -1113,6 +1171,7 @@ marked `(0)`. Routes come from 011's `PartitionRpc` and `PartitionTopic`. New li
   R.multi.{part}.social.chat.pull          rpc    Q  game -> multi        PullPrivateChatReq
   R.multi.{part}.social.chat.recent        rpc    Q  game -> multi        PullRecentChatReq
   R.multi.{part}.social.chat.read          topic  Q  game -> multi        ReadPrivateChatNotify
++ R.multi.{part}.social.chat.peek          rpc    Q  multi -> multi       PeekChatsReq
   R.multi.{part}.offline_op.add            rpc    Q  game,admin -> multi  AddOfflineOpReq
   R.multi.{part}.activity.global.get       rpc    Q  game -> multi        GetGlobalActivityReq (0)
 + R.multi.{part}.activity.calendar.set     rpc    Q  admin -> multi       SetCalendarEntriesReq (0)
@@ -1400,9 +1459,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   then multi's `partition.rs` count check and the per-partition guard in `service.rs`.
 - [x] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
   first against SQLite.
-- [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
-  golden tests. Built: everything but the `SocialBin`, `BriefBin`, `ChatBin` records, left to the
-  social slice.
+- [x] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
+  golden tests.
 - [x] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
 - [x] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
 - [x] `push.rs` against a fake node serving `R.node.player.locate`.
@@ -1413,8 +1471,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] Load `Area::Item` in `run` (`MultiError::Resources`) and build `MailCaps` from
   `CONST_VALUE_MAIL_MAX_NUM`; needs a pack path in multi's config and a pack-free way to run the
   crate's tests, which no plan settles yet.
-- [ ] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
-- [ ] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
+- [x] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
+- [x] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
   blacklist cap from the 7.2 client; make the table the default source once mapped.
 - [ ] `offline.rs`: `append` and the add handler.
@@ -1509,3 +1567,25 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `MAIL_MAX_NUM`; a global mail no empty mailbox can hold is refused before it is stored. The
   `Collected` claim rule is written down for when collectible mails are built. New tests were
   seen failing first. One in-game check added for the read mark after a claim, unrun.
+- [11-19-2026] (16:44:55) Slice C built, the social service: common's `PlayerBrief` (with
+  `ShowAvatar`, `BriefStat`), `FriendBin`, `FriendAskBin` and `ChatMessageBin`; `SocialBin`,
+  `BriefBin` and `ChatBin` in `store.proto`; the social calls, `PeerEditReq`, the peeks and
+  `SocialPushNotify` in `multi.proto` with `catalogue::multi::SOCIAL_*` and `game::PUSH_SOCIAL`;
+  the 066 retcodes in `Retcode`; `[multi.social]`; `social/` (`record.rs`, `chat.rs`, `brief.rs`,
+  `bin.rs`, `service.rs`) and `run` serving the social subjects of each served partition. Agent
+  picks are listed under the Social service design; the ones that change it: per-record halves
+  in place of `check_ask` and `check_accept`, idempotent by value instead of a request id, one
+  path for local and remote higher halves (no `lock_pair`), `SocialError::BlacklistFull`, and
+  `R.multi.{part}.social.chat.peek` for `chat.recent` across partitions. `CONST_VALUE_SOCIAL_CONFIG`
+  is not mapped: the 7.2 pack row (and AstaPS-Resource's) is `200, 50, 50, 30, 50, 10`, const id
+  158 in hk4e-sources' 3.4 `ConstValueExcelConfig.gen.cpp`; the 3.4 multiserver reads it only
+  through `getFriendLimitNum`, `getAskFriendLimitNum` and `getPlayerBlacklistNum`, whose bodies
+  are in neither `txt_data_manual/ConstValueExcelConfig.cpp` nor its header, and the call sites
+  only compare their results with counts; AstaPS hardcodes 60 friends and 50 requests, not read
+  from the table. So the caps stay the config defaults (45, 50, 50), as this plan says until the
+  mapping is recovered, and an in-game check asks the 7.2 client's friend list for its cap. Not
+  built: the table as the default source, the social metrics (`metrics.rs` task) and the game
+  glue (066's `SocialCall` executor, push subscription, brief publish), so nothing calls the
+  service outside tests yet. The pure tests were seen failing on `todo!()` first; the service
+  tests were written after a first implementation and seen failing against `todo!()` bodies
+  before it was restored. Six in-game checks added, unrun.
