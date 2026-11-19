@@ -35,7 +35,7 @@ The game server: world tasks, login and save, offline operations.
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`.
-- `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather and interact log sections,
+- `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.audit]`, `[game.daily]`, `[game] region_id` and `[game.player.bag]
   legendary_key_limit` as world resources, `SceneLayouts`, `VisionTable`, `GroupScripts`),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is

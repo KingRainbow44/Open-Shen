@@ -31,18 +31,20 @@ and info hooks, and the moderation callout.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
-  player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
-  `check_loose` for a chest or `check_grant` for a gather point or a caught env animal, under
-  `OPEN_CHEST`, `GATHER` or `MONSTER_ENV_ANIMAL`;
-  only then `pay`, `grant` and world-gadget's `apply`, items first as official. A failed roll answers `FAIL` and a drop
-  that can reach an item `classify` refuses (an artifact the pack's weights cannot roll, a
-  `useOnGain` material) answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every
-  item goes to the bag until world drops exist.
+  player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, a chest
+  roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
+  `check_grant` for a gather point, a caught env animal or a picked trifle, under `OPEN_CHEST`,
+  `GATHER`, `MONSTER_ENV_ANIMAL` or the trifle's own reason; only then `pay`, `grant` of the bag
+  lines with a `DropHintNotify` each (chests and pickups), the chest's world drops, and
+  world-gadget's `apply`, items first as official. A failed roll answers `FAIL`, and a drop that
+  can reach an item `classify` refuses landing in the bag answers
+  `GADGET_INTERACT_COND_NOT_MEET`; a refused item landing on the ground opens the chest and
+  waits there. A picked `useOnGain` material (an energy particle) grants nothing until 042.
   - [ ] **In-game:** on the 7.2.0 pack (drop and reliquary weight overlays seeded), open a
     common chest whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource
-    seed); it opens and the Mora reaches the bag. A Mondstadt common chest that names only a
-    `drop_tag` opens too, its artifacts included. A chest on `chest_drop_id = 1000100`, an empty
-    row in the seed, opens with nothing, as official.
+    seed); it opens and the Mora falls beside it, and picking it adds it to the bag. A Mondstadt
+    common chest that names only a `drop_tag` opens too, its artifacts included. A chest on
+    `chest_drop_id = 1000100`, an empty row in the seed, opens with nothing, as official.
   - [ ] **In-game:** with the material bag at its kind limit (lower `[game.player.bag]`), open a
     chest that drops a material you do not hold; the full-bag notice shows, the chest stays
     closed, and it opens once a material kind is freed.
