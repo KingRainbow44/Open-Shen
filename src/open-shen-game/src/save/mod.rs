@@ -1074,6 +1074,29 @@ mod tests {
             assert_eq!(saved_versions(&harness), [(BLOCK.0, 4)]);
         }
 
+        #[tokio::test(start_paused = true)]
+        async fn a_new_players_untouched_block_row_stays_empty_at_the_next_login() {
+            let mut harness = born::stock_harness("").await;
+            let row = open_shen_transport::proto::BlockData {
+                block_id: BLOCK.0,
+                data_version: 3,
+                blob: envelope::seal_block(&picked()).unwrap().as_bytes().to_vec(),
+                ..open_shen_transport::proto::BlockData::default()
+            };
+            harness.dbgate.put_block(row);
+            harness.log_in_new(7, UID).await;
+            log_out(&harness.world(UID)).await;
+            let (blob, version) = born::saved_offline(&mut harness).await;
+            assert_eq!(saved_versions(&harness), [(BLOCK.0, 4)]);
+            harness.start_login(8, UID);
+            harness.node.commit().await;
+            harness.answer_load(Some(blob), version).await;
+            harness.gate.login_rsp(8).await;
+            let (group, versions) = held(&harness.world(UID)).await;
+            assert_eq!(group, None);
+            assert_eq!(versions.blocks, BTreeMap::from([(BLOCK, DataVersion(4))]));
+        }
+
         fn saved_versions(harness: &Harness) -> Vec<(u32, u32)> {
             let rows = harness.dbgate.block_rows();
             rows.iter()

@@ -13,7 +13,7 @@ use open_shen_proto::game::{
 };
 use open_shen_transport::HotfixConfig;
 use open_shen_types::{AccountId, BlockId, ClientSeq, CloseReason, Retcode, Uid, UnixMillis};
-use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks};
+use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks, mark_block_dirty};
 use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
 use tracing::{debug, warn};
 
@@ -61,6 +61,8 @@ pub(crate) struct LoginInput {
     pub versions: SaveVersions,
     /// The owner's block rows, for the block store before any group loads.
     pub blocks: Vec<(BlockId, BlockGroups)>,
+    /// Of those, the ones emptied over a row dbgate still holds, dirty from the start.
+    pub emptied: Vec<BlockId>,
     /// The save-wait entry it loaded from, by version, which goes once the player is in.
     pub from_wait: Option<DataVersion>,
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
@@ -75,6 +77,9 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     let mark = cx.world.resource::<Outbox>().len();
     if cx.world.contains_resource::<BlockStore>() {
         insert_loaded_blocks(cx.world, std::mem::take(&mut input.blocks));
+        for block in &input.emptied {
+            mark_block_dirty(cx.world, *block);
+        }
     }
     let player =
         cx.registry

@@ -28,6 +28,8 @@ pub(crate) struct LoadedPlayer {
 pub(crate) struct LoadedBlock {
     pub version: DataVersion,
     pub groups: BlockGroups,
+    /// Emptied over a row dbgate still holds, which the first save has to overwrite.
+    pub dirty: bool,
 }
 
 /// The save-wait entry when there is one: dbgate may still hold older rows.
@@ -145,6 +147,7 @@ async fn open_blocks(
             let loaded = LoadedBlock {
                 version: DataVersion(row.data_version),
                 groups: open_block(uid, &blob)?,
+                dirty: false,
             };
             blocks.insert(BlockId(row.block_id), loaded);
         }
@@ -154,13 +157,14 @@ async fn open_blocks(
     Ok(opened.await.map_err(|_| LoginError::DecodeTask)??)
 }
 
-/// Rows a lost player save left behind: a new player starts them empty, saving above them.
+/// Rows a lost player save left behind: a new player starts them empty and saves over them.
 fn versions_only(rows: Vec<BlockData>) -> BTreeMap<BlockId, LoadedBlock> {
     let mut blocks = BTreeMap::new();
     for row in rows {
         let emptied = LoadedBlock {
             version: DataVersion(row.data_version),
             groups: BlockGroups::new(),
+            dirty: true,
         };
         blocks.insert(BlockId(row.block_id), emptied);
     }
@@ -180,6 +184,7 @@ fn overlay_waiting(
             let loaded = LoadedBlock {
                 version: saved.version,
                 groups: BlockGroups::clone(&saved.groups),
+                dirty: false,
             };
             blocks.insert(*block, loaded);
         }

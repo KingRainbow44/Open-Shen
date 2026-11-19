@@ -200,6 +200,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         envelope: Arc::default(),
         versions: SaveVersions::default(),
         blocks: Vec::new(),
+        emptied: Vec::new(),
         from_wait: None,
         kick: kick.clone(),
         hotfix: hotfix.clone(),
@@ -244,9 +245,13 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         ..SaveVersions::default()
     };
     let mut blocks = Vec::with_capacity(loaded.blocks.len());
+    let mut emptied = Vec::new();
     for (block, loaded) in loaded.blocks {
         versions.blocks.insert(block, loaded.version);
         blocks.push((block, loaded.groups));
+        if loaded.dirty {
+            emptied.push(block);
+        }
     }
     let entering = LoginInput {
         created_at: loaded.created_at,
@@ -254,6 +259,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         envelope: loaded.envelope,
         versions,
         blocks,
+        emptied,
         from_wait: loaded.from_wait,
         offline_ops,
         ..input(world.clone())
