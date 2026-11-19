@@ -238,6 +238,7 @@ fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
 
     use super::*;
@@ -315,7 +316,13 @@ mod tests {
     #[test]
     fn gathering_records_the_time_and_despawns_the_point() {
         let (mut harness, group, flower) = harness(1001);
+        let id = harness.entity_id(flower);
+        harness.sent::<SceneEntityDisappearNotify>();
         pick(&mut harness, OWNER, flower).unwrap();
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
         assert!(harness.world.get_entity(flower).is_err());
         assert!(harness.gadget(group, 1).is_none());
         let records = harness.world.get::<GroupRecords>(group).unwrap();

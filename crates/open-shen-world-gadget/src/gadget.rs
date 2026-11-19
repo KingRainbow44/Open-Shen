@@ -21,7 +21,7 @@ use open_shen_world_scene::entity::{
 };
 use open_shen_world_scene::ids::InScene;
 
-use crate::chest::{Chest, clear_opened, opened_start};
+use crate::chest::{Chest, opened_start};
 use crate::consts::{GadgetState, GadgetType};
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
@@ -228,7 +228,6 @@ pub(crate) fn build_member(
         }
     }
     let (state, interact) = opened_start(world, spec.group, spec.config_id, (state, interact));
-    clear_opened(world, spec.group, spec.config_id);
     let gadget_id = created_gadget_id(&world.resource::<GameData>().0, script);
     let spawn = GadgetSpawn {
         entity: Some(spec.entity),

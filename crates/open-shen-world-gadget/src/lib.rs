@@ -41,9 +41,6 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
-    r.tick(|schedule| {
-        schedule.add_systems(chest::drop_unloaded_chests.in_set(Phase::World));
-    });
     r.on_request(worktop::select_option);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.persist(persist::GADGET_PARTS);

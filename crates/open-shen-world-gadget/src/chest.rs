@@ -1,17 +1,16 @@
-use bevy_ecs::query::With;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_proto::game::Retcode;
 use open_shen_resources::ChestDrops;
 use open_shen_types::{ConfigId, DropId, GadgetId, GroupId, Uid};
-use open_shen_world_group::group::{FromGroup, Group, GroupLife};
+use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::entity::despawn_entities;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetState;
-use crate::gadget::{Gadget, GadgetStateComp, Interactable, MISS, report_death};
+use crate::gadget::{DIE, Gadget, GadgetStateComp, Interactable, report_death};
 use crate::interact::{InteractReward, ItemLimit, is_guest};
 use crate::state::{set_state, write_interactable};
 
@@ -52,10 +51,6 @@ impl Chest {
         }
     }
 }
-
-/// On an opened chest: out of `GroupMembers`, despawned once its group unloads.
-#[derive(Component, Debug)]
-pub(crate) struct OpenedChest;
 
 /// Quest `OpenChest` and watcher; ids are 0 outside any group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,7 +103,7 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Official `ChestComp::interact` order: interact off, `ChestOpened`, then the group's die event.
+/// Official `ChestComp::interact` order: interact off, `ChestOpened`, the group's die event, leave.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
     write_interactable(world, gadget, Interactable::Disabled);
     if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
@@ -119,7 +114,6 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
         .get::<Gadget>(gadget)
         .map_or(GadgetId(0), |held| held.gadget_id);
     let from = world.get::<FromGroup>(gadget).copied();
-    world.entity_mut(gadget).insert(OpenedChest);
     if let Some(from) = from {
         if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
             records.opened_chests.insert(from.config_id);
@@ -134,6 +128,7 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
     emit(world, opened);
+    despawn_entities(world, &[gadget], DIE);
 }
 
 /// A recorded opened chest outranks script and saved state, so a refresh never closes it.
@@ -153,46 +148,11 @@ pub(crate) fn opened_start(
     }
 }
 
-/// An opened copy left by an earlier spawn of the same member goes before the new one comes.
-pub(crate) fn clear_opened(world: &mut World, group: Entity, config: ConfigId) {
-    let stale: Vec<Entity> = opened_chests(world)
-        .into_iter()
-        .filter(|(_, from)| from.group == group && from.config_id == config)
-        .map(|(chest, _)| chest)
-        .collect();
-    despawn_entities(world, &stale, MISS);
-}
-
-/// Tick system: opened chests leave with their group.
-pub(crate) fn drop_unloaded_chests(world: &mut World) {
-    let gone: Vec<Entity> = opened_chests(world)
-        .into_iter()
-        .filter(|(_, from)| {
-            world
-                .get::<Group>(from.group)
-                .is_none_or(|group| group.life == GroupLife::Unloading)
-        })
-        .map(|(chest, _)| chest)
-        .collect();
-    if !gone.is_empty() {
-        despawn_entities(world, &gone, MISS);
-    }
-}
-
-fn opened_chests(world: &mut World) -> Vec<(Entity, FromGroup)> {
-    let mut opened = world.query_filtered::<(Entity, &FromGroup), With<OpenedChest>>();
-    opened
-        .iter(world)
-        .map(|(chest, from)| (chest, *from))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::GadgetStateNotify;
+    use open_shen_proto::game::{GadgetStateNotify, SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
     use open_shen_world_group::group::MemberKind;
-    use open_shen_world_group::load::{UnloadReason, unload_group};
     use open_shen_world_group::suite::{ChestRecords, set_suite};
 
     use super::*;
@@ -278,7 +238,6 @@ mod tests {
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.opened_chests.contains(&ConfigId(1)));
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
-        assert!(harness.world.get::<OpenedChest>(chest).is_some());
         let opened = ChestOpened {
             uid: OWNER,
             gadget_id: CHEST,
@@ -397,17 +356,19 @@ mod tests {
     }
 
     #[test]
-    fn an_opened_chest_leaves_when_its_group_unloads() {
+    fn an_opened_chest_leaves_the_scene_as_a_death() {
         let (mut harness, group, chest) = harness("");
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
+        harness.sent::<SceneEntityDisappearNotify>();
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
         apply(&mut harness.world, planned);
-        harness.settle();
-        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
-        harness.settle();
-        harness.tick();
         assert!(harness.world.get_entity(chest).is_err());
+        assert!(harness.gadget(group, 1).is_none());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
     }
 
     #[test]
