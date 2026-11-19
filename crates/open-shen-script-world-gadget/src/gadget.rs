@@ -5,14 +5,13 @@ use open_shen_lua::GadgetScript;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
-use open_shen_world_ability::set_server_global_value;
 use open_shen_world_gadget::{
     Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
     set_interactable, set_options, set_state, set_talk_state,
 };
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member};
+use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{GroupError, member, spawn_by_config};
 
 use crate::monster::required;
@@ -250,8 +249,7 @@ fn create_gadget_with_global_value(
         return Err(already_spawned());
     }
 
-    let gadget = spawn_by_config(cx.world, group, MemberKind::Gadget, config_id)?;
-    set_global_values(cx.world, gadget, &values);
+    spawn_script_gadget(cx.world, group, config_id, None, &values)?;
     Ok(0)
 }
 
@@ -279,9 +277,8 @@ fn create_gadget_by_param_table(cx: &mut ScriptCx, params: Table) -> Result<i64,
         return Err(already_spawned());
     }
 
-    let gadget = spawn_gadget_at(cx.world, group, config_id, pos, rot)?;
     let values = keys.into_iter().zip(values).collect();
-    set_global_values(cx.world, gadget, &values);
+    spawn_script_gadget(cx.world, group, config_id, Some((pos, rot)), &values)?;
     Ok(0)
 }
 
@@ -300,13 +297,6 @@ pub(crate) fn global_values(values: Value) -> Result<BTreeMap<String, f32>, Scri
         .pairs::<String, f32>()
         .collect::<mlua::Result<_>>()
         .map_err(|error| bad("value_table", &error))
-}
-
-/// Official `EntityMgr` sets each through `setServerGlobalValue`, which refuses a non-`SGV_` key.
-pub(crate) fn set_global_values(world: &mut World, entity: Entity, values: &BTreeMap<String, f32>) {
-    for (key, value) in values {
-        set_server_global_value(world, entity, key, *value);
-    }
 }
 
 fn dead_oneoff_gadget(world: &World, group: Entity, config_id: ConfigId) -> bool {
@@ -404,23 +394,22 @@ fn create_gadget_by_config_id_by_pos(
         return Ok(0);
     }
 
-    spawn_gadget_at(cx.world, group, config_id, pos, rot)?;
+    let place = Some((pos, rot));
+    spawn_script_gadget(cx.world, group, config_id, place, &BTreeMap::new())?;
     Ok(0)
 }
 
-/// The group script's gadget, placed at `pos` and `rot` instead of its own.
-fn spawn_gadget_at(
+/// The group script's gadget, at `place` (pos, rot) when given, with `values` in its appear.
+fn spawn_script_gadget(
     world: &mut World,
     group: Entity,
     config_id: ConfigId,
-    pos: Vec3,
-    rot: Vec3,
+    place: Option<(Vec3, Vec3)>,
+    values: &BTreeMap<String, f32>,
 ) -> Result<Entity, GroupError> {
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    let vision_type = held.entry.vision_type.unwrap_or_default();
     let mut script: GadgetScript = held
         .script
         .gadgets
@@ -428,15 +417,17 @@ fn spawn_gadget_at(
         .find(|gadget| gadget.config_id == config_id)
         .cloned()
         .ok_or(GroupError::NoSuchConfig {
-            group: group_id,
+            group: held.key.group,
             config: config_id,
         })?;
-    script.pos = pos;
-    script.rot = rot;
+    if let Some((pos, rot)) = place {
+        script.pos = pos;
+        script.rot = rot;
+    }
 
     let level = script.level;
     let source = SpawnSource::Gadget(&script);
-    spawn_member(world, scene, group, group_id, level, vision_type, source)
+    spawn_member_with_values(world, group, level, source, values)
 }
 
 /// On `context.source_entity_id`'s gadget, official's fallback outside a gadget call.
@@ -585,6 +576,7 @@ mod tests {
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
+    use open_shen_proto::game::ServerGlobalValueChangeNotify;
     use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
     use open_shen_world_ability::dynamic_value;
@@ -804,6 +796,7 @@ mod tests {
         assert_eq!(harness.log(), ["0", "-1", "0", "-1", "-1"]);
         let gadget = harness.gadget(own, 3).unwrap();
         assert_eq!(global_value(&harness, gadget, "SGV_A"), Some(2.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
         assert!(harness.gadget(own, 4).is_none());
         assert!(harness.gadget(own, 5).is_none());
     }
@@ -843,6 +836,7 @@ mod tests {
         assert_eq!(transform.pos, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(transform.rot, Vec3::new(0.0, 90.0, 0.0));
         assert_eq!(global_value(&harness, gadget, "SGV_B"), Some(4.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
         assert!(harness.gadget(own, 5).is_none());
     }
 

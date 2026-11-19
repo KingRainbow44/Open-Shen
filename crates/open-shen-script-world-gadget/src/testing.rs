@@ -8,6 +8,7 @@ use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
+use open_shen_proto::Command;
 use open_shen_resources::{
     AbilityTables, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow,
     MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint,
@@ -412,6 +413,14 @@ impl Harness {
             refresh(&mut props, &sources);
         }
         entry.insert((props, Life::ALIVE, HpGuards::default()));
+    }
+
+    /// Drains the outbox, counting the packets of `M`.
+    pub fn sent_count<M: Command>(&mut self) -> usize {
+        let sent = self.world.resource_mut::<Outbox>().take();
+        sent.iter()
+            .filter(|entry| entry.packet.kind() == M::KIND)
+            .count()
     }
 
     pub fn log(&mut self) -> Vec<String> {

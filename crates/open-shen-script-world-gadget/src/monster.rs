@@ -10,13 +10,13 @@ use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::spawn::{SpawnSource, spawn_member};
+use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{
     GroupError, finish_tide, kill_tide, member, pause_tide, resume_tide, start_tide,
 };
 use tracing::debug;
 
-use crate::gadget::{bad, global_values, missing, own_config_id, set_global_values, vector};
+use crate::gadget::{bad, global_values, missing, own_config_id, vector};
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "CreateMonster", create_monster)?;
@@ -323,8 +323,6 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
     let held = world
         .get::<Group>(group)
         .ok_or(GroupError::NotAGroup(group))?;
-    let (scene, group_id) = (held.key.scene, held.key.group);
-    let vision_type = held.entry.vision_type.unwrap_or_default();
     let mut script: MonsterScript = held
         .script
         .monsters
@@ -332,7 +330,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         .find(|monster| monster.config_id == param.config_id)
         .cloned()
         .ok_or(GroupError::NoSuchConfig {
-            group: group_id,
+            group: held.key.group,
             config: param.config_id,
         })?;
     script.pos = param.pos.unwrap_or(script.pos);
@@ -350,8 +348,7 @@ fn spawn(world: &mut World, group: Entity, param: &MonsterParam) -> Result<Entit
         script: &script,
         born: param.born,
     };
-    let monster = spawn_member(world, scene, group, group_id, level, vision_type, source)?;
-    set_global_values(world, monster, &param.values);
+    let monster = spawn_member_with_values(world, group, level, source, &param.values)?;
     Ok(monster)
 }
 
@@ -527,7 +524,9 @@ mod tests {
 
     use open_shen_ecs::prelude::Entity;
     use open_shen_lua::ScriptEvent;
-    use open_shen_proto::game::{MonsterBornType, scene_entity_info};
+    use open_shen_proto::game::{
+        MonsterBornType, ServerGlobalValueChangeNotify, scene_entity_info,
+    };
     use open_shen_resources::key_hash;
     use open_shen_types::{ConfigId, Vec3};
     use open_shen_world_ability::dynamic_value;
@@ -741,6 +740,7 @@ mod tests {
         assert!(harness.monster(own, 13).is_none());
         let alert = dynamic_value(&harness.world, plain, key_hash("SGV_Alert"));
         assert_eq!(alert, Some(1.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
     }
 
     #[test]
@@ -765,6 +765,7 @@ mod tests {
         let monster = harness.monster(own, 11).unwrap();
         let stage = dynamic_value(&harness.world, monster, key_hash("SGV_Stage"));
         assert_eq!(stage, Some(2.0));
+        assert_eq!(harness.sent_count::<ServerGlobalValueChangeNotify>(), 0);
         assert!(harness.monster(own, 12).is_none());
         assert!(harness.monster(own, 13).is_none());
     }
