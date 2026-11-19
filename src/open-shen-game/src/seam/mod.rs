@@ -54,6 +54,8 @@ mod tests {
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
             "player-quest",
+            #[cfg(feature = "feature-craft")]
+            "feature-craft",
             #[cfg(feature = "feature-social")]
             "feature-social",
             "game-login",

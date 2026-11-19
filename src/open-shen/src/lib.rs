@@ -19,6 +19,8 @@ pub mod game {
 }
 
 pub mod feature {
+    #[cfg(feature = "feature-craft")]
+    pub use open_shen_feature_craft as craft;
     #[cfg(feature = "feature-social")]
     pub use open_shen_feature_social as social;
 }

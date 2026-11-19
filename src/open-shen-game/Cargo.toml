@@ -9,6 +9,7 @@ publish.workspace = true
 # Gate nothing yet: world-group and world-gadget still link unconditionally.
 world-group = []
 world-gadget = ["world-group"]
+feature-craft = ["dep:open-shen-feature-craft"]
 feature-social = ["dep:open-shen-feature-social"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
 
@@ -19,6 +20,7 @@ metrics = { workspace = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
+open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-lua = { workspace = true }
 open-shen-player-core = { workspace = true }
