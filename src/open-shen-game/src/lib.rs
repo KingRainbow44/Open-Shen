@@ -171,6 +171,7 @@ impl GameServer {
         let _console_guard = console_stop.clone().drop_guard();
         let console_serve = console::serve::start(console.clone(), console_stop.clone()).await?;
         self.console.attach(&console);
+        let pushes = multi::push::start(env.clone(), stop.child_token()).await?;
         let identity = TunnelIdentity::generate()?;
         let tunnel = &config.game.tunnel;
         let mut listener = TunnelListener::start(broker, tunnel, identity, stop.clone()).await?;
@@ -205,6 +206,9 @@ impl GameServer {
         console_stop.cancel();
         if let Err(error) = console_serve.await {
             error!("console task failed: {error}");
+        }
+        if let Err(error) = pushes.await {
+            error!("multi push task failed: {error}");
         }
         env.login.stop().await;
         worlds.cancel();

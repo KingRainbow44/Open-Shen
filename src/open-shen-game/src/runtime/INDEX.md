@@ -34,9 +34,9 @@ packets to it, dispatch, settle and the flush back to the gates.
   `AoiStats`), their descriptions (player-quest's exec failure counter too) and `throttle`.
   - [ ] **In-game:** log in fresh and walk across a few AOI cells while reading the game's
     `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
-- `task.rs`: `WorldTask`: the world seed, the select loop, running and sleeping, idle unload, tick
-  and timer wakes, the AOI counter growth after each wake, the panic guard and schedule rebuild,
-  deferred calls, `supervise`; a stopping world leaves every present player through
+- `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
+  running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
+  the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world leaves every present player through
   `leave_stopping_world`, a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
@@ -50,6 +50,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   parks, trims and appends left to the test, block rows written at once unless held and loaded a
   row a page, `block.load` requests counted), `Node` (a server list naming one multi partition),
   `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and `mail.claim`, answered by the
-  test) services, the login
+  test, and the `push.mail` and `mail.global` publishes) services, the login
   `Harness` (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for
   both, `multi` for the fake multi) and the `LEVEL` saved test component.

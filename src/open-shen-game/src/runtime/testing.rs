@@ -22,11 +22,12 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
     BlockSaveResult, ClaimMailsReq, ClaimMailsRsp, CommitOutcome, GetAccountReq, GetAccountRsp,
-    GetMailsReq, GetMailsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp,
-    LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify, LoginCommitReq,
-    LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
-    PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
-    SendMailReq, SendMailRsp, ServerInfo, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    GetMailsReq, GetMailsRsp, GlobalMailNotify, ListOfflineOpsReq, ListOfflineOpsRsp,
+    ListServersReq, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
+    LoginAbortNotify, LoginCommitReq, LoginCommitRsp, NewMailNotify, OfflineOpData,
+    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq,
+    SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo,
+    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -561,6 +562,7 @@ impl Node {
 
 /// Serves partition 0's `mail.send`, `mail.list` and `mail.claim` on `bus`, answered by the test.
 pub(crate) struct Multi {
+    broker: Broker,
     sends: Service<SendMailReq, SendMailRsp>,
     lists: Service<GetMailsReq, GetMailsRsp>,
     claims: Service<ClaimMailsReq, ClaimMailsRsp>,
@@ -577,7 +579,29 @@ impl Multi {
             sends: multi.serve(&sends, group()).await.unwrap(),
             lists: multi.serve(&lists, group()).await.unwrap(),
             claims: multi.serve(&claims, group()).await.unwrap(),
+            broker: multi,
         }
+    }
+
+    /// `NewMailNotify` on this test game's `push.mail`.
+    pub(crate) async fn push_mail(&self, notify: NewMailNotify) {
+        let route = self.broker.topic_to(&catalogue::game::PUSH_MAIL, GAME);
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    pub(crate) async fn announce_global_mail(&self, id: u32) {
+        let route = self.broker.topic(&catalogue::game::MAIL_GLOBAL);
+        let notify = GlobalMailNotify {
+            id,
+            ..GlobalMailNotify::default()
+        };
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
     }
 
     pub(crate) async fn next_list(&mut self) -> Request<GetMailsReq, GetMailsRsp> {

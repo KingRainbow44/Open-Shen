@@ -32,9 +32,9 @@ The game server: world tasks, login and save, offline operations.
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  idle group script eviction timer, the world preset, saver, tunnel listener, presence, accept
-  loop, then the shutdown order: logins, worlds, save flush with the audit `POST`s in flight up
-  to the same deadline, readers), `GameError`, `GameServer::commands`, `GameServer::console`; the
+  idle group script eviction timer, the world preset, saver, tunnel listener, multi's push
+  subscriptions, presence, accept loop, then the shutdown order: logins, worlds, save flush with
+  the audit `POST`s in flight up to the same deadline, readers), `GameError`, `GameServer::commands`, `GameServer::console`; the
   console's admin subjects stop before the logins do; after the pack load it logs one `quest
   gate` line with the main, startable and recovered counts.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
@@ -44,14 +44,20 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
-- `src/multi/`: The game's side of multi: `partition_of` and `request_part` (`mod.rs`), the mail
-  executors, durable append and offline op relay (`mail.rs`), the mailbox executors (`mailbox.rs`).
+- `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
+  partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
+  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail` and `mail.global`
+  subscriptions (`push.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
+  - [ ] **In-game:** with the mailbox closed, send a mail to the online player through admin; the
+    mail icon shows the badge at once, without a relog, and opening the mailbox lists the mail.
+  - [ ] **In-game:** with two players online, on two game servers if the region has them, send a
+    global mail through admin; both mailboxes list it without a relog.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the

@@ -1,7 +1,8 @@
-//! The game's side of multi: `ServerCalls` and the mail glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes and the mail glue.
 
 pub(crate) mod mail;
 pub(crate) mod mailbox;
+pub(crate) mod push;
 
 use std::future::Future;
 
