@@ -46,7 +46,8 @@ time axes, monster tides, group regions, dynamic and replaced groups, and the tw
   - [ ] **In-game:** alone, walk to group 133223139 (scene 3, near x -6136, z -2708, a
     `GROUP_LOAD_SINGLE` group); its members appear. With a co-op guest in the world, walk away
     and back; the server log shows it never loading while the world is in co-op.
-- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`) and the
+- `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
+  per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
   `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
   dropped until monsters follow routes).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows

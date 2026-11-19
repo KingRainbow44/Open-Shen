@@ -780,3 +780,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   id. The client sends `ExecuteGroupTriggerReq` (28215) fire and forget and dispatches responses
   by cmd id, so no code ties a class to the Rsp; 314 unmapped commands carry only `retcode`.
   AstaPS lists it as unknown and the dump lacks it. It stays unmapped.
+- [11-19-2026] (03:50:00) From 046: `ExecuteGroupTriggerRsp` mapped to 1665 after all, with
+  `retcode` at 12 (`fix(proto-v72)`), and base gives it command 1724 (`feat(proto-base)`, lock
+  blessed). The class is the only client message with a string, a repeated int32 and an int32;
+  its string field carries the Req's `source_name` obfuscated name. Golden test
+  `v72_execute_group_trigger_rsp_is_1665_with_its_retcode_at_12`, seen failing before the
+  regeneration. The regeneration also reorders `ChallengeRecord`'s fields against the committed
+  file; that hunk is left out, being another change's.

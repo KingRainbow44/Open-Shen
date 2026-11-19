@@ -1247,12 +1247,13 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   `notifyClientSuite` runs after `createSuite`). `GroupUnloadNotify { group_list }` after the
   members' disappear notifies.
 - Handled: `ExecuteGroupTriggerReq { source_name, source_entity_id, target_entity_id, param1..3 }`,
-  registered with `on_notify` and answered with nothing, since the v72 codec has no cmd id for
-  `ExecuteGroupTriggerRsp` yet. Official 3.4 answers every request with `ExecuteGroupTriggerRsp
-  { retcode }`; once the Rsp's 7.2 cmd id is recovered (Tasks) the handler moves to
-  `on_request` and answers with a retcode. Resolves the group of `source_entity_id` (must carry
-  `FromGroup` and be visible to the sender, else logged at `debug!`), raises `CLIENT_EXECUTE`
-  with those fields and `uid`. `Retcode::ENTITY_NOT_EXIST` is therefore not needed.
+  registered with `on_request` and answered with `ExecuteGroupTriggerRsp { retcode }` (7.2 cmd id
+  1665, retcode at 12), as official `onExecuteGroupTriggerReq`: no scene is `FAIL`, a
+  `source_entity_id` not found (here also one the sender cannot see, logged at `debug!`) is
+  `ENTITY_NOT_EXIST`, a member without `FromGroup` is `GROUP_NOT_EXIST`, and a member that ran a
+  trigger 5 s or less ago (official `getLastExecuteTriggerTime`, in whole seconds, a runtime
+  `LastExecuteTrigger` component here) is `FREQUENT`; otherwise it raises `CLIENT_EXECUTE` with
+  those fields and `uid`, records the time and answers `SUCC`.
 - Handled: `ClientScriptEventNotify { event_type, source_entity_id, target_entity_id, param_list }`
   (official `onClientScriptEventNotify`, rules in 048's platforms section): a group member of the
   sender's scene raises `CLIENT_EXECUTE` or `AVATAR_NEAR_PLATFORM` (`param1` the member's config
@@ -1537,7 +1538,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the same call, as official.
 - [x] `load_strategy` (`GROUP_LOAD_SINGLE`, `GROUP_LOAD_MULTI`): official
   `isGroupLoadStrategyValid` in `isGroupValid` and `findGroup`, against `WorldState.mode`.
-- [ ] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
+- [x] Recover the 7.2 cmd id of `ExecuteGroupTriggerRsp`, then answer `ExecuteGroupTriggerReq`
   with a retcode through `on_request`, as official.
 - [x] 039's `InfoHooks::despawning`, so a despawned scene's groups are saved while their members
   exist and drop at once instead of on the next unload pass.
@@ -1728,3 +1729,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   a saved suite the script no longer has loads as suite 0 and is cleaned the same way, as official
   `findInitSuiteIndex` returns 0 there. Step 3 lists what of `cleanBin` is not ported. 3 tests,
   2 seen failing before the fix (the third is a guard).
+- [11-19-2026] (03:50:00) `ExecuteGroupTriggerRsp` recovered from the 7.2 client, correcting the
+  00:58:24 finding: one client message class has exactly a string, a repeated int32 and an int32,
+  the shape AstaPS gives the Rsp; its cmd id getter returns 1665, its string carries the
+  obfuscated name of the Req's `source_name`, and its reader stores retcode from tag 0x60 (field
+  12). Base gives it command 1724; the protocol maps it (`fix(proto-v72)`). The handler moved to
+  `on_request` and answers official's retcodes, with official's 5 s per-member gap (`FREQUENT`).
+  Tests `an_execute_group_trigger_req_raises_client_execute_and_answers_succ`,
+  `a_members_second_request_within_five_seconds_is_frequent` and
+  `a_request_for_an_unknown_entity_is_entity_not_exist`, seen failing on a `todo!()` stub. The
+  visibility check stays, though official only looks the entity up in the scene.
