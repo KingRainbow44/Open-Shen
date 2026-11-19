@@ -1483,3 +1483,6 @@ None.
 - [11-19-2026] (07:21:55) Watcher review fixes: the `QuestStateChanged` entry names its
   player-watcher route and `ParentQuestStateChanged` has its own entry; `AvatarDied` resolves a
   gadget killer to its top owner and reads official `getCreatureDescribeId`.
+- [11-19-2026] (11:28:41) `BossKilledByHate` also feeds player-watcher (`seam/watcher.rs`):
+  `WatcherEvent::BossKilledByHate { monster_id }` for every uid in `uids`, for the
+  `BATTLE_FOR_MONSTER_DIE_OR` and `BATTLE_FOR_MONSTER_DIE_AND` watchers (`fix/m3-followups`).
