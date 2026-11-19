@@ -19,6 +19,8 @@ use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, Res
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
 use open_shen_types::SceneId;
+use open_shen_world_gadget::NoEnvAnimalRefresh;
+use open_shen_world_gadget::env_animal::EnvAnimalRules;
 use open_shen_world_scene::aoi::VisionTable;
 use open_shen_world_scene::scene::SceneLayouts;
 use tokio::task::{JoinError, JoinSet};
@@ -64,6 +66,8 @@ pub enum GameError {
     MainScene(#[from] NoMainSceneLayout),
     #[error("resources: {0}")]
     SceneScripts(#[from] SceneScriptError),
+    #[error("resources: {0}")]
+    EnvAnimal(#[from] NoEnvAnimalRefresh),
 }
 
 impl GameServer {
@@ -260,7 +264,7 @@ fn log_reader_exit(finished: Result<(), JoinError>) {
 
 type LoadedPack = (Arc<ResourcePack>, SceneLayouts, VisionTable, GroupScripts);
 
-/// A bad scene meta script refuses the start, as the official server does.
+/// A bad scene meta script or a missing env animal refresh row refuses the start, as official.
 async fn load_pack(
     resources: ResourcesConfig,
     game: &GameSections,
@@ -270,6 +274,7 @@ async fn load_pack(
     tokio::task::spawn_blocking(move || {
         let pack = PackDir::open(&resources)?;
         let data = ResourcePack::load_from(&pack, &Area::ALL)?;
+        EnvAnimalRules::from_const_values(&data.item().const_values)?;
         let vision = preset::vision_table(&data.scene().vision);
         let metas = pack.read_scene_meta_scripts()?;
         let scenes: Vec<SceneId> = metas.iter().map(|meta| meta.scene).collect();

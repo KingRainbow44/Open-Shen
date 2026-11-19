@@ -11,6 +11,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::team::CurrentAvatar;
 use tracing::warn;
 
+use crate::error::NoEnvAnimalRefresh;
 use crate::gadget::{Gadget, PICKUP, leave_dead, leave_dead_as, record_left};
 use crate::interact::{InteractReward, ItemLimit};
 
@@ -35,11 +36,10 @@ pub struct EnvAnimal {
     disappear_at_s: u64,
 }
 
-/// Both read once from `ConstValueExcelConfigData`.
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Both read once from `ConstValueExcelConfigData`; absent only in a test world.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EnvAnimalRules {
-    /// `None` without the refresh row, which official refuses to start without.
-    pub far_away: Option<FarAway>,
+    pub far_away: FarAway,
     /// Every `CONST_VALUE_FIREWORM_ESCAPE_PARMA` slot is set.
     pub fireworm_blinks: bool,
 }
@@ -52,20 +52,22 @@ pub struct FarAway {
 }
 
 impl EnvAnimalRules {
-    pub fn from_const_values(values: &ConstValues) -> Self {
+    /// The game calls it at pack load, so a pack without the refresh row never serves.
+    pub fn from_const_values(values: &ConstValues) -> Result<Self, NoEnvAnimalRefresh> {
         let refresh = |slot| values.u32_at(REFRESH, slot);
-        let far_away = refresh(1)
-            .zip(refresh(2))
-            .map(|(radius_m, after_s)| FarAway { radius_m, after_s });
+        let (Some(radius_m), Some(after_s)) = (refresh(1), refresh(2)) else {
+            return Err(NoEnvAnimalRefresh);
+        };
         let fireworm_blinks = (0..3).all(|slot| {
             values
                 .u32_at(FIREWORM_ESCAPE, slot)
                 .is_some_and(|value| value > 0)
         });
-        Self {
-            far_away,
+
+        Ok(Self {
+            far_away: FarAway { radius_m, after_s },
             fireworm_blinks,
-        }
+        })
     }
 }
 
@@ -81,7 +83,7 @@ enum Leave {
 #[derive(Clone, Copy, Debug)]
 struct Pass {
     now_s: u64,
-    /// `None` without the refresh row.
+    /// `None` without `EnvAnimalRules`, which only a test world lacks.
     far_from_all: Option<bool>,
     far_after_s: u32,
     /// `None` without a gather row, or for a fireworm that blinks instead.
@@ -192,7 +194,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     ) else {
         return;
     };
-    let rules = *world.resource::<EnvAnimalRules>();
+    let rules = world.get_resource::<EnvAnimalRules>().copied();
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .monster()
@@ -201,11 +203,12 @@ fn run_pass(world: &mut World, fired: Fired) {
     let avatars = avatars_in(world, in_scene.scene);
     let at = transform.pos;
 
-    let far_from_all = rules.far_away.map(|far_away| {
+    let far_away = rules.map(|rules| rules.far_away);
+    let far_from_all = far_away.map(|far_away| {
         let radius_m = far_away.radius_m as f32;
         !avatars.iter().any(|avatar| avatar.distance(at) < radius_m)
     });
-    let blinks = gadget_id == FIREWORM && rules.fireworm_blinks;
+    let blinks = gadget_id == FIREWORM && rules.is_some_and(|rules| rules.fireworm_blinks);
     let near_escape = row.filter(|_| !blinks).map(|row| {
         let radius_m = row.escape_radius_m as f32;
         avatars
@@ -215,7 +218,7 @@ fn run_pass(world: &mut World, fired: Fired) {
     let pass = Pass {
         now_s: world.resource::<WallClock>().now().as_secs(),
         far_from_all,
-        far_after_s: rules.far_away.map_or(0, |far_away| far_away.after_s),
+        far_after_s: far_away.map_or(0, |far_away| far_away.after_s),
         near_escape,
         escape_after_s: row.map_or(0, |row| row.escape_time_s),
     };
@@ -256,7 +259,9 @@ mod tests {
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
-    use crate::interact::{self, InteractEffect, InteractKind, InteractOp, InteractPlan};
+    use crate::interact::{
+        self, GadgetInteracted, InteractEffect, InteractKind, InteractOp, InteractPlan,
+    };
     use crate::testing::{BUTTERFLY, BUTTERFLY_WING, FIREFLY, Harness, OWNER, ROWLESS_BUTTERFLY};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -344,28 +349,47 @@ mod tests {
         assert_eq!(animal.step(&bare(T + 11)), Some(Leave::Escape));
     }
 
-    #[test]
-    fn the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots() {
-        let row = |name: &str, slots: &[&str]| ConstValueRow {
+    fn const_row(name: &str, slots: &[&str]) -> ConstValueRow {
+        ConstValueRow {
             name: name.to_owned(),
             value: slots.iter().map(|slot| (*slot).to_owned()).collect(),
-        };
-        let values = |rows| ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap();
-        let read = EnvAnimalRules::from_const_values(&values(vec![
-            row(REFRESH, &["6", "40", "5", "5", "200", ""]),
-            row(FIREWORM_ESCAPE, &["3", "5", "2", "", "", ""]),
+        }
+    }
+
+    fn const_values(rows: Vec<ConstValueRow>) -> ConstValues {
+        ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
+    }
+
+    #[test]
+    fn the_rules_read_the_refresh_radius_and_time_and_the_fireworm_slots() {
+        let read = EnvAnimalRules::from_const_values(&const_values(vec![
+            const_row(REFRESH, &["6", "40", "5", "5", "200", ""]),
+            const_row(FIREWORM_ESCAPE, &["3", "5", "2", "", "", ""]),
         ]));
         let far_away = FarAway {
             radius_m: 40,
             after_s: 5,
         };
-        assert_eq!(read.far_away, Some(far_away));
-        assert!(read.fireworm_blinks);
-        let bare = EnvAnimalRules::from_const_values(&values(vec![row(
-            FIREWORM_ESCAPE,
-            &["3", "0", "2"],
-        )]));
-        assert_eq!(bare, EnvAnimalRules::default());
+        let expected = EnvAnimalRules {
+            far_away,
+            fireworm_blinks: true,
+        };
+        assert_eq!(read, Ok(expected));
+        let still = EnvAnimalRules::from_const_values(&const_values(vec![
+            const_row(REFRESH, &["6", "40", "5"]),
+            const_row(FIREWORM_ESCAPE, &["3", "0", "2"]),
+        ]));
+        assert!(!still.unwrap().fireworm_blinks);
+    }
+
+    #[test]
+    fn rules_without_a_readable_refresh_radius_and_time_refuse_naming_the_const() {
+        let missing = const_values(vec![const_row(FIREWORM_ESCAPE, &["3", "5", "2"])]);
+        let refused = EnvAnimalRules::from_const_values(&missing).unwrap_err();
+        assert!(refused.to_string().contains(REFRESH), "{refused}");
+        let unreadable = const_values(vec![const_row(REFRESH, &["6", "40", "soon"])]);
+        let refused = EnvAnimalRules::from_const_values(&unreadable);
+        assert_eq!(refused, Err(NoEnvAnimalRefresh));
     }
 
     fn group(gadget_id: GadgetId) -> String {
@@ -474,6 +498,15 @@ mod tests {
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].1.entity_id, id.raw());
         assert_eq!(fixture.left(), VisionType::PICKUP);
+    }
+
+    #[test]
+    fn a_caught_butterfly_raises_no_gadget_interacted() {
+        let mut fixture = fixture(BUTTERFLY, AT);
+        let planned = fixture.try_catch(InteractOp::Finish).unwrap();
+        interact::apply(&mut fixture.harness.world, planned);
+        fixture.harness.settle();
+        assert!(fixture.harness.events::<GadgetInteracted>().is_empty());
     }
 
     #[test]

@@ -40,3 +40,8 @@ pub enum GadgetError {
     #[error("{0:?} follows a point array, its route id is fixed")]
     FixedRoute(Entity),
 }
+
+/// Official `checkEnvAnimalConfig` refuses the start on this too.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+#[error("no readable CONST_VALUE_ENV_ANIMAL_REFRESH slots 1 and 2 in ConstValueExcelConfigData")]
+pub struct NoEnvAnimalRefresh;

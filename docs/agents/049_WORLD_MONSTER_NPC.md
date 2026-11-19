@@ -334,8 +334,14 @@ pub(crate) fn capture(world: &mut World, monster: Entity);
 - Gadget env animals (butterflies, fireflies: gadget type `EnvAnimal`) are 048's `env_animal.rs`,
   official `GadgetEnvAnimalComp`. Crystalflies are gather points, not env animals.
 - Scene-spawned env animals outside groups (official `SceneEnvAnimalComp::randomAnimal` over
-  `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): the spawn points are not in any local
-  data set, so this is blocked on data; M4 at the earliest.
+  `EnvAnimalWeightExcelConfigData`, 15 rows by `envType`): milestone M8, with the leaves (human,
+  2026-11-19). Blocked on data: official draws a random point around each avatar and spawns only
+  inside a `ZONE_ANIMAL` zone of `Scripts/Scene/<N>/scene<N>_environment.json`, and the pack's
+  7.1-era files hold those zones for scenes 3, 4 and 9 only, in scene 3 only for level-1 areas up
+  to 24. `docs/wiki/missing-resources/scene-env-animals.md` lists what is missing and what a fix
+  looks like. Until the spawner is built, butterflies and fireflies reach the world only through
+  a script or 034's console `spawn gadget <id>`, which spawns on the avatar and so only serves
+  048's catch check (see 048's gadget env animals).
 
 ### World spawns overlay (`world_spawns.rs`)
 
@@ -441,7 +447,8 @@ Present in animegamedata2 at 7.2:
   from `MonsterMapping` and `DropTableExcelConfigData`, fan-made) for `drop_tag`. Blocked without
   them: monster drops by tag. `Server/WorldSpawns` (018; seed from Grasscutter's `Spawns.json`
   and `GadgetSpawns.json`, fan-made): read only with `world_spawns` on.
-- Blocked: scene env animal spawn points (no local source); capture rows with obfuscated fields.
+- Blocked: scene env animal zones beyond the 7.1-era set (see the env animal section); capture
+  rows with obfuscated fields.
 
 ## Tests
 
@@ -559,6 +566,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [ ] `hp_drop.rs` (M3).
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
+- [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
@@ -617,3 +625,10 @@ None.
   includes a born type input on world-gadget's group monster builder and monster routes (official
   `Monster::setupMonsterRoute`), for 053's `CreateMonsterByConfigIdByPosByBornType` and
   `SetPlatformPointArray` on a monster. Neither is designed here yet.
+- [11-19-2026] (00:33:28) Human answers on the env animals: the scene env animal spawner is M8,
+  with the leaves, and its missing data is written up in
+  `docs/wiki/missing-resources/scene-env-animals.md`. Finding: the pack is not empty here, its
+  7.1-era `scene<N>_environment.json` files carry `ZONE_ANIMAL` zones for scenes 3, 4 and 9
+  (scene 3 areas up to 24), every `envType` with a 7.2 weight row; the later 7.2 areas have none.
+  048's butterfly catch check runs through 034's console `spawn gadget <id>`; its other checks
+  need a script spawn away from the avatar.
