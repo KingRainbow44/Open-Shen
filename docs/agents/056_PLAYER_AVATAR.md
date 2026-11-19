@@ -1083,3 +1083,30 @@ None.
 - [11-18-2026] (22:50:15) 009 agent: per the human answer, the trace effect list and base's
   `AvatarDataNotify.owned_trails_list` are "the SAME field" under the base name (v72 maps it at
   14); the trace effects section and `notify_all` now name `owned_trails_list`.
+- [11-19-2026] (00:33:14) M4 slice design, checked against official 3.4 before any code. Built in
+  this order, each test-first: 017 rows (`AvatarLevelExcelConfigData`; promote `costItems`,
+  `scoinCost`, `unlockMaxLevel`, `requiredPlayerLevel`; material `materialType` and `itemUse`;
+  weapon `weaponType`; artifact `equipType`, `setId`, `rankLevel`; affix `propValue`;
+  `ReliquaryLevelExcelConfigData`, `ReliquarySetExcelConfigData`, `EquipAffixExcelConfigData`),
+  055's `check_cost` and `pay` for materials (a missing count is `ITEM_COUNT_NOT_ENOUGH`, a stack
+  paid to zero sends `StoreItemDelNotify` after the change notify) and an `EquipSummary` on
+  artifacts, then `level.rs`, `equip/mod.rs`, the artifact links in the save, and the seam's
+  `AvatarUpgradeReq`, `WearEquipReq` and `TakeoffEquipReq`. Official rules replacing the agent
+  guesses above: `check_upgrade` answers `ITEM_COUNT_IS_ZERO` for count 0 and `FAIL` at the cap,
+  for a material that is not one `MATERIAL_EXP_FRUIT` with `ITEM_USE_ADD_EXP`, and when the cap
+  would still be reached without one item (`getTotalExpToLevel(cap) + item_exp <= total_exp +
+  gain`, official `checkAvatarUpgrade`); Mora is `max(1, floor(gain * ratio))`, the ratio the
+  `CONST_VALUE_AVATAR_UPGRADE_COST_RATIO` slot of the avatar's quality (`QUALITY_ORANGE_SP` 0,
+  `QUALITY_ORANGE` 1, `QUALITY_PURPLE` 2, the order official init writes them; any other quality
+  is `FAIL`); reaching the cap zeroes the exp (official `FormalAvatar::addExp`). `check_promote`:
+  open state 3 shut is `OPEN_STATE_NOT_OPEN`; `AVATAR_ON_MAX_BREAK_LEVEL` past the avatar's top
+  promote row; `AVATAR_LEVEL_LESS_THAN` below `unlockMaxLevel`; `PLAYER_LEVEL_LESS_THAN`; any cost
+  shortfall is `ITEM_COUNT_NOT_ENOUGH` (official `checkUpgradePromoteLevel`). Wear: a weapon of
+  another type, the item already worn by the avatar, or a weapon worn by another avatar while
+  this one has none is `FAIL` (official `EquipComp::wearEquip`); takeoff of the weapon is
+  `EQUIP_CAN_NOT_WAKE_OFF_WEAPON` and of an empty slot `FAIL`. Unit tests: the exp walk, the
+  upgrade and promote checks and effects, the swap rules, the equip prop sums (weapon affix, main
+  stat by level row, sub stats, set affixes), the save links and the material payment. In-game:
+  the level, ascend, equip and stats checks in `INDEX.md`. The seam reads the response's fight
+  prop maps from `props::fight_prop_map` until world-combat's `FightProps` is on main, and sends
+  `AvatarEquipChangeNotify` itself (048's weapon gadget does not exist yet).
