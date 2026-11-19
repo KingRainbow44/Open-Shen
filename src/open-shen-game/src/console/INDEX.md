@@ -12,8 +12,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
   ids or pack names through `Names`), `ArgError`.
 - `chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
-  ordered worker per player with its `TargetMemory`, the player's own permissions and text map,
-  `split_reply` (500-character messages, at most 10), `contact_profile`, `ChatFrontend`.
+  ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
+  login is dropped), the player's own permissions and text map, `split_reply` (500-character
+  messages, at most 10), `contact_profile`, `ChatFrontend`.
   - [ ] **In-game:** send the server contact `target <your uid>`, then `give 202 1`; the first
     reply says the target is set and the second grants to you, in that order.
   - [ ] **In-game:** with no permissions, send the server contact `give 202 1000`; the reply says
@@ -34,7 +35,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
-  rows, the node table refresh, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
+  rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past
   the reply deadline).
 - `mod.rs`: `CommandSpec`, `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `OpParser`,
   `CustomExec`, `Builtin`, the `Commands` world resource.

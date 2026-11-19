@@ -10,9 +10,16 @@ through, its friend list row, private chat to it and its pulled history.
 ---
 
 - `src/chat.rs`: `PrivateChatReq` (to the contact: echo, `PrivateChatRsp`, then `ContactMessage`;
-  an icon is `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`, any other uid
-  `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`), `PullPrivateChatReq` (the contact's last `pull_num`
-  lines, at most 100) and `PullRecentChatReq` (its last line).
+  an icon is `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`, a blank line
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, one past 500 characters after the trim
+  `PRIVATE_CHAT_CONTENT_TOO_LONG`, any other uid `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`),
+  `PullPrivateChatReq` (the contact's last `pull_num` lines, at most 100; any other uid
+  `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`), `PullRecentChatReq` (its last line) and
+  `ReadPrivateChatReq` (`SUCC` for the contact, else `PRIVATE_CHAT_READ_NOT_FRIEND`).
+  - [ ] **In-game:** open the server contact's chat twice; the gate trace shows one
+    `ReadPrivateChatReq` and `ReadPrivateChatRsp` pair per open and no resends.
+  - [ ] **In-game:** send the server contact a line of only spaces; no command runs and no reply
+    arrives.
   - [ ] **In-game:** with `command.*` granted, send the server contact `help`; the line shows as
     sent, and the reply lists the commands as chat messages from the contact.
   - [ ] **In-game:** with `command.give` granted, send the server contact `give 104003 10`; the
