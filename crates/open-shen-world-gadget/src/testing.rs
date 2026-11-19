@@ -17,9 +17,10 @@ use open_shen_resources::{
     SceneTables, Table as ResourceTable, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
-    ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
+    ItemId, ItemType, LifeState, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::{GroupIndex, GroupKey, GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, load_scene_scripts};
@@ -96,6 +97,7 @@ pub(crate) const LOST: ItemId = ItemId(104013);
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+pub(crate) const HILI_KILL_DROP: DropId = DropId(22010010);
 /// Holds `MONSTER_WEAPON`.
 pub(crate) const WEAPON_HILI: MonsterId = MonsterId(25010105);
 /// `MONSTER_ENV_ANIMAL` with a gather row giving one `LIZARD_TAIL`.
@@ -157,6 +159,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
+        r.on_event(record::<open_shen_world_combat::CreatureDied>);
     },
 };
 
@@ -326,6 +329,7 @@ fn monster_tables() -> MonsterTables {
     };
     let hili = MonsterRow {
         affix: vec![9009],
+        kill_drop_id: HILI_KILL_DROP,
         ..monster(HILI, "MONSTER_ORDINARY", "VISION_LEVEL_REMOTE")
     };
     let weapon_hili = MonsterRow {
@@ -679,6 +683,35 @@ impl Harness {
         set_anchor(&mut self.world, player, scene, pos);
         self.tick();
         avatar
+    }
+
+    /// Runs the registered notify handler for `msg` as `uid` sent it, then settles.
+    pub fn notify<M: Command>(&mut self, uid: Uid, msg: M) {
+        let ctx = HandlerCtx {
+            uid,
+            player: self.player(uid),
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Notify(handler)) = registry.handler(M::KIND) else {
+            panic!("no notify handler for {:?}", M::KIND);
+        };
+        handler(&mut self.world, &ctx, msg.into());
+        self.settle();
+    }
+
+    /// World-combat's props and life with `hp` max HP, as a monster row with curves would give.
+    pub fn give_hp(&mut self, entity: Entity, hp: f32) {
+        let mut entry = self.world.entity_mut(entity);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, hp)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((props, Life::ALIVE, HpGuards::default()));
     }
 
     pub fn walk(&mut self, avatar: Entity, pos: Vec3) {
