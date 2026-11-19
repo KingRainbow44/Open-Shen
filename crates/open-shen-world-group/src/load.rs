@@ -24,7 +24,9 @@ use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
     Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, GroupViewers, Handling,
 };
-use crate::persist::{BlockStore, DeadGroups, GroupSeeds, InstanceSeeds};
+use crate::persist::{
+    BlockStore, DeadGroups, GroupSeeds, InstanceSeeds, SavedMonsters, respawn_saved_monsters,
+};
 use crate::records::GroupRecords;
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
@@ -418,6 +420,7 @@ pub fn load_group(
     for extra in &state.extra {
         create(world, group, *extra);
     }
+    respawn_saved_monsters(world, group);
     let created = world.resource::<GroupLoadHooks>().created.clone();
     for hook in created {
         hook(world, group);
@@ -534,6 +537,7 @@ fn pick_flow_suite(world: &mut World, group: Entity, script: &GroupScript, mut s
 /// Official `cleanBin(this, 0)`; `GroupLoadHooks::cleaned` drops 048's gadget parts.
 fn clean_bin(world: &mut World, group: Entity) {
     reset_variables(world, group);
+    world.entity_mut(group).remove::<SavedMonsters>();
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.clean_for_refresh(ChestRecords::Clear);
         records.trigger_counts.clear();

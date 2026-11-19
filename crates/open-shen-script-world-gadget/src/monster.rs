@@ -492,6 +492,19 @@ mod tests {
     }
 
     #[test]
+    fn a_created_monster_is_saved_and_comes_back_when_its_group_loads_again() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0 }))",
+        );
+        harness.notify(own);
+        assert_eq!(harness.log(), ["0"]);
+        harness.unload(own);
+        let own = harness.load(7);
+        assert!(harness.monster(own, 10).is_some());
+        assert!(harness.monster(own, 11).is_some());
+    }
+
+    #[test]
     fn create_monster_takes_the_level_affixes_and_place_it_is_given() {
         let (mut harness, own, _) = harness(
             "Record(context, ScriptLib.CreateMonster(context, { config_id = 11, delay_time = 0, \

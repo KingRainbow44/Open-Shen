@@ -13,7 +13,7 @@ message GroupStateCompBin
   field 9 trigger_counts map<uint32,uint32> repeated
   field 10 last_refresh_ms fixed64 implicit
   field 11 revise_level uint32 implicit
-  reserved 12
+  field 12 persistent_extra uint32 repeated
 message MemberRef
   field 1 kind uint32 implicit
   field 2 config_id uint32 implicit
