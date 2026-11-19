@@ -92,7 +92,7 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     }
 }
 
-/// Official `initEnterSceneAvatar`, run on `InfoHooks::joined`: silent, the burst carries it.
+/// Official `initEnterSceneAvatar` without its appear avatar swap (057's); silent, in the burst.
 pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
     let avatars = on_field(world, player);
     if avatars.is_empty() || avatars.iter().any(|avatar| is_alive(world, *avatar)) {
@@ -327,20 +327,20 @@ mod tests {
     #[test]
     fn an_entry_after_a_no_hurt_death_takes_the_cut_and_revives_those_left_with_hp() {
         let mut scene = Scene::new();
-        let (first, second) = team(&mut scene);
-        drown(&mut scene, &[first], 50.0);
-        drown(&mut scene, &[second], 600.0);
+        let (current, other) = team(&mut scene);
+        drown(&mut scene, &[current], 600.0);
+        drown(&mut scene, &[other], 50.0);
         scene.clear();
 
         revive_on_entry(&mut scene.world, scene.player);
 
         assert_eq!(
-            (hp(&scene, first), state(&scene, first)),
-            (0.0, LifeState::Dead)
+            (hp(&scene, current), state(&scene, current)),
+            (500.0, LifeState::Alive)
         );
         assert_eq!(
-            (hp(&scene, second), state(&scene, second)),
-            (500.0, LifeState::Alive)
+            (hp(&scene, other), state(&scene, other)),
+            (0.0, LifeState::Dead)
         );
         assert!(!take_all_died_entry(&mut scene.world, scene.player));
         assert!(scene.kinds().is_empty());
