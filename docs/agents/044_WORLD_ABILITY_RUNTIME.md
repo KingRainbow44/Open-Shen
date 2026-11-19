@@ -755,8 +755,9 @@ Unit tests:
   `a_limbo_modifier_pushes_and_pops_the_limbo_pile`,
   `hp_threshold_ratio_follows_the_summed_modifier_property`,
   `server_buff_modifiers_use_their_own_id_space`, `an_element_modifier_attaches_an_aura`,
-  `a_modifier_past_its_duration_and_grace_is_expired`, `any_modifier_id_is_accepted_by_default`,
-  `a_modifier_id_above_a_set_bound_is_rejected`,
+  `a_modifier_past_its_duration_and_grace_is_expired`,
+  `a_modifier_id_above_2000_is_refused_by_default_as_official`,
+  `a_raised_bound_accepts_a_larger_modifier_id`,
   `a_state_emits_added_once_and_removed_when_its_pile_empties`.
 - `props.rs`: `modifier_properties_sum_into_the_ability_source`,
   `limited_properties_are_clamped_by_the_ability_prop_row`,
@@ -767,7 +768,8 @@ Unit tests:
   `ability_specials_are_the_last_fallback`.
 - `invoke.rs`: `only_fifty_entries_are_handled`,
   `a_non_authority_invoke_is_neither_forwarded_nor_dispatched`,
-  `team_entity_invokes_are_dispatched_for_any_sender`, `forward_peer_reaches_that_peer`,
+  `team_entity_invokes_are_dispatched_for_any_sender`,
+  `a_scene_entity_invoke_is_dispatched_and_forwarded_to_nobody`, `forward_peer_reaches_that_peer`,
   `a_missing_site_sends_an_invocation_fail_notify`, `forward_only_arguments_change_no_state`.
 - `meta.rs`: one test per handled row of the meta table, named for the state it changes
   (`modifier_change_added_applies_the_modifier`, `reinit_override_map_replaces_the_map`, ...).
@@ -775,7 +777,8 @@ Unit tests:
   `init_finish_caps_invokes_by_entity_kind`, `a_change_notify_for_a_monster_is_ignored`.
 - `sync.rs`: `sync_state_lists_every_applied_modifier`, `control_block_is_in_instance_order`,
   `default_override_name_encodes_as_an_empty_ability_string`,
-  `applied_abilities_skip_a_monster_without_overrides`.
+  `applied_abilities_skip_a_monster_without_overrides`,
+  `a_modifier_parented_by_the_scene_syncs_the_scene_entity_id`.
 
 In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
