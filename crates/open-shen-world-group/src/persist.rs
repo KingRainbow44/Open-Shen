@@ -78,6 +78,14 @@ impl BlockStore {
         state.groups.insert(group, envelope);
         state.dirty = true;
     }
+
+    pub(crate) fn remove(&mut self, block: BlockId, group: GroupId) {
+        if let Some(state) = self.0.get_mut(&block)
+            && state.groups.remove(&group).is_some()
+        {
+            state.dirty = true;
+        }
+    }
 }
 
 /// 031 calls it with the owner's block rows at each login; a block already held is newer.

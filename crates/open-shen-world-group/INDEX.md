@@ -21,8 +21,12 @@ and the save parts.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
   `ChallengeEventMarkType` among them) and `SANDBOX_TABLES`.
-- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
-  daily task group calls; the first registration's revise level goes to a load with no save.
+- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group` (the
+  last owner leaving clears the group's save), the daily task group calls; the first
+  registration's revise level goes to a load with no save.
+  - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
+    whose commissions include it again; its monsters are all back, at the revise level of the
+    adventure rank band that day.
 - `src/error.rs`: `GroupError`.
 - `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, and the published
   events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
@@ -32,11 +36,12 @@ and the save parts.
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
-  changes the saved suite or finds it gone), `unload_group`, the unload pass, dropping a
-  despawning scene's groups from 039's `despawning` hook (the pass sweeps any left over), the
-  seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in that call),
-  the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the `weathers`
-  gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
+  changes the saved suite or finds it gone), `unload_group`, `clear_group_bin` (official
+  `clearGroupBin`, also what an `UnregisterCleared` group's unload does), the unload pass,
+  dropping a despawning scene's groups from 039's `despawning` hook (the pass sweeps any left
+  over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
+  that call), the flow suite pick, and the `GroupSuiteNotify` and `GroupUnloadNotify` sends; the
+  `weathers` gate asks 039's `climate_at` with the group's Normal mesh cell and the scene's
   `scene_weather_areas`; `weather_cell` is 039's `WeatherCells` hook, which `PLUGIN`'s init
   installs, so a player's position weather needs it. Replacement takes only
   replaceable groups (`is_group_replaceable`); `set_group_replaceable` reruns it.

@@ -13,7 +13,7 @@ use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel}
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::SceneEnterDone;
 use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
+use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::weather::{self, ClimateType};
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -104,6 +104,10 @@ pub enum UnloadReason {
 pub(crate) struct FinishUnload(pub Entity);
 
 impl Event for FinishUnload {}
+
+/// Official "marked unregister cleared": its unload clears the save instead of storing it.
+#[derive(Component, Debug)]
+pub(crate) struct UnregisterCleared;
 
 /// Private: a reload asked for while a Lua call ran.
 #[derive(Debug)]
@@ -706,7 +710,9 @@ pub(crate) fn on_finish_unload(world: &mut World, finish: &FinishUnload) {
     };
     let (key, scene_id, block) = (held.key, held.scene_id, held.block);
     let has_npcs = !held.script.npcs.is_empty();
-    if let Err(error) = store_group(world, group, block) {
+    if world.get::<UnregisterCleared>(group).is_some() {
+        clear_group_bin(world, scene_id, key.group);
+    } else if let Err(error) = store_group(world, group, block) {
         error!("group {}: save on unload failed: {error}", key.group);
     }
     let members: Vec<Entity> = world
@@ -801,6 +807,25 @@ pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
         kind,
         SceneKind::Dungeon | SceneKind::HomeWorld | SceneKind::HomeRoom
     )
+}
+
+/// Official `clearGroupBin`; a home's is a no-op, as its `saveGroupToBin`.
+pub(crate) fn clear_group_bin(world: &mut World, scene_id: SceneId, group: GroupId) {
+    if let Some(scene) = scene_entity(world, scene_id)
+        && world
+            .get::<SceneRoot>(scene)
+            .is_some_and(|root| root.kind == SceneKind::Dungeon)
+        && let Some(mut seeds) = world.get_mut::<InstanceSeeds>(scene)
+    {
+        seeds.0.0.remove(&group);
+    }
+
+    let block = world
+        .get_resource::<SceneScripts>()
+        .and_then(|scripts| Some(scripts.0.get(&scene_id)?.entries.get(&group)?.0));
+    if let Some(block) = block {
+        world.resource_mut::<BlockStore>().remove(block, group);
+    }
 }
 
 /// Home saves only into seeds 052 attached (official home `saveGroupToBin` is a no-op).
@@ -957,8 +982,10 @@ mod tests {
 
     use super::*;
     use crate::dynamic::{
-        register_daily_task_groups, register_dynamic_group, unregister_dynamic_group,
+        register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
+        unregister_dynamic_group,
     };
+    use crate::group::MemberKind;
     use crate::suite::set_suite;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
@@ -967,6 +994,12 @@ mod tests {
 gadgets = { { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
 init_config = { suite = 1 }
 suites = { { gadgets = { 1 }, rand_weight = 100 } }
+"#;
+
+    const MONSTER: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
 "#;
 
     const EMPTY: &str = "init_config = { suite = 1 }\nsuites = { { rand_weight = 100 } }";
@@ -1187,6 +1220,60 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
 
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert_eq!(records.revise_level, 2);
+    }
+
+    #[test]
+    fn a_daily_task_group_registered_again_loads_fresh_at_the_new_revise_level() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, MONSTER)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let daily = [GroupId(3)];
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 4).unwrap();
+        harness.settle();
+
+        let group = harness.group(scene, 3).unwrap();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+
+        unregister_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily);
+        harness.settle();
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 9).unwrap();
+        harness.settle();
+
+        let group = harness.group(scene, 3).unwrap();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 9);
+        assert!(records.dead.is_empty());
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn unregistering_a_group_that_is_not_loaded_drops_its_save() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, MONSTER)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        let daily = [GroupId(3)];
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 4).unwrap();
+        let group = harness.load(scene, 3);
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        assert!(harness.group(scene, 3).is_none());
+
+        unregister_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily);
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 9).unwrap();
+        let group = harness.load(scene, 3);
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 9);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
     }
 
     #[test]

@@ -5,7 +5,9 @@ use open_shen_types::{GroupId, SceneId, Uid};
 
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, GroupKey, GroupLife};
-use crate::load::{GroupReload, UnloadReason, reload_scene, unload_group};
+use crate::load::{
+    GroupReload, UnloadReason, UnregisterCleared, clear_group_bin, reload_scene, unload_group,
+};
 use open_shen_world_scene::scene::scene_entity;
 
 /// Runtime only, as official: quest state registers again on `PlayerPhase::Spawned` (058).
@@ -92,7 +94,7 @@ fn register(
     Ok(())
 }
 
-/// The group unloads once no owner holds it.
+/// Once no owner holds it, the group's save goes (official `clearGroupBin`) and it unloads.
 pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId) {
     let mut dynamic = world.resource_mut::<DynamicGroups>();
     let Some(entry) = dynamic.0.get_mut(&(scene, group)) else {
@@ -103,6 +105,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
         return;
     }
     dynamic.0.remove(&(scene, group));
+    clear_group_bin(world, scene, group);
+
     let Some(scene_entity) = scene_entity(world, scene) else {
         return;
     };
@@ -111,6 +115,7 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
         group,
     });
     if let Some(loaded) = loaded {
+        world.entity_mut(loaded).insert(UnregisterCleared);
         unload_group(world, loaded, UnloadReason::Unregistered);
     }
 }
