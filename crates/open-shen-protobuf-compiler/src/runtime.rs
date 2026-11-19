@@ -46,13 +46,23 @@ fn list(errors: &[Diagnostic]) -> String {
     lines.join("; ")
 }
 
+/// The version crate a load replaces: what it left out stays as it was compiled.
+pub struct CompiledVersion<'a> {
+    pub name: &'a str,
+    /// The version crate's `DESCRIPTORS`, parallel to base.
+    pub set: &'a DescriptorSet,
+    /// Base message names from the manifest; each must get a cmd id, as in the build.
+    pub first_packets: &'a [&'a str],
+}
+
 /// Pairs `version_dir` with `base` by the build's rules; `shared_files` is base's `SHARED_FILES`.
 pub fn load_version_schema(
     base: &DescriptorSet,
     shared_files: &[(&str, &str)],
-    version: &str,
+    compiled: &CompiledVersion<'_>,
     version_dir: &Path,
 ) -> Result<LoadOutcome, LoadError> {
+    let version = compiled.name;
     let (version_files, _) = load::read_proto_dir(version_dir)?;
     let shared: Vec<SourceFile> = shared_files
         .iter()
@@ -62,7 +72,7 @@ pub fn load_version_schema(
         })
         .collect();
     let mut diags = Diagnostics::new(Scope::Version(version.to_owned()));
-    let loaded = load(base, &shared, &version_files, &mut diags);
+    let loaded = load(base, compiled, &shared, &version_files, &mut diags);
     let (errors, warnings): (Vec<Diagnostic>, Vec<Diagnostic>) = diags
         .list
         .into_iter()
@@ -81,6 +91,7 @@ pub fn load_version_schema(
 
 fn load(
     base: &DescriptorSet,
+    compiled: &CompiledVersion<'_>,
     shared: &[SourceFile],
     version_files: &[SourceFile],
     diags: &mut Diagnostics,
@@ -100,7 +111,7 @@ fn load(
         shared: shared.iter().map(|file| file.name.clone()).collect(),
     };
     Some((
-        loaded_schema(base, &view, &pairing, &pool, &files),
+        loaded_schema(base, compiled.set, &view, &pairing, &pool, &files),
         unpaired_fields,
     ))
 }
@@ -179,24 +190,28 @@ fn view_field(base: &DescriptorSet, field: &FieldDescriptor) -> ViewField {
     }
 }
 
-/// Base messages take the version's numbers, version-only ones are appended after them.
+/// Paired base messages take the version's numbers, unpaired ones keep the compiled numbers.
 fn loaded_schema(
     base: &DescriptorSet,
+    compiled: &DescriptorSet,
     view: &BaseView,
     pairing: &Pairing,
     pool: &DescriptorPool,
     files: &Files,
 ) -> LoadedSchema {
-    let mut set = base.clone();
+    let mut set = compiled.clone();
     let kept = |index: usize| {
         view.messages[index].shared || pairing.paired.contains_key(&MessageId(index))
     };
     for (index, message) in set.messages.to_mut().iter_mut().enumerate() {
-        let shared = view.messages[index].shared;
-        let numbers = pairing.numbering.messages.get(&MessageId(index));
+        let numbers = pairing
+            .numbering
+            .messages
+            .get(&MessageId(index))
+            .filter(|_| !view.messages[index].shared);
         for (field_index, field) in message.fields.to_mut().iter_mut().enumerate() {
-            if !shared {
-                let wire = numbers.and_then(|numbers| numbers.fields[field_index].as_ref());
+            if let Some(numbers) = numbers {
+                let wire = numbers.fields[field_index].as_ref();
                 field.number = wire.map_or(0, |wire| wire.number);
                 // Leaked: `Mask` holds a static slice, and a load is a rare operator action.
                 field.mask = wire
@@ -204,10 +219,15 @@ fn loaded_schema(
                     .map(|steps| Mask::new(Vec::leak(steps)));
             }
             if let Some(payload) = &mut field.payload {
-                payload
+                let base_payload = base.messages[index].fields[field_index].payload.as_ref();
+                let targets = base_payload.expect("version sets keep base's payload fields");
+                let messages = targets
                     .messages
-                    .to_mut()
-                    .retain(|&(_, target)| kept(target as usize));
+                    .iter()
+                    .filter(|entry| kept(entry.1 as usize) || payload.messages.contains(entry))
+                    .copied()
+                    .collect();
+                payload.messages = Cow::Owned(messages);
             }
         }
     }

@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use open_shen_protobuf::CmdId;
-use open_shen_protobuf::reflect::DescriptorSet;
 use open_shen_protobuf_compiler::DiagnosticKind;
-use open_shen_protobuf_compiler::runtime::{LoadError, load_version_schema};
-use open_shen_protobuf_fixtures::game::{OnlyInV99Req, PingReq};
+use open_shen_protobuf_compiler::runtime::{CompiledVersion, LoadError, load_version_schema};
+use open_shen_protobuf_fixtures::game::{EnterSceneDoneRsp, OnlyInV99Req, PingReq};
 use open_shen_protobuf_fixtures::{
     DESCRIPTORS, MessageKind, Packet, ProtoError, SHARED_FILES, Version,
 };
@@ -51,6 +50,22 @@ fn edited_copy(version: &str, name: &str, edit: impl FnOnce(String) -> String) -
     dir
 }
 
+/// What the facade's `load_schema` passes for `version`.
+fn compiled(version: Version) -> CompiledVersion<'static> {
+    match version {
+        Version::V98 => CompiledVersion {
+            name: "v98",
+            set: &open_shen_protobuf_fixtures_v98::DESCRIPTORS,
+            first_packets: &["PingReq"],
+        },
+        Version::V99 => CompiledVersion {
+            name: "v99",
+            set: &open_shen_protobuf_fixtures_v99::DESCRIPTORS,
+            first_packets: &["PingReq", "OnlyInV99Req"],
+        },
+    }
+}
+
 fn message_index(kind: MessageKind) -> u32 {
     let index = DESCRIPTORS
         .messages
@@ -69,15 +84,16 @@ fn encode(version: Version, packet: impl Into<Packet>) -> (CmdId, Vec<u8>) {
 #[test]
 fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
     let _turn = turn();
-    let compiled: [(Version, &DescriptorSet); 2] = [
-        (Version::V98, &open_shen_protobuf_fixtures_v98::DESCRIPTORS),
-        (Version::V99, &open_shen_protobuf_fixtures_v99::DESCRIPTORS),
-    ];
-    for (version, set) in compiled {
+    for version in [Version::V98, Version::V99] {
         let name = version.name();
-        let outcome = load_version_schema(&DESCRIPTORS, SHARED_FILES, name, &proto_dir(name))
-            .expect("the fixture version loads");
-        assert_eq!(outcome.schema.set, *set, "{name}");
+        let outcome = load_version_schema(
+            &DESCRIPTORS,
+            SHARED_FILES,
+            &compiled(version),
+            &proto_dir(name),
+        )
+        .expect("the fixture version loads");
+        assert_eq!(outcome.schema.set, *compiled(version).set, "{name}");
         let mut cmd_ids: Vec<(u32, u16)> = MessageKind::ALL
             .iter()
             .filter_map(|&kind| Some((message_index(kind), version.cmd_id(kind)?.0)))
@@ -85,7 +101,13 @@ fn runtime_loader_correlates_by_the_same_rules_as_the_build() {
         cmd_ids.sort_unstable();
         assert_eq!(outcome.schema.cmd_ids, cmd_ids, "{name}");
     }
-    let v98 = load_version_schema(&DESCRIPTORS, SHARED_FILES, "v98", &proto_dir("v98")).unwrap();
+    let v98 = load_version_schema(
+        &DESCRIPTORS,
+        SHARED_FILES,
+        &compiled(Version::V98),
+        &proto_dir("v98"),
+    )
+    .unwrap();
     let kinds: Vec<DiagnosticKind> = v98.report.warnings.iter().map(|w| w.kind).collect();
     assert_eq!(
         kinds,
@@ -116,6 +138,40 @@ fn runtime_loader_refuses_a_schema_with_a_correlation_error() {
     };
     assert_eq!(
         encode(Version::V99, ping),
+        (CmdId(101), vec![0x20, 0x96, 0x01])
+    );
+}
+
+fn ping() -> PingReq {
+    PingReq {
+        seq: 150,
+        ..PingReq::default()
+    }
+}
+
+#[test]
+fn installed_schema_keeps_compiled_numbers_for_a_command_it_omits() {
+    let _turn = turn();
+    let dir = edited_copy("v99", "omitted", |text| {
+        let start = text
+            .find("message EnterSceneDoneRsp")
+            .expect("fixture has it");
+        let end = start + text[start..].find("}\n").expect("message closes") + 2;
+        format!("{}{}", &text[..start], &text[end..])
+    });
+    Version::V99.load_schema(&dir).expect("loads");
+    let done = EnterSceneDoneRsp {
+        retcode: 1,
+        ..EnterSceneDoneRsp::default()
+    };
+    assert_eq!(
+        encode(Version::V99, done.clone()),
+        (CmdId(104), vec![0x28, 0x01])
+    );
+    let decoded = Version::V99.decode(CmdId(104), &[0x28, 0x01]).unwrap();
+    assert_eq!(decoded, done.into());
+    assert_eq!(
+        encode(Version::V99, ping()),
         (CmdId(101), vec![0x20, 0x96, 0x01])
     );
 }

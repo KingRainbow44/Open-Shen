@@ -182,10 +182,11 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
             "pub fn load_schema(self, dir: &::std::path::Path) -> ::core::result::Result<{runtime}::LoadReport, {runtime}::LoadError>"
         ),
         &|v| {
+            let first: Vec<String> = v.first_packets.iter().map(|name| literal(name)).collect();
             format!(
-                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, {}::NAME, dir).map(|outcome| {{ {}::install_schema(outcome.schema); outcome.report }})",
+                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, &{runtime}::CompiledVersion {{ name: {0}::NAME, set: &{0}::DESCRIPTORS, first_packets: &[{1}] }}, dir).map(|outcome| {{ {0}::install_schema(outcome.schema); outcome.report }})",
                 crate_of(v),
-                crate_of(v)
+                first.join(", ")
             )
         },
     );
