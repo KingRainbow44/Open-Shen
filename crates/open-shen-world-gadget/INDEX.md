@@ -27,9 +27,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a puzzle search point in Mondstadt (`drop_tag` `搜刮点解谜通用蒙德`,
     gadget 70210101); its loot falls beside it and can be picked into the bag.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133002141 config 141001
-    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal reaches
-    the bag (straight in on a pack carrying `Server/DropMaterial.json`, else picked from the
-    ground).
+    (gadget 70217013, `chest_drop_id = 21920001`); it vanishes at once and the spincrystal (141001,
+    `autoPick` in `Server/DropMaterial.json`) goes straight to the bag.
   - [ ] **In-game:** investigate the search point at scene 3 group 133001126 config 1841
     (`drop_tag` `搜刮点解谜通用蒙德`); its sparkle is gone at once.
   - [ ] **In-game:** pick the Radiant Spincrystal at scene 3 group 133009360 config 360001, which
@@ -146,10 +145,11 @@ monster weapons and the monster death pipeline.
   (owner-only, official scatter ring, the item's or the default material gadget, `trifle_gadget`
   content), pickup and the 600 s expiry, both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
-    fall around it, only adventure and character exp reach the bag at once, and walking to each
-    drop picks it into the bag.
-  - [ ] **In-game:** on a pack carrying `Server/DropMaterial.json`, open a Mondstadt chest that
-    drops Anemo Sigils (221001); the sigils go straight to the bag while the rest falls.
+    fall around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils)
+    reach the bag at once, and walking to each drop picks it into the bag.
+  - [ ] **In-game:** open a common Mondstadt chest (`解谜低级蒙德`, drop 52010400 at level 25);
+    its 3 Anemo Sigils (305, `autoPick` in `Server/DropMaterial.json`) go straight to the bag
+    while the rest falls.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
