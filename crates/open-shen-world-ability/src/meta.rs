@@ -110,8 +110,9 @@ pub(crate) fn handle(
             let key = modifier_key(&head);
             let finite =
                 change.remain_durability.is_finite() && change.reduce_durability.is_finite();
+            let parent = parent_of(world, sender, entity, &head);
             let Some(modifier) = modifier_mut(world, entity, &head) else {
-                return Err(AbilityError::NoModifier(entity, key.1));
+                return Err(missing_modifier(world, entity, parent, &head));
             };
             if !finite {
                 debug!("{entity}: modifier {key:?} durability is not finite, dropped");
@@ -172,10 +173,36 @@ fn missing_instance(world: &World, entity: Entity, id: InstancedAbilityId) -> Ab
     }
 }
 
+/// `Unseen` when the parent holder has `unseen_adds`: its modifier may never have been stored.
+fn missing_modifier(
+    world: &World,
+    entity: Entity,
+    parent: Option<Entity>,
+    head: &AbilityInvokeEntryHead,
+) -> AbilityError {
+    match parent.filter(|&parent| has_unseen_adds(world, parent)) {
+        Some(parent) => AbilityError::Unseen(parent, InstancedAbilityId(head.instanced_ability_id)),
+        None => AbilityError::NoModifier(entity, modifier_key(head).1),
+    }
+}
+
 fn has_unseen_adds(world: &World, entity: Entity) -> bool {
     world
         .get::<Abilities>(entity)
         .is_some_and(|abilities| abilities.unseen_adds)
+}
+
+/// Owner of the parent ability: the head's `target_id`, else the entry's entity.
+fn parent_of(
+    world: &World,
+    sender: &InvokeCtx,
+    entity: Entity,
+    head: &AbilityInvokeEntryHead,
+) -> Option<Entity> {
+    match head.target_id {
+        0 => Some(entity),
+        target => resolve(world, sender.scene, target),
+    }
 }
 
 fn modifier_key(head: &AbilityInvokeEntryHead) -> ModifierKey {
@@ -207,18 +234,15 @@ fn modifier_change(
     change: &AbilityMetaModifierChange,
 ) -> Result<(), AbilityError> {
     let key = modifier_key(head);
+    let parent = parent_of(world, sender, entity, head);
     if change.action == ModifierAction::REMOVED {
         return match remove_modifier(world, entity, key) {
             Some(_) => Ok(()),
-            None => Err(AbilityError::NoModifier(entity, key.1)),
+            None => Err(missing_modifier(world, entity, parent, head)),
         };
     }
 
     // An unresolved `target_id` has no parent instance, as official; only the name is left.
-    let parent = match head.target_id {
-        0 => Some(entity),
-        target => resolve(world, sender.scene, target),
-    };
     let parent_ability = InstancedAbilityId(head.instanced_ability_id);
     let held = parent
         .and_then(|parent| world.get::<Abilities>(parent))

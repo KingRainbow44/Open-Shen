@@ -220,9 +220,10 @@ pub(crate) fn dispatch(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityFloatValue, AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry,
-        AbilityString, ForwardType, ability_invoke_entry::AbilityData, ability_scalar_value_entry,
-        ability_string,
+        AbilityFloatValue, AbilityInvokeArgument, AbilityInvokeEntryHead,
+        AbilityMetaModifierChange, AbilityMetaModifierDurabilityChange, AbilityScalarValueEntry,
+        AbilityString, ForwardType, ModifierAction, ability_invoke_entry::AbilityData,
+        ability_scalar_value_entry, ability_string,
     };
     use open_shen_proto::{Command, Version};
     use open_shen_resources::key_hash;
@@ -258,6 +259,20 @@ mod tests {
                 origin: 72,
                 bytes: vec![8, 1],
             },
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    /// A meta entry on unseen instance 40, modifier 4.
+    fn on_unseen(entity_id: u32, ability_data: AbilityData) -> AbilityInvokeEntry {
+        AbilityInvokeEntry {
+            entity_id,
+            head: Some(AbilityInvokeEntryHead {
+                instanced_ability_id: 40,
+                instanced_modifier_id: 4,
+                ..AbilityInvokeEntryHead::default()
+            }),
+            ability_data,
             ..AbilityInvokeEntry::default()
         }
     }
@@ -557,6 +572,40 @@ mod tests {
         harness.ability_invoke(OWNER, notify(vec![remove]));
 
         assert_eq!(harness.sent::<AbilityInvocationsNotify>().len(), 2);
+        assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_modifier_of_an_unseen_ability_fails_nothing_when_changed_or_removed() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let id = harness.entity_id(avatar);
+        harness.clear_sent();
+        let added = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
+            modifier_local_id: 1,
+            ..AbilityMetaModifierChange::default()
+        });
+        let durability =
+            AbilityData::AbilityMetaModifierDurabilityChange(AbilityMetaModifierDurabilityChange {
+                remain_durability: 1.0,
+                ..AbilityMetaModifierDurabilityChange::default()
+            });
+        let removed = AbilityData::AbilityMetaModifierChange(AbilityMetaModifierChange {
+            action: ModifierAction::REMOVED,
+            ..AbilityMetaModifierChange::default()
+        });
+
+        harness.ability_invoke(
+            OWNER,
+            notify(vec![
+                raw(id, AbilityInvokeArgument::ABILITY_META_ADD_NEW_ABILITY),
+                on_unseen(id, added),
+                on_unseen(id, durability),
+                on_unseen(id, removed),
+            ]),
+        );
+
         assert!(harness.sent::<AbilityInvocationFailNotify>().is_empty());
     }
 
