@@ -1,0 +1,25 @@
+syntax = "proto3";
+package open_shen.world_combat;
+
+// Save parts of this crate; field numbers are the save format and never change.
+
+// Tag `world-combat/avatar-combat-state`, scope Player, on the player root.
+message AvatarCombatStateCompBin {
+  // Ascending guid.
+  repeated AvatarCombatBin avatars = 1;
+}
+
+// Fields 5 and up are left for satiation, server buffs and HP debts.
+message AvatarCombatBin {
+  uint64 guid = 1;
+  float cur_hp = 2;
+  float cur_energy = 3;
+  // `LifeState`.
+  uint32 life_state = 4;
+}
+
+// Tag `world-combat/stamina`, scope Player, on the player root: hundredths, as `StaminaValue`.
+message StaminaCompBin {
+  uint32 cur_persist = 1;
+  uint32 cur_temporary = 2;
+}

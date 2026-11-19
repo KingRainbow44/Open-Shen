@@ -9,6 +9,9 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
 
 ---
 
+- `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
+- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` and `StaminaCompBin`; pinned by
+  `proto/schema.lock`.
 - `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar or the scene team), `clear_energy`.
@@ -43,6 +46,9 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar)
+  and `world-combat/stamina`.
+  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `CreatureLevel`, `MpScale`,
@@ -60,6 +66,7 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     the attributes page and the HP bar keeps the same fraction.
   - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
     every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+- `src/proto.rs`: The generated `open_shen.world_combat` save messages.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
   `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler.

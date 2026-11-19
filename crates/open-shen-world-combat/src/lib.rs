@@ -7,7 +7,9 @@ pub mod events;
 pub mod guard;
 pub mod hp;
 pub mod life;
+pub mod persist;
 pub mod props;
+pub mod proto;
 pub mod stamina;
 
 #[cfg(test)]
@@ -62,6 +64,8 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_request(stamina::on_stamina_step);
+    r.persist(persist::AVATAR_COMBAT_STATE);
+    r.persist(persist::STAMINA);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

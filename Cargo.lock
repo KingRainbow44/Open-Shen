@@ -2555,6 +2555,8 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
  "open-shen-world-scene",
