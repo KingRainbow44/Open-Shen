@@ -31,7 +31,8 @@ elemental energy and in-scene stamina.
 - `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
-  taken only up to official's 50). A dropped hit is forwarded with its damage cleared.
+  taken only up to official's 50, and only those forwarded under a strict switch). A dropped hit
+  is forwarded with its damage cleared.
 - `src/fall.rs`: `FallHurt` (`CONST_VALUE_FALL_HURT`) and the `ENTITY_MOVE` fall damage handler,
   which hurts on every `LAND_SPEED` entry with no repeat check, as official.
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the

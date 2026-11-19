@@ -136,9 +136,10 @@ server action except where noted: `EvtAnimatorParameterNotify`, `EvtFaceToDirNot
 skill_id }`), and `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`, whose hits go through the
 same `hit::take_hit` before the notify is forwarded. As official `onEvtBeingHitsCombineNotify`,
 the combined notify takes only its first 50 hits (`warn!` when longer) and is forwarded whole
-`TO_ALL` whatever its `forward_type`. A hit `take_hit` drops for `NegativeDamage` or `OverLimit`
-is forwarded inside these notifies with its damage cleared; a `NonFinite` one is forwarded as
-sent, as official.
+`TO_ALL` whatever its `forward_type`. With `max_hit_damage` set or `check_hit_sender` on, the list
+is cut to those 50 first, so no unchecked hit reaches the peers. A hit `take_hit` drops for
+`NegativeDamage` or `OverLimit` is forwarded inside these notifies with its damage cleared; a
+`NonFinite` one is forwarded as sent, as official.
 
 ```rust
 fn forward_evt<M: Command + Clone>(world: &mut World, ctx: &HandlerCtx, msg: M,
@@ -247,8 +248,8 @@ for the standalone notifies that forward it anyway), and returns `Forward { abou
 or `Drop` for `Drop(_)`.
 A missing defender forwards about `None` (039 then sends to the whole scene; the official server
 uses the sender's current avatar's viewers, close enough for an entry every client ignores).
-`Apply` also pushes an `AcceptedHit { attacker, defender, damage, attack_tag, element }` to
-`PendingHits`. `apply_pending_hits` skips a defender an earlier hit killed, emits
+`Apply` also pushes an `AcceptedHit { defender, attacker, attacker_uid, reason, damage, element }`
+to `PendingHits`. `apply_pending_hits` skips a defender an earlier hit killed, emits
 `CreatureDamaged { target, attacker, attacker_uid, amount, element }`, and for an avatar defender
 also `AvatarBeaten { uid, scene, avatar, attacker }`, then calls `change_hp(defender, HpChange {
 delta: -damage, reason, source: attacker, .. })` per hit in arrival order. `reason` follows
@@ -300,7 +301,8 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
    the uid directly (client gadgets, summons); a weapon or avatar walks `ChildOf` to the player.
 3. Emit `CreatureDied { entity, scene, killer: Option<Uid>, killer_entity: Option<Entity>,
    reason: HpReason, attack_tag: Option<String> }` (the shape 048 and 049 assumed, plus
-   `scene`, `killer_entity` and the killing hit's attack tag for 061).
+   `scene`, `killer_entity` and an attack tag for 061). Only a kill whose `HpChange` passes a
+   tag carries one; a hit kill has none until `recompute.rs` resolves the attack config.
    World-gadget subscribes: 049 for monsters (drops, `MonsterDied`, group records), 048 for
    gadgets. This crate rolls no drops.
 4. Avatar: emit `AvatarDied { uid, avatar: Guid, die_type, scene, killer: Option<Entity> }` (046
@@ -505,9 +507,10 @@ pub fn heal_paying_debts(world: &mut World, avatar: Entity, amount: f32, mute: b
      debt reason notify (`REDUCE_ABILITY`, or `PAY_FINISH` at 0), then `CUR_HP_PAID_DEBTS = 0`
      and its update.
   2. When `healed > 0`: the `CUR_HP` update.
-  3. When either is above 0: `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry
+  3. Not built: official sends `CombatInvocationsNotify` with one `BEING_HEALED_NTF` entry
      (`EvtBeingHealedNotify { target_id, source_id, heal_amount: repaid + healed, heal_tag }`,
-     `FORWARD_TYPE_TO_ALL`).
+     `FORWARD_TYPE_TO_ALL`) when either is above 0, but `CombatData` has no typed payload for
+     argument 16 and `heal_paying_debts` takes no heal tag.
   4. When `healed > 0`: `EntityFightPropChangeReasonNotify { prop_type: CUR_HP, prop_delta:
      healed, reason: ABILITY, or NONE when `mute` (the action's `muteHealEffect`),
      change_hp_reason: ADD_ABILITY }`, and 042's `AvatarHpChanged`.
@@ -591,9 +594,8 @@ Sent:
   state notifies.
 - `ServerBuffChangeNotify`, `AvatarSatiationDataNotify`, `AllShareCDDataNotify`.
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
-  `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, and `CombatInvocationsNotify`
-  (`BEING_HEALED_NTF`), in `heal_paying_debts`' order (debt, paid debt, debt reason, paid debt
-  reset, HP, being healed, HP reason).
+  `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
+  debt, debt reason, paid debt reset, HP, HP reason). The `BEING_HEALED_NTF` entry is not built.
 
 Ordering the client sees for one `CombatInvocationsNotify` from a peer: forwarded combat entries
 (including the hit), then `EntityFightPropUpdateNotify`, then `LifeStateChangeNotify` when the hit
@@ -620,6 +622,7 @@ Unit tests:
   `a_standalone_being_hit_notify_is_validated_then_forwarded_whole`,
   `a_combined_notify_takes_every_hit_and_goes_to_everyone`,
   `a_combined_notify_takes_only_its_first_50_hits_but_forwards_them_all`,
+  `a_combined_notify_under_a_strict_switch_forwards_only_the_hits_it_took`,
   `a_hit_over_the_damage_limit_is_forwarded_with_no_damage`,
   `a_hit_notify_from_a_player_outside_any_scene_is_dropped`.
 - `hit.rs`: `a_non_finite_float_drops_the_entry`, `a_dropped_hit_is_not_forwarded`,
@@ -815,3 +818,6 @@ None.
   refuses a `max_hit_damage` that is not a positive number and warns on `recompute_damage`. The
   Design and Tests sections now describe the built API, and 044, 045 and 049 carry a progress
   line on `DieReason` becoming `HpReason`.
+- [11-19-2026] (03:02:00) Second review fixes: under a strict `CombatLimits` switch the combined
+  hit notify forwards only the 50 hits it took; the Design section's `AcceptedHit`, hit-kill
+  attack tag and `BEING_HEALED_NTF` step now match the code.
