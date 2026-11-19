@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_resources::AbilityState;
+use open_shen_resources::{AbilityKey, AbilityState};
+use open_shen_types::AbilityHash;
 use open_shen_world_combat::{HpGuards, Pile, PileSlot};
 
 use crate::modifier::ModifierKey;
@@ -13,6 +14,17 @@ pub struct AbilityStates(BTreeMap<AbilityState, u32>);
 impl AbilityStates {
     pub fn has(&self, state: AbilityState) -> bool {
         self.0.contains_key(&state)
+    }
+}
+
+/// The enabled talents' `UnlockTalentParam` entries, by ability name and `talentParam`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TalentParams(pub(crate) BTreeSet<(AbilityHash, AbilityKey)>);
+
+impl TalentParams {
+    /// Official `ByUnlockTalentParam`, asked of the caster's top owner avatar.
+    pub fn has(&self, ability: AbilityHash, param: AbilityKey) -> bool {
+        self.0.contains(&(ability, param))
     }
 }
 

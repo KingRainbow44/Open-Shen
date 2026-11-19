@@ -1,14 +1,18 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_resources::{AbilityKey, ConfigEntity, EntityAbility, ResourcePack, key_hash};
+use open_shen_resources::{
+    AbilityKey, ConfigEntity, EntityAbility, ResourcePack, TalentMixin, key_hash,
+};
 use open_shen_types::{AbilityHash, GadgetId, MonsterId};
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
 
+use crate::ids::InstancedAbilityId;
 use crate::instance::{Abilities, DEFAULT_OVERRIDE, InitState, Origin, remove_ability};
+use crate::state::TalentParams;
 use crate::sync::send_ability_change;
 
 /// One wanted embryo; embryo ids are positional, so the order of a wanted list matters.
@@ -86,7 +90,8 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     wanted
 }
 
-/// Diffs the entity's embryo instances against `wanted`, returning whether any changed.
+/// Diffs the entity's embryo instances against `wanted`, returning whether any changed; new
+/// instances take the talent specials, as official `ActorAbility::init`.
 pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) -> bool {
     let current: Vec<(crate::ids::InstancedAbilityId, AbilityHash, AbilityKey)> = world
         .get::<Abilities>(entity)
@@ -120,8 +125,10 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
         }
     }
 
+    let fresh = current.is_empty();
     let data = world.resource::<GameData>().0.clone();
     world.entity_mut(entity).entry::<Abilities>().or_default();
+    let mut added = Vec::new();
     for want in missing {
         let Some(config) = data.ability().configs.by_hash(want.name) else {
             if world.resource_mut::<MissingConfigs>().0.insert(want.name) {
@@ -133,10 +140,12 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
             continue;
         };
         let mut abilities = world.get_mut::<Abilities>(entity).expect("inserted above");
-        abilities.insert(None, config.clone(), want.override_name, want.origin);
-        changed = true;
+        added.push(abilities.insert(None, config.clone(), want.override_name, want.origin));
     }
-    changed
+
+    let seed = if fresh { Seed::Both } else { Seed::Server };
+    seed_talent_specials(world, entity, &added, seed);
+    changed || !added.is_empty()
 }
 
 /// React schedule: rebuilds an avatar's embryos on a new avatar or a grant change.
@@ -144,17 +153,25 @@ pub(crate) fn sync_granted_abilities(
     world: &mut World,
     avatars: &mut QueryState<GrantQuery, GrantFilter>,
 ) {
-    let changed: Vec<(Entity, bool)> = avatars
+    let changed: Vec<(Entity, bool, bool)> = avatars
         .iter(world)
-        .map(|(avatar, abilities)| (avatar, abilities.is_some()))
+        .map(|(avatar, abilities, talents)| {
+            let talents_changed = talents.is_some_and(|talents| talents.is_changed());
+            (avatar, abilities.is_some(), talents_changed)
+        })
         .collect();
-    for (avatar, existed) in changed {
+    for (avatar, existed, talents_changed) in changed {
         let wanted = avatar_wanted(world, avatar);
         let refreshed = reconcile(world, avatar, &wanted);
+        if talents_changed {
+            refresh_talents(world, avatar);
+        }
+
         let initialized = world
             .get::<Abilities>(avatar)
             .is_some_and(|abilities| abilities.init == InitState::Finished);
-        if existed && refreshed && initialized && world.get::<InScene>(avatar).is_some() {
+        let in_scene = world.get::<InScene>(avatar).is_some();
+        if existed && (refreshed || talents_changed) && initialized && in_scene {
             send_ability_change(world, avatar);
         }
     }
@@ -258,22 +275,296 @@ fn non_humanoid_list(data: &ResourcePack) -> Option<&Vec<String>> {
     list
 }
 
-pub(crate) type GrantQuery = (Entity, Option<&'static Abilities>);
-pub(crate) type GrantFilter = (With<Avatar>, Or<(Added<Avatar>, Changed<GrantedAbilities>)>);
+/// Summed `ModifyAbility` entries for one ability special.
+#[derive(Clone, Copy, Debug, Default)]
+struct SpecialChange {
+    delta: f32,
+    ratio: f32,
+}
+
+/// Official `target_ability_special_map_` and the `UnlockTalentParam`s of every granted talent.
+#[derive(Default)]
+struct TalentEffects {
+    specials: BTreeMap<(AbilityHash, AbilityKey), SpecialChange>,
+    params: TalentParams,
+}
+
+fn talent_effects(data: &ResourcePack, granted: &GrantedTalents) -> TalentEffects {
+    let mut effects = TalentEffects::default();
+    for (_, talent) in granted.iter() {
+        for mixin in data.avatar().open_configs.get(&talent.open_config) {
+            match mixin {
+                TalentMixin::ModifyAbility {
+                    ability_name,
+                    param_special,
+                    param_delta,
+                    param_ratio,
+                } => {
+                    let special = (AbilityHash::of(ability_name), key_hash(param_special));
+                    let change = effects.specials.entry(special).or_default();
+                    change.delta += param_delta.resolve(&talent.params);
+                    change.ratio += param_ratio.resolve(&talent.params);
+                }
+                TalentMixin::UnlockTalentParam {
+                    ability_name,
+                    talent_param,
+                } => {
+                    let param = (AbilityHash::of(ability_name), key_hash(talent_param));
+                    effects.params.0.insert(param);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    effects
+}
+
+/// Which override maps a talent special lands in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seed {
+    /// Official `refreshServerTalentOverrideMap`, on an instance's init and later refreshes.
+    Server,
+    /// Official `initOverrideMapByOwnerAvatar`, when every ability of the avatar is built anew.
+    Both,
+}
+
+/// Only specials the config lists change, to `(1 + ratios) * (value + deltas)`.
+fn seed_talent_specials(world: &mut World, entity: Entity, ids: &[InstancedAbilityId], seed: Seed) {
+    let Some(granted) = world.get::<GrantedTalents>(entity) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let specials = talent_effects(&data, granted).specials;
+
+    let Some(mut abilities) = world.get_mut::<Abilities>(entity) else {
+        return;
+    };
+    for id in ids {
+        let Some(instance) = abilities.get_mut(*id) else {
+            continue;
+        };
+        let config = instance.config.clone();
+        for (key, value) in &config.specials {
+            let Some(change) = specials.get(&(config.hash, *key)) else {
+                continue;
+            };
+            let modified = (1.0 + change.ratio) * (value + change.delta);
+            instance.server_overrides.set(*key, modified);
+            if seed == Seed::Both {
+                instance.overrides.set(*key, modified);
+            }
+        }
+    }
+}
+
+/// A talent change: new `TalentParams`, and the server overrides of every held instance refreshed.
+fn refresh_talents(world: &mut World, avatar: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let params = world
+        .get::<GrantedTalents>(avatar)
+        .map(|granted| talent_effects(&data, granted).params)
+        .unwrap_or_default();
+    world.entity_mut(avatar).insert(params);
+
+    let ids: Vec<InstancedAbilityId> = world
+        .get::<Abilities>(avatar)
+        .map(|abilities| abilities.iter().map(|instance| instance.id).collect())
+        .unwrap_or_default();
+    seed_talent_specials(world, avatar, &ids, Seed::Server);
+}
+
+pub(crate) type GrantQuery = (
+    Entity,
+    Option<&'static Abilities>,
+    Option<Ref<'static, GrantedTalents>>,
+);
+pub(crate) type GrantFilter = (
+    With<Avatar>,
+    Or<(
+        Added<Avatar>,
+        Changed<GrantedAbilities>,
+        Changed<GrantedTalents>,
+    )>,
+);
 
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
 
     use open_shen_proto::game::AbilityChangeNotify;
+    use open_shen_resources::{AvatarTables, OpenConfigTable};
     use open_shen_types::Vec3;
 
     use super::*;
+    use crate::instance::AbilityInstance;
     use crate::testing::{
-        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED,
+        self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED, GUARDED,
         HIDDEN_MOVE_GADGET, Harness, MONSTER, OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD,
-        STILL_GADGET,
+        STILL_GADGET, SWORD,
     };
+
+    const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
+
+    /// `Test_Guarded` holds `LimboHPRatio` 0.25; A gives 0.25 and 0.5, B 0.5 and 0.5.
+    fn open_configs(harness: &mut Harness) {
+        let modify =
+            |ability: &str, special: &str, delta: &str, ratio: &str| TalentMixin::ModifyAbility {
+                ability_name: ability.to_owned(),
+                param_special: special.to_owned(),
+                param_delta: delta.into(),
+                param_ratio: ratio.into(),
+            };
+        let talent_a = vec![
+            modify("Test_Guarded", "LimboHPRatio", "%1", "%2"),
+            modify("Test_Guarded", "NotASpecial", "%1", "%2"),
+            modify("Test_Sword", "LimboHPRatio", "%1", "%2"),
+        ];
+        let talent_b = vec![TalentMixin::ModifyAbility {
+            ability_name: "Test_Guarded".to_owned(),
+            param_special: "LimboHPRatio".to_owned(),
+            param_delta: 0.5.into(),
+            param_ratio: "%1".into(),
+        }];
+        let unlock = vec![TalentMixin::UnlockTalentParam {
+            ability_name: "Test_Guarded".to_owned(),
+            talent_param: "Unlock_Test".to_owned(),
+        }];
+        let file = [
+            ("Talent_A".to_owned(), talent_a),
+            ("Talent_B".to_owned(), talent_b),
+            ("Talent_Unlock".to_owned(), unlock),
+        ];
+
+        let mut pack = testing::pack();
+        pack.set_avatar(AvatarTables {
+            open_configs: OpenConfigTable::from_files(vec![file.into_iter().collect()]),
+            ..AvatarTables::default()
+        });
+        harness.world.insert_resource(GameData(Arc::new(pack)));
+    }
+
+    fn talent(open_config: &str, params: &[f32]) -> GrantedTalent {
+        GrantedTalent {
+            open_config: open_config.to_owned(),
+            params: params.to_vec(),
+        }
+    }
+
+    fn set_talents(harness: &mut Harness, avatar: Entity, talents: Vec<GrantedTalent>) {
+        let mut entity = harness.world.entity_mut(avatar);
+        let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
+        GrantedTalents::set(&mut granted, AbilitySource::Talent, talents);
+        harness.settle();
+    }
+
+    fn talented_avatar(
+        harness: &mut Harness,
+        abilities: Vec<AbilityHash>,
+        talents: Vec<GrantedTalent>,
+    ) -> Entity {
+        open_configs(harness);
+        let avatar = harness
+            .world
+            .spawn((GrantedAbilities::default(), GrantedTalents::default()))
+            .id();
+        let mut granted = harness.world.get_mut::<GrantedAbilities>(avatar).unwrap();
+        GrantedAbilities::set(&mut granted, AbilitySource::Talent, abilities);
+        let mut granted = harness.world.get_mut::<GrantedTalents>(avatar).unwrap();
+        GrantedTalents::set(&mut granted, AbilitySource::Talent, talents);
+
+        harness.make_avatar(avatar, OWNER);
+        avatar
+    }
+
+    fn instance(harness: &Harness, avatar: Entity, name: AbilityHash) -> &AbilityInstance {
+        let abilities = harness.world.get::<Abilities>(avatar).unwrap();
+        abilities
+            .get(abilities.find_by_hash(name).unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_talent_modify_ability_resolves_percent_params() {
+        let mut harness = Harness::new();
+        let talents = vec![talent("Talent_A", &[0.25, 0.5]), talent("Talent_B", &[0.5])];
+
+        let avatar = talented_avatar(&mut harness, vec![GUARDED, SWORD], talents);
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.overrides.get(LIMBO_RATIO), Some(2.0));
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(2.0));
+        assert_eq!(guarded.overrides.iter().count(), 1, "only config specials");
+        let sword = instance(&harness, avatar, SWORD);
+        assert!(sword.overrides.is_empty() && sword.server_overrides.is_empty());
+    }
+
+    #[test]
+    fn an_ability_granted_after_init_gets_only_the_server_talent_override() {
+        let mut harness = Harness::new();
+        let talents = vec![talent("Talent_A", &[0.25, 0.5])];
+        let avatar = talented_avatar(&mut harness, vec![SWORD], talents);
+
+        grant(
+            &mut harness,
+            avatar,
+            AbilitySource::Talent,
+            vec![SWORD, GUARDED],
+        );
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(0.75));
+        assert_eq!(guarded.overrides.get(LIMBO_RATIO), None);
+    }
+
+    #[test]
+    fn a_talent_change_refreshes_only_the_server_overrides() {
+        let mut harness = Harness::new();
+        let first = talent("Talent_A", &[0.25, 0.5]);
+        let avatar = talented_avatar(&mut harness, vec![GUARDED], vec![first.clone()]);
+
+        set_talents(
+            &mut harness,
+            avatar,
+            vec![first, talent("Talent_B", &[0.5])],
+        );
+
+        let guarded = instance(&harness, avatar, GUARDED);
+        assert_eq!(guarded.server_overrides.get(LIMBO_RATIO), Some(2.0));
+        assert_eq!(guarded.overrides.get(LIMBO_RATIO), Some(0.75));
+    }
+
+    #[test]
+    fn an_unlock_talent_param_lands_in_talent_params() {
+        let mut harness = Harness::new();
+        let avatar = talented_avatar(&mut harness, Vec::new(), vec![talent("Talent_Unlock", &[])]);
+        let unlock = key_hash("Unlock_Test");
+
+        let params = harness.world.get::<TalentParams>(avatar).unwrap();
+        assert!(params.has(GUARDED, unlock));
+        assert!(!params.has(SWORD, unlock));
+        assert!(!params.has(GUARDED, key_hash("Unlock_Other")));
+
+        set_talents(&mut harness, avatar, Vec::new());
+        let params = harness.world.get::<TalentParams>(avatar).unwrap();
+        assert!(!params.has(GUARDED, unlock));
+    }
+
+    #[test]
+    fn a_talent_change_after_init_refreshes_the_viewers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        open_configs(&mut harness);
+        harness.world.get_mut::<Abilities>(avatar).unwrap().init = InitState::Finished;
+        harness.clear_sent();
+
+        set_talents(&mut harness, avatar, vec![talent("Talent_Unlock", &[])]);
+
+        let sent = harness.sent::<AbilityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].1.entity_id, harness.entity_id(avatar));
+    }
 
     fn names(harness: &Harness, entity: Entity) -> Vec<(u32, AbilityHash, Origin)> {
         harness

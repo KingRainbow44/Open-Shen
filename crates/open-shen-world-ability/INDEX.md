@@ -34,8 +34,10 @@ authorities read.
   `MixinKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`, `run_site` (invokes with a
   `local_id`; an unstored modifier or team instance is unseen) and `eval` (or `eval_with` on a
   given instance and config specials) of a `DynamicFloat` (a malformed one is 0); test `Stage`.
-- `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` change (config
-  abilities, `defaultAvatarAbilities`, then grants in source order), `init_monster_abilities` and
+- `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
+  `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
+  order; talent `ModifyAbility` specials into the override maps, `UnlockTalentParam` into
+  `TalentParams`), `init_monster_abilities` and
   `init_gadget_abilities` (official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does, nor for a gadget
   whose move type 7.2 obfuscates), the embryo diff
@@ -45,6 +47,11 @@ authorities read.
     `AbilityInvocationFailNotify` "no instance" line for it.
   - [ ] **In-game:** log in fresh and swap through the team; each avatar's normal attack combo
     plays and hits, with no `AbilityInvocationFailNotify` in the server log.
+  - [ ] **In-game:** unlock a constellation that raises a skill level through admin commands; the
+    skill's level on the talents page rises by three.
+  - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the
+    field, then use its skill and burst; both play and hit, and the server log has no
+    `AbilityInvocationFailNotify`.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
@@ -81,6 +88,7 @@ authorities read.
   modifier id bound, official 2000 by default, and the `use_server_override_map` switch, off),
   `apply_modifier` and `remove_modifier`.
 - `src/state.rs`: `AbilityStates` as counted piles and `AbilityStateChanged` on 0 to 1 and back,
+  `TalentParams` (ability name and `talentParam` pairs, for `ByUnlockTalentParam`),
   which also set world-combat's `HpGuards` slots (`Invincible`, `LockHP`, `NoHeal`, `Limbo`) as
   official `addAbilityState`; `HpThresholdRatios`, official's `Actor_HpThresholdRatio` pile
   (`Top`), which sets `HpGuards::hp_threshold_ratio` and so the limbo line.
