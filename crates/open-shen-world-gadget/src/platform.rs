@@ -1046,7 +1046,7 @@ mod tests {
     }
 
     #[test]
-    fn a_finished_seelie_starts_again_without_raising_its_end_twice() {
+    fn a_seelie_started_at_its_one_way_end_stays_running_there_and_raises_nothing() {
         let (mut harness, gadget) = seelie();
         for _ in 0..2 {
             start(&mut harness.world, gadget).unwrap();
