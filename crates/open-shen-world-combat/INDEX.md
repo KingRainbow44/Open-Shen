@@ -69,7 +69,10 @@ elemental energy and in-scene stamina.
     loading screen no monster hit lowers HP. Holds until the seam's revive calls
     `start_die_invincible`.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
-  `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
+  `fight_prop_list`, `life_state` (0 for any entity without `Life` but an avatar or monster) and
+  `PROP_LEVEL` in `prop_list` from `CreatureLevel`.
+  - [ ] **In-game:** walk to a hilichurl camp of the world level's monster level; the name plate
+    above a hilichurl shows that level.
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
   - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar

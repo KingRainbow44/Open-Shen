@@ -21,7 +21,7 @@ pub mod stamina;
 mod testing;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{CombatTypeArgument, SceneEntityInfo};
+use open_shen_proto::game::{CombatTypeArgument, PropPair, PropValue, SceneEntityInfo, prop_value};
 use open_shen_types::EntityCategory;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::info::InfoHooks;
@@ -141,15 +141,35 @@ fn init(world: &mut World, _: &WorldInit) {
     schedule(world, spec).expect("a wall timer with a non-zero period");
 }
 
+/// The client's `PROP_LEVEL`, which official `Creature::toClient` sends for every creature.
+const PROP_LEVEL: u32 = 4001;
+
 /// Official `Gadget::init` leaves an HP-less gadget at `LIFE_NONE`, and an NPC never sets one.
 fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
     if let Some(props) = world.get::<FightProps>(entity) {
         info.fight_prop_list = fight_prop_pairs(props);
     }
+    if let Some(level) = world.get::<CreatureLevel>(entity) {
+        info.prop_list.push(level_prop(level.0));
+    }
     match world.get::<Life>(entity) {
         Some(life) => info.life_state = life.state.code(),
         None if !is_creature(world, entity) => info.life_state = 0,
         None => {}
+    }
+}
+
+fn level_prop(level: u32) -> PropPair {
+    let value = PropValue {
+        r#type: PROP_LEVEL,
+        val: level.into(),
+        value: Some(prop_value::Value::Ival(level.into())),
+        ..PropValue::default()
+    };
+    PropPair {
+        r#type: PROP_LEVEL,
+        prop_value: Some(value),
+        ..PropPair::default()
     }
 }
 
@@ -195,6 +215,29 @@ mod tests {
             .find(|pair| pair.prop_type == FightProp::CurHp.code())
             .map(|pair| pair.prop_value);
         assert_eq!(hp, Some(250.0));
+    }
+
+    #[test]
+    fn an_entity_with_a_creature_level_shows_it_as_prop_level() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        scene.world.entity_mut(monster).insert(CreatureLevel(36));
+        let mut info = SceneEntityInfo::default();
+
+        entity_info(&scene.world, monster, &mut info);
+
+        let level = PropValue {
+            r#type: 4001,
+            val: 36,
+            value: Some(prop_value::Value::Ival(36)),
+            ..PropValue::default()
+        };
+        let pair = PropPair {
+            r#type: 4001,
+            prop_value: Some(level),
+            ..PropPair::default()
+        };
+        assert_eq!(info.prop_list, [pair]);
     }
 
     #[test]
