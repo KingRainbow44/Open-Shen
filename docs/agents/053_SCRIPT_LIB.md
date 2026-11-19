@@ -1671,3 +1671,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `SetGroupReplaceable`, each test seen failing first; the core crate now depends on
   world-combat. Still unbuilt, with their rows: `LockForce`, `UnlockForce`, `CloseClimateArea`,
   `ModifyClimatePolygonParamTable` and `SendServerMessageByLuaKey`.
+- [11-19-2026] (11:28:41) `AutoMonsterTide` is bound in script-world-gadget over 046's
+  `start_tide` (see 046), which now matches official `addMonsterTide`: an existing index is
+  refused and total 0 is infinite. Of that blocked row, only `PauseAutoMonsterTide` stays unbuilt.
