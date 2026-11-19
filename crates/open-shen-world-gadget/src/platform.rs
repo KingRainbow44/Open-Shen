@@ -1627,7 +1627,10 @@ mod tests {
         };
         open_shen_world_scene::entity::despawn_entities(&mut harness.world, &[gadget], removed);
         harness.settle();
-        assert!(harness.log().is_empty(), "no arrival from a vanishing platform");
+        assert!(
+            harness.log().is_empty(),
+            "no arrival from a vanishing platform"
+        );
         assert!(harness.sent::<PlatformStopRouteNotify>().is_empty());
     }
 

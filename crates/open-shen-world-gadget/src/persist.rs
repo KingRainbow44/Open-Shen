@@ -370,7 +370,10 @@ mod tests {
         let group = reload(harness, scene, group);
         let platform = harness.gadget(group, 1).unwrap();
         let pos = harness.world.get::<Transform>(platform).unwrap().pos;
-        (harness.world.get::<Platform>(platform).unwrap().clone(), pos)
+        (
+            harness.world.get::<Platform>(platform).unwrap().clone(),
+            pos,
+        )
     }
 
     #[test]

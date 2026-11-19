@@ -491,7 +491,10 @@ function action_once(context, evt) Record(context, "once") end
 
         let group = harness.load(scene, 7);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert_eq!((records.is_replaceable, records.replaceable_version), (true, 1));
+        assert_eq!(
+            (records.is_replaceable, records.replaceable_version),
+            (true, 1)
+        );
     }
 
     const FLOW: &str = r#"
