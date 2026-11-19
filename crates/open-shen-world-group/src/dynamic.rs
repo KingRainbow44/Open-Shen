@@ -16,11 +16,18 @@ pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
 pub struct DynamicEntry {
     pub suite: Option<u32>,
     pub owners: BTreeSet<Uid>,
+    pub revise_level: u32,
 }
 
 impl DynamicGroups {
     pub fn holds(&self, scene: SceneId, group: GroupId) -> bool {
         self.0.contains_key(&(scene, group))
+    }
+
+    pub(crate) fn revise_level(&self, scene: SceneId, group: GroupId) -> u32 {
+        self.0
+            .get(&(scene, group))
+            .map_or(0, |entry| entry.revise_level)
     }
 }
 
@@ -32,8 +39,26 @@ pub fn register_dynamic_group(
     group: GroupId,
     suite: Option<u32>,
 ) -> Result<(), GroupError> {
+    register(world, uid, scene, group, suite, 0)
+}
+
+/// Official keeps the first registration's revise level; it applies to a load with no save.
+fn register(
+    world: &mut World,
+    uid: Uid,
+    scene: SceneId,
+    group: GroupId,
+    suite: Option<u32>,
+    revise_level: u32,
+) -> Result<(), GroupError> {
     let mut dynamic = world.resource_mut::<DynamicGroups>();
-    let entry = dynamic.0.entry((scene, group)).or_default();
+    let entry = dynamic
+        .0
+        .entry((scene, group))
+        .or_insert_with(|| DynamicEntry {
+            revise_level,
+            ..DynamicEntry::default()
+        });
     entry.owners.insert(uid);
     if suite.is_some() {
         entry.suite = suite;
@@ -96,9 +121,10 @@ pub fn register_daily_task_groups(
     uid: Uid,
     scene: SceneId,
     groups: &[GroupId],
+    revise_level: u32,
 ) -> Result<(), GroupError> {
     for group in groups {
-        register_dynamic_group(world, uid, scene, *group, None)?;
+        register(world, uid, scene, *group, None, revise_level)?;
     }
     Ok(())
 }

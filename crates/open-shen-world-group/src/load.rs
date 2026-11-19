@@ -493,11 +493,17 @@ pub fn load_group(
     // Before the hooks, or 048's due gather point stays dead under a stale one-off record.
     let version = entry_version(world, group);
     let saved = envelope.components.contains_key(GROUP_STATE.tag);
+    let registered_revise = world
+        .resource::<DynamicGroups>()
+        .revise_level(scene_id, group_id);
     if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
         records.expire_oneoff(version);
         let kept = saved.then_some((records.is_replaceable, records.replaceable_version));
         (records.is_replaceable, records.replaceable_version) =
             replaceable(entry_replaceable, kept);
+        if !saved {
+            records.revise_level = registered_revise;
+        }
     }
     let restored = world.resource::<GroupLoadHooks>().restored.clone();
     for hook in restored {
@@ -950,7 +956,9 @@ mod tests {
     use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
-    use crate::dynamic::{register_dynamic_group, unregister_dynamic_group};
+    use crate::dynamic::{
+        register_daily_task_groups, register_dynamic_group, unregister_dynamic_group,
+    };
     use crate::suite::set_suite;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
@@ -1143,6 +1151,42 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
         harness.settle();
         assert!(loaded(&harness, scene).is_empty());
+    }
+
+    #[test]
+    fn a_daily_task_group_loads_at_the_revise_level_of_its_first_registration() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, PLAIN)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        let daily = [GroupId(3)];
+
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 4).unwrap();
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 9).unwrap();
+        harness.settle();
+
+        let group = harness.group(scene, 3).unwrap();
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 4);
+    }
+
+    #[test]
+    fn a_saved_group_keeps_its_saved_revise_level_over_the_registered_one() {
+        let (mut harness, scene) = harness(&[(1, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let group = harness.load(scene, 1);
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.revise_level = 2;
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &[GroupId(1)], 9).unwrap();
+        let group = harness.load(scene, 1);
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 2);
     }
 
     #[test]

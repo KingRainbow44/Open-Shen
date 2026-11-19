@@ -42,7 +42,13 @@ pub(super) fn register_groups(r: &mut Registrar) {
 }
 
 fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
-    let registered = register_daily_task_groups(world, intent.uid, intent.scene_id, &intent.groups);
+    let registered = register_daily_task_groups(
+        world,
+        intent.uid,
+        intent.scene_id,
+        &intent.groups,
+        intent.revise_level,
+    );
     if let Err(error) = registered {
         warn!(
             "daily task {}: groups not registered: {error}",

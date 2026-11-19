@@ -22,7 +22,7 @@ and the save parts.
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
   `ChallengeEventMarkType` among them) and `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group`, the
-  daily task group calls.
+  daily task group calls; the first registration's revise level goes to a load with no save.
 - `src/error.rs`: `GroupError`.
 - `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, and the published
   events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
