@@ -396,7 +396,7 @@ fn del_avatar_group(world: &mut World, avatar: Entity, group: u32, except: BuffI
     });
 }
 
-/// Official `delTeamBuff` for each id `doomed` picks: off the player, then off its field avatars.
+/// Official `delTeamBuff` for each id `doomed` picks: off the player, then off every copy.
 fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, BuffId) -> bool) {
     let Some(team) = world.get::<TeamBuffs>(player) else {
         return;
@@ -414,7 +414,8 @@ fn del_team_buff(world: &mut World, player: Entity, doomed: impl Fn(&World, Buff
         team.buffs.retain(|buff| !ids.contains(&buff.id));
     }
 
-    for avatar in on_field(world, player) {
+    // Not `on_field`: 041's leave takes every avatar off the field before `LeftScene`.
+    for avatar in avatars_of(world, player) {
         detach(world, avatar, |_, held| ids.contains(&held.id));
     }
 }
@@ -1004,13 +1005,19 @@ mod tests {
 
     #[test]
     fn leaving_a_scene_pauses_team_buffs_and_drops_the_leave_scene_ones() {
-        let (mut scene, first, _) = stage();
+        let (mut scene, first, second) = stage();
         let player = scene.player;
         add_team_buff(&mut scene.world, player, SHIELD, 0).unwrap();
         add_team_buff(&mut scene.world, player, LEAVES, 0).unwrap();
         add_avatar_buff(&mut scene.world, first, HEAL, 0).unwrap();
         pass(&mut scene, 10_000);
         scene.clear();
+        for avatar in [first, second] {
+            scene
+                .world
+                .entity_mut(avatar)
+                .remove::<open_shen_world_scene::team::OnField>();
+        }
 
         let left = LeftScene {
             uid: OWNER,
@@ -1029,7 +1036,10 @@ mod tests {
             .map(|(change, _, buff)| (change, buff.server_buff_id))
             .collect();
         assert_eq!(dropped, [(DEL, LEAVES.0), (DEL, LEAVES.0), (DEL, HEAL.0)]);
+        assert_eq!(held(&scene, second), [(SHIELD, BuffSource::Team)]);
 
+        scene.field(first, 0);
+        scene.field(second, 1);
         recover_on_entry(&mut scene.world, player);
         assert_eq!(team(&scene)[0].time, BuffTime::Until(1_800_000));
         assert_eq!(held(&scene, first), [(SHIELD, BuffSource::Team)]);
