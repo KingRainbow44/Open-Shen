@@ -23,7 +23,7 @@ use tokio::sync::{Mutex, Semaphore, mpsc};
 use tokio::task::JoinSet;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, warn};
+use tracing::{Instrument, debug, error, warn};
 
 use crate::accounts::{
     AccountChange, AccountError, AccountKey, Accounts, BanUntil, CreateAccount, NewAccountSource,
@@ -255,11 +255,12 @@ async fn listen<Q, R, F, Fut>(
         let Some(request) = request else { break };
         let permit = permits.clone().acquire_owned().await;
         let permit = permit.expect("the in-flight semaphore is never closed");
-        let shared = shared.clone();
-        in_flight.spawn(async move {
+        let (shared, span) = (shared.clone(), request.context.span());
+        let answered = async move {
             answer(shared, subject, request, handle).await;
             drop(permit);
-        });
+        };
+        in_flight.spawn(answered.instrument(span));
     }
     drop(service);
     while let Some(joined) = in_flight.join_next().await {
