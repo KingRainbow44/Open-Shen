@@ -259,6 +259,7 @@ fn insert_kind(
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         GadgetType::Gear => {
             world.entity_mut(entity).insert(Gear::default());
+            crate::gear::start(world, entity);
         }
         _ => {}
     }

@@ -162,6 +162,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     api: 1,
     build: |r| {
         r.add(crate::PLUGIN);
+        r.on_event(record::<crate::gear::GearTicked>);
         r.on_event(record::<crate::state::GadgetStateChanged>);
         r.on_event(record::<crate::chest::ChestOpened>);
         r.on_event(record::<crate::gather::Gathered>);
@@ -304,6 +305,7 @@ fn gadget_tables() -> GadgetTables {
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
         interacts: ResourceTable::from_rows("GadgetInteractExcelConfigData.json", interacts)
             .unwrap(),
+        ..GadgetTables::default()
     }
 }
 
