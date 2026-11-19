@@ -243,7 +243,10 @@ in the official `onPlayerCookReq` order, each failure returning its code:
 `CookWidenJudgeArea` effect of the assist avatar (agent: max, not sum, as the official
 `max_widen_ratio` local suggests).
 
-`PlayerRandomCookReq` answers `Retcode::SUCC` with no effect, as the official handler does.
+`PlayerRandomCookReq` is not handled. Official answers `Retcode::SUCC` with no effect, but no
+client this server supports has a `PlayerRandomCookRsp` class or command id (the 6.5, 6.6, 7.0
+and 7.2 dumps), so the answer could not be encoded for anyone, and the 7.2 client never sends
+the request.
 
 ### Ability cooking (`cook.rs`)
 
@@ -311,7 +314,7 @@ pub fn start(world: &mut World, player: Entity, plan: ForgePlan) -> ForgeQueueId
 pub fn take_output(world: &mut World, player: Entity, id: ForgeQueueId)
     -> Result<ForgeTake, Retcode>;
 pub fn stop(world: &mut World, player: Entity, id: ForgeQueueId) -> Result<ForgeTake, Retcode>;
-pub fn take_all(world: &mut World, player: Entity) -> Result<ForgeTake, Retcode>;
+pub fn take_all(world: &mut World, player: Entity) -> ForgeTakeAll;
 
 pub struct ForgeTake { pub output: GrantReport, pub extra: GrantReport, pub returned: GrantReport }
 ```
@@ -344,11 +347,13 @@ pub struct ForgeTake { pub output: GrantReport, pub extra: GrantReport, pub retu
   queue. The points go back before the grant checks, as official `calcForgeQueueReturnItems`: a
   stop refused with `ITEM_EXCEED_LIMIT` keeps the queue with its points already returned (capped
   at the day limit). Kept on purpose for official parity.
-- `take_all(world, player) -> Result<ForgeTake, Retcode>` for the 7.2 take-all request: runs
-  `take_output` on every queue with `finished > taken`, in queue id order, and merges the grants
+- `take_all(world, player) -> ForgeTakeAll` for the 7.2 take-all request: runs the claim of
+  `manipulate` on every queue with `finished > taken`, in queue id order, and merges the grants
   into one `ForgeTake`. A queue with nothing finished is skipped and keeps running; a fully taken
-  queue is removed. With nothing to take anywhere it answers `SUCC` with empty lists (AstaPS's
-  handler; post-3.4, no official source), confirmed by an in-game check.
+  queue is removed. A queue whose claim fails keeps its items and adds its retcode to
+  `ForgeTakeAll::failed`, sent as `retcode_list`, which the 7.2 client shows one message each
+  for. With nothing to take anywhere it answers `SUCC` with empty lists (AstaPS's handler;
+  post-3.4, no official source), confirmed by an in-game check.
 - Timer: one `Clock::Wall` timer per player at the earliest next item finish; when it fires, it
   sends `ForgeQueueDataNotify` for the queues that changed and schedules the next. Rebuilt from
   saved start times on `PlayerPhase::Spawned` (020 timers are not saved).
@@ -481,7 +486,6 @@ response.
 |---|---|---|
 | `PlayerCookReq` | `PlayerCookRsp` | `recipe_data` carries the new proficiency |
 | `PlayerCookArgsReq` | `PlayerCookArgsRsp` | `qte_range_ratio` |
-| `PlayerRandomCookReq` | `PlayerRandomCookRsp` | always success, no effect |
 | `GetCompoundDataReq` | `GetCompoundDataRsp` | |
 | `PlayerCompoundMaterialReq` | `PlayerCompoundMaterialRsp` | |
 | `TakeCompoundOutputReq` | `TakeCompoundOutputRsp` | |
@@ -501,7 +505,8 @@ Sent on login (031 data burst): `CookDataNotify`, then `CompoundDataNotify` at r
 The take-all forge request is 7.2-only, so it enters base with M4, when this plan is built (009's
 "Base gaps" rule): under the AstaPS names `TakeAllForgeOutputReq` (no fields) and
 `TakeAllForgeOutputRsp` (`output_item_list`, `extra_output_item_list`, `return_item_list` of
-`ItemHint`, `retcode`, and one repeated `int32` AstaPS leaves unnamed and empty, here empty too),
+`ItemHint`, `retcode`, and one repeated `int32` AstaPS leaves unnamed, named `retcode_list` here
+because the 7.2 client shows each entry as a retcode message),
 recorded in 008's `names.toml` as Open Shen names with the obfuscated 7.2 names, structural field
 numbers in 7.2 field order, `(open_shen.command) = N` with the next stable command id after the
 highest in `base/proto/schema.lock`, `(open_shen.entity_id) = true` on any entity id field (none
@@ -635,7 +640,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [x] `compound.rs`: queues, take, boost, handlers, with tests written alongside them.
 - [ ] `forge.rs`: tests (paused clock), then start, take, stop, take-all, forge points, timer and
   `Spawned` reschedule.
-- [ ] Add `TakeAllForgeOutputReq` and `TakeAllForgeOutputRsp` to base and `names.toml` (009's
+- [x] Add `TakeAllForgeOutputReq` and `TakeAllForgeOutputRsp` to base and `names.toml` (009's
   "Base gaps" hand edit, 008) with the next stable command id each and a blessed base lock, then
   handle them.
 - [ ] Recover from the 7.2 client what `RequestEscoffierFood` sends, how the dish is chosen and
@@ -689,3 +694,14 @@ None.
   `ForgeReduceTime` with an empty type list matches no forge. Design subsections now describe
   what was built. These fixes' tests were seen failing first, except the two pins, which were
   checked by breaking the pinned value.
+- [11-19-2026] (05:58:10) Recovered from static analysis of the 7.2 client and mapped in v72
+  (protocol `fix(proto-v72)`): cmd ids of `ForgeStartReq` 5943, `ForgeGetQueueDataReq` 1147,
+  `TakeAllForgeOutputReq` 20915, `TakeAllForgeOutputRsp` 5436, `GetCompoundDataReq` 29739,
+  `TakeCompoundOutputReq` 1715, `PlayerCompoundMaterialBoostReq` 3054 and `PlayerCookArgsReq`
+  3024 with their fields; `ForgeQueueData`, `CompoundQueueData`, the output and return lists of
+  `ForgeQueueManipulateRsp`, `CombineRsp`'s `result_item_list` and `total_random_item_list`, and
+  `PlayerCookRsp.extra_item_list`. `TakeAllForgeOutputReq`/`Rsp` entered base (commands 1732,
+  1733) and `forge::take_all` handles it, tests seen failing first. Not mapped: `CombineRsp`'s
+  `total_return_item_list` and `total_extra_item_list`, since the 7.2 client treats its three
+  remaining lists (3, 5, 11) identically; `TakeCompoundOutputReq`'s 7.2 claim-all bool (10),
+  which base lacks. `PlayerRandomCookReq` stays unhandled: no client has a `PlayerRandomCookRsp`.
