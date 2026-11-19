@@ -30,7 +30,10 @@ use open_shen_world_scene::aoi::{ViewHooks, update_sight};
 use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
-pub use api::{find_group, member, notify_lua, remove_by_config, set_group_dead, spawn_by_config};
+pub use api::{
+    find_group, find_or_load_group, is_group_dead, is_group_registered, member, notify_lua,
+    recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
+};
 pub use dynamic::{
     register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
     unregister_dynamic_group,
@@ -43,9 +46,14 @@ pub use suite::{
 };
 pub use tide::{pause_tide, resume_tide, start_tide};
 pub use timer::{
-    cancel_timer, continue_time_axis, create_timer, end_time_axis, init_time_axis, pause_time_axis,
+    cancel_timer, continue_time_axis, create_timer, end_all_time_axes, end_time_axis,
+    init_time_axis, pause_time_axis,
 };
-pub use variable::{change_variable, set_variable, variable};
+pub use trigger::add_default_trigger;
+pub use variable::{
+    change_temp_value, change_variable, create_variable, set_temp_value, set_variable, temp_value,
+    variable,
+};
 pub use vm::{CurrentCall, ScriptInputs, VmInstallers};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -67,6 +75,7 @@ fn build(r: &mut Registrar) {
     });
     r.on_event(event::on_dispatch);
     r.on_event(load::on_finish_unload);
+    r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);

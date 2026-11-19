@@ -5,7 +5,7 @@ use std::time::Duration;
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::persist::{needs_save, restore_into, snapshot};
 use open_shen_ecs::prelude::*;
-use open_shen_lua::{ChunkKey, ScriptEvent};
+use open_shen_lua::{ChunkKey, GroupScript, ScriptEvent};
 use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
@@ -31,8 +31,8 @@ use crate::suite::{SuiteState, create, refresh_suite_index};
 use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
-use crate::variable::Variables;
-use crate::vm::{ScriptVm, lua_running, with_vm};
+use crate::variable::{TempValues, Variables};
+use crate::vm::{ScriptInputs, ScriptVm, lua_running, with_vm};
 
 const HOURS_PER_DAY: u64 = 24;
 const MINUTES_PER_HOUR: u64 = 60;
@@ -238,7 +238,7 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
     entry.activity_id.is_none()
 }
 
-fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: GroupId) -> bool {
+pub(crate) fn is_dead(world: &World, scene_id: open_shen_types::SceneId, id: GroupId) -> bool {
     let owner = world.resource::<WorldOwner>().uid;
     world
         .resource::<PlayerIndex>()
@@ -326,8 +326,13 @@ pub fn load_group(
         .get(&group_id)
         .cloned()
         .ok_or(GroupError::NoScript(group_id, scene_id))?;
-    let script = with_vm(world, |vm| vm.load_group(scene_id, group_id))?
-        .map_err(|error| GroupError::Lua(group_id, error))?;
+    let deferred = lua_running(world);
+    let script = if deferred {
+        cached_script(world, scene_id, group_id)?
+    } else {
+        with_vm(world, |vm| vm.load_group(scene_id, group_id))?
+            .map_err(|error| GroupError::Lua(group_id, error))?
+    };
     warn_without_builders(world);
     let group = world
         .spawn((
@@ -349,8 +354,12 @@ pub fn load_group(
             GroupMembers::default(),
             GroupViewers::default(),
             MonsterTides::default(),
+            TempValues::default(),
         ))
         .id();
+    if deferred {
+        emit(world, LoadChunk(group));
+    }
     let envelope = saved_envelope(world, scene, &groups, group_id);
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(error) = restore_into(
@@ -381,6 +390,37 @@ pub fn load_group(
     raise(world, loaded);
     notify_suite(world, group);
     Ok(group)
+}
+
+/// The startup load cached every group; keep the path in sync with 019's `Vm::load_group`.
+fn cached_script(
+    world: &World,
+    scene: SceneId,
+    group: GroupId,
+) -> Result<Arc<GroupScript>, GroupError> {
+    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+    let inputs = world
+        .get_resource::<ScriptInputs>()
+        .ok_or(GroupError::NoScriptInputs)?;
+    inputs.cache.group(&path).ok_or(GroupError::LuaRunning)
+}
+
+/// Private: the chunk of a group loaded while a Lua call held the VM.
+#[derive(Debug)]
+pub(crate) struct LoadChunk(pub Entity);
+
+impl Event for LoadChunk {}
+
+pub(crate) fn on_load_chunk(world: &mut World, load: &LoadChunk) {
+    let Some(held) = world.get::<Group>(load.0) else {
+        return;
+    };
+    let (scene_id, group_id) = (held.scene_id, held.key.group);
+    match with_vm(world, |vm| vm.load_group(scene_id, group_id)) {
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => error!("group {group_id}: chunk not loaded after a find: {error}"),
+        Err(error) => error!("group {group_id}: chunk not loaded after a find: {error}"),
+    }
 }
 
 /// A stored suite stays; none stored (or a target) picks by `refresh_suite_index`.
@@ -699,6 +739,7 @@ fn active_viewers(world: &World, scene: Entity) -> Vec<Uid> {
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
+    use open_shen_world_scene::aoi::SceneSight;
     use open_shen_world_scene::events::SceneEnterDone;
     use open_shen_world_scene::scene::despawn_scene;
 
@@ -787,6 +828,53 @@ suites = { { npcs = { 1 }, rand_weight = 100 } }
         assert_eq!(last(&harness), Vec2::new(150.0, 150.0));
         harness.move_anchor(OWNER, Vec3::new(210.0, 0.0, 150.0));
         assert_eq!(last(&harness), Vec2::new(210.0, 150.0));
+    }
+
+    #[test]
+    fn an_anchor_move_across_a_load_cell_inside_one_sight_cell_reloads() {
+        let setup = Setup {
+            groups: &[(1, NEAR, PLAIN)],
+            layout_begin: Vec2::new(55.0, 55.0),
+            ..Setup::default()
+        };
+        let (from, to) = (Vec3::new(196.0, 0.0, 150.0), Vec3::new(204.0, 0.0, 150.0));
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, from);
+        let avatar = harness.avatar(OWNER, scene, from);
+        harness.tick();
+
+        let sight = harness.world.get::<SceneSight>(scene).unwrap();
+        assert_eq!(sight.eye(avatar, from), sight.eye(avatar, to));
+
+        harness.walk(avatar, to);
+        let record = &harness.world.resource::<GroupReload>().0[&scene];
+        assert_eq!(record.last_pos[&OWNER], Vec2::new(204.0, 150.0));
+    }
+
+    const RELOAD_REGION: &str = r#"
+regions = {
+    { config_id = 1, shape = RegionShape.SPHERE, radius = 5, pos = { x = 160, y = 0, z = 160 }, is_trigger_reload_group = true },
+}
+init_config = { suite = 1 }
+suites = { { regions = { 1 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_reload_region_reloads_on_the_next_anchor_move() {
+        let (mut harness, scene) =
+            harness(&[(1, NEAR, RELOAD_REGION)], &[], GroupLoadConfig::default());
+        harness.enter(OWNER, scene, NEAR);
+        let avatar = harness.avatar(OWNER, scene, NEAR);
+        harness.tick();
+        harness.walk(avatar, Vec3::new(160.0, 0.0, 160.0));
+        assert!(harness.world.resource::<GroupReload>().0[&scene].requested);
+        let record = &harness.world.resource::<GroupReload>().0[&scene];
+        assert_eq!(record.last_pos[&OWNER], Vec2::new(150.0, 150.0));
+        harness.walk(avatar, Vec3::new(163.0, 0.0, 160.0));
+        let record = &harness.world.resource::<GroupReload>().0[&scene];
+        assert_eq!(record.last_pos[&OWNER], Vec2::new(163.0, 160.0));
+        assert!(!record.requested);
     }
 
     #[test]

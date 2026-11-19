@@ -204,7 +204,16 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             })
         })
         .map_err(probe)?;
-    vm.install_global("RemoveExtraSuite", Value::Function(drop_extra))
+    vm.install_global("RemoveExtraSuite", Value::Function(drop_extra))?;
+    let find_or_load = lua
+        .create_function(|_, (context, id): (Table, u32)| {
+            host(&context, |world: &mut World| {
+                let scene = world.resource::<CurrentCall>().scene;
+                crate::api::find_or_load_group(world, scene, GroupId(id)).is_some()
+            })
+        })
+        .map_err(probe)?;
+    vm.install_global("FindOrLoad", Value::Function(find_or_load))
 }
 
 pub(crate) struct Harness {
@@ -224,6 +233,8 @@ pub(crate) struct Setup<'a> {
     pub config: GroupLoadConfig,
     pub levels: MemberLevels,
     pub world: WorldKind,
+    /// 040's layout begin, so its sight cells can sit apart from the load mesh's.
+    pub layout_begin: Vec2,
 }
 
 impl Default for Setup<'_> {
@@ -245,6 +256,7 @@ impl Default for Setup<'_> {
             config: GroupLoadConfig::default(),
             levels,
             world: WorldKind::Big,
+            layout_begin: Vec2::new(0.0, 0.0),
         }
     }
 }
@@ -350,7 +362,7 @@ impl Harness {
         };
         let config = setup.config;
         let layout = SceneLayout {
-            begin: Vec2::new(0.0, 0.0),
+            begin: setup.layout_begin,
             size: Vec2::new(2000.0, 2000.0),
             born_pos: Vec3::ZERO,
             born_rot: Vec3::ZERO,

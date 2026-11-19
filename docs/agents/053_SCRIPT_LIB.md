@@ -489,15 +489,21 @@ Conventions, matching the official functions' observed returns (agent where unob
 - Boolean checks return `false` on failure; list getters an empty table; position getters
   `{x=0, y=0, z=0}`.
 - A failure never raises a Lua error, so one missing entity does not stop the rest of a trigger.
-- A group id resolves through 046's `find_group`, which sees loaded groups only. Official
-  `Scene::findGroup` loads a registered group that is not loaded yet, so a by-group variable read
-  or write, `AddExtraGroupSuite`, `RefreshGroup`, `KillEntityByConfigId`,
-  `CreateGroupTimerEvent` or `ExecuteGroupLua` on an unloaded group returns 0 or -1 here and
-  does nothing, until 046 has a find-or-load call that works while Lua is running.
-- `InitTimeAxis`: official stores each point as `(int)(1000 * t)` milliseconds and accepts
-  equal points (`std::is_sorted`). 046's `init_time_axis` takes whole seconds and strictly
-  increasing points, so a fractional point returns -1 with a warning instead of being truncated,
-  and equal points return -1, until 046 takes milliseconds.
+- A group id in a call official resolves with `Scene::findGroup` (by-group variables, extra
+  suites, `GoToGroupSuite`, `RefreshGroup`, group timers, `KillEntityByConfigId`,
+  `RemoveEntityByConfigId`, `KillGroupEntity`, `GetGroupSuite`, temp values, `ExecuteGroupLua`)
+  goes through 046's `find_or_load_group` (`ScriptCx::load_group_or_own`), which loads a
+  registered group first. `CheckIsInGroup` and `ExecuteActiveGroupLua` use `getActiveGroup` and
+  never load. The gadget crate's `SetGroupGadgetStateByConfigId` and `DelWorktopOptionByGroupId`
+  are official `Scene::findGroup` calls too but still look up loaded groups only. A group loaded
+  by the call gets its chunk only after the call, so `ExecuteGroupLua` on it returns -1 that
+  once, where official runs it.
+- `InitTimeAxis`: each point becomes `(int)(float)(1000 * t)` milliseconds, equal points are
+  allowed (`std::is_sorted`) and stall the axis at the cue before them, as official.
+- Group id 0 is the calling group for `SetGroupDead` and `IsGroupDead`, not for
+  `RecoverDeadGroup`, which official passes on unchanged, so `RecoverDeadGroup(context, 0)` is -1.
+- A Lua argument of the wrong type raises a conversion error before the binding runs, so
+  `InitTimeAxis(context, 'a', { 'x' }, false)` stops the action where official returns -1.
 - `KillGroupEntity` with a kill policy: official kills a member only while it is `LIFE_ALIVE`,
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
   removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
@@ -1041,6 +1047,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   public reader of 046's `RegionMembers`.
 - [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups, `EndAllTimeAxis` with
   a 046 call ending every axis of a group.
+- [x] Stage 1 region class (`GetRegionEntityCount`, `GetRegionConfigId`, `IsInRegion`) in
+  `fns/region.rs`.
+- [x] Stage 1 group class slice B: `EndAllTimeAxis`, millisecond `InitTimeAxis`, `SetGroupDead`,
+  `IsGroupDead`, `RecoverDeadGroup`, `IsGroupRegisteredInCurScene`, `GetCurTriggerCount`,
+  `CheckIsInGroup`, `GetGroupSuite`, the three group temp value calls, `CreateGroupTrigger`, and
+  `Scene::findGroup` loading for by-group calls and `ExecuteGroupLua`.
+- [ ] Stage 1 challenge class with 047, flow suites with 046's flow groups (019 `io_type` and
+  `suite_disk`), `GadgetLuaNotifyGroup` with the `GadgetLuaCall` executor.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
@@ -1057,6 +1071,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   stay stubs.
 - [ ] Bind the recovered post-3.4 names (`CreateGroupVariable`, `GetTeamUidByEntityId`) with
   `Origin::Recovered`; `GetConfigIdByEntityId` is bound with the stage 1 entity getters.
+- [ ] Bind the recovered post-3.4 names (`CreateGroupVariable` done, `GetConfigIdByEntityId`,
+  `GetTeamUidByEntityId`) with `Origin::Recovered`.
 - [ ] Copy 040's eye-prop guard with the eye point bindings.
 - [ ] Pack-gated catalogue test; `crates/open-shen-script/INDEX.md` and each binding crate's
   `INDEX.md`; full gate over the workspace, which builds the core alone and every binding crate.
@@ -1133,3 +1149,17 @@ unless a binding crate is named; they exercise 046 and 048 too):
   the truncation, `GetConfigIdByEntityId`'s 0 and the platform staging are open questions; the
   refresh gap is worded as a tick, not a millisecond; binding crates may depend on `bevy_ecs` and
   `tracing`.
+- [11-18-2026] (23:42:47) Slice B, group and region classes: `fns/region.rs` binds
+  `GetRegionEntityCount`, `GetRegionConfigId` and `IsInRegion`; `fns/group.rs` adds
+  `EndAllTimeAxis`, `SetGroupDead`, `IsGroupDead`, `RecoverDeadGroup`,
+  `IsGroupRegisteredInCurScene`, `GetCurTriggerCount` (`CallFrame.trigger`), `CheckIsInGroup`,
+  `GetGroupSuite`, `Set/Get/ChangeGroupTempValue`, `CreateGroupVariable` and
+  `CreateGroupTrigger`; `InitTimeAxis` takes milliseconds and equal points. By-group calls and
+  `ExecuteGroupLua` load a registered group through 046's `find_or_load_group`. `OrZero` is the
+  return type of official `uint32_t` getters. Left for this slice: flow suites (019),
+  `GadgetLuaNotifyGroup` (`GadgetLuaCall`), logic state, `SetGroupReplaceable`,
+  `UnfreezeGroupLimit`, `GoBackGroupSuite` and the challenge class (047).
+- [11-19-2026] (00:13:58) Slice B review fixes: `RecoverDeadGroup` passes group id 0 on as
+  official, so it is -1; the nested `GetCurTriggerCount` test calls into its own group, so a
+  leaked trigger name would show; the gadget crate's two `Scene::findGroup` calls are recorded as
+  loaded-only until they switch to `load_group_or_own`.

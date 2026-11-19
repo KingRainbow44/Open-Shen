@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{EntityId, GroupId};
-use open_shen_world_group::find_group;
+use open_shen_world_group::group::{Group, GroupLife};
+use open_shen_world_group::{find_group, find_or_load_group};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
 
 use crate::error::ScriptError;
@@ -41,5 +42,33 @@ impl ScriptCx<'_> {
         self.world
             .get::<InScene>(entity)
             .map(|in_scene| in_scene.id)
+    }
+
+    /// `group_or_own` through official `Scene::findGroup`, which loads a registered group.
+    pub fn load_group_or_own(&mut self, group_id: GroupId) -> Result<Entity, ScriptError> {
+        if group_id.0 == 0 {
+            return self.group();
+        }
+        self.load_group_in_scene(group_id)
+    }
+
+    /// Official `Scene::findGroup`: a group of the frame's scene, loaded first if registered.
+    pub fn load_group_in_scene(&mut self, group_id: GroupId) -> Result<Entity, ScriptError> {
+        find_or_load_group(self.world, self.frame.scene, group_id)
+            .ok_or(ScriptError::NoGroup(group_id))
+    }
+
+    /// Official `getActiveGroup`: loaded and not unloading, never loaded here; 0 is the frame's.
+    pub fn active_group(&self, group_id: GroupId) -> Result<Entity, ScriptError> {
+        if group_id.0 == 0 {
+            return self.group();
+        }
+        find_group(self.world, self.frame.scene, group_id)
+            .filter(|group| {
+                self.world
+                    .get::<Group>(*group)
+                    .is_some_and(|held| held.life == GroupLife::Active)
+            })
+            .ok_or(ScriptError::NoGroup(group_id))
     }
 }

@@ -4,8 +4,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
 use open_shen_lua::{ChunkKey, ENVS_REGISTRY, HOST_KEY};
 use open_shen_types::GroupId;
-use open_shen_world_group::find_group;
 use open_shen_world_group::group::{Group, GroupLife};
+use open_shen_world_group::{find_group, find_or_load_group};
 use tracing::error;
 
 use crate::bind::{bind_function, log_failure};
@@ -17,7 +17,7 @@ const MAX_PARAMS: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
-    /// `ExecuteGroupLua`: a loaded group only; official `Scene::findGroup` loads one first.
+    /// `ExecuteGroupLua`: official `Scene::findGroup`, which loads a registered group.
     Loaded,
     /// `ExecuteActiveGroupLua`: official `getActiveGroup`.
     Active,
@@ -89,12 +89,14 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
         error!("ScriptLib.{} called outside a script call", call.name);
         return Entered::Refused(-1);
     };
-    let group = find_group(world, caller.scene, group_id).filter(|group| {
-        call.target == Target::Loaded
-            || world
+    let group = match call.target {
+        Target::Loaded => find_or_load_group(world, caller.scene, group_id),
+        Target::Active => find_group(world, caller.scene, group_id).filter(|group| {
+            world
                 .get::<Group>(*group)
                 .is_some_and(|held| held.life == GroupLife::Active)
-    });
+        }),
+    };
     let depth = world.get_resource_or_init::<CallStack>().depth();
     let refused = if depth >= CallStack::MAX_DEPTH {
         Some(ScriptError::TooDeep(CallStack::MAX_DEPTH))
@@ -115,6 +117,7 @@ fn enter(world: &mut World, call: Call, group_id: GroupId, function: &str) -> En
         target_entity: None,
         chunk: ChunkKey::Group(group_id),
         function: function.into(),
+        trigger: None,
         ..caller
     };
     world.resource_mut::<CallStack>().push(frame);
@@ -263,16 +266,17 @@ function Unhook(context, prev_context) prev_context.__open_shen_host = nil retur
         assert_eq!(harness.log(), ["7 -1"]);
     }
 
-    /// Official `findGroup` would load group 9 here and return 3.
+    /// Official returns 3 on the first call too; 046 loads the chunk only after the call.
     #[test]
-    fn execute_group_lua_does_not_load_a_registered_group() {
+    fn execute_group_lua_loads_a_registered_group_and_runs_it_from_the_next_call() {
         let caller =
             caller("Record(context, ScriptLib.ExecuteGroupLua(context, 9, 'Sum', { 1, 2 }))");
         let target = group_script(&[], &[], TARGET);
         let mut harness = Harness::new(&[(7, &caller), (9, &target)]);
         let seven = harness.load(7);
         harness.notify(seven);
-        assert_eq!(harness.log(), ["7 -1"]);
+        harness.notify(seven);
+        assert_eq!(harness.log(), ["7 -1", "7 3"]);
     }
 
     #[test]
