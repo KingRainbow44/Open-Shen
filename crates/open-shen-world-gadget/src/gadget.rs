@@ -23,6 +23,7 @@ use open_shen_world_scene::ids::InScene;
 
 use crate::chest::{Chest, opened_start};
 use crate::consts::{GadgetState, GadgetType};
+use crate::env_animal;
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
 use crate::persist::SavedGadgets;
@@ -97,6 +98,11 @@ pub(crate) const PICKUP: VisionContext = VisionContext {
 
 /// Official `changeLifeState(LIFE_DEAD)` then `VISION_DIE`; notifies even with no `Life`.
 pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
+    leave_dead_as(world, gadget, DIE);
+}
+
+/// `leave_dead` with another disappear, as official env animals leave with `VISION_PICKUP`.
+pub(crate) fn leave_dead_as(world: &mut World, gadget: Entity, vision: VisionContext) {
     let Some(in_scene) = world.get::<InScene>(gadget).copied() else {
         return;
     };
@@ -109,7 +115,7 @@ pub(crate) fn leave_dead(world: &mut World, gadget: Entity) {
         };
         send(world, Recipient::Players(viewers), notify);
     }
-    despawn_entities(world, &[gadget], DIE);
+    despawn_entities(world, &[gadget], vision);
 }
 
 pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, SpawnError> {
@@ -211,6 +217,7 @@ fn insert_kind(
         {
             world.entity_mut(entity).insert(Worktop::default());
         }
+        GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
         _ => {}
     }
 }

@@ -18,6 +18,7 @@ pub use check::{
 pub(crate) use check::{visible as visible_gadget, within_reach};
 
 use crate::chest::{self, Chest};
+use crate::env_animal::EnvAnimal;
 use crate::gadget::{Gadget, Interactable};
 use crate::gather::{self, Gather};
 use crate::monster::{Monster, env_animal};
@@ -47,6 +48,7 @@ pub enum InteractKind {
     OpenChest,
     /// Answers `NONE`: official monsters keep `Entity::getInteractType`.
     EnvAnimal,
+    GadgetEnvAnimal,
 }
 
 impl InteractKind {
@@ -55,6 +57,7 @@ impl InteractKind {
             Self::None | Self::EnvAnimal => InteractType::NONE,
             Self::Gather => InteractType::GATHER,
             Self::OpenChest => InteractType::OPEN_CHEST,
+            Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
         }
     }
 }
@@ -184,6 +187,12 @@ pub fn plan(
             limit: ItemLimit::Gather,
         };
         plan.effect = InteractEffect::Gather;
+    } else if world.get::<EnvAnimal>(gadget).is_some() {
+        if op == InteractOp::Finish {
+            let data = world.resource::<GameData>().0.clone();
+            plan.reward = crate::env_animal::reward(&data, held.gadget_id)?;
+        }
+        plan.effect = InteractEffect::Capture;
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -258,6 +267,9 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         }
         InteractEffect::OpenChest => chest::open(world, gadget, plan.uid),
         InteractEffect::Gather => gather::gather(world, gadget, plan.uid),
+        InteractEffect::Capture if plan.kind == InteractKind::GadgetEnvAnimal => {
+            crate::env_animal::capture(world, gadget)
+        }
         InteractEffect::Capture => env_animal::capture(world, gadget),
     }
     if plan.op == InteractOp::Finish && plan.kind != InteractKind::EnvAnimal {
@@ -278,6 +290,8 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::OpenChest
     } else if world.get::<Gather>(gadget).is_some() {
         InteractKind::Gather
+    } else if world.get::<EnvAnimal>(gadget).is_some() {
+        InteractKind::GadgetEnvAnimal
     } else {
         InteractKind::None
     }

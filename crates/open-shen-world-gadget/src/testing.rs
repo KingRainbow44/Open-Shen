@@ -57,6 +57,13 @@ pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
+/// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
+pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
+pub(crate) const BUTTERFLY_WING: ItemId = ItemId(100072);
+/// Typed `EnvAnimal` without a gather row.
+pub(crate) const ROWLESS_BUTTERFLY: GadgetId = GadgetId(70590007);
+/// The fireworm official blinks away, typed `EnvAnimal` with a gather row.
+pub(crate) const FIREFLY: GadgetId = GadgetId(70590008);
 
 /// Excel affix 9009 and `VISION_LEVEL_REMOTE`.
 pub(crate) const HILI: MonsterId = MonsterId(21010101);
@@ -179,6 +186,9 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
+        gadget_row(BUTTERFLY, "EnvAnimal", ""),
+        gadget_row(ROWLESS_BUTTERFLY, "EnvAnimal", ""),
+        gadget_row(FIREFLY, "EnvAnimal", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -251,6 +261,14 @@ fn const_values() -> ConstValues {
     let rows = vec![
         row("CONST_VALUE_GADGET_INTERACT_CHECK_DISTANCE", &["5", ""]),
         row("CONST_VALUE_DISTANCE_CHECK", &["50", "900"]),
+        row(
+            "CONST_VALUE_ENV_ANIMAL_REFRESH",
+            &["6", "40", "5", "5", "200", ""],
+        ),
+        row(
+            "CONST_VALUE_FIREWORM_ESCAPE_PARMA",
+            &["3", "5", "2", "", "", ""],
+        ),
     ];
     ConstValues::from_rows("ConstValueExcelConfigData.json", rows).unwrap()
 }
@@ -298,11 +316,31 @@ fn monster_tables() -> MonsterTables {
         gather_items: vec![tail],
         ..EnvAnimalGatherRow::default()
     };
+    let wing = ItemCount {
+        item: BUTTERFLY_WING,
+        count: 1,
+    };
+    let butterfly = EnvAnimalGatherRow {
+        animal_id: BUTTERFLY.0,
+        entity_type: AnimalEntity::Gadget,
+        gather_items: vec![wing, unset],
+        alive_time_s: 60,
+        escape_radius_m: 4,
+        escape_time_s: 1,
+    };
+    let firefly = EnvAnimalGatherRow {
+        animal_id: FIREFLY.0,
+        entity_type: AnimalEntity::Gadget,
+        gather_items: vec![wing],
+        alive_time_s: 30,
+        escape_radius_m: 3,
+        escape_time_s: 3,
+    };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
         env_animal_gathers: ResourceTable::from_rows(
             "EnvAnimalGatherExcelConfigData.json",
-            vec![lizard, same_id_gadget],
+            vec![lizard, same_id_gadget, butterfly, firefly],
         )
         .unwrap(),
         ..MonsterTables::default()
@@ -393,6 +431,9 @@ fn levels() -> MemberLevels {
         FLOWER,
         GATHER_POINT,
         WORKTOP,
+        BUTTERFLY,
+        ROWLESS_BUTTERFLY,
+        FIREFLY,
     ] {
         levels
             .gadgets
