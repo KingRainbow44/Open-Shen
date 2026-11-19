@@ -26,21 +26,26 @@ use crate::modifier::Modifiers;
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
 
 /// 7.2 damage mixins with no 3.4 hook, on the defender's `onBeingHit`.
-const DEFENDER_7_2: [&str; 7] = [
+const DEFENDER_7_2: [&str; 11] = [
     "DamageLoanLendMixin",
     "DamageLoanPayMixin",
     "DamageShareMixin",
+    "DamageShieldBarMixin",
+    "FrequencyShieldBarMixin",
     "HPMapToShieldMixin",
     "ModifyBeHitDamageCountMixin",
     "ModifyBeHitNewElementReactionDamageCountMixin",
     "ModifyBeHitNewElementReactionDamageMixin",
+    "MoonShockDamageDelayMixin",
+    "RejectArkheHitMixin",
 ];
 
 /// 7.2 damage mixins with no 3.4 hook, on the attacker's `onHittingOther`.
-const ATTACKER_7_2: [&str; 3] = [
+const ATTACKER_7_2: [&str; 4] = [
     "ModifyDamageCountAfterAmplifyReactionMixin",
     "ModifyNewElementReactionDamageCountMixin",
     "ModifyNewElementReactionDamageMixin",
+    "StarSuperconductorAddHurtDeltaMixin",
 ];
 
 /// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
@@ -644,16 +649,17 @@ mod tests {
         }
     }
 
+    fn named(name: &str) -> Site {
+        Site::Mixin(ConfigMixin {
+            kind: MixinKind::Other,
+            type_name: ConfigTypeName(name.into()),
+            predicates: Vec::new(),
+            params: MixinParams::None,
+        })
+    }
+
     #[test]
     fn a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage() {
-        let named = |name: &str| {
-            Site::Mixin(ConfigMixin {
-                kind: MixinKind::Other,
-                type_name: ConfigTypeName(name.into()),
-                predicates: Vec::new(),
-                params: MixinParams::None,
-            })
-        };
         let mut stage = stage();
         let lend = abilities(&mut stage, Vec::new(), vec![named("DamageLoanLendMixin")]);
         assert_eq!(recompute(&mut stage, lend), None);
@@ -666,6 +672,45 @@ mod tests {
         let mut stage = self::stage();
         let other = abilities(&mut stage, Vec::new(), vec![named("AttachToStateIDMixin")]);
         assert_eq!(recompute(&mut stage, other), Some(100.0));
+    }
+
+    #[test]
+    fn every_7_2_defender_mixin_without_a_3_4_hook_keeps_the_client_damage() {
+        let audited = [
+            "DamageLoanLendMixin",
+            "DamageLoanPayMixin",
+            "DamageShareMixin",
+            "DamageShieldBarMixin",
+            "FrequencyShieldBarMixin",
+            "HPMapToShieldMixin",
+            "ModifyBeHitDamageCountMixin",
+            "ModifyBeHitNewElementReactionDamageCountMixin",
+            "ModifyBeHitNewElementReactionDamageMixin",
+            "MoonShockDamageDelayMixin",
+            "RejectArkheHitMixin",
+        ];
+        for name in audited {
+            let mut stage = stage();
+            let ability = abilities(&mut stage, Vec::new(), vec![named(name)]);
+
+            assert_eq!(recompute(&mut stage, ability), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn every_7_2_attacker_mixin_without_a_3_4_hook_keeps_the_client_damage() {
+        let audited = [
+            "ModifyDamageCountAfterAmplifyReactionMixin",
+            "ModifyNewElementReactionDamageCountMixin",
+            "ModifyNewElementReactionDamageMixin",
+            "StarSuperconductorAddHurtDeltaMixin",
+        ];
+        for name in audited {
+            let mut stage = stage();
+            let ability = abilities(&mut stage, vec![named(name)], Vec::new());
+
+            assert_eq!(recompute(&mut stage, ability), None, "{name}");
+        }
     }
 
     #[test]

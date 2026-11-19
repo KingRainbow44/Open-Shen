@@ -53,8 +53,8 @@ authorities read.
   `ClampDamageReceivedMixin` on `onBeingHit`). The hit keeps the client number when a listed
   damage mixin holds an unread key or predicate (`ByHitBoxType`,
   `ByTargetForwardAndSelfPosition`), an attacker holds `ModifyDamageCountMixin`, the defender
-  holds a shield mixin, or either holds a 7.2 damage mixin with no 3.4 hook (`DEFENDER_7_2`,
-  `ATTACKER_7_2`).
+  holds a shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs,
+  delays or rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack).
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
     ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
