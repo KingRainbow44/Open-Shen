@@ -13,7 +13,8 @@ monster weapons and the monster death pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
-  chests with no drop, chests on an empty drop row, and the empty drop rows by table. Prints and
+  chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
+  and the empty drop rows by table. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,

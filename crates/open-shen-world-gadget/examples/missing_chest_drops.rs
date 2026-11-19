@@ -21,7 +21,8 @@ const DROP_SUB_TABLE: &str = "Server/DropSubTable.json";
 const REGENERATE: &str = "cargo run --release -p open-shen-world-gadget \
                           --example missing_chest_drops -- <pack> docs/wiki/missing-resources";
 
-/// A common chest, as world-gadget spawns it: gadget type `Chest`, neither boss nor blossom.
+/// A common chest, as world-gadget spawns it: gadget type `Chest`, neither boss nor blossom,
+/// with its `Server/ChestDropFix` row read over the script's drop fields.
 struct SceneChest {
     scene: SceneId,
     block: BlockId,
@@ -181,11 +182,21 @@ fn push_chests(
     {
         let created = created_gadget_id(data, script);
         let name = data.names().name(NameKind::Gadget, Lang::En, created.0);
+        let mut script = script.clone();
+        let fixes = &data.drops().chest_drop_fixes;
+        if let Some(fix) = fixes.get(scene, group, script.config_id) {
+            if let Some(id) = fix.chest_drop_id {
+                script.chest_drop_id = Some(id.0);
+            }
+            if let Some(tag) = &fix.drop_tag {
+                script.drop_tag = Some(tag.clone());
+            }
+        }
         chests.push(SceneChest {
             scene,
             block,
             group,
-            script: script.clone(),
+            script,
             name: name.unwrap_or_default().to_owned(),
         });
     }
@@ -223,24 +234,28 @@ fn bare_chests(scan: &Scan) -> String {
         r#"# Chests with no drop
 
 {count} common chests (gadget type `Chest`, neither boss nor blossom chests) in block-listed group
-scripts of the pack have no `chest_drop_id` and no `drop_tag`. Opening one answers `FAIL` and it
-stays closed, as the official server does for a chest with no drop. The 7.1-era scripts the pack
-copies lost these fields.
+scripts of the pack have no `chest_drop_id` and no `drop_tag`, and no `Server/ChestDropFix.json`
+row gives them one. Opening one answers `FAIL` and it stays closed, as the official server does
+for a chest with no drop. The 7.1-era scripts the pack copies lost these fields.
 
 **What is missing:** the drop of each chest below.
 
-**What a fix looks like:** on the chest's `gadgets` entry (this `config_id`) in its group script
-`Scene/<scene>/scene<scene>_group<group>.lua`, either `drop_tag = "<tag>"`, a tag of the pack's
-`Server/ChestDrop.json` (common chests use tags such as `解谜低级蒙德`; the tag's row at the
-entry's `level` gives the drop), or `chest_drop_id = <id>`, a row of `Server/DropTable.json`.
-Take the value from what the chest gives on the official 7.2 server, or from a script set that
-still has the field.
+**What a fix looks like:** a row naming the chest by this table's scene, group and config:
 
-**Where the fix goes:** not decided yet. The resource pack repository's build copies the pack's
-`Scripts/` from AstaPS-Resource's 7.1-era scripts, normalising only line endings, and has no
-script overlay (see `docs/agents/018_RESOURCE_PACK.md`), so an edit to a built pack is lost on
-the next build. Collect the values against the scene, group and config ids below until that is
-settled.
+```json
+{{ "sceneId": 3, "groupId": 133004176, "configId": 176010, "dropTag": "解谜低级蒙德" }}
+```
+
+with `dropTag`, a tag of the pack's `Server/ChestDrop.json` (common chests use tags such as
+`解谜低级蒙德`; the tag's row at the chest's script `level` gives the drop), or `chestDropId`, a
+row of `Server/DropTable.json`, or both. The server reads the row over the script's
+`chest_drop_id` and `drop_tag`. Take the value from what the chest gives on the official 7.2
+server, or from a script set that still has the field.
+
+**Where the fix goes:** `overlay/common/ChestDropFix.json` in the resource pack repository, kept
+sorted by `sceneId`, `groupId`, then `configId`; its `overlay/README.md` ("Chest drop fixes") has
+the rules. Say in the pull request where each value came from. The next pack build carries the
+row, and this list drops the chest once it is regenerated from that pack.
 
 {skipped}
 
@@ -283,9 +298,9 @@ source checked.
 entry) in the resource pack repository's `overlay/common/<Table>.json`, or
 `overlay/<version>/<Table>.json` for one pack version, where `<Table>` is the row's table in
 `empty-drop-rows.md`; the layout is in `docs/agents/018_RESOURCE_PACK.md`. Take the values from
-what the chest gives on the official 7.2 server. When the chest should use a tag instead, its
-`chest_drop_id` is replaced by a `drop_tag` from `Server/ChestDrop.json` in its group script,
-which has no fix location yet (see `chest-drops.md`).
+what the chest gives on the official 7.2 server. When the chest should use a tag instead, give
+it a `Server/ChestDropFix.json` row with `"chestDropId": 0`, which clears the script's id, and the
+`dropTag` (see `chest-drops.md`).
 
 {skipped}
 
