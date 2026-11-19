@@ -64,9 +64,12 @@ it. Nothing is guessed.
 
 ```
 crates/open-shen-player-watcher/
-  Cargo.toml        deps: open-shen-ecs, open-shen-player-core, open-shen-resources,
-                    open-shen-types, bevy_ecs, open-shen-protobuf, thiserror, tracing
+  Cargo.toml        deps: bevy_ecs, open-shen-ecs, open-shen-player-core, open-shen-proto,
+                    open-shen-protobuf, open-shen-resources, open-shen-types, tracing;
+                    build: open-shen-protobuf-compiler
+  build.rs          compiles proto/save.proto
   proto/save.proto  WatcherCompBin
+  proto/schema.lock the blessed save schema
   src/lib.rs        PLUGIN, re-exports, the login burst
   src/state.rs      Watchers, WatcherState, WatcherProgress, WatcherIndex
   src/api.rs        add, remove, progress, report, report_with, finish, finish_raw, Step
