@@ -94,7 +94,7 @@ enum TunnelOpenRefusal {
   TUNNEL_OPEN_REFUSAL_DRAINING = 2;            // game is shutting down, take no new tunnel
 }
 message TunnelOpenReq {
-  uint32 protocol_version = 1;         // 1
+  uint32 protocol_version = 1;         // 2 since `SENT_MS`
 }
 message TunnelOpenRsp {
   int32 retcode = 1;                   // Retcode: SUCC, or FAIL with refusal set
@@ -276,10 +276,19 @@ pub struct FrameFlags(u8);
 impl FrameFlags {
     /// Last frame of one outbox batch for these sessions; the gate flushes KCP on it.
     pub const BATCH_END: Self = Self(0x01);
-    pub const KNOWN: u8 = 0x01;
+    /// Gate to game `Data` only: the body opens with the client head's `sent_ms`, a `u64`.
+    pub(crate) const SENT_MS: Self = Self(0x02);
+    pub const KNOWN: u8 = 0x03;
     pub const fn is_batch_end(self) -> bool;
 }
 ```
+
+A gate `Data` frame carries the client packet head's `sent_ms` when the head's value is not 0
+(human, 031's ping checks): `SENT_MS` set, then 8 bytes of `sent_ms` ahead of the base-encoded
+message, counted in `frame_len`. `SENT_MS` on any other frame type, or on a `Data` body shorter
+than 8 bytes, is a protocol error. Received frames hand it on as `sent_ms` and never show the bit
+in `flags`. The flag raised the tunnel protocol version to 2, so a build from before it is refused
+at `tunnel.open` with `PROTOCOL_MISMATCH` instead of losing the tunnel on its first client packet.
 
 Any unknown flag bit, unknown frame type, a frame in the wrong direction, a zero session id where
 one is required, a `DataFanout` with `count = 0`, or a length outside the bounds is a protocol
@@ -312,6 +321,7 @@ message TunnelSessionOpen {
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one (031)
+  fixed64 trace_id = 7;              // the gate session's trace (011); 0 = none
 }
 message TransferTarget {
   oneof target {
@@ -386,6 +396,8 @@ pub struct OutFrame {
     pub kind: MessageKind,
     pub client_seq: ClientSeq,
     pub body: Bytes,
+    /// Gate side; `encode` leaves it `None`.
+    pub sent_ms: Option<UnixMillis>,
 }
 
 pub const MAX_FRAME: u32 = 8 * 1024 * 1024;
@@ -411,7 +423,7 @@ impl OutboundBatch {
 pub enum TunnelEvent {
     Opened { session: SessionId, open: TunnelSessionOpen },              // game side
     Frame { session: SessionId, kind: MessageKind, client_seq: ClientSeq, flags: FrameFlags,
-        body: Bytes },
+        body: Bytes, sent_ms: Option<UnixMillis> },
     /// Gate side.
     Fanout { sessions: Arc<[SessionId]>, kind: MessageKind, flags: FrameFlags, body: Bytes },
     Closed { session: SessionId, reason: CloseReason },
@@ -705,7 +717,10 @@ Unit tests:
   `fanout_body_lists_its_sessions_before_the_message`,
   `decode_rejects_unknown_flag_bits`, `decode_rejects_a_length_below_the_header_size`,
   `decode_rejects_a_length_over_max_frame`,
-  `decode_rejects_session_frames_with_session_zero`, `decode_rejects_an_empty_fanout`.
+  `decode_rejects_session_frames_with_session_zero`, `decode_rejects_an_empty_fanout`,
+  `a_sent_ms_data_frame_golden_bytes_put_sent_ms_ahead_of_the_body`,
+  `decode_rejects_sent_ms_on_a_frame_other_than_data`,
+  `decode_rejects_a_sent_ms_data_frame_too_short_for_its_sent_ms`.
 - `endpoint.rs`: `endpoints_parse_and_print_back` (with `tcp:eu-game-1:22301`),
   `host_name_endpoints_keep_their_host_and_port`, `malformed_endpoints_are_refused` (with an empty
   host, a numeric last label, an unbracketed IPv6 address and a port past 65535),
@@ -717,7 +732,8 @@ Unit tests:
   `received_frames_expose_batch_end`,
   `gate_role_cannot_send_session_transfer`, `game_role_cannot_send_session_open`,
   `a_body_fits_up_to_the_frame_cap_less_its_header`,
-  `a_fanout_body_fits_less_its_session_list`,
+  `a_fanout_body_fits_less_its_session_list`, `a_body_with_sent_ms_fits_less_its_eight_bytes`,
+  `received_frames_carry_the_gates_sent_ms`,
   `send_past_the_byte_budget_fails_with_stalled_and_loses_the_tunnel`.
 - `connection.rs` (paused time, duplex streams):
   `frames_arrive_in_write_order`, `one_batch_is_never_interleaved_with_another`,
@@ -729,6 +745,7 @@ Unit tests:
 - `listener.rs` (in-process broker, paused time):
   `token_is_single_use`, `token_expires_after_ten_seconds`,
   `hello_with_another_gates_token_is_refused`, `protocol_version_mismatch_is_refused`,
+  `a_gate_built_before_sent_ms_is_refused`,
   `newer_tunnel_from_the_same_gate_replaces_the_older_one`,
   `draining_listener_refuses_new_tunnels_and_sends_go_away`,
   `max_handshakes_defaults_to_sixty_four_and_refuses_zero`,
@@ -855,3 +872,19 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   receiver and `fanout` for more, since a one-session `fanout` is 6 bytes over what `fits(1)`
   counts. The host name end-to-end test retries its freed port on `AddrInUse` instead of racing
   parallel tests for it.
+- [11-18-2026] (23:11:40) Built two human answers. Trace across the tunnel (011's open question
+  1): `TunnelSessionOpen.trace_id = 7` carries the gate session's trace, 0 for none; schema lock
+  blessed. Client `sent_ms` (031's ping checks): `FrameFlags::SENT_MS` (0x02) on a gate `Data`
+  frame puts the head's `sent_ms` as 8 big-endian bytes ahead of the body; `OutFrame.sent_ms` and
+  `TunnelEvent::Frame.sent_ms` carry it, `fits` counts it, received `flags` never show the bit,
+  and the bit on another frame type or a body under 8 bytes is a protocol error. The tunnel
+  protocol version is 2, so a version 1 peer is refused at `tunnel.open` instead of losing the
+  tunnel on its first client packet. Tests seen failing before the codec change:
+  `a_sent_ms_data_frame_golden_bytes_put_sent_ms_ahead_of_the_body`,
+  `decode_rejects_sent_ms_on_a_frame_other_than_data`,
+  `decode_rejects_a_sent_ms_data_frame_too_short_for_its_sent_ms`,
+  `each_frame_type_round_trips_through_the_codec` (a stamped `Data` and a traced `SessionOpen`
+  added), `a_body_with_sent_ms_fits_less_its_eight_bytes`,
+  `received_frames_carry_the_gates_sent_ms`, `a_gate_built_before_sent_ms_is_refused`.
+  `decode_rejects_unknown_flag_bits` now uses 0x04. No in-game check added here; 031's ping
+  checks cover the field end to end.

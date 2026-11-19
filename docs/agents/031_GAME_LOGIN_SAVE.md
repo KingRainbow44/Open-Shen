@@ -580,16 +580,20 @@ answers each one, as the official `PlayerMiscHandler::onPingReq` and `Player::on
   `open_shen_game_ping_check_failures_total{check}`, as the official checks only write an
   anti-cheat log; none closes the session:
   - `ue_time`, the official `Player::anticheatCheckOnPingReq`: with the previous ping's send time
-    and `ue_time` kept in `LastPing`, `delta = (sent_ms - last_sent_ms) / 1000` and `timescale =
-    (ue_time - last_ue_time) / delta` (0 when `delta` is 0); a failure is `delta < 0`,
-    `timescale < 0`, `timescale >= ping_timescale_limit` (default 2.0, the official
-    `unity_engine_timescale_limit`) or a NaN `ue_time`. `sent_ms` is the packet head's
-    `sent_ms`. The new values are kept either way.
+    and `ue_time` kept in the runtime-only `PingClock` (zero before the first ping, as official;
+    dropped on a rebind with `LastPing`), `delta = (sent_ms - last_sent_ms) / 1000` in `f32` over
+    a signed difference and `timescale = (ue_time - last_ue_time) / delta` (0 when `delta` is 0);
+    a failure is `delta < 0`, `timescale < 0`, `timescale >= ping_timescale_limit` (default 2.0,
+    the official `unity_engine_timescale_limit`) or a NaN `ue_time`. `sent_ms` is the packet
+    head's `sent_ms`, forwarded by the gate in the tunnel `Data` frame (013) into
+    `HandlerCtx.sent_ms` (020); a ping without one (a head `sent_ms` of 0) is not checked. The new
+    values are kept either way.
   - Security channel, the official `security_config.is_sec_channel_open` branch: a non-empty
     `sc_data` is checked by the official `SecurityUtils::verifySecurityChannelReportOnPingReq`
     rule, ported in `ping.rs`, and each report it yields is logged.
   - Total tick time, the official `PlayerBasicComp::checkAndUpdateClientTotalTickTime`: a
-    non-zero `total_tick_time` is compared with the wall clock as that function does.
+    non-zero `total_tick_time` is compared with the wall clock as that function does. The pivot
+    is player-core's `TickPivot`, saved in the basic part as `PlayerBasicCompBin` saves it (054).
 - The cadence timer (below) closes the session of an attached player whose `LastPing` is set and
   older than `ping_timeout` (120 s, the literal in the official `Player::onTimer`) with
   `CloseReason::PingTimeout` (10, the reason the official `disconnectSession` call passes). The
@@ -1077,9 +1081,13 @@ Unit tests:
   `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
   `a_ping_check_failure_still_answers_the_ping`,
   `a_player_silent_past_the_ping_timeout_is_timed_out`,
-  `a_player_that_never_pinged_is_not_timed_out`; unbuilt with the `ue_time` check:
-  `ping_checks_off_never_runs_the_timescale_check`,
-  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`.
+  `a_player_that_never_pinged_is_not_timed_out`, `ping_checks_off_never_runs_the_timescale_check`,
+  `a_ping_without_a_sent_ms_is_not_timescale_checked`,
+  `the_first_ping_passes_against_the_zero_start`,
+  `a_client_at_normal_speed_passes_and_keeps_the_new_values`,
+  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_sent_ms_going_back_is_a_ue_time_failure`,
+  `a_ue_time_going_back_is_a_ue_time_failure`, `a_repeated_sent_ms_counts_as_timescale_zero`,
+  `a_nan_ue_time_is_a_ue_time_failure`, `a_timescale_failure_still_answers_the_ping`.
 - `login/language.rs`: `set_language_zero_or_unknown_is_refused`,
   `set_language_updates_client_language`.
 - `login/driver.rs` (in-process broker, paused time, fake node and dbgate services):
@@ -1274,11 +1282,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 
 ## Open questions
 
-1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`,
-   `ping_timescale_limit`) are refused by `[game.login_save]` until their slice is built, since
-   the section denies unknown keys. Should they be accepted and ignored before then? Recommended:
-   keep refusing them, so a config never sets a value nothing reads. Alternative: accept them as
-   reserved fields with the plan's defaults.
+1. The keys of the unbuilt slices (`transfer_timeout_ms`, `home_save_interval_ms`) are refused
+   by `[game.login_save]` until their slice is built, since the section denies unknown keys.
+   Should they be accepted and ignored before then? Recommended: keep refusing them, so a config
+   never sets a value nothing reads. Alternative: accept them as reserved fields with the plan's
+   defaults.
 2. Should a kick honour an aborted leave? The answer on `LeaveAborted` covers the normal leave,
    not kicks (node's `ServerRelogin`, a ban, a speed or full-world kick, a refused scene entry).
    Recommended: the kick goes ahead unsaved with an `error!`, so a uid node handed to another
@@ -1654,3 +1662,24 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   rebinds in a row and two logout-and-load cycles each enter at the last spot stood on. The ticked
   logout-and-load check in `login/INDEX.md` is unticked, since `Resume` now reads the last valid
   position instead of the raw one.
+- [11-18-2026] (23:13:05) Built both ping check answers (human: build both). The `ue_time` check:
+  the gate forwards the client head's `sent_ms` in the tunnel `Data` frame (013's `SENT_MS`),
+  the game hands it to `HandlerCtx.sent_ms` (020), and `on_ping` runs the official
+  `anticheatCheckOnPingReq` port after the tick time check, with the last ping kept in the
+  runtime-only `PingClock` rather than `LastPing` (agent: `LastPing` stays the server receive time
+  the timeout reads). `[game.login_save] ping_timescale_limit` (default 2.0) is read into
+  `PingChecks.timescale_limit`, and a limit that is not a positive finite number is refused at
+  load (`a_timescale_limit_that_is_not_a_positive_number_is_refused`). A rebind drops `PingClock`
+  with `LastPing`, since a restarted client restarts its `ue_time`
+  (`a_rebind_forgets_the_old_session_s_last_ping` extended). Failures count
+  `open_shen_game_ping_check_failures_total{check="ue_time"}` and log at `warn!` behind the
+  throttle; the session stays open. The tick pivot: `TickPivot` moved to player-core's
+  `basic::time` and is saved in the basic part (054), restored at login. Tests seen failing on
+  `todo!()` stubs: every `ue_time` test in the `login/ping.rs` list above except the two that
+  check the check is skipped; `a_frame_hands_the_gates_sent_ms_to_the_handler` in
+  `runtime/sessions.rs`. In-game checks recorded unticked in `login/INDEX.md`; not run.
+- Not built: official `PlayerBasicCompBin.client_total_tick_time` and
+  `PlayerLoginRsp.total_tick_time`, which official saves and sends beside the pivot so the client
+  resumes its total tick time; the answer named the pivot only. If the 7.2 client restarts its
+  total tick time at each login, the first tick time check after a relogin now fails once against
+  the saved pivot; the relogin in-game check settles it.

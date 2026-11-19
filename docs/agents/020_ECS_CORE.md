@@ -875,3 +875,6 @@ None.
 - [11-18-2026] (21:09:09) From 054 on `fix/player-core-cur-stamina`: player-core inserts a
   missing `Stamina` at the stamina limit on `Spawned`, a temporary second writer of that seam
   component until 042's `world-combat/stamina` part lands and takes the fill over.
+- [11-18-2026] (23:14:50) From 031's ping checks: `HandlerCtx` gains `sent_ms: Option<UnixMillis>`,
+  the client head's `sent_ms` as the gate forwards it (013's `SENT_MS`), `None` when it had none;
+  the API block above still shows the three older fields. Every literal sets it.

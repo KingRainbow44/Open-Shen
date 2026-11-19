@@ -773,6 +773,10 @@ pub fn set_paused(world: &mut World, player: Entity, state: ClockState);
 pub struct Registration { pub at: UnixMillis }
 /// When the player first logged in; 062 reads it for new-player schedules.
 pub fn register_time(world: &World, player: Entity) -> UnixMillis;
+
+/// The official `pivot_client_time_` and `pivot_unix_time_`; 031's total tick time check moves it.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
+pub struct TickPivot { pub client_secs: f64, pub unix_secs: f64 }
 ```
 
 - Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` answers success
@@ -1044,8 +1048,8 @@ lists `LevelRewardsTaken`.
 
 Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
 any saved component above changed on the root (`changed_on_root` per component), except the
-`PausableClock`, which moves every tick; its `player_time_ms` rides along with the next save
-(agent).
+`PausableClock`, which moves every tick, and the `TickPivot`, which moves with pings; both ride
+along with the next save (agent).
 
 ```proto
 // crates/open-shen-player-core/proto/save.proto, package open_shen.player_core
@@ -1063,6 +1067,8 @@ message BasicCompBin {
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
   uint32 audit_month = 14;
+  double tick_pivot_client_secs = 15;    // official pivot_client_time
+  double tick_pivot_unix_secs = 16;      // official pivot_unix_time
 }
 message ContentAuditBin {
   string content = 1;  fixed64 submit_time_ms = 2;  uint32 submit_count = 3;  uint32 state = 4;
@@ -1527,3 +1533,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-18-2026] (21:09:09) Review fixes. The Stamina, Plugin and Events sections now name
   player-core's `Spawned` fill as a temporary second writer of `Stamina` until 042 lands, and Tests
   lists the three `mod.rs` tests. Plans 020 and 042 record the second writer and its removal.
+- [11-18-2026] (23:14:10) From 031's ping checks (human: persist the tick pivot as official
+  `PlayerBasicCompBin` does): `TickPivot` moved from the game's `login/ping.rs` to `basic::time`,
+  saved as `BasicCompBin.tick_pivot_client_secs = 15` and `tick_pivot_unix_secs = 16` (doubles,
+  as official), restored at every load (zero on a first login) and left out of `changed`, like the
+  clock. Schema lock blessed; schema version stays 1, since the fields only add. Tests:
+  `a_basic_save_round_trips_every_field` and `an_empty_blob_loads_first_login_defaults` carry the
+  pivot, seen failing before `load` read it; the golden bytes add field 15. Field 10 was dropped
+  by an earlier change without a `reserved 10`; left as is, reported. In-game check recorded on
+  031's `ping.rs`; not run.

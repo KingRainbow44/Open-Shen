@@ -350,9 +350,12 @@ A handler that receives a message with a trace id enters `info_span!("rpc", trac
 login reads as one trace across gate, node, dbgate and game. `Context::span` builds that span,
 leaving an unset field empty, and each server's handler loop instruments its handling with it
 (agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
-`DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game's
-side is not built: its login and a kick's leave still send on per-player contexts, pending the two
-open questions below.
+`DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game
+joins the gate's trace through `TunnelSessionOpen.trace_id` (013, human): its `login` span, sdk
+account check, node commit, dbgate load and a failed login's abort carry the gate session's trace
+with the player's uid, and a session open without one starts one trace for the whole login. The
+offline op list at login and a kick's leave, status publish and save keep per-player contexts
+(human: keep).
 
 ### Typed subjects
 
@@ -1015,18 +1018,16 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] With 012's owner: the hub client refuses a `HELLO_OK` whose `hub_incarnation` is 0.
 - [x] `Context::span` entered by every server's handler loop, and the received `Context` passed
   on node's kicks and server changes and on gate's login after the token check.
-- [ ] The game's login, its node commit and dbgate load, and a kick's leave, status publish and
-  save carry the received `Context` (waits on open questions 1 and 2).
+- [x] The game's login, its sdk account check, node commit, dbgate load and abort carry the gate
+  session's trace from `TunnelSessionOpen.trace_id`; a kick's leave, status publish and save keep
+  per-player contexts (human).
 - [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`.
 
 ## Open questions
 
-1. Does the tunnel frame header carry a trace id (013), so the game's login, its node commit and
-   its dbgate load join the gate's login trace? Recommended: yes, one optional `u64`.
-2. Where does a kick's `Context` live on a player, so the leave's status publish and save carry
-   it, or are the per-player contexts acceptable there? Recommended: passed with the kick into
-   the leave and its save, not stored on the player.
+None open. Answered (human): the tunnel carries the gate session's trace id (013); a kick's
+leave keeps its per-player context.
 
 ## Progress
 
@@ -1192,3 +1193,15 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
   region with its `Scope::Global` identity, as Discovery describes, and consumes
   `G.sdk.setting.list` and `G.sdk.setting.changed` per the subject table. Nothing in transport
   changed.
+- [11-18-2026] (23:10:12) Built the human answers on open questions 1 and 2. Gate's open batch
+  sets `TunnelSessionOpen.trace_id = 7` (013) to the session's trace; the game's
+  `on_session_open` builds the login's `Context` from it (`TraceId::new`, a fresh trace when it
+  is 0) and the `login` span carries `trace`; the driver sends sdk's `account.get`, node's
+  `login.commit`, dbgate's `player.load` and a failed login's `login.abort` on it. Tests seen
+  failing first: gate's `the_session_open_carries_the_sessions_trace`, game's
+  `the_commit_and_load_carry_the_gate_sessions_trace` and
+  `a_login_without_a_gate_trace_keeps_one_trace_of_its_own`. No dbgate change: its jobs already
+  enter `Context::span`. Kept per player (human): a kick's leave, status publish and save. Not
+  carried: the offline op list at login (`save/offline.rs`, another branch's file) and a failed
+  login's status publish, both still on `Context::for_player`. Log check, not run: one fresh
+  login's gate `session` lines, the game's `login` span and dbgate's `rpc` span show one `trace`.
