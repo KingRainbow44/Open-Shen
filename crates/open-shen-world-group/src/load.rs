@@ -166,7 +166,6 @@ fn drop_departed_anchors(world: &mut World) -> BTreeSet<Entity> {
     changed
 }
 
-/// Deferred to a signal while a Lua call runs.
 /// Official `Group::setIsReplaceable`: a change reruns replacement for the group's scene.
 pub fn set_group_replaceable(world: &mut World, group: Entity, value: bool) {
     let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
@@ -208,6 +207,7 @@ pub(crate) fn is_group_replaceable(
     replaceable(entry, saved).0
 }
 
+/// Deferred to a signal while a Lua call runs.
 pub(crate) fn reload_scene(world: &mut World, scene: Entity) {
     if lua_running(world) {
         emit(world, ReloadScene(scene));
