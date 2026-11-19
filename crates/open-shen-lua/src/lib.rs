@@ -14,7 +14,7 @@ pub use mlua;
 pub use cache::{CompiledScript, ScriptCache};
 pub use config::group::{
     Explore, GadgetScript, GroupScript, InitConfig, MonsterScript, NpcScript, PointScript,
-    RegionScript, SuiteScript, TriggerScript, VariableScript,
+    RegionScript, SuiteScript, TriggerScript, VariableScript, WorktopConfig,
 };
 pub use config::scene::{BlockGroupEntry, BlockScript, Replaceable, SceneScript};
 pub use context::{ContextFields, HOST_KEY, ScriptEvent, host};

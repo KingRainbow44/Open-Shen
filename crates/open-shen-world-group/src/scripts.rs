@@ -651,6 +651,7 @@ mod tests {
             vision_level: None,
             is_enable_interact: true,
             talk_state: 0,
+            worktop_config: None,
         }
     }
 
