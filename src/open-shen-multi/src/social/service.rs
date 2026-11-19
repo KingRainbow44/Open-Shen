@@ -1363,7 +1363,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn two_players_accepting_each_other_at_once_do_not_deadlock() {
+    async fn two_players_accepting_each_other_at_once_end_as_one_friendship() {
         let fixture = Arc::new(Fixture::new(2, &[0, 1]).await);
         for (uid, other) in [(4, 7), (7, 4)] {
             let mut record = SocialRecord::default();
@@ -1383,7 +1383,7 @@ mod tests {
             }
             retcodes
         });
-        let retcodes = joined.await.expect("no accept deadlocks");
+        let retcodes = joined.await.expect("both accepts finish");
         assert!(retcodes.contains(&0), "{retcodes:?}");
         assert!(fixture.stored_record(4).1.friends.contains_key(&Uid(7)));
         assert!(fixture.stored_record(7).1.friends.contains_key(&Uid(4)));
