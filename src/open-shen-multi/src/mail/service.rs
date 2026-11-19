@@ -274,12 +274,20 @@ impl MailService {
             value: bin,
             version: DataVersion(0),
         };
-        self.store
+        let saved = self
+            .store
             .save(BlobKind::GlobalMail, 0, id, &mut versioned)
-            .await?;
-        *cached = None;
+            .await;
+        // A lost reply may still have stored it, so every partition reloads either way.
+        let maybe_stored = matches!(saved, Ok(()) | Err(StoreError::Broker(_)));
+        if maybe_stored {
+            *cached = None;
+        }
         drop(cached);
-        self.announce_global(id, true).await;
+        if maybe_stored {
+            self.announce_global(id, true).await;
+        }
+        saved?;
 
         Ok(SendGlobalMailRsp {
             id,
@@ -636,6 +644,7 @@ fn mail_ids(raw: &[u32]) -> Vec<MailId> {
 #[cfg(test)]
 mod tests {
     use open_shen_common::proto::{MailBody, MailText, mail_body};
+    use open_shen_transport::Delivery;
     use open_shen_transport::proto::AppendResult;
 
     use super::*;
@@ -973,6 +982,26 @@ mod tests {
         let restarted = MailService::new(fixture.service.broker().clone(), &MultiConfig::default());
         let second = restarted.send_global(send).await.unwrap();
         assert!(second.id > first.id);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_global_mail_whose_save_reply_is_lost_is_still_announced() {
+        let fixture = Fixture::new().await;
+        let broker = fixture.service.broker();
+        let route = broker.topic(&multi::MAIL_GLOBAL_CHANGED);
+        let mut changed = broker.subscribe(&route, Delivery::Fanout).await.unwrap();
+        fixture.db().fail_saves = 1;
+
+        let now = UnixMillis::now();
+        let send = SendGlobalMailReq {
+            mail: Some(item_body(202, 1)),
+            begin_at_ms: now.0,
+            end_at_ms: now.0 + 60_000,
+            ..SendGlobalMailReq::default()
+        };
+        assert!(fixture.service.send_global(send).await.is_err());
+        let announced = tokio::time::timeout(Duration::from_secs(5), changed.next());
+        assert!(announced.await.expect("announced").is_some());
     }
 
     #[tokio::test(start_paused = true)]
