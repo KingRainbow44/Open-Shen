@@ -24,7 +24,9 @@ as the real protocol is: a base crate, one crate per version and this facade.
 - `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
 - `tests/remap.rs`: Live field remaps on `v99`, serialised with a mutex.
 - `tests/runtime.rs`: Feature `runtime-schema`: runtime-loaded `v98` and `v99` against the
-  compiled sets, a refused load, an installed schema's new cmd ids and numbers.
+  compiled sets, refused loads (shape mismatch, empty directory, first packet without a cmd id),
+  an installed schema giving a missing command a cmd id, renumbering a field, moving and dropping
+  compiled cmd ids, and leaving an omitted command compiled.
 - `v98/`: `open-shen-protobuf-fixtures-v98`: shuffled numbers, masks, a marker-named message,
   `client_codes.toml`, no `OnlyInV99Req`, no `EntityMoveInfo`, and a `PayloadNode` without its
   payload field.

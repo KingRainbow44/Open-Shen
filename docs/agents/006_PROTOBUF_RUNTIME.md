@@ -300,11 +300,13 @@ pub struct DescriptorSet {
 
 pub struct MessageDescriptor {
     pub name: Cow<'static, str>,          // base proto name, "SceneEntityInfo"
+    pub command: Option<u16>,             // base command id, None off commands (agent)
     pub fields: Cow<'static, [FieldDescriptor]>,
 }
 
 pub struct FieldDescriptor {
     pub name: Cow<'static, str>,          // base proto field name
+    pub alts: Cow<'static, [Cow<'static, str>]>, // base `alt` names, for pairing (agent)
     pub number: u32,                      // in this set's numbering; 0 = absent
     pub kind: FieldKind,
     pub rule: FieldRule,
@@ -734,3 +736,5 @@ None.
   `MessageKind` value) and `FieldDescriptor` gained `alts`, so 007's runtime loader can correlate
   onto a base descriptor set by the build's rules and a version crate can map a loaded cmd id to
   a `MessageKind`. Version sets copy both from base.
+- [11-18-2026] (20:21:41) The design's `MessageDescriptor` and `FieldDescriptor` blocks now show
+  `command` and `alts`, marked (agent).

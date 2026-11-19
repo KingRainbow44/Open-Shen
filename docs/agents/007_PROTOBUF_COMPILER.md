@@ -621,9 +621,15 @@ the compiled tables for anything it does not cover.
 pub fn load_version_schema(
     base: &DescriptorSet,                 // the base crate's DESCRIPTORS
     shared_files: &[(&str, &str)],        // the base crate's SHARED_FILES: import name, text
-    version: &str,                        // "v72", the diagnostics' scope
+    compiled: &CompiledVersion<'_>,
     version_dir: &Path,
 ) -> Result<LoadOutcome, LoadError>;
+
+pub struct CompiledVersion<'a> {         // (agent)
+    pub name: &'a str,                    // "v72", the diagnostics' scope
+    pub set: &'a DescriptorSet,           // the version crate's DESCRIPTORS
+    pub first_packets: &'a [&'a str],     // the manifest's first_packets
+}
 
 pub struct LoadOutcome {
     pub schema: LoadedSchema,             // 006's type, handed to the version crate
@@ -649,12 +655,22 @@ Agent decisions where the design above said nothing:
   than `ImportOutsideVersion`.
 - The plan's `shift` parameter is dropped: nothing in the loaded set depends on it, since the
   version crate's `Numbering` carries `ENTITY_ID_SHIFT`.
+- The loaded set starts from the compiled version set, not base: a base message the directory
+  does not pair keeps its compiled numbers, so its gate stays shut and a directory holding part of
+  a version only changes what it covers. Payload targets are base's, kept when the load pairs
+  them or the compiled set already listed them.
+- A directory with no `.proto` files, or one that leaves a manifest first packet without a cmd
+  id, is refused (`Manifest`), as the build refuses the latter. `CompiledVersion` carries the
+  first packet names; the facade fills it from the manifest.
 - Appended messages carry no masks, entity id marks or payloads, and only the version enums they
   use are appended; a field whose type is outside the version and shared files is left out.
   A version-only command's cmd id is kept in `cmd_ids` at its appended index, where `kind` finds
   no `MessageKind`, so its decode is `UnknownCmdId`.
 - In the version crate, `kind`, `cmd_id`, `decode` and `encode` consult the installed schema's
-  `cmd_ids` first (a linear scan) and fall through to the compiled tables. A command the compiled
+  `cmd_ids` first (a linear scan) and fall through to the compiled tables, except for a compiled
+  pair the loaded table broke: a compiled id it gives another kind, or a kind it gives another id,
+  answers `None`, `UnknownCmdId` or `NotInVersion`. A remap-only schema has no `cmd_ids`, so it
+  falls through everywhere. A command the compiled
   version lacks is read under the loaded numbering with `merge_dynamic`, re-encoded in base
   numbering and read with `Packet::decode_base` (and the reverse on encode), so base needs no
   per-command dynamic conversion; such a packet keeps no version-only unknown fields.
@@ -1049,7 +1065,14 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime-schema`)
 - `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime-schema`)
 - `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime-schema`)
-- `installed_schema_renumbers_a_compiled_command_until_cleared` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_directory_with_no_proto_files` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_schema_that_leaves_a_first_packet_without_a_cmd_id` (feature
+  `runtime-schema`)
+- `installed_schema_renumbers_a_compiled_commands_field_until_cleared` (feature `runtime-schema`)
+- `installed_schema_keeps_compiled_numbers_for_a_command_it_omits` (feature `runtime-schema`)
+- `installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared` (feature
+  `runtime-schema`)
+- `installed_cmd_table_hides_compiled_ids_it_moved_or_dropped` (feature `runtime-schema`)
 - `packet_to_json_names_fields_and_lists_unknown_ones`
 - `fixture_schemas_match_their_lock_files`
 
@@ -1262,7 +1285,12 @@ Numbering is kept so the references above and in the progress notes stay valid.
   are listed under the runtime design above.
 - The four runtime tests live in the fixture crate's `tests/runtime.rs`, not in the compiler's
   unit tests, so they compare the runtime result with the compiled `v98` and `v99` sets; all four
-  were seen failing on a `todo!()` loader. 008's
+  were seen failing on a `todo!()` loader. The fourth renumbers a field of a compiled command; no
+  test moved a cmd id until the review fixes below. 008's
   `v72_loaded_at_runtime_matches_the_compiled_numbering` does the same for the real v72. None run
   in the default workspace gate (the features are off); workspace CI runs them in a separate
   clippy and test step.
+- [11-18-2026] (20:21:41) Review fixes on `feat/protobuf-compiler-runtime-schema`: the loader
+  takes a `CompiledVersion` (name, compiled set, first packets) and starts from the compiled set,
+  refuses an empty directory and a first packet left without a cmd id, and the loaded cmd table
+  hides compiled pairs it moved or dropped. Five new fixture tests, each seen failing first.

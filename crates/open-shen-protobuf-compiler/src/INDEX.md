@@ -38,5 +38,6 @@ The compiler's modules: the schema front end, one emitter per generated part, an
 - `names.rs`: Marker stripping, Rust identifiers and keywords, enum prefix stripping, codec names.
 - `options.proto`: The bundled `open_shen.*` custom options.
 - `payload.rs`: `payload_by` checks and resolution into `PayloadIr` variants.
-- `runtime.rs`: Feature `runtime`: `load_version_schema`, `LoadOutcome`, `LoadReport`,
-  `LoadError`; the base view of a descriptor set, version-only messages appended after base's.
+- `runtime.rs`: Feature `runtime`: `load_version_schema`, `CompiledVersion`, `LoadOutcome`,
+  `LoadReport`, `LoadError`; the base view of a descriptor set, unpaired base messages kept as
+  compiled, version-only messages appended after base's.

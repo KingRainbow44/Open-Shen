@@ -1074,3 +1074,6 @@ In-game checks:
   workflow's clippy and second test line now pass `open-shen-proto/runtime-schema` with
   `all-versions`; until Open Shen's `main` has the compiler's `runtime` feature, that CI run fails
   to resolve the feature.
+- [11-18-2026] (20:21:41) `v72_loaded_at_runtime_matches_the_compiled_numbering` now compares
+  every base `(message index, cmd id)` pair with `Version::V72.cmd_id`, not their count (seen
+  failing with two cmd ids swapped), and passes 007's new `CompiledVersion` argument.

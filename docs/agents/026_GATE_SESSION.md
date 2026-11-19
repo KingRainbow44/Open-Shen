@@ -930,7 +930,7 @@ Unit tests:
 
 In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.rs`,
 `session/detect.rs`, `session/inbound.rs`, `udp.rs` and `proto_ops.rs` (they need 027 and the M1
-game plans; the remap check runs through stdin until the broker service exists):
+game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
 
 - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the version detected as
   `V72` (by ticket, by cmd id while the client sends none), the inbound key switch on the
@@ -956,9 +956,15 @@ game plans; the remap check runs through stdin until the broker service exists):
 - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under the
   region Ec2b dispatch handed out, with no Ec2b in any heartbeat.
 - [ ] **In-game:** while logged in, remap one field of a message the client sends often through
-  the admin CLI (or the gate's stdin) to a wrong number, then clear the remaps; the gate logs
-  both commands, the message decodes wrongly while the remap is in place and correctly again
-  after the clear, and the session stays up.
+  the gate's stdin or `R.gate.{id}.proto.remap` to a wrong number, then clear the remaps; the
+  gate logs both commands, the message decodes wrongly while the remap is in place and correctly
+  again after the clear, and the session stays up.
+- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap`
+  moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the
+  client still logs in.
+- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema`
+  with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and
+  a fresh login still spawns the avatar.
 
 ## References
 
