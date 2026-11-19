@@ -122,22 +122,22 @@ pub enum WatcherStatus { InProgress, Finished }
 pub(crate) struct WatcherState {
     pub config: Arc<WatcherConfig>,
     pub cur: u32,
-    pub done: Done,
 }
-pub enum Done { No, Yes }
 
 #[derive(Component, Default)]
 pub struct Watchers {
     pub(crate) active: BTreeMap<WatcherId, WatcherState>,
     pub(crate) dormant: BTreeMap<WatcherId, u32>,          // saved progress not yet re-added
-    pub(crate) records: Records,
+    pub(crate) finished_global: BTreeSet<u32>,
+    pub(crate) announced: Announced,     // runtime: the login burst has listed every watcher
 }
 
 #[derive(Component, Default)]
 pub(crate) struct WatcherIndex(BTreeMap<WatcherTriggerType, BTreeSet<WatcherId>>);
 ```
 
-`WatcherStatus` is `Finished` exactly when the internal `done` is `Yes`.
+`WatcherStatus` is `Finished` exactly when `cur >= progress`: official `isFinished` keeps no
+flag.
 
 ### Owner API (`api.rs`)
 
@@ -170,10 +170,12 @@ the key here carries the kind and the wire uses `id.id`. Only client-mode watche
 wire, and 018's pack validation reports a bare id shared by two client-mode rows of different
 kinds, the one case where the wire would be ambiguous.
 
-`add` (official `addWatcher`): move saved progress from `dormant` when present; index it; for a
-refreshable kind evaluate it at once; for a client kind with an ability param grant the ability
-(below) and send `WatcherChangeNotify { new_watcher_list: [id] }` when the client must report it.
-`remove` (official `delWatcher`) undoes each step and drops the progress.
+`add` (official `addWatcherAndNotify`): move saved progress from `dormant` when present; index
+it; for a refreshable kind run its refresh while unfinished; send
+`WatcherChangeNotify { new_watcher_list: [id.id] }` for every kind, as official, once the login
+burst has run (before it, the burst's `WatcherAllDataNotify` covers the watcher). `remove`
+(official `delWatcherAndNotify`) undoes each step, drops the progress and sends the id in
+`removed_watcher_list` (an id still live under another kind stays in `new_watcher_list`).
 
 Owners re-add their watchers on `PlayerPhase::Login` before rank 2400 runs (all owners' login
 hooks run before the burst, 031). A saved watcher no owner re-adds stays dormant and is saved
@@ -254,16 +256,18 @@ pub struct TriggerHandler {
 pub enum Provenance { Official, Recovered }
 
 pub enum TriggerMode {
-    /// Progress steps when a matching event arrives (official ServerWatcher::tryUpdateProgress).
-    Event { on: EventKind, step: fn(&WatcherConfig, &WatcherEvent) -> Option<Step> },
-    /// Progress is recomputed from state on add and on each listed event kind
-    /// (official RefreshableServerWatcher, 86 classes in 3.4).
-    State { on: &'static [EventKind], eval: fn(&World, Entity, &WatcherConfig) -> u32 },
+    /// Official ServerWatcher: `step` on each event of kind `on`; a RefreshableServerWatcher
+    /// (86 classes in 3.4) also has `refresh`, run on add while unfinished.
+    Server { on: EventKind, step: StepFn, refresh: Option<RefreshFn> },
     /// Only the client moves it (official ClientWatcher, 13 trigger types in 3.4).
     Client,
     /// A leaf reports it through report or report_with; no event here.
     Leaf,
 }
+
+pub struct Cx<'w> { pub world: &'w World, pub player: Entity, pub cur: u32 }
+pub type StepFn = fn(&Cx, &WatcherConfig, &WatcherEvent) -> Option<Step>;
+pub type RefreshFn = fn(&Cx, &WatcherConfig) -> Option<Step>;
 
 pub(crate) static HANDLERS: &[TriggerHandler];     // sorted by kind, test-checked
 pub fn handler(kind: WatcherTriggerType) -> Option<&'static TriggerHandler>;
@@ -274,15 +278,19 @@ step capped at `progress`, and on any change emits `WatcherProgressed`. A `repor
 same path for one kind, with the default matcher: config param 0 empty or equal to `param`,
 `Step::Add(delta)`. A kind with no entry, or a `Leaf` kind reported by nobody, never progresses.
 
-Step application (agent, verify `BaseWatcher::setProgress` users): `Add` saturates at the
-target; `Set` replaces; `Max` keeps the larger (record values). Once `cur >= progress` the watcher
-is `Done::Yes`; further events are ignored, and owners with `isDeleteWatcherAfterFinish` call
-`remove` themselves.
+Step application (verified against `BaseWatcher::addProgress`, `tryCorrectProgress`): `Add`
+saturates at `u32::MAX`, not the target; `Set` replaces (official `tryCorrectProgress`, which can
+lower); `Max` keeps the larger (the raise-only refreshes). A finished watcher still steps, as
+official `onBaseEvent` updates it; `WatcherProgressed` goes out on every change (official fires
+even on an equal correction; owners dedupe on `status`), and owners with
+`isDeleteWatcherAfterFinish` call `remove` themselves.
 
-Param matching follows each official class: most compare param 0 with the event's id, `_AND` and
-`_OR` kinds read param 0 as a comma list (all or any of the ids, `FINISH_QUEST_AND` counts each
-listed quest once), area kinds compare param 1. Each handler file transcribes its classes'
-`tryUpdateProgress` with one test per class.
+Param matching follows each official class: id lists are `;` or `,` separated (the data uses
+both), `_AND` kinds are refreshable and finish once every listed id is finished, `_OR` kinds add
+1 per listed id. The 3.4 param parser (`rewriteAndCheckWatcherParam`) has no decompiled body, so
+a class is built only where the field names and the data fix its slots. Quest state is read
+through player-core's registered `QuestFinished` and `MainQuestFinished` conds, since quest is a
+peer crate.
 
 ### Client-reported watchers (`client.rs`)
 
@@ -292,6 +300,12 @@ use client-mode triggers, and the server has no way to recompute them.
 - `WatcherEventNotify { watcher_id, add_progress }`: every active watcher whose `id.id` is
   `watcher_id` and whose handler is `Client` steps by `Step::Add(add_progress)`; none found is
   dropped at `debug!` (official "watcher not exist or is server trigger").
+- Not built: `WatcherEventTypeNotify` (the 7.2 client has no such message, and the
+  `param_vec` it is compared with comes from the undecompiled parser), `WatcherEventStageNotify`
+  (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic come from the same parser), and the
+  `COMBAT_CONFIG_COMMON` ability grant: official adds the param to the player's ability group
+  comp (`addNoneFilterAbilityGroup` or the feature tag filter), which world-ability does not
+  have, and the param's split is in the same parser.
 - `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
   `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
 - `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
@@ -300,28 +314,38 @@ use client-mode triggers, and the server has no way to recompute them.
   such a watcher is active its ability is in the player's `GrantedAbilities` under
   `AbilitySource::Watcher`, which world-ability turns into the level ability the client watches
   (agent, verify `processAbilityGroupOnAddWatcher`).
-- `WatcherAllDataNotify { watcher_list }` at login lists every active client-mode watcher;
-  `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on add and remove.
+- `WatcherAllDataNotify { watcher_list }` at login lists every live watcher's bare id once, as
+  official `notifyAllData`; `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on
+  add and remove after the burst.
 
 ### Global watchers and push tips (`global.rs`, `push_tips.rs`)
 
 Global watchers are owned by this crate: the 973 rows of `GlobalWatcherConfigData` (120
-`isDisuse`, skipped).
+`isDisuse`, never added). A finished global watcher is never added again. Disabling one (its
+predicate stopped holding at login) keeps its progress dormant for a later enable.
 
 1. At `PlayerPhase::Login` and when a predicate input changes (quest finished, GCG level, current
    avatar), each row whose `predicateConfigs` all hold is added as
    `WatcherId::new(WatcherKind::Global, row id)` and each that stopped holding is removed (official `tryEnableGlobalWatcher`, `tryDisableGlobalWatcher`).
    Predicates: `PREDICATE_QUEST_FINISH` (72 uses), `PREDICATE_CURRENT_AVATAR` (3),
-   `PREDICATE_GCG_LEVEL` (2); a row with an unknown predicate stays off. The quest and GCG facts
-   arrive through the seam as `WatcherEvent::QuestFinished` and a `GlobalFacts` component the seam
-   writes (agent).
+   `PREDICATE_GCG_LEVEL` (2); a row with an unknown predicate stays off. Trailing zeros of each
+   param list are stripped, as the official load does (`[35101, 0]` is one param). The login pass
+   runs the full AND check; a finished quest (`WatcherEvent::QuestFinished`, through the seam)
+   enables every row naming it in a `QUEST_FINISH` predicate without checking the others, as
+   official `onFinishQuest`. Quest state is read through player-core's `QuestFinished` cond, not a
+   `GlobalFacts` component (agent). `CURRENT_AVATAR` (avatar id, weapon type or element of the
+   current avatar) and `GCG_LEVEL` have no source yet, so those rows stay off.
 2. A finished global watcher is recorded in `finished_global` and removed; every
    `PushTipsConfigData` row with its `watcherId` (1,826 rows) goes to `PushTipsState::Start`, sent
    in `PushTipsChangeNotify` (official `finishGlobalWatcher`, `internalAddPushTips`).
 3. `PushTipsReadFinishReq { push_tips_id }`: `Start` to `Read`; response after the change notify.
-4. `GetPushTipsRewardReq { push_tips_id_list }`: each `Read` (or `Start`) tip with a `rewardId`
-   grants it once with `PUSH_TIPS_REWARD` and moves to `Finish`; the rest are skipped; response
-   lists the tips granted.
+   Not built: the base schema gives the request no command id, and the 7.2 client has none.
+4. `GetPushTipsRewardReq { push_tips_id_list }` (official `takePushTipsReward`): every id must
+   have a row (else 5), a state (else 1505) and not be `Finish` (else -1), or the whole batch is
+   refused; `Start` and `Read` both qualify; the rewards are checked together, every tip moves to
+   `Finish`, the rewards are granted with `PUSH_TIPS_REWARD`, then one change notify; the
+   response echoes the request's list. Not built: it needs 017's `RewardExcelConfigData` and
+   `reward::items`.
 
 ```rust
 pub enum PushTipsState { None = 0, Start = 1, Read = 2, Finish = 3 }
@@ -353,6 +377,12 @@ The window length and threshold come from the watcher's params (for example
 `ELEMENT_REACTION_TIMELIMIT_KILL_NUM`: reaction type, seconds, count). Windows are runtime only
 and use the event's world time (`at_ms`), never the wall clock, so a paused game does not expire
 them. Records are saved and fed `Step::Max`.
+
+Not built: no feeding event exists on main. Official `TimeInterval*` events come from flags the
+avatar and ability code set and a 1 s timer started in `onLogin`
+(`triggerAndResetStatusInLastTimeInterval`), not from per-watcher windows; records update only on
+a strictly larger value, and the fly record skips transfers. Check this design against that when
+the events land.
 
 ### Orderings
 
@@ -716,16 +746,16 @@ message WatcherCompBin {
   repeated WatcherProgressBin progress = 1;  // active and dormant, finished included
   repeated uint32 finished_global = 2;
   map<uint32, uint32> push_tips = 3;         // id -> PushTipsState
-  float max_critical_damage = 4;
-  uint64 max_dash_ms = 5; uint64 max_fly_ms = 6; float max_fly_distance = 7;
+  // 4 to 7: the record values, added with their first feeding event.
 }
 message WatcherProgressBin { uint32 kind = 1; uint32 id = 2; uint32 cur = 3; }  // WatcherKind code
 ```
 
 Load puts every entry in `dormant`; owners and the global pass re-add them at login. A dormant
 entry no owner re-adds is saved again unchanged, so a feature that is switched off keeps its
-players' progress. An unknown kind code fails the part (`PartError::Invalid`). Windows and the
-index are runtime only. The messages are entered in the crate's own `proto/schema.lock` (010).
+players' progress. An unknown kind code fails the part (`PartError::Invalid`). As official
+`init`, a saved tip the pack lost is dropped and an unknown tip state loads as `Finish`. Windows
+and the index are runtime only. The messages are entered in the crate's own `proto/schema.lock` (010).
 
 ## Events and intents
 
@@ -853,3 +883,56 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (06:41:38) Built on `feat/player-watcher`:
+  - Resources: `WatcherTriggerType` (729 names: the 383 of the 3.4 enum with their codes, the
+    other 7.1 client names, and three 7.2 data names the 7.1 client lacks), the `Watcher` area
+    with `GlobalWatcherRow`, `PushTipsRow`, `TriggerConfig`, `WatcherPredicate`.
+  - The crate: `state`, `api` (`add`, `remove`, `progress`, `report`, `report_with`, `finish`,
+    `finish_raw`), `input` (`WatcherEvent`, `feed`, the `PlayerEvent` translation), `table`
+    (`Server`, `Client`, `Leaf`), `client` (`WatcherEventNotify`, the change and all-data
+    notifies), `global`, `push_tips` (start and the all-data notify), `persist`, `report`
+    (the global rows per trigger type; the `watcher-report` subcommand waits for 058's
+    `quest-report` to exist).
+  - Handlers: the 13 3.4 client types; `OBTAIN_MATERIAL_NUM`, `OBTAIN_ITEM_NUM`,
+    `POSSESS_MATERIAL_NUM`, `OBTAIN_RELIQUARY_NUM`, `COST_MATERIAL`, `USE_ITEM`, `PLAYER_LEVEL`,
+    `AVATAR_UPGRADE`, `AVATAR_PROMOTE`, `FINISH_QUEST_AND`, `FINISH_QUEST_OR`,
+    `FINISH_PARENT_QUEST_AND`, `FINISH_PARENT_QUEST_OR`, `KILL_GROUP_MONSTER`,
+    `KILL_GROUP_SPECIFIC_MONSTER`, `KILLED_BY_CERTAIN_MONSTER`, `ENTER_SCENE_NOT_DUNGEON`.
+  - The game: `player-watcher` in the stock plugins; `seam/watcher.rs` routes
+    `QuestStateChanged` and `ParentQuestStateChanged` (finished), `MonsterDied` (the killer),
+    `EnteredScene` and `AvatarDied` (a monster killer's describe id) into `feed`.
+- Not built, M5 types with no handler (their watchers never progress):
+  - Event missing on main: `SPECIFIED_WEAPON_AWAKEN`, `ELEMENT_TYPE_CHANGE`,
+    `FETTER_LEVEL_AVATAR_NUM`, `AVATAR_EXPEDITION`, `START_AVATAR_EXPEDITION`, `GROUP_NOTIFY`
+    (`MarkPlayerAction` raises no event), `ELEMENT_BALL`, `GADGET_INTERACTABLE`,
+    `KILLED_BY_SPECIFIC_ABILITY` (the killing ability's name), `PLATFORM_START_MOVE`,
+    `TELEPORT_WITH_CERTAIN_PORTAL`, `ENTER_CLIMATE_AREA`, `CAPTURE_ENV_ANIMAL_REACH_NUM`,
+    `FULL_SATIATION_TEAM_AVATAR_NUM`, `TALK_NUM`, the element reaction, skill, hurt, ability
+    state, motion and record types, `SHIELD_SOURCE_NUM`, `SIT_DOWN_IN_POINT`,
+    `QUEST_GLOBAL_VAR_EQUAL` (its refresh reads the var, which no cond exposes).
+  - State or data missing: `LOGIN` and `ACCUMULATE_DAILY_LOGIN` (official compares the last
+    login time, which player-core does not keep), `WORLD_LEVEL_UP` (the world level limit),
+    `WEAPON_UPGRADE`, `WEAPON_PROMOTE`, `RELIQUARY_UPGRADE`, `RELIQUARY_UPGRADE_EQUAL_RANK_LEVEL`
+    and `UPGRADE_TALENT` (their refreshes read lifetime level-up counters player-core does not
+    keep), `ANY_WEAPON_UPGRADE_NUM`, `ANY_RELIQUARY_UPGRADE` and `ANY_RELIQUARY_UPGRADE_NUM`
+    (fire on every exp add; `WeaponUpgraded` and `RelicUpgraded` are level changes),
+    `SPECIFIED_WEAPON_UPGRADE`, `AVATAR_PROMOTE_EXCLUDING_PLAYER` (the avatar's element),
+    `RELIQUARY_SET_NUM` (the set count's default slot), `WEAR_RELIQUARY`, `UNLOCK_TRANS_POINT`
+    (the point's city), `UNLOCK_SPECIFIC_TRANS_POINT`, `UNLOCK_SCENE_POINT`, `UNLOCK_AREA`,
+    `OBTAIN_AVATAR` (no data row fixes the slot order), `MONSTER_DIE` and `MONSTER_CATEGORY_DIE`
+    (official raises them for the drop-surround players, not `MonsterDied.owners`; the category
+    is the investigation table's), `KILL_MONSTER_IN_AREA` (the group script area),
+    `OPEN_WORLD_CHEST`, `OPEN_CHEST_WITH_GADGET_ID` (the gadget's city and area, the scene),
+    `WORLD_GATHER` (ambiguous slot), `UNLOCK_GATE_TEMPLE`, `INTERACT_GADGET_WITH_INTERACT_ID`
+    (the interact id), `FINISH_CHALLENGE`, `FINISH_CHALLENGE_LEFT_TIME`,
+    `FINISH_CHALLENGE_IN_DURATION`, `FINISH_ALL_ARENA_CHALLENGE_WATCHER_IN_SCHEDULE` (slots only
+    inferred from data, and the left time and dungeon id are not on `ChallengeFinished`).
+  - No post-3.4 type is recovered: client-mode recovery needs the static analysis pass over the
+    7.2 client, which this run did not do.
+- Follow-ups outside this crate: world-ability support for the watcher ability groups; 017's
+  reward table for `GetPushTipsRewardReq`; a base command id for `PushTipsReadFinishReq`; 018's
+  client-mode bare id check; the 7.2 `WatcherChangeNotify` carries no fields in the dump, so the
+  client receives it empty.
