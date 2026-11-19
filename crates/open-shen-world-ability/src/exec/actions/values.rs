@@ -5,10 +5,11 @@ use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::server_update_global_value_notify::UpdateType;
 use open_shen_proto::game::{AbilityActionSetCrashDamage, ServerUpdateGlobalValueNotify};
 use open_shen_resources::{
-    AbilityFormula, ActionParams, ConfigAction, ConfigTypeName, TeamPropPick, TeamType, key_hash,
+    AbilityFormula, ActionParams, ConfigAction, ConfigTypeName, FightPropSource, TeamPropPick,
+    TeamType, key_hash,
 };
 use open_shen_types::FightProp;
-use open_shen_world_combat::{FightProps, KillHooks};
+use open_shen_world_combat::{FightProps, KillHooks, Layer};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::Transform;
@@ -286,7 +287,7 @@ pub(super) fn set_crash_damage(
     Ok(())
 }
 
-/// Not in 3.4; Starlight (kitkat-multiverse) on 7.0.
+/// Not in 3.4; Starlight (kitkat-multiverse) on 7.0. A source we can't resolve stays relayed.
 pub(super) fn get_fight_property(
     world: &mut World,
     ctx: &ExecCtx,
@@ -302,9 +303,19 @@ pub(super) fn get_fight_property(
     if params.global_value_key.is_empty() {
         return Ok(());
     }
+    let source = match params.source {
+        FightPropSource::Target => Some(ctx.target),
+        FightPropSource::Caster => Some(ctx.caster),
+        FightPropSource::CasterOriginOwner => top_owner(world, ctx.caster),
+        FightPropSource::Other => None,
+    };
+    let Some(props) = source.and_then(|source| world.get::<FightProps>(source)) else {
+        debug!("{}: no fight prop source for {}", ctx.entity, action.type_name);
+        return Ok(());
+    };
 
     let target = ctx.target;
-    let value = prop(world, target, params.fight_prop);
+    let value = props.get(params.fight_prop, Layer::WithAbility);
     let key = key_hash(&params.global_value_key);
     set_dynamic_value(world, target, key, value);
     set_server_override(world, ctx, &params.global_value_key, value);
@@ -376,7 +387,7 @@ mod tests {
         AbilityActionSetRandomOverrideMapValue, ServerGlobalValueChangeNotify, Vector,
     };
     use open_shen_resources::{
-        ActionKind, CrashDamageParams, DynamicFloat, FightPropertyParams,
+        ActionKind, CrashDamageParams, DynamicFloat, FightPropSource, FightPropertyParams,
         GlobalValueToOverrideMapParams, GlobalValueV2Params, RandomOverrideMapValueParams,
         ResetAbilitySpecialParams, SetOverrideMapValueParams, Site, TargetDistanceParams,
         TeamFightPropertyParams, TeamMaxEnergyParams,
@@ -762,6 +773,7 @@ mod tests {
             let params = FightPropertyParams {
                 fight_prop,
                 global_value_key: "_TargetMaxHp".to_owned(),
+                source: FightPropSource::Target,
             };
             action(
                 ActionKind::GetFightProperty,
@@ -798,6 +810,7 @@ mod tests {
         let params = GlobalValueV2Params {
             key: "_Phase".to_owned(),
             value: DynamicFloat::Key(key_hash("Step")),
+            ..GlobalValueV2Params::default()
         };
         let site = action(
             ActionKind::SetGlobalValueV2,
@@ -826,5 +839,59 @@ mod tests {
         assert_eq!(sent[0].1.key_hash, key_hash("_Phase").0.0);
         assert_eq!(sent[0].1.entity_id, stage.harness.entity_id(monster));
         assert_eq!(sent[0].1.value, 2.0);
+    }
+
+    fn fight_property(source: FightPropSource) -> Site {
+        let params = FightPropertyParams {
+            fight_prop: FightProp::MaxHp,
+            global_value_key: "_MaxHp".to_owned(),
+            source,
+        };
+        action(
+            ActionKind::GetFightProperty,
+            ActionParams::FightProperty(params),
+        )
+    }
+
+    #[test]
+    fn get_fight_property_reads_a_caster_source_into_the_target() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        stage.props(avatar, &[(FightProp::BaseHp, 2000.0)]);
+        let sites = vec![(on_added(1), fight_property(FightPropSource::Caster))];
+        let id = stage.ability(avatar, sites, &[]);
+
+        stage.invoke(
+            avatar,
+            id,
+            on_added(1),
+            Some(monster),
+            AbilityData::default(),
+        );
+
+        assert_eq!(global(&stage, monster, "_MaxHp"), Some(2000.0));
+        assert_eq!(global(&stage, avatar, "_MaxHp"), None);
+    }
+
+    #[test]
+    fn get_fight_property_from_an_unresolved_source_writes_and_sends_nothing() {
+        let mut stage = Stage::new(&BASE);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let sites = vec![
+            (on_added(1), fight_property(FightPropSource::Other)),
+            (on_added(2), fight_property(FightPropSource::CasterOriginOwner)),
+            (on_added(3), fight_property(FightPropSource::Target)),
+        ];
+        let id = stage.ability(avatar, sites, &[]);
+        stage.harness.world.entity_mut(monster).remove::<FightProps>();
+        stage.harness.clear_sent();
+
+        for site in [on_added(1), on_added(2), on_added(3)] {
+            stage.invoke(avatar, id, site, Some(monster), AbilityData::default());
+        }
+
+        assert_eq!(global(&stage, monster, "_MaxHp"), None);
+        assert_eq!(server_override(&stage, id, "_MaxHp"), None);
+        assert!(stage.harness.sent::<ServerGlobalValueChangeNotify>().is_empty());
     }
 }
