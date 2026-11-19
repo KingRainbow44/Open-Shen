@@ -130,7 +130,12 @@ monster weapons and the monster death pipeline.
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
-  members and applied once, to each member's first spawn after load.
+  members and applied once, to each member's first spawn after load. A part no active suite
+  takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
+  the rest (`GroupLoadHooks::created`).
+  - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
+    (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
+    gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start; the client
   simulates the movement.

@@ -4,9 +4,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::ConfigId;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_group::suite::SuiteState;
+use open_shen_world_group::{member, spawn_by_config};
+use tracing::debug;
 
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
+use crate::gather::in_active_suite;
 use crate::platform::{Platform, PlatformPart, PlatformRun};
 use crate::proto::{GadgetPartBin, GroupGadgetsCompBin, PlatformPartBin, WorktopPartBin};
 use crate::worktop::Worktop;
@@ -21,7 +26,7 @@ pub const GADGET_PARTS: PersistEntry = PersistEntry {
     load: load_parts,
 };
 
-/// On the group root: the parts restored at load, each taken by its member's first spawn.
+/// On the group root: the parts restored at load, each taken by its member's spawn in that load.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct SavedGadgets(pub BTreeMap<ConfigId, GadgetPart>);
 
@@ -69,6 +74,41 @@ pub(crate) fn forget_on_refresh(world: &mut World, member: Entity) {
     if refreshing {
         forget_parts(world, group);
     }
+}
+
+/// `GroupLoadHooks::created`, official `initEntity`: a part no suite took spawns, the rest go.
+pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
+    let configs: Vec<ConfigId> = world
+        .get::<SavedGadgets>(group)
+        .map(|saved| saved.0.keys().copied().collect())
+        .unwrap_or_default();
+    for config in configs {
+        if !outside_suites(world, group, config) {
+            continue;
+        }
+        match spawn_by_config(world, group, MemberKind::Gadget, config) {
+            Ok(_) => debug!("saved gadget {config} spawned outside its suites"),
+            Err(error) => debug!("saved gadget {config} dropped: {error}"),
+        }
+    }
+
+    forget_parts(world, group);
+}
+
+/// Not live, not in an active suite and not a dead one-off, as official `initEntity` checks.
+fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
+    let (Some(held), Some(state), Some(records)) = (
+        world.get::<Group>(group),
+        world.get::<SuiteState>(group),
+        world.get::<GroupRecords>(group),
+    ) else {
+        return false;
+    };
+    let key = (MemberKind::Gadget, config);
+
+    member(world, group, key.0, config).is_none()
+        && !in_active_suite(&held.script, state, config)
+        && !records.oneoff_dead.contains_key(&key)
 }
 
 pub(crate) fn forget_parts(world: &mut World, group: Entity) {
@@ -299,6 +339,55 @@ mod tests {
             harness.world.get::<GadgetStateComp>(worktop).unwrap().0,
             GadgetState::GEAR_START
         );
+    }
+
+    fn outside_suites(oneoff: bool) -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {GEAR}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, persistent = true, \
+               isOneoff = {oneoff} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }} }}\n"
+        )
+    }
+
+    fn spawned_outside_suites(oneoff: bool) -> (Harness, Entity, Entity) {
+        let source = outside_suites(oneoff);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Gadget, ConfigId(1)).unwrap();
+        harness.settle();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        (harness, scene, group)
+    }
+
+    fn saved_left(harness: &Harness, group: Entity) -> usize {
+        harness
+            .world
+            .get::<SavedGadgets>(group)
+            .map_or(0, |saved| saved.0.len())
+    }
+
+    #[test]
+    fn a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part() {
+        let (mut harness, scene, group) = spawned_outside_suites(false);
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+        assert_eq!(saved_left(&harness, group), 0);
+    }
+
+    #[test]
+    fn a_saved_part_of_a_dead_one_off_is_dropped_at_load() {
+        let (mut harness, scene, group) = spawned_outside_suites(true);
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records
+            .oneoff_dead
+            .insert((MemberKind::Gadget, ConfigId(1)), 0);
+        let group = reload(&mut harness, scene, group);
+        assert!(harness.gadget(group, 1).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
     }
 
     #[test]

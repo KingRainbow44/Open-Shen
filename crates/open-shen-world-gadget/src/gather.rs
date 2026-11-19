@@ -245,7 +245,7 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
+pub(crate) fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
     std::iter::once(state.main)
         .chain(state.extra.iter().copied())
         .filter_map(|suite| {

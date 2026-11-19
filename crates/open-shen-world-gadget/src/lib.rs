@@ -72,6 +72,10 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<GroupLoadHooks>()
         .restored
         .push(gather::refresh_at_load);
+    world
+        .resource_mut::<GroupLoadHooks>()
+        .created
+        .push(persist::spawn_saved_outside_suites);
     world.resource_mut::<InfoHooks>().entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
         monster::scene_monster_info,
