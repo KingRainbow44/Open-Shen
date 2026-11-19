@@ -19,6 +19,7 @@ use super::task;
 use super::{RuntimeClock, RuntimeConfig, SessionTable};
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
+use crate::save::offline::OfflineOpTable;
 use crate::save::queue::SaveQueue;
 
 /// Big worlds are keyed by their host, homes by their owner; dungeons are scenes of the host's.
@@ -46,6 +47,7 @@ pub struct WorldHandle {
 #[derive(Clone)]
 pub struct RuntimeEnv {
     pub registry: Arc<Registry>,
+    pub offline_ops: Arc<OfflineOpTable>,
     pub data: Arc<ResourcePack>,
     pub config: RuntimeConfig,
     pub clock: RuntimeClock,

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use open_shen_data::DataVersion;
+use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, Recipient, Registry,
     SaveEnvelope, WallClock, World, WorldRole,
@@ -24,6 +24,7 @@ use super::ping::LastPing;
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
+use crate::save::offline;
 use crate::save::{LeaveReason, SaveVersions, leave_world};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,10 +62,12 @@ pub(crate) struct LoginInput {
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
+    /// Queued past the saved cursor, applied before the login hooks and the burst.
+    pub offline_ops: Vec<OfflineOpRow>,
 }
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
-pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), LoginError> {
+pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
     let mark = cx.world.resource::<Outbox>().len();
     let player =
         cx.registry
@@ -86,6 +89,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
         cx.registry
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
     }
+    offline::deliver(cx, input.uid, std::mem::take(&mut input.offline_ops));
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
     cx.world.resource_mut::<Outbox>().truncate(mark);

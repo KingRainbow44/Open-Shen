@@ -52,6 +52,7 @@ pub fn plugin() -> Plugin {
 }
 
 fn register(registrar: &mut Registrar) {
+    registrar.persist(crate::save::offline::OFFLINE_OP_CURSOR);
     registrar.on_request::<PingReq, _>(ping::on_ping);
     registrar.on_request::<PlayerSetLanguageReq, _>(language::on_set_language);
     registrar.on_notify::<PlayerLogoutReq>(crate::save::on_logout);

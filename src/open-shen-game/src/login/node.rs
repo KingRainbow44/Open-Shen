@@ -20,7 +20,8 @@ use tracing::{debug, error, info, warn};
 
 use super::LoginEpoch;
 use crate::runtime::{RuntimeEnv, SessionRef, WorldCx};
-use crate::save::queue::{AggregateKey, SaveEvent};
+use crate::save::offline;
+use crate::save::queue::{AfterAck, AggregateKey, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
 
 /// The endpoint name node's region table lists a game's tunnel listener under.
@@ -151,7 +152,11 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
         SaveEvent::Acked {
             key: AggregateKey::Player(uid),
             version,
+            after_ack,
         } => {
+            if let AfterAck::TrimOfflineOps { upto } = after_ack {
+                offline::trim(env, uid, upto);
+            }
             if let Some(done) = env.login.waits.mark_acked(uid, version) {
                 publish_status(env, status(uid, PlayerPresence::OFFLINE, done.epoch, None));
             }
@@ -245,6 +250,8 @@ pub async fn start_presence(
     };
     let kicks = broker.topic_to(&game::PLAYER_KICK, broker.identity().id);
     let mut kicks = broker.subscribe(&kicks, Delivery::Fanout).await?;
+    let pushes = broker.topic_to(&game::PUSH_OFFLINE_OP, broker.identity().id);
+    let mut pushes = broker.subscribe(&pushes, Delivery::Fanout).await?;
     let account_changes = broker.topic(&sdk::ACCOUNT_CHANGED);
     let mut account_changes = broker.subscribe(&account_changes, Delivery::Fanout).await?;
     let endpoints = vec![Endpoint {
@@ -274,6 +281,7 @@ pub async fn start_presence(
                     }
                 },
                 Some(kick) = kicks.next() => on_kick(&env, kick.message),
+                Some(push) = pushes.next() => offline::on_push(&env, push.message),
                 change = account_changes.next(), if account_feed => match change {
                     Some(change) => super::account::on_account_changed(&env, change.message),
                     None => {

@@ -6,6 +6,7 @@ use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
 
 use crate::GameServer;
 use crate::console::{CommandError, CommandRegistry, CommandSpec};
+use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
 
 const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
 
@@ -24,6 +25,7 @@ pub struct GameBuilder {
     /// Compared by `Plugin::name`.
     omitted: Vec<Plugin>,
     commands: Vec<CommandSpec>,
+    offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +36,8 @@ pub enum BuildError {
     OmittedButRequired(&'static str),
     #[error(transparent)]
     Command(#[from] CommandError),
+    #[error("offline op kind {0:?} has two handlers")]
+    DuplicateOfflineOp(OfflineOpKind),
     #[error(transparent)]
     Registry(#[from] RegistryError),
 }
@@ -45,11 +49,14 @@ impl GameBuilder {
     }
 
     pub fn stock() -> Self {
+        let builder = Self::new().offline_op(OfflineOpKind::GrantItems, offline::grant_items);
         stock_plugins()
             .into_iter()
-            .fold(Self::new(), |builder, plugin| builder.add(plugin))
+            .fold(builder, |builder, plugin| builder.add(plugin))
     }
 
+    // Mirrors `Registrar::add`; consuming `self` is the builder shape, not an `ops::Add`.
+    #[allow(clippy::should_implement_trait)]
     pub fn add(mut self, plugin: Plugin) -> Self {
         self.plugins.push(plugin);
         self
@@ -65,11 +72,17 @@ impl GameBuilder {
         self
     }
 
+    pub fn offline_op(mut self, kind: OfflineOpKind, handler: OfflineOpHandler) -> Self {
+        self.offline_ops.push((kind, handler));
+        self
+    }
+
     pub fn build(self) -> Result<GameServer, BuildError> {
         let built = self.assemble()?;
         Ok(GameServer::new(
             Arc::new(built.registry),
             Arc::new(built.commands),
+            Arc::new(built.offline_ops),
         ))
     }
 
@@ -95,13 +108,24 @@ impl GameBuilder {
             return Err(BuildError::OmittedButRequired(pulled.name));
         }
         let commands = CommandRegistry::new(self.commands)?;
-        Ok(Built { registry, commands })
+        let mut offline_ops = OfflineOpTable::new();
+        for (kind, handler) in self.offline_ops {
+            if offline_ops.insert(kind, handler).is_some() {
+                return Err(BuildError::DuplicateOfflineOp(kind));
+            }
+        }
+        Ok(Built {
+            registry,
+            commands,
+            offline_ops,
+        })
     }
 }
 
 pub(crate) struct Built {
     pub registry: Registry,
     pub commands: CommandRegistry,
+    pub offline_ops: OfflineOpTable,
 }
 
 #[cfg(test)]
@@ -196,6 +220,23 @@ mod tests {
             built,
             Err(BuildError::Command(CommandError::Duplicate("rain")))
         ));
+    }
+
+    #[test]
+    fn a_second_handler_for_one_offline_op_kind_is_a_build_error() {
+        let built = GameBuilder::stock()
+            .offline_op(OfflineOpKind::GrantItems, offline::grant_items)
+            .build();
+        assert!(matches!(
+            built,
+            Err(BuildError::DuplicateOfflineOp(OfflineOpKind::GrantItems))
+        ));
+    }
+
+    #[test]
+    fn the_stock_builder_handles_grants() {
+        let table = GameBuilder::stock().assemble().unwrap().offline_ops;
+        assert!(table.contains_key(&OfflineOpKind::GrantItems));
     }
 
     #[test]

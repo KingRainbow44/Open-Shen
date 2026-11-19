@@ -32,11 +32,13 @@ use console::CommandRegistry;
 use login::LoginService;
 use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
+use save::offline::OfflineOpTable;
 use save::queue::SaveQueue;
 
 pub struct GameServer {
     registry: Arc<Registry>,
     commands: Arc<CommandRegistry>,
+    offline_ops: Arc<OfflineOpTable>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -62,8 +64,16 @@ pub enum GameError {
 }
 
 impl GameServer {
-    pub(crate) fn new(registry: Arc<Registry>, commands: Arc<CommandRegistry>) -> Self {
-        Self { registry, commands }
+    pub(crate) fn new(
+        registry: Arc<Registry>,
+        commands: Arc<CommandRegistry>,
+        offline_ops: Arc<OfflineOpTable>,
+    ) -> Self {
+        Self {
+            registry,
+            commands,
+            offline_ops,
+        }
     }
 
     pub fn commands(&self) -> &CommandRegistry {
@@ -80,6 +90,7 @@ impl GameServer {
         runtime::describe_metrics();
         login::describe_metrics();
         seam::audit::describe_metrics();
+        save::offline::describe_metrics();
         let stop = shutdown.child_token();
         let served = self.serve(config, &broker, stop.clone()).await;
         stop.cancel();
@@ -104,6 +115,7 @@ impl GameServer {
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
             registry: self.registry,
+            offline_ops: self.offline_ops,
             data,
             config: config.game.runtime,
             clock: RuntimeClock::new(),
