@@ -29,7 +29,8 @@ the `Broker` handle and its hub and in-process backends.
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
   `CommandInfo`.
 - `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
-  `GrantItems`, `AuditResult`, `AuditKind`, `ChargeBack` and multi's `OfflineOpNotify` push.
+  `GrantItems`, `SendMail` (an item-carrying system mail), `AuditResult`, `AuditKind`,
+  `ChargeBack` and multi's `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
@@ -75,7 +76,7 @@ the `Broker` handle and its hub and in-process backends.
 - `src/payload.rs`: `GamePayload::from_packet` and `to_packet`, `GamePayloadError`; golden tests.
 - `src/presence.rs`: `Presence`, the registration and heartbeat client every server runs against
   its region's node, `PresenceEvent`, and the `Load`, `ServerState` and `LoadReport` it reports.
-- `src/proto.rs`: Includes the generated `open_shen.transport.rs`.
+- `src/proto.rs`: Includes the generated `open_shen.transport.rs`; the `SendMail` op golden test.
 - `src/router.rs`: `Router`, the subscription table of the hub and in-process backends: fan-out,
   queue group round robin, reply inboxes, no-responders.
 - `src/settings.rs`: `StopServerWindow`, the `maintenance/<region>` sdk setting value, and

@@ -419,6 +419,7 @@ message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
   field 1 grant_items GrantItems implicit oneof op
+  field 4 send_mail SendMail implicit oneof op
   field 5 audit_result AuditResult implicit oneof op
   field 6 charge_back ChargeBack implicit oneof op
 message OfflineOpData
@@ -583,6 +584,8 @@ message SendGlobalMailReq
 message SendGlobalMailRsp
   field 1 retcode int32 implicit
   field 2 id uint32 implicit
+message SendMail
+  field 1 mail open_shen.common.MailBody implicit
 message SendMailReq
   field 1 to_uid uint32 implicit
   field 2 mail open_shen.common.MailBody implicit
