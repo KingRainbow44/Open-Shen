@@ -932,8 +932,9 @@ message AddOfflineOpReq {
 message AddOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; bool duplicate = 3; }
 ```
 
-`offline_op.add`: `append` with the given `request_id` (a fresh random one when 0), then push
-`OfflineOpNotify { uid, seq }` if online, then reply `{ retcode, seq, duplicate }`. A replay of a
+`offline_op.add`: `append` with the given `request_id` (a fresh random one when 0), reply
+`{ retcode, seq, duplicate }`, and push `OfflineOpNotify { uid, seq }` to an online player in a
+task the service owns. A replay of a
 parked op (015, admin) reuses the dead row's `replay_request`, so a retried replay is deduplicated
 by 029's unique `(uid, request_id)` and appends once; `duplicate` reports it. Reading and trimming
 the queue is the game's, straight to dbgate (`R.dbgate.offline_op.list` and `.trim`): it is part
@@ -944,9 +945,10 @@ Slice D answers (agent): a uid another partition owns and an empty `op` are `Bad
 `QUEUE_FULL` answers `OFFLINE_OP_FULL_LENGTH` (2013), as official `sendOfflineOp` does for a full
 queue; `NO_SUCH_PLAYER` answers `PLAYER_NOT_EXIST`; an append dbgate refused (`BadRequest`, over
 64 KiB) is `BadRequest`, one it may have queued (a timeout, another result) is `Unavailable`. The
-handler tries dbgate once, so its answer lands inside the caller's own request timeout and a
-resend under the caller's `request_id` stays the caller's job. The push runs detached, so the
-reply never waits on node's locate. A duplicate is pushed again; the game's cursor skips a seq it
+handler tries dbgate once with a 2 s timeout, so its answer lands inside the caller's own 5 s
+request timeout and a resend under the caller's `request_id` stays the caller's job. The push runs
+in a task set the service owns, so the reply never waits on node's locate and dropping the
+service aborts it. A duplicate is pushed again; the game's cursor skips a seq it
 already applied.
 `append` keeps the `Appended` answer the mail claims built on; the handler reads dbgate's reply
 itself, since it needs the duplicate flag and the refusal kind.
@@ -1559,3 +1561,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   single-try tests were seen failing first, the other two were checked by breaking the code. The
   charge-back in-game check is replaced by an audit result one, since the stock game has no
   `ChargeBack` handler; unrun.
+- 2026-11-19: final review fixes. `offline_op.add` tries dbgate once under a 2 s timeout, the
+  pushes live in a `JoinSet` the service owns, the oversized-calendar test fails a reload so it
+  pins the kept cache, and the `change` comment names the announced maybe-stored save.
