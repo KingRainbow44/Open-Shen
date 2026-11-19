@@ -52,6 +52,14 @@ monster weapons and the monster death pipeline.
   `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
   `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+- `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
+  drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
+  gadget killed through its HP: the event, a gather point's refresh time, `VISION_DIE`, then
+  `ANY_GADGET_DIE` naming the killer.
+  - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
+    disappears, and a group trigger on its death fires.
+  - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
+    disappears and its ore drops.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -69,9 +77,10 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `TalkState`, `GadgetSpawn`,
-  `spawn_gadget`, 046's spawn and remove builders, `report_death`, `record_left`, `leave_dead`
-  and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear)
-  and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
+  `spawn_gadget` (props from world-combat's `init_gadget_props` at the script level, `DieDrop`),
+  046's spawn and remove builders (a kill takes a living gadget's HP to zero), `report_death`,
+  `record_left`, `leave_dead` and `leave_dead_as` (`LifeStateChangeNotify` dead, then `VISION_DIE`
+  or the given disappear) and the `SceneGadgetInfo` hook (with `gadget_talk_state`).
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -111,11 +120,11 @@ monster weapons and the monster death pipeline.
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
-  dispatch by kind, `is_alive` (monsters live until killed).
-- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill counts before the
-  despawn), `MonsterDied`
-  (script `drop`, excel `kill_drop`, drop owners: engaged players, else the killer, else the
-  world owner) and `on_creature_died`, world-combat's `CreatureDied` subscriber.
+  dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
+  counts before the despawn), `MonsterDied` (script `drop`, excel `kill_drop`, drop
+  owners: engaged players, else the killer, else the world owner) and `on_creature_died`,
+  world-combat's `CreatureDied` subscriber.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death

@@ -2,6 +2,7 @@
 
 pub mod chest;
 pub mod consts;
+pub mod death;
 pub mod env_animal;
 pub mod error;
 pub mod gadget;
@@ -22,7 +23,9 @@ mod testing;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::ActionKind;
+use open_shen_types::LifeState;
 use open_shen_world_ability::Executors;
+use open_shen_world_combat::Life;
 use open_shen_world_group::VmInstallers;
 use open_shen_world_group::load::GroupLoadHooks;
 use open_shen_world_group::spawn::{
@@ -33,6 +36,7 @@ use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use tracing::debug;
 
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
+pub use death::{DieDrop, GadgetDied};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{Gadget, GadgetSpawn, GadgetStateComp, Interactable, TalkState, spawn_gadget};
 pub use monster::death::{MonsterDied, kill_monster};
@@ -63,6 +67,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
+    r.on_event(death::on_creature_died);
     r.persist(persist::GADGET_PARTS);
 }
 
@@ -137,7 +142,10 @@ fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode) {
     }
 }
 
-/// `MemberBuilders::alive`: a monster lives until killed; gadgets have no HP before 042, NPCs none.
+/// `MemberBuilders::alive`: a monster lives until killed, a gadget while its HP keeps it alive.
 pub(crate) fn is_alive(world: &World, entity: Entity) -> bool {
     world.get::<Monster>(entity).is_some()
+        || world
+            .get::<Life>(entity)
+            .is_some_and(|life| life.state == LifeState::Alive)
 }

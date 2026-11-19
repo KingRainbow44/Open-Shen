@@ -12,9 +12,9 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
-    GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction, InteractCond,
-    ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow, NpcTables,
-    PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
+    GadgetCombatProperty, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
+    InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
+    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
     WeaponRow, WeaponTables, WorldLevelRow,
 };
@@ -70,6 +70,13 @@ pub(crate) const SEELIE_ROUTE: u32 = 9;
 /// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
 pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
+/// A `Gadget` whose config gives it 100 HP.
+pub(crate) const CRATE: GadgetId = GadgetId(70220013);
+/// A `Chest` whose config gives it 100 HP.
+pub(crate) const HP_CHEST: GadgetId = GadgetId(70210103);
+/// A `GatherObject` whose config gives it 99999 HP, like 7.2's ore vein; gather point 7002.
+pub(crate) const ORE_VEIN: GadgetId = GadgetId(70520005);
+pub(crate) const ORE_VEIN_POINT: u32 = 7002;
 pub(crate) const MONSTER_WEAPON: GadgetId = GadgetId(50004025);
 /// Typed `EnvAnimal`: 60 s alive, a 4 m escape radius, 1 s to escape, one `BUTTERFLY_WING`.
 pub(crate) const BUTTERFLY: GadgetId = GadgetId(70590006);
@@ -168,6 +175,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::worktop::WorktopSelected>);
         r.on_event(record::<crate::interact::GadgetInteracted>);
         r.on_event(record::<crate::monster::death::MonsterDied>);
+        r.on_event(record::<crate::death::GadgetDied>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
     },
 };
@@ -206,6 +214,13 @@ pub(crate) fn table() -> VisionTable {
     .unwrap()
 }
 
+fn hp_row(id: GadgetId, gadget_type: &str, json_name: &str) -> GadgetRow {
+    GadgetRow {
+        json_name: json_name.to_owned(),
+        ..gadget_row(id, gadget_type, "")
+    }
+}
+
 fn gadget_row(id: GadgetId, gadget_type: &str, vision_level: &str) -> GadgetRow {
     GadgetRow {
         id,
@@ -238,6 +253,9 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(PARTICLE_DROP, "EnergyBall", ""),
         gadget_row(SWORD_DROP, "Equip", ""),
         gadget_row(RELIC_DROP, "Gadget", ""),
+        hp_row(CRATE, "Gadget", "Crate"),
+        hp_row(HP_CHEST, "Chest", "HpChest"),
+        hp_row(ORE_VEIN, "GatherObject", "Ore"),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -269,6 +287,12 @@ fn gadget_tables() -> GadgetTables {
     gathers.push(GatherRow {
         point_type: 7001,
         gadget_id: ORE_DROP,
+        item_id: ORE,
+        ..GatherRow::default()
+    });
+    gathers.push(GatherRow {
+        point_type: ORE_VEIN_POINT,
+        gadget_id: ORE_VEIN,
         item_id: ORE,
         ..GatherRow::default()
     });
@@ -305,6 +329,16 @@ fn gadget_tables() -> GadgetTables {
         gathers: ResourceTable::from_rows("GatherExcelConfigData.json", gathers).unwrap(),
         interacts: ResourceTable::from_rows("GadgetInteractExcelConfigData.json", interacts)
             .unwrap(),
+        configs: [("Crate", 100.0), ("HpChest", 100.0), ("Ore", 99999.0)]
+            .into_iter()
+            .map(|(name, hp)| {
+                let property = GadgetCombatProperty {
+                    hp,
+                    ..GadgetCombatProperty::default()
+                };
+                (name.to_owned(), property)
+            })
+            .collect(),
         ..GadgetTables::default()
     }
 }

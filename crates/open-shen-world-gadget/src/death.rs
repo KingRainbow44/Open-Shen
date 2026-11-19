@@ -1,0 +1,229 @@
+//! The gadget death pipeline in official `Gadget::onDie` order; the seam rolls the drop it names.
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{ConfigId, DropId, EntityId, GadgetId, GroupId, Uid, Vec3};
+use open_shen_world_combat::CreatureDied;
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_group::records::GroupRecords;
+use open_shen_world_scene::entity::{Transform, despawn_entities};
+use open_shen_world_scene::ids::InScene;
+
+use crate::gadget::{DIE, Gadget, report_death};
+use crate::gather::Gather;
+
+/// A gadget killed through its HP; ids are 0 outside any group.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GadgetDied {
+    pub scene: Entity,
+    /// Gone from the scene by the time subscribers run; the drop names it as its source.
+    pub entity_id: EntityId,
+    pub pos: Vec3,
+    pub rot: Vec3,
+    pub killer: Option<Uid>,
+    pub gadget_id: GadgetId,
+    pub group_id: GroupId,
+    pub config_id: ConfigId,
+    /// The killer, else the world owner; official's nearby-player range is unrecovered.
+    pub owners: Vec<Uid>,
+    /// The script's `drop_id`, rolled once.
+    pub drop: Option<DropId>,
+}
+
+impl Event for GadgetDied {}
+
+/// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DieDrop(pub DropId);
+
+/// World-combat's `CreatureDied`: a gadget killed through its HP runs the pipeline.
+pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
+    let (Some(gadget), Some(in_scene)) = (
+        world.get::<Gadget>(died.entity),
+        world.get::<InScene>(died.entity).copied(),
+    ) else {
+        return;
+    };
+    let gadget_id = gadget.gadget_id;
+    let at = world
+        .get::<Transform>(died.entity)
+        .copied()
+        .unwrap_or_default();
+    let from = world.get::<FromGroup>(died.entity).copied();
+    let owner = died.killer.unwrap_or(world.resource::<WorldOwner>().uid);
+    let event = GadgetDied {
+        scene: in_scene.scene,
+        entity_id: in_scene.id,
+        pos: at.pos,
+        rot: at.rot,
+        killer: died.killer,
+        gadget_id,
+        group_id: from.map_or(GroupId(0), |from| from.group_id),
+        config_id: from.map_or(ConfigId(0), |from| from.config_id),
+        owners: vec![owner],
+        drop: world.get::<DieDrop>(died.entity).map(|drop| drop.0),
+    };
+    emit(world, event);
+    // Official `GatherComp::setGatherTime`: a broken gather point respawns like a picked one.
+    if let Some(from) = from
+        && world.get::<Gather>(died.entity).is_some()
+    {
+        let now = world.resource::<WallClock>().now();
+        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+            records.gather_refresh.insert(from.config_id, now);
+        }
+    }
+    despawn_entities(world, &[died.entity], DIE);
+    if let Some(from) = from {
+        report_death(world, died.entity, from, Some(in_scene.id), died.killer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{SceneEntityDisappearNotify, VisionType};
+    use open_shen_types::LifeState;
+    use open_shen_world_combat::{CreatureLevel, FightProps, HpReason, Life, kill};
+    use open_shen_world_group::group::MemberKind;
+    use open_shen_world_group::spawn::{RemoveMode, remove_member};
+    use open_shen_world_scene::team::current_avatar;
+
+    use super::*;
+    use crate::testing::{CRATE, HP_CHEST, Harness, ORE_VEIN, ORE_VEIN_POINT, OWNER};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+
+    fn source(gadget: &str) -> String {
+        format!(
+            "gadgets = {{ {{ config_id = 1, {gadget}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"died\", \
+               event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
+               action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
+             function action_died(context, evt) \
+               Record(context, \"died \" .. evt.param1 .. \" \" .. evt.uid) end\n"
+        )
+    }
+
+    fn loaded(gadget: &str) -> (Harness, Entity, Entity) {
+        let source = source(gadget);
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        let gadget = harness.gadget(group, 1).expect("spawned by the builder");
+        harness.log();
+        harness.sent::<SceneEntityDisappearNotify>();
+        (harness, group, gadget)
+    }
+
+    fn crate_with_drop() -> String {
+        format!("gadget_id = {CRATE}, drop_id = 1000200")
+    }
+
+    #[test]
+    fn a_gadget_with_config_hp_spawns_alive_at_its_script_level() {
+        let (harness, _, gadget) = loaded(&crate_with_drop());
+
+        let props = harness.world.get::<FightProps>(gadget).unwrap();
+        assert_eq!((props.cur_hp(), props.max_hp()), (100.0, 100.0));
+        assert_eq!(
+            harness.world.get::<Life>(gadget).map(|life| life.state),
+            Some(LifeState::Alive)
+        );
+        assert_eq!(
+            harness.world.get::<CreatureLevel>(gadget),
+            Some(&CreatureLevel(1))
+        );
+        assert_eq!(
+            harness.world.get::<DieDrop>(gadget),
+            Some(&DieDrop(DropId(1000200)))
+        );
+    }
+
+    #[test]
+    fn a_gadget_killed_through_its_hp_dies_for_its_killer_and_names_its_drop() {
+        let (mut harness, group, gadget) = loaded(&crate_with_drop());
+        let id = harness.entity_id(gadget);
+        let avatar = current_avatar(&harness.world, harness.player(OWNER)).unwrap();
+
+        kill(
+            &mut harness.world,
+            gadget,
+            HpReason::SubAvatar,
+            Some(avatar),
+        );
+        harness.settle();
+
+        assert_eq!(harness.gadget(group, 1), None);
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].1.entity_list, [id.raw()]);
+        assert_eq!(gone[0].1.disappear_type, VisionType::DIE);
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(
+            (died[0].killer, died[0].owners.as_slice(), died[0].drop),
+            (Some(OWNER), &[OWNER][..], Some(DropId(1000200)))
+        );
+        assert_eq!(
+            (died[0].gadget_id, died[0].group_id, died[0].config_id),
+            (CRATE, GroupId(7), ConfigId(1))
+        );
+        assert_eq!((died[0].entity_id, died[0].pos), (id, AT));
+        assert_eq!(harness.log(), [format!("7 died 1 {}", OWNER.0)]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_script_kill_takes_a_living_gadget_through_its_hp_for_the_world_owner() {
+        for mode in [RemoveMode::Kill, RemoveMode::KillIfAlive] {
+            let (mut harness, group, gadget) = loaded(&crate_with_drop());
+
+            remove_member(&mut harness.world, gadget, mode);
+            harness.settle();
+
+            assert!(harness.world.get_entity(gadget).is_err());
+            assert_eq!(harness.gadget(group, 1), None);
+            let died = harness.events::<GadgetDied>();
+            assert_eq!(died.len(), 1, "{mode:?}");
+            assert_eq!(
+                (died[0].killer, died[0].owners.as_slice()),
+                (None, &[OWNER][..])
+            );
+            assert_eq!(harness.log(), ["7 died 1 0"]);
+        }
+    }
+
+    #[test]
+    fn a_chest_killed_through_its_hp_names_no_drop() {
+        let (mut harness, _, gadget) =
+            loaded(&format!("gadget_id = {HP_CHEST}, drop_id = 1000200"));
+
+        kill(&mut harness.world, gadget, HpReason::SubScript, None);
+        harness.settle();
+
+        let died = harness.events::<GadgetDied>();
+        assert_eq!(died.len(), 1);
+        assert_eq!(died[0].drop, None);
+    }
+
+    #[test]
+    fn a_broken_gather_gadget_waits_for_its_refresh() {
+        let (mut harness, group, gadget) = loaded(&format!(
+            "gadget_id = {ORE_VEIN}, point_type = {ORE_VEIN_POINT}"
+        ));
+        assert!(harness.world.get::<FightProps>(gadget).is_some());
+
+        kill(&mut harness.world, gadget, HpReason::SubScript, None);
+        harness.settle();
+
+        let from = harness.world.get::<FromGroup>(gadget).copied();
+        assert!(from.is_none(), "gone from the scene");
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.gather_refresh.contains_key(&ConfigId(1)));
+        assert_eq!(harness.events::<GadgetDied>()[0].drop, None);
+    }
+}
