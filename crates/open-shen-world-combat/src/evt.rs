@@ -10,7 +10,7 @@ use open_shen_world_scene::invoke::{InvokeCtx, recipients};
 use open_shen_world_scene::peer::Peer;
 use tracing::warn;
 
-use crate::hit::take_hit;
+use crate::hit::{CombatLimits, take_hit};
 
 /// Official `onEvtBeingHitsCombineNotify` takes this many hits and ignores the rest.
 const MAX_COMBINED_HITS: usize = 50;
@@ -45,6 +45,13 @@ pub(crate) fn on_being_hits_combine(
     {
         take_hit(world, &invoke, info);
     }
+
+    // Official forwards the unchecked tail too; a strict switch must not let it through.
+    let limits = *world.resource::<CombatLimits>();
+    if limits.max_hit_damage.is_some() || limits.check_hit_sender {
+        msg.evt_being_hit_info_list.truncate(MAX_COMBINED_HITS);
+    }
+
     forward_whole(world, ctx, msg, ForwardType::TO_ALL);
 }
 
@@ -85,7 +92,7 @@ mod tests {
     use open_shen_types::{ClientSeq, EntityCategory, EntityId, FightProp, PeerId};
 
     use super::*;
-    use crate::hit::{CombatLimits, PendingHits};
+    use crate::hit::PendingHits;
     use crate::props::testing::with_base;
     use crate::testing::{GUEST, OWNER, Scene};
 
@@ -186,6 +193,34 @@ mod tests {
             .try_into()
             .unwrap();
         assert_eq!(forwarded.evt_being_hit_info_list.len(), 51);
+    }
+
+    #[test]
+    fn a_combined_notify_under_a_strict_switch_forwards_only_the_hits_it_took() {
+        let (mut scene, avatar, monster, ctx) = setup();
+        scene.world.insert_resource(CombatLimits {
+            max_hit_damage: Some(1.0),
+            ..CombatLimits::default()
+        });
+        let mut hits = vec![hit_info(&scene, avatar, monster, 1.0); 50];
+        hits.push(hit_info(&scene, avatar, monster, 1e9));
+        let msg = EvtBeingHitsCombineNotify {
+            evt_being_hit_info_list: hits,
+            ..EvtBeingHitsCombineNotify::default()
+        };
+
+        on_being_hits_combine(&mut scene.world, &ctx, msg);
+
+        let [(_, forwarded)] = scene
+            .sent::<EvtBeingHitsCombineNotify>()
+            .try_into()
+            .unwrap();
+        let list = &forwarded.evt_being_hit_info_list;
+        assert_eq!(list.len(), 50);
+        assert!(
+            list.iter()
+                .all(|info| info.attack_result.as_ref().unwrap().damage <= 1.0)
+        );
     }
 
     #[test]
