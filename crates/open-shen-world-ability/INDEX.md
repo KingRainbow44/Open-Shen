@@ -16,7 +16,8 @@ authorities read.
   `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and `DeductStamina`
   (`stamina.rs`), `SetOverrideMapValue` into the server override map (`values.rs`), `DebugLog`
   and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and `ReduceHPDebts` through `HpDebtHooks`,
-  which world-combat's debt calls fill, as does `HealHP` on an avatar (`debt.rs`).
+  which init fills with world-combat's debt calls (`HpDebtHooks::COMBAT`), as does `HealHP` on
+  an avatar (`debt.rs`).
   - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
   - [ ] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and

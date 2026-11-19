@@ -104,7 +104,7 @@ pub(crate) fn init(world: &mut World) {
     mixins::register(&mut executors);
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
-    world.init_resource::<HpDebtHooks>();
+    world.insert_resource(HpDebtHooks::COMBAT);
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.
