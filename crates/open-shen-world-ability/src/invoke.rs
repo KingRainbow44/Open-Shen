@@ -220,8 +220,9 @@ pub(crate) fn dispatch(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
-        ForwardType, ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+        AbilityFloatValue, AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry,
+        AbilityString, ForwardType, ability_invoke_entry::AbilityData, ability_scalar_value_entry,
+        ability_string,
     };
     use open_shen_proto::{Command, Version};
     use open_shen_resources::key_hash;
@@ -572,8 +573,20 @@ mod tests {
             AbilityInvokeArgument::ABILITY_MIXIN_COST_STAMINA,
         ]
         .map(|argument| raw(harness.entity_id(avatar), argument));
+        let strength = AbilityInvokeEntry {
+            entity_id: harness.entity_id(avatar),
+            head: Some(AbilityInvokeEntryHead {
+                instanced_ability_id: 1,
+                ..AbilityInvokeEntryHead::default()
+            }),
+            ability_data: AbilityData::AbilityMetaAbilityElementStrength(AbilityFloatValue {
+                value: 2.0,
+                ..AbilityFloatValue::default()
+            }),
+            ..AbilityInvokeEntry::default()
+        };
 
-        harness.ability_invoke(OWNER, notify(entries.to_vec()));
+        harness.ability_invoke(OWNER, notify([&entries[..], &[strength]].concat()));
 
         assert_eq!(
             crate::sync::ability_sync_state(&harness.world, avatar),

@@ -317,12 +317,11 @@ fn add_new_ability(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityAppliedAbility, AbilityFloatValue, AbilityMetaDurabilityIsZero,
-        AbilityMetaModifierDurabilityChange, AbilityMetaReInitOverrideMap,
-        AbilityMetaSetModifierApplyEntityId, AbilityMetaSetPoseParameter,
-        AbilityMetaSpecialFloatArgument, AbilityScalarValueEntry, AbilityString,
-        AnimatorParameterValueInfoPair, ModifierProperty, ability_scalar_value_entry,
-        ability_string,
+        AbilityAppliedAbility, AbilityMetaDurabilityIsZero, AbilityMetaModifierDurabilityChange,
+        AbilityMetaReInitOverrideMap, AbilityMetaSetModifierApplyEntityId,
+        AbilityMetaSetPoseParameter, AbilityMetaSpecialFloatArgument, AbilityScalarValueEntry,
+        AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
+        ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
@@ -839,23 +838,5 @@ mod tests {
             .get::<PoseParameters>(meta.avatar)
             .unwrap();
         assert!(poses.0.contains_key(&33));
-    }
-
-    #[test]
-    fn element_strength_is_relayed_only() {
-        let mut meta = Meta::new();
-        let before = meta.instance(1);
-        let strength = AbilityFloatValue {
-            value: 2.0,
-            ..AbilityFloatValue::default()
-        };
-
-        meta.run(
-            on(1),
-            AbilityData::AbilityMetaAbilityElementStrength(strength),
-        )
-        .unwrap();
-
-        assert_eq!(meta.instance(1).special_argument, before.special_argument);
     }
 }
