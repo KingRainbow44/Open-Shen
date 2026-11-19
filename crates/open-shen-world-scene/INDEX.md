@@ -57,7 +57,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     unlock fact, that airflow disappears at once while the scene's other airflows stay
     (`SceneForceLockNotify`).
 - `src/authority.rs`: `Authority`, `AuthorityRule` (owner, viewer, host), `refresh_authority`
-  with one `EntityAuthorityChangeNotify` per scene.
+  with one `EntityAuthorityChangeNotify` per scene, `force_authority` (a `Viewer` entity to a
+  given peer, for script calls, kept while that player is in the scene until it first sees it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.

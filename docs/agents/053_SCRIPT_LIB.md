@@ -110,7 +110,7 @@ its derive macros and `tracing`) only:
 
 | Binding crate | Provider | Modules |
 |---|---|---|
-| `open-shen-script-world-ability` | `open-shen-world-ability` (044) | `skill.rs`, `values.rs` |
+| `open-shen-script-world-ability` | `open-shen-world-ability` (044) | `skill.rs`, `values.rs`, `update.rs` |
 | `open-shen-script-world-gadget` | `open-shen-world-gadget` (048, 049) | `gadget.rs`, `monster.rs`, `platform.rs` |
 | `open-shen-script-world-dungeon` | `open-shen-world-dungeon` (050) | `dungeon.rs`, tower functions included |
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `play.rs` |
@@ -764,6 +764,47 @@ Per class, how a binding reaches the state and why (001 section 5):
   `GetTeamServerGlobalValue(context, uid, key)` finds the same team entity and returns its 044
   `dynamic_value` under `key`, any key as official `hasDynamicValue`; a missing player, team
   entity or key is 0.0, as official's float return.
+- **Ability value reads** (M3, official `GetGadgetAbilityFloatValue(context, group_id, config_id,
+  key)`, `GetMonsterAbilityFloatValue` with the same arguments, `GetTeamAbilityFloatValue(context,
+  uid, key)`), in `open-shen-script-world-ability`'s `values.rs`. A non-zero `config_id` names a
+  gadget (or monster) of group `group_id`, 0 meaning the frame's own group, found through
+  `Scene::findGroup` (`load_group_or_own`, as official `ScriptLib::findEntityByConfigId`); config
+  id 0 is the context gadget of a controller call, and for the monster call the context monster,
+  which no frame carries, so it always misses. The team call finds the same team entity as
+  `GetTeamServerGlobalValue` and is bound to the same function. Each returns 044's
+  `dynamic_value` under `key` (official `AbilityComp::getDynamicValue<float>`), 0.0 on any miss.
+  `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` stay unbound (Open questions).
+- **Global value updates** (M3, official `AddEntityGlobalFloatValueByConfigId(context, config_ids,
+  key, delta)`, `AddEntityGlobalFloatValueByEntityId(context, entity_ids, key, delta)`,
+  `AddTeamEntityGlobalFloatValue(context, uids, key, delta)`, `SetTeamEntityGlobalFloatValue(context,
+  uids, key, value)`), in `open-shen-script-world-ability`'s `update.rs`. None changes server
+  state: each sends `ServerUpdateGlobalValueNotify { key_hash, entity_id, update_type, delta or
+  value }` (`ADD` with `delta`, `SET` with `value`) and the client applies it. The first argument is
+  a Lua list; anything else is -1, as official `getTableValueAsVector`. `ByConfigId` takes each
+  monster or gadget of the frame's own group, `ByEntityId` each creature of the frame's scene (the
+  `SetEntityServerGlobalValueByEntityId` filter), and sends to the player whose peer holds the
+  entity's 039 `Authority` while standing in the entity's scene (official `Scene::findPeerPlayer`);
+  one without such a player is skipped. The team calls take each uid's team entity, its player
+  standing in the frame's scene, and send to that player. A uid or entity that misses is skipped.
+  Official hashes `key` through the ability config string table (`getAbilityHashFromString`), so a
+  key no ability config names is hash 0: -1 in all but `ByConfigId`, which sends hash 0. The port
+  keeps no such table (044 loads configs typed, keys already hashed), so it refuses only the
+  empty key and sends any other key's hash, a divergence for keys no config names.
+- **Authority** (M3, official `ForceRefreshAuthorityByConfigId(context, config_id, uid)` and
+  `TryReallocateEntityAuthority(context, uid, config_id, region_config_id)`), in the core's
+  `fns/authority.rs` over 039's `force_authority`. The creature is a monster or gadget of the
+  frame's own group (official `Group::findEntityByConfigId<Creature>`), and it can change
+  authority when its rule is `AuthorityRule::Viewer` (official `canChangeAuthority`: a monster on
+  its scene, a gadget that is not a client gadget, dying or a vehicle; avatars, team and scene
+  entities never). `ForceRefreshAuthorityByConfigId` is -1 for a missing creature, one that cannot
+  change, or a `uid` not standing in the frame's scene, else it moves the creature to that
+  player's peer and is 0; that player keeps it while in the scene until it first sees the
+  creature, then the Viewer rule applies (039's `ForcedAuthority`). Official also moves the creature's sub-creatures (gadgets its abilities
+  created), which no crate creates yet. `TryReallocateEntityAuthority` is -1 for a missing player
+  or creature; 0 without a change when the creature's authority is not `uid`'s peer; -1 when it
+  cannot change or region `region_config_id` of the own group is missing; then it gives the
+  creature to the first other player of the scene (`players_in_scene` order, peers first) whose
+  current avatar is a member of that region, and is 0, or -1 when there is none.
 - **Scene points** (M5): `HideScenePoint`, `UnhideScenePoint` and `LockCurScenePoint` act on the
   frame scene's owner player with the frame's scene id (official `Scene::getOwnPlayer`, then
   `PlayerSceneComp::hidePoint`, `unhidePoint` and `lockPoint`): 057's `set_point_hidden(..,
@@ -1240,7 +1281,7 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
 | `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
-| `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
+| `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
 | `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
@@ -1248,10 +1289,9 @@ the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 | `KillMonsterTide` | 046's `delMonsterTide` | M3 |
 | `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`) | M3 |
 | `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
-| `DelAllSubEntityByOriginOwnerConfigId` | sub entities and summons with an origin owner (044, 045) | M3 |
+| `DelAllSubEntityByOriginOwnerConfigId` | official `Group::delSubEntityIdByOriginOwnerConfigId`: the group's `origin_owner_2_eid_set_map_`, filled only under the group's `is_force_clean_sub_entity` when an owned monster or gadget is created (summons, ability-created gadgets); no crate tracks origin owners or reads that flag yet (044, 045, 046) | M3 |
 | `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
-| `ForceRefreshAuthorityByConfigId`, `TryReallocateEntityAuthority` | authority reallocation (039, 043) | M3 |
-| `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
+| `GetGadgetAbilityUIntValue`, `GetTeamAbilityUIntValue` | a uint-typed dynamic value: see Open questions | M3 |
 | `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
 | `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
 | `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
@@ -1478,6 +1518,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
   an unknown key, or leave it unbound until a lua key source exists (the 7.2
   `ReminderExcelConfigData` has no lua key column)? Built: nothing (agent).
+- `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` read official
+  `getDynamicValue<unsigned int>`, a `safeAnyCast<unsigned int>` of the stored `std::any`, whose
+  body is not recovered; official stores a uint only from a client entry typed `UINT`, while 044
+  keeps floats only, as 7.2 drops `value_type`. Read 0, cast the float, or wait for the cast's
+  body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -1724,3 +1769,24 @@ unless a binding crate is named; they exercise 046 and 048 too):
   then `updateCurrentWeatherArea` for the context player): 0, or -1 when the height area is not
   open or the player is offline; test
   `enter_weather_area_needs_the_area_open_and_the_context_player_online`, seen failing first.
+- [11-19-2026] (12:31:26) M3 ability values, global value updates and authority, branch
+  `feat/script-m3-ability-values`, official 3.4 `script_lib.cpp` for each, as designed under
+  Per-class bindings. `open-shen-script-world-ability` binds `GetGadgetAbilityFloatValue`,
+  `GetMonsterAbilityFloatValue`, `GetTeamAbilityFloatValue` (`values.rs`) and
+  `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`,
+  `AddTeamEntityGlobalFloatValue`, `SetTeamEntityGlobalFloatValue` (`update.rs`) over 044's new
+  `send_global_value_update`; the core binds `ForceRefreshAuthorityByConfigId` and
+  `TryReallocateEntityAuthority` (`fns/authority.rs`) over 039's new `force_authority`. The
+  catalogue names the world-ability crate for the nine ability value rows, and the five getters'
+  fallback is 0, official's failure value, instead of -1. Tests seen failing on `todo!()` stubs
+  first, except `get_team_ability_float_value_reads_the_team_entity_as_the_server_value_getter`,
+  bound to the existing `GetTeamServerGlobalValue` function. Not built:
+  `DelAllSubEntityByOriginOwnerConfigId` (no origin owner tracking) and the two uint getters (Open
+  questions).
+- [11-19-2026] (14:31:52) Review fixes on `feat/script-m3-ability-values`: a creature forced by
+  `ForceRefreshAuthorityByConfigId` stays with that player while it is in the scene, until it first
+  sees the creature (039's `ForcedAuthority`, test
+  `a_forced_holder_keeps_the_entity_unseen_until_it_has_seen_it`); the creature global value
+  updates skip an authority player outside the frame's scene (test
+  `creature_calls_skip_an_authority_player_standing_in_another_scene`). Official's ability string
+  table refusal is recorded under Global value updates as a divergence, since 044 keeps no table.

@@ -33,6 +33,7 @@ use open_shen_world_scene::entity::{
     spawn_entities,
 };
 use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::peer::assign_peer;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
@@ -417,10 +418,39 @@ impl Harness {
         });
     }
 
+    /// A guest player standing in the scene; it and the owner hold peers, the owner peer 1.
+    pub fn enter_guest(&mut self, uid: Uid) -> Entity {
+        let guest = self
+            .registry
+            .restore_player(
+                &mut self.world,
+                uid,
+                &SaveEnvelope::default(),
+                WorldRole::Guest,
+            )
+            .unwrap();
+        let root = *self.world.get::<SceneRoot>(self.scene).unwrap();
+        self.world.entity_mut(guest).insert(ScenePresence {
+            scene: self.scene,
+            scene_id: root.id,
+            kind: root.kind,
+        });
+
+        let owner = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
+        assign_peer(&mut self.world, owner).unwrap();
+        assign_peer(&mut self.world, guest).unwrap();
+
+        guest
+    }
+
     /// The owner's current avatar in the scene, standing at `pos`.
     pub fn avatar(&mut self, pos: Vec3) -> Entity {
-        let player = self.world.resource::<PlayerIndex>().get(OWNER).unwrap();
-        let avatar = spawn_object(&mut self.world, player, Guid::new(OWNER, 1)).unwrap();
+        self.avatar_of(OWNER, pos)
+    }
+
+    pub fn avatar_of(&mut self, uid: Uid, pos: Vec3) -> Entity {
+        let player = self.world.resource::<PlayerIndex>().get(uid).unwrap();
+        let avatar = spawn_object(&mut self.world, player, Guid::new(uid, 1)).unwrap();
         let spec = SceneSpawnSpec {
             scene: self.scene,
             category: EntityCategory::Avatar,
@@ -429,7 +459,7 @@ impl Harness {
                 rot: Vec3::ZERO,
             },
             visibility: Visibility::Always,
-            authority: AuthorityRule::Owner(OWNER),
+            authority: AuthorityRule::Owner(uid),
             id: SpawnId::Allocate,
         };
         let avatar = spawn_entities(&mut self.world, vec![(Some(avatar), spec)], MEET).unwrap()[0];

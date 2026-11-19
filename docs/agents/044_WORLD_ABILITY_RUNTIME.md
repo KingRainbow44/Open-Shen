@@ -491,7 +491,12 @@ Option<f32>` is official `Creature::addOrCreateServerGlobalValue`: a key the ent
 to 0 and above, written and sent through `set_server_global_value`; it returns the new value, or
 `None` when `set_server_global_value` refuses the key. `set_server_global_value` also overwrites a
 global values copy of the key, so `dynamic_value` reads what it wrote. `dynamic_value` is public
-for 053's `GetTeamServerGlobalValue`.
+for 053's `GetTeamServerGlobalValue` and ability value getters.
+
+For 053's global value update calls, `send_global_value_update(world, entity, to, key,
+GlobalValueUpdate::Add(delta) | Set(value)) -> bool` sends `ServerUpdateGlobalValueNotify` with the
+entity's id to `to` and stores nothing, as official: the client applies it and reports its value
+back. It is false, sending nothing, for an entity outside a scene.
 
 ```rust
 #[derive(Clone, Debug, Default)]
