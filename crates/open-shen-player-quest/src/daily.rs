@@ -140,6 +140,10 @@ fn split_ids(slot: &str) -> Vec<u32> {
 
 /// Official `tryRefresh`: `false` when a refresh already ran today.
 pub(crate) fn try_refresh(world: &mut World, player: Entity, tell: Tell) -> bool {
+    // A guest's commissions belong to their own world, not to this one.
+    if uid(world, player) != Some(world.resource::<WorldOwner>().uid) {
+        return false;
+    }
     let Some(last) = world
         .get::<DailyTasks>(player)
         .map(|tasks| tasks.last_refresh)
@@ -1166,6 +1170,21 @@ mod tests {
             of::<wire::DailyTaskDataNotify>(&sent)[0].score_reward_id,
             SCORE_PREVIEW.0
         );
+    }
+
+    #[test]
+    fn a_player_visiting_another_world_never_refreshes() {
+        let mut harness = city_harness();
+        harness.world.resource_mut::<WorldOwner>().uid = Uid(99);
+
+        harness.push(QuestOp::Finish {
+            quest: DAILY_CITY_QUEST,
+        });
+        let refreshed = try_refresh(&mut harness.world, harness.player, Tell::Client);
+
+        assert!(!refreshed);
+        assert!(tasks(&harness).tasks.is_empty());
+        assert!(harness.intents().is_empty());
     }
 
     #[test]
