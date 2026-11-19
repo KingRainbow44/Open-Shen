@@ -249,7 +249,14 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
     }
     if !entry.weathers.is_empty() {
         let climate = climate_at(world, groups, entry.pos);
-        if !entry.weathers.contains(&climate.0) {
+        let holds = entry.weathers.contains(&climate.0);
+        let verdict = if holds { "passes" } else { "held back" };
+
+        debug!(
+            "group {id} weathers {:?} at climate {}: {verdict}",
+            entry.weathers, climate.0
+        );
+        if !holds {
             return false;
         }
     }
