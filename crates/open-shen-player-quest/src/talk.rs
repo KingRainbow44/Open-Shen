@@ -582,7 +582,10 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::AVATAR_NOT_ON_SCENE.0);
         assert!(!is_talk_finished(&harness.world, harness.player, TALK_SAVE));
-        assert_eq!(quest_global_var(&harness.world, harness.player, 9001), global);
+        assert_eq!(
+            quest_global_var(&harness.world, harness.player, 9001),
+            global
+        );
         assert_eq!(current(&harness), None);
     }
 
