@@ -41,9 +41,11 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   - [ ] **In-game:** with a fresh account past the forge open state, forge on a row with a
     `forgePoint` cost; the forge point balance drops by the cost and is full again after the
     next daily reset.
-- `src/life.rs`: `LifeEffect`, parsed from proud skill `lifeEffectParams`, and `effects_of`.
 - `src/lib.rs`: `PLUGIN` (`feature-craft`), the burst ranks and the forge point refill events.
+- `src/life.rs`: `LifeEffect`, parsed from proud skill `lifeEffectParams`, and `effects_of`.
 - `src/persist.rs`: The `feature-craft/cook`, `/forge` and `/combine` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/roll.rs`: Binomial draws over `WorldRng` and item map helpers.
 - `src/testing.rs`: Test-only `Harness` over a hand-built craft pack.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the cook, combine and
+  forge open state ids against the 7.2 `OpenStateConfigData` rows.

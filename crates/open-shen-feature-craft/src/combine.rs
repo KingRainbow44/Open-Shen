@@ -270,6 +270,7 @@ mod tests {
 
     use open_shen_ecs::prelude::ObjectGuid;
     use open_shen_player_core::basic::open_state;
+    use open_shen_proto::game::ItemAddHintNotify;
     use open_shen_types::AvatarId;
 
     use super::*;
@@ -351,6 +352,18 @@ mod tests {
         assert_eq!(combined.returned, [line(RICE, 2)]);
         assert_eq!(harness.count(FLOUR), 4);
         assert_eq!(harness.count(RICE), 98);
+    }
+
+    #[test]
+    fn a_convert_row_grants_with_the_convert_reason() {
+        let mut harness = ready();
+        let request = req(&harness, CONVERT, 1, COOK);
+
+        combine(&mut harness.world, harness.player, &request).unwrap();
+        harness.settle();
+
+        let [hint] = harness.sent_of::<ItemAddHintNotify>().try_into().unwrap();
+        assert_eq!(hint.reason, ActionReasonType::CONVERT.0 as u32);
     }
 
     #[test]
