@@ -1268,9 +1268,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and other
     drops fall around it, only adventure and character exp and the `autoPick` materials (Anemo
     Sigils) reach the bag at once, and walking to each drop picks it into the bag.
-  - [ ] **In-game:** open a common Mondstadt chest (`解谜低级蒙德`, drop 52010400 at level 25);
-    its 3 Anemo Sigils (305, `autoPick` in `Server/DropMaterial.json`) go straight to the bag
-    while the rest falls.
+  - [ ] **In-game:** open the level 21 common Mondstadt chest at scene 3 group 133007023 config
+    344 (`解谜低级蒙德`, drop 52010400); its 3 Anemo Sigils (305, `autoPick` in
+    `Server/DropMaterial.json`) go straight to the bag while the rest falls.
   - [ ] **In-game:** open a chest whose loot holds an ore stack; it lies as single pieces up to
     `max_split_count`, plus one piece holding the rest.
   - [ ] **In-game:** open a chest and leave its drops lying; after 600 s they vanish.
