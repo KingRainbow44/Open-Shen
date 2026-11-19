@@ -386,6 +386,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(10, "CHALLENGE_DIE_LESS_IN_TIME"),
         row(11, "CHALLENGE_KILL_COUNT_FROZEN_LESS"),
         row(12, "CHALLENGE_GUARD_HP"),
+        row(13, "CHALLENGE_SURVIVE_IN_TIME"),
     ]
 }
 

@@ -1654,6 +1654,53 @@ function action_tagged(context, evt) return 0 end
     }
 
     #[test]
+    fn a_guest_near_the_group_dies_and_freezes_into_its_challenges() {
+        let mut world = world();
+        let guest = with_guest(&mut world);
+        world.harness.team(GUEST, &[guest]);
+        world.begin(1, 10, &[60, 5]).unwrap();
+        world.begin(2, 11, &[7, 2, 5]).unwrap();
+        world.data();
+
+        world.ability_state(guest, AbilityState::ElementFrozen, StateChange::Added);
+        world.die(guest);
+        assert_eq!(world.data(), [(2, 1), (2, 1)]);
+    }
+
+    #[test]
+    fn a_wipe_fails_a_fail_on_wipe_father_before_its_survive_child() {
+        let mut world = world();
+        let bench = world.bench(OWNER);
+        world.harness.team(OWNER, &[world.avatar, bench]);
+        let (father, child) = (ChallengeIndex(100), ChallengeIndex(101));
+        let points = ChildPoints {
+            success: 10,
+            fail: 5,
+        };
+        let w = &mut world.harness.world;
+        create_father(w, world.group, father, ChallengeId(4), 30, points, true).unwrap();
+        start_father(w, world.group, father).unwrap();
+        attach_child(
+            w,
+            world.group,
+            father,
+            child,
+            ChallengeId(13),
+            vec![30],
+            vec![],
+            points,
+        )
+        .unwrap();
+        world.harness.settle();
+
+        world.die(world.avatar);
+        assert!(world.running(100) && world.running(101));
+        world.die(bench);
+        assert_eq!(world.harness.log(), ["7 lost 100 4"]);
+        assert!(!world.running(101));
+    }
+
+    #[test]
     fn a_guarded_gadget_falling_below_its_limit_fails_the_challenge() {
         let mut world = world();
         let gadget = world.harness.member(world.group, MemberKind::Gadget, 3);
