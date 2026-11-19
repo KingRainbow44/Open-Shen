@@ -25,7 +25,10 @@ pub async fn run_stdin(handle: ConsoleHandle, shutdown: CancellationToken) {
             continue;
         }
 
-        let executed = handle.run_operator_line(&line, target).await;
+        let executed = tokio::select! {
+            () = shutdown.cancelled() => break,
+            executed = handle.run_operator_line(&line, target) => executed,
+        };
         match executed.target {
             TargetChange::Keep => {}
             TargetChange::Set(uid) => target = Some(uid),
