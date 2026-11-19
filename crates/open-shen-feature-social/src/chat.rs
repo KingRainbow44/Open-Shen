@@ -10,7 +10,7 @@ use open_shen_types::Retcode;
 
 use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
-/// 066's cap on `pull_num`.
+/// The official multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
 
 /// Echo, response, then the line for the game's console, so its answer follows both.

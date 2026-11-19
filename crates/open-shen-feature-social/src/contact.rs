@@ -1,4 +1,4 @@
-//! The server contact 034's chat commands talk through: its profile, history and answers.
+//! The server contact the game's chat commands talk through: its profile, history and answers.
 
 use std::collections::VecDeque;
 
