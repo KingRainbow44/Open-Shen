@@ -550,6 +550,8 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(scene.scene_tags.get(101).unwrap().cond.len(), 1);
     let default_with_cond = scene.scene_tags.get(102).unwrap();
     assert!(default_with_cond.is_default_valid);
+    assert!(default_with_cond.is_skip_loading);
+    assert!(!scene.scene_tags.get(101).unwrap().is_skip_loading);
     assert_eq!(default_with_cond.cond.len(), 1);
     assert_eq!(default_with_cond.cond[0].param2, 1);
     let level_tag = scene.level_tags.get(5).unwrap();
@@ -1394,6 +1396,10 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(scene.scene_tags.len(), 1236);
     let with_conds = scene.scene_tags.iter().filter(|row| !row.cond.is_empty());
     assert_eq!(with_conds.count(), 8);
+    let skipping = scene.scene_tags.iter().filter(|row| row.is_skip_loading);
+    assert_eq!(skipping.count(), 905);
+    assert!(scene.scene_tags.get(1179).unwrap().is_skip_loading);
+    assert!(!scene.scene_tags.get(1101).unwrap().is_skip_loading);
     assert_eq!(
         scene.scene_tags.get(101).unwrap().cond[0].cond_type,
         "SCENE_TAG_COND_TYPE_SPECIFIC_ACTIVITY_OPEN"

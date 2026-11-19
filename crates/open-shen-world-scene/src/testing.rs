@@ -208,6 +208,7 @@ fn pack() -> ResourcePack {
                 ..SceneTagCond::default()
             })
             .collect(),
+        ..SceneTagRow::default()
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),

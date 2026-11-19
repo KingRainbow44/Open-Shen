@@ -4,6 +4,7 @@
     "id": 102,
     "sceneId": 3,
     "isDefaultValid": true,
+    "isSkipLoading": true,
     "cond": [{ "condType": "SCENE_TAG_COND_TYPE_QUEST_GLOBAL_VAR_EQUAL", "param1": 9001, "param2": 1 }, {}]
   }
 ]

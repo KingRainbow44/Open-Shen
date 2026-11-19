@@ -46,6 +46,7 @@ pub struct SceneTagRow {
     pub id: u32,
     pub scene_id: SceneId,
     pub is_default_valid: bool,
+    pub is_skip_loading: bool,
     #[serde(deserialize_with = "scene_tag_conds")]
     pub cond: Vec<SceneTagCond>,
 }
