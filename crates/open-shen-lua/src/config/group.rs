@@ -555,8 +555,12 @@ fn disk_suite(
     for variable in reader.members("variables")? {
         variables.insert(variable.req("name")?, variable.req("value")?);
     }
+    let mut monsters = Vec::new();
+    for monster in reader.members("monsters")? {
+        monsters.push(monster.req::<u32>("config_id")?.into());
+    }
     Ok(SuiteDiskScript {
-        monsters: defined.keep_ids(suite, "monster", reader.ids("monsters")?, &defined.monsters),
+        monsters: defined.keep_ids(suite, "monster", monsters, &defined.monsters),
         gadgets,
         regions: defined.keep_ids(suite, "region", reader.ids("regions")?, &defined.regions),
         npcs: defined.keep_ids(suite, "npc", reader.ids("npcs")?, &defined.npcs),
@@ -974,7 +978,7 @@ suite_disk = {
 			{ config_id = 2, state = 0 },
 			{ config_id = 3, state = 201, platform_info = { point_id = 7, move_type = 1, route_id = 300100, route_index = 5, is_started = true } }
 		},
-		monsters = { 1 },
+		monsters = { { config_id = 1 } },
 		regions = { 4 },
 		triggers = { "GADGET_CREATE_5", "MISSING" },
 		npcs = { },
