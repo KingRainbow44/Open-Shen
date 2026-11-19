@@ -160,6 +160,7 @@ fn group_state_changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Variables>(cx)
         || changed_on_root::<GroupRecords>(cx)
         || changed_on_root::<TriggerTable>(cx)
+        || changed_on_root::<GroupMembers>(cx)
 }
 
 fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -530,6 +531,18 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         assert!(harness.member(group, MemberKind::Monster, 1).is_some());
         assert!(harness.member(group, MemberKind::Monster, 2).is_some());
         assert!(harness.member(group, MemberKind::Monster, 3).is_none());
+    }
+
+    #[test]
+    fn a_monster_made_after_a_periodic_save_still_comes_back_at_load() {
+        let (mut harness, scene) = extra_harness();
+        let group = harness.load(scene, 7);
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(2)).unwrap();
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        assert!(harness.member(group, MemberKind::Monster, 2).is_some());
     }
 
     #[test]
