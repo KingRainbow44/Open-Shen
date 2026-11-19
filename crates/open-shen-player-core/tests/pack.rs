@@ -3,7 +3,7 @@ use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::ItemId;
 
-/// The common Mondstadt puzzle chest, whose drops include 1 and 2 star artifacts.
+/// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
 
 #[test]
@@ -13,14 +13,16 @@ fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
     let config = ResourcesConfig { path: pack.into() };
     let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Drop]).unwrap();
 
+    let chests = &data.drops().chest_drops;
+    let top_level = chests
+        .find(MONDSTADT_COMMON_CHEST, u32::MAX)
+        .unwrap()
+        .min_level;
+
     let mut artifacts = 0;
     let mut unclassified: Vec<(u32, ItemId)> = Vec::new();
-    for level in 1..=25 {
-        let chest = data
-            .drops()
-            .chest_drops
-            .find(MONDSTADT_COMMON_CHEST, level)
-            .unwrap();
+    for level in 1..=top_level {
+        let chest = chests.find(MONDSTADT_COMMON_CHEST, level).unwrap();
         for item in reachable_items(&data, chest.drop_id) {
             match classify(&data, item) {
                 Some(ItemClass::Reliquary) => artifacts += 1,
