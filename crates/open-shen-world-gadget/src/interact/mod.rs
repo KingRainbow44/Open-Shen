@@ -272,7 +272,11 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         }
         InteractEffect::Capture => env_animal::capture(world, gadget),
     }
-    if plan.op == InteractOp::Finish && plan.kind != InteractKind::EnvAnimal {
+    let env_animal = matches!(
+        plan.kind,
+        InteractKind::EnvAnimal | InteractKind::GadgetEnvAnimal
+    );
+    if plan.op == InteractOp::Finish && !env_animal {
         let interacted = GadgetInteracted {
             uid: plan.uid,
             gadget_id: plan.gadget_id,

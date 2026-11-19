@@ -259,7 +259,9 @@ mod tests {
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
-    use crate::interact::{self, InteractEffect, InteractKind, InteractOp, InteractPlan};
+    use crate::interact::{
+        self, GadgetInteracted, InteractEffect, InteractKind, InteractOp, InteractPlan,
+    };
     use crate::testing::{BUTTERFLY, BUTTERFLY_WING, FIREFLY, Harness, OWNER, ROWLESS_BUTTERFLY};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -496,6 +498,15 @@ mod tests {
         assert_eq!(died.len(), 1);
         assert_eq!(died[0].1.entity_id, id.raw());
         assert_eq!(fixture.left(), VisionType::PICKUP);
+    }
+
+    #[test]
+    fn a_caught_butterfly_raises_no_gadget_interacted() {
+        let mut fixture = fixture(BUTTERFLY, AT);
+        let planned = fixture.try_catch(InteractOp::Finish).unwrap();
+        interact::apply(&mut fixture.harness.world, planned);
+        fixture.harness.settle();
+        assert!(fixture.harness.events::<GadgetInteracted>().is_empty());
     }
 
     #[test]
