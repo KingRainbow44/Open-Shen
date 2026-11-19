@@ -85,7 +85,7 @@ pub(super) fn lose_hp(
     }
     amount = amount.clamp(0.0, MAX_LOSS);
     if !params.lethal && amount + 0.01 > cur {
-        amount = (cur - 1.0).max(0.0);
+        amount = 0.0;
     }
 
     let change = HpChange {
@@ -216,7 +216,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loss_sums_its_ratios_and_a_non_lethal_one_stops_at_one_hp() {
+    fn a_loss_sums_its_ratios_and_a_non_lethal_one_that_would_kill_loses_nothing() {
         let mut stage = Stage::new(&BASE);
         let (avatar, monster) = (stage.avatar, stage.monster);
         let params = LoseHpParams {
@@ -248,7 +248,7 @@ mod tests {
             Some(monster),
             AbilityData::default(),
         );
-        assert_eq!(stage.hp(monster), 1.0);
+        assert_eq!(stage.hp(monster), 650.0);
     }
 
     #[test]
