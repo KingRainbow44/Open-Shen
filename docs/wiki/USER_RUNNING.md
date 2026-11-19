@@ -160,7 +160,8 @@ does not work here, since every copy needs its own id and every gate its own por
   network while a region is still on it.
 - **Backups.** `pg_dump` the accounts database and each region's database:
   `docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env
-  exec db pg_dump -U open_shen region > eu.sql`. SQLite files are safe to copy only while their servers are stopped.
+  exec db pg_dump -U open_shen region > eu.sql`. SQLite files are safe to copy only while their
+  servers are stopped.
 - **Maintenance windows.** A region's `stop_server` entry in its dispatch config (`begin`, `end`,
   `message`, `allow_ips`) shows players the maintenance notice for that window.
 - **Stub overrides and announcements.** sdk serves the files in `[sdk] static_dir`. To use one in
