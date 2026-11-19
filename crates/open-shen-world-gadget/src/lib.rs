@@ -2,6 +2,7 @@
 
 pub mod chest;
 pub mod consts;
+mod elem_ball;
 pub mod env_animal;
 pub mod error;
 pub mod gadget;
@@ -111,9 +112,12 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
     gather::schedule_respawns(world);
-    world
-        .resource_mut::<Executors>()
+    let mut executors = world.resource_mut::<Executors>();
+    executors
         .action(ActionKind::ChangeGadgetState, state::change_gadget_state)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::GenerateElemBall, elem_ball::generate_elem_ball)
         .expect("one executor per ability action kind");
 }
 

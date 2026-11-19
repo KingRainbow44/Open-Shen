@@ -1,0 +1,342 @@
+//! Official `generateElemBallHandler`: an ability's energy balls, one set per scene player.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::ability_invoke_entry::AbilityData;
+use open_shen_proto::game::{ActionReasonType, GadgetBornType, Vector};
+use open_shen_resources::{ActionParams, ConfigAction, DropElemBallType, MaterialRow};
+use open_shen_types::{EntityId, ItemCount, Vec3};
+use open_shen_world_ability::exec::eval;
+use open_shen_world_ability::{ExecCtx, ExecError};
+use open_shen_world_combat::{EnergyGain, item_energy};
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::kind::SceneBigWorld;
+use open_shen_world_scene::movement::{valid_pos, valid_rot};
+use open_shen_world_scene::scene::players_in_scene;
+use tracing::{debug, warn};
+
+use crate::trifle::{DropOrigin, spawn_trifle};
+
+/// Official refuses an action that would make more balls than this.
+const MAX_BALLS: u32 = 20;
+
+/// `LevelControl` waits on 018's level entity names, so it skips nothing yet.
+pub(crate) fn generate_elem_ball(
+    world: &mut World,
+    ctx: &ExecCtx,
+    action: &ConfigAction,
+) -> Result<(), ExecError> {
+    let ActionParams::ElemBall(params) = &action.params else {
+        return Err(ExecError::Invalid(action.type_name.clone()));
+    };
+    let Some(scene) = world.get::<InScene>(ctx.entity).map(|at| at.scene) else {
+        return Ok(());
+    };
+    let AbilityData::AbilityActionGenerateElemBall(payload) = ctx.payload else {
+        debug!("{}: element balls without their payload", ctx.entity);
+        return Ok(());
+    };
+    let (pos, rot) = (vec3(payload.pos.as_ref()), vec3(payload.rot.as_ref()));
+    if !valid_pos(world, scene, pos) || !valid_rot(rot) {
+        debug!(
+            "{}: element balls at {pos:?} turned {rot:?} refused",
+            ctx.entity
+        );
+        return Ok(());
+    }
+    if params.drop_type == DropElemBallType::BigWorldOnly
+        && world.get::<SceneBigWorld>(scene).is_none()
+    {
+        return Ok(());
+    }
+
+    let energy = params.base_energy * eval(world, ctx, &action.type_name, &params.ratio);
+    if energy <= 0.0 {
+        return Ok(());
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(count) = data
+        .item()
+        .materials
+        .get(params.config_id)
+        .and_then(|row| ball_count(energy, row))
+    else {
+        debug!("material {} gives no energy per ball", params.config_id);
+        return Ok(());
+    };
+    if count > MAX_BALLS {
+        warn!(
+            "{}: {count} balls of {} refused, over {MAX_BALLS}",
+            ctx.entity, params.config_id
+        );
+        return Ok(());
+    }
+
+    let ball = ItemCount {
+        item: params.config_id,
+        count: 1,
+    };
+    for owner in players_in_scene(world, scene) {
+        let origin = DropOrigin {
+            scene,
+            pos,
+            rot,
+            source: EntityId::from_raw(0),
+            born: GadgetBornType::IN_AIR,
+            owner,
+            reason: ActionReasonType::ABILITY,
+        };
+        for _ in 0..count {
+            spawn_trifle(world, &origin, ball, false);
+        }
+    }
+
+    Ok(())
+}
+
+/// Balls worth `energy` of the material's first item use; None when it gives no energy per ball.
+fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
+    let per_ball = match item_energy(row.item_use.first()?, 1)? {
+        EnergyGain::Ball { same, .. } => same,
+        EnergyGain::All(amount) | EnergyGain::Flat(amount) => amount,
+    };
+    if per_ball <= 0.0 {
+        return None;
+    }
+
+    Some((energy / per_ball).ceil() as u32)
+}
+
+fn vec3(vector: Option<&Vector>) -> Vec3 {
+    vector.map_or(Vec3::ZERO, |vector| Vec3::new(vector.x, vector.y, vector.z))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_proto::game::{AbilityActionGenerateElemBall, Vector};
+    use open_shen_resources::{
+        ActionKind, ConfigTypeName, DropElemBallType, DynamicFloat, ElemBallParams, ItemUse,
+        ItemUseOp,
+    };
+    use open_shen_types::{ItemId, Uid, Vec3};
+    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_world_scene::aoi::Visibility;
+    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::kind::SceneBigWorld;
+
+    use super::*;
+    use crate::testing::{GUEST, Harness, OWNER, PARTICLE};
+    use crate::trifle::Trifle;
+
+    const AT: Vec3 = Vec3::new(150.0, 7.0, 150.0);
+
+    fn material(op: ItemUseOp, params: &[&str]) -> MaterialRow {
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: op,
+                use_param: params.iter().map(|param| (*param).to_owned()).collect(),
+            }],
+            ..MaterialRow::default()
+        }
+    }
+
+    fn pyro_particle() -> MaterialRow {
+        material(ItemUseOp::AddElemEnergy, &["1", "3", "1", "", ""])
+    }
+
+    #[test]
+    fn six_base_energy_makes_two_particles() {
+        assert_eq!(ball_count(6.0, &pyro_particle()), Some(2));
+    }
+
+    #[test]
+    fn twelve_base_energy_makes_four_particles() {
+        assert_eq!(ball_count(12.0, &pyro_particle()), Some(4));
+        assert_eq!(ball_count(10.0, &pyro_particle()), Some(4));
+    }
+
+    #[test]
+    fn all_energy_items_read_param_index_zero() {
+        let clear = material(ItemUseOp::AddAllEnergy, &["2", "", "", "", ""]);
+        assert_eq!(ball_count(6.0, &clear), Some(3));
+
+        let phlogiston = material(ItemUseOp::Other, &["20"]);
+        assert_eq!(ball_count(6.0, &phlogiston), None);
+        let empty = material(ItemUseOp::AddAllEnergy, &["0"]);
+        assert_eq!(ball_count(6.0, &empty), None);
+        assert_eq!(ball_count(6.0, &MaterialRow::default()), None);
+    }
+
+    struct Fixture {
+        harness: Harness,
+        scene: Entity,
+        avatar: Entity,
+    }
+
+    fn fixture() -> Fixture {
+        let mut harness = Harness::new(&[]);
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        Fixture {
+            harness,
+            scene,
+            avatar,
+        }
+    }
+
+    fn action(base_energy: f32, drop_type: DropElemBallType) -> ConfigAction {
+        let params = ElemBallParams {
+            config_id: PARTICLE,
+            base_energy,
+            ratio: DynamicFloat::Const(1.0),
+            drop_type,
+        };
+        ConfigAction {
+            kind: ActionKind::GenerateElemBall,
+            type_name: ConfigTypeName("GenerateElemBall".into()),
+            params: ActionParams::ElemBall(params),
+        }
+    }
+
+    fn vector(at: Vec3) -> Vector {
+        Vector {
+            x: at.x,
+            y: at.y,
+            z: at.z,
+            ..Vector::default()
+        }
+    }
+
+    fn payload(rot: Vec3) -> AbilityData {
+        AbilityData::AbilityActionGenerateElemBall(AbilityActionGenerateElemBall {
+            pos: Some(vector(AT)),
+            rot: Some(vector(rot)),
+            ..AbilityActionGenerateElemBall::default()
+        })
+    }
+
+    impl Fixture {
+        fn generate(&mut self, action: &ConfigAction, payload: &AbilityData) {
+            let ctx = ExecCtx {
+                entity: self.avatar,
+                caster: self.avatar,
+                target: self.avatar,
+                ability: InstancedAbilityId(1),
+                modifier: None,
+                payload,
+            };
+            generate_elem_ball(&mut self.harness.world, &ctx, action).unwrap();
+        }
+
+        /// Owner and placement of every particle trifle.
+        fn particles(&mut self) -> Vec<(Uid, Transform)> {
+            let world = &mut self.harness.world;
+            let mut query = world.query::<(&Trifle, &Visibility, &Transform)>();
+            let mut found: Vec<(Uid, Transform)> = query
+                .iter(world)
+                .filter(|(trifle, _, _)| trifle.item.item == PARTICLE)
+                .map(|(trifle, visibility, at)| {
+                    assert_eq!(trifle.item.count, 1);
+                    let Visibility::OwnerOnly { uid, .. } = visibility else {
+                        panic!("{visibility:?}");
+                    };
+                    (*uid, *at)
+                })
+                .collect();
+            found.sort_by_key(|(uid, _)| uid.0);
+            found
+        }
+    }
+
+    #[test]
+    fn particles_land_where_the_client_says_for_the_caster() {
+        let mut fixture = fixture();
+        let rot = Vec3::new(0.0, 90.0, 0.0);
+
+        fixture.generate(&action(6.0, DropElemBallType::LevelControl), &payload(rot));
+
+        let placed = Transform { pos: AT, rot };
+        assert_eq!(fixture.particles(), [(OWNER, placed); 3]);
+    }
+
+    #[test]
+    fn every_scene_player_gets_their_own_particles() {
+        let mut fixture = fixture();
+        fixture.harness.add_guest();
+        let scene = fixture.scene;
+        fixture.harness.enter(GUEST, scene, AT);
+
+        fixture.generate(
+            &action(6.0, DropElemBallType::ForceDrop),
+            &payload(Vec3::ZERO),
+        );
+
+        let owners: Vec<Uid> = fixture
+            .particles()
+            .into_iter()
+            .map(|(uid, _)| uid)
+            .collect();
+        assert_eq!(owners, [OWNER, OWNER, OWNER, GUEST, GUEST, GUEST]);
+    }
+
+    #[test]
+    fn twenty_one_balls_spawn_nothing() {
+        let mut fixture = fixture();
+
+        fixture.generate(
+            &action(42.0, DropElemBallType::ForceDrop),
+            &payload(Vec3::ZERO),
+        );
+        assert!(fixture.particles().is_empty());
+        fixture.generate(
+            &action(40.0, DropElemBallType::ForceDrop),
+            &payload(Vec3::ZERO),
+        );
+        assert_eq!(fixture.particles().len(), 20);
+    }
+
+    #[test]
+    fn big_world_only_balls_are_not_spawned_in_a_dungeon() {
+        let mut fixture = fixture();
+        let scene = fixture.scene;
+        fixture
+            .harness
+            .world
+            .entity_mut(scene)
+            .remove::<SceneBigWorld>();
+
+        let big_world_only = action(6.0, DropElemBallType::BigWorldOnly);
+        fixture.generate(&big_world_only, &payload(Vec3::ZERO));
+        assert!(fixture.particles().is_empty());
+        fixture.generate(
+            &action(6.0, DropElemBallType::ForceDrop),
+            &payload(Vec3::ZERO),
+        );
+        assert_eq!(fixture.particles().len(), 3);
+    }
+
+    #[test]
+    fn an_invalid_rotation_spawns_nothing() {
+        let mut fixture = fixture();
+        let any = DropElemBallType::LevelControl;
+
+        fixture.generate(&action(6.0, any), &payload(Vec3::new(400.0, 0.0, 0.0)));
+        fixture.generate(&action(6.0, any), &AbilityData::default());
+        fixture.generate(&action(0.0, any), &payload(Vec3::ZERO));
+
+        assert!(fixture.particles().is_empty());
+    }
+
+    #[test]
+    fn a_material_id_the_pack_lacks_spawns_nothing() {
+        let mut fixture = fixture();
+        let mut lost = action(6.0, DropElemBallType::ForceDrop);
+        if let ActionParams::ElemBall(params) = &mut lost.params {
+            params.config_id = ItemId(2999);
+        }
+
+        fixture.generate(&lost, &payload(Vec3::ZERO));
+
+        assert!(fixture.particles().is_empty());
+    }
+}

@@ -52,6 +52,14 @@ monster weapons and the monster death pipeline.
   `GadgetBornType` (official `NONE` and `GROUND` only) and `RouteType` Lua tables and
   `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
+- `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
+  than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
+  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`.
+  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
+    fly to the avatar, picking them fills the burst bar, and the burst can then be used.
+  - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
+    own particles, and each player's pickups fill only their own team.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).

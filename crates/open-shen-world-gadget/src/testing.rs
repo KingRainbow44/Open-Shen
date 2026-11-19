@@ -13,8 +13,8 @@ use open_shen_resources::{
     AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
     ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
     GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction, InteractCond,
-    ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow, NpcTables,
-    PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
+    ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
+    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint,
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
     WeaponRow, WeaponTables, WorldLevelRow,
 };
@@ -91,7 +91,7 @@ pub(crate) const SIGIL: ItemId = ItemId(305);
 /// `MATERIAL_FAKE_ABSORBATE` and `autoEnterBag`: bag, plus a fake trifle.
 pub(crate) const FAKE: ItemId = ItemId(145);
 pub(crate) const FAKE_DROP: GadgetId = GadgetId(70590029);
-/// `useOnGain`, the energy particle.
+/// `useOnGain`, the energy particle: 2 energy for the whole team.
 pub(crate) const PARTICLE: ItemId = ItemId(2024);
 pub(crate) const PARTICLE_DROP: GadgetId = GadgetId(70610008);
 /// No `gadgetId`, so it drops as `DEFAULT_DROP`.
@@ -432,6 +432,10 @@ fn material_rows() -> Vec<MaterialRow> {
         },
         MaterialRow {
             use_on_gain: true,
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddAllEnergy,
+                use_param: vec!["2".to_owned(), String::new()],
+            }],
             ..row(PARTICLE, ItemType::Material, PARTICLE_DROP)
         },
         row(COIN, ItemType::Virtual, GadgetId(0)),
