@@ -313,6 +313,7 @@ impl Harness {
         let player = self.player(uid);
         self.guids += 1;
         let object = spawn_object(&mut self.world, player, Guid::new(uid, self.guids)).unwrap();
+
         let spec = SceneSpawnSpec {
             scene: self.scene,
             category,
