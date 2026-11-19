@@ -82,10 +82,99 @@ pub fn eval_conds(cx: &CondCx, comb: LogicType, conds: &[QuestCond]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::TypeName;
+    use open_shen_resources::{QuestContentType, TypeName};
 
     use super::*;
+    use crate::content::CONTENTS;
+    use crate::exec::EXECS;
     use crate::handler::is_sorted_without_repeats;
+
+    /// Plan 059's M5 cond rows whose driver is built.
+    const M5_CONDS: [QuestCondType; 15] = [
+        QuestCondType::StateEqual,
+        QuestCondType::StateNotEqual,
+        QuestCondType::PackHaveItem,
+        QuestCondType::ItemNumLessThan,
+        QuestCondType::OpenStateEqual,
+        QuestCondType::PlayerLevelEqualGreater,
+        QuestCondType::QuestVarEqual,
+        QuestCondType::QuestVarGreater,
+        QuestCondType::QuestVarLess,
+        QuestCondType::QuestGlobalVarEqual,
+        QuestCondType::QuestGlobalVarGreater,
+        QuestCondType::QuestGlobalVarLess,
+        QuestCondType::PlayerChooseMale,
+        QuestCondType::HistoryGotAnyItem,
+        QuestCondType::SceneLevelTagEq,
+    ];
+
+    /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
+    const M5_CONDS_WAITING: [QuestCondType; 9] = [
+        QuestCondType::CompleteTalk,
+        QuestCondType::LuaNotify,
+        QuestCondType::TimeVarGtEq,
+        QuestCondType::TimeVarPassDay,
+        QuestCondType::CurClimate,
+        QuestCondType::PlayerEnterRegion,
+        QuestCondType::AvatarCanChangeElement,
+        QuestCondType::AvatarElementEqual,
+        QuestCondType::AvatarElementNotEqual,
+    ];
+
+    /// Plan 059's M5 content rows whose driver is built.
+    const M5_CONTENTS: [QuestContentType; 32] = [
+        QuestContentType::KillMonster,
+        QuestContentType::MonsterDie,
+        QuestContentType::FinishPlot,
+        QuestContentType::ObtainItem,
+        QuestContentType::TriggerFire,
+        QuestContentType::ClearGroupMonster,
+        QuestContentType::NotFinishPlot,
+        QuestContentType::EnterMyWorld,
+        QuestContentType::NickName,
+        QuestContentType::EnterRoom,
+        QuestContentType::GameTimeTick,
+        QuestContentType::TeamDead,
+        QuestContentType::UnlockTransPoint,
+        QuestContentType::ItemLessThan,
+        QuestContentType::PlayerLevelUp,
+        QuestContentType::UnlockArea,
+        QuestContentType::QuestVarEqual,
+        QuestContentType::QuestVarGreater,
+        QuestContentType::QuestVarLess,
+        QuestContentType::ObtainVariousItem,
+        QuestContentType::AnyManualTransport,
+        QuestContentType::UseItem,
+        QuestContentType::EnterMyWorldScene,
+        QuestContentType::QuestStateEqual,
+        QuestContentType::QuestStateNotEqual,
+        QuestContentType::SceneLevelTagEq,
+        QuestContentType::LeaveScene,
+        QuestContentType::LeaveSceneRange,
+        QuestContentType::GadgetStateChange,
+        QuestContentType::QuestGlobalVarEqual,
+        QuestContentType::QuestGlobalVarGreater,
+        QuestContentType::QuestGlobalVarLess,
+    ];
+
+    /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
+    const M5_CONTENTS_WAITING: [QuestContentType; 15] = [
+        QuestContentType::CompleteTalk,
+        QuestContentType::CompleteAnyTalk,
+        QuestContentType::LuaNotify,
+        QuestContentType::AddQuestProgress,
+        QuestContentType::TimeVarGtEq,
+        QuestContentType::TimeVarPassDay,
+        QuestContentType::InteractGadget,
+        QuestContentType::LeaveSceneRangeAndRoom,
+        QuestContentType::DestroyGadget,
+        QuestContentType::Skill,
+        QuestContentType::ObtainMaterialWithSubtype,
+        QuestContentType::OpenChestWithGadgetId,
+        QuestContentType::PatternGroupClearMonster,
+        QuestContentType::UnlockTransPointWithType,
+        QuestContentType::WorktopSelect,
+    ];
 
     fn level_at_least_two(_: &CondCx, cond: &QuestCond) -> bool {
         cond.params.first() == Some(&2)
@@ -109,6 +198,42 @@ mod tests {
     #[test]
     fn the_cond_table_is_sorted_by_kind_without_repeats() {
         assert!(is_sorted_without_repeats(CONDS, |handler| handler.kind));
+    }
+
+    #[test]
+    fn every_3_4_type_used_by_the_data_has_a_table_entry_by_its_stage() {
+        let handlers = Handlers::BUILT;
+
+        for kind in M5_CONDS {
+            assert!(handlers.cond(kind).is_some(), "{kind:?} has no handler");
+        }
+        for kind in M5_CONDS_WAITING {
+            assert!(handlers.cond(kind).is_none(), "{kind:?} has no driver yet");
+        }
+        assert_eq!(CONDS.len(), M5_CONDS.len());
+        for kind in M5_CONTENTS {
+            assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
+        }
+        for kind in M5_CONTENTS_WAITING {
+            assert!(
+                handlers.content(kind).is_none(),
+                "{kind:?} has no driver yet"
+            );
+        }
+        assert_eq!(CONTENTS.len(), M5_CONTENTS.len());
+    }
+
+    #[test]
+    fn no_3_4_entry_is_marked_recovered() {
+        let official = Provenance::Official;
+
+        assert!(CONDS.iter().all(|handler| handler.provenance == official));
+        assert!(
+            CONTENTS
+                .iter()
+                .all(|handler| handler.provenance == official)
+        );
+        assert!(EXECS.iter().all(|handler| handler.provenance == official));
     }
 
     #[test]
