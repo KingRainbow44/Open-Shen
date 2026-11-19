@@ -20,7 +20,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use open_shen_bootstrap::{AddressLimiter, HttpServeError, HttpService, serve_http};
 use open_shen_crypto::{CryptoError, Ec2b, RsaKeys};
 use open_shen_proto::ProtoError;
-use open_shen_transport::{Broker, Region};
+use open_shen_transport::catalogue::sdk;
+use open_shen_transport::{Broker, BrokerError, Delivery, Region};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
@@ -38,6 +39,8 @@ pub enum DispatchError {
     Crypto(#[from] CryptoError),
     #[error("encode: {0}")]
     Proto(#[from] ProtoError),
+    #[error("broker: {0}")]
+    Broker(#[from] BrokerError),
     #[error("another dispatch registered with this id in region {0}")]
     Superseded(String),
     #[error("http: {0}")]
@@ -130,7 +133,7 @@ impl Shared {
     }
 }
 
-/// The router, with a gate list poll and a node presence per configured region as its tasks.
+/// The router; per configured region a gate list poll and a node presence, then sdk's windows.
 pub async fn start(
     config: DispatchConfig,
     broker: Broker,
@@ -139,6 +142,8 @@ pub async fn start(
     let listen = config.http.listen;
     let heartbeat_interval = config.heartbeat_interval;
     let shared = Arc::new(Shared::new(DispatchState::new(config)?));
+    let changes = broker.topic(&sdk::SETTING_CHANGED);
+    let changes = broker.subscribe(&changes, Delivery::Fanout).await?;
     let mut background = JoinSet::new();
     for region in shared.state.regions.keys() {
         background.spawn(gate_list::poll(
@@ -154,6 +159,12 @@ pub async fn start(
             shutdown.clone(),
         ));
     }
+    background.spawn(maintenance::follow(
+        broker,
+        changes,
+        shared.clone(),
+        shutdown,
+    ));
     Ok(HttpService {
         listen,
         router: http::router(shared),

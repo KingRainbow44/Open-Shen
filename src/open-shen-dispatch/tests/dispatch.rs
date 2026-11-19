@@ -12,16 +12,17 @@ use base64::engine::general_purpose::STANDARD;
 use open_shen_bootstrap::ConfigDoc;
 use open_shen_dispatch::{DispatchConfig, DispatchError, load_config, start};
 use open_shen_proto::Message;
+use open_shen_proto::game::query_curr_region_http_rsp::Detail;
 use open_shen_proto::game::{QueryCurrRegionHttpRsp, QueryRegionListHttpRsp};
-use open_shen_transport::catalogue::node;
+use open_shen_transport::catalogue::{node, sdk};
 use open_shen_transport::proto::{
-    Endpoint, HeartbeatResult, ListServersReq, ListServersRsp, RegisterServerReq,
-    RegisterServerRsp, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo, ServerStatus,
-    UnregisterServerNotify,
+    Endpoint, HeartbeatResult, ListServersReq, ListServersRsp, ListSettingsReq, ListSettingsRsp,
+    RegisterServerReq, RegisterServerRsp, ServerHeartbeatReq, ServerHeartbeatRsp, ServerInfo,
+    ServerStatus, Setting, SettingChangedNotify, UnregisterServerNotify,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, QueueGroup, Region, Scope,
-    ServerId, Service, ServiceKind, Subscription,
+    Broker, BrokerConfig, Context, Delivery, FailStatus, Identity, InProcessBus, QueueGroup,
+    Region, Scope, ServerId, Service, ServiceKind, Subscription,
 };
 use open_shen_types::Retcode;
 use tokio::task::JoinSet;
@@ -36,9 +37,14 @@ const WAIT: Duration = Duration::from_secs(30);
 /// What the fake node lists for `dev`; `None` fails every list request.
 type Listed = Arc<Mutex<Option<Vec<ServerInfo>>>>;
 
+/// What the fake sdk lists under `maintenance/`; `None` fails every list request.
+type Settings = Arc<Mutex<Option<Vec<Setting>>>>;
+
 struct Harness {
     router: Router,
     node: Listed,
+    sdk: Settings,
+    sdk_broker: Broker,
     _background: JoinSet<Result<(), DispatchError>>,
     _shutdown: CancellationToken,
 }
@@ -57,7 +63,7 @@ fn region_scope(name: &str) -> Scope {
 }
 
 async fn harness() -> Harness {
-    harness_with("", "", "").await
+    harness_with("", "", "", Some(Vec::new())).await
 }
 
 /// Each key list lands in `[dispatch]`, `[dispatch.http]` and `[dispatch.regions.dev]`.
@@ -72,7 +78,13 @@ fn config(dispatch: &str, http: &str, region: &str) -> DispatchConfig {
     load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap()).unwrap()
 }
 
-async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
+/// `settings` is what the fake sdk lists from the first request on.
+async fn harness_with(
+    dispatch: &str,
+    http: &str,
+    region: &str,
+    settings: Option<Vec<Setting>>,
+) -> Harness {
     let config = config(dispatch, http, region);
     let bus = InProcessBus::new();
     let dispatch = broker(&bus, Scope::Global, ServiceKind::Dispatch);
@@ -82,13 +94,68 @@ async fn harness_with(dispatch: &str, http: &str, region: &str) -> Harness {
     let group = Delivery::Queue(QueueGroup::service(ServiceKind::Node));
     let service = node.serve(&route, group).await.unwrap();
     tokio::spawn(fake_node(service, listed.clone()));
+    let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+    let sdk = Settings::new(Mutex::new(settings));
+    let route = sdk_broker.route(&sdk::SETTING_LIST);
+    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Sdk));
+    let service = sdk_broker.serve(&route, group).await.unwrap();
+    tokio::spawn(fake_sdk(service, sdk.clone()));
     let shutdown = CancellationToken::new();
     let service = start(config, dispatch, shutdown.clone()).await.unwrap();
     Harness {
         router: service.router.layer(MockConnectInfo(proxy())),
         node: listed,
+        sdk,
+        sdk_broker,
         _background: service.background,
         _shutdown: shutdown,
+    }
+}
+
+/// Answers `G.sdk.setting.list` from `listed`, as sdk's queue group would.
+async fn fake_sdk(mut service: Service<ListSettingsReq, ListSettingsRsp>, listed: Settings) {
+    while let Some(request) = service.next().await {
+        assert_eq!(request.message.prefix, "maintenance/");
+        let settings = listed.lock().unwrap().clone();
+        let answered = match settings {
+            Some(settings) => {
+                let reply = ListSettingsRsp {
+                    settings,
+                    ..ListSettingsRsp::default()
+                };
+                request.reply(&reply).await
+            }
+            None => request.fail(FailStatus::Unavailable, "sdk down").await,
+        };
+        answered.unwrap();
+    }
+}
+
+fn setting(key: &str, value_json: &str) -> Setting {
+    Setting {
+        key: key.into(),
+        value_json: value_json.into(),
+        ..Setting::default()
+    }
+}
+
+/// Publishes on `G.sdk.setting.changed` as sdk does after a put or a delete.
+async fn change(harness: &Harness, key: &str, value_json: &str) {
+    let route = harness.sdk_broker.topic(&sdk::SETTING_CHANGED);
+    let notify = SettingChangedNotify {
+        setting: Some(setting(key, value_json)),
+        ..SettingChangedNotify::default()
+    };
+    let context = Context::default();
+    let published = harness.sdk_broker.publish(&route, &notify, &context);
+    published.await.unwrap();
+    settle().await;
+}
+
+fn stop_message(rsp: &QueryCurrRegionHttpRsp) -> &str {
+    match &rsp.detail {
+        Some(Detail::StopServer(info)) => &info.content_msg,
+        other => panic!("expected a stop-server answer, got {other:?}"),
     }
 }
 
@@ -243,7 +310,7 @@ async fn the_region_list_names_the_region_on_the_request_host() {
 async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
     let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
                   allow_ips = [\"203.0.113.9\"]\n";
-    let trusted = harness_with("", "trusted_proxies = [\"10.0.0.0/8\"]", window).await;
+    let trusted = harness_with("", "trusted_proxies = [\"10.0.0.0/8\"]", window, None).await;
     list(&trusted, Some(vec![gate("10.0.0.1:22101")]));
     settle().await;
     assert_eq!(
@@ -259,7 +326,7 @@ async fn the_stop_window_admits_the_client_a_trusted_proxy_names() {
         11
     );
 
-    let direct = harness_with("", "", window).await;
+    let direct = harness_with("", "", window, None).await;
     list(&direct, Some(vec![gate("10.0.0.1:22101")]));
     settle().await;
     assert_eq!(
@@ -274,6 +341,7 @@ async fn query_cur_region_is_limited_per_client_address() {
         "cur_region_limit_per_minute = 2",
         "trusted_proxies = [\"10.0.0.0/8\"]",
         "",
+        None,
     )
     .await;
     for _ in 0..2 {
@@ -287,6 +355,43 @@ async fn query_cur_region_is_limited_per_client_address() {
     tokio::time::advance(Duration::from_secs(60)).await;
     let (status, _) = get_from(&harness.router, CUR_REGION, "203.0.113.9").await;
     assert_eq!(status, StatusCode::OK);
+}
+
+const RUNTIME: &str = r#"{"begin": 0, "end": 4000000000, "message": "runtime"}"#;
+
+#[tokio::test(start_paused = true)]
+async fn a_window_sdk_lists_at_start_stops_the_region_until_a_change_clears_it() {
+    let listed = vec![setting("maintenance/dev", RUNTIME)];
+    let harness = harness_with("", "", "", Some(listed)).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    let rsp = cur_region(&harness.router).await;
+    assert_eq!(rsp.retcode, Retcode::STOP_SERVER.0);
+    assert_eq!(stop_message(&rsp), "runtime");
+
+    change(&harness, "maintenance/dev", "").await;
+    assert_eq!(cur_region(&harness.router).await.retcode, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_sdk_down_at_start_the_config_window_serves_until_sdk_lists_its_own() {
+    let window = "[dispatch.regions.dev.stop_server]\nbegin = 0\nend = 4000000000\n\
+                  message = \"config\"\n";
+    let harness = harness_with("", "", window, None).await;
+    list(&harness, Some(vec![gate("10.0.0.1:22101")]));
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
+
+    *harness.sdk.lock().unwrap() = Some(vec![setting("maintenance/dev", RUNTIME)]);
+    tokio::time::advance(Duration::from_secs(59)).await;
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    settle().await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "runtime");
+
+    change(&harness, "maintenance/dev", "").await;
+    assert_eq!(stop_message(&cur_region(&harness.router).await), "config");
 }
 
 struct FakeNode {

@@ -1,8 +1,22 @@
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration;
 
-use open_shen_transport::{MAINTENANCE_PREFIX, Region, StopServerWindow, SubjectError};
+use open_shen_transport::catalogue::sdk;
+use open_shen_transport::proto::{ListSettingsReq, ListSettingsRsp, SettingChangedNotify};
+use open_shen_transport::{
+    Broker, BrokerError, Context, MAINTENANCE_PREFIX, Region, StopServerWindow, SubjectError,
+    Subscription,
+};
+use open_shen_types::Retcode;
+use tokio::time::MissedTickBehavior;
+use tokio_util::sync::CancellationToken;
+use tracing::warn;
 
 use crate::config::RegionConfig;
+use crate::{DispatchError, Failures, Shared};
+
+const RELOAD_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Runtime windows from sdk's `maintenance/<region>` settings, over the config's.
 #[derive(Default)]
@@ -71,6 +85,94 @@ impl Maintenance {
             .into_iter()
             .filter_map(|(key, value_json)| self.apply(key, value_json).err())
             .collect()
+    }
+}
+
+/// Lists sdk's windows at once and every 60 s, applying each change between, until `shutdown`.
+pub(crate) async fn follow(
+    broker: Broker,
+    mut changes: Subscription<SettingChangedNotify>,
+    shared: Arc<Shared>,
+    shutdown: CancellationToken,
+) -> Result<(), DispatchError> {
+    let route = broker.route(&sdk::SETTING_LIST);
+    let request = ListSettingsReq {
+        prefix: MAINTENANCE_PREFIX.to_owned(),
+        ..ListSettingsReq::default()
+    };
+    let context = Context::default();
+    let mut reload = tokio::time::interval(RELOAD_INTERVAL);
+    reload.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut follower = Follower {
+        shared,
+        sdk: Failures::new("maintenance"),
+        values: Failures::new("maintenance"),
+    };
+    let mut feed = true;
+    loop {
+        tokio::select! {
+            () = shutdown.cancelled() => return Ok(()),
+            _ = reload.tick() => {
+                let listed = tokio::select! {
+                    () = shutdown.cancelled() => return Ok(()),
+                    listed = broker.request(&route, &request, &context) => listed,
+                };
+                follower.listed(listed);
+            }
+            change = changes.next(), if feed => match change {
+                Some(change) => follower.changed(change.message),
+                None => {
+                    warn!("sdk's setting change feed ended; maintenance follows the 60 s list only");
+                    feed = false;
+                }
+            },
+        }
+    }
+}
+
+struct Follower {
+    shared: Arc<Shared>,
+    sdk: Failures,
+    values: Failures,
+}
+
+impl Follower {
+    /// A failed list keeps the windows sdk listed last.
+    fn listed(&mut self, listed: Result<ListSettingsRsp, BrokerError>) {
+        let reply = match listed {
+            Ok(reply) if Retcode(reply.retcode) == Retcode::SUCC => reply,
+            Ok(reply) => {
+                let retcode = reply.retcode;
+                return self
+                    .sdk
+                    .fail(format_args!("sdk answered the list with {retcode}"));
+            }
+            Err(error) => return self.sdk.fail(format_args!("sdk did not list: {error}")),
+        };
+        self.sdk.recover("sdk lists the windows again");
+        let settings = reply.settings.iter();
+        let pairs = settings.map(|setting| (setting.key.as_str(), setting.value_json.as_str()));
+        let errors = self.shared.maintenance().reload(pairs);
+        if errors.is_empty() {
+            self.values
+                .recover("every window sdk lists is usable again");
+        }
+        for error in errors {
+            self.values.fail(error);
+        }
+    }
+
+    fn changed(&mut self, change: SettingChangedNotify) {
+        let Some(setting) = change.setting else {
+            return;
+        };
+        let applied = self
+            .shared
+            .maintenance()
+            .apply(&setting.key, &setting.value_json);
+        if let Err(error) = applied {
+            self.values.fail(error);
+        }
     }
 }
 

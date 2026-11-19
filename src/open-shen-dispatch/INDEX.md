@@ -54,10 +54,17 @@ region answer with its signed gate ticket.
   - [ ] **In-game:** with the default limit, log out and back in five times in a row; every
     login reaches the door screen.
 - `src/lib.rs`: `DispatchError`, `DispatchState`, the shared locks and clock, `Failures`
-  (power-of-two warnings), `start` (per region a gate list poll and a node presence) and `run`.
+  (power-of-two warnings), `start` (per region a gate list poll and a node presence, the
+  `G.sdk.setting.changed` subscription and maintenance follow) and `run`.
 - `src/main.rs`: The binary entry point through `open_shen_bootstrap::main`.
 - `src/maintenance.rs`: `Maintenance`, runtime `maintenance/<region>` windows over the config's,
-  `MaintenanceError`.
+  `MaintenanceError`; `follow`, sdk's `G.sdk.setting.list` at start and every 60 s and each
+  `G.sdk.setting.changed` between.
+  - [ ] **In-game:** with sdk and dispatch running and no config window, insert a
+    `maintenance/dev` row covering now into sdk's `setting` table (`value` a `StopServerWindow`
+    JSON with a `message`); within 60 s, choosing the region at the door screen makes the 7.2
+    client show the maintenance prompt with that message, with no dispatch restart. Restart
+    dispatch; the prompt is still shown. Delete the row; within 60 s login works again.
 - `src/presence.rs`: `register_with_node`, dispatch's node `Presence` in one region (no
   endpoints, no load), `DispatchError::Superseded` when node reports a newer process.
 - `src/region_list.rs`: `build_region_list` and `base_url` (`public_url`, a trusted proxy's last
@@ -72,8 +79,9 @@ region answer with its signed gate ticket.
 - `src/version.rs`: `ClientVersion` (`OSRELWin7.2.0`), `major_minor`.
 - `tests/dispatch.rs`: A fake node on the in-process broker lists a gate, which is served until
   node stops listing it or fails for 15 s (paused time); trusted proxy addresses, the cur region
-  limit, and the region list, security file and health routes through the router; register,
-  heartbeat, unregister and superseded with each region's fake node.
+  limit, and the region list, security file and health routes through the router; a fake sdk's
+  listed and changed maintenance windows; register, heartbeat, unregister and superseded with
+  each region's fake node.
 - `tests/fixtures/keys/`: Test-only RSA-2048 keys from `openssl genpkey`: `server.pem` and
   `client/2.pem` (`openssl rsa -traditional`).
 - `tests/fixtures/region_list.b64`: The pinned base64 region list of
