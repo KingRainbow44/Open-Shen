@@ -6,7 +6,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_resources::KillSelfType;
 use open_shen_types::{ConfigId, DropId, EntityId, GroupId, LifeState, MonsterId, Uid, Vec3};
-use open_shen_world_combat::{CreatureDied, HpReason, Life};
+use open_shen_world_combat::{Blocked, CreatureDied, HpOutcome, HpReason, Life};
 use open_shen_world_group::challenge;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -64,8 +64,18 @@ struct Death {
     kill_self_type: KillSelfType,
 }
 
-/// Kills a living monster at once as a script would; one already gone or not in a scene is left.
+/// Official `killSuiteEntity`: HP to zero when it has some, else the pipeline at once.
 pub fn kill_monster(world: &mut World, monster: Entity, killer: Option<Uid>) {
+    // The killer's player entity stands in as the source, so `CreatureDied` names its uid.
+    let source = killer.and_then(|uid| world.resource::<PlayerIndex>().get(uid));
+    let outcome = open_shen_world_combat::kill(world, monster, HpReason::SubScript, source);
+    if matches!(
+        outcome,
+        HpOutcome::Killed { .. } | HpOutcome::Unchanged(Blocked::Dead)
+    ) {
+        return;
+    }
+
     let death = Death {
         killer,
         reason: HpReason::SubScript,
@@ -639,6 +649,50 @@ mod tests {
             harness.log(),
             ["7 before 1 5", "7 died 1 5", "7 before 2 10", "7 died 2 10"]
         );
+    }
+
+    #[test]
+    fn a_script_kill_takes_a_monster_with_hp_to_zero_first() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ \
+               {{ config_id = 11, name = \"hp\", \
+                 event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+                 action = \"action_hp\", trigger_count = 0 }}, \
+               {{ config_id = 12, name = \"died\", event = EventType.EVENT_ANY_MONSTER_DIE, \
+                 source = \"\", action = \"action_died\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\", \"died\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param2 .. \" \" .. evt.param3) end\n\
+             function action_died(context, evt) \
+               Record(context, \"died \" .. evt.param3 .. \" \" .. evt.uid) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.log();
+
+        kill_monster(&mut harness.world, monster, Some(OWNER));
+        harness.settle();
+
+        let died = harness.events::<CreatureDied>();
+        assert_eq!(
+            (died.len(), died[0].reason, died[0].killer),
+            (1, HpReason::SubScript, Some(OWNER))
+        );
+        assert_eq!(harness.events::<MonsterDied>()[0].killer, Some(OWNER));
+        let owner = OWNER.0;
+        assert_eq!(
+            harness.log(),
+            ["7 hp 100 0".to_owned(), format!("7 died 10 {owner}")]
+        );
+        assert_eq!(harness.monster(group, 1), None);
     }
 
     #[test]
