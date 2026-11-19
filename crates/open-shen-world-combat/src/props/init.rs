@@ -228,6 +228,8 @@ pub fn adjust_monster_level(pack: &ResourcePack, world_level: u32, base_level: u
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_proto::MessageKind;
+    use open_shen_proto::game::AvatarFightPropNotify;
     use open_shen_resources::{
         AvatarCurveRow, ConstValueRow, ConstValues, CurveInfo, ItemTables, MonsterTables,
         MultiPlayerProp, PropGrowCurve, SceneTables, Table, WorldLevelRow,
@@ -237,7 +239,7 @@ mod tests {
     use super::*;
     use crate::props::recalc::recalc_fight_props;
     use crate::props::testing::sources;
-    use crate::testing::Scene;
+    use crate::testing::{GUID, OWNER, Scene};
 
     const HILI: MonsterId = MonsterId(21010101);
     const ROWLESS: MonsterId = MonsterId(21010102);
@@ -519,7 +521,7 @@ mod tests {
     }
 
     #[test]
-    fn a_new_avatar_starts_alive_at_full_hp_without_notifies() {
+    fn a_new_avatar_starts_alive_at_full_hp() {
         let (mut scene, avatar, mut schedule) = avatar_world();
 
         schedule.run(&mut scene.world);
@@ -527,6 +529,40 @@ mod tests {
         let props = scene.world.get::<FightProps>(avatar).unwrap();
         assert_eq!((props.cur_hp(), props.max_hp()), (1000.0, 1000.0));
         assert_eq!(scene.world.get::<Life>(avatar), Some(&Life::ALIVE));
+    }
+
+    #[test]
+    fn the_first_recalc_sends_the_restored_props_to_the_owner_alone() {
+        let (mut scene, avatar, mut schedule) = avatar_world();
+        scene.show(avatar);
+        scene.world.entity_mut(avatar).insert(SavedCombat {
+            cur_hp: 321.0,
+            energy: 12.0,
+            life: LifeState::Alive,
+        });
+
+        schedule.run(&mut scene.world);
+
+        assert_eq!(scene.kinds(), [MessageKind::AvatarFightPropNotify]);
+        let [(to, notify)] = scene.sent::<AvatarFightPropNotify>().try_into().unwrap();
+        assert_eq!(to, Recipient::Player(OWNER));
+        assert_eq!(notify.avatar_guid, GUID.0);
+        assert_eq!(notify.fight_prop_map[&FightProp::CurHp.code()], 321.0);
+        assert_eq!(notify.fight_prop_map[&FightProp::MaxHp.code()], 1000.0);
+    }
+
+    #[test]
+    fn a_monster_first_recalc_sends_nothing() {
+        let mut scene = Scene::new();
+        let base = sources(&[(PropSource::Base, &[(FightProp::BaseHp, 1000.0)])]);
+        let monster = scene.monster(FightProps::default());
+        scene.world.entity_mut(monster).insert(base);
+        scene.show(monster);
+        let mut schedule = Schedule::default();
+        schedule.add_systems(recalc_fight_props);
+
+        schedule.run(&mut scene.world);
+
         assert!(scene.kinds().is_empty());
     }
 

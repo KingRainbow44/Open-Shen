@@ -9,7 +9,7 @@ use open_shen_types::FightProp;
 use tracing::warn;
 
 use super::formula::{self, hp_ratio, normalise_hp};
-use super::notify::{diff, send_diff};
+use super::notify::{diff, send_diff, send_full_avatar_props};
 use super::{CUR, FightProps, Layer, PropTable};
 use crate::props::init::restore_saved;
 
@@ -103,7 +103,7 @@ pub(crate) type RecalcFilter = (
     Or<(Changed<PropSources>, Added<FightProps>)>,
 );
 
-/// React system; a first refresh restores the saved state and notifies nothing.
+/// React system; a first refresh restores the saved state and sends only an avatar's full props.
 pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuery, RecalcFilter>) {
     let entities: Vec<(Entity, bool)> = changed
         .iter(world)
@@ -125,6 +125,8 @@ pub fn recalc_fight_props(world: &mut World, changed: &mut QueryState<RecalcQuer
         restore_saved(world, entity);
         if !first {
             send_diff(world, entity, diff(&refreshed.before, &refreshed.after));
+        } else if world.get::<Avatar>(entity).is_some() {
+            send_full_avatar_props(world, entity);
         }
     }
 }
