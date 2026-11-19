@@ -798,8 +798,8 @@ Per class, how a binding reaches the state and why (001 section 5):
   its scene, a gadget that is not a client gadget, dying or a vehicle; avatars, team and scene
   entities never). `ForceRefreshAuthorityByConfigId` is -1 for a missing creature, one that cannot
   change, or a `uid` not standing in the frame's scene, else it moves the creature to that
-  player's peer and is 0; that player keeps it while in the scene, seen or not (039's
-  `ForcedAuthority`). Official also moves the creature's sub-creatures (gadgets its abilities
+  player's peer and is 0; that player keeps it while in the scene until it first sees the
+  creature, then the Viewer rule applies (039's `ForcedAuthority`). Official also moves the creature's sub-creatures (gadgets its abilities
   created), which no crate creates yet. `TryReallocateEntityAuthority` is -1 for a missing player
   or creature; 0 without a change when the creature's authority is not `uid`'s peer; -1 when it
   cannot change or region `region_config_id` of the own group is missing; then it gives the
