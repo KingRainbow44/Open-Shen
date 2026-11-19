@@ -64,18 +64,21 @@ pub fn set_up_team(
     Ok(())
 }
 
-/// Official `onChooseCurAvatarTeamReq`: the first avatar that may take the field leads.
+/// Official `onChooseCurAvatarTeamReq` over the shown avatars; the first fit to field leads.
 pub fn choose_team(
     world: &mut World,
     player: Entity,
     team: TeamId,
     alive: impl Fn(Entity) -> bool,
 ) -> Result<(), Retcode> {
-    let guids = world
+    let guids: Vec<Guid> = world
         .get::<Teams>(player)
         .and_then(|teams| teams.presets.get(&team))
         .map(|preset| preset.avatars.clone())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|guid| avatar::by_guid(world, player, *guid).is_some())
+        .collect();
     check_can_take_field(world, player, &guids, &alive)?;
     let lead = guids
         .iter()
@@ -417,6 +420,22 @@ mod tests {
         assert_eq!(teams(&harness).current, TeamId(2));
         assert_eq!(current(&harness), other);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn choosing_a_team_passes_over_an_avatar_the_pack_hides() {
+        let (mut harness, [traveler, other, lumine]) = party();
+        set_up(&mut harness, 2, &[lumine, other], traveler).unwrap();
+        let hidden = by_guid(&harness.world, harness.player, lumine).unwrap();
+        let unknown = Avatar {
+            avatar_id: AvatarId(42),
+        };
+        harness.world.entity_mut(hidden).insert(unknown);
+        let player = harness.player;
+
+        choose_team(&mut harness.world, player, TeamId(2), all_alive).unwrap();
+        assert_eq!(current(&harness), other);
+        assert_eq!(teams(&harness).presets[&TeamId(2)].avatars, [lumine, other]);
     }
 
     #[test]
