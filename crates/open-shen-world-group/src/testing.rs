@@ -146,11 +146,12 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
     world.resource_mut::<Log>().0.push(line);
     let from = world.get::<FromGroup>(entity).copied();
     let alive = test_alive(world, entity);
+    let killed = from.filter(|_| mode != RemoveMode::Silent && alive);
+    if let Some(from) = killed {
+        crate::challenge::on_monster_died(world, from);
+    }
     open_shen_world_scene::entity::despawn_entities(world, &[entity], MISS);
-    if let Some(from) = from
-        && mode != RemoveMode::Silent
-        && alive
-    {
+    if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
 }
@@ -531,6 +532,7 @@ impl Harness {
 
     pub fn kill(&mut self, member: Entity) {
         let from = *self.world.get::<FromGroup>(member).unwrap();
+        crate::challenge::on_monster_died(&mut self.world, from);
         open_shen_world_scene::entity::despawn_entities(&mut self.world, &[member], MISS);
         on_member_died(&mut self.world, member, from, DeathKind::Killed);
         self.settle();

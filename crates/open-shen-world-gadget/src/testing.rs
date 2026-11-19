@@ -11,10 +11,11 @@ use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, V
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AnimalEntity, ChestDropRow, ChestDrops, ConstValueRow, ConstValues, DropTables,
-    EnvAnimalGatherRow, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, InteractAction,
-    InteractCond, ItemTables, MaterialRow, MaterialType, MonsterRow, MonsterTables, NpcRow,
-    NpcTables, PlatformPoint, PointArray, ReliquaryRow, ResourcePack, ScenePointArrays, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables,
+    DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow, GadgetInteractRow, GadgetRow,
+    GadgetTables, GatherRow, InteractAction, InteractCond, ItemTables, MaterialRow, MaterialType,
+    MonsterRow, MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow,
+    ResourcePack, ScenePointArrays, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
+    WeaponTables,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, GadgetId, GroupId, Guid, ItemCount, ItemId,
@@ -466,6 +467,15 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_drops(DropTables {
         chest_drops: chest_drops(),
         ..DropTables::default()
+    });
+    let kills = DungeonChallengeRow {
+        id: 1,
+        challenge_type: "CHALLENGE_KILL_COUNT".to_owned(),
+        ..DungeonChallengeRow::default()
+    };
+    pack.set_dungeon(DungeonTables {
+        challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
+            .unwrap(),
     });
     pack
 }

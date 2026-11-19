@@ -312,14 +312,15 @@ pub fn transaction(world: &World, group: Entity, index: ChallengeIndex) -> Optio
         .map(|challenge| challenge.trans_no.clone())
 }
 
-/// Official `ChallengeComp::onMonsterDie`: only the monster's own group's challenges see it.
-pub(crate) fn on_monster_died(world: &mut World, group: Entity, config: ConfigId) {
-    let Some(own) = group_id(world, group) else {
+/// Official `onMonsterDie`; runs before the despawn, whose view exit can fail the challenge.
+pub fn on_monster_died(world: &mut World, from: FromGroup) {
+    if from.kind != MemberKind::Monster {
         return;
-    };
+    }
+    let (group, own, config) = (from.group, from.group_id.0, from.config_id.0);
     let indices = all_indices(world, group);
     for_conds(world, group, &indices, |cond, now| {
-        cond.on_monster_die(own.0, config.0, own.0, now)
+        cond.on_monster_die(own, config, own, now)
     });
 }
 

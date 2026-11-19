@@ -147,11 +147,12 @@ fn test_remove(world: &mut World, entity: Entity, mode: RemoveMode) {
         let line = format!("remove {mode:?} {}", from.config_id);
         world.resource_mut::<Log>().0.push(line);
     }
+    let killed = from.filter(|_| mode != RemoveMode::Silent && alive);
+    if let Some(from) = killed {
+        open_shen_world_group::challenge::on_monster_died(world, from);
+    }
     despawn_entities(world, &[entity], MISS);
-    if let Some(from) = from
-        && mode != RemoveMode::Silent
-        && alive
-    {
+    if let Some(from) = killed {
         on_member_died(world, entity, from, DeathKind::Killed);
     }
 }

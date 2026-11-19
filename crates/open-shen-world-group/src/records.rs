@@ -88,9 +88,6 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
         }
     }
     on_tide_member_died(world, group, member);
-    if death == DeathKind::Killed && from.kind == MemberKind::Monster {
-        crate::challenge::on_monster_died(world, group, from.config_id);
-    }
     if death == DeathKind::Killed && from.kind == MemberKind::Monster && group_cleared(world, group)
     {
         let uid = None;
