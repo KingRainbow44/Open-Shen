@@ -87,10 +87,10 @@ const TAG_MAIN: MainQuestId = MainQuestId(911);
 /// Accepted once `MATERIAL` was ever obtained; only the built conds accept it.
 pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
-/// A material of the test pack.
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
 pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
 
+/// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -667,12 +667,12 @@ impl Harness {
         self.world.resource::<StateLog>().parents.clone()
     }
 
-    /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.
     /// Each world intent the quest pushed since the last `clear_events`, as its `Debug` form.
     pub fn intents(&self) -> Vec<String> {
         self.world.resource::<StateLog>().intents.clone()
     }
 
+    /// Every quest whose scene range an `UnregisterQuestSceneRange` cleared, in request order.
     pub fn cleared_ranges(&self) -> Vec<QuestId> {
         self.world.resource::<StateLog>().cleared_ranges.clone()
     }
