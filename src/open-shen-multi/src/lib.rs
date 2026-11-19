@@ -59,6 +59,10 @@ pub async fn run(
     let served = partition::served(&config.serve, map);
     let assignments = service::assignments(&config.services, &served);
     warn_skipped(&config.services, &assignments);
+    if assignments.is_empty() {
+        return Err(MultiError::NoServices);
+    }
+
     service::ensure_alone(&broker, &assignments).await?;
 
     let stop = shutdown.child_token();

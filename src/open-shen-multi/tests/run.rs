@@ -130,3 +130,21 @@ async fn a_multi_with_no_services_refuses_to_start() {
         "{refused:?}"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_multi_left_with_only_skipped_region_wide_services_refuses_to_start() {
+    let (bus, mut tasks) = (InProcessBus::new(), JoinSet::new());
+    fake_node(&bus, Vec::new(), &mut tasks).await;
+
+    let off_region = config(&[MultiService::Activity], 2, &[1]);
+    let refused = run(
+        off_region,
+        broker(&bus, ServiceKind::Multi, 1),
+        CancellationToken::new(),
+    )
+    .await;
+    assert!(
+        matches!(refused, Err(MultiError::NoServices)),
+        "{refused:?}"
+    );
+}
