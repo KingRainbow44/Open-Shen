@@ -1517,3 +1517,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `UpdateMails` and `ClaimMails` executors (with `apply_through` before `on_mails_claimed`), the
   `MailBin` to `MailData` conversion and the `push.mail` and `mail.global` subscriptions, so the
   client's mailbox is not served yet.
+- [11-19-2026] (17:19:21) 065 built more of the glue task: the `FetchMailbox`, `UpdateMails` and
+  `ClaimMails` executors and the `MailBin` to `MailData` conversion in
+  `src/open-shen-game/src/multi/mailbox.rs` (a claim's grant through `apply_through` before
+  `on_mails_claimed`), so the client's mailbox is served. Multi's `mail.send` skips `player.find`
+  when `from_offline_op_seq` is nonzero (an op's recipient may not be saved yet), and the game
+  holds a relayed `PLAYER_NOT_EXIST` instead of parking it. Still open in the glue task:
+  `ServerCalls` and the `push.mail` and `mail.global` subscriptions. The two Design paragraphs on
+  the game glue and the send's player check were reworded by 065's branch, not by this plan's
+  owner.

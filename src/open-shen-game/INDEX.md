@@ -50,6 +50,8 @@ The game server: world tasks, login and save, offline operations.
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
     within a minute the overflow mail arrives once, carrying the weapon.
+  - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
+    mail still shows claimed.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the

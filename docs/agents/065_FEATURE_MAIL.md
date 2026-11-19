@@ -88,14 +88,16 @@ multi's push raced the session.
 Two paths, chosen by the executor from the mail itself:
 
 - **No items: best effort.** Straight to `R.multi.mail.send`; a failure is logged at `warn!`
-  with the uid and title and dropped. A recipient in this world who was never saved (its
-  `SaveVersions` player version is 0, so it logs in as new again until its first save) gets
-  every mail on the durable path instead, under a request id hashed from its order and body, so
-  the first-login mails a repeated first login sends again are `DUPLICATE` (agent).
+  with the uid and title and dropped. A recipient in this world in its first session
+  (`LoginInfo.is_new`, since a submitted save may not land) or never saved (`SaveVersions` player
+  version 0) gets every mail on the durable path instead, under a request id hashed from its
+  order and body, so the first-login mails a repeated first login sends again are `DUPLICATE`
+  (agent).
 - **Items: durable.** The executor appends `OfflineOp { send_mail: SendMail { mail } }` to the
   recipient's queue straight through dbgate (`R.dbgate.offline_op.append`, a random request id
   reused on retry, through about a minute and a half of timeouts, missing responders or
-  `Unavailable` and `Internal` answers), not through multi, so a multi outage cannot lose it.
+  `Unavailable` and `Internal` answers, cut to one last try once the game starts shutting down),
+  not through multi, so a multi outage cannot lose it.
   The op is applied by multi, through the recipient's game: when that game runs the queue (031, at login, on
   `OfflineOpNotify`, or at once when the recipient is in this world), 015's runner stops before
   a `SendMail` row (`OpOutcome::Handoff`; the kind has no synchronous `OfflineOpHandler`), and the
@@ -185,8 +187,9 @@ pub struct Claimed { pub mails: Vec<MailData>, pub items: Vec<MailAttachment> }
 
 The game glue (036) turns multi's `Mail` into `MailData` (`mail_text_content`, `item_list`,
 times in seconds, `importance` 1 when starred, `is_read`, `is_attachment_got`,
-`collect_state`) and broker failures into `Retcode::SVR_ERROR`. A reply for a player who left
-the world is dropped by the glue.
+`collect_state`) and broker failures into `Retcode::SVR_ERROR`; after a lost update or claim
+reply it refetches the mailbox, and after a lost claim lists the offline ops too, since multi may
+have applied it. A reply for a player who left the world is dropped by the glue.
 
 ### Handlers
 
@@ -420,3 +423,9 @@ None.
   `PLAYER_NOT_EXIST` holds and multi skips its player lookup for an op's send; the append retries
   about a minute and a half; `split_items` keeps counts above `u32::MAX`; `[game.mail]` text caps
   checked. The push subscriptions and `ServerCalls` stay 036's.
+- [11-19-2026] (17:19:21) Second review fixes: a new player's whole first session takes the
+  durable path (`LoginInfo.is_new`), not just until its first save is submitted; the append's
+  retries stop at one last try once the game shuts down (`LoginService::stopping`); a claim or
+  update whose reply is lost refetches the mailbox, and a lost claim lists the offline ops. New
+  tests were seen failing first. One in-game check added on `src/multi/` for a claim's grant,
+  unrun.
