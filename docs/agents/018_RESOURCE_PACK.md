@@ -511,7 +511,8 @@ gives it.
 `GadgetMapping.json` carries no tags; it stays until a newer 7.x tag table turns up (human), and
 none of the sources checked has one. A drop row whose `dropVec` is empty is filled from another
 source when one holds a real row for its id (human); the rest stay empty, row `1000100` (the
-`chest_drop_id` of 479 chests in 346 of the 7.1-era scripts) among them, since official opens a
+`chest_drop_id` of 479 chests in 346 of the 7.1-era scripts, 25 of them in `garbages` blocks that
+never spawn) among them, since official opens a
 truly empty row empty, and `overlay/README.md` lists them as known stubs.
 
 Gacha banner windows and battle pass seasons have no overlay columns or table: their windows exist
@@ -887,19 +888,23 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   (301) weighed 0, which the old loop passed; it passes on the 7.2.0 directory and zip.
 - [11-18-2026] (22:55:12) Drop fill in `Open-Shen-Resources` (branch `feat/pack-drop-fill` on
   `feat/pack-reliquary-weights`, not merged), as the human answered. Empty rows: of the 1,459
-  (891 `DropTable`, 568 `DropSubTable`), 50 `DropTable` rows (`382000000` to `383002400`, monster
-  drops of items `100061` and `100064`) are filled whole from AstaPS
+  (891 `DropTable`, 568 `DropSubTable`), 50 `DropTable` rows (`382000000` to `382002400` and `383000000` to
+  `383002400` in steps of 100, monster drops of items `100061` and `100064`) are filled whole from AstaPS
   `src/test/resources/native-snapshots/DropTableExcelConfigData.json` at `a49f51aa`, a historical
   snapshot of unverified provenance whose other fields match the seed; provenance in
   `overlay/README.md`. 1,409 stay empty (841 and 568): CustomGCResources' `Server/` tables equal the
   AstaPS-Resource seed row for row, Grasscutter and AGS-GC ship only the older per-monster
   `Drop.json`, and animegamedata2, AnimeGameDataModels, Starlight and hk4e-sources hold no drop
-  rows. `1000100` is empty in every source, so scene 3 still has 220 common chests in 107 scripts
-  that open empty through it (388 `chest_drop_id = 1000100` entries in 275 scene 3 scripts, 160 of
-  them boss or blossom chests, which stay shut). Chest tags: AstaPS `data/ChestDrop.json` stays
+  rows. `1000100` is empty in every source, so of its 388 `chest_drop_id = 1000100` entries in 275 scene
+  3 scripts, 160 are boss or blossom chests, which stay shut, 8 are in `garbages` blocks, which
+  never spawn, and 220 are common chests in 107 scripts that open empty. Chest tags: AstaPS `data/ChestDrop.json` stays
   the newest local tag table; Grasscutter's and AstaPS's `defaults/data/ChestDrop.json` (1,146
   rows) are subsets of it, and no source checked has a 7.x table, so nothing is merged. Scene 3
   chests name 110 tags (6,829 chests), all 110 in `ChestDrop` before and after. The rebuilt 7.2.0
   pack and zip carry the 50 filled rows; 017's ignored real pack tests (one now pins the 1,409
   empty rows and row `382000000`, seen failing on the unfilled seed) and 055's Mondstadt chest
   test pass on both.
+- [11-18-2026] (23:07:56) Review fix: the drop fill entry and the `overlay/README.md` provenance
+  name the 50 filled ids as their two runs (`382000000` to `382002400`, `383000000` to
+  `383002400`, steps of 100), and the `1000100` counts name the `garbages` entries (8 of the 388
+  in scene 3, 25 of the 479 in all scenes) that never spawn. Pack README only, no rebuild.
