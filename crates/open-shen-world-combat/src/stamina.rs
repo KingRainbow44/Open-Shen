@@ -135,6 +135,7 @@ pub enum StaminaReason {
     Ability,
     ItemUse,
     Gm,
+    Revive,
 }
 
 /// Official `changeCurStamina`: a cost drains persist before temporary and restarts the wait.

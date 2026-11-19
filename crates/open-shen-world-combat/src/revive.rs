@@ -15,6 +15,7 @@ use crate::kill::LastDeath;
 use crate::life::{Life, ReviveHp, is_alive, revive};
 use crate::props::FightProps;
 use crate::props::formula::normalise_hp;
+use crate::stamina::{StaminaReason, StaminaRecovery, change_stamina};
 
 const NO_HURT_DIE_SUB_HP: &str = "CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT";
 const HURT_REVIVE_HP: &str = "CONST_VALUE_HURT_REVIVE_HP_PERCENT";
@@ -92,16 +93,38 @@ pub fn team_death(world: &World, player: Entity) -> TeamDeath {
     }
 }
 
-/// Official `initEnterSceneAvatar`, silent for the burst; the seam's hook fields the swap.
+/// Official `initEnterSceneAvatar`: HP silent for the burst, stamina notified; the seam swaps.
 pub(crate) fn revive_on_entry(world: &mut World, player: Entity) {
-    let Some(appear) = revive_entry_team(world, player) else {
+    let current = current_avatar(world, player);
+    if current.is_none_or(|current| is_alive(world, current)) {
         return;
-    };
+    }
+
+    let appear = revive_entry_team(world, player);
+    top_up_stamina(world, player);
+
     let hook = world
         .get_resource::<ReviveHooks>()
         .and_then(|hooks| hooks.set_current);
-    if let Some(set_current) = hook {
+    if let (Some(set_current), Some(appear)) = (hook, appear) {
         set_current(world, player, appear);
+    }
+}
+
+/// Official `changeCurStamina` up to the hurt revive percent of max, temporary stamina counted.
+fn top_up_stamina(world: &mut World, player: Entity) {
+    let Some(stamina) = world.get::<Stamina>(player) else {
+        return;
+    };
+    let cur = stamina.cur_persist.0 + stamina.cur_temporary.0;
+    let max = world
+        .get::<StaminaRecovery>(player)
+        .map_or(0, |recovery| recovery.limit.0);
+    let percent = world.resource::<ReviveRules>().hurt_revive_hp_percent;
+
+    let floor = (max as f32 * percent / 100.0) as u32;
+    if floor > cur {
+        change_stamina(world, player, (floor - cur) as i32, StaminaReason::Revive);
     }
 }
 
@@ -569,6 +592,64 @@ mod tests {
             scene.world.resource::<Fielded>().0,
             [(scene.player, second)]
         );
+    }
+
+    fn with_stamina(scene: &mut Scene, persist: u32, temporary: u32) {
+        let stamina = Stamina {
+            cur_persist: StaminaValue(persist),
+            cur_temporary: StaminaValue(temporary),
+        };
+        let recovery = StaminaRecovery {
+            limit: StaminaValue(10_000),
+            ..StaminaRecovery::default()
+        };
+        scene
+            .world
+            .entity_mut(scene.player)
+            .insert((stamina, recovery));
+    }
+
+    fn stamina(scene: &Scene) -> (u32, u32) {
+        let stamina = scene.world.get::<Stamina>(scene.player).unwrap();
+        (stamina.cur_persist.0, stamina.cur_temporary.0)
+    }
+
+    #[test]
+    fn an_entry_with_a_dead_current_avatar_tops_stamina_up_to_the_hurt_revive_percent() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        with_stamina(&mut scene, 1_000, 500);
+        die(&mut scene, first, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (3_000, 500));
+
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        with_stamina(&mut scene, 0, 0);
+        die(&mut scene, first, HpReason::SubFall);
+        die(&mut scene, second, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (3_500, 0));
+    }
+
+    #[test]
+    fn an_entry_leaves_stamina_above_the_floor_or_with_a_living_current_avatar() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        with_stamina(&mut scene, 5_000, 0);
+        die(&mut scene, first, HpReason::SubFall);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (5_000, 0));
+
+        let mut scene = Scene::new();
+        team(&mut scene);
+        with_stamina(&mut scene, 0, 0);
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert_eq!(stamina(&scene), (0, 0));
     }
 
     #[test]
