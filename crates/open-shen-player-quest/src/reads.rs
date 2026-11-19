@@ -1,4 +1,4 @@
-//! World state the conds, content refreshes and talk handlers read, through seam-installed functions.
+//! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
