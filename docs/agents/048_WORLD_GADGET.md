@@ -827,8 +827,11 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   then `simulateRoute` from that point: a point is reached once the time since the previous point
   covers its travel time plus its own wait, which records its index when `hasReachEvent` and stops
   the walk when `reachStop`; a `OneWay` route ends at its last point and the platform stays
-  started there, since official stops only at `reachStop` (`isInOneWayEnd` never calls
-  `stopMove`), so a later `start` is "already started"; a `Loop` or `Reciprocate`
+  started there unless that point is a `reachStop` reached for the first time, since official
+  stops only at `reachStop` (`isInOneWayEnd` never calls `stopMove`). A restart at a `reachStop`
+  end runs the temp route to that point with its reach ignored (`first_trigger_remains` is reset
+  only by a route change, never by `start`, as official `is_first_trigger_remains_`), so it stays
+  started too, and every later `start` is "already started"; a `Loop` or `Reciprocate`
   route takes the time modulo `total_ms`; at most 1,000 steps. Positions between points are linear
   (rotation is not simulated, agent).
 - Update (official `update`): simulate to the scene clock, store index, time and `from`, move the
@@ -1474,11 +1477,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
   official for an HP-less gadget), or wait for 042's HP (agent: wait)?
 - Answered (human, 11-19-2026): a platform that never stops on its own. The server simulates scene
-  routes as official and stops at `reachStop` points (Platforms). At a one way end without one it
-  stays started, as official.
-- Should a one way platform that ends on a point without `reachStop` stop there, so a later
-  `StartPlatform` restarts it (the answer's "not left running"), as an off-by-default `[game]`
-  option stricter than official? Until answered it stays started, as official (agent).
+  routes as official (Platforms): "stop at route end as official, so a finished platform is not
+  left 'running' and a later StartPlatform restarts it".
+- A one way platform stays started at its last point when that point has no `reachStop`, or when
+  it was restarted there after its first `reachStop` arrival, as official (agent). Should an
+  off-by-default `[game]` option, stricter than official, call `stop` whenever the walk ends at a
+  one way end, so a later `StartPlatform` restarts it (the answer's "not left running")? Until
+  answered it stays started, as official (agent).
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
 
@@ -1768,3 +1773,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   now runs official `onEnterPlayerView`'s update, so a restored running platform arms its reach
   timer; `platform_info` sends `route_id` 0 for a `Config` platform whose route is undefined, as
   official. Both tests seen failing first. A pack without `LevelDesign/Routes` now warns.
+- [11-19-2026] (03:19:11) Second review fixes on `feat/world-gadget-platform-routes`, docs only:
+  a one way `reachStop` end stops a platform only on its first arrival, and a restart there leaves
+  it started, as official; the Answered line keeps only the human's words, and the one way and
+  missing routes folder questions are open above.
