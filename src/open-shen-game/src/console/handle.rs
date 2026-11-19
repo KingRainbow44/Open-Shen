@@ -191,10 +191,14 @@ impl Console {
         run_line(&self.env.commands, input)
     }
 
+    /// Spawned, so a late op still finishes and writes its audit row past the deadline.
     async fn route(&self, request: AdminRequest) -> Result<Vec<String>, AdminError> {
-        let ran = tokio::time::timeout(self.reply_timeout, self.router.run(request)).await;
-        match ran {
-            Ok(outcome) => outcome.map(|outcome| outcome.lines),
+        let router = self.router.clone();
+        let run = tokio::spawn(async move { router.run(request).await });
+
+        match tokio::time::timeout(self.reply_timeout, run).await {
+            Ok(Ok(outcome)) => outcome.map(|outcome| outcome.lines),
+            Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
             Err(_) => Err(AdminError::Timeout("the command")),
         }
     }
@@ -217,5 +221,72 @@ impl Console {
             ..AuditEntry::default()
         };
         self.router.audit(entry).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::admin::{AdminOp, GrantItemsOp, admin_op};
+    use open_shen_transport::catalogue::sdk;
+    use open_shen_transport::proto::LocatePlayersRsp;
+    use open_shen_transport::{
+        Broker, BrokerConfig, Delivery, Identity, InProcessBus, QueueGroup, Region, Scope,
+        ServiceKind,
+    };
+
+    use super::*;
+    use crate::config::LoginSaveConfig;
+    use crate::runtime::RuntimeConfig;
+    use crate::runtime::testing::{GAME, empty_registry, env_on, game_broker, within};
+
+    fn broker(bus: &InProcessBus, scope: Scope, kind: ServiceKind) -> Broker {
+        let identity = Identity::new(scope, kind, GAME).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        Broker::in_process(bus, identity, &config)
+    }
+
+    fn give() -> AdminRequest {
+        AdminRequest {
+            caller: Caller::Console { server: GAME },
+            target: Some(Uid(100_000_001)),
+            op: AdminOp {
+                op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
+                ..AdminOp::default()
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_command_past_the_reply_deadline_still_writes_its_audit_row() {
+        let (bus, game) = game_broker();
+        let node = broker(
+            &bus,
+            Scope::Region(Region::new("dev").unwrap()),
+            ServiceKind::Node,
+        );
+        let locate = node.route(&node::PLAYER_LOCATE);
+        let group = |kind| Delivery::Queue(QueueGroup::service(kind));
+        let mut locates = node.serve(&locate, group(ServiceKind::Node)).await.unwrap();
+        let sdk_broker = broker(&bus, Scope::Global, ServiceKind::Sdk);
+        let append = sdk_broker.route(&sdk::AUDIT_APPEND);
+        let mut audits = sdk_broker
+            .serve(&append, group(ServiceKind::Sdk))
+            .await
+            .unwrap();
+        let login_save = LoginSaveConfig::default();
+        let (env, _saves) = env_on(empty_registry(), RuntimeConfig::default(), game, login_save);
+        let console = Console::new(env, Lang::En, Duration::from_millis(50));
+
+        let routed = console.route(give()).await;
+
+        assert_eq!(routed, Err(AdminError::Timeout("the command")));
+        let asked = within(locates.next()).await.unwrap();
+        let _ = asked.reply(&LocatePlayersRsp::default()).await;
+        let audit = within(audits.next()).await.unwrap();
+        let entry = audit.message.entry.clone().unwrap();
+        assert_eq!(
+            (entry.op.as_str(), entry.target_uid),
+            ("grant_items", 100_000_001)
+        );
     }
 }
