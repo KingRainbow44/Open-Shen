@@ -81,6 +81,11 @@ docker compose -f resources/deploy-compose.yml -f resources/registration-overrid
 sdk refuses to start with registration open and no secret file, so the page is never open
 without its captcha.
 
+The deployment stack leaves both closed, so its first account comes through this page. To try
+it before you have your own Turnstile keys, use Cloudflare's test keys, which pass every captcha:
+site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Swap in
+your own before players arrive.
+
 ## Deploying
 
 A deployment is one global Compose project (NATS, the accounts database, sdk, dispatch and the

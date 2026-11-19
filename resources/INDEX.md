@@ -19,13 +19,17 @@ Files the servers and their deployments read at run time: config, keys, compose 
   `nats.conf`, the accounts Postgres, sdk, dispatch and Caddy on 80 and 443, on the pinned
   `open-shen` network the regions join; `REGIONS` and `DISPATCH_REGIONS` replace the config's
   `dev` region, the image is `OPEN_SHEN_IMAGE`.
-  - [ ] **In-game:** with `deploy.env` and one region's env filled in, `docker compose -f
-    resources/deploy-compose.yml --env-file resources/deploy.env up -d`, then `docker compose -p
-    open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env up -d`, log in; the
-    avatar spawns. Take the region down first, `docker compose -p open-shen-eu -f
-    resources/region-compose.yml --env-file resources/eu.env down`, then the global stack, `docker
-    compose -f resources/deploy-compose.yml --env-file resources/deploy.env down`, and bring them
-    up again global first; the same account logs in to the same position.
+  - [ ] **In-game:** with `deploy.env` and one region's env filled in, export Cloudflare's
+    always-pass Turnstile test keys (`TURNSTILE_SITE_KEY=1x00000000000000000000AA`, and
+    `TURNSTILE_SECRET_FILE` naming a file holding `1x0000000000000000000000000000000AA`), `docker
+    compose -f resources/deploy-compose.yml -f resources/registration-override.yml --env-file
+    resources/deploy.env up -d`, then `docker compose -p open-shen-eu -f
+    resources/region-compose.yml --env-file resources/eu.env up -d`, register an account at
+    `/account/register` and log in with it; the avatar spawns. Take the region down first,
+    `docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env
+    down`, then the global stack, `docker compose -f resources/deploy-compose.yml --env-file
+    resources/deploy.env down`, and bring them up again global first; the same account logs in to
+    the same position.
   - [ ] **In-game:** with `PUBLIC_DOMAIN` set on a host whose DNS points at it, the patched client
     pointed at `https://<domain>` logs in.
 - `deploy.env.example`: The variables `deploy-compose.yml` reads; copied to `deploy.env`, which

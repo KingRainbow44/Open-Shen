@@ -863,10 +863,11 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   wait until every service is healthy in `docker compose -f resources/dev-compose.yml ps`, log in;
   the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
   world; walking continues and a second client can still log in afterwards.
-- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
-  region on NATS and Postgres, log in; the avatar spawns. `docker compose down` the region, then
-  the global stack (each command with its project's `-p`, `-f` and `--env-file`), and up again
-  global first; the same account logs in to the same position.
+- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack, with
+  `registration-override.yml` and Cloudflare's always-pass Turnstile test keys, and one region on
+  NATS and Postgres, register an account and log in; the avatar spawns. `docker compose down` the
+  region, then the global stack (each command with its project's `-p`, `-f` and `--env-file`),
+  and up again global first; the same account logs in to the same position.
 - [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
   shows both, and a login to each reaches a gate of that region (gate logs).
 - [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1`, with the region's `-p`,
