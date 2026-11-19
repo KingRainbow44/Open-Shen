@@ -9,12 +9,17 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
 
 ---
 
-- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks.
+- `src/config.rs`: `[dbgate]` (`DbgateConfig`, `[dbgate.database]`), `load_config` and its checks
+  (it also takes `[broker] heartbeat_interval_ms`, 0 refused, as `heartbeat_interval`, and
+  `[broker] request_timeout_ms`, capped at 1 s, as `node_hold_timeout`).
 - `src/convert.rs`: `InvalidRequest`, request validation and the proto to row conversions both
   ways, the uid lookup reply with a ban's end and reason.
 - `src/lanes.rs`: `Lanes` (per-key worker queues, `reserve`, `drain`), `LaneKey`, `Job`,
   `SupersedeTable`.
-- `src/lib.rs`: `run`, `DbgateError` and the `load_config` re-export.
+- `src/lib.rs`: `run` (node presence once every subject is served), `DbgateError` and the
+  `load_config` re-export.
+  - [ ] **In-game:** start the region and log in; node's `/metrics` reads
+    `open_shen_node_servers{kind="dbgate",state="live"} 1`. Stop dbgate; it reads 0.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/ops.rs`: One function per operation over a `Store`: uid lookup, loads, saves with blob
   verification, offline ops, find, import, bans, deletes, wish history.
@@ -32,14 +37,16 @@ dead-letter list, region bans, player deletes and wish history, served as queue-
     dead-letter list shows the op with its reason, and discarding it empties the list.
   - [ ] **In-game:** export a logged-out player, log in and open a chest in a new area, log out,
     import the export; logging in shows the chest closed again (its block was deleted).
-- `src/paging.rs`: `BlockPage` and the block page cursor rule.
+- `src/paging.rs`: `BlockPage`, the block page cursor rule and `LoginPages`, the block pages
+  each login took.
 - `src/purge.rs`: `run_purge`, the hourly purge of deleted players past their grace.
-- `src/service.rs`: `Shared`, `serve`: one listener per subject, the caller kind check,
-  validation, lane submit, the supersede skip, replies, metrics and the shutdown drain.
+- `src/service.rs`: `Shared`, `subscribe` and `Serving`: one listener per subject, the caller
+  kind check, validation, lane submit, the supersede skip, the block delete's node hold, replies,
+  metrics and the shutdown drain.
   - [ ] **In-game:** run two dbgate instances on Postgres, play for five minutes with saves going
     through both (log lines from each), log out and in; progress from the last minute is there.
   - [ ] **In-game:** while walking, kill one of two dbgate instances; keep playing for a minute,
     log out and in; the avatar spawns where it logged out.
 - `tests/ops.rs`: The operations against an in-memory SQLite `Store`.
 - `tests/service.rs`: `run` on the in-process broker: undecodable requests, two instances on one
-  SQLite file.
+  SQLite file, node registration and supersede, block delete against a stub node.

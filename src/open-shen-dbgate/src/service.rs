@@ -7,16 +7,17 @@ use std::time::{Duration, Instant};
 use metrics::{counter, histogram};
 use open_shen_data::{DataError, OfflineOpSeq, Store};
 use open_shen_protobuf::Message;
-use open_shen_transport::catalogue::dbgate;
+use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
     AppendGachaRecordsReq, AppendGachaRecordsRsp, AppendOfflineOpReq, AppendOfflineOpRsp,
-    AppendResult, BanUidReq, BlockSaveResult, DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp,
-    FindPlayerReq, FindPlayerRsp, GetPlayerUidReq, GetPlayerUidRsp, ImportPlayerReq,
-    ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq,
-    ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
-    LoadHomeReq, LoadHomeRsp, LoadPlayerReq, LoadPlayerRsp, ParkOfflineOpReq, ParkOfflineOpRsp,
-    SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp, SavePlayerReq, SavePlayerRsp,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+    AppendResult, BanUidReq, BlockSaveResult, DeleteBlocksReq, DeleteBlocksRsp,
+    DeleteDeadOfflineOpReq, DeleteDeadOfflineOpRsp, FindPlayerReq, FindPlayerRsp, GetPlayerUidReq,
+    GetPlayerUidRsp, HoldLoginsReq, ImportPlayerReq, ImportPlayerRsp, ListDeadOfflineOpsReq,
+    ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp, ListOfflineOpsReq,
+    ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq, LoadHomeRsp, LoadPlayerReq,
+    LoadPlayerRsp, ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
+    SaveHomeRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq,
+    UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc, Service,
@@ -31,10 +32,14 @@ use crate::config::DbgateConfig;
 use crate::convert::{self, InvalidRequest};
 use crate::lanes::{Job, LaneKey, Lanes, SupersedeTable};
 use crate::ops::{self, AppendOutcome, SaveResult};
+use crate::paging::LoginPages;
 
 const SUCC: i32 = Retcode::SUCC.0;
+/// Under node's 60 s hold cap; a retried delete only extends the hold.
+const BLOCK_DELETE_HOLD_MS: u32 = 30_000;
 
 type Work<R> = Pin<Box<dyn Future<Output = Result<R, DataError>> + Send>>;
+type JobWork<R> = Pin<Box<dyn Future<Output = Result<R, JobError>> + Send>>;
 type Plan<Q, R> = fn(&Shared, Q) -> Result<Planned<R>, InvalidRequest>;
 /// An operation's name and the only server kinds allowed to call it.
 type Subject = (&'static str, &'static [ServiceKind]);
@@ -46,9 +51,23 @@ const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
 
+/// Why a job failed; each answers its caller with its own `FailStatus`.
+enum JobError {
+    Data(DataError),
+    NodeUnavailable(BrokerError),
+}
+
+impl From<DataError> for JobError {
+    fn from(error: DataError) -> Self {
+        Self::Data(error)
+    }
+}
+
 /// What every subject's listener and job share on one instance.
 pub(crate) struct Shared {
     store: Arc<Store>,
+    broker: Broker,
+    login_pages: Arc<LoginPages>,
     lanes: Lanes,
     supersede: Arc<SupersedeTable>,
     unkeyed: AtomicU64,
@@ -56,12 +75,15 @@ pub(crate) struct Shared {
     block_page: u32,
     delete_grace: Duration,
     drain_timeout: Duration,
+    node_hold_timeout: Duration,
 }
 
 impl Shared {
-    pub(crate) fn new(store: Arc<Store>, config: &DbgateConfig) -> Self {
+    pub(crate) fn new(store: Arc<Store>, broker: Broker, config: &DbgateConfig) -> Self {
         Self {
             store,
+            broker,
+            login_pages: Arc::default(),
             lanes: Lanes::start(config.lanes, config.lane_queue),
             supersede: Arc::default(),
             unkeyed: AtomicU64::new(0),
@@ -69,6 +91,7 @@ impl Shared {
             block_page: config.block_page,
             delete_grace: Duration::from_secs(config.delete_grace_secs),
             drain_timeout: Duration::from_millis(config.drain_timeout_ms),
+            node_hold_timeout: config.node_hold_timeout,
         }
     }
 
@@ -81,13 +104,20 @@ impl Shared {
 struct Planned<R> {
     key: LaneKey,
     queued_version: Option<u32>,
-    work: Work<R>,
+    work: JobWork<R>,
 }
 
-impl<R> Planned<R> {
+impl<R: 'static> Planned<R> {
     fn new(
         key: LaneKey,
         work: impl Future<Output = Result<R, DataError>> + Send + 'static,
+    ) -> Self {
+        Self::with_job_error(key, async move { Ok(work.await?) })
+    }
+
+    fn with_job_error(
+        key: LaneKey,
+        work: impl Future<Output = Result<R, JobError>> + Send + 'static,
     ) -> Self {
         Self {
             key,
@@ -102,17 +132,40 @@ impl<R> Planned<R> {
     }
 }
 
-/// Serves every subject until `shutdown`, then unsubscribes all of them and drains the lanes.
-pub(crate) async fn serve(
+/// Every subject's listener, each serving until the token given to `subscribe`.
+pub(crate) struct Serving {
+    shared: Arc<Shared>,
+    tasks: JoinSet<()>,
+}
+
+impl Serving {
+    /// Waits for every listener to unsubscribe, then drains the lanes.
+    pub(crate) async fn drain(mut self) {
+        while let Some(finished) = self.tasks.join_next().await {
+            if let Err(error) = finished {
+                error!("a dbgate listener failed: {error}");
+            }
+        }
+        let shared =
+            Arc::into_inner(self.shared).expect("every listener holding `Shared` has finished");
+        let abandoned = shared.lanes.drain(shared.drain_timeout).await;
+        if abandoned > 0 {
+            error!("{abandoned} queued dbgate jobs abandoned at shutdown");
+        }
+    }
+}
+
+/// Subscribes every subject; each stays served until `unsubscribe` is cancelled.
+pub(crate) async fn subscribe(
     broker: &Broker,
     shared: Shared,
-    shutdown: CancellationToken,
-) -> Result<(), BrokerError> {
+    unsubscribe: CancellationToken,
+) -> Result<Serving, BrokerError> {
     let shared = Arc::new(shared);
     let mut listeners = Listeners {
         broker,
         shared: &shared,
-        shutdown: &shutdown,
+        shutdown: &unsubscribe,
         tasks: JoinSet::new(),
     };
     listeners
@@ -174,6 +227,9 @@ pub(crate) async fn serve(
         .add("block.save", GAME, &dbgate::BLOCK_SAVE, save_blocks)
         .await?;
     listeners
+        .add("block.delete", ADMIN, &dbgate::BLOCK_DELETE, delete_blocks)
+        .await?;
+    listeners
         .add("home.load", GAME, &dbgate::HOME_LOAD, load_home)
         .await?;
     listeners
@@ -218,19 +274,8 @@ pub(crate) async fn serve(
     listeners
         .add("gacha.list", SDK, &dbgate::GACHA_LIST, gacha_list)
         .await?;
-    let mut tasks = listeners.tasks;
-    while let Some(finished) = tasks.join_next().await {
-        if let Err(error) = finished {
-            error!("a dbgate listener failed: {error}");
-        }
-    }
-
-    let shared = Arc::into_inner(shared).expect("every listener holding `Shared` has finished");
-    let abandoned = shared.lanes.drain(shared.drain_timeout).await;
-    if abandoned > 0 {
-        error!("{abandoned} queued dbgate jobs abandoned at shutdown");
-    }
-    Ok(())
+    let tasks = listeners.tasks;
+    Ok(Serving { shared, tasks })
 }
 
 struct Listeners<'a> {
@@ -333,7 +378,7 @@ async fn accept<Q, R>(
 
 async fn run_job<R: Message + Sync>(
     operation: &'static str,
-    work: Work<R>,
+    work: JobWork<R>,
     responder: Responder<R>,
 ) {
     let started = Instant::now();
@@ -342,12 +387,19 @@ async fn run_job<R: Message + Sync>(
         .record(started.elapsed().as_secs_f64());
     let (sent, outcome) = match result {
         Ok(reply) => (responder.reply(&reply).await, "ok"),
-        Err(error) => {
+        Err(JobError::Data(error)) => {
             log_data_error(operation, &error);
             let failed = responder
                 .fail(FailStatus::Internal, &error.to_string())
                 .await;
             (failed, "internal")
+        }
+        Err(JobError::NodeUnavailable(error)) => {
+            warn!("{operation} refused: node unreachable: {error}");
+            let failed = responder
+                .fail(FailStatus::Unavailable, "node unreachable")
+                .await;
+            (failed, "node_unavailable")
         }
     };
     match sent {
@@ -408,6 +460,12 @@ fn record_save(aggregate: &'static str, row: &dyn Display, version: u32, result:
         .increment(1);
 }
 
+fn record_login_pages(uid: Uid, pages: Option<u32>) {
+    let Some(pages) = pages else { return };
+    debug!("the login of uid {uid} took {pages} block pages");
+    histogram!("open_shen_dbgate_login_block_pages").record(f64::from(pages));
+}
+
 fn count_parked(via: &'static str, parked: u64) {
     counter!("open_shen_dbgate_offline_ops_parked_total", "via" => via).increment(parked);
 }
@@ -462,8 +520,11 @@ fn load_player(
 ) -> Result<Planned<LoadPlayerRsp>, InvalidRequest> {
     let uid = convert::uid(req.uid)?;
     let (store, page) = (Arc::clone(&shared.store), shared.block_page);
+    let login_pages = Arc::clone(&shared.login_pages);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let loaded = ops::load_player(&store, uid, page).await?;
+        let pages = login_pages.first(uid, &loaded.blocks, Instant::now());
+        record_login_pages(uid, pages);
         Ok(convert::loaded_player(loaded))
     }))
 }
@@ -478,8 +539,10 @@ fn load_blocks(
         shared.block_page,
         BlockId(req.after_block_id),
     );
+    let login_pages = Arc::clone(&shared.login_pages);
     Ok(Planned::new(LaneKey::Player(uid), async move {
         let page = ops::load_blocks(&store, uid, after, page).await?;
+        record_login_pages(uid, login_pages.next(uid, after, &page, Instant::now()));
         Ok(LoadBlocksRsp {
             retcode: SUCC,
             blocks: page.blocks.into_iter().map(convert::block_data).collect(),
@@ -537,6 +600,45 @@ fn save_blocks(
             retcode: SUCC,
             results,
             ..SaveBlocksRsp::default()
+        })
+    }))
+}
+
+fn delete_blocks(
+    shared: &Shared,
+    req: DeleteBlocksReq,
+) -> Result<Planned<DeleteBlocksRsp>, InvalidRequest> {
+    let (uid, ids) = convert::block_deletes(req)?;
+    let (store, broker) = (Arc::clone(&shared.store), shared.broker.clone());
+    let hold_timeout = shared.node_hold_timeout;
+    Ok(Planned::with_job_error(LaneKey::Player(uid), async move {
+        let hold = HoldLoginsReq {
+            uid: uid.0,
+            hold_ms: BLOCK_DELETE_HOLD_MS,
+            ..HoldLoginsReq::default()
+        };
+        let route = broker.route(&node::PLAYER_HOLD);
+        let context = Context::default();
+        let held = broker
+            .request_with_timeout(&route, &hold, &context, hold_timeout)
+            .await;
+        let held = held.map_err(JobError::NodeUnavailable)?;
+        if held.retcode != SUCC {
+            debug!(
+                "block delete for uid {uid} refused by node: retcode {}",
+                held.retcode
+            );
+            return Ok(DeleteBlocksRsp {
+                retcode: held.retcode,
+                ..DeleteBlocksRsp::default()
+            });
+        }
+        let deleted = store.delete_blocks(uid, &ids).await?;
+        info!("deleted {deleted} of {} blocks of uid {uid}", ids.len());
+        Ok(DeleteBlocksRsp {
+            retcode: SUCC,
+            deleted: u32::try_from(deleted).unwrap_or(u32::MAX),
+            ..DeleteBlocksRsp::default()
         })
     }))
 }
@@ -821,7 +923,7 @@ mod tests {
         Broker::in_process(bus, identity, &config)
     }
 
-    async fn shared(lanes: usize, lane_queue: usize) -> Shared {
+    async fn shared(bus: &InProcessBus, lanes: usize, lane_queue: usize) -> Shared {
         let config = DbgateConfig {
             database: DatabaseConfig {
                 url: "sqlite::memory:".into(),
@@ -832,7 +934,7 @@ mod tests {
             ..DbgateConfig::default()
         };
         let store = Store::connect(&config.database).await.unwrap();
-        Shared::new(Arc::new(store), &config)
+        Shared::new(Arc::new(store), broker(bus, ServiceKind::Dbgate), &config)
     }
 
     /// Occupies `key`'s lane until the returned `Notify` is notified.
@@ -850,7 +952,10 @@ mod tests {
         shutdown: &CancellationToken,
     ) -> JoinHandle<Result<(), BrokerError>> {
         let shutdown = shutdown.clone();
-        tokio::spawn(async move { serve(&server, shared, shutdown).await })
+        tokio::spawn(async move {
+            subscribe(&server, shared, shutdown).await?.drain().await;
+            Ok(())
+        })
     }
 
     /// `player.save` is subscribed after `player.uid` and `player.load`, the other probes.
@@ -899,7 +1004,7 @@ mod tests {
             broker(&bus, ServiceKind::Game),
         );
         let shutdown = CancellationToken::new();
-        let served = start(server, shared(2, 8).await, &shutdown);
+        let served = start(server, shared(&bus, 2, 8).await, &shutdown);
         until_served(&client).await;
 
         let route = client.route(&dbgate::PLAYER_LOAD);
@@ -922,7 +1027,7 @@ mod tests {
             broker(&bus, ServiceKind::Game),
         );
         let shutdown = CancellationToken::new();
-        let served = start(server, shared(2, 8).await, &shutdown);
+        let served = start(server, shared(&bus, 2, 8).await, &shutdown);
         until_served(&game).await;
 
         let route = game.route(&dbgate::PLAYER_DELETE);
@@ -949,7 +1054,7 @@ mod tests {
             broker(&bus, ServiceKind::Dbgate),
             broker(&bus, ServiceKind::Game),
         );
-        let shared = shared(1, 1).await;
+        let shared = shared(&bus, 1, 1).await;
         let release = block_lane(&shared, LaneKey::Unkeyed(0));
         tokio::task::yield_now().await;
         let filler = Job::new("filler", None, async {});
@@ -983,7 +1088,7 @@ mod tests {
             broker(&bus, ServiceKind::Dbgate),
             broker(&bus, ServiceKind::Game),
         );
-        let shared = shared(1, 8).await;
+        let shared = shared(&bus, 1, 8).await;
         let release = block_lane(&shared, LaneKey::Unkeyed(0));
         let shutdown = CancellationToken::new();
         let served = start(server, shared, &shutdown);
@@ -1011,7 +1116,7 @@ mod tests {
             broker(&bus, ServiceKind::Dbgate),
             broker(&bus, ServiceKind::Game),
         );
-        let shared = shared(1, 8).await;
+        let shared = shared(&bus, 1, 8).await;
         let release = block_lane(&shared, LaneKey::Unkeyed(0));
         let shutdown = CancellationToken::new();
         let served = start(server, shared, &shutdown);

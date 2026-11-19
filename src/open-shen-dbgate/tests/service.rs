@@ -3,22 +3,28 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use open_shen_data::{BlobKind, DatabaseConfig, SealedBlob};
-use open_shen_dbgate::{DbgateConfig, run};
-use open_shen_transport::catalogue::dbgate;
+use open_shen_data::{BlobKind, DatabaseConfig, SealedBlob, Store};
+use open_shen_dbgate::{DbgateConfig, DbgateError, run};
+use open_shen_protobuf::Message;
+use open_shen_transport::catalogue::{dbgate, node};
 use open_shen_transport::proto::{
-    AppendOfflineOpReq, BlockData, FindPlayerRsp, GetPlayerUidReq, LoadBlocksReq, LoadPlayerReq,
-    SaveBlocksReq, SavePlayerReq, SaveResult, TrimOfflineOpsReq,
+    AppendOfflineOpReq, BlockData, DeleteBlocksReq, FindPlayerRsp, GetPlayerUidReq,
+    HeartbeatResult, HoldLoginsRsp, ListGachaRecordsReq, LoadBlocksReq, LoadPlayerReq,
+    RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
+    TrimOfflineOpsReq,
 };
 use open_shen_transport::{
-    Broker, BrokerConfig, BrokerError, Context, FailStatus, Identity, InProcessBus, Region, Rpc,
-    Scope, ServerId, ServiceKind,
+    Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
+    QueueGroup, Region, Rpc, Scope, ServerId, ServiceKind,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{BlockId, Retcode, Uid};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 static NEXT_FILE: AtomicU32 = AtomicU32::new(0);
+
+const UID: u32 = 100_000_000;
+const WAIT: Duration = Duration::from_secs(10);
 
 /// `player.find` read with a bytes body where `FindPlayerReq` holds its nickname string.
 const FIND_WITH_BYTES: Rpc<AppendOfflineOpReq, FindPlayerRsp> =
@@ -87,6 +93,49 @@ async fn until_served(client: &Broker) {
     }
 }
 
+/// Sends `req` once `rpc` is subscribed; `until_served` only waits for the first subject.
+async fn once_served<Q: Message, R: Message>(
+    client: &Broker,
+    rpc: &Rpc<Q, R>,
+    req: &Q,
+) -> Result<R, BrokerError> {
+    let route = client.route(rpc);
+    let subscribed = async {
+        loop {
+            match client.request(&route, req, &Context::default()).await {
+                Err(BrokerError::NoResponders { .. }) => tokio::task::yield_now().await,
+                reply => break reply,
+            }
+        }
+    };
+    tokio::time::timeout(WAIT, subscribed)
+        .await
+        .expect("the subject is served")
+}
+
+fn node_group() -> Delivery {
+    Delivery::Queue(QueueGroup::service(ServiceKind::Node))
+}
+
+async fn stored_block_ids(db: &TempDb) -> Vec<u32> {
+    let store = Store::connect(&db.config(1).database).await.unwrap();
+    let blocks = store.load_blocks_after(Uid(UID), BlockId(0), 16).await;
+    store.close().await;
+    blocks
+        .unwrap()
+        .iter()
+        .map(|block| block.block_id.0)
+        .collect()
+}
+
+fn delete_blocks(ids: &[u32]) -> DeleteBlocksReq {
+    DeleteBlocksReq {
+        uid: UID,
+        block_ids: ids.to_vec(),
+        ..DeleteBlocksReq::default()
+    }
+}
+
 async fn save_blocks(client: &Broker, ids: impl IntoIterator<Item = u32>) {
     let blob = SealedBlob::seal(BlobKind::Block, b"block").unwrap();
     let blocks = ids.into_iter().map(|block_id| BlockData {
@@ -100,9 +149,7 @@ async fn save_blocks(client: &Broker, ids: impl IntoIterator<Item = u32>) {
         blocks: blocks.collect(),
         ..SaveBlocksReq::default()
     };
-    let route = client.route(&dbgate::BLOCK_SAVE);
-    let reply = client
-        .request(&route, &req, &Context::default())
+    let reply = once_served(client, &dbgate::BLOCK_SAVE, &req)
         .await
         .unwrap();
     assert!(
@@ -244,6 +291,230 @@ async fn a_trim_past_the_last_issued_seq_is_answered_fail() {
         (reply.retcode, reply.removed, reply.parked),
         (Retcode::FAIL.0, 0, 0)
     );
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dbgate_lists_itself_with_node_after_serving_and_leaves_on_shutdown() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let register = node.route(&node::SERVER_REGISTER);
+    let mut register = node.serve(&register, node_group()).await.unwrap();
+    let unregister = node.topic(&node::SERVER_UNREGISTER);
+    let mut unregister = node.subscribe(&unregister, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+
+    let request = tokio::time::timeout(WAIT, register.next())
+        .await
+        .expect("dbgate registers")
+        .unwrap();
+    assert_eq!(request.sender.kind, ServiceKind::Dbgate);
+    // A game may not call `gacha.list`, but its refusal shows the last subject is served.
+    let game = broker(&bus, ServiceKind::Game, 1);
+    let last_subscribed = ListGachaRecordsReq {
+        uid: UID,
+        size: 1,
+        ..ListGachaRecordsReq::default()
+    };
+    let route = game.route(&dbgate::GACHA_LIST);
+    let listed = game
+        .request(&route, &last_subscribed, &Context::default())
+        .await;
+    assert!(
+        !matches!(listed, Err(BrokerError::NoResponders { .. })),
+        "registered before serving every subject"
+    );
+    let reply = RegisterServerRsp {
+        retcode: Retcode::SUCC.0,
+        node_incarnation: 7,
+        ..RegisterServerRsp::default()
+    };
+    request.reply(&reply).await.unwrap();
+
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+    let left = tokio::time::timeout(WAIT, unregister.next()).await;
+    assert_eq!(
+        left.expect("dbgate unregisters").unwrap().sender.kind,
+        ServiceKind::Dbgate
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_superseded_dbgate_shuts_down() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let register = node.route(&node::SERVER_REGISTER);
+    let mut register = node.serve(&register, node_group()).await.unwrap();
+    let heartbeat = node.route(&node::SERVER_HEARTBEAT);
+    let mut heartbeat = node.serve(&heartbeat, node_group()).await.unwrap();
+    let config = DbgateConfig {
+        heartbeat_interval: Duration::from_millis(20),
+        ..db.config(1)
+    };
+    let served = tokio::spawn(run(
+        config,
+        broker(&bus, ServiceKind::Dbgate, 1),
+        shutdown.clone(),
+    ));
+
+    let request = tokio::time::timeout(WAIT, register.next())
+        .await
+        .unwrap()
+        .unwrap();
+    let registered = RegisterServerRsp {
+        retcode: Retcode::SUCC.0,
+        node_incarnation: 7,
+        ..RegisterServerRsp::default()
+    };
+    request.reply(&registered).await.unwrap();
+    let request = tokio::time::timeout(WAIT, heartbeat.next())
+        .await
+        .unwrap()
+        .unwrap();
+    let superseded = ServerHeartbeatRsp {
+        retcode: Retcode::SUCC.0,
+        result: HeartbeatResult::SUPERSEDED,
+        node_incarnation: 7,
+        ..ServerHeartbeatRsp::default()
+    };
+    request.reply(&superseded).await.unwrap();
+
+    let ended = tokio::time::timeout(WAIT, served)
+        .await
+        .expect("dbgate stops");
+    assert!(matches!(ended.unwrap(), Err(DbgateError::Superseded)));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn block_delete_for_an_online_uid_is_refused_with_another_login() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let hold = node.route(&node::PLAYER_HOLD);
+    let mut hold = node.serve(&hold, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+    let game = broker(&bus, ServiceKind::Game, 1);
+    until_served(&game).await;
+    save_blocks(&game, [1, 2]).await;
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let req = delete_blocks(&[1]);
+    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
+    let online = async {
+        let request = tokio::time::timeout(WAIT, hold.next())
+            .await
+            .unwrap()
+            .unwrap();
+        let refused = HoldLoginsRsp {
+            retcode: Retcode::ANOTHER_LOGIN.0,
+            ..HoldLoginsRsp::default()
+        };
+        request.reply(&refused).await.unwrap();
+    };
+    let (reply, ()) = tokio::join!(delete, online);
+    let reply = reply.unwrap();
+    assert_eq!(
+        (reply.retcode, reply.deleted),
+        (Retcode::ANOTHER_LOGIN.0, 0)
+    );
+    assert_eq!(stored_block_ids(&db).await, [1, 2]);
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn block_delete_takes_the_hold_before_deleting() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let hold = node.route(&node::PLAYER_HOLD);
+    let mut hold = node.serve(&hold, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+    let game = broker(&bus, ServiceKind::Game, 1);
+    until_served(&game).await;
+    save_blocks(&game, [1, 2]).await;
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let req = delete_blocks(&[1, 9]);
+    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
+    let held = async {
+        let request = tokio::time::timeout(WAIT, hold.next())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(request.sender.kind, ServiceKind::Dbgate);
+        assert_eq!(
+            (request.message.uid, request.message.hold_ms),
+            (UID, 30_000)
+        );
+        assert_eq!(
+            stored_block_ids(&db).await,
+            [1, 2],
+            "deleted before the hold"
+        );
+        let granted = HoldLoginsRsp {
+            retcode: Retcode::SUCC.0,
+            ..HoldLoginsRsp::default()
+        };
+        request.reply(&granted).await.unwrap();
+    };
+    let (reply, ()) = tokio::join!(delete, held);
+    let reply = reply.unwrap();
+    assert_eq!((reply.retcode, reply.deleted), (Retcode::SUCC.0, 1));
+    assert_eq!(stored_block_ids(&db).await, [2]);
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn block_delete_without_a_node_is_unavailable_and_deletes_nothing() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let served = start(&bus, 1, &db, &shutdown);
+    let game = broker(&bus, ServiceKind::Game, 1);
+    until_served(&game).await;
+    save_blocks(&game, [1]).await;
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let reply = once_served(&admin, &dbgate::BLOCK_DELETE, &delete_blocks(&[1])).await;
+    assert!(matches!(
+        reply,
+        Err(BrokerError::Remote {
+            status: FailStatus::Unavailable,
+            ..
+        })
+    ));
+    assert_eq!(stored_block_ids(&db).await, [1]);
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn block_delete_gives_up_on_a_slow_node_before_the_caller_times_out() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let node = broker(&bus, ServiceKind::Node, 1);
+    let hold = node.route(&node::PLAYER_HOLD);
+    let mut hold = node.serve(&hold, node_group()).await.unwrap();
+    let served = start(&bus, 1, &db, &shutdown);
+    let game = broker(&bus, ServiceKind::Game, 1);
+    until_served(&game).await;
+    save_blocks(&game, [1]).await;
+
+    let admin = broker(&bus, ServiceKind::Admin, 1);
+    let req = delete_blocks(&[1]);
+    let delete = once_served(&admin, &dbgate::BLOCK_DELETE, &req);
+    let (reply, unanswered) = tokio::join!(delete, hold.next());
+    assert!(
+        matches!(
+            reply,
+            Err(BrokerError::Remote {
+                status: FailStatus::Unavailable,
+                ..
+            })
+        ),
+        "{reply:?}"
+    );
+    drop(unanswered);
+    assert_eq!(stored_block_ids(&db).await, [1]);
     shutdown.cancel();
     served.await.unwrap().unwrap();
 }

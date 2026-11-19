@@ -7,8 +7,8 @@ use open_shen_data::{
     PlayerWrite, SealedBlob, UidRow,
 };
 use open_shen_transport::proto::{
-    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, FindPlayerReq,
-    GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, OfflineOpData,
+    self, AppendGachaRecordsReq, AppendOfflineOpReq, BlockData, DeadOfflineOp, DeleteBlocksReq,
+    FindPlayerReq, GachaRecordData, GetPlayerUidRsp, ImportPlayerReq, LoadPlayerRsp, OfflineOpData,
     ParkOfflineOpReq, PlayerRowSummary, SaveBlocksReq, SaveHomeReq, SavePlayerReq,
     TrimOfflineOpsReq, UidStandingRsp, find_player_req,
 };
@@ -24,6 +24,9 @@ const MAX_NICKNAME: usize = 64;
 const MAX_REASON: usize = 1024;
 const DEFAULT_FIND_LIMIT: u32 = 20;
 const MAX_FIND_LIMIT: u32 = 100;
+const MAX_BLOCKS_PER_SAVE: usize = 1000;
+/// The admin import sends the ids to delete in requests of at most this many.
+const MAX_BLOCKS_PER_DELETE: usize = 1000;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub(crate) enum InvalidRequest {
@@ -35,12 +38,16 @@ pub(crate) enum InvalidRequest {
     ZeroVersion,
     #[error("offline op payload of {0} bytes is over 65536")]
     PayloadTooLarge(usize),
+    #[error("{0} blocks in one save, over {MAX_BLOCKS_PER_SAVE}")]
+    TooManyBlocks(usize),
     #[error("block {0} listed twice")]
     DuplicateBlock(u32),
     #[error("block id 0, the paging cursor's start")]
     ZeroBlock,
     #[error("nickname of {0} bytes is over 64")]
     NicknameTooLong(usize),
+    #[error("{0} block ids in one delete, over {MAX_BLOCKS_PER_DELETE}")]
+    TooManyDeletes(usize),
     #[error("dead seq {seq} is above upto_seq {upto}")]
     DeadAboveUpto { seq: u64, upto: u64 },
     #[error("park reason of {0} bytes is over 1024")]
@@ -99,6 +106,9 @@ pub(crate) fn player_write(req: SavePlayerReq) -> Result<PlayerWrite, InvalidReq
 
 pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>), InvalidRequest> {
     let owner = uid(req.uid)?;
+    if req.blocks.len() > MAX_BLOCKS_PER_SAVE {
+        return Err(InvalidRequest::TooManyBlocks(req.blocks.len()));
+    }
     let mut seen = HashSet::with_capacity(req.blocks.len());
     let mut writes = Vec::with_capacity(req.blocks.len());
     for block in req.blocks {
@@ -115,6 +125,14 @@ pub(crate) fn block_writes(req: SaveBlocksReq) -> Result<(Uid, Vec<BlockWrite>),
         });
     }
     Ok((owner, writes))
+}
+
+pub(crate) fn block_deletes(req: DeleteBlocksReq) -> Result<(Uid, Vec<BlockId>), InvalidRequest> {
+    if req.block_ids.len() > MAX_BLOCKS_PER_DELETE {
+        return Err(InvalidRequest::TooManyDeletes(req.block_ids.len()));
+    }
+    let ids = req.block_ids.into_iter().map(BlockId).collect();
+    Ok((uid(req.uid)?, ids))
 }
 
 pub(crate) fn home_write(req: SaveHomeReq) -> Result<HomeWrite, InvalidRequest> {
@@ -456,6 +474,46 @@ mod tests {
             ..SaveBlocksReq::default()
         };
         assert_eq!(block_writes(req), Err(InvalidRequest::DuplicateBlock(3)));
+    }
+
+    #[test]
+    fn a_save_over_the_block_limit_is_invalid() {
+        let blocks = |count: u32| SaveBlocksReq {
+            uid: 7,
+            blocks: (1..=count)
+                .map(|block_id| BlockData {
+                    block_id,
+                    data_version: 1,
+                    ..BlockData::default()
+                })
+                .collect(),
+            ..SaveBlocksReq::default()
+        };
+        assert_eq!(
+            block_writes(blocks(1001)),
+            Err(InvalidRequest::TooManyBlocks(1001))
+        );
+        assert_eq!(block_writes(blocks(1000)).unwrap().1.len(), 1000);
+    }
+
+    #[test]
+    fn a_delete_over_the_id_limit_is_invalid() {
+        let delete = |count: u32| DeleteBlocksReq {
+            uid: 7,
+            block_ids: (1..=count).collect(),
+            ..DeleteBlocksReq::default()
+        };
+        assert_eq!(
+            block_deletes(delete(1001)),
+            Err(InvalidRequest::TooManyDeletes(1001))
+        );
+        let (uid, ids) = block_deletes(delete(1000)).unwrap();
+        assert_eq!((uid, ids.len(), ids[999]), (Uid(7), 1000, BlockId(1000)));
+        let unowned = DeleteBlocksReq {
+            uid: 0,
+            ..delete(1)
+        };
+        assert_eq!(block_deletes(unowned), Err(InvalidRequest::ZeroUid));
     }
 
     #[test]

@@ -1,9 +1,14 @@
+use std::time::Duration;
+
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
 use open_shen_data::{Backend, DatabaseConfig};
+use open_shen_transport::BrokerConfig;
 use serde::Deserialize;
 use tokio::sync::Semaphore;
 
 pub(crate) const MAX_BLOCK_PAGE: u32 = 30;
+/// The hold waits on the player's lane, so a slow node must not stall its saves for long.
+const MAX_NODE_HOLD_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -16,6 +21,12 @@ pub struct DbgateConfig {
     pub block_page: u32,
     pub drain_timeout_ms: u64,
     pub delete_grace_secs: u64,
+    /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
+    #[serde(skip)]
+    pub heartbeat_interval: Duration,
+    /// `[broker] request_timeout_ms` up to `MAX_NODE_HOLD_TIMEOUT`, set by `load_config`.
+    #[serde(skip)]
+    pub node_hold_timeout: Duration,
 }
 
 impl Default for DbgateConfig {
@@ -28,17 +39,31 @@ impl Default for DbgateConfig {
             block_page: 16,
             drain_timeout_ms: 10_000,
             delete_grace_secs: 7 * 24 * 60 * 60,
+            heartbeat_interval: Duration::from_secs(5),
+            node_hold_timeout: MAX_NODE_HOLD_TIMEOUT,
         }
     }
 }
 
+/// Reads `[dbgate]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<DbgateConfig, ConfigError> {
-    let config: DbgateConfig = doc.section("dbgate")?;
+    let mut config: DbgateConfig = doc.section("dbgate")?;
     validate(&config).map_err(|(key, detail)| ConfigError::Invalid {
         path: "dbgate".into(),
         key,
         detail,
     })?;
+    let broker: BrokerConfig = doc.section("broker")?;
+    if broker.heartbeat_interval_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "broker".into(),
+            key: "heartbeat_interval_ms",
+            detail: "must be above 0".into(),
+        });
+    }
+    config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.node_hold_timeout =
+        Duration::from_millis(broker.request_timeout_ms).min(MAX_NODE_HOLD_TIMEOUT);
     Ok(config)
 }
 
@@ -67,9 +92,16 @@ fn validate(config: &DbgateConfig) -> Result<(), (&'static str, String)> {
 mod tests {
     use super::*;
 
-    fn load(body: &str) -> Result<DbgateConfig, ConfigError> {
-        let text = format!("[dbgate]\n{body}\n[dbgate.database]\nurl = \"sqlite::memory:\"\n");
+    fn load_with_broker(body: &str, broker: &str) -> Result<DbgateConfig, ConfigError> {
+        let text = format!(
+            "[dbgate]\n{body}\n[dbgate.database]\nurl = \"sqlite::memory:\"\n\
+             [broker]\nkind = \"in_process\"\n{broker}\n"
+        );
         load_config(&ConfigDoc::from_parts(&text, Vec::new()).unwrap())
+    }
+
+    fn load(body: &str) -> Result<DbgateConfig, ConfigError> {
+        load_with_broker(body, "")
     }
 
     fn rejected_key(result: Result<DbgateConfig, ConfigError>) -> &'static str {
@@ -87,6 +119,23 @@ mod tests {
         assert_eq!(config.block_page, 16);
         assert_eq!(config.drain_timeout_ms, 10_000);
         assert_eq!(config.delete_grace_secs, 604_800);
+        assert_eq!(config.heartbeat_interval, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn the_heartbeat_interval_is_read_from_the_broker_section() {
+        let config = load_with_broker("", "heartbeat_interval_ms = 750").unwrap();
+        assert_eq!(config.heartbeat_interval, Duration::from_millis(750));
+        let zero = load_with_broker("", "heartbeat_interval_ms = 0");
+        assert_eq!(rejected_key(zero), "heartbeat_interval_ms");
+    }
+
+    #[test]
+    fn the_node_hold_timeout_is_the_broker_request_timeout_up_to_a_second() {
+        let config = load("").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_secs(1));
+        let config = load_with_broker("", "request_timeout_ms = 500").unwrap();
+        assert_eq!(config.node_hold_timeout, Duration::from_millis(500));
     }
 
     #[test]

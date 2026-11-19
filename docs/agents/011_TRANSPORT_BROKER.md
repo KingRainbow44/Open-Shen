@@ -1184,3 +1184,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [11-18-2026] (20:09:13) Review fix. Node's probe and its `DOWN` change keep the unreachable
   report's trace but drop its uid, since a failed login's report carries that player's uid; the
   probe trace test now publishes with a uid and was seen failing on `Some(Uid(7))`.
+- [11-18-2026] (19:37:54) From 029's branch: dbgate now serves `R.dbgate.block.delete` (admin)
+  and sends `R.node.player.hold` before it deletes, as the catalogue table's rows say, and
+  registers with node through the presence helper, so the discovery list names dbgate too. No
+  catalogue or proto change.
