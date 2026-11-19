@@ -11,7 +11,7 @@ the avatar save part and the avatar login notifies.
 
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   equip guids), `avatar_data_notify` (team fields from `team::fill_avatar_data`), `notify_all` (the
-  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its weapon
+  `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with its artifacts and its weapon
   (gadget id from the weapon row, empty ability and renderer blocks), `level_prop_pair` (the
   `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props` (`AvatarPropNotify` with
   the level, exp and promote level that changed).
@@ -40,9 +40,10 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
-  levels and the worn weapon's link included.
-- `props.rs`: `base_props`, `max_energy`, `rebuild_base` and `rebuild_equip` for
-  `PropSources::Base` and `Equip`, `fight_prop_map` totals.
+  levels and the worn weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included.
+- `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement
+  affix, artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`,
+  `rebuild_base` and `rebuild_equip` for `PropSources::Base` and `Equip`, `fight_prop_map` totals.
   - [ ] **In-game:** finish the born screen and open the traveler's attributes page; the ATK
     shown includes the Dull Blade's 23 base ATK.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born

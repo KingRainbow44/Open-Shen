@@ -2,6 +2,7 @@
 
 pub mod avatar;
 pub mod basic;
+pub mod equip;
 pub mod event;
 pub mod intent;
 pub mod item;

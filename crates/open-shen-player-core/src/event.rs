@@ -5,6 +5,7 @@ use tracing::error;
 
 use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
+use crate::equip::EquipSlot;
 use crate::item::ObtainedItem;
 
 /// Every player-core module publishes this one event; subscribers match on `kind`.
@@ -72,6 +73,11 @@ pub enum PlayerEventKind {
     AvatarPromoted {
         guid: Guid,
         promote_level: u32,
+    },
+    /// Once per avatar whose slot changed, both of a swap.
+    EquipChanged {
+        avatar: Guid,
+        slot: EquipSlot,
     },
 }
 

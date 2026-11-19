@@ -15,6 +15,7 @@ use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use info::{avatar_data_notify, avatar_info, level_prop_pair, notify_all};
+pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
     AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
     promote, upgrade,

@@ -9,6 +9,7 @@ message AvatarBin
   field 7 depot_id uint32 implicit
   field 8 depots DepotBin repeated
   field 9 weapon_guid fixed64 implicit
+  field 10 relic_guids fixed64 repeated
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 7 choose_avatar_guid fixed64 implicit

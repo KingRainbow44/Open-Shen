@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     AbilitySyncStateInfo, AvatarDataNotify, AvatarFetterInfo, AvatarInfo, AvatarPropNotify,
-    AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo, SceneWeaponInfo,
-    prop_value,
+    AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
+    SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
 use open_shen_types::LifeState;
 
@@ -121,6 +121,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
             .collect(),
         skill_depot_id: info.skill_depot_id,
         weapon: scene_weapon(world, avatar),
+        reliquary_list: worn_relics(world, avatar),
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
         wearing_flycloak_id: info.wearing_flycloak_id,
@@ -143,8 +144,30 @@ fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
         .flatten()
 }
 
+fn worn_relics(world: &World, avatar: Entity) -> Vec<SceneReliquaryInfo> {
+    let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
+    equipment
+        .relics
+        .into_iter()
+        .flatten()
+        .filter_map(|relic| scene_relic(world, relic))
+        .collect()
+}
+
+/// `None` for an artifact the pack lacks.
+pub(crate) fn scene_relic(world: &World, relic: Entity) -> Option<SceneReliquaryInfo> {
+    let summary = world.get::<EquipSummary>(relic)?;
+    Some(SceneReliquaryInfo {
+        item_id: summary.item_id.0,
+        guid: world.get::<ObjectGuid>(relic)?.0.0,
+        level: summary.level,
+        promote_level: summary.promote_level,
+        ..Default::default()
+    })
+}
+
 /// World-scene sets the entity id; official always sends the ability and renderer blocks.
-fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
+pub(crate) fn scene_weapon(world: &World, avatar: Entity) -> Option<SceneWeaponInfo> {
     let weapon = world.get::<Equipment>(avatar)?.weapon?;
     let summary = world.get::<EquipSummary>(weapon)?;
     let data = &world.resource::<GameData>().0;
