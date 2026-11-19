@@ -184,6 +184,10 @@ pub struct GroupsSection {
     pub pass_every_ms: u64,
     /// Stands in for `VISION_LEVEL_HALF_REMOTE` until that level is recovered.
     pub half_remote_level: VisionLevelName,
+    /// Official `lua_script_cache_map_clear_time`: a group script no world fetched this long goes.
+    pub script_idle_ms: u64,
+    /// Official `lua_gc_interval`, how often idle group scripts are looked for.
+    pub script_evict_every_ms: u64,
 }
 
 impl Default for GroupsSection {
@@ -193,7 +197,19 @@ impl Default for GroupsSection {
             max_unloads_per_pass: 50,
             pass_every_ms: 1_000,
             half_remote_level: VisionLevelName::Normal,
+            script_idle_ms: 300_000,
+            script_evict_every_ms: 120_000,
         }
+    }
+}
+
+impl GroupsSection {
+    pub fn script_idle(&self) -> Duration {
+        Duration::from_millis(self.script_idle_ms)
+    }
+
+    pub fn script_evict_every(&self) -> Duration {
+        Duration::from_millis(self.script_evict_every_ms)
     }
 }
 
@@ -593,6 +609,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
         });
     }
     check_lua(&game.lua)?;
+    check_groups(&game.groups)?;
     check_audit(&game.audit)?;
     check_console(&game.console)?;
     let resources = doc.section("resources")?;
@@ -632,6 +649,18 @@ fn check_lua(limits: &VmLimits) -> Result<(), ConfigError> {
         }),
         None => Ok(()),
     }
+}
+
+/// `tokio::time::interval` panics on a zero period.
+fn check_groups(section: &GroupsSection) -> Result<(), ConfigError> {
+    if section.script_evict_every_ms == 0 {
+        return Err(ConfigError::Invalid {
+            path: "game.groups".into(),
+            key: "script_evict_every_ms",
+            detail: "must be at least 1".into(),
+        });
+    }
+    Ok(())
 }
 
 /// An `http` or `https` url, as official `is_ssl` allows either, and a timeout above zero.
@@ -709,6 +738,8 @@ mod tests {
         assert_eq!(game.groups.unload_delay_ms, 10_000);
         assert_eq!(game.groups.max_unloads_per_pass, 50);
         assert_eq!(game.groups.pass_every_ms, 1_000);
+        assert_eq!(game.groups.script_idle(), Duration::from_secs(300));
+        assert_eq!(game.groups.script_evict_every(), Duration::from_secs(120));
         assert_eq!(game.audit.url, None);
         assert_eq!(game.audit.timeout_ms, 5_000);
         assert_eq!(game.audit.nickname_monthly_limit, 5);
@@ -722,6 +753,17 @@ mod tests {
         assert!(game.gcg.match_punish_secs.is_empty());
         assert_eq!(game.home.furniture_make_slots_fallback, None);
         assert_eq!(config.resources.path, std::path::Path::new("pack"));
+    }
+
+    #[test]
+    fn idle_group_script_eviction_reads_its_two_keys_and_refuses_a_zero_period() {
+        let section = "[game.groups]\nscript_idle_ms = 1000\nscript_evict_every_ms = 500\n";
+        let groups = load(section).unwrap().game.groups;
+        assert_eq!(groups.script_idle(), Duration::from_secs(1));
+        assert_eq!(groups.script_evict_every(), Duration::from_millis(500));
+        assert!(load("[game.groups]\nscript_idle_ms = 0\n").is_ok());
+        let zero = load("[game.groups]\nscript_evict_every_ms = 0\n");
+        assert!(zero.is_err());
     }
 
     #[test]

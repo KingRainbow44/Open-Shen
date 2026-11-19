@@ -120,7 +120,9 @@ impl GameServer {
         let _saver_guard = saver_stop.clone().drop_guard();
         let login_save = config.game.login_save;
         let cache = scripts.inputs.cache.clone();
-        let evictor = tokio::spawn(evict_idle_groups(cache, stop.clone()));
+        let groups = &config.game.groups;
+        let (idle, every) = (groups.script_idle(), groups.script_evict_every());
+        let evictor = tokio::spawn(evict_idle_groups(cache, idle, every, stop.clone()));
         let preset = Arc::new(WorldPreset::new(&config.game, layouts, vision, scripts));
         let (saves, save_events, saver) =
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
@@ -230,20 +232,20 @@ async fn drain_audits(audits: &TaskTracker, within: Duration) {
     }
 }
 
-/// Official `lua_script_cache_map_clear_time`.
-const GROUP_IDLE: Duration = Duration::from_secs(300);
-/// Official `lua_gc_interval`.
-const GROUP_EVICT_EVERY: Duration = Duration::from_secs(120);
-
-/// Drops the group structs no world fetched for `GROUP_IDLE`, every `GROUP_EVICT_EVERY`.
-async fn evict_idle_groups(cache: Arc<ScriptCache>, stop: CancellationToken) {
-    let mut every = tokio::time::interval(GROUP_EVICT_EVERY);
+/// Drops the group structs no world fetched for `idle`, every `period`.
+async fn evict_idle_groups(
+    cache: Arc<ScriptCache>,
+    idle: Duration,
+    period: Duration,
+    stop: CancellationToken,
+) {
+    let mut every = tokio::time::interval(period);
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
             _ = every.tick() => {
                 let now = tokio::time::Instant::now().into_std();
-                let evicted = cache.evict_idle(GROUP_IDLE, now);
+                let evicted = cache.evict_idle(idle, now);
                 if evicted > 0 {
                     debug!("evicted {evicted} idle group scripts");
                 }
@@ -310,9 +312,11 @@ mod tests {
         vm.unload(&ChunkKey::Group(GroupId(7)));
 
         let stop = CancellationToken::new();
-        let timer = tokio::spawn(evict_idle_groups(cache.clone(), stop.clone()));
+        let groups = config::GroupsSection::default();
+        let (idle, every) = (groups.script_idle(), groups.script_evict_every());
+        let timer = tokio::spawn(evict_idle_groups(cache.clone(), idle, every, stop.clone()));
 
-        tokio::time::sleep(GROUP_IDLE + 2 * GROUP_EVICT_EVERY).await;
+        tokio::time::sleep(idle + 2 * every).await;
         stop.cancel();
         timer.await.unwrap();
 
