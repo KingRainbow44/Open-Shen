@@ -215,8 +215,8 @@ fn payload_entity_id(data: &CombatData) -> Option<u32> {
     Some(id)
 }
 
-/// Avatars belong to their owner; anything else to the peer holding its `Authority`.
-pub(crate) fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
+/// Official `isAuthorityOf`: avatars belong to their owner, anything else to its `Authority` peer.
+pub fn controls(world: &World, ctx: &InvokeCtx, entity: Entity) -> bool {
     if world.get::<Avatar>(entity).is_some() {
         return owner_of(world, entity).is_some_and(|(_, uid)| uid == ctx.uid);
     }

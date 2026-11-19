@@ -122,7 +122,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
-  (the authority table), `recipients`, `forward_rule`, `plan_forwards`, `group_receivers`.
+  (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
+  `group_receivers`.
 - `src/kind.rs`: `SceneKind` with its `sight` mode, `SceneLifetime`, the scene kind markers.
 - `src/lib.rs`: Module list and `PLUGIN`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location
@@ -154,8 +155,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
-- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `allowed_avatars`, `field_avatars`,
-  `sync_scene_team` (switches and member changes).
+- `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `allowed_avatars`,
+  `field_avatars`, `sync_scene_team` (switches and member changes).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
