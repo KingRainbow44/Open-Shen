@@ -12,12 +12,16 @@ use crate::excel::avatar::{
 };
 use crate::excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow};
 use crate::excel::item::ConstValues;
+use crate::excel::monster::{
+    MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow, MonsterRow,
+};
+use crate::excel::npc::NpcRow;
 use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::scene::{
-    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    LevelTagRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -104,6 +108,13 @@ const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
+const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
+const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
+const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
+const MONSTER_DESCRIBE_EXCEL: &str = "ExcelBinOutput/MonsterDescribeExcelConfigData.json";
+const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.json";
+const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
+const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 
@@ -152,6 +163,22 @@ pub struct GadgetTables {
 }
 
 #[derive(Debug, Default)]
+pub struct MonsterTables {
+    pub monsters: Table<MonsterRow>,
+    /// Keyed by level.
+    pub curves: Table<MonsterCurveRow>,
+    /// Keyed by `MonsterRow::describe_id`.
+    pub describes: Table<MonsterDescribeRow>,
+    pub affixes: Table<MonsterAffixRow>,
+    pub multi_players: Table<MonsterMultiPlayerRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct NpcTables {
+    pub npcs: Table<NpcRow>,
+}
+
+#[derive(Debug, Default)]
 pub struct SceneTables {
     pub scenes: Table<SceneRow>,
     pub points: HashMap<SceneId, ScenePoints>,
@@ -161,6 +188,8 @@ pub struct SceneTables {
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
     pub weathers: Table<WeatherRow>,
     pub vision: VisionRows,
+    /// Keyed by world level.
+    pub world_levels: Table<WorldLevelRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -241,6 +270,13 @@ const OPEN_STATE_UNKNOWN: &[UnknownField<OpenStateRow>] = &[("cond.condType", |r
     row.cond
         .iter()
         .filter(|cond| cond.cond_type == OpenStateCondType::Unknown)
+        .count()
+})];
+
+const MONSTER_UNKNOWN: &[UnknownField<MonsterRow>] = &[("propGrowCurves.type", |row| {
+    row.prop_grow_curves
+        .iter()
+        .filter(|curve| curve.prop_type == FightProp::Unknown)
         .count()
 })];
 
@@ -367,6 +403,46 @@ impl GadgetTables {
     }
 }
 
+impl MonsterTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let monsters: Vec<MonsterRow> = load.rows(MONSTER_EXCEL);
+        warn_unknown(MONSTER_EXCEL, &monsters, MONSTER_UNKNOWN);
+        let tables = Self {
+            monsters: load.table(MONSTER_EXCEL, monsters),
+            curves: load.read_table(MONSTER_CURVE_EXCEL),
+            describes: load.read_table(MONSTER_DESCRIBE_EXCEL),
+            affixes: load.read_table(MONSTER_AFFIX_EXCEL),
+            multi_players: load.read_table(MONSTER_MULTI_PLAYER_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.monsters.len(),
+            self.curves.len(),
+            self.describes.len(),
+            self.affixes.len(),
+            self.multi_players.len(),
+        ]
+    }
+}
+
+impl NpcTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let tables = Self {
+            npcs: load.read_table(NPC_EXCEL),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![self.npcs.len()]
+    }
+}
+
 impl SceneTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
@@ -379,6 +455,7 @@ impl SceneTables {
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
+        let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -417,6 +494,7 @@ impl SceneTables {
             level_tags,
             weathers,
             vision: vision_rows,
+            world_levels,
         })
     }
 
@@ -430,6 +508,7 @@ impl SceneTables {
             self.level_tags.len(),
             self.weathers.len(),
             self.vision.len(),
+            self.world_levels.len(),
         ]
     }
 }

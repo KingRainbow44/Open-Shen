@@ -96,6 +96,14 @@ pub struct WeatherRow {
     pub priority: u32,
 }
 
+/// Keyed by world level, 1 to 9 in 7.2; `monster_level` is the level monsters scale toward.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorldLevelRow {
+    pub level: u32,
+    pub monster_level: u32,
+}
+
 impl Row for SceneRow {
     type Key = SceneId;
     fn key(&self) -> SceneId {
@@ -128,6 +136,13 @@ impl Row for WeatherRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.area_id
+    }
+}
+
+impl Row for WorldLevelRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.level
     }
 }
 
@@ -177,6 +192,17 @@ mod tests {
         assert_eq!(rows[0].cond[0].param1, 1001);
         assert!(rows[1].is_default_valid);
         assert!(rows[1].cond.is_empty());
+    }
+
+    #[test]
+    fn a_world_level_row_is_keyed_by_level() {
+        let rows: Vec<WorldLevelRow> = serde_json::from_str(
+            r#"[{"level": 1, "monsterLevel": 26},
+                {"JFLEBOPMNOO": -10, "level": 9, "monsterLevel": 100}]"#,
+        )
+        .unwrap();
+        assert_eq!((rows[0].key(), rows[0].monster_level), (1, 26));
+        assert_eq!((rows[1].key(), rows[1].monster_level), (9, 100));
     }
 
     #[test]

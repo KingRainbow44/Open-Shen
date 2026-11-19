@@ -4,7 +4,10 @@ use std::time::Instant;
 
 use tracing::{info, warn};
 
-use crate::area::{Area, AvatarTables, GadgetTables, ItemTables, SceneTables, WeaponTables};
+use crate::area::{
+    Area, AvatarTables, GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables,
+    WeaponTables,
+};
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
 use crate::index::PathHashIndex;
@@ -20,6 +23,8 @@ pub struct ResourcePack {
     item: Option<ItemTables>,
     scene: Option<SceneTables>,
     gadget: Option<GadgetTables>,
+    monster: Option<MonsterTables>,
+    npc: Option<NpcTables>,
     names: Option<NameIndex>,
 }
 
@@ -37,25 +42,32 @@ impl ResourcePack {
         let started = Instant::now();
         let wants = |area| areas.contains(&area);
         let needs_path_hashes = areas.iter().any(|area| area.reads_path_hashes());
-        let (path_hashes, avatar, weapon, item, scene, gadget, names) = thread::scope(|scope| {
-            let path_hashes = needs_path_hashes
-                .then(|| scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error])));
-            let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
-            let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
-            let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
-            let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
-            let gadget = wants(Area::Gadget).then(|| scope.spawn(|| GadgetTables::load(pack)));
-            let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
-            (
-                join(path_hashes),
-                join(avatar),
-                join(weapon),
-                join(item),
-                join(scene),
-                join(gadget),
-                join(names),
-            )
-        });
+        let (path_hashes, avatar, weapon, item, scene, gadget, monster, npc, names) =
+            thread::scope(|scope| {
+                let path_hashes = needs_path_hashes.then(|| {
+                    scope.spawn(|| PathHashIndex::load(pack).map_err(|error| vec![error]))
+                });
+                let avatar = wants(Area::Avatar).then(|| scope.spawn(|| AvatarTables::load(pack)));
+                let weapon = wants(Area::Weapon).then(|| scope.spawn(|| WeaponTables::load(pack)));
+                let item = wants(Area::Item).then(|| scope.spawn(|| ItemTables::load(pack)));
+                let scene = wants(Area::Scene).then(|| scope.spawn(|| SceneTables::load(pack)));
+                let gadget = wants(Area::Gadget).then(|| scope.spawn(|| GadgetTables::load(pack)));
+                let monster =
+                    wants(Area::Monster).then(|| scope.spawn(|| MonsterTables::load(pack)));
+                let npc = wants(Area::Npc).then(|| scope.spawn(|| NpcTables::load(pack)));
+                let names = wants(Area::Names).then(|| scope.spawn(|| NameIndex::load(pack)));
+                (
+                    join(path_hashes),
+                    join(avatar),
+                    join(weapon),
+                    join(item),
+                    join(scene),
+                    join(gadget),
+                    join(monster),
+                    join(npc),
+                    join(names),
+                )
+            });
 
         let mut errors = Vec::new();
         let resources = Self {
@@ -65,6 +77,8 @@ impl ResourcePack {
             item: collect(item, &mut errors),
             scene: collect(scene, &mut errors),
             gadget: collect(gadget, &mut errors),
+            monster: collect(monster, &mut errors),
+            npc: collect(npc, &mut errors),
             names: collect(names, &mut errors),
             path_hashes: collect(path_hashes, &mut errors).unwrap_or_default(),
         };
@@ -97,6 +111,8 @@ impl ResourcePack {
             item: None,
             scene: None,
             gadget: None,
+            monster: None,
+            npc: None,
             names: None,
         }
     }
@@ -123,6 +139,14 @@ impl ResourcePack {
 
     pub fn set_gadget(&mut self, tables: GadgetTables) {
         self.gadget = Some(tables);
+    }
+
+    pub fn set_monster(&mut self, tables: MonsterTables) {
+        self.monster = Some(tables);
+    }
+
+    pub fn set_npc(&mut self, tables: NpcTables) {
+        self.npc = Some(tables);
     }
 
     pub fn set_names(&mut self, names: NameIndex) {
@@ -166,6 +190,16 @@ impl ResourcePack {
         self.gadget
             .as_ref()
             .expect("gadget tables requested at startup")
+    }
+
+    pub fn monster(&self) -> &MonsterTables {
+        self.monster
+            .as_ref()
+            .expect("monster tables requested at startup")
+    }
+
+    pub fn npc(&self) -> &NpcTables {
+        self.npc.as_ref().expect("npc tables requested at startup")
     }
 
     pub fn names(&self) -> &NameIndex {
@@ -224,6 +258,12 @@ impl ResourcePack {
         }
         if let Some(gadget) = &self.gadget {
             counts.extend(gadget.row_counts());
+        }
+        if let Some(monster) = &self.monster {
+            counts.extend(monster.row_counts());
+        }
+        if let Some(npc) = &self.npc {
+            counts.extend(npc.row_counts());
         }
         if let Some(names) = &self.names {
             counts.push(names.len());

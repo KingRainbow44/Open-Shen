@@ -1,0 +1,7 @@
+[
+  { "id": 21010101, "type": "MONSTER_ORDINARY", "monsterName": "Fixture_Hili", "hpBase": 13.584,
+    "propGrowCurves": [{ "growCurve": "GROW_CURVE_HP", "type": "FIGHT_PROP_BASE_HP" }],
+    "equips": [50004025, 0], "affix": [9009], "killDropId": 22010010,
+    "hpDrops": [{ "dropId": 22010010, "hpPercent": 60.0 }, {}, {}],
+    "combatConfigHash": 2499878023253964449, "describeId": 101 }
+]

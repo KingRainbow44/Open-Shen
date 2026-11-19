@@ -16,7 +16,10 @@ mod pack;
 mod server;
 mod table;
 
-pub use area::{Area, AvatarTables, GadgetTables, ItemTables, SceneTables, WeaponTables};
+pub use area::{
+    Area, AvatarTables, GadgetTables, ItemTables, MonsterTables, NpcTables, SceneTables,
+    WeaponTables,
+};
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints};
 pub use config::ResourcesConfig;
 pub use error::{LoadError, PackError};
@@ -27,12 +30,18 @@ pub use excel::avatar::{
 };
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};
 pub use excel::item::{ConstValueRow, ConstValues, SpeedLimits};
+pub use excel::monster::{
+    HpDrop, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow, MonsterMultiPlayerRow,
+    MonsterRow, MultiPlayerProp,
+};
+pub use excel::npc::NpcRow;
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
     OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
 };
 pub use excel::scene::{
     LevelTagRow, SceneRow, SceneTagCond, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponPromoteRow, WeaponProp, WeaponRow};
 pub use formula::{BaseProps, avatar_base_props, weapon_base_props};
