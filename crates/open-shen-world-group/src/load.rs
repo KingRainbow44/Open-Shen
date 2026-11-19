@@ -1277,6 +1277,31 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
+    fn unregistering_a_dynamic_group_nobody_registered_still_drops_its_save() {
+        let (mut harness, scene) = harness(
+            &[(3, NEAR, MONSTER)],
+            &[(3, "dynamic_load = true")],
+            GroupLoadConfig::default(),
+        );
+        let daily = [GroupId(3)];
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 4).unwrap();
+        let group = harness.load(scene, 3);
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+        unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
+        harness.settle();
+        *harness.world.resource_mut::<DynamicGroups>() = DynamicGroups::default();
+
+        unregister_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily);
+        register_daily_task_groups(&mut harness.world, OWNER, BIG_WORLD, &daily, 9).unwrap();
+        let group = harness.load(scene, 3);
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.revise_level, 9);
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
     fn a_replaced_group_unloads_when_its_replacement_loads() {
         let groups = [(10, NEAR, PLAIN), (11, NEAR, EMPTY)];
         let (mut harness, scene) = harness(

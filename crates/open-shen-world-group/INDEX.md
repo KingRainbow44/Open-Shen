@@ -22,8 +22,9 @@ and the save parts.
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
   `ChallengeEventMarkType` among them) and `SANDBOX_TABLES`.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group` (the
-  last owner leaving clears the group's save), the daily task group calls; the first
-  registration's revise level goes to a load with no save.
+  last owner leaving clears the group's save, as does unregistering a `dynamic_load` group no
+  one holds, the login reset's case), the daily task group calls; the first registration's
+  revise level goes to a load with no save.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
