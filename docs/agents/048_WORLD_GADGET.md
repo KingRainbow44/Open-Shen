@@ -639,8 +639,8 @@ fn respawn_due_gathers(world: &mut World, _: Fired);   // wall-clock timer, ever
   grant's `StoreItemChangeNotify` and `ItemAddHintNotify`, which the seam sends at once with
   055's `flush_item_notifies`; its absence is the suspected cause of an Oculus vanishing
   unanimated); record
-  `gather_refresh[config] = now` in the group's records; the gadget dies through `death.rs` with
-  `DieCause::Gathered` (records, `ANY_GADGET_DIE`, `VISION_DIE`, no drops; official
+  `gather_refresh[config] = now` in the group's records; the gadget dies on its own path, not
+  `death.rs` (`VISION_DIE`, records, `ANY_GADGET_DIE`, no drops; official
   `Group::onGroupGadgetDieEvent` and `changeLifeState(LIFE_DEAD)`); then raise
   `GATHER { param1: config_id, source_eid, uid }` and emit `Gathered`. Scripts see both events,
   `ANY_GADGET_DIE` first.
@@ -1032,22 +1032,35 @@ with its owner. `destroy_created_by` runs on the creator leaving the scene or di
 
 ### Death (`death.rs`)
 
-A gadget dies when 042 sets it dead (HP), a script kills it, or an interaction consumes it:
+A gadget with HP dies through 042: a hit takes its HP to zero, or a script kill
+(`KillEntityByConfigId`, `KillIfAlive`, a suite kill) does it with `HpReason::SubScript`, as
+official `ScriptLib::killEntity` calls `subCurHpToZero`. There is no `die` or `DieCause`: an
+interaction death (chest, gather, trifle, env animal) keeps its own path, and a script kill of an
+HP-less gadget, or one whose kill 042 blocks, despawns it with `VISION_DIE` and no event.
 
 ```rust
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DieCause { Killed, Script, Interact, Gathered }
-
-pub fn die(world: &mut World, gadget: Entity, cause: DieCause, killer: Option<Uid>);
+pub struct GadgetDied { pub scene: Entity, pub entity_id: EntityId, pub pos: Vec3, pub rot: Vec3,
+    pub killer: Option<Uid>, pub gadget_id: GadgetId, pub group_id: GroupId,
+    pub config_id: ConfigId, pub owners: Vec<Uid>, pub drop: Option<DropId> }
+/// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
+pub struct DieDrop(pub DropId);
+pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied);
 ```
 
-1. Life state dead; `GadgetStateComp` unchanged.
-2. Drops: the script's `drop_id` alone, rolled once by the seam route on `GadgetDied` (world
-   drops only; official `Gadget::dropDie` passes a count of 1 and reads no tag), none for a
-   `Chest`, at the scene owner's level (official `dropDie` takes `Scene::getOwnPlayer`), then
-   `check_loose` and `grant` as above; skipped for `DieCause::Gathered`.
-3. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid }`.
-4. Despawn with `VISION_DIE`; emit `GadgetDied`.
+On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order:
+
+1. Emit `GadgetDied`. The seam's route rolls `drop` alone, once per owner at that owner's
+   `PlayerLevel` with a count of 1 (official `Gadget::dropDie` through
+   `Entity::dropItemsForPlayers`, whose `processDropNode` reads the receiving player's level;
+   `Scene::getOwnPlayer` there only builds the guest-ban list), under `GADGET_DIE`, then
+   `check_loose` and `grant` as above. Owners are the killer, else the world owner (agent:
+   official's `getDropSurroundPlayers` range is unrecovered).
+2. A gather point records its refresh time (official `GatherComp::setGatherTime`).
+3. Despawn with `VISION_DIE`.
+4. `on_member_died(Killed)` (046), then raise `ANY_GADGET_DIE { param1: config_id, source_eid,
+   uid: killer }`. A script kill settles after its action, so when a create in that action has
+   refilled the slot the death is recorded as `Removed` (no dead or one-off record) and the event
+   still raised.
 
 ### Ability executors (`ability.rs`)
 
@@ -1279,6 +1292,12 @@ Unit tests:
   `a_due_gather_point_is_back_as_soon_as_its_group_loads`,
   `a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads`,
   `a_due_one_off_point_whose_record_expires_with_the_version_is_back_at_load`.
+- `death.rs`: `a_gadget_with_config_hp_spawns_alive_at_its_script_level`,
+  `a_gadget_killed_through_its_hp_dies_for_its_killer_and_names_its_drop`,
+  `a_script_kill_takes_a_living_gadget_through_its_hp_for_the_world_owner`,
+  `a_group_gadget_spawns_at_the_world_level_adjusted_level`,
+  `a_create_after_a_script_kill_in_one_action_is_not_recorded_dead`,
+  `a_chest_killed_through_its_hp_names_no_drop`, `a_broken_gather_gadget_waits_for_its_refresh`.
 - `env_animal.rs`: `an_animal_far_from_every_avatar_dies_strictly_after_the_far_away_time`,
   `an_avatar_coming_back_after_the_animal_was_left_alone_kills_it_at_once`,
   `an_animal_never_left_alone_stays`, `an_animal_escapes_strictly_after_its_alive_time`,
@@ -1473,7 +1492,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `persist.rs` and `proto/save.proto`.
 - [x] `platform.rs`: start, stop, route change; reach points once route data is named.
 - [x] M3: `trifle.rs` with its tests; the seam lands chest drops through it.
-- [ ] M3: `death.rs` (with its drops, see Open questions) and `client.rs` with their tests.
+- [ ] M3: `death.rs` (with its drops, see Death) and `client.rs` with their tests.
 - [x] Seed `Server/DropMaterial.json` in the resource pack repository from AstaPS-Resource
   (`id` written as `itemId`, only `autoPick`, rows the 7.2 material excel lacks left out), so
   sigils and the other `autoPick` items skip the ground.
@@ -1526,12 +1545,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - 7.2.0 pack chests with neither `chest_drop_id` nor `drop_tag` (most Radiant Spincrystals and a
   third of search points, see the 23:08:54 progress line) refuse with `FAIL`, as official. Keep
   official (agent), or have the pack fill in their drop fields?
-- Death drops on a script kill: official drops a gadget's `drop_id` only from `Gadget::onDie`,
-  which a gadget with HP reaches when it dies; `KillGroupEntity` on an HP-less gadget only sends
-  `VISION_DIE`. Before 042 no gadget has HP, so `MemberBuilders::alive` answers false and a
-  script kill (`KillEntityByConfigId`) of a gadget with a `drop_id` drops nothing. Build the
-  `death.rs` drop through `spawn_world_drops` for script kills now, regardless of HP (not
-  official for an HP-less gadget), or wait for 042's HP (agent: wait)?
 - Without simulation a platform never stops on its own: official `checkReachTriggerAndCheckStop`
   calls `stopMove(true)` at a stop point or a one-way end, here `Running` holds until a script
   stops it. So a seelie that starts on first sight restarts on its region enter route at once, and
@@ -1559,6 +1572,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   nonzero, no simulation)? Recommended: warn only, since every format 2.1 pack carries the folder.
 - Answered (human, 11-19-2026): community drops for bare chests go in the pack overlay
   `Server/ChestDropFix.json`, read over the script's fields (Chests).
+- Resolved by 042's gadget HP (agent, 11-19-2026): death drops on a script kill. A script kill
+  takes a living gadget's HP to zero, so it drops through `Gadget::onDie` as official; an HP-less
+  gadget drops nothing (Death).
 
 ## Progress
 
@@ -1923,3 +1939,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   living gadget takes its HP to zero (`HpReason::SubScript`), as official `ScriptLib::killEntity`; a
   blocked kill still despawns it. 4 of its 5 tests seen failing on a `todo!()` stub (the spawn test
   passed on 042's init). The ore vein's item drop is official `DropSubfield` (045), not built here.
+- [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`, correcting the
+  line above: a group gadget spawns at `group_spawn_level` (official `Group::createGadget` lifts
+  the script level by the owner's world level through `getAdjustedLevel`, as monsters), so only
+  a level-less gadget at world level 0, in a dungeon or in a group ignoring the world level keeps
+  level 0 and gets no props; the group revise level is still not kept. A gadget death drop rolls
+  at each owner's level, not the scene owner's (official `dropItemsForPlayers`). A script kill
+  followed by a create of the same config in one action no longer records the new gadget dead.
+  The ore vein does not break on this branch: its 7.2 config has 99999 HP and breaks when the
+  client shield of `Gather_Ore` runs `KillSelf`, which the ability branch builds (044 E9/E16,
+  045); its ore needs `DropSubfield` there too. 2 tests added, both seen failing first. Death
+  rewritten to the build; the script-kill drop question resolved.

@@ -538,13 +538,17 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   `HpGuards` piles. With `base` empty the gadget gets no `FightProps` and `change_hp` reports
   `NotACreature`; otherwise it gets `PropSource::Base`, `FightProps` at full HP, `CreatureLevel`
   and `HpGuards`, and `Life` alive only when its HP is at least 0.01 (official `Gadget::init`).
-  The level is the caller's: a group gadget's script `level` (official adds the group's revise
-  level, which no M3 group sets), a console spawn's level. Not built: a creator's props
+  The level is the caller's: a group gadget's script `level` lifted by the owner's world level
+  through 049's `group_spawn_level` (official `Group::createGadget` passes the script level plus
+  the group's and scene's revise levels to `getAdjustedLevel`, as for monsters; neither revise
+  level is kept),
+  a console spawn's level. Not built: a creator's props
   (`useCreatorProperty` or a gadget with neither row nor property, which official copies from
   its owner, and the obfuscated `useCreatorPropertyPartly`) and the Mechanicus attack and
   mastery dynamic values, so those gadgets get no props. Agent: a prop row whose curve has no
-  row at `level` (574 lines of the 7.1-era scripts give such a gadget no `level`) gives no props
-  with a warning, where official refuses to create the gadget.
+  row at `level` gives no props with a warning, where official refuses to create the gadget. With
+  the world level adjustment that is in practice level 0: a level-less gadget (574 lines of the
+  7.1-era scripts) at world level 0, in a dungeon or in a group that ignores the world level.
 
 ### Persistence of avatar combat state (`persist.rs`)
 
@@ -797,11 +801,11 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [x] `props/notify.rs`: diff tests, then `diff`, `send_diff`, `fight_prop_pairs`.
 - [x] `guard.rs` and `hp.rs`: tests, then `change_hp`, `heal`, `set_hp_ratio`.
 - [x] `life.rs`: tests, then the state machine.
-- [ ] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
+- [x] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
 - [x] `energy.rs`: formula tests, then `add_energy`, `clear_energy`.
 - [x] `stamina.rs`: tests, then `StaminaRecovery`, `change_stamina`, `drain_stamina`, the limit
   clamp; the `world-combat/stamina` part in `persist.rs`.
-- [ ] `props/init.rs`: tests, then the init functions.
+- [x] `props/init.rs`: tests, then the init functions (the gadget init lives in `props/gadget.rs`).
 - [x] M6: `refresh_mp_props` tests, then the function; tell 049 it is ready.
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry; register it.
 - [x] Write `crates/open-shen-world-combat/INDEX.md` with the in-game items; run the full gate.
@@ -895,3 +899,6 @@ None.
   `GadgetCurveExcelConfigData` and the `BinOutput/Gadget` property blocks (12,396 configs) into
   `GadgetTables`. 048 calls the init from `spawn_gadget`, so gadgets with HP take damage and die
   through `kill`, and 047's `GuardHp` reads their HP. Tests seen failing on `todo!()` stubs first.
+- [11-19-2026] (05:15:00) Review fixes on `feat/world-combat-gadget-hp-drop-tags`: 048 now passes a
+  group gadget's world level adjusted level to `init_gadget_props` (Gadget above), so guarded
+  gadgets get their official curve HP; the 017 additions and init tasks are ticked.

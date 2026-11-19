@@ -422,9 +422,10 @@ is not saved (an unloaded group respawns living monsters at full HP, as official
 
 Published (mechanism 1), types in this crate:
 
-- `MonsterDied { scene: Entity, pos: Vec3, killer: Option<Uid>, monster_id, group_id,
-  config_id, drop: Option<DropId>, drop_tag: Option<Arc<str>>, owners: Vec<Uid>, kind:
-  MonsterKind }` (M2 without `drop` and `drop_tag`, which M3 adds with the drop route): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
+- `MonsterDied { scene: Entity, entity_id, pos: Vec3, rot: Vec3, killer: Option<Uid>,
+  monster_id, group_id, config_id, owners: Vec<Uid>, kind: MonsterKind, drop: Option<DropId>,
+  drop_tag: Option<String>, level: u32, kill_drop: Option<DropId> }` (M2 without `drop`, `drop_tag` and
+  `level`, which M3 adds with the drop route; `drop_tag` is read at `level` only without `drop`): 032's route (quest `KillMonster`, watcher) and the drop route. 032 assumed
   `{ killer, monster_id, group_id, config_id }`; the added fields carry what the drop route needs.
   This is the kill event 059 calls `KillMonster`; there is no event of that name.
 - `MonsterHpDropped { scene, pos, drop: DropId, owners: Vec<Uid> }`: drop route (M3).
