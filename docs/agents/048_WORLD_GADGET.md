@@ -256,7 +256,12 @@ as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else 
 `born_type`, `gadget_state`, `gadget_type` (excel type code), `is_enable_interact`, `interact_id`,
 `mark_flag`, `prop_owner_entity_id`, `authority_peer_id`, and the `content` oneof from the kind
 component: `trifle_item`, `gather_gadget { item_id, is_forbid_guest }`, `worktop { option_list,
-is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`.
+is_guest_can_operate }`, `client_gadget`; `platform` from `Platform`. It also gives the
+entity an `EntityAuthorityInfo.ability_info`, as official `Creature::toClient` always does,
+defaulting it to empty only when no other hook filled it, so 044's hook keeps its sync state in
+either registration order: the bramble, frozen and rock chests (states 104 to 106) turn
+their prompt off only through a gadget ability (`AttachToGadgetStateMixin` adding
+`EnableGadgetInteeMp`), and without the block the 7.2 client showed their prompt.
 
 ### State machine (`state.rs`)
 
@@ -871,7 +876,9 @@ Unit tests:
   `a_point_type_without_a_row_keeps_the_scripts_gadget`,
   `a_gather_point_takes_its_scripts_vision_level_not_its_rows`,
   `an_in_air_gather_point_appears_born_in_air`,
-  `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`.
+  `scene_gadget_info_fills_the_worktop_content`, `an_unknown_gadget_id_fails_to_spawn`,
+  `a_bramble_chest_appears_with_its_state_and_an_empty_ability_info`,
+  `scene_gadget_info_keeps_an_ability_info_another_hook_filled`.
 - `state.rs`: `setting_the_current_state_sends_nothing`,
   `a_state_change_raises_gadget_state_change_with_new_state_and_config_id`,
   `revert_to_script_restores_state_and_options`.
@@ -1234,3 +1241,19 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   state and guest checks, so a locked boss or blossom chest answers `CHEST_IS_LOCKED` and a guest
   `NOT_IN_SELF_SCENE` again, as before the Start op fix. The boss and blossom test now also pins
   the `Start` refusal and the locked retcode, seen failing first.
+- [11-18-2026] (23:08:28) In-game fix (human, 7.2 client): chests wrapped in brambles offered
+  the interact prompt, which the server then refused. The script state (`ChestBramble`, 104)
+  and `is_enable_interact` reach the client at the 7.2 numbers 6 and 10, both named in the 7.2
+  dump. The client config differs instead: plain and locked chests switch the prompt with a
+  `gadgetStateActionList`, but the bramble, frozen and rock chests have none and switch it in
+  their gadget ability, and official `Creature::toClient` (as Grasscutter and Starlight
+  (kitkat-multiverse)) always sends `EntityAuthorityInfo.ability_info`, which ours left out.
+  `scene_gadget_info` now sends it empty. Burning the brambles still needs 045's
+  `ExecuteGadgetLua`. Monsters and avatars lack the block too; left to 044. In-game checks
+  recorded on `gadget.rs`, not run.
+- [11-18-2026] (23:18:58) Review fixes on `fix/world-gadget-locked-chest-prompt`:
+  `scene_gadget_info` now only defaults `ability_info`, so a block 044's hook fills survives in
+  either hook order. Since every gadget now gets the block, a regression check for plain chests,
+  Sweet Flowers and investigation points is recorded on `gadget.rs`, not run.
+- [11-18-2026] (23:21:50) Second review fix: the regression check on `gadget.rs` now describes
+  the gadgets that share the empty `ability_info` block instead of naming "the change".
