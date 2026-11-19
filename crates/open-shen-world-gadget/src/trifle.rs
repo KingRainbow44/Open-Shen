@@ -155,12 +155,8 @@ pub fn drop_origin(
     let in_scene = world.get::<InScene>(source)?;
     let transform = world.get::<Transform>(source).copied().unwrap_or_default();
     let born = if world.get::<Monster>(source).is_some() {
-        // Alive until combat gives monsters a life state; a death drop needs it dead first.
-        if crate::is_alive(world, source) {
-            GadgetBornType::MONSTER_HIT
-        } else {
-            GadgetBornType::MONSTER_DIE
-        }
+        // Official reads the life state; before 042 a living source's caller sets MONSTER_HIT.
+        GadgetBornType::MONSTER_DIE
     } else if world.get::<Gadget>(source).is_some() {
         GadgetBornType::GADGET
     } else if world.get::<Avatar>(source).is_some() {
@@ -487,7 +483,7 @@ mod tests {
     }
 
     #[test]
-    fn a_living_monster_drops_born_from_a_hit() {
+    fn a_monster_drops_born_from_its_death() {
         let mut fixture = fixture();
         let monster = Monster {
             monster_id: crate::testing::HILI,
@@ -511,7 +507,7 @@ mod tests {
 
         let origin = drop_origin(world, source, OWNER, REASON).unwrap();
 
-        assert_eq!(origin.born, GadgetBornType::MONSTER_HIT);
+        assert_eq!(origin.born, GadgetBornType::MONSTER_DIE);
     }
 
     #[test]
