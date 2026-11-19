@@ -171,9 +171,11 @@ fn entity_id(world: &World, entity: Entity) -> u32 {
 }
 
 pub(crate) fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
-    info.entity_authority_info
-        .get_or_insert_default()
-        .ability_info = Some(ability_sync_state(world, entity));
+    let authority = info.entity_authority_info.get_or_insert_default();
+    authority.ability_info = Some(ability_sync_state(world, entity));
+    if let Some(poses) = world.get::<PoseParameters>(entity) {
+        authority.pose_para_list = poses.0.values().cloned().collect();
+    }
 }
 
 pub(crate) fn avatar_enter(world: &World, avatar: Entity, info: &mut AvatarEnterSceneInfo) {
@@ -250,6 +252,28 @@ mod tests {
                 (2, SHIELD.0, elite.0.0)
             ]
         );
+    }
+
+    #[test]
+    fn entity_info_replays_pose_parameters_in_name_id_order() {
+        let mut harness = Harness::new();
+        let pair = |name_id| AnimatorParameterValueInfoPair {
+            name_id,
+            ..AnimatorParameterValueInfoPair::default()
+        };
+        let poses = PoseParameters(BTreeMap::from([(9, pair(9)), (-2, pair(-2))]));
+        let entity = harness.world.spawn(poses).id();
+
+        let mut info = SceneEntityInfo::default();
+        entity_info(&harness.world, entity, &mut info);
+
+        let authority = info.entity_authority_info.unwrap();
+        let names: Vec<i32> = authority
+            .pose_para_list
+            .iter()
+            .map(|pose| pose.name_id)
+            .collect();
+        assert_eq!(names, [-2, 9]);
     }
 
     #[test]

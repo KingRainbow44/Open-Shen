@@ -90,10 +90,12 @@ authorities read.
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
 - `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state`, `send_ability_change`,
-  `PoseParameters`, and the entity, avatar enter, team avatar, team enter and mp level enter info
-  hooks.
+  `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
+  team avatar, team enter and mp level enter info hooks.
   - [ ] **In-game:** in co-op, the host puts up a shield (Zhongli or Noelle skill), then the guest
     joins; the guest sees the shield on the host's avatar.
+  - [ ] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
+    the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
   `InfoHooks::spawned`.
   - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
