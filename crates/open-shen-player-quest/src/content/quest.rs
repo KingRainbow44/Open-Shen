@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use open_shen_resources::QuestContent;
 use open_shen_types::QuestId;
 
-use super::{ContentCx, ContentEvent, Step};
+use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::api::state;
 use crate::vars::{parent_var, quest_global_var};
 
@@ -54,6 +54,17 @@ pub(super) fn quest_state_not_equal(
 
 pub(super) fn quest_state_not_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
     state_holds(cx, content, false)
+}
+
+pub(super) fn add_quest_progress(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::AddProgress { id, count } = *event else {
+        return None;
+    };
+    first_is(content, id).then_some(Step::Add(count))
 }
 
 /// Official `onQuestVarUpdate` moves only its own parent's contents, and only to 1.
@@ -161,6 +172,26 @@ mod tests {
     use super::*;
     use crate::state::QuestState;
     use crate::testing::{Harness, MAIN, NEXT, QUEST, content};
+
+    #[test]
+    fn add_quest_progress_adds_its_count_to_the_matching_id() {
+        let harness = Harness::with_live_quest();
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let progress = content(QuestContentType::AddQuestProgress, &[100005, 0]);
+        let added = |id, count| ContentEvent::AddProgress { id, count };
+
+        assert_eq!(
+            add_quest_progress(&cx, &progress, &added(100005, 2)),
+            Some(Step::Add(2))
+        );
+        assert_eq!(add_quest_progress(&cx, &progress, &added(100006, 1)), None);
+    }
 
     #[test]
     fn quest_state_equal_completes_when_the_named_quest_finishes() {

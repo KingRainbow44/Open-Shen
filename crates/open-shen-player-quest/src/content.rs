@@ -98,6 +98,11 @@ pub enum ContentEvent {
         scene_id: SceneId,
         area_id: u32,
     },
+    /// Exec `ADD_QUEST_PROGRESS`.
+    AddProgress {
+        id: u32,
+        count: u32,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -155,6 +160,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::UnlockTransPoint,
         player::unlock_trans_point,
         Some(player::unlock_trans_point_now),
+    ),
+    official(
+        QuestContentType::AddQuestProgress,
+        quest::add_quest_progress,
+        None,
     ),
     official(
         QuestContentType::ItemLessThan,

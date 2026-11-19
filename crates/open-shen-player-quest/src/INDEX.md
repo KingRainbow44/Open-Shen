@@ -41,7 +41,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`,
   `UNLOCK_AREA`.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
-  `QUEST_GLOBAL_VAR_*`.
+  `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries), `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`,
   `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official

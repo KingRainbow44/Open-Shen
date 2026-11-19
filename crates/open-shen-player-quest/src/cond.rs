@@ -121,7 +121,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 33] = [
+    const M5_CONTENTS: [QuestContentType; 34] = [
         QuestContentType::KillMonster,
         QuestContentType::MonsterDie,
         QuestContentType::FinishPlot,
@@ -154,15 +154,15 @@ mod tests {
         QuestContentType::QuestGlobalVarEqual,
         QuestContentType::QuestGlobalVarGreater,
         QuestContentType::QuestGlobalVarLess,
+        QuestContentType::AddQuestProgress,
         QuestContentType::DestroyGadget,
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 14] = [
+    const M5_CONTENTS_WAITING: [QuestContentType; 13] = [
         QuestContentType::CompleteTalk,
         QuestContentType::CompleteAnyTalk,
         QuestContentType::LuaNotify,
-        QuestContentType::AddQuestProgress,
         QuestContentType::TimeVarGtEq,
         QuestContentType::TimeVarPassDay,
         QuestContentType::InteractGadget,
