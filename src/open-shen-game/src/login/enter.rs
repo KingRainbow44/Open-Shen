@@ -604,21 +604,44 @@ mod tests {
             let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
             let hero = avatar::by_id(cx.world, player, AvatarId(born::HERO)).unwrap();
             change_hp(cx.world, hero, HpChange::new(-50.0, HpReason::SubFall));
-            cx.world.get::<FightProps>(hero).unwrap().cur_hp()
+            let props = cx.world.get::<FightProps>(hero).unwrap();
+            (props.cur_hp(), props.max_hp())
         };
-        let hp = harness.world(UID).run(hurt).await.unwrap();
+        let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
+        assert!(hp < max);
 
-        logged_out_and_loaded(&mut harness, 7).await;
+        let packets = logged_out_and_loaded(&mut harness, 7).await;
 
         let full = MessageKind::AvatarFightPropNotify;
-        let (_, notify, _) = harness.gate.kinds_until(8, full).await;
+        let mut sent = kinds(&packets);
+        let notify = match packets.iter().find(|packet| packet.kind() == full) {
+            Some(notify) => notify.clone(),
+            None => {
+                let (rest, notify, _) = harness.gate.kinds_until(8, full).await;
+                sent.extend(rest);
+                notify
+            }
+        };
+        let at = |kind| sent.iter().position(|kind_sent| *kind_sent == kind);
+        let data = at(MessageKind::AvatarDataNotify);
+        assert!(data.is_some() && data < at(full), "{sent:?}");
         let Packet::AvatarFightPropNotify(notify) = notify else {
-            unreachable!("kinds_until stops at the notify");
+            unreachable!("the notify is an `AvatarFightPropNotify`");
         };
         assert_eq!(
             notify.fight_prop_map.get(&FightProp::CurHp.code()),
             Some(&hp)
         );
+        let Some(Packet::AvatarDataNotify(data)) = packets
+            .iter()
+            .find(|packet| packet.kind() == MessageKind::AvatarDataNotify)
+        else {
+            unreachable!("the burst holds it");
+        };
+        let shown = data.avatar_list[0]
+            .fight_prop_map
+            .get(&FightProp::CurHp.code());
+        assert_eq!(shown, Some(&hp));
         harness.shutdown().await;
     }
 

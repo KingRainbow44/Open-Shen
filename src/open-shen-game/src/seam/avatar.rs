@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::{Entity, Registrar, World};
 use open_shen_player_core::avatar::{AvatarCore, WorldAvatarView, avatar_info, level_prop_pair};
 use open_shen_proto::game::{AvatarInfo, SceneEntityInfo, SceneTeamAvatar};
-use open_shen_world_combat::{FightProps, Life};
+use open_shen_world_combat::{FightProps, Life, saved_view};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -18,8 +18,14 @@ pub(super) fn register(r: &mut Registrar) {
     });
 }
 
-/// Official `Avatar::toClient`: live props once world-combat summed them, and the life state.
+/// Official `Avatar::toClient`: the saved state until world-combat sums the props, then live.
 fn world_avatar_fields(world: &World, avatar: Entity, info: &mut AvatarInfo) {
+    if let Some((props, life)) = saved_view(world, avatar) {
+        info.fight_prop_map = props.client_map();
+        info.life_state = life.code();
+        return;
+    }
+
     let summed = world
         .get::<FightProps>(avatar)
         .filter(|props| props.max_hp() > 0.0);
@@ -55,6 +61,7 @@ mod tests {
     };
     use open_shen_proto::game::{PropPair, PropValue, prop_value};
     use open_shen_types::{AvatarId, FightProp, Guid, LifeState, PlayerDieType, Uid, UnixMillis};
+    use open_shen_world_combat::props::init::SavedCombat;
     use open_shen_world_combat::refresh;
 
     use super::*;
@@ -163,6 +170,38 @@ mod tests {
         world_avatar_fields(&world, avatar, &mut info);
 
         assert_eq!(info.fight_prop_map, expected);
+        assert_eq!(info.life_state, LifeState::Dead.code());
+    }
+
+    #[test]
+    fn an_avatar_not_yet_summed_carries_its_saved_hp_and_life_state() {
+        let (mut world, avatar) = world_with_avatar(WorldMode::Single);
+        world.entity_mut(avatar).insert(PropSources::default());
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 500.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        let saved = SavedCombat {
+            cur_hp: 321.0,
+            energy: 0.0,
+            life: LifeState::Alive,
+        };
+        world.entity_mut(avatar).insert(saved);
+        let mut info = snapshot();
+
+        world_avatar_fields(&world, avatar, &mut info);
+
+        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], 321.0);
+        assert_eq!(info.fight_prop_map[&FightProp::MaxHp.code()], 500.0);
+        assert_eq!(info.life_state, LifeState::Alive.code());
+
+        let dead = SavedCombat {
+            life: LifeState::Dead,
+            ..saved
+        };
+        world.entity_mut(avatar).insert(dead);
+        world_avatar_fields(&world, avatar, &mut info);
+
+        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], 0.0);
         assert_eq!(info.life_state, LifeState::Dead.code());
     }
 
