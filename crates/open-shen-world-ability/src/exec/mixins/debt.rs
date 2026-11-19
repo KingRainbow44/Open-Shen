@@ -128,7 +128,7 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     Some((amount, tag.unwrap_or_default()))
 }
 
-/// `HealHP` on `avatar`: true when a held switch turned `amount` into debt, so nothing heals.
+/// `HealHP` on `avatar`: true when any held switch turned `amount` into debt, so nothing heals.
 pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &str) -> bool {
     let Some(states) = world.get::<MixinStates>(avatar) else {
         return false;
@@ -139,6 +139,7 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
         .map(|(slot, _, _)| slot)
         .collect();
 
+    let mut switched = false;
     for slot in held {
         let Some(config) = slot_config(world, avatar, slot) else {
             continue;
@@ -147,11 +148,9 @@ pub(crate) fn switch_heal(world: &mut World, avatar: Entity, amount: f32, tag: &
             continue;
         };
         let ctx = slot_ctx(world, avatar, slot);
-        if switch_one(world, &ctx, mixin, avatar, amount, tag) {
-            return true;
-        }
+        switched |= switch_one(world, &ctx, mixin, avatar, amount, tag);
     }
-    false
+    switched
 }
 
 /// The hook context of the mixin at `slot`: a modifier's caster is its parent entity.
@@ -361,6 +360,18 @@ mod tests {
 
         assert_eq!(debt(&stage), 0.0);
         assert_eq!(stage.hp(avatar), 1000.0);
+    }
+
+    #[test]
+    fn every_held_switch_turns_the_heal_into_debt() {
+        let (mut stage, id) = switched(Vec::new());
+        let avatar = stage.avatar;
+        stage.apply(avatar, id, 0, 4);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(debt(&stage), 400.0);
+        assert_eq!(stage.hp(avatar), 500.0);
     }
 
     #[test]
