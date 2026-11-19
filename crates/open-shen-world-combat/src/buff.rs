@@ -36,6 +36,15 @@ impl BuffTime {
         matches!(self, Self::Until(at) if now_ms >= at)
     }
 
+    /// `None` once it ran out.
+    pub(crate) fn left_ms(self, now_ms: u64) -> Option<u64> {
+        match self {
+            Self::Permanent => Some(0),
+            Self::Until(at) => Some(at.saturating_sub(now_ms)).filter(|left| *left > 0),
+            Self::Paused(left) => Some(left).filter(|left| *left > 0),
+        }
+    }
+
     fn pause(self, now_ms: u64) -> Self {
         match self {
             Self::Until(at) => Self::Paused(at.saturating_sub(now_ms)),

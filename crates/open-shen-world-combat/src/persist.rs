@@ -2,11 +2,15 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{Guid, LifeState, PlayerDieType};
 
+use crate::buff::{
+    AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
+};
 use crate::kill::LastDeath;
 use crate::life::Life;
 use crate::props::FightProps;
 use crate::props::init::SavedCombat;
-use crate::proto::{AvatarCombatBin, AvatarCombatStateCompBin, StaminaCompBin};
+use crate::proto::{AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, StaminaCompBin};
+use crate::satiation::Satiation;
 
 pub const AVATAR_COMBAT_STATE: PersistEntry = PersistEntry {
     tag: "world-combat/avatar-combat-state",
@@ -33,15 +37,24 @@ fn avatars_changed(cx: &DirtyCx) -> bool {
     let life = changed_on_objects::<Life>(cx);
     let saved = changed_on_objects::<SavedCombat>(cx);
     let last_death = changed_on_root::<LastDeath>(cx);
-    props | life | saved | last_death
+    let buffs = changed_on_objects::<ServerBuffs>(cx) | changed_on_root::<TeamBuffs>(cx);
+    let satiation = changed_on_objects::<Satiation>(cx);
+    props | life | saved | last_death | buffs | satiation
 }
 
 fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let saving = BuffSave::new(cx);
+    let team_buffs = cx.root().get::<TeamBuffs>().map_or_else(Vec::new, |team| {
+        team.iter()
+            .filter_map(|buff| saving.bin(buff.id, buff.time))
+            .collect()
+    });
     AvatarCombatStateCompBin {
         avatars: cx
             .objects()
-            .filter_map(|(guid, object)| avatar_bin(guid, object))
+            .filter_map(|(guid, object)| avatar_bin(guid, object, &saving))
             .collect(),
+        team_buffs,
         die_type: cx
             .root()
             .get::<LastDeath>()
@@ -52,8 +65,40 @@ fn save_avatars(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     Ok(())
 }
 
+/// The player's clock and the buff rows, for official `Buff::toBin`.
+struct BuffSave<'w> {
+    now_ms: u64,
+    data: Option<&'w GameData>,
+}
+
+impl<'w> BuffSave<'w> {
+    fn new(cx: &SaveCx<'w>) -> Self {
+        Self {
+            now_ms: cx
+                .root()
+                .get::<PausableClock>()
+                .map_or(0, PausableClock::now_ms),
+            data: cx.world().get_resource::<GameData>(),
+        }
+    }
+
+    /// Only a persistent buff with time left is saved.
+    fn bin(&self, id: BuffId, time: BuffTime) -> Option<ServerBuffBin> {
+        let row = self.data?.0.item().buffs.get(id.0)?;
+        if !row.is_persistent {
+            return None;
+        }
+        let left_ms = time.left_ms(self.now_ms)?;
+        Some(ServerBuffBin {
+            buff_id: id.0,
+            left_ms: u32::try_from(left_ms).unwrap_or(u32::MAX),
+            ..ServerBuffBin::default()
+        })
+    }
+}
+
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
-fn avatar_bin(guid: Guid, object: EntityRef) -> Option<AvatarCombatBin> {
+fn avatar_bin(guid: Guid, object: EntityRef, saving: &BuffSave) -> Option<AvatarCombatBin> {
     object.get::<Avatar>()?;
     let saved = match object.get::<SavedCombat>() {
         Some(saved) => *saved,
@@ -72,20 +117,67 @@ fn avatar_bin(guid: Guid, object: EntityRef) -> Option<AvatarCombatBin> {
             }
         }
     };
+    let satiation = object.get::<Satiation>().copied().unwrap_or_default();
+    let buffs = object.get::<ServerBuffs>().map_or_else(Vec::new, |buffs| {
+        buffs
+            .iter()
+            .filter_map(|buff| match buff.source {
+                BuffSource::Own(time) => saving.bin(buff.id, time),
+                BuffSource::Team => None,
+            })
+            .collect()
+    });
     Some(AvatarCombatBin {
         guid: guid.0,
         cur_hp: saved.cur_hp,
         cur_energy: saved.energy,
         life_state: saved.life.code(),
+        satiation: satiation.value,
+        satiation_penalty_s: satiation.penalty_s,
+        buffs,
         ..AvatarCombatBin::default()
     })
+}
+
+/// Loaded buffs wait paused for the scene entry; they count as reported to the client.
+fn loaded_time(bin: &ServerBuffBin) -> BuffTime {
+    match bin.left_ms {
+        0 => BuffTime::Permanent,
+        left => BuffTime::Paused(left.into()),
+    }
 }
 
 /// A guid no other tag claims is despawned after load, so its row goes with it.
 fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = AvatarCombatStateCompBin::decode(bytes)?;
+    let mut last_uid = 0;
+    let mut next_uid = || {
+        last_uid += 1;
+        ServerBuffUid(last_uid)
+    };
     for avatar in bin.avatars {
         let entity = cx.object(Guid(avatar.guid))?;
+        let buffs = (1..)
+            .zip(&avatar.buffs)
+            .map(|(modifier_id, buff)| AvatarBuff {
+                uid: next_uid(),
+                id: BuffId(buff.buff_id),
+                source: BuffSource::Own(loaded_time(buff)),
+                modifier_id,
+                modifier_added: true,
+            })
+            .collect::<Vec<_>>();
+        if !buffs.is_empty() {
+            cx.world().entity_mut(entity).insert(ServerBuffs(buffs));
+        }
+        if avatar.satiation != 0.0 || avatar.satiation_penalty_s != 0.0 {
+            let satiation = Satiation {
+                value: avatar.satiation,
+                penalty_s: avatar.satiation_penalty_s,
+                last_refresh_s: None,
+            };
+            cx.world().entity_mut(entity).insert(satiation);
+        }
         let life = match LifeState::from_code(avatar.life_state) {
             Some(LifeState::Dead) => LifeState::Dead,
             _ => LifeState::Alive,
@@ -107,6 +199,18 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         cx.world().entity_mut(root).insert(last);
     }
+    let buffs = bin
+        .team_buffs
+        .iter()
+        .map(|buff| TeamBuff {
+            uid: next_uid(),
+            id: BuffId(buff.buff_id),
+            time: loaded_time(buff),
+        })
+        .collect();
+    let root = cx.root();
+    let team = TeamBuffs { last_uid, buffs };
+    cx.world().entity_mut(root).insert(team);
     Ok(())
 }
 
@@ -352,5 +456,128 @@ mod tests {
             murderer: None,
         };
         assert_eq!(world.get::<LastDeath>(player), Some(&restored));
+    }
+
+    /// One avatar of `UID` with 1000 max HP, the player's clock at 1000 s.
+    fn fed_player(registry: &Registry) -> (World, Entity, Entity) {
+        let mut world = fresh();
+        crate::buff::testing::insert_buff_data(&mut world);
+        world.init_resource::<crate::satiation::SatiationParams>();
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        world
+            .entity_mut(player)
+            .insert(PausableClock::new(1_000_000, crate::testing::START));
+        let avatar = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
+        let id = AvatarId(10000002);
+        world.entity_mut(avatar).insert((
+            Avatar { avatar_id: id },
+            damaged(1000.0, 0.0),
+            Life::ALIVE,
+        ));
+        (world, player, avatar)
+    }
+
+    fn restored(registry: &Registry, world: &mut World, player: Entity) -> World {
+        let envelope = registry.snapshot_player(world, player).unwrap().envelope;
+        let mut world = fresh();
+        crate::buff::testing::insert_buff_data(&mut world);
+        registry
+            .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        world
+    }
+
+    #[test]
+    fn persistent_buffs_save_their_remaining_time_and_resume_on_entry() {
+        use crate::buff::testing::{FOREVER, HEAL, LEAVES, SHIELD};
+        use crate::buff::{BuffSource, BuffTime, add_avatar_buff, add_team_buff};
+
+        let registry = registry();
+        let (mut world, player, avatar) = fed_player(&registry);
+        add_avatar_buff(&mut world, avatar, HEAL, 0).unwrap();
+        add_avatar_buff(&mut world, avatar, FOREVER, 0).unwrap();
+        add_team_buff(&mut world, player, SHIELD, 0).unwrap();
+        add_team_buff(&mut world, player, LEAVES, 0).unwrap();
+        world
+            .get_mut::<PausableClock>(player)
+            .unwrap()
+            .resume(crate::testing::START.saturating_add(std::time::Duration::from_secs(1)));
+
+        let mut world = restored(&registry, &mut world, player);
+
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let avatar = world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        let buffs: Vec<_> = world
+            .get::<ServerBuffs>(avatar)
+            .unwrap()
+            .iter()
+            .map(|buff| {
+                (
+                    buff.uid.0,
+                    buff.id,
+                    buff.source,
+                    buff.modifier_id,
+                    buff.modifier_added,
+                )
+            })
+            .collect();
+        assert_eq!(
+            buffs,
+            [
+                (1, HEAL, BuffSource::Own(BuffTime::Paused(30_000)), 1, true),
+                (2, FOREVER, BuffSource::Own(BuffTime::Permanent), 2, true),
+            ]
+        );
+        let team: Vec<_> = world
+            .get::<TeamBuffs>(player)
+            .unwrap()
+            .iter()
+            .map(|buff| (buff.uid.0, buff.id, buff.time))
+            .collect();
+        assert_eq!(team, [(3, SHIELD, BuffTime::Paused(299_000))]);
+
+        world
+            .entity_mut(player)
+            .insert(PausableClock::new(5_000, crate::testing::START));
+        crate::buff::recover_on_entry(&mut world, player);
+        let healed = world
+            .get::<ServerBuffs>(avatar)
+            .unwrap()
+            .iter()
+            .next()
+            .copied();
+        assert_eq!(
+            healed.map(|buff| buff.source),
+            Some(BuffSource::Own(BuffTime::Until(35_000)))
+        );
+    }
+
+    #[test]
+    fn satiation_round_trips_in_the_avatar_combat_state() {
+        let registry = registry();
+        let (mut world, player, avatar) = fed_player(&registry);
+        let fed = Satiation {
+            value: 42.5,
+            penalty_s: 3.0,
+            last_refresh_s: Some(990.0),
+        };
+        world.entity_mut(avatar).insert(fed);
+
+        let world = restored(&registry, &mut world, player);
+
+        let avatar = world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        let loaded = Satiation {
+            last_refresh_s: None,
+            ..fed
+        };
+        assert_eq!(world.get::<Satiation>(avatar), Some(&loaded));
     }
 }

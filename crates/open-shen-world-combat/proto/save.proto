@@ -7,17 +7,30 @@ package open_shen.world_combat;
 message AvatarCombatStateCompBin {
   // Ascending guid.
   repeated AvatarCombatBin avatars = 1;
+  // The persistent team buffs, in add order.
+  repeated ServerBuffBin team_buffs = 2;
   // `PlayerDieType` of the last avatar death, as official `PlayerAvatarCompBin.die_type`.
   uint32 die_type = 3;
 }
 
-// Fields 5 and up are left for satiation, server buffs and HP debts.
+// Field 8 is left for HP debts.
 message AvatarCombatBin {
   uint64 guid = 1;
   float cur_hp = 2;
   float cur_energy = 3;
   // `LifeState`.
   uint32 life_state = 4;
+  float satiation = 5;
+  float satiation_penalty_s = 6;
+  // The avatar's own persistent buffs, in add order.
+  repeated ServerBuffBin buffs = 7;
+}
+
+// Uids and modifier ids are reallocated on load.
+message ServerBuffBin {
+  uint32 buff_id = 1;
+  // 0 for a buff without a time limit.
+  uint32 left_ms = 2;
 }
 
 // Tag `world-combat/stamina`, scope Player, on the player root: hundredths, as `StaminaValue`.
