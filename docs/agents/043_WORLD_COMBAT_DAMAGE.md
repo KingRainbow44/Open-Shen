@@ -712,7 +712,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 
 ## Tasks
 
-- [ ] `hit.rs`: `validate_hit` tests row by row, then `validate_hit`, `on_being_hit`,
+- [x] `hit.rs`: `validate_hit` tests row by row, then `validate_hit`, `on_being_hit`,
   `PendingHits`, `apply_pending_hits`, and the three `[game.combat]` switches in `CombatLimits`.
 - [ ] `recompute.rs` (M3, behind `recompute_damage`): capture golden hits from a 7.2 session,
   the formula tests, then `server_damage` on 044's site resolution and 045's damage mixins.
@@ -728,8 +728,38 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `share_cd.rs`: tests, then implementation and its tag.
 - [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
-- [ ] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
+- [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (02:28:05) Damage subset built on `feat/world-combat-damage`: `hit.rs`
+  (`check_hit_sender` and `max_hit_damage`, both off; `recompute_damage` stays parsed and unused),
+  `kill.rs` without `LastDieType` and `team_death`, `evt.rs` for `EvtBeingHitNotify` and
+  `EvtBeingHitsCombineNotify` only, `debt.rs` without field 8, and `fall.rs` (042's fall damage).
+  World-gadget gains the hate list and `on_creature_died`; the game seam drops `MonsterDied`'s
+  loot through `spawn_world_drops`. Corrections from the official 3.4 server and the 7.2 client:
+  - `DieInvincible` starts only at the scene entry after a whole-team death
+    (`is_all_die_enter_scene`), not on every avatar death; `start_die_invincible` has no caller
+    until 032's revive.
+  - `DieRecords` keep a death for one second, then prune.
+  - Hit reasons follow `getAttackerChangeHpReason`: a gadget owned by a player is `SubAvatar`,
+    any other gadget `SubGear`, not `SubAbility`. The type 39 `SubEnvir` case is not built.
+  - Kill events carry 042's `HpReason`; there is no separate `DieReason`.
+  - Drop owners are the engaged players, else the killer, else the world owner. Official drops to
+    the players around the death within `KillDropSightRange`, which is not recovered.
+  - Official `dropDie` rolls the excel `kill_drop_id` on top of the script `drop_id`; both are
+    rolled.
+  - Row 1 checks follow `processEvtBeingHitInfo`: a missing defender forwards with
+    `critical_rand = u32::MAX`; a defender in transfer or an unknown attacker forwards with
+    damage 0.
+  - The combined hit notify is forwarded `TO_ALL` whatever its `forward_type`, as official.
+  - The 7.2 `EntityFightPropChangeReasonNotify` has no `change_hp_debts` field on the wire; the
+    debt reason is set but only `paid_hp_debts` reaches the client. `heal_paying_debts` sends no
+    `BEING_HEALED_NTF` entry, since `CombatData` has no typed payload for argument 16, and takes
+    no `heal_tag` or modifier id; the caller clears the limit itself.
+  - Fall damage omits official's `1 + Actor_FallingDamageRatio` scale, an ability property not
+    read yet.

@@ -54,6 +54,14 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
 - `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
+- `monster_drop.rs`: The `MonsterDied` subscriber, official `Monster::dropDie`: per drop owner,
+  the script `drop_id` then the excel `kill_drop_id`, each rolled with `drop::roll` at the
+  owner's level, split, bag lines granted under `MONSTER_DIE` with `flush_item_notifies`, the
+  rest landed by `spawn_world_drops` around the monster.
+  - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall
+    around where it died, and picking them adds them to the bag.
+  - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
+    only their own drops.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
   `set_limit`.
