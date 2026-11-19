@@ -11,7 +11,7 @@ use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member};
-use open_shen_world_group::{GroupError, member};
+use open_shen_world_group::{GroupError, member, start_tide};
 use tracing::debug;
 
 use crate::gadget::{bad, missing, own_config_id, vector};
@@ -61,7 +61,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "SetMonsterBattleByGroup",
         set_monster_battle_by_group,
-    )
+    )?;
+    bind(lua, lib, "AutoMonsterTide", auto_monster_tide)
 }
 
 /// Official `GroupEntityParam` for a monster: what a script may change about its entry.
@@ -416,6 +417,31 @@ fn optional_vector(params: &Table, name: &'static str) -> Result<Option<Vec3>, S
     table.map(|table| vector(name, Some(&table))).transpose()
 }
 
+/// `(tide_index, group_id, config_ids, total, min_alive, max_alive)`; group id 0 finds nothing.
+fn auto_monster_tide(
+    cx: &mut ScriptCx,
+    (index, group_id, config_ids, total, min_alive, max_alive): (u32, u32, Vec<u32>, u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    if config_ids.is_empty() {
+        return Err(ScriptError::BadArgument {
+            name: "monster_config_id_vec",
+            message: "empty".into(),
+        });
+    }
+    // Official refuses a tide that could need more monsters alive than it has config ids.
+    if !usize::try_from(max_alive).is_ok_and(|max| max <= config_ids.len()) {
+        return Err(ScriptError::BadArgument {
+            name: "max_monster_count",
+            message: format!("{max_alive} is above the {} config ids", config_ids.len()),
+        });
+    }
+
+    let configs = config_ids.into_iter().map(ConfigId).collect();
+    start_tide(cx.world, group, index, configs, total, min_alive, max_alive)?;
+    Ok(0)
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -495,6 +521,25 @@ mod tests {
             .id
             .raw()
             .into()
+    }
+
+    #[test]
+    fn auto_monster_tide_starts_a_tide_in_the_named_group() {
+        let (mut harness, own, _) = harness(
+            "Record(context, ScriptLib.AutoMonsterTide(context, 1, 7, { 11, 13 }, 4, 1, 2))\n\
+             Record(context, ScriptLib.AutoMonsterTide(context, 1, 7, { 14 }, 4, 1, 1))\n\
+             Record(context, ScriptLib.AutoMonsterTide(context, 2, 7, { 14 }, 4, 1, 2))\n\
+             Record(context, ScriptLib.AutoMonsterTide(context, 3, 7, {}, 4, 0, 0))\n\
+             Record(context, ScriptLib.AutoMonsterTide(context, 4, 0, { 14 }, 1, 1, 1))\n\
+             Record(context, ScriptLib.AutoMonsterTide(context, 5, 7, 14, 1, 1, 1))",
+        );
+
+        harness.notify(own);
+
+        assert_eq!(harness.log(), ["0", "-1", "-1", "-1", "-1", "-1"]);
+        assert!(harness.monster(own, 11).is_some());
+        assert!(harness.monster(own, 13).is_some());
+        assert!(harness.monster(own, 14).is_none());
     }
 
     #[test]
