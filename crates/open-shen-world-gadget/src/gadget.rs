@@ -58,6 +58,11 @@ pub(crate) fn owner(world: &World, gadget: Entity) -> Option<Entity> {
     world.get::<Gadget>(gadget)?.owner
 }
 
+/// 043's `KillHooks::gadget_type`.
+pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
+    Some(world.get::<Gadget>(gadget)?.kind.code())
+}
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 

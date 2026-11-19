@@ -92,8 +92,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
-  `getDieInfoFromAttacker`: a monster, else a gadget's owner). An avatar's death zeroes its energy
-  and resets its satiation.
+  `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official
+  `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
+  its energy and resets its satiation.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the

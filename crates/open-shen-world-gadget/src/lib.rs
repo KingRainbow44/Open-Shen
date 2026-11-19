@@ -123,7 +123,9 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);
-    world.resource_mut::<KillHooks>().gadget_owner = Some(gadget::owner);
+    let mut kill_hooks = world.resource_mut::<KillHooks>();
+    kill_hooks.gadget_owner = Some(gadget::owner);
+    kill_hooks.gadget_type = Some(gadget::gadget_type);
     let data = world.resource::<GameData>().0.clone();
     let distance = interact::InteractDistance::from_const_values(&data.item().const_values);
     world.insert_resource(distance);
