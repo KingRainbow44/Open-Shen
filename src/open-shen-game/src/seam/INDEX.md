@@ -21,8 +21,9 @@ and info hooks, and the moderation callout.
     name, and the profile shows the name as under review.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
-  hook fills the fight props. The `WorldAvatarView` fill: world-combat's live fight props, once
-  summed, and life state in `AvatarInfo`.
+  hook fills the fight props. The `WorldAvatarView` fill: world-combat's saved state
+  (`saved_view`) before the first recalc, then its live fight props and life state, in
+  `AvatarInfo`.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's

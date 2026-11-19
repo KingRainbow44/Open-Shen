@@ -119,10 +119,11 @@ monster weapons and the monster death pipeline.
     is still gone.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's script level through world-combat's `adjust_monster_level` at the world owner's
-  `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise`.
-  - [ ] **In-game:** on an account at world level 1 or more, count the normal attacks a hilichurl
-    in a Mondstadt camp takes; lower the world level by one in the Adventurer Handbook, walk away
-    until the camp unloads and return; the same hilichurl takes fewer hits.
+  `WorldLevel`, unless the block entry sets `is_ignore_world_level_revise` or the group is in a
+  dungeon scene.
+  - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
+    account at world level 0 and on one at world level 2 or higher; the higher world level takes
+    more hits.
 - `src/monster/mod.rs`: `Monster`, `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons and world-combat's `init_monster_props`, `affix_list`, the
   group builder raising `ANY_MONSTER_LIVE` (at the adjusted level), the `SceneMonsterInfo` hook

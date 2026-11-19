@@ -59,8 +59,9 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
-- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `CreatureLevel`, `MpScale`,
-  `init_monster_props`, `refresh_mp_props`, `adjust_monster_level`.
+- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `saved_view` (that restore
+  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props`,
+  `refresh_mp_props`, `adjust_monster_level`.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
