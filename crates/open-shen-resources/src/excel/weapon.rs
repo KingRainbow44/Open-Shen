@@ -116,10 +116,9 @@ mod tests {
 
     #[test]
     fn a_weapon_level_row_reads_the_exp_of_each_rarity() {
-        let rows: Vec<WeaponLevelRow> = serde_json::from_str(
-            r#"[{"level": 1, "requiredExps": [125, 175, 275, 400, 600]}]"#,
-        )
-        .unwrap();
+        let rows: Vec<WeaponLevelRow> =
+            serde_json::from_str(r#"[{"level": 1, "requiredExps": [125, 175, 275, 400, 600]}]"#)
+                .unwrap();
         assert_eq!(rows[0].key(), 1);
         assert_eq!(rows[0].required_exps, [125, 175, 275, 400, 600]);
     }
