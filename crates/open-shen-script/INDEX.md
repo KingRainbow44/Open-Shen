@@ -28,7 +28,8 @@ unbound name.
 - `src/fns/client.rs`: `ShowReminder` (`DungeonShowReminderNotify` to the scene) and
   `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
   and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
-  `ShowTemplateReminder`, `ScenePlaySound`, `NotifyAllPlayerPerformOperation`,
+  `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
+  `ScenePlaySound`, `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
   look waiting as `PendingCameraLook` on the scene; the `KeepRotType` Lua global.
   - [ ] **In-game:** go to group 133001045 (scene 3, near x 1748, z -1527) and let its `T1` time
@@ -52,6 +53,9 @@ unbound name.
   - [ ] **In-game:** walk into region 526002 of group 133008526 (scene 3, near x 972, y 297,
     z -948); its enter region trigger calls `ShowReminder(context, 30080115)` and the reminder
     text shows on screen.
+  - [ ] **In-game:** in scene 7, walk into region 3009 of group 177002003 (near x 1499, y 196,
+    z 845); its enter region trigger calls `AssignPlayerShowTemplateReminder` with template
+    reminder 164 for the entering player and the moving platform tip shows.
   - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only
