@@ -147,8 +147,14 @@ pub const ROUTE_TYPE: ConstTable = ConstTable {
     members: &[("OneWay", 0), ("Reciprocate", 1), ("Loop", 2)],
 };
 
+/// Official 3.4 `script_lib_base` binds only these two of the proto's seven born types.
+pub const GADGET_BORN_TYPE: ConstTable = ConstTable {
+    name: "GadgetBornType",
+    members: &[("NONE", 0), ("GROUND", 6)],
+};
+
 /// This crate's tables; world-group's `SANDBOX_TABLES` bring the rest.
-pub const SANDBOX_TABLES: &[ConstTable] = &[GADGET_STATE, ROUTE_TYPE];
+pub const SANDBOX_TABLES: &[ConstTable] = &[GADGET_STATE, GADGET_BORN_TYPE, ROUTE_TYPE];
 
 /// `VmInstallers` entry: the tables as globals, unknown members read `UNKNOWN_CONSTANT`.
 pub(crate) fn install_tables(vm: &mut Vm) -> Result<(), LuaError> {
@@ -178,7 +184,13 @@ fn const_table(vm: &Vm, constants: &ConstTable) -> open_shen_lua::mlua::Result<T
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::GadgetBornType;
+    use open_shen_types::Vec3;
+
     use super::*;
+    use crate::testing::{Harness, PLAIN};
+
+    const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
     fn member(name: &str) -> Option<i64> {
         GADGET_STATE
@@ -241,6 +253,30 @@ mod tests {
             ("Loop", Some(2)),
         ];
         assert!(route_types.eq(expected));
+    }
+
+    #[test]
+    fn gadget_born_type_values_match_the_official_table() {
+        let official = [
+            ("NONE", i64::from(GadgetBornType::NONE.0)),
+            ("GROUND", i64::from(GadgetBornType::GROUND.0)),
+        ];
+        assert!(GADGET_BORN_TYPE.members.iter().copied().eq(official));
+    }
+
+    #[test]
+    fn group_scripts_read_the_born_and_route_type_tables() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, pos = {{ x = 150, y = 0, z = 150 }}, \
+               level = 1, state = GadgetBornType.GROUND * 10 + RouteType.Loop }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let gadget = harness.gadget(group, 1).unwrap();
+        assert_eq!(crate::state::gadget_state(&harness.world, gadget), Some(62));
     }
 
     #[test]
