@@ -179,8 +179,7 @@ src/open-shen-game/src/seam/
   txn.rs        transact, Rejected (mechanism 5)
   facts.rs      fact cache writers (mechanism 6)
   drops.rs      drop route: roll with 017, spawn with 048
-  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport and revive
-                handlers
+  scene.rs      crossing: player scene state, map_dest, map_reason, the teleport handlers
   avatar.rs     crossing: avatar as creature, team handlers, AvatarUpgradeReq, the info hooks
   revive.rs     AvatarDieAnimationEndReq, WorldPlayerReviveReq, the die invincible route
   quest.rs      crossing: quest exec, cond, content
@@ -1154,8 +1153,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
-- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport, unlock and revive
-  handlers; record their in-game items.
+- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
+  record their in-game items.
 - [ ] `drops.rs`: the drop route tests, then per-owner rolls with the source's level and count,
   `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
   `spawn_world_drops`.
@@ -1163,6 +1162,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   `AvatarDieAnimationEndReq` is in `revive.rs`.
   - [x] From 056 (M4): `AvatarUpgradeReq` is built, in `equip.rs`; `WorldAvatarView` is
     registered here with the entity id only.
+- [x] `revive.rs`: `AvatarDieAnimationEndReq`, `WorldPlayerReviveReq` and the die invincible
+  route; the switch and `is_point_unlocked` wait on 057.
 - [ ] `equip.rs`, `item_use.rs`, `interact.rs`: integration tests first, then handlers, as
   player-core, world-combat and world-gadget land.
   - [x] `interact.rs` for M2: the handler with `reward_items` unit tests; boss chests, statues,

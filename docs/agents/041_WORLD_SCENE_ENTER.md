@@ -60,8 +60,8 @@ teams (050); the play team entity contents (051); home scenes (052).
   `CUR_SCENE_IS_NULL`, `POINT_TOO_FAR`, `INVALID_SCENE_ID`, as 039 lists).
 - 017_RESOURCES_TABLES: `ScenePoints`, `ScenePoint` with `$type` variants `SceneTransPoint`,
   `VirtualTransPoint`, `PersonalSceneJumpPoint`, `DungeonEntry`, `DungeonExit`, fields `pos`,
-  `rot`, `tran_pos`, `tran_rot`, `tran_scene_id`. Variant and field names assumed from the pack
-  shape; reconcile with 017.
+  `rot`, `tran_pos`, `tran_rot`, `tran_scene_id`, `point_type` (`type`) and `unlocked`. Variant
+  and field names assumed from the pack shape; reconcile with 017.
 - 031_GAME_LOGIN_SAVE: calls `enter::begin_login_enter(world, player, LoginEnter { kind })`.
   031 passes its own `LoginKind`; this plan defines `LoginEnterKind` here (a world crate cannot
   name the game's types), and the game maps it. 031's `LoginKind::Transfer` becomes `begin_arrival`. 031 maps `LoginKind` to
