@@ -33,8 +33,8 @@ generic `main` every server binary calls.
   address in amortised O(1), at most 65,536 attempts remembered (the oldest forgotten first), and
   `per_host` (IPv6 per /64).
 - `src/logging.rs`: `init_logging`: `EnvFilter` from `RUST_LOG` or `[logging] level`, behind an
-  `async_nats=warn` either can override; one-line `text` (the default), multi-line `pretty` or
-  `json` to stdout.
+  `async_nats=warn` cap either can override, left off when they are already quieter; one-line
+  `text` (the default), multi-line `pretty` or `json` to stdout.
 - `src/metrics.rs`: `[metrics]` (`MetricsConfig`), on `0.0.0.0:9464` by default;
   `install_metrics` sets the Prometheus recorder, labelled `process`, `region` and `server_id`.
   - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
