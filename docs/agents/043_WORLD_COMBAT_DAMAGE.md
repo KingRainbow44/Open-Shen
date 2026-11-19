@@ -1029,3 +1029,7 @@ None.
   is saved and restored as official `onadded_avatars_list` (field 3 of `ServerBuffBin`), a loaded
   satiation decays from the first scene entry as official `Avatar::init` and is saved refreshed,
   and the combat state is encoded again on every snapshot while a buff or satiation time runs.
+- [11-19-2026] (09:54:34) Second server buff review fixes: a team buff keeps its own pending guid
+  list as official `onadded_avatars_set_`, so an avatar swapped off the field and back gets its
+  copy back pending and the save lists it; a decayed satiation is written back by a game clock
+  timer, so the combat state stops being encoded again once it reaches zero.
