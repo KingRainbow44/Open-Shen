@@ -166,7 +166,8 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
 `run`:
 
 1. Validate config; an empty `services` list is `MultiError::NoServices` (the official binary
-   logs "no service in multiserver" and keeps running; failing is clearer) (agent).
+   logs "no service in multiserver" and keeps running; failing is clearer) (agent). So is a list
+   left empty once step 5 skips its region-wide services (agent).
 2. Read the region's partition count from node's server list: a multi already registered with
    a different `partitions` count is `MultiError::PartitionCountMismatch`, so the count stays one
    region-wide value. The entry with this process's own server id is skipped: node may still
@@ -189,7 +190,9 @@ pub async fn run(config: MultiConfig, broker: Broker, shutdown: CancellationToke
    only where partition 0 is served; a process that lists one without serving partition 0 logs
    a `warn!` and skips it (agent). The `alive` subjects are served before `Presence` starts, so
    node lists the process only once a second multi's guard would see it.
-6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`.
+6. Wait for `shutdown` or the first task error; cancel the rest; `Presence::stop`. A service
+   task that ends on its own (its subscription closed) is `MultiError::ServiceStopped`, so node
+   never lists a process a second multi's guard can no longer see (agent).
 
 One instance per service per partition: every service keeps state in memory, and 011 notes a
 queue group of two would split it. Partitions spread the load of the player-keyed services
@@ -209,12 +212,16 @@ pub enum MultiError {
     ServerList(i32),
     #[error("another multi registered with this id")]
     Superseded,                         // node's PresenceEvent::Superseded, as in dbgate
+    #[error("{0:?} partition {1:?} stopped answering its alive subject")]
+    ServiceStopped(MultiService, Partition),
+    #[error("service task: {0}")]
+    Task(#[from] tokio::task::JoinError),
     #[error("config: {0}")]
-    Config(String),
+    Config(String),                     // added by the first slice that needs it
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
     #[error("resources: {0}")]
-    Resources(#[from] open_shen_resources::LoadError),
+    Resources(#[from] open_shen_resources::LoadError), // added with the first resource read
 }
 ```
 
@@ -392,6 +399,9 @@ pub enum StoreError {
     TooLarge { kind: BlobKind, owner: u32, key: u32, size: usize },
     #[error("decode {kind:?}/{owner}/{key}: {source}")]
     Decode { kind: BlobKind, owner: u32, key: u32, source: DecodeError },
+    /// The record is at `u32::MAX`; refused before sending, never wrapped (agent).
+    #[error("{kind:?}/{owner}/{key} is at the last data version")]
+    VersionExhausted { kind: BlobKind, owner: u32, key: u32 },
     /// A retcode other than `SUCC`, or a save result other than written or stale.
     #[error("{kind:?}/{owner}/{key}: dbgate answered retcode {retcode}, save result {result}")]
     Refused { kind: BlobKind, owner: u32, key: u32, retcode: i32, result: i32 },
@@ -551,10 +561,10 @@ Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` ex
 and from admin (035); `MailBody` mirrors 054's `OutgoingMail`:
 
 ```proto
-import "open_shen/common.proto";
-
+// common.proto (package open_shen.common): MailAttachment, MailTemplate, MailText,
+// MailImportance and MailBody
 message MailAttachment {
-  open_shen.common.ItemCount item = 1;  // 010's shared internal package: id and count
+  ItemCount item = 1;  // id and count
   uint32 level = 2; uint32 promote_level = 3;
 }
 // config_id: a MailExcelConfigData row
@@ -563,7 +573,7 @@ message MailText { string title = 1; string content = 2; string sender = 3; }
 enum MailImportance { MAIL_IMPORTANCE_NONE = 0; MAIL_IMPORTANCE_NORMAL = 1;
                       MAIL_IMPORTANCE_STARRED = 2; }
 message GlobalMailBin {          // store.proto
-  uint32 id = 1; open_shen.transport.MailBody mail = 2; uint64 begin_at_ms = 3;
+  uint32 id = 1; open_shen.common.MailBody mail = 2; uint64 begin_at_ms = 3;
   uint64 end_at_ms = 4;
   uint64 created_before_ms = 5;   // accounts created at or after it never receive the mail
 }
@@ -573,24 +583,27 @@ message MailBody {
   uint32 expire_days = 4;              // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
 }
+// multi.proto (package open_shen.transport) from here on
 message SendMailReq {
-  uint32 to_uid = 1; MailBody mail = 2;
+  uint32 to_uid = 1; open_shen.common.MailBody mail = 2;
   uint64 from_offline_op_seq = 3;      // 0: a plain send; else the 065 SendMail op it applies
 }
 // MAIL_FULL, PLAYER_NOT_EXIST, or SUCC
 message SendMailRsp { int32 retcode = 1; uint32 mail_id = 2; bool duplicate = 3; }
 // partition 0; created_before_ms 0 is the send time (035 fills it in when the operator gives none)
 message SendGlobalMailReq {
-  MailBody mail = 1; uint64 begin_at_ms = 2; uint64 end_at_ms = 3; uint64 created_before_ms = 4;
+  open_shen.common.MailBody mail = 1; uint64 begin_at_ms = 2; uint64 end_at_ms = 3;
+  uint64 created_before_ms = 4;
 }
 message SendGlobalMailRsp { int32 retcode = 1; uint32 id = 2; }
 message RevokeGlobalMailReq { uint32 id = 1; }
 message RevokeGlobalMailRsp { int32 retcode = 1; }
 ```
 
-`GlobalMailBin` is in multi's `store.proto` (package `open_shen.multi`); the other messages are
-in `open-shen-transport`'s `multi.proto`, since game and admin send them. Both files import
-`open_shen/common.proto` for `ItemCount`, so multi depends on `open-shen-common`.
+`GlobalMailBin` is in multi's `store.proto` (package `open_shen.multi`); the requests are in
+`open-shen-transport`'s `multi.proto`, since game and admin send them. `MailBody` and its parts
+are used by both packages' schemas, so 010 puts them in `open_shen/common.proto`; both files
+import it, so multi depends on `open-shen-common`.
 
 A send with `from_offline_op_seq` goes through `insert_from_op`; `duplicate` answers a seq
 already inserted. This is how `OfflineOpKind::SendMail` (4) is applied: multi consumes queue rows
@@ -608,7 +621,7 @@ only through the recipient's game and never reads the `offline_op` table itself.
   row and the run ends; 015's next push, login or 60 s world timer retries it, and later rows wait
   behind it.
 - The body is 065's `SendMail { MailBody mail = 1; }` in `offline_op.proto`, field 4 of
-  `OfflineOp`; `MailBody` is this plan's message above.
+  `OfflineOp`; `MailBody` is common's `open_shen.common.MailBody` above.
 
 Claim flow (`R.multi.mail.claim`), the only path that grants items:
 
@@ -912,7 +925,7 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
 - The calendar and activity data are region-wide, served on partition 0.
 
 ```proto
-// multi.proto in open-shen-transport: admin and the game send and read these
+// common.proto: transport's requests and multi's CalendarBin both carry these
 message EntryConditionBin { uint32 kind = 1; repeated uint32 params = 2; }
 message CalendarEntryBin {
   uint32 kind = 1; uint32 id = 2; uint32 ref_id = 3;
@@ -921,23 +934,24 @@ message CalendarEntryBin {
   bytes payload = 7;              // the owner's message; multi never decodes it
   uint32 origin = 8;              // 1 pack, 2 operator
 }
+// multi.proto in open-shen-transport: admin and the game send and read these
 // admin -> multi on partition 0; multi sets origin to operator
-message SetCalendarEntriesReq { repeated CalendarEntryBin entries = 1; }
+message SetCalendarEntriesReq { repeated open_shen.common.CalendarEntryBin entries = 1; }
 message CalendarKeyBin { uint32 kind = 1; uint32 id = 2; }
 message RemoveCalendarEntriesReq { repeated CalendarKeyBin keys = 1; }
 // SetCalendarEntriesRsp and RemoveCalendarEntriesRsp: { int32 retcode = 1; uint64 revision = 2; }
 message GetGlobalActivityReq {}
 message GetGlobalActivityRsp { int32 retcode = 1; uint64 revision = 2;
-                               repeated CalendarEntryBin entries = 3; }
+                               repeated open_shen.common.CalendarEntryBin entries = 3; }
 
 // store.proto
 message CalendarBin {
-  uint64 revision = 1; repeated open_shen.transport.CalendarEntryBin entries = 2;
+  uint64 revision = 1; repeated open_shen.common.CalendarEntryBin entries = 2;
 }
 ```
 
 `CalendarBin` stores the operator entries only; pack entries are rebuilt from the pack at start.
-`CalendarEntryBin` is persisted inside it, so 010's lock file covers it.
+`CalendarEntryBin` is persisted inside it, so common's lock file covers it.
 
 ### Blueprint share-code index
 
@@ -963,7 +977,7 @@ message PublishBlueprintReq { uint32 uid = 1; uint32 module_id = 2; uint32 scene
                               bytes arrangement = 4; }
 message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
 message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
-message LookupBlueprintRsp { int32 retcode = 1; BlueprintBin blueprint = 2; }
+message LookupBlueprintRsp { int32 retcode = 1; BlueprintBin blueprint = 2; }  // open question 2
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
 ```
@@ -1130,7 +1144,7 @@ retries, pushes delivered and dropped, the calendar revision. 037 adds its pool 
 in `src/open-shen-multi/proto/store.proto`, package `open_shen.multi`, each with a golden test
 and an entry in 010's lock file: `MailboxBin` (with `applied_op_seq`), `GlobalMailBin`,
 `SocialBin`, `BriefBin`, `ChatBin`, `CalendarBin`, and 037's `RoomBin`. Shapes shared with other
-packages (`ItemCount`) come from 010's shared internal package.
+packages (`ItemCount`, `MailBody`, `CalendarEntryBin`) come from 010's shared internal package.
 `ActivityData` blobs are opaque here. Offline ops are 015's `offline_op` rows. Nothing in a player
 save changes.
 
@@ -1282,7 +1296,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
   first against SQLite.
 - [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
-  golden tests.
+  golden tests. Built: everything but `LookupBlueprintRsp` (open question 2) and the
+  `MailboxBin`, `SocialBin`, `BriefBin`, `ChatBin` records, left to the mail and social slices.
 - [x] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
 - [x] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
 - [x] `push.rs` against a fake node serving `R.node.player.locate`.
@@ -1302,18 +1317,21 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
 - [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
-- [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items.
+- [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
+  `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
-1. `store.proto` cannot hold `GlobalMailBin` and `CalendarBin` as written: they name
-   `open_shen.transport.MailBody` and `open_shen.transport.CalendarEntryBin`, and an internal
-   proto may import only its own directory and `open_shen/common.proto`. Likewise transport's
-   `LookupBlueprintRsp` names multi's `BlueprintBin`. Move these three into transport's
-   `multi.proto` (stored payloads then live in transport's lock file), store the shared parts as
-   bytes, or teach `InternalBuild` to import another crate's package? Recommended: move them into
-   `multi.proto`. Built: nothing; `store.proto` waits on the answer.
+1. ~~Where `GlobalMailBin` and `CalendarBin` find `MailBody` and `CalendarEntryBin`.~~ Answered
+   by 010: shapes two crates' schemas use go to `open_shen/common.proto`, so `MailBody` (with its
+   parts) and `CalendarEntryBin` (with `EntryConditionBin`) moved there, and the stored records
+   stay in multi's `store.proto`.
+2. Transport's `LookupBlueprintRsp` names multi's `BlueprintBin`, which a transport schema cannot
+   import. Move `BlueprintBin` into `open_shen/common.proto` (010's rule for a shape two crates'
+   schemas use; `BlobKind::Blueprint` then stores common's message), or give the reply the
+   record's fields inline? Recommended: move it into common. Built: `BlueprintBin` in
+   `store.proto` and the other four blueprint messages; `LookupBlueprintRsp` waits.
 
 ## Progress
 
@@ -1322,18 +1340,28 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   entries; the login it belongs to lists the offline op queue and re-fetches caches on spawn.
 - [11-19-2026] (11:41:10) Slice A built: `open_shen_transport::multi` (`Partition`,
   `PartitionMap`, the `partitions` endpoint written as `"<count>:0,1"`), `multi_blob` (0003, both
-  backends) with its four `Store` methods, the `multi.proto` messages the plan gives in full
-  (alive guard, mail sends, offline op add, calendar) and the `MultiBlob` dbgate messages with
-  `dbgate::MULTI_LOAD`, `MULTI_SAVE` and `MULTI_DELETE`, and the crate: `config.rs`,
+  backends) with its four `Store` methods, the `multi.proto` messages for the alive guard, mail
+  sends, offline op add and calendar (not yet the blueprint ones) and the `MultiBlob` dbgate
+  messages with `dbgate::MULTI_LOAD`, `MULTI_SAVE` and `MULTI_DELETE`, and the crate: `config.rs`,
   `partition.rs`, `service.rs` (`MultiService`, the `alive` guard), `run` (registers once the
-  `alive` subjects are served), `blobs.rs`, `slots.rs` and `push.rs`. Agent picks recorded
-  above: `ServiceAliveRsp`, `MultiError::{ServerList, Superseded}`, `StoreError::Refused`, the
-  own-id skip in the count check, a region-wide service skipped with a `warn!` off partition 0,
+  `alive` subjects are served), `blobs.rs`, `slots.rs` and `push.rs`. Agent picks recorded above:
+  `ServiceAliveRsp`, `MultiError::{ServerList, Superseded}`, `StoreError::Refused`, the own-id
+  skip in the count check, a region-wide service skipped with a `warn!` off partition 0,
   `lock_pair` taking `Fn(K)`. Not built: `store.proto` (open question 1); the `MailboxBin`,
   `SocialBin`, `BriefBin`, `ChatBin` layouts and `PlayerBrief` (its `MpSetting` is unnamed) are
-  left to the mail and social slices. Left for later slices: mail, social, offline, the
-  calendar, metrics, blueprints and the game glue; `run` serves only the `alive` subjects of the
-  enabled services until then. dbgate's `R.dbgate.multi.*` handlers are 029's, so nothing serves
+  left to the mail and social slices. Left for later slices: mail, social, offline, the calendar,
+  metrics, blueprints and the game glue; `run` serves only the `alive` subjects of the enabled
+  services until then. dbgate's `R.dbgate.multi.*` handlers are 029's, so nothing serves
   `BlobStore` outside tests yet. The facade's `multi` feature (in `all-servers`) came with the
-  library, as its feature test requires; the all-in-one does not start multi yet. Every test
-  was seen failing on `todo!()` first. One in-game check added, unrun.
+  library, as its feature test requires; the all-in-one does not start multi yet. Every test was
+  seen failing on `todo!()` first. One in-game check added, unrun.
+- [11-19-2026] (12:25:58) Slice A review fixes: open question 1 answered by 010, so `MailBody`
+  (with `MailAttachment`, `MailTemplate`, `MailText`, `MailImportance`) and `CalendarEntryBin`
+  (with `EntryConditionBin`) moved to `open_shen/common.proto`, and multi's `store.proto` holds
+  `GlobalMailBin`, `CalendarBin` and `BlueprintBin` with golden tests. `multi.proto` gained the
+  five blueprint messages that name no stored record (publish, lookup request, delete);
+  `LookupBlueprintRsp` waits on open question 2. `run` refuses a service list left empty once
+  region-wide services are skipped, and stops with `MultiError::ServiceStopped` when an `alive`
+  task ends. `BlobStore::save` refuses a record at `u32::MAX` with `StoreError::VersionExhausted`.
+  The catalogue test checks the `multi_blob` dbgate subjects. `MultiError::Config` and `Resources`
+  stay out until a slice uses them.
