@@ -1,11 +1,12 @@
-//! Combat notifies the server only forwards, as official `FightHandler`, about the entity named.
+//! Combat notifies the server only forwards, as official `FightHandler` does.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    EvtAnimatorParameterNotify, EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify,
-    EvtAvatarExitFocusNotify, EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify,
-    EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify, EvtEntityStartDieEndNotify,
+    AnimatorForceSetAirMoveNotify, EntityAiSyncNotify, EvtAnimatorParameterNotify,
+    EvtAnimatorStateChangedNotify, EvtAvatarEnterFocusNotify, EvtAvatarExitFocusNotify,
+    EvtAvatarUpdateFocusNotify, EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify,
+    EvtDoSkillSuccNotify, EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify,
     EvtFaceToDirNotify, EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify,
     ForwardType, Vector,
 };
@@ -14,6 +15,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::invoke::recipients;
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
 
 /// A notify forwarded whole: what it is about, and the vectors official checks before that.
@@ -34,6 +36,8 @@ trait Forwarded: Command {
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_do_skill_succ);
+    r.on_notify(on_entity_ai_sync);
+    r.on_notify(on_forwarded::<AnimatorForceSetAirMoveNotify>);
     r.on_notify(on_forwarded::<EvtAnimatorParameterNotify>);
     r.on_notify(on_forwarded::<EvtAnimatorStateChangedNotify>);
     r.on_notify(on_forwarded::<EvtAvatarEnterFocusNotify>);
@@ -42,6 +46,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_forwarded::<EvtBulletDeactiveNotify>);
     r.on_notify(on_forwarded::<EvtBulletHitNotify>);
     r.on_notify(on_forwarded::<EvtBulletMoveNotify>);
+    r.on_notify(on_forwarded::<EvtEntityRenderersChangedNotify>);
     r.on_notify(on_forwarded::<EvtEntityStartDieEndNotify>);
     r.on_notify(on_forwarded::<EvtFaceToDirNotify>);
     r.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
@@ -90,6 +95,19 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     });
 
     forward_send(world, ctx, about, msg.forward_type, &[], msg);
+}
+
+/// Official `onEntityAiSyncNotify`: whole to the rest of the scene; nothing reads its alert sets.
+fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotify) {
+    let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
+        return;
+    };
+    let mut others = players_in_scene(world, scene);
+    others.retain(|uid| *uid != ctx.uid);
+
+    if !others.is_empty() {
+        send(world, Recipient::Players(others), msg);
+    }
 }
 
 /// Official `forwardSendPacket` with `should_be_authority` false.
@@ -296,6 +314,26 @@ impl Forwarded for EvtEntityStartDieEndNotify {
     }
 }
 
+impl Forwarded for EvtEntityRenderersChangedNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+}
+
+impl Forwarded for AnimatorForceSetAirMoveNotify {
+    fn forward_type(&self) -> ForwardType {
+        self.forward_type
+    }
+
+    fn entity_id(&self) -> u32 {
+        self.entity_id
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_types::FightProp;
@@ -435,6 +473,20 @@ mod tests {
     }
 
     #[test]
+    fn an_ai_sync_goes_whole_to_everyone_else_in_the_scene() {
+        let (mut scene, ctx) = setup();
+        let sync = EntityAiSyncNotify {
+            local_avatar_alerted_monster_list: vec![7],
+            ..EntityAiSyncNotify::default()
+        };
+
+        on_entity_ai_sync(&mut scene.world, &ctx, sync.clone());
+
+        let sent = scene.sent::<EntityAiSyncNotify>();
+        assert_eq!(sent, vec![(Recipient::Players(vec![GUEST]), sync)]);
+    }
+
+    #[test]
     fn a_forwarded_notify_from_a_player_outside_any_scene_is_dropped() {
         let (mut scene, ctx) = setup();
         let player = scene.player;
@@ -445,7 +497,9 @@ mod tests {
         };
 
         on_forwarded(&mut scene.world, &ctx, die);
+        on_entity_ai_sync(&mut scene.world, &ctx, EntityAiSyncNotify::default());
 
         assert!(scene.sent::<EvtEntityStartDieEndNotify>().is_empty());
+        assert!(scene.sent::<EntityAiSyncNotify>().is_empty());
     }
 }
