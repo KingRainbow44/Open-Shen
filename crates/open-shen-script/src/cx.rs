@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
-use open_shen_types::GroupId;
+use open_shen_types::{EntityId, GroupId};
 use open_shen_world_group::find_group;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
 
 use crate::error::ScriptError;
 use crate::frame::CallFrame;
@@ -29,5 +30,16 @@ impl ScriptCx<'_> {
     /// A loaded group of the frame's scene.
     pub fn group_in_scene(&self, group_id: GroupId) -> Result<Entity, ScriptError> {
         find_group(self.world, self.frame.scene, group_id).ok_or(ScriptError::NoGroup(group_id))
+    }
+
+    /// An entity of the frame's scene by the neutral id a script holds.
+    pub fn scene_entity(&self, id: EntityId) -> Option<Entity> {
+        entity_by_id(self.world, self.frame.scene, id)
+    }
+
+    pub fn entity_id(&self, entity: Entity) -> Option<EntityId> {
+        self.world
+            .get::<InScene>(entity)
+            .map(|in_scene| in_scene.id)
     }
 }

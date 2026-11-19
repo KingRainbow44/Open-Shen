@@ -1,13 +1,14 @@
 use open_shen_ecs::prelude::*;
-use open_shen_lua::mlua::{self, Lua, Table};
-use open_shen_types::{ConfigId, EntityCategory, GroupId};
+use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
+use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Vec3};
 use open_shen_world_group::consts::GroupKillPolicy;
-use open_shen_world_group::group::{GroupMembers, MemberKind};
+use open_shen_world_group::group::{FromGroup, GroupMembers, MemberKind};
 use open_shen_world_group::remove_by_config;
 use open_shen_world_group::spawn::{RemoveMode, remove_member};
+use open_shen_world_scene::entity::Transform;
 
 use super::bad;
-use crate::bind::bind;
+use crate::bind::{Ret, bind};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
@@ -19,7 +20,100 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         "RemoveEntityByConfigId",
         remove_entity_by_config_id,
     )?;
-    bind(lua, lib, "KillGroupEntity", kill_group_entity)
+    bind(lua, lib, "KillGroupEntity", kill_group_entity)?;
+    bind(lua, lib, "GetEntityType", get_entity_type)?;
+    bind(
+        lua,
+        lib,
+        "GetEntityIdByConfigId",
+        get_entity_id_by_config_id,
+    )?;
+    bind(
+        lua,
+        lib,
+        "GetConfigIdByEntityId",
+        get_config_id_by_entity_id,
+    )?;
+    bind(lua, lib, "GetGroupIdByEntityId", get_group_id_by_entity_id)?;
+    bind(lua, lib, "GetPosByEntityId", get_pos_by_entity_id)?;
+    bind(lua, lib, "GetRotationByEntityId", get_rotation_by_entity_id)
+}
+
+/// `{x, y, z}`, the shape official's `Vector3` reaches Lua in.
+struct LuaVector(Vec3);
+
+impl Ret for LuaVector {
+    fn failure() -> Self {
+        Self(Vec3::ZERO)
+    }
+}
+
+impl IntoLua for LuaVector {
+    fn into_lua(self, lua: &Lua) -> mlua::Result<Value> {
+        let vector = lua.create_table()?;
+        vector.raw_set("x", self.0.x)?;
+        vector.raw_set("y", self.0.y)?;
+        vector.raw_set("z", self.0.z)?;
+        Ok(Value::Table(vector))
+    }
+}
+
+/// Official `EntityUtils::getEntityType`: the id's category bits, no entity needed.
+fn get_entity_type(_: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
+    Ok((entity_id >> EntityId::NEUTRAL_SHIFT).into())
+}
+
+/// Any kind in the own group; 0 when none.
+fn get_entity_id_by_config_id(cx: &mut ScriptCx, config_id: u32) -> Result<i64, ScriptError> {
+    let Ok(group) = cx.group() else {
+        return Ok(0);
+    };
+    let Some(members) = cx.world.get::<GroupMembers>(group) else {
+        return Ok(0);
+    };
+    let member = [
+        MemberKind::Monster,
+        MemberKind::Gadget,
+        MemberKind::Npc,
+        MemberKind::Region,
+    ]
+    .into_iter()
+    .find_map(|kind| members.get(kind, ConfigId(config_id)));
+
+    Ok(member
+        .and_then(|member| cx.entity_id(member))
+        .map_or(0, |id| id.raw().into()))
+}
+
+/// Post-3.4, recovered: any group member of the scene; 0 when none.
+fn get_config_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
+    Ok(from_group(cx, entity_id).map_or(0, |from| from.config_id.0.into()))
+}
+
+fn get_group_id_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<i64, ScriptError> {
+    Ok(from_group(cx, entity_id).map_or(0, |from| from.group_id.0.into()))
+}
+
+fn get_pos_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<LuaVector, ScriptError> {
+    Ok(LuaVector(
+        transform(cx, entity_id).map_or(Vec3::ZERO, |at| at.pos),
+    ))
+}
+
+fn get_rotation_by_entity_id(cx: &mut ScriptCx, entity_id: u32) -> Result<LuaVector, ScriptError> {
+    Ok(LuaVector(
+        transform(cx, entity_id).map_or(Vec3::ZERO, |at| at.rot),
+    ))
+}
+
+fn from_group(cx: &ScriptCx, entity_id: u32) -> Option<FromGroup> {
+    let entity = cx.scene_entity(EntityId::from_raw(entity_id))?;
+    cx.world.get::<FromGroup>(entity).copied()
+}
+
+fn transform(cx: &ScriptCx, entity_id: u32) -> Option<Transform> {
+    let entity = cx.scene_entity(EntityId::from_raw(entity_id))?;
+    cx.world.get::<Transform>(entity).copied()
 }
 
 /// `{config_id, group_id = 0, entity_type = GADGET}`; only the living die, none is still success.
@@ -154,7 +248,7 @@ gadgets = {
     { config_id = 1, gadget_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
     { config_id = 2, gadget_id = 2, pos = { x = 150, y = 0, z = 150 }, level = 1 },
 }
-monsters = { { config_id = 3, monster_id = 3, pos = { x = 150, y = 0, z = 150 }, level = 1 } }
+monsters = { { config_id = 3, monster_id = 3, pos = { x = 151.5, y = 0, z = 150 }, level = 1 } }
 npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
 ";
 
@@ -209,6 +303,43 @@ npcs = { { config_id = 4, npc_id = 4, pos = { x = 150, y = 0, z = 150 } } }
             log,
             ["7 0", "remove KillIfAlive 3", "remove Silent 4", "7 0"]
         );
+    }
+
+    #[test]
+    fn entity_getters_read_the_member_behind_an_id() {
+        let log = run("local eid = ScriptLib.GetEntityIdByConfigId(context, 3)\n\
+             Record(context, ScriptLib.GetEntityType(context, eid))\n\
+             Record(context, ScriptLib.GetConfigIdByEntityId(context, eid))\n\
+             Record(context, ScriptLib.GetGroupIdByEntityId(context, eid))\n\
+             local pos = ScriptLib.GetPosByEntityId(context, eid)\n\
+             Record(context, pos.x .. ' ' .. pos.y .. ' ' .. pos.z)\n\
+             local rot = ScriptLib.GetRotationByEntityId(context, eid)\n\
+             Record(context, rot.x .. ' ' .. rot.y .. ' ' .. rot.z)\n\
+             Record(context, ScriptLib.GetEntityType(context, ScriptLib.GetEntityIdByConfigId(context, 4)))");
+        assert_eq!(
+            log,
+            [
+                "7 2",
+                "7 3",
+                "7 7",
+                "7 151.5 0.0 150.0",
+                "7 0.0 0.0 0.0",
+                "7 3"
+            ]
+        );
+    }
+
+    #[test]
+    fn entity_getters_answer_zero_for_a_missing_entity() {
+        let log = run(
+            "Record(context, ScriptLib.GetEntityIdByConfigId(context, 99))\n\
+             Record(context, ScriptLib.GetConfigIdByEntityId(context, 12345))\n\
+             Record(context, ScriptLib.GetGroupIdByEntityId(context, 12345))\n\
+             local pos = ScriptLib.GetPosByEntityId(context, 12345)\n\
+             Record(context, pos.x .. ' ' .. pos.y .. ' ' .. pos.z)\n\
+             Record(context, ScriptLib.GetEntityType(context, (4 << 27) | 9))",
+        );
+        assert_eq!(log, ["7 0", "7 0", "7 0", "7 0.0 0.0 0.0", "7 4"]);
     }
 
     #[test]

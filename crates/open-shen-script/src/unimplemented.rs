@@ -102,11 +102,12 @@ mod tests {
             eval::<String>("return ScriptLib.GetLevelTagNameById({}, 1)"),
             ""
         );
-        let pos: Vec<f64> = eval(
-            "local pos = ScriptLib.GetPosByEntityId({}, 1)\n\
-             return { pos.x, pos.y, pos.z }",
-        );
-        assert_eq!(pos, [0.0, 0.0, 0.0]);
+        let lua = Lua::new();
+        let Value::Table(pos) = Fallback::ZeroVector.value(&lua).unwrap() else {
+            panic!("a zero vector is a table");
+        };
+        let axes: Vec<f64> = ["x", "y", "z"].map(|axis| pos.get(axis).unwrap()).into();
+        assert_eq!(axes, [0.0, 0.0, 0.0]);
         assert!(eval::<bool>(
             "return ScriptLib.CharAmusementUpdateScore({}, 1, 2, 3) == nil"
         ));
