@@ -73,7 +73,7 @@ impl ActivityService {
         })
     }
 
-    /// Write-through: the cache takes the edit only once dbgate stored it, then games hear of it.
+    /// Write-through: the cache takes the edit once stored; a maybe-stored save is announced too.
     async fn change(
         &self,
         edit: impl FnOnce(&mut CalendarBin) -> Result<(), Fail>,
