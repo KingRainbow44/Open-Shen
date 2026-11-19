@@ -11,7 +11,8 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
 
 - `cadence.rs`: `LastSave`, the per-player wall timer, `check`: a dirty save once the interval
   passed, then the ping timeout.
-- `envelope.rs`: `encode_player`, `decode_player`, `seal_player`, `open_player`, `EnvelopeError`.
+- `envelope.rs`: `encode_player`, `decode_player` (runs the envelope format steps),
+  `seal_player`, `open_player`, `EnvelopeError`.
 - `mod.rs`: `leave_world`, `leave_stopping_world`, `LeaveReason`, `save_now`, `SaveVersions`,
   `enter_save_wait`, the reconnect hold, the aborted leave (peer back and scene re-entry, held
   again once with no client, then unsaved and reported lost, a kick goes ahead unsaved) and its
