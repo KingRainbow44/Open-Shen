@@ -1049,8 +1049,9 @@ lists `LevelRewardsTaken`.
 Tag `player-core/basic`, scope `Player`, schema 1, `changed` true when
 any saved component above changed on the root (`changed_on_root` per component), except the
 `PausableClock`, which moves every tick (agent). `TickPivot` counts: a pivot moved alone would
-otherwise keep the cached blob and never reach the save. With 031's ping checks on, `TickPivot`
-moves on every ping, so a pinging player is saved every `save_interval`.
+otherwise keep the cached blob and never reach the save. 031 moves `TickPivot` on every ping
+whose `total_tick_time` is not 0, checks on or off (human), so such a player is saved every
+`save_interval`.
 
 ```proto
 // crates/open-shen-player-core/proto/save.proto, package open_shen.player_core
@@ -1064,6 +1065,7 @@ message BasicCompBin {
   uint64 player_time_ms = 7;
   uint32 guid_seq = 8;
   repeated uint32 reward_taken_levels = 9; // official reward_taken_level_set_
+  reserved 10;                           // was world_level_adjust_cd_ms, a copy of prop 10040
   fixed64 register_time_ms = 11;
   ContentAuditBin nickname_audit = 12;
   ContentAuditBin signature_audit = 13;
@@ -1550,3 +1552,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   blessed), since official saves it beside the pivot and sends it back at login (031). `TickPivot`
   now counts in `changed`. Tests seen failing first: `a_basic_save_round_trips_every_field` (the
   new field) and `a_tick_pivot_moved_alone_reaches_the_next_save`; the golden bytes add field 17.
+- [11-18-2026] (23:57:06) Built two human answers. `BasicCompBin` reserves field 10, the dropped
+  `world_level_adjust_cd_ms` reported above, schema lock blessed. 031 now tracks the highest
+  `total_tick_time` on every ping, not only with `ping_checks` on, and writes `TickPivot` back
+  only when it moved; a player whose pings carry a total is saved every `save_interval`. Nothing
+  else in player-core changed.

@@ -94,7 +94,7 @@ enum TunnelOpenRefusal {
   TUNNEL_OPEN_REFUSAL_DRAINING = 2;            // game is shutting down, take no new tunnel
 }
 message TunnelOpenReq {
-  uint32 protocol_version = 1;         // 2 since `SENT_MS`
+  uint32 protocol_version = 1;         // 2 since `SENT_MS`, 3 since `TRACE_ID`
 }
 message TunnelOpenRsp {
   int32 retcode = 1;                   // Retcode: SUCC, or FAIL with refusal set
@@ -278,7 +278,9 @@ impl FrameFlags {
     pub const BATCH_END: Self = Self(0x01);
     /// Gate to game `Data` only: the body opens with the client head's `sent_ms`, a `u64`.
     pub(crate) const SENT_MS: Self = Self(0x02);
-    pub const KNOWN: u8 = 0x03;
+    /// Gate to game `SessionOpen` only: the body opens with the gate session's trace, a `u64`.
+    pub(crate) const TRACE_ID: Self = Self(0x04);
+    pub const KNOWN: u8 = 0x07;
     pub const fn is_batch_end(self) -> bool;
 }
 ```
@@ -289,6 +291,13 @@ message, counted in `frame_len`. `SENT_MS` on any other frame type, or on a `Dat
 than 8 bytes, is a protocol error. Received frames hand it on as `sent_ms` and never show the bit
 in `flags`. The flag raised the tunnel protocol version to 2, so a build from before it is refused
 at `tunnel.open` with `PROTOCOL_MISMATCH` instead of losing the tunnel on its first client packet.
+
+A gate `SessionOpen` frame carries the gate session's trace (human, 011's trace across the
+tunnel): `TRACE_ID` set, then the trace as 8 big-endian bytes ahead of the `TunnelSessionOpen`
+body, counted in `frame_len`; no trace, no flag. `TRACE_ID` on any other frame type, or on a
+body shorter than 8 bytes, is a protocol error; a flagged trace of 0 is read as none. The game
+gets it as `TunnelEvent::Opened.trace`. The flag raised the tunnel protocol version to 3, so a
+version 2 gate is refused at `tunnel.open` with `PROTOCOL_MISMATCH`.
 
 Any unknown flag bit, unknown frame type, a frame in the wrong direction, a zero session id where
 one is required, a `DataFanout` with `count = 0`, or a length outside the bounds is a protocol
@@ -321,7 +330,7 @@ message TunnelSessionOpen {
   bytes client_ip = 4;               // 4 or 16 bytes
   TransferTarget transfer = 5;       // unset for a fresh login
   string client_version = 6;         // the gate ticket's "OSRELWin7.2.0"; empty without one (031)
-  fixed64 trace_id = 7;              // the gate session's trace (011; agent pick); 0 = none
+  reserved 7;                        // was the trace, now the `TRACE_ID` header flag
 }
 message TransferTarget {
   oneof target {
@@ -414,14 +423,15 @@ pub struct OutboundBatch { frames: Vec<WireFrame>, bytes: usize }
 impl OutboundBatch {
     pub fn frames(&mut self, session: SessionId, frames: &[OutFrame]);
     pub fn fanout(&mut self, sessions: &[SessionId], frame: &OutFrame);
-    pub fn session_open(&mut self, session: SessionId, open: &TunnelSessionOpen);
+    pub fn session_open(&mut self, session: SessionId, open: &TunnelSessionOpen,
+        trace: Option<TraceId>);
     pub fn session_close(&mut self, session: SessionId, reason: CloseReason);
     pub fn session_transfer(&mut self, session: SessionId, transfer: &TunnelSessionTransfer);
     pub fn is_empty(&self) -> bool;
 }
 
 pub enum TunnelEvent {
-    Opened { session: SessionId, open: TunnelSessionOpen },              // game side
+    Opened { session: SessionId, open: TunnelSessionOpen, trace: Option<TraceId> }, // game side
     Frame { session: SessionId, kind: MessageKind, client_seq: ClientSeq, flags: FrameFlags,
         body: Bytes, sent_ms: Option<UnixMillis> },
     /// Gate side.
@@ -720,7 +730,12 @@ Unit tests:
   `decode_rejects_session_frames_with_session_zero`, `decode_rejects_an_empty_fanout`,
   `a_sent_ms_data_frame_golden_bytes_put_sent_ms_ahead_of_the_body`,
   `decode_rejects_sent_ms_on_a_frame_other_than_data`,
-  `decode_rejects_a_sent_ms_data_frame_too_short_for_its_sent_ms`.
+  `decode_rejects_a_sent_ms_data_frame_too_short_for_its_sent_ms`,
+  `a_traced_session_open_golden_bytes_put_the_trace_ahead_of_the_body`,
+  `an_untraced_session_open_golden_bytes_carry_no_flag_and_no_trace`,
+  `decode_rejects_a_trace_id_on_a_frame_other_than_session_open`,
+  `decode_rejects_sent_ms_on_a_session_open`,
+  `decode_rejects_a_traced_session_open_too_short_for_its_trace`.
 - `endpoint.rs`: `endpoints_parse_and_print_back` (with `tcp:eu-game-1:22301`),
   `host_name_endpoints_keep_their_host_and_port`, `malformed_endpoints_are_refused` (with an empty
   host, a numeric last label, an unbracketed IPv6 address and a port past 65535),
@@ -733,7 +748,7 @@ Unit tests:
   `gate_role_cannot_send_session_transfer`, `game_role_cannot_send_session_open`,
   `a_body_fits_up_to_the_frame_cap_less_its_header`,
   `a_fanout_body_fits_less_its_session_list`, `a_body_with_sent_ms_fits_less_its_eight_bytes`,
-  `received_frames_carry_the_gates_sent_ms`,
+  `received_frames_carry_the_gates_sent_ms`, `received_session_opens_carry_the_gates_trace`,
   `send_past_the_byte_budget_fails_with_stalled_and_loses_the_tunnel`.
 - `connection.rs` (paused time, duplex streams):
   `frames_arrive_in_write_order`, `one_batch_is_never_interleaved_with_another`,
@@ -745,7 +760,7 @@ Unit tests:
 - `listener.rs` (in-process broker, paused time):
   `token_is_single_use`, `token_expires_after_ten_seconds`,
   `hello_with_another_gates_token_is_refused`, `protocol_version_mismatch_is_refused`,
-  `a_gate_built_before_sent_ms_is_refused`,
+  `a_gate_built_before_sent_ms_is_refused`, `a_gate_built_before_the_trace_header_is_refused`,
   `newer_tunnel_from_the_same_gate_replaces_the_older_one`,
   `draining_listener_refuses_new_tunnels_and_sends_go_away`,
   `max_handshakes_defaults_to_sixty_four_and_refuses_zero`,
@@ -846,12 +861,9 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
 1. Past `max_handshakes`, the listener closes the dialer at once (agent). The answer gave the cap
    but not what happens past it; waiting in the listen backlog was tried first and blocked real
    gates behind idle dialers past their 5 s `hello_timeout`. Keep fail-fast, or queue with a bound?
-2. The human answered that "the tunnel frame header carries the gate session's trace id". It is
-   carried in the `TunnelSessionOpen` body as `trace_id = 7` instead (agent). Header option: a
-   `TRACE_ID` flag bit (0x04) on `SessionOpen` putting 8 bytes ahead of the body, built the way
-   `SENT_MS` is, with a tunnel protocol version bump. Body option (built): the proto field, no
-   codec or version change, and the trace is only ever needed on `SessionOpen`. Keep it in the
-   body, or move it to a header flag? Recommended: keep it in the body.
+2. Answered (human): move the trace from the `TunnelSessionOpen` body to a
+   `TRACE_ID` header flag (0x04) on `SessionOpen`, built like `SENT_MS`, with a tunnel protocol
+   version bump; body field 7 reserved; gate and game both updated, the old version refused.
 
 ## Progress
 
@@ -901,3 +913,18 @@ In-game checks, recorded on `crates/open-shen-transport/src/tunnel/INDEX.md` und
   as a `TRACE_ID` flag bit built like `SENT_MS`, not a header redesign, and 011 says "header
   flag". In 031 and 054: the highest `total_tick_time` is tracked only while `ping_checks` is
   on (031's open question 4), and with checks on a pinging player is saved every `save_interval`.
+- [11-18-2026] (23:56:01) Built open question 2's answer. `FrameFlags::TRACE_ID` (0x04) on a
+  gate `SessionOpen` puts the trace as 8 big-endian bytes ahead of the body, the way `SENT_MS`
+  does on `Data` (one `split_stamp` reads both); `OutboundBatch::session_open` takes the trace and
+  `TunnelEvent::Opened.trace` hands it on. `TunnelSessionOpen.trace_id` is gone and field 7
+  reserved, schema lock blessed. The tunnel protocol version is 3, so a version 2 gate is refused
+  at `tunnel.open` with `PROTOCOL_MISMATCH`. The gate sends its session's `Context.trace` there
+  and the game's `on_session_open` builds the login's `Context` from it. Tests seen failing on
+  `todo!()` stubs of the trace encode and decode:
+  `a_traced_session_open_golden_bytes_put_the_trace_ahead_of_the_body`,
+  `each_frame_type_round_trips_through_the_codec` (a traced and an untraced `SessionOpen`) and
+  `received_session_opens_carry_the_gates_trace`. Passed from the start, as the flag checks and
+  the version were written before the stubs: the three `decode_rejects` trace tests,
+  `an_untraced_session_open_golden_bytes_carry_no_flag_and_no_trace` and
+  `a_gate_built_before_the_trace_header_is_refused`. `decode_rejects_unknown_flag_bits` now uses
+  0x08. No in-game check added; 011's log check covers the trace end to end.

@@ -352,7 +352,7 @@ leaving an unset field empty, and each server's handler loop instruments its han
 (agent). Gate's `session` span carries the session's trace too, and node's liveness probe and the
 `DOWN` it may cause go out on the unreachable report's trace, without its uid (agent). The game
 joins the gate's trace (human: "the tunnel frame header carries the gate session's trace id"),
-carried in the `TunnelSessionOpen.trace_id` body field rather than a header flag (013, agent):
+carried by the `SessionOpen` frame's `TRACE_ID` header flag (013, human):
 its `login` span, sdk account check, node commit, dbgate load and a failed login's abort carry
 the gate session's trace with the player's uid, and a session open without one starts one trace
 for the whole login. A kick's leave, status publish and save keep per-player contexts (human:
@@ -1021,7 +1021,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] `Context::span` entered by every server's handler loop, and the received `Context` passed
   on node's kicks and server changes and on gate's login after the token check.
 - [x] The game's login, its sdk account check, node commit, dbgate load and abort carry the gate
-  session's trace from `TunnelSessionOpen.trace_id`; a kick's leave, status publish and save keep
+  session's trace from the `SessionOpen` frame's `TRACE_ID` flag; a kick's leave, status publish and save keep
   per-player contexts (human).
 - [ ] `offline::list` at login and a failed login's `publish_status` take the login's `Context`
   (`save/offline.rs` belongs to the offline op trim work).
@@ -1031,8 +1031,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 ## Open questions
 
 None open. Answered (human): "the tunnel frame header carries the gate session's trace id" (013,
-carried in the `TunnelSessionOpen` body, agent; see 013's open questions); a kick's leave keeps
-its per-player context.
+the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-player context.
 
 ## Progress
 
@@ -1214,3 +1213,8 @@ its per-player context.
   `TunnelSessionOpen` body is marked as the agent's pick against the human's "frame header" and
   asked in 013; the offline op list at login and a failed login's status publish are named as not
   yet carried, with an unticked task, instead of as a human answer.
+- [11-18-2026] (23:56:20) From 013's answered open question 2: the gate session's trace moved from
+  `TunnelSessionOpen.trace_id` to the `SessionOpen` frame's `TRACE_ID` header flag, read on the
+  game as `TunnelEvent::Opened.trace`. The login's `Context` is built from it as before; gate's
+  `the_session_open_carries_the_sessions_trace` and game's
+  `the_commit_and_load_carry_the_gate_sessions_trace` now check the header trace.
