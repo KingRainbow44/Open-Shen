@@ -451,12 +451,14 @@ whose execs failed since the process started, with counts per exec type. At star
 server logs one `info!` line with `mains`, `startable` and the number of mains in `recovered`.
 
 Measured against animegamedata2 7.2 data plus the fan-made accept seed (counts from this plan's
-research, re-run by the command): 4,507 main quests with sub quests; 129 lack accept data for at
-least one sub quest (4,395 once the quest 0 placeholders count as missing, see Data); with the M5 handler set 2,979 are fully supported, 3,633 with 060's tasks,
-3,762 at M7 and 3,879 at M8+. The remaining 499 use types added after 3.4: each such type is
-recovered from the 7.2 client and data where its meaning is unambiguous and runs as a `Recovered`
-handler (059's recovery rule); a main quest becomes startable once every type it uses has a
-handler, and stays blocked and listed under `Unsupported` while one type is unrecovered.
+research, re-run by the command): 4,507 main quests with sub quests; 4,395 lack accept data for at
+least one sub quest while the quest 0 placeholders count as missing (see Data and Open questions;
+the research count before that rule was 129); with the M5 handler set 2,979 are fully supported,
+3,633 with 060's tasks, 3,762 at M7 and 3,879 at M8+. The remaining 499 use types added after
+3.4: each such type is recovered from the 7.2 client and data where its meaning is unambiguous
+and runs as a `Recovered` handler (059's recovery rule); a main quest becomes startable once every
+type it uses has a handler, and stays blocked and listed under `Unsupported` while one type is
+unrecovered.
 
 ### Quest step data (resources rows)
 
@@ -752,7 +754,7 @@ in the Design section.
 | Table | Source | 7.2 status |
 |---|---|---|
 | `BinOutput/Quest/<id>.json` (main quests, sub quests, talks) | animegamedata2 | present: 4,543 files, 34,249 sub quests; finish and fail conds and execs present, content `param_str` under a scrambled key (018 name map); accept conds and begin execs absent (server-only fields) |
-| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `source`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (1,041 accept lists from `BinOutput/Quest/`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData` |
+| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `source`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (17 accept lists from `BinOutput/Quest/`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData` |
 | `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
 | `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
 | `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
@@ -772,24 +774,33 @@ data locally: no other dump in reach (animegamedata2 from 6.7 on, CustomGCResour
 AGS-GC) carries `acceptCond`, and no 3.4 excel dump exists. The pack tool's `seed-quest-accept`
 writes the overlay, one row per 7.2 sub quest that has an older row of the same `mainId`:
 
-- Each field comes from the older `BinOutput/Quest/<main>.json` sub quest when it is there and
-  not empty (1,041 sub quests carry restored native `acceptCond`), else from the flattened
-  `QuestExcelConfigData` row: `acceptCond`, `beginExec`, `acceptCondComb`, `finishCondComb`,
-  `failCondComb`. A comb of `LOGIC_NONE` counts as absent, typeless padding entries are dropped.
+- `acceptCond` comes from the flattened `QuestExcelConfigData` row, and from the seed's
+  `BinOutput/Quest/<main>.json` sub quest only where the excel list is missing, empty or the quest
+  0 placeholder, or for mains 351 and 363 (17 sub quests). AstaPS applies its `BinOutput/Quest/`
+  accept conds for those two mains only and says they are not proof of native records; 8 other
+  sub quests (37003, 37114, 37115, 39607, 39805, 39806, 39807, 39815) hold a different real cond
+  there and take the excel's. `acceptCondComb` comes from the row that gave `acceptCond`.
+- `beginExec`, `finishCondComb` and `failCondComb` come from the `BinOutput/Quest/` sub quest when
+  there and not empty, else from the excel row. A finish or fail comb is kept only when that row's
+  contents (type and params) equal the 7.2 sub quest's, so a rerun on a pack whose contents moved
+  drops it and counts it. A comb of `LOGIC_NONE` counts as absent, typeless padding entries are
+  dropped.
 - An accept list whose every cond is `QUEST_COND_STATE_EQUAL` on quest 0 is the flattener's
   placeholder for a lost cond: it never holds (no quest 0; official's row check refuses a state
-  cond naming a quest the excel lacks), so the sub quest gets no row and stays
-  `NoAcceptData`, listed with the sub quests no older source has in
+  cond naming a quest the excel lacks), so by default (see Open questions) the sub quest gets no
+  row and stays `NoAcceptData`, listed with the sub quests no older source has in
   `docs/wiki/missing-resources/quest-accept.md`. An empty excel accept list (35104, the prologue's
-  first step) is a real row with no conds.
+  first step) is a real row with no conds, unless the `BinOutput/Quest/` list is the placeholder;
+  an excel row with no `acceptCond` key seeds nothing.
 - Every row is `source: FanSeed`.
 
 `open-shen-resources` writes the overlay's `finishCondComb` and `failCondComb` onto the sub quest
 only while the 7.2 binout's own comb is `LOGIC_NONE`, so 7.2 data wins where present.
 
-Tests: the overlay row parse test and the attach test in `open-shen-resources`, the pack tool's
-seed tests (field order, placeholder, main mismatch), the real pack test pinning a few seeded
-rows. In-game: the prologue's first step finishes and the next one starts.
+Tests: the overlay row parse test and the attach test in `open-shen-resources`, the pack tool's seed
+tests (accept source, field order, combs over other contents, placeholder, main mismatch), the real
+pack test pinning a few seeded rows.
+In-game: the prologue's first step finishes and the next one starts.
 
 ## Tests
 
@@ -921,7 +932,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 
 ## Open questions
 
-None.
+- Quest 0 placeholder accept lists (4,926 sub quests). Default until answered: exclude them, so
+  4,395 of 4,507 main quests are `NoAcceptData` and the gate blocks them (GM accept needs
+  `--force`). The alternative seeds them as they are: those mains pass the gate, but a step whose
+  only accept cond names quest 0 never auto-accepts, so their entrance never starts on its own.
 
 ## Progress
 
@@ -984,3 +998,10 @@ None.
   are fully seeded. 27 rows carry finish or fail combs, each over the same conds as 7.2. The list
   is `docs/wiki/missing-resources/quest-accept.md`, written by resources'
   `missing_quest_accept` example. The M5 to M8+ support counts above predate the quest 0 rule.
+- [11-19-2026] (03:05:41) Seed review fixes: `acceptCond` now comes from the seed's excel and from
+  its `BinOutput/Quest/` only where the excel lost it or for mains 351 and 363, as AstaPS does (17
+  rows; 37003, 37114, 37115, 39607, 39805, 39806, 39807 and 39815 change), `acceptCondComb` from
+  the same row, and a finish or fail comb only over contents equal to 7.2's (none dropped); a
+  native placeholder over an empty excel list, or an excel row with no `acceptCond`, seeds
+  nothing. `QuestAcceptRow` refuses unknown keys. The quest 0 placeholder exclusion is now an open
+  question, its default kept.
