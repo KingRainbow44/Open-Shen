@@ -314,7 +314,8 @@ mod tests {
     use open_shen_protobuf::Message;
     use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
     use open_shen_transport::tunnel::OutboundBatch;
-    use open_shen_types::{ItemId, Retcode, Vec3};
+    use open_shen_types::{AvatarId, FightProp, ItemId, Retcode, Vec3};
+    use open_shen_world_combat::{FightProps, HpChange, HpReason, change_hp};
     use open_shen_world_scene::location::PlayerLocation;
 
     use super::*;
@@ -547,6 +548,41 @@ mod tests {
         stand_at(&harness, further).await;
         let packets = closed_and_rebound(&mut harness, 8).await;
         assert_eq!(entered_at(&packets), further);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_held_player_logging_in_again_gets_its_live_avatar_hp_after_the_burst() {
+        let mut harness = born::stock_harness("").await;
+        born::born_in(&mut harness).await;
+        let full = MessageKind::AvatarFightPropNotify;
+        harness.gate.kinds_until(7, full).await;
+        let hurt = |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            let hero = avatar::by_id(cx.world, player, AvatarId(born::HERO)).unwrap();
+            let fall = HpChange::new(-50.0, HpReason::SubFall);
+            change_hp(cx.world, hero, fall);
+            let props = cx.world.get::<FightProps>(hero).unwrap();
+            (props.cur_hp(), props.max_hp())
+        };
+        let (hp, max) = harness.world(UID).run(hurt).await.unwrap();
+        assert!(hp < max);
+
+        let packets = closed_and_rebound(&mut harness, 7).await;
+
+        let kinds = kinds(&packets);
+        let at = |kind| kinds.iter().position(|sent| *sent == kind);
+        let (data, props) = (at(MessageKind::AvatarDataNotify), at(full));
+        assert!(data.is_some() && data < props, "{kinds:?}");
+        assert!(props < at(MessageKind::PlayerEnterSceneNotify), "{kinds:?}");
+        let Some(Packet::AvatarFightPropNotify(notify)) = packets.iter().find(|p| p.kind() == full)
+        else {
+            unreachable!("the kinds hold it");
+        };
+        assert_eq!(
+            notify.fight_prop_map.get(&FightProp::CurHp.code()),
+            Some(&hp)
+        );
         harness.shutdown().await;
     }
 

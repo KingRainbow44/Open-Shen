@@ -1,0 +1,194 @@
+//! Creature combat state: fight props, HP, life, energy and in-scene stamina.
+
+pub mod config;
+pub mod energy;
+pub mod error;
+pub mod events;
+pub mod guard;
+pub mod hp;
+pub mod life;
+pub mod persist;
+pub mod props;
+pub mod proto;
+pub mod stamina;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{CombatTypeArgument, SceneEntityInfo};
+use open_shen_types::EntityCategory;
+use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::info::InfoHooks;
+use open_shen_world_scene::invoke::CombatInvokeRoutes;
+use open_shen_world_scene::world::WorldState;
+use tracing::error;
+
+pub use config::CombatConfig;
+pub use energy::{
+    EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
+};
+pub use error::CombatError;
+pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
+pub use guard::{GmInvincible, HpGuards, Pile};
+pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use life::{DieInfo, Life, ReviveHp, revive, set_life_state};
+pub use props::init::{
+    CreatureLevel, MpScale, adjust_monster_level, init_avatar_combat, init_monster_props,
+    refresh_mp_props,
+};
+pub use props::notify::{PropDiff, diff, fight_prop_pairs, send_diff, send_full_avatar_props};
+pub use props::recalc::{CombatSet, InCombat, Refresh, recalc_fight_props, refresh};
+pub use props::{CUR, DERIVED, FightProps, Layer, PropTable};
+pub use stamina::{StaminaCosts, StaminaReason, StaminaRecovery, change_stamina, set_limit};
+
+/// The game's `RANK_COMBAT`; a test pins it to the game's burst table.
+const BURST_RANK: LoginRank = LoginRank(550);
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-combat",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_scene::PLUGIN);
+    r.init_world(init);
+    r.react(|schedule| {
+        schedule.configure_sets(
+            (CombatSet::Recalc, CombatSet::Notify)
+                .chain()
+                .in_set(Phase::World),
+        );
+        schedule.add_systems(
+            (init_avatar_combat, recalc_fight_props)
+                .chain()
+                .in_set(CombatSet::Recalc),
+        );
+    });
+    r.on_request(stamina::on_stamina_step);
+    r.login_notify(BURST_RANK, props::notify::notify_all);
+    r.persist(persist::AVATAR_COMBAT_STATE);
+    r.persist(persist::STAMINA);
+}
+
+fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CombatConfig>();
+    let data = world.resource::<GameData>().0.clone();
+    let consts = &data.item().const_values;
+    let ratios = EnergyRatios::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_ENERGY_RECHANGE_RATIO, using the 7.2 one");
+        EnergyRatios::default()
+    });
+    let costs = StaminaCosts::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack lacks a stamina cost constant, using the 7.2 costs");
+        StaminaCosts::default()
+    });
+    world.insert_resource(ratios);
+    world.insert_resource(costs);
+
+    world.resource_mut::<InfoHooks>().entity.push(entity_info);
+    world
+        .resource_mut::<CombatInvokeRoutes>()
+        .add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: stamina::STAMINA_TICK,
+        repeat: Repeat::Every(stamina::STAMINA_TICK),
+        owner: world.resource::<WorldState>().root,
+        callback: stamina::stamina_tick,
+        payload: 0,
+    };
+    schedule(world, spec).expect("a wall timer with a non-zero period");
+}
+
+/// Official `Gadget::init` leaves an HP-less gadget at `LIFE_NONE`, and an NPC never sets one.
+fn entity_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    if let Some(props) = world.get::<FightProps>(entity) {
+        info.fight_prop_list = fight_prop_pairs(props);
+    }
+    match world.get::<Life>(entity) {
+        Some(life) => info.life_state = life.state.code(),
+        None if !is_creature(world, entity) => info.life_state = 0,
+        None => {}
+    }
+}
+
+/// An avatar before its first react pass, or a monster whose init failed, stays shown alive.
+fn is_creature(world: &World, entity: Entity) -> bool {
+    world
+        .get::<EntityKind>(entity)
+        .is_some_and(|kind| matches!(kind.0, EntityCategory::Avatar | EntityCategory::Monster))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{FightProp, LifeState};
+
+    use super::*;
+    use crate::props::testing::with_base;
+    use crate::testing::Scene;
+
+    #[test]
+    fn the_burst_rank_matches_the_game_s_combat_rank() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+        assert!(burst.contains("pub const RANK_COMBAT: LoginRank = LoginRank(550);"));
+    }
+
+    #[test]
+    fn appear_info_carries_live_hp_and_life_state() {
+        let mut scene = Scene::new();
+        let mut props = with_base(&[(FightProp::BaseHp, 1000.0)]);
+        props.set_cur(FightProp::CurHp, 250.0);
+        let monster = scene.monster(props);
+        let mut info = SceneEntityInfo {
+            life_state: LifeState::Alive.code(),
+            ..SceneEntityInfo::default()
+        };
+        scene.world.get_mut::<Life>(monster).unwrap().state = LifeState::Dead;
+
+        entity_info(&scene.world, monster, &mut info);
+
+        assert_eq!(info.life_state, LifeState::Dead.code());
+        let hp = info
+            .fight_prop_list
+            .iter()
+            .find(|pair| pair.prop_type == FightProp::CurHp.code())
+            .map(|pair| pair.prop_value);
+        assert_eq!(hp, Some(250.0));
+    }
+
+    #[test]
+    fn a_gadget_or_npc_without_life_appears_with_life_none() {
+        let mut scene = Scene::new();
+        for category in [EntityCategory::Gadget, EntityCategory::Npc] {
+            let entity = scene.world.spawn(EntityKind(category)).id();
+            let mut info = SceneEntityInfo {
+                life_state: LifeState::Alive.code(),
+                ..SceneEntityInfo::default()
+            };
+
+            entity_info(&scene.world, entity, &mut info);
+
+            assert_eq!(info.life_state, 0, "{category:?}");
+            assert!(info.fight_prop_list.is_empty());
+        }
+    }
+
+    #[test]
+    fn an_avatar_or_monster_without_life_keeps_the_default_life_state() {
+        let mut scene = Scene::new();
+        for category in [EntityCategory::Avatar, EntityCategory::Monster] {
+            let entity = scene.world.spawn(EntityKind(category)).id();
+            let mut info = SceneEntityInfo {
+                life_state: LifeState::Alive.code(),
+                ..SceneEntityInfo::default()
+            };
+
+            entity_info(&scene.world, entity, &mut info);
+
+            assert_eq!(info.life_state, LifeState::Alive.code(), "{category:?}");
+        }
+    }
+}

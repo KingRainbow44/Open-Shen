@@ -47,6 +47,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 fn build(r: &mut Registrar) {
+    r.add(open_shen_world_combat::PLUGIN);
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
     r.on_request(worktop::select_option);

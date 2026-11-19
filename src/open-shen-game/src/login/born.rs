@@ -254,6 +254,9 @@ pub(crate) mod tests {
     async fn born_data_twice_is_refused_the_second_time() {
         let mut harness = stock_harness("").await;
         born_in(&mut harness).await;
+        // world-combat's first recalc sends the new avatar's full props after the response.
+        let last = MessageKind::AvatarFightPropNotify;
+        harness.gate.kinds_until(7, last).await;
         let (kinds, retcode, seq) = set_born(&mut harness, HERO, 3).await;
         assert_eq!((retcode, seq), (Retcode::REPEAT_SET_PLAYER_BORN_DATA.0, 3));
         assert_eq!(kinds, [MessageKind::SetPlayerBornDataRsp]);

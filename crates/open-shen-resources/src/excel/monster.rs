@@ -31,6 +31,57 @@ pub struct MonsterRow {
     pub is_invisible_reset: bool,
     /// `VISION_LEVEL_SUPER` and the like; empty when absent.
     pub vision_level: String,
+    /// `MonsterMultiPlayerRow` id; 0 when co-op does not scale the monster.
+    #[serde(rename = "mpPropID")]
+    pub mp_prop_id: u32,
+    pub critical: f32,
+    pub anti_critical: f32,
+    pub critical_hurt: f32,
+    pub fire_sub_hurt: f32,
+    pub fire_add_hurt: f32,
+    pub grass_sub_hurt: f32,
+    pub grass_add_hurt: f32,
+    pub water_sub_hurt: f32,
+    pub water_add_hurt: f32,
+    pub elec_sub_hurt: f32,
+    pub elec_add_hurt: f32,
+    pub wind_sub_hurt: f32,
+    pub wind_add_hurt: f32,
+    pub ice_sub_hurt: f32,
+    pub ice_add_hurt: f32,
+    pub rock_sub_hurt: f32,
+    pub rock_add_hurt: f32,
+    pub element_mastery: f32,
+    pub physical_sub_hurt: f32,
+    pub physical_add_hurt: f32,
+}
+
+impl MonsterRow {
+    /// Official `MonsterExcelConfigMgr`'s base prop map minus the curved bases, zeros kept.
+    pub fn flat_props(&self) -> Vec<(FightProp, f32)> {
+        vec![
+            (FightProp::Critical, self.critical),
+            (FightProp::AntiCritical, self.anti_critical),
+            (FightProp::CriticalHurt, self.critical_hurt),
+            (FightProp::FireSubHurt, self.fire_sub_hurt),
+            (FightProp::FireAddHurt, self.fire_add_hurt),
+            (FightProp::GrassSubHurt, self.grass_sub_hurt),
+            (FightProp::GrassAddHurt, self.grass_add_hurt),
+            (FightProp::WaterSubHurt, self.water_sub_hurt),
+            (FightProp::WaterAddHurt, self.water_add_hurt),
+            (FightProp::ElecSubHurt, self.elec_sub_hurt),
+            (FightProp::ElecAddHurt, self.elec_add_hurt),
+            (FightProp::WindSubHurt, self.wind_sub_hurt),
+            (FightProp::WindAddHurt, self.wind_add_hurt),
+            (FightProp::IceSubHurt, self.ice_sub_hurt),
+            (FightProp::IceAddHurt, self.ice_add_hurt),
+            (FightProp::RockSubHurt, self.rock_sub_hurt),
+            (FightProp::RockAddHurt, self.rock_add_hurt),
+            (FightProp::ElementMastery, self.element_mastery),
+            (FightProp::PhysicalSubHurt, self.physical_sub_hurt),
+            (FightProp::PhysicalAddHurt, self.physical_add_hurt),
+        ]
+    }
 }
 
 /// `{"dropId": 22010010, "hpPercent": 60.0}`, padded with `{}` in the dump.
@@ -184,6 +235,51 @@ mod tests {
         assert!(rows[1].hp_drops.is_empty());
         assert_eq!(rows[1].kill_drop_id, DropId(0));
         assert!(rows[1].vision_level.is_empty());
+    }
+
+    #[test]
+    fn a_monster_row_reads_its_mp_prop_and_flat_props_in_official_order() {
+        let rows: Vec<MonsterRow> = serde_json::from_str(
+            r#"[{"id": 21010101, "mpPropID": 1, "critical": 0.05, "elecSubHurt": 0.1,
+                 "fireSubHurt": 0.1, "grassSubHurt": 0.1, "iceSubHurt": 0.1,
+                 "physicalSubHurt": 0.1, "rockSubHurt": 0.1, "waterSubHurt": 0.1,
+                 "windSubHurt": 0.2, "fireAddHurt": 0.3}]"#,
+        )
+        .unwrap();
+        let hili = &rows[0];
+        assert_eq!(hili.mp_prop_id, 1);
+        let props = hili.flat_props();
+        let order: Vec<FightProp> = props.iter().map(|(prop, _)| *prop).collect();
+        assert_eq!(
+            order,
+            [
+                FightProp::Critical,
+                FightProp::AntiCritical,
+                FightProp::CriticalHurt,
+                FightProp::FireSubHurt,
+                FightProp::FireAddHurt,
+                FightProp::GrassSubHurt,
+                FightProp::GrassAddHurt,
+                FightProp::WaterSubHurt,
+                FightProp::WaterAddHurt,
+                FightProp::ElecSubHurt,
+                FightProp::ElecAddHurt,
+                FightProp::WindSubHurt,
+                FightProp::WindAddHurt,
+                FightProp::IceSubHurt,
+                FightProp::IceAddHurt,
+                FightProp::RockSubHurt,
+                FightProp::RockAddHurt,
+                FightProp::ElementMastery,
+                FightProp::PhysicalSubHurt,
+                FightProp::PhysicalAddHurt,
+            ]
+        );
+        let value = |prop| props.iter().find(|(p, _)| *p == prop).unwrap().1;
+        assert_eq!(value(FightProp::Critical), 0.05);
+        assert_eq!(value(FightProp::WindSubHurt), 0.2);
+        assert_eq!(value(FightProp::FireAddHurt), 0.3);
+        assert_eq!(value(FightProp::AntiCritical), 0.0);
     }
 
     #[test]

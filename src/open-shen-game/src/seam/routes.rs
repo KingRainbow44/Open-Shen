@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::{Registrar, World};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_types::CloseReason;
+use open_shen_world_combat::stamina::set_limit;
 use open_shen_world_scene::events::{SpeedKick, WorldFullKick};
 use open_shen_world_scene::time::set_paused;
 
@@ -31,8 +32,10 @@ fn world_full_kick(world: &mut World, event: &WorldFullKick) {
 }
 
 fn player_event(world: &mut World, event: &PlayerEvent) {
-    if let PlayerEventKind::PauseChanged { state } = event.kind {
-        set_paused(world, event.uid, state);
+    match event.kind {
+        PlayerEventKind::PauseChanged { state } => set_paused(world, event.uid, state),
+        PlayerEventKind::StaminaLimitChanged { limit } => set_limit(world, event.player, limit),
+        _ => {}
     }
 }
 

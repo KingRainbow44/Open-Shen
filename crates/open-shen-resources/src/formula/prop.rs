@@ -1,6 +1,6 @@
-use open_shen_types::{AvatarId, FightProp, ItemId};
+use open_shen_types::{AvatarId, FightProp, ItemId, MonsterId};
 
-use crate::area::{AvatarTables, WeaponTables};
+use crate::area::{AvatarTables, MonsterTables, WeaponTables};
 use crate::excel::avatar::AddProp;
 
 /// Base values before equipment, talents and buffs.
@@ -71,6 +71,24 @@ pub fn weapon_base_props(
         }
     }
     Some(props)
+}
+
+/// `base * curve(level)` for the three bases; `None` when the row, a curve or the level is missing.
+pub fn monster_base_props(t: &MonsterTables, monster: MonsterId, level: u32) -> Option<BaseProps> {
+    let row = t.monsters.get(monster)?;
+    let curve = t.curves.get(level)?;
+    let prop = |prop_type: FightProp, base: f32| {
+        let grow = row
+            .prop_grow_curves
+            .iter()
+            .find(|grow| grow.prop_type == prop_type)?;
+        Some(base * curve.value(&grow.grow_curve)?)
+    };
+    Some(BaseProps {
+        hp: prop(FightProp::BaseHp, row.hp_base)?,
+        attack: prop(FightProp::BaseAttack, row.attack_base)?,
+        defense: prop(FightProp::BaseDefense, row.defense_base)?,
+    })
 }
 
 /// `addProps` leaves out the value when it is zero.
@@ -172,6 +190,52 @@ mod tests {
         assert_eq!(avatar_base_props(&tables, AvatarId(10000999), 90, 6), None);
         assert_eq!(avatar_base_props(&tables, AvatarId(10000002), 91, 6), None);
         assert_eq!(avatar_base_props(&tables, AvatarId(10000002), 90, 5), None);
+    }
+
+    /// Hilichurl 21010101's 7.2 bases and the level 90 monster curve.
+    fn hilichurl() -> MonsterTables {
+        let monster = crate::excel::monster::MonsterRow {
+            id: MonsterId(21010101),
+            hp_base: 13.584,
+            attack_base: 22.608,
+            defense_base: 500.0,
+            prop_grow_curves: vec![
+                grow(FightProp::BaseHp, "GROW_CURVE_HP"),
+                grow(FightProp::BaseAttack, "GROW_CURVE_ATTACK"),
+                grow(FightProp::BaseDefense, "GROW_CURVE_DEFENSE"),
+            ],
+            ..Default::default()
+        };
+        let level_90 = curve(
+            90,
+            &[
+                ("GROW_CURVE_HP", 1792.851),
+                ("GROW_CURVE_ATTACK", 151.52367),
+                ("GROW_CURVE_DEFENSE", 1.0),
+            ],
+        );
+        MonsterTables {
+            monsters: Table::from_rows("monsters", vec![monster]).unwrap(),
+            curves: Table::from_rows("curves", vec![level_90]).unwrap(),
+            ..MonsterTables::default()
+        }
+    }
+
+    #[test]
+    fn monster_base_props_at_level_90_scale_each_base_by_its_curve() {
+        let props = monster_base_props(&hilichurl(), MonsterId(21010101), 90).unwrap();
+
+        assert!((props.hp - 13.584 * 1792.851).abs() < 0.01, "{}", props.hp);
+        assert!((props.attack - 22.608 * 151.52367).abs() < 0.01);
+        assert_eq!(props.defense, 500.0);
+    }
+
+    #[test]
+    fn monster_base_props_return_none_for_an_unknown_monster_or_level() {
+        let tables = hilichurl();
+
+        assert_eq!(monster_base_props(&tables, MonsterId(1), 90), None);
+        assert_eq!(monster_base_props(&tables, MonsterId(21010101), 91), None);
     }
 
     #[test]

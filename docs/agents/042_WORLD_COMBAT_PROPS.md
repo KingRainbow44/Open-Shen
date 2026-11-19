@@ -82,7 +82,8 @@ crates/open-shen-world-combat/src/
   guard.rs          Pile, HpGuards
   life.rs           Life, DieInfo, set_life_state, revive, ReviveHp, events
   energy.rs         EnergyGain, add_energy, clear_energy, ball_energy, energy_element
-  stamina.rs        StaminaRecovery, StaminaCosts, change_stamina, drain_stamina (tick system)
+  stamina.rs        StaminaRecovery, StaminaMotion, StaminaCosts, change_stamina, set_limit,
+                    stamina_tick (200 ms timer), the ENTITY_MOVE and stamina step handlers
   persist.rs        AVATAR_COMBAT_STATE, AvatarCombatStateCompBin, STAMINA, StaminaCompBin
                     (proto/save.proto)
   ...               043 adds invoke/, hit.rs, kill.rs, element.rs, buff.rs, satiation.rs,
@@ -97,7 +98,7 @@ them (hk4e-sources `creature/fight_prop_comp.h`). The same split here:
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PropTable(BTreeMap<FightProp, f32>);
+pub struct PropTable(BTreeMap<u32, f32>);   // keyed by FightProp::code(); FightProp has no Ord
 impl PropTable {
     pub fn get(&self, prop: FightProp) -> f32;          // 0.0 when absent
     pub fn add(&mut self, prop: FightProp, delta: f32);
@@ -122,7 +123,7 @@ impl FightProps {
     pub fn cur_hp(&self) -> f32;
     pub fn energy(&self) -> Option<(ElementType, f32, f32)>;   // element, cur, max
     /// Every value the client sees, in ascending prop order: layered, derived, current.
-    pub fn client_map(&self) -> BTreeMap<FightProp, f32>;
+    pub fn client_map(&self) -> BTreeMap<u32, f32>;
 }
 
 /// Props recomputed from the layers; never stored in a source.
@@ -180,7 +181,7 @@ pub fn recalc_fight_props(
 /// The pure core the system and the tests share.
 pub fn refresh(props: &mut FightProps, sources: &PropSources) -> Refresh;
 
-pub struct Refresh { pub before: BTreeMap<FightProp, f32>, pub after: BTreeMap<FightProp, f32> }
+pub struct Refresh { pub before: BTreeMap<u32, f32>, pub after: BTreeMap<u32, f32> }
 ```
 
 `refresh`, in this order (the official `refreshCalProp`):
@@ -192,7 +193,8 @@ pub struct Refresh { pub before: BTreeMap<FightProp, f32>, pub after: BTreeMap<F
 3. Recompute `derived` from `Layer::WithAbility`.
 4. Energy: if the creature has a `MAX_<element>_ENERGY` above 0 and its current energy exceeds the
    new max, clamp it.
-5. If `old_ratio != 0`, `cur_hp = normalise_hp(max_hp * old_ratio)`. A creature at 0 HP stays at 0;
+5. If `old_ratio != 0`, `cur_hp = normalise_hp(min(max(1, max_hp * old_ratio), max_hp))`, as
+   official `setCurHp(std::max(1.0f, MaxHp * old_hp_ratio))`. A creature at 0 HP stays at 0;
    a creature being initialised (`Added<FightProps>`, no previous max) gets full HP instead
    (agent; `Avatar::init` sets full HP before restoring the saved value, see `init.rs`).
 6. Return the client maps before and after.
@@ -208,10 +210,10 @@ world-ability writes `Ability` (agent; 020's seam table lists them).
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct PropDiff(pub BTreeMap<FightProp, f32>);
+pub struct PropDiff(pub BTreeMap<u32, f32>);
 
 /// Props whose value changed by more than f32::EPSILON, plus props that appeared or vanished.
-pub fn diff(before: &BTreeMap<FightProp, f32>, after: &BTreeMap<FightProp, f32>) -> PropDiff;
+pub fn diff(before: &BTreeMap<u32, f32>, after: &BTreeMap<u32, f32>) -> PropDiff;
 
 /// Pushes the update notifies for one creature; nothing when the diff is empty.
 pub fn send_diff(world: &mut World, entity: Entity, diff: PropDiff);
@@ -253,19 +255,21 @@ pub struct HpChange {
 pub enum HpOutcome { Unchanged(Blocked), Changed { real_delta: f32 }, Killed { real_delta: f32 } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Blocked { NotACreature, Dead, GmInvincible, ZeroDelta }
+pub enum Blocked { NotACreature, Dead, GmInvincible, ZeroDelta, NotFinite }
 
 pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutcome;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HealAmount { Flat(f32), MaxHpRatio(f32) }
 pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpReason) -> HpOutcome;
-pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue, GM, revive
+pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue, GM; alive, >= 1 HP
 ```
 
 `change_hp` algorithm (official `Creature::changeCurHp` then `FightPropComp::changeCurHp`):
 
-1. No `FightProps` or `Life`: `Unchanged(NotACreature)`. `Life` not `Alive`: `Unchanged(Dead)`.
+1. A NaN or infinite delta: `Unchanged(NotFinite)` (agent; NaN passes every `delta < 0` guard and
+   would kill). No `FightProps` or `Life`: `Unchanged(NotACreature)`. `Life` not `Alive`:
+   `Unchanged(Dead)`.
 2. Damage (`delta < 0`) on an avatar whose player entity has `GmInvincible`:
    `Unchanged(GmInvincible)` (official `PlayerGmComp::getIsGlobalAvatarInvincible`, checked for
    every reason).
@@ -411,8 +415,8 @@ pub fn ball_energy(gain_element: ElementType, avatar_element: ElementType, same:
 /// `CONST_VALUE_ENERGY_RECHANGE_RATIO`: (on field, off field) per team size 1 to 4.
 pub struct EnergyRatios(pub [(f32, f32); 4]);
 
-pub fn add_energy(world: &mut World, avatar: Entity, gain: EnergyGain, reason: PropChangeReason)
-    -> f32;   // energy actually added after the clamp
+pub fn add_energy(world: &mut World, avatar: Entity, gain: EnergyGain, reason: PropChangeReason,
+    params: &[u32]) -> f32;   // energy actually added after the clamp; params: the item id
 pub fn clear_energy(world: &mut World, avatar: Entity);   // CHANGE_ENERGY_REASON_SKILL_START
 ```
  `add_energy` writes `CUR_<element>_ENERGY` clamped to `[0, max]`, sends the one-prop diff and an
@@ -437,8 +441,10 @@ team (041's `OnField`), the current one is 041's `CurrentAvatar`. Both item kind
 pub struct StaminaRecovery { pub last_cost: UnixMillis, pub limit: StaminaValue }
 
 pub struct StaminaCosts {            // from ConstValueExcelConfigData, built once per world
-    pub dash: u32, pub climb: u32, pub climb_jump: u32, pub swim: u32, pub swim_dash: u32,
-    pub fly: u32, pub recover_wait: Duration, pub recover_per_second: u32,
+    pub dash_per_second: [f32; 2], pub dash_start: [f32; 2],   // in alert, out of it
+    pub climb: [f32; 5], pub climb_jump: [f32; 4],             // the two slope formulas
+    pub swim: f32, pub swim_dash: f32, pub swim_dash_per_second: f32, pub fly_per_second: f32,
+    pub crouch_roll: f32, pub walk_to_swim: f32, pub recover_wait: Duration,
 }
 
 /// Why stamina changed; logged at `trace!`, the client gets no reason.
@@ -448,8 +454,9 @@ pub enum StaminaReason { Motion, Recover, Ability, ItemUse }
 /// Changes `cur_persist`, clamped to `[0, StaminaRecovery::limit]`; returns the new value.
 pub fn change_stamina(world: &mut World, player: Entity, delta: i32, reason: StaminaReason)
     -> StaminaValue;
-/// Tick system: drains by the current avatar's MotionState, recovers after `recover_wait`.
-pub fn drain_stamina(...);
+/// 200 ms wall timer, official `procStaminaInTimer`: drains by the living current avatar's
+/// MotionState, recovers after `recover_wait`; a dead current avatar neither drains nor recovers.
+fn stamina_tick(world: &mut World, fired: Fired);
 ```
 
 020's shared `Stamina { cur_persist, cur_temporary }` sits on the player entity; this crate is
@@ -463,10 +470,17 @@ every change) `StaminaRecovery::limit` is set and `cur_persist` is clamped to it
 current stamina exists on the player side.
 Client sync is `PlayerPropNotify` for `PROP_CUR_PERSIST_STAMINA` and
 `PROP_CUR_TEMPORARY_STAMINA`, sent by this module. Costs come from the 7.2 constants
-(`CONST_VALUE_DASH_COST_STAMINA` 18, `CLIMB` 59, `SWIM` 4, `FLY` 3, recover wait 1.5 s). The
-normal recover rate is not in the tables: 25 per second is Grasscutter's value and is used until
-an in-game measurement says otherwise (agent). Ability-driven changes (`ReviveStamina`,
-`DeductStamina`, `CostStaminaMixin`) call `change_stamina` from 045.
+(`CONST_VALUE_DASH_COST_STAMINA` 18, `SWIM` 4, `FLY` 3, recover wait 1.5 s). The recover rate
+is the current avatar's `AvatarExcelConfigData.staminaRecoverSpeed` (25 on every 7.2 row), as
+official `procStaminaInTimer`, which runs every 200 ms and costs or recovers a fifth of each
+per-second value: `FLY` and `SWIM_DASH` cost; dash, climb, swim and the other states official
+lists hold; everything else recovers after the wait; the dash flag (official `setIsInDash`) costs
+`DASH_COST_STAMINA` on top. Climbing and swimming steps cost through `SceneAvatarStaminaStepReq`
+(official `procStaminaStep`: the `CLIMB_COST_STAMINA_FORMULA` over the slope angle, or
+`SWIM_COST_STAMINA`), and motion changes through an `ENTITY_MOVE` handler after 039's (official
+`Avatar::setMotionState`: climb jump, swim dash, crouch roll, dash start, the walk-to-swim
+bonus). No hate list exists yet, so the out-of-alert slot of each pair is used. Ability-driven
+changes (`ReviveStamina`, `DeductStamina`, `CostStaminaMixin`) call `change_stamina` from 045.
 
 ### Initial props (`props/init.rs`)
 
@@ -499,8 +513,10 @@ struct GadgetCombat { hp: f32, attack: f32, defense: f32, lock_hp: bool, invinci
   `*_SUB_HURT`) (agent: field list in the row struct added to 017 by this plan). HP starts full.
   The level is the caller's (049 picks it, using `adjust_monster_level` for world-level
   monsters: `L` = `WorldLevelExcelConfigData.monsterLevel`, `m`, `n`, `B` the
-  `WorldLevelFormulaMax`, `Min` and `City` constants, `(m - n) / (min(L + m, B) - 1) * (base - 1)
-  + L + n` truncated; Grasscutter's `max(base, L)` is not used). `CreatureLevel` is inserted.
+  `WorldLevelFormulaMax`, `Min` and `City` constants (`CONST_VALUE_WORLD_LEVEL_FORMULA` slots 1,
+  0 and 2), `(m - n) / (min(L + m, B) - 1) * (base - 1) + L + n`, rounded half up as official
+  adds 0.5 before truncating; the base level when the divisor is 0 or the result is not in
+  1..=10000; Grasscutter's `max(base, L)` is not used). `CreatureLevel` is inserted.
 - Co-op: when `mp.players > 1`, the monster row's `mpPropID` selects a
   `MonsterMultiPlayerExcelConfigData` row whose `PropValue[players - 2]` for `HP_MP_PERCENT` and
   `ATTACK_MP_PERCENT` goes into `PropSource::Extra` (the multiplicative factor in `max_hp` and
@@ -559,7 +575,9 @@ message AvatarCombatBin {
 
 `changed` is `changed_on_objects::<FightProps>` or `Life`, `Satiation`, `ServerBuffs` (043).
 `load` attaches to avatar entities with `LoadCx::object(guid)`; a guid the roster does not claim is
-despawned by 021, so stale combat rows vanish with their avatar. Monster and gadget HP is not
+despawned by 021, so stale combat rows vanish with their avatar. An avatar with no saved state
+and a max HP of 0 (never summed) gets no row, and a saved `Alive` row at 0 HP restores at full
+HP, so neither comes back alive at 0 HP (agent). Monster and gadget HP is not
 saved here; group persistence (046) decides what survives a block unload.
 
 A second tag, scope `Player`: `world-combat/stamina`, schema 1, saving 020's shared `Stamina`.
@@ -593,15 +611,19 @@ removes `GmInvincible`. Shared components written (mechanism 3): `Stamina`.
 
 Sent:
 
-- `AvatarFightPropNotify` (full map) to the owner: login avatar burst (031 calls
-  `send_full_avatar_props`) and on avatar unlock.
+- `AvatarFightPropNotify` (full map) to the owner: an avatar's first recalc calls
+  `send_full_avatar_props` after the saved state is restored, which covers a fresh login and
+  avatar unlock. A reconnect to a held player re-runs the login burst with no recalc, so a login
+  burst hook at the game's `RANK_COMBAT` (550, after `RANK_AVATAR`) sends it for every avatar
+  that already has `FightProps`; on a fresh login none has them yet, so it sends nothing there.
 - On every diff: `EntityFightPropUpdateNotify` to viewers, then `AvatarFightPropUpdateNotify` to
   the owner, then `EntityFightPropChangeReasonNotify` for HP and energy changes with a reason.
 - `LifeStateChangeNotify` to viewers, then `AvatarLifeStateChangeNotify` to scene players. The
   combat and ability forwards of the same input already went out before either (life.rs step 2).
 - `PlayerPropNotify` (`PROP_CUR_PERSIST_STAMINA`, `PROP_CUR_TEMPORARY_STAMINA`) to the owner.
 
-Handled: none. Damage and invokes are 043 and 044.
+Handled: `SceneAvatarStaminaStepReq` (stamina.rs) and the `ENTITY_MOVE` combat invoke after
+039's handler (motion costs). Damage and the other invokes are 043 and 044.
 
 ## Data
 
@@ -617,7 +639,9 @@ Handled: none. Damage and invokes are 043 and 044.
 
 `ConstValueExcelConfigData` is not in 017's list; this plan adds `ConstValueRow { name, value:
 Vec<String> }` and a typed accessor per constant it reads (`energy_ratios()`,
-`stamina_costs()`), each failing the load with a named error when the row is missing (agent).
+`stamina_costs()`). 017 already reads the rows; `EnergyRatios::from_consts` and
+`StaminaCosts::from_consts` return `None` when a constant is missing, and the world logs an error
+and uses the 7.2 values (agent: a missing constant does not stop the server).
 
 ## Tests
 
@@ -625,7 +649,7 @@ Unit tests:
 
 - `props/formula.rs`: `max_hp_applies_percent_then_flat_then_mp_percent`,
   `max_hp_of_ayaka_90_with_flat_and_percent_hp_matches_hand_value` (base 12,858.2 from 017,
-  HP% 0.466, flat 4,780: 23,629.12, tolerance 0.01), `a_percent_below_minus_one_clamps_to_zero`,
+  HP% 0.466, flat 4,780: 23,630.12, tolerance 0.01), `a_percent_below_minus_one_clamps_to_zero`,
   `cur_attack_applies_the_mp_percent`, `cur_defense_has_no_mp_multiplier`,
   `cur_speed_reads_speed_percent_in_whole_percent`, `hp_ratio_is_zero_when_max_hp_is_zero`,
   `hp_ratio_never_exceeds_one`, `hp_below_one_hundredth_normalises_to_zero`.
@@ -744,22 +768,22 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 
 ## Tasks
 
-- [ ] Create `crates/open-shen-world-combat` (Cargo.toml, `src/lib.rs` with an empty `PLUGIN`),
+- [x] Create `crates/open-shen-world-combat` (Cargo.toml, `src/lib.rs` with an empty `PLUGIN`),
   add it to the workspace and to `crates/INDEX.md`.
-- [ ] `props/formula.rs`: golden tests red, then the formulas.
-- [ ] `props/mod.rs` and `props/recalc.rs`: `refresh` tests, then storage and `refresh`, then the
+- [x] `props/formula.rs`: golden tests red, then the formulas.
+- [x] `props/mod.rs` and `props/recalc.rs`: `refresh` tests, then storage and `refresh`, then the
   react system with its ordering.
-- [ ] `props/notify.rs`: diff tests, then `diff`, `send_diff`, `fight_prop_pairs`.
-- [ ] `guard.rs` and `hp.rs`: tests, then `change_hp`, `heal`, `set_hp_ratio`.
-- [ ] `life.rs`: tests, then the state machine.
+- [x] `props/notify.rs`: diff tests, then `diff`, `send_diff`, `fight_prop_pairs`.
+- [x] `guard.rs` and `hp.rs`: tests, then `change_hp`, `heal`, `set_hp_ratio`.
+- [x] `life.rs`: tests, then the state machine.
 - [ ] 017 additions: `ConstValueRow`, `GadgetCurveRow`, monster flat props; accessor tests.
-- [ ] `energy.rs`: formula tests, then `add_energy`, `clear_energy`.
-- [ ] `stamina.rs`: tests, then `StaminaRecovery`, `change_stamina`, `drain_stamina`, the limit
+- [x] `energy.rs`: formula tests, then `add_energy`, `clear_energy`.
+- [x] `stamina.rs`: tests, then `StaminaRecovery`, `change_stamina`, `drain_stamina`, the limit
   clamp; the `world-combat/stamina` part in `persist.rs`.
 - [ ] `props/init.rs`: tests, then the init functions.
-- [ ] M6: `refresh_mp_props` tests, then the function; tell 049 it is ready.
-- [ ] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry; register it.
-- [ ] Write `crates/open-shen-world-combat/INDEX.md` with the in-game items; run the full gate.
+- [x] M6: `refresh_mp_props` tests, then the function; tell 049 it is ready.
+- [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry; register it.
+- [x] Write `crates/open-shen-world-combat/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -793,3 +817,32 @@ None.
   `a_gathered_point_dies_for_its_viewers_before_it_disappears` must stay green. When this
   crate's `InfoHooks::entity` fills `life_state`, an entity with no `Life` (an HP-less gadget)
   gets 0 (`LIFE_NONE`), since official `Gadget::init` sets `LIFE_ALIVE` only when cur HP >= 0.01.
+- [11-19-2026] (00:54:29) Built on `feat/world-combat-props`: the crate with props, formulas,
+  recalc, notify, guards, HP, life, energy, stamina, monster init, `refresh_mp_props`, both save
+  parts and the info hook; `world-combat` joins the stock plugins before world-group. The seam's
+  `avatar_entity_props` keeps only `PROP_LEVEL`, `StaminaLimitChanged` routes to `set_limit`,
+  `[game.combat]` presets `CombatConfig`, and world-gadget's `spawn_monster` calls
+  `init_monster_props` at the script level with the world's player count. Not built: gadget props
+  (`init_gadget_props`, `GadgetCurveRow` and the `BinOutput/Gadget` combat block),
+  `send_full_avatar_props` in the login burst (props exist only after the first react pass),
+  world-level adjustment at monster spawn (049), and the move of `fill_missing_stamina` out of
+  player-core: `set_limit` runs when the routed event settles, after the login burst has read
+  `Stamina`, so player-core keeps the fill. Deviations: tables are keyed by `FightProp::code()`, a
+  `derived_base` table holds the appear info's base-layer derived values, and a recalc whose
+  previous max HP was 0 restores the saved state and sends nothing, since `PropSources` can land
+  after `FightProps`.
+- [11-19-2026] (01:23:06) Review fixes on `feat/world-combat-props`: `change_hp` refuses a
+  non-finite delta (`Blocked::NotFinite`); `set_hp_ratio` skips a non-finite ratio and a dead
+  creature and never leaves less than 1 HP; `max_hp` is floored at 0 (NaN included); recalc step 5
+  keeps at least 1 HP as official; the stamina timer skips a dead current avatar, as official
+  `procStaminaInTimer`; a saved `Alive` state at 0 HP restores at full HP and an avatar never
+  summed is not saved; an avatar's first recalc sends `AvatarFightPropNotify`; the info hook
+  sends `LIFE_NONE` for every entity without `Life` except avatars and monsters, so gadgets with
+  HP show `LIFE_NONE` until gadget props land; world-gadget adds the `world-combat` plugin. Not
+  built: a monster config's `combat.property.isLockHP` and `isInvincible` at spawn, since no
+  loader reads the monster config combat block yet; until then 043's hit intake damages them.
+- [11-19-2026] (01:40:07) Second review fixes on `feat/world-combat-props`: a login burst hook
+  at the game's new `RANK_COMBAT` (550) sends `AvatarFightPropNotify` for every summed avatar, so
+  a reconnect to a held player shows live HP on the party and attributes pages after
+  player-core's full-HP `AvatarDataNotify`. `AvatarInfo.life_state` stays player-core's `Alive`
+  on that path (056/031 follow-up); NPCs now appear as `LIFE_NONE`, with an in-game check.

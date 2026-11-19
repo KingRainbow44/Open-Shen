@@ -12,6 +12,7 @@ use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
+use open_shen_world_combat::CombatConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
@@ -50,6 +51,7 @@ pub struct WorldPreset {
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
     ping_checks: PingChecks,
+    combat: CombatConfig,
 }
 
 /// The shared script cache and every scene's groups, built once at pack load.
@@ -103,6 +105,9 @@ impl WorldPreset {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
             },
+            combat: CombatConfig {
+                abyss_kill_limbo_monster: game.combat.abyss_kill_limbo_monster,
+            },
         }
     }
 
@@ -128,6 +133,7 @@ impl WorldPreset {
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
         world.insert_resource(self.ping_checks);
+        world.insert_resource(self.combat);
     }
 }
 

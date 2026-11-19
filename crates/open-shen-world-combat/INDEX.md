@@ -1,0 +1,88 @@
+# Index of `open-shen-world-combat/`
+
+Creature combat state for one world task: fight props summed from `PropSources`, HP with its
+guards, life state with death and revive, elemental energy and in-scene stamina.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
+- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` and `StaminaCompBin`; pinned by
+  `proto/schema.lock`.
+- `src/config.rs`: `CombatConfig`, the `[game.combat] abyss_kill_limbo_monster` switch.
+- `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
+  (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar or the scene team), `clear_energy`.
+  - [ ] **In-game:** pick up elemental particles from a monster with an on-field avatar of the
+    same element and an off-field one; the on-field burst bar fills about three times as much per
+    particle as the off-field bar of an avatar of another element.
+  - [ ] **In-game:** eat a dish that restores energy to the whole team, once with a high energy
+    recharge avatar on the field; the on-field bar rises more than the off-field ones and the
+    high recharge avatar gains more than the others.
+- `src/error.rs`: `CombatError`.
+- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`.
+- `src/guard.rs`: `Pile`, `HpGuards` (invincible, lock HP, lock heal, limbo, threshold ratio),
+  `GmInvincible` on the player entity.
+  - [ ] **In-game:** run `godmode on` and stand in a monster's attack; the HP bar does not drop.
+    Run `godmode off`; the next hit lowers it.
+- `src/hp.rs`: `HpReason` (client `ChangeHpReason` values), `HpChange`, `HpOutcome`, `Blocked`,
+  `change_hp` with the official limbo rules, `heal`, `set_hp_ratio`, the HP reason notify.
+  - [ ] **In-game:** heal a damaged avatar with a healing dish; the HP bar rises and the green
+    heal number shows (the update notify, then its reason notify).
+  - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
+    its HP bar stops at the threshold during that phase and drops again after it.
+- `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
+  `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
+  - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
+    traveler's real max HP from level and weapon, both numbers equal.
+  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+    with a full HP bar, not empty or missing, and the guest sees the host's the same way.
+  - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
+    still reacts to the interaction or the hit.
+  - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
+  - [ ] **In-game:** walk up to a town NPC; it shows, plays its idle animation and opens its
+    dialogue when talked to.
+- `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
+  notifies.
+  - [ ] **In-game:** take fall damage until the active avatar dies; the avatar collapses, the
+    party bar greys it out and a co-op partner sees the death animation.
+  - [ ] **In-game:** in co-op, kill a monster with one hit; the partner sees the hit effect before
+    the death.
+  - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
+    dish's HP and can be switched in.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar)
+  and `world-combat/stamina`.
+  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
+    field HP bar and on the party and attributes pages.
+- `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
+  `charge_efficiency`, `hp_ratio`, `normalise_hp`.
+- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `CreatureLevel`, `MpScale`,
+  `init_monster_props`, `refresh_mp_props`, `adjust_monster_level`.
+- `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
+  `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
+- `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
+  `send_full_avatar_props`, the login burst part for avatars already summed.
+  - [ ] **In-game:** take fall damage, kill the client and log in again within the reconnect
+    hold; the party and attributes pages show the same damaged HP as the field HP bar.
+- `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
+  `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
+  - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
+    crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
+    level and gear.
+  - [ ] **In-game:** equip an artifact with an HP% main stat on a damaged avatar; Max HP rises on
+    the attributes page and the HP bar keeps the same fraction.
+  - [ ] **In-game:** open the attributes page of every avatar in the team, detail view included;
+    every value shows although no `FIGHT_PROP_NONEXTRA_*` is sent.
+- `src/proto.rs`: The generated `open_shen.world_combat` save messages.
+- `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `change_stamina`,
+  `set_limit`, the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
+  `SceneAvatarStaminaStepReq` handler.
+  - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
+    while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
+  - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
+    swimming and refills on land.
+  - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
+    in the wheel starts from the same value.
+- `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.

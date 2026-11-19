@@ -1,0 +1,16 @@
+use open_shen_ecs::prelude::*;
+
+/// The `[game.combat]` switches this crate reads.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CombatConfig {
+    /// The official `is_abyss_kill_limbo_monster`: abyss damage ignores a monster's limbo.
+    pub abyss_kill_limbo_monster: bool,
+}
+
+impl Default for CombatConfig {
+    fn default() -> Self {
+        Self {
+            abyss_kill_limbo_monster: true,
+        }
+    }
+}

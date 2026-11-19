@@ -2192,6 +2192,7 @@ dependencies = [
  "open-shen-script-world-gadget",
  "open-shen-transport",
  "open-shen-types",
+ "open-shen-world-combat",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
@@ -2552,6 +2553,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-world-combat"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-world-gadget"
 version = "0.1.0"
 dependencies = [
@@ -2563,6 +2580,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "open-shen-world-combat",
  "open-shen-world-group",
  "open-shen-world-scene",
  "serde_json",
