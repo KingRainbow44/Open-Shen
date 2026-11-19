@@ -197,9 +197,43 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
 pub(crate) fn refresh_at_load(world: &mut World, group: Entity) {
     let now = world.resource::<WallClock>().now();
     let respawn_after = world.resource::<GatherConfig>().respawn_after;
-    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        clear_due(&mut records, now, respawn_after);
-    }
+    let data = world.resource::<GameData>().0.clone();
+    let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
+        return;
+    };
+
+    let Some(mut records) = world.get_mut::<GroupRecords>(group) else {
+        return;
+    };
+    clear_due(&mut records, now, respawn_after);
+    revive_unrecorded(&mut records, &script, &data);
+}
+
+/// Official reads a missing refresh time as 0, due at once: a point that died without a pick.
+fn revive_unrecorded(records: &mut GroupRecords, script: &GroupScript, pack: &ResourcePack) {
+    let GroupRecords {
+        dead,
+        oneoff_dead,
+        gather_refresh,
+        ..
+    } = records;
+    dead.retain(|key| {
+        let (MemberKind::Gadget, config) = *key else {
+            return true;
+        };
+        let unrecorded = !gather_refresh.contains_key(&config) && !oneoff_dead.contains_key(key);
+        !(unrecorded && is_gather_point(script, pack, config))
+    });
+}
+
+/// By `point_type` alone, as official `refreshDeletedGatherInfo`.
+fn is_gather_point(script: &GroupScript, pack: &ResourcePack, config: ConfigId) -> bool {
+    script
+        .gadgets
+        .iter()
+        .find(|gadget| gadget.config_id == config)
+        .and_then(|gadget| gadget.point_type)
+        .is_some_and(|point_type| pack.gadget().gathers.get(point_type).is_some())
 }
 
 /// Drops the records of points due by `now`; the ones a one-off record keeps dead are not returned.
@@ -265,7 +299,9 @@ mod tests {
     use open_shen_types::Vec3;
 
     use open_shen_world_group::load::{UnloadReason, unload_group};
+    use open_shen_world_group::remove_by_config;
     use open_shen_world_group::scripts::SceneScripts;
+    use open_shen_world_group::spawn::RemoveMode;
 
     use super::*;
     use crate::interact::{InteractEffect, InteractOp, InteractReward, ItemLimit, apply, plan};
@@ -408,6 +444,18 @@ mod tests {
         unload_group(&mut harness.world, group, UnloadReason::OutOfRange);
         harness.settle();
         harness.load(scene, 7)
+    }
+
+    #[test]
+    fn a_dead_gather_point_without_a_refresh_record_is_back_when_its_group_loads() {
+        let (mut harness, group, _) = harness(1001);
+        let (kind, config) = (MemberKind::Gadget, ConfigId(1));
+        remove_by_config(&mut harness.world, group, kind, config, RemoveMode::Silent);
+        harness.settle();
+        let mut records = harness.world.get_mut::<GroupRecords>(group).unwrap();
+        records.dead.insert((kind, config));
+        let group = reload(&mut harness, group);
+        assert!(harness.gadget(group, 1).is_some());
     }
 
     fn bump_replaceable_version(harness: &mut Harness, version: u32) {
