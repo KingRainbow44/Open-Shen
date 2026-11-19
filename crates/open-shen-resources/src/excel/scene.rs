@@ -13,6 +13,13 @@ pub struct SceneRow {
     pub subtype: String,
 }
 
+impl SceneRow {
+    /// A dungeon without the persistent subtype; official keeps its state on the instance.
+    pub fn is_transient_dungeon(&self) -> bool {
+        self.scene_type == SceneType::Dungeon && self.subtype != "SCENE_SUB_TYPE_PERSISTENT_DUNGEON"
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WorldAreaRow {
@@ -228,6 +235,20 @@ mod tests {
         assert_eq!(rows[1].scene_type, SceneType::Dungeon);
         assert_eq!(rows[1].subtype, "SCENE_SUB_TYPE_PERSISTENT_DUNGEON");
         assert_eq!(rows[2].scene_type, SceneType::Unknown);
+    }
+
+    #[test]
+    fn only_a_dungeon_without_the_persistent_subtype_is_transient() {
+        let rows: Vec<SceneRow> = serde_json::from_str(
+            r#"[{"id": 3, "type": "SCENE_WORLD"},
+                {"id": 1001, "type": "SCENE_DUNGEON",
+                 "subtype": "SCENE_SUB_TYPE_PERSISTENT_DUNGEON"},
+                {"id": 20154, "type": "SCENE_DUNGEON"}]"#,
+        )
+        .unwrap();
+
+        let transient: Vec<bool> = rows.iter().map(SceneRow::is_transient_dungeon).collect();
+        assert_eq!(transient, [false, false, true]);
     }
 
     #[test]
