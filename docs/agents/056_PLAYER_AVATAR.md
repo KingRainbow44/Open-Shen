@@ -267,8 +267,12 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   (`getTotalExpToLevel(cap) + book_exp <= total_exp + gain`). The plan carries a `CostToken`;
   `upgrade` pays then applies.
 - The seam handles `AvatarUpgradeReq` (`seam/equip.rs`): `CAN_NOT_FIND_AVATAR` for an unknown
-  guid, then the old level and fight prop map, `check_upgrade`, `upgrade`, the new map. The maps
-  come from `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
+  guid, then the old level and fight prop map, then `check_upgrade` and `upgrade` once per item
+  in order: the 3.4 `item_id` and `count` when the count is above 0, then each entry of the 7.2
+  `item_param_list` (base keeps both, human answer). The first refusal answers its retcode and
+  stops the rest; a request with neither checks the 0 pair, so it answers `ITEM_COUNT_IS_ZERO`.
+  The new level and map are filled when at least one item was applied (agent). The maps come from
+  `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
   `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen depends on 042 sending
   `AvatarFightPropNotify` before the response.
 - `check_promote` (official `checkAvatarPromote` and `checkUpgradePromoteLevel`): open state 3
@@ -1194,3 +1198,16 @@ None.
   `upgradeLevel`), recorded for 042 with equip changes keeping the ratio; the three unbuilt
   `persist.rs` tests are marked still to write; the world view test hook now answers only for an
   avatar entity, so a call with the wrong entity fails it.
+- [11-19-2026] (02:48:54) Human answer on the 7.2 `AvatarUpgradeReq`: "preserve **both** in
+  base, and write both". Base keeps `item_id` and `count` and gains `repeated ItemParam
+  item_param_list` (4); the handler applies the pair, then the list, as written under Level and
+  promotion. Recovered from the 7.2 client by static analysis (009): `AvatarUpgradeReq` 25279
+  (`avatar_guid` 2, `item_param_list` 8; the client fills only the list), `AvatarPromoteReq` 6528
+  (`guid` 3; AstaPS's 12 is wrong) and `AvatarSkillUpgradeReq` 5959 (`old_level` 6,
+  `avatar_skill_id` 9, `avatar_guid` 12), each with a golden test seen failing first. The 7.2
+  `AvatarUpgradeRsp` (29443) and `AvatarPromoteRsp` (6321) have no field base lacks, so nothing
+  more is written. Still unmapped among this plan's packets: `AvatarChangeElementTypeRsp`,
+  `AvatarExpeditionAllDataReq` and `AvatarExpeditionCallBackReq`, and the 7.2-only
+  `AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq` and `AvatarExtraLevelUpgradeReq`,
+  which base does not have yet. In-game checks recorded unticked in `v72/INDEX.md` and
+  `seam/INDEX.md`.
