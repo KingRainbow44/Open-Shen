@@ -23,7 +23,7 @@ use open_shen_types::{CloseReason, Retcode, Uid};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, error, info, warn};
+use tracing::{Instrument, debug, error, info, warn};
 
 use crate::config::NodeConfig;
 use crate::epoch::{HomeEpoch, LoginEpoch};
@@ -244,42 +244,76 @@ impl Node {
                 () = shutdown.cancelled() => return Ok(()),
                 _ = ticker.tick() => {
                     let changes = self.store.expire(Instant::now());
-                    self.publish_changes(changes).await;
+                    self.publish_changes(changes, &Context::default()).await;
                     // Once a second, not per message: the gauges walk every entry.
                     metrics::gauges(&self.store);
                 }
                 Some(probe) = self.probes.join_next(), if !self.probes.is_empty() => {
                     self.on_probe(probe).await;
                 }
-                request = subjects.register.next() => self.on_register(or_closed(request)?).await,
-                request = subjects.heartbeat.next() => self.on_heartbeat(or_closed(request)?).await,
-                notify = subjects.unregister.next() => self.on_unregister(or_closed(notify)?).await,
-                request = subjects.list.next() => self.on_list(or_closed(request)?).await,
-                notify = subjects.unreachable.next() => self.on_unreachable(or_closed(notify)?),
-                request = subjects.login_begin.next() => self.on_login_begin(or_closed(request)?).await,
-                request = subjects.login_commit.next() => self.on_login_commit(or_closed(request)?).await,
-                notify = subjects.login_abort.next() => self.on_login_abort(or_closed(notify)?),
-                notify = subjects.player_status.next() => self.on_player_status(or_closed(notify)?),
-                request = subjects.reannounce.next() => self.on_reannounce(or_closed(request)?).await,
-                request = subjects.locate.next() => self.on_locate(or_closed(request)?).await,
-                request = subjects.kick.next() => self.on_kick(or_closed(request)?).await,
-                request = subjects.count.next() => self.on_count(or_closed(request)?).await,
-                request = subjects.hold.next() => self.on_hold(or_closed(request)?).await,
-                request = subjects.home_claim.next() => self.on_home_claim(or_closed(request)?).await,
-                notify = subjects.home_release.next() => self.on_home_release(or_closed(notify)?),
-                request = subjects.home_locate.next() => self.on_home_locate(or_closed(request)?).await,
+                request = subjects.register.next() => {
+                    traced(request, |r| self.on_register(r)).await?;
+                }
+                request = subjects.heartbeat.next() => {
+                    traced(request, |r| self.on_heartbeat(r)).await?;
+                }
+                notify = subjects.unregister.next() => {
+                    traced(notify, |n| self.on_unregister(n)).await?;
+                }
+                request = subjects.list.next() => {
+                    traced(request, |r| self.on_list(r)).await?;
+                }
+                notify = subjects.unreachable.next() => {
+                    traced(notify, |n| self.on_unreachable(n)).await?;
+                }
+                request = subjects.login_begin.next() => {
+                    traced(request, |r| self.on_login_begin(r)).await?;
+                }
+                request = subjects.login_commit.next() => {
+                    traced(request, |r| self.on_login_commit(r)).await?;
+                }
+                notify = subjects.login_abort.next() => {
+                    traced(notify, |n| self.on_login_abort(n)).await?;
+                }
+                notify = subjects.player_status.next() => {
+                    traced(notify, |n| self.on_player_status(n)).await?;
+                }
+                request = subjects.reannounce.next() => {
+                    traced(request, |r| self.on_reannounce(r)).await?;
+                }
+                request = subjects.locate.next() => {
+                    traced(request, |r| self.on_locate(r)).await?;
+                }
+                request = subjects.kick.next() => {
+                    traced(request, |r| self.on_kick(r)).await?;
+                }
+                request = subjects.count.next() => {
+                    traced(request, |r| self.on_count(r)).await?;
+                }
+                request = subjects.hold.next() => {
+                    traced(request, |r| self.on_hold(r)).await?;
+                }
+                request = subjects.home_claim.next() => {
+                    traced(request, |r| self.on_home_claim(r)).await?;
+                }
+                notify = subjects.home_release.next() => {
+                    traced(notify, |n| self.on_home_release(n)).await?;
+                }
+                request = subjects.home_locate.next() => {
+                    traced(request, |r| self.on_home_locate(r)).await?;
+                }
                 request = subjects.commands_list.next() => {
-                    self.on_commands_list(or_closed(request)?).await;
+                    traced(request, |r| self.on_commands_list(r)).await?;
                 }
                 request = subjects.command_servers.next() => {
-                    self.on_command_servers(or_closed(request)?).await;
+                    traced(request, |r| self.on_command_servers(r)).await?;
                 }
             }
         }
     }
 
     async fn on_register(&mut self, request: Request<RegisterServerReq, RegisterServerRsp>) {
-        let (message, sender, _, responder) = request.into_parts();
+        let (message, sender, context, responder) = request.into_parts();
         let identity = identity(&sender);
         let changes = self.store.register(
             identity,
@@ -288,7 +322,7 @@ impl Node {
             Instant::now(),
         );
         // Before the reply, so a watcher subscribed after it never sees this up.
-        self.publish_changes(changes).await;
+        self.publish_changes(changes, &context).await;
         let reply = RegisterServerRsp {
             retcode: Retcode::SUCC.0,
             node_incarnation: self.store.incarnation().get(),
@@ -323,7 +357,7 @@ impl Node {
 
     async fn on_unregister(&mut self, notify: Incoming<UnregisterServerNotify>) {
         let changes = self.store.unregister(&notify.sender);
-        self.publish_changes(changes).await;
+        self.publish_changes(changes, &notify.context).await;
     }
 
     async fn on_list(&mut self, request: Request<ListServersReq, ListServersRsp>) {
@@ -347,7 +381,7 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    fn on_unreachable(&mut self, notify: Incoming<ServerUnreachableNotify>) {
+    async fn on_unreachable(&mut self, notify: Incoming<ServerUnreachableNotify>) {
         let report = &notify.message;
         let kind = u8::try_from(report.kind)
             .ok()
@@ -405,7 +439,7 @@ impl Node {
             let changes = self
                 .store
                 .mark_down(id, kind, incarnation, DownReason::ProbeFailed);
-            self.publish_changes(changes).await;
+            self.publish_changes(changes, &Context::default()).await;
         }
     }
 
@@ -497,13 +531,13 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    fn on_login_abort(&mut self, notify: Incoming<LoginAbortNotify>) {
+    async fn on_login_abort(&mut self, notify: Incoming<LoginAbortNotify>) {
         if let Some(epoch) = LoginEpoch::new(notify.message.login_epoch) {
             self.store.login_abort(Uid(notify.message.uid), epoch);
         }
     }
 
-    fn on_player_status(&mut self, notify: Incoming<PlayerStatusNotify>) {
+    async fn on_player_status(&mut self, notify: Incoming<PlayerStatusNotify>) {
         if !from_game(&notify.sender, "player status") {
             return;
         }
@@ -543,7 +577,8 @@ impl Node {
         let outcome = self.store.reannounce(&request.sender, &players, &homes);
         let relogin = CloseReason::ServerRelogin.code();
         for (holder, uid) in outcome.displaced_players {
-            if let Err(error) = self.send_kick(holder, uid, relogin).await {
+            let context = request.context.with_uid(uid);
+            if let Err(error) = self.send_kick(holder, uid, relogin, &context).await {
                 warn!(
                     "kick of displaced {uid} not sent to game {}: {error}",
                     holder.get()
@@ -551,7 +586,8 @@ impl Node {
             }
         }
         for (holder, owner, epoch) in outcome.displaced_homes {
-            if let Err(error) = self.send_home_drop(holder, owner, epoch).await {
+            let context = request.context.with_uid(owner);
+            if let Err(error) = self.send_home_drop(holder, owner, epoch, &context).await {
                 warn!(
                     "drop of displaced home {owner} not sent to game {}: {error}",
                     holder.get()
@@ -607,7 +643,8 @@ impl Node {
         let (uid, reason) = (Uid(request.message.uid), request.message.reason);
         let mut outcome = KickOutcome::NOT_ONLINE;
         if let Some(game) = self.store.locate(uid).map(|entry| entry.game) {
-            if let Err(error) = self.send_kick(game, uid, reason).await {
+            let context = request.context.with_uid(uid);
+            if let Err(error) = self.send_kick(game, uid, reason, &context).await {
                 warn!("kick of {uid} not sent to game {}: {error}", game.get());
                 answer(request.fail(FailStatus::Internal, &error.to_string()).await);
                 return;
@@ -623,15 +660,20 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    async fn send_kick(&self, game: ServerId, uid: Uid, reason: u32) -> Result<(), BrokerError> {
+    async fn send_kick(
+        &self,
+        game: ServerId,
+        uid: Uid,
+        reason: u32,
+        context: &Context,
+    ) -> Result<(), BrokerError> {
         let topic = self.broker.topic_to(&game::PLAYER_KICK, game);
         let notify = KickPlayerNotify {
             uid: uid.0,
             reason,
             ..KickPlayerNotify::default()
         };
-        let context = Context::for_player(uid);
-        self.broker.publish(&topic, &notify, &context).await
+        self.broker.publish(&topic, &notify, context).await
     }
 
     async fn send_home_drop(
@@ -639,6 +681,7 @@ impl Node {
         game: ServerId,
         owner: Uid,
         epoch: HomeEpoch,
+        context: &Context,
     ) -> Result<(), BrokerError> {
         let topic = self.broker.topic_to(&game::HOME_DROP, game);
         let notify = DropHomeNotify {
@@ -646,8 +689,7 @@ impl Node {
             home_epoch: epoch.get(),
             ..DropHomeNotify::default()
         };
-        let context = Context::for_player(owner);
-        self.broker.publish(&topic, &notify, &context).await
+        self.broker.publish(&topic, &notify, context).await
     }
 
     async fn on_count(&mut self, request: Request<OnlineCountReq, OnlineCountRsp>) {
@@ -712,7 +754,7 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
+    async fn on_home_release(&mut self, notify: Incoming<ReleaseHomeNotify>) {
         if !from_game(&notify.sender, "home release") {
             return;
         }
@@ -762,7 +804,7 @@ impl Node {
         answer(request.reply(&reply).await);
     }
 
-    async fn publish_changes(&self, changes: Vec<StoreChange>) {
+    async fn publish_changes(&self, changes: Vec<StoreChange>, context: &Context) {
         let topic = self.broker.topic(&node::SERVER_CHANGED);
         for change in changes {
             let notify = match change {
@@ -797,11 +839,7 @@ impl Node {
                     continue;
                 }
             };
-            if let Err(error) = self
-                .broker
-                .publish(&topic, &notify, &Context::default())
-                .await
-            {
+            if let Err(error) = self.broker.publish(&topic, &notify, context).await {
                 warn!("server change not published: {error}");
             }
         }
@@ -868,6 +906,34 @@ fn announced_player(status: &PlayerStatus) -> Option<AnnouncedPlayer> {
 /// Every subscription ends together, when the broker closes.
 fn or_closed<T>(next: Option<T>) -> Result<T, NodeError> {
     next.ok_or(NodeError::Broker(BrokerError::Closed))
+}
+
+/// A request or notify, so `traced` serves both.
+trait Delivered {
+    fn context(&self) -> &Context;
+}
+
+impl<Q, R> Delivered for Request<Q, R> {
+    fn context(&self) -> &Context {
+        &self.context
+    }
+}
+
+impl<M> Delivered for Incoming<M> {
+    fn context(&self) -> &Context {
+        &self.context
+    }
+}
+
+/// Runs `handle` in the message's `rpc` span; a closed subscription ends `serve`.
+async fn traced<T: Delivered, F: Future<Output = ()>>(
+    next: Option<T>,
+    handle: impl FnOnce(T) -> F,
+) -> Result<(), NodeError> {
+    let message = or_closed(next)?;
+    let span = message.context().span();
+    handle(message).instrument(span).await;
+    Ok(())
 }
 
 /// A failed reply only means the caller times out, so it is not worth more than a debug line.
@@ -1001,7 +1067,7 @@ mod tests {
             .collect()
     }
 
-    async fn kick(admin: &Broker, uid: u32) -> KickOutcome {
+    async fn kick(admin: &Broker, uid: u32, context: &Context) -> KickOutcome {
         let request = KickPlayerReq {
             uid,
             reason: CloseReason::ServerKick.code(),
@@ -1009,7 +1075,7 @@ mod tests {
         };
         let route = admin.route(&node::PLAYER_KICK);
         admin
-            .request(&route, &request, &Context::default())
+            .request(&route, &request, context)
             .await
             .unwrap()
             .outcome
@@ -1111,12 +1177,12 @@ mod tests {
             .await
             .unwrap();
 
-        let outcome = kick(&admin, 7).await;
-        let notify = tokio::time::timeout(WAIT, kicks.next())
-            .await
-            .unwrap()
-            .unwrap()
-            .message;
+        let context = Context::new_trace();
+        let outcome = kick(&admin, 7, &context).await;
+        let kicked = tokio::time::timeout(WAIT, kicks.next()).await.unwrap();
+        let (notify, kicked_context) = kicked
+            .map(|kicked| (kicked.message, kicked.context))
+            .unwrap();
 
         assert_eq!(
             (granted.outcome, granted.game_server_id),
@@ -1126,6 +1192,12 @@ mod tests {
         assert_eq!(
             (notify.uid, notify.reason),
             (7, CloseReason::ServerKick.code())
+        );
+        let carried = (kicked_context.trace, kicked_context.uid);
+        assert_eq!(
+            carried,
+            (context.trace, Some(Uid(7))),
+            "the kick lost its trace"
         );
         node.stop().await;
     }
@@ -1378,7 +1450,10 @@ mod tests {
         let node = start_node(&bus).await;
         let admin = broker(&bus, ServiceKind::Admin, 1);
 
-        assert_eq!(kick(&admin, 7).await, KickOutcome::NOT_ONLINE);
+        assert_eq!(
+            kick(&admin, 7, &Context::default()).await,
+            KickOutcome::NOT_ONLINE
+        );
         node.stop().await;
     }
 
