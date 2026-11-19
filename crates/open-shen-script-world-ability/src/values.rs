@@ -155,7 +155,7 @@ fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError> {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::*;
-    use open_shen_world_ability::{ServerGlobalValues, key_hash};
+    use open_shen_world_ability::{ServerGlobalValues, key_hash, set_server_global_value};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_scene::ids::SCENE_ENTITY_ID;
 
@@ -233,6 +233,21 @@ mod tests {
         assert_eq!(harness.call(), ["0", "0", "0", "-1", "-1"]);
         assert_eq!(value(&harness, team, "SGV_T"), Some(0.0));
         assert_eq!(value(&harness, team, "Coin"), None);
+    }
+
+    #[test]
+    fn team_calls_miss_a_player_standing_in_another_scene() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.SetTeamServerGlobalValue(context, 1, 'SGV_T', 2))\n\
+             Record(context, ScriptLib.AddTeamServerGlobalValue(context, 1, 'SGV_T', 3))\n\
+             Record(context, ScriptLib.GetTeamServerGlobalValue(context, 1, 'SGV_T'))",
+        );
+        let elsewhere = harness.other_scene();
+        let team = harness.enter_owner_in(elsewhere);
+        set_server_global_value(&mut harness.world, team, "SGV_T", 9.0);
+
+        assert_eq!(harness.call(), ["-1", "-1", "0"]);
+        assert_eq!(value(&harness, team, "SGV_T"), Some(9.0));
     }
 
     #[test]

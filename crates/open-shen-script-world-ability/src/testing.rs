@@ -39,6 +39,7 @@ use open_shen_world_scene::team::entities::TeamEntity;
 pub(crate) const OWNER: Uid = Uid(1);
 const GROUP: u32 = 7;
 const BIG_WORLD: SceneId = SceneId(3);
+const OTHER_WORLD: SceneId = SceneId(4);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 const SCENE_3: &str = "
@@ -153,13 +154,13 @@ fn pack() -> ResourcePack {
     pack.set_ability(AbilityTables::default());
     pack.set_item(ItemTables::default());
     pack.set_weapon(WeaponTables::default());
-    let scene = SceneRow {
-        id: BIG_WORLD,
+    let scenes = [BIG_WORLD, OTHER_WORLD].map(|id| SceneRow {
+        id,
         scene_type: SceneType::World,
         ..SceneRow::default()
-    };
+    });
     pack.set_scene(SceneTables {
-        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes.into()).unwrap(),
         ..SceneTables::default()
     });
     pack
@@ -273,17 +274,26 @@ impl Harness {
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
     }
 
-    /// Puts the owner in the scene with a team entity, which it returns.
     pub fn enter_owner(&mut self) -> Entity {
+        self.enter_owner_in(self.scene)
+    }
+
+    /// Scene 4, holding no group.
+    pub fn other_scene(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, OTHER_WORLD, SceneKind::BigWorld).unwrap()
+    }
+
+    /// Puts the owner in `scene` with a team entity, which it returns.
+    pub fn enter_owner_in(&mut self, scene: Entity) -> Entity {
         let player = self.player();
-        let root = *self.world.get::<SceneRoot>(self.scene).unwrap();
+        let root = *self.world.get::<SceneRoot>(scene).unwrap();
         self.world.entity_mut(player).insert(ScenePresence {
-            scene: self.scene,
+            scene,
             scene_id: root.id,
             kind: root.kind,
         });
         let spec = SceneSpawnSpec {
-            scene: self.scene,
+            scene,
             category: EntityCategory::Team,
             transform: Transform::default(),
             visibility: Visibility::Hidden,

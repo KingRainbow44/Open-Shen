@@ -58,6 +58,17 @@ mod tests {
     }
 
     #[test]
+    fn the_skill_lock_skips_a_player_standing_in_another_scene() {
+        let mut harness = Harness::new("Record(context, ScriptLib.SetIsAllowUseSkill(context, 0))");
+        let elsewhere = harness.other_scene();
+        harness.enter_owner_in(elsewhere);
+
+        assert_eq!(harness.call(), ["0"]);
+        assert!(allowed(&harness));
+        assert!(harness.sent::<CanUseSkillNotify>().is_empty());
+    }
+
+    #[test]
     fn locking_skills_twice_returns_0_and_sends_once() {
         let mut harness = Harness::new("Record(context, ScriptLib.SetIsAllowUseSkill(context, 0))");
         harness.enter_owner();
