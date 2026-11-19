@@ -41,11 +41,15 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `GetGadgetStateBeginTime`, `GetGadgetArguments` and the four gear values.
 - `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
-  action (the modifier owner as `param3`), the gear `OnTimer` on 048's `GearTicked`, and
-  `ScriptLib.ExecuteGadgetLua` inside a running call.
+  action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
+  048's `GearTicked`, and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
+  for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
+  to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which no 7.2 scene
+  places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.
   - [ ] **In-game:** with `Server/GadgetController.json` in the pack, go to windmill 127001 of
-    group 133101127 (scene 3, near x 1425, y 213, z 1061) and start it as the game asks; it
-    turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it.
+    group 133101127 (scene 3, near x 1425, y 213, z 1061) and hit it with an Anemo attack; it
+    turns (`GearStart`), and stops by itself about 10 s later as its `OnTimer` resets it. Waits
+    on the ability invoke path for gadget abilities, which runs its `ExecuteGadgetLua` action.
 - `src/lib.rs`: `PLUGIN` (`script-world-gadget`), the installer pushed into 046's
   `VmInstallers` after the core's, the request handler, the ability action and the gear tick.
 - `src/monster.rs`: `CreateMonster` (delayed spawns on the scene clock, `DelayedMonsters`),

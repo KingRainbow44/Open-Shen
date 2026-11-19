@@ -94,7 +94,7 @@ crates/open-shen-world-group/src/
   event.rs        GroupEvent, GroupTarget, raise, dispatch, GroupDispatch (private signal),
                   PlayerEnteredRegion, RegionMove
   vm.rs           ScriptInputs, ScriptVm, CurrentCall, VmInstallers, ensure_vm, call_condition,
-                  call_action, context building, error throttle
+                  call_action, run_lua_call, context building, error throttle
   ability.rs      the ServerLuaTriggerEvent executor (045's table)
   scripts.rs      SceneScripts: per scene block list, group entries, load mesh, replacements
   group.rs        Group, GroupKey, GroupIndex, GroupLife, Handling, FromGroup, GroupMembers
@@ -615,7 +615,10 @@ pub(crate) fn call_condition(world: &mut World, group: Entity, target: TriggerCa
     evt: &ScriptEvent) -> Result<bool, GroupError>;
 pub(crate) fn call_action(world: &mut World, group: Entity, target: TriggerCall,
     evt: &ScriptEvent) -> Result<i64, GroupError>;
-pub fn lua_running(world: &World) -> bool;   // a call holds ScriptVm (CurrentCall present)
+pub fn lua_running(world: &World) -> bool;   // RunningLua present: a trigger call or run_lua_call
+/// A call that is no trigger's (053's gadget controllers): holds `ScriptVm`, marks Lua running.
+pub fn run_lua_call<T>(world: &mut World, body: impl FnOnce(&mut Vm, &mut World) -> T)
+    -> Result<T, GroupError>;
 ```
 
 `init_world` inserts an empty `VmInstallers` and no `ScriptVm`. Every script crate's
@@ -1590,6 +1593,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] Suite `clean` runs `clean_for_refresh` before its member loop, tested by 048's
   `a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again`.
 - [x] `RemoveMode::KillIfAlive` with `MemberBuilders::alive`, tests first.
+- [x] `run_lua_call` for 053's gadget controller calls; `lua_running` reads `RunningLua`, which
+  trigger calls and `run_lua_call` both insert.
 
 ## Open questions
 
@@ -1819,3 +1824,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   the sender's view still runs its trigger. The first handler test, renamed
   `an_execute_group_trigger_req_on_a_member_the_sender_never_saw_answers_succ`, sends for a
   member the sender never saw; seen failing with `ENTITY_NOT_EXIST` before the fix.
+- [11-19-2026] (05:25:24) `run_lua_call(world, body)` added for 053's gadget controller calls
+  (`feat/script-gadget-lua-call`): it builds `ScriptVm` if needed, marks Lua running and lends
+  the `Vm` to `body`. `lua_running` now reads the `RunningLua` marker that trigger calls and
+  `run_lua_call` insert, not `CurrentCall`, so a controller call counts as running too.

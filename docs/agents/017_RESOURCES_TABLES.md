@@ -516,6 +516,13 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
   `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).
+- `GadgetControllerRow` (`server/gadget_controller.rs`) from the optional overlay
+  `Server/GadgetController.json`, fan-made with a seed in AstaPS-Resource
+  `Server/GadgetMapping.json`: `{ gadget_id, server_controller }` by gadget id, in
+  `GadgetTables.controllers`; `controller()` reads a blank name as none. It stands in for official
+  `GadgetExcelConfig::server_script`, which no 7.2 excel or `ConfigGadget` field carries (053).
+  The `ExecuteGadgetLua` ability action reads `GadgetLuaParams { param1, param2 }`
+  (`ActionParams::GadgetLua`); its config `param3` is unread, as official (053).
 - `DungeonChallengeRow` (`DungeonChallengeConfigData`, `Dungeon` area): `id`, `challenge_type`,
   `record_type`, `is_success_when_not_settled`, `team_ability_group_list` and
   `is_settle_when_all_related_player_exit_sight_as_child`, the 3.4 name, false until 018's map

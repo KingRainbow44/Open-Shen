@@ -95,7 +95,8 @@ unbound name.
   `current_frame` over 046's `CurrentCall`.
 - `src/gadget.rs`: `GadgetCall`, `call_gadget` (top level, through 046's `run_lua_call`) and
   `call_gadget_in_call` (inside a running call, through its host), official `executeGadgetLua`
-  on `Gadget/<controller>.lua` with a `FrameSource::Gadget` frame; `GadgetLuaNotifyGroup`.
+  on a fresh run of `Gadget/<controller>.lua` with a `FrameSource::Gadget` frame;
+  `GadgetLuaNotifyGroup`.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
