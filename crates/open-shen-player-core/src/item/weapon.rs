@@ -1,5 +1,7 @@
 //! Weapon upgrade and promotion, official `PlayerItemComp` weapon paths.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, ItemParam,
@@ -11,7 +13,7 @@ use open_shen_types::{Guid, ItemCount, ItemId};
 use super::equipment::summary;
 use super::notify::queue_change;
 use super::pay::{Cost, CostToken, check_cost, check_equipment_cost, owned_equipment, pay};
-use super::{Weapon, check_grant, grant};
+use super::{ActionReason, Weapon, check_grant, count, grant, stack_limit};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
 
@@ -36,6 +38,8 @@ pub struct UpgradePlan {
     exp: u32,
     cost: CostToken,
     returns: Vec<ItemCount>,
+    /// False when the bag can't take every returned ore; official then grants what fits.
+    returns_fit: bool,
 }
 
 /// Built only by `check_promote`.
@@ -197,7 +201,7 @@ fn owned_weapon(world: &World, player: Entity, guid: Guid) -> Option<(Entity, We
     Some((entity, *world.get::<Weapon>(entity)?))
 }
 
-/// Official `checkWeaponUpgradeAndReturnItems`; `&mut` for the returned ores' bag check notify.
+/// Official `checkWeaponUpgradeAndReturnItems`; `&mut` for the returned ores' bag check.
 pub fn check_upgrade(
     world: &mut World,
     player: Entity,
@@ -205,10 +209,10 @@ pub fn check_upgrade(
     foods: &[Guid],
     items: &[ItemCount],
 ) -> Result<UpgradePlan, Retcode> {
+    let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::ITEM_NOT_EXIST)?;
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_UPGRADE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let row = data
         .weapon()
@@ -219,16 +223,10 @@ pub fn check_upgrade(
     if weapon.level >= max || (foods.is_empty() && items.is_empty()) {
         return Err(Retcode::FAIL);
     }
-    if foods.contains(&target) {
-        return Err(Retcode::ITEM_INVALID_TARGET);
-    }
-    if (1..foods.len()).any(|at| foods[..at].contains(&foods[at])) {
-        return Err(Retcode::FAIL);
-    }
 
     let reason = ActionReasonType::WEAPON_UPGRADE;
+    let food_weapons = food_weapons(world, player, target, foods, &data)?;
     let food_cost = check_equipment_cost(world, player, foods, reason)?;
-    let food_weapons = food_weapons(world, player, foods, &data)?;
     let mut ores = Vec::with_capacity(items.len());
     for item in items {
         let exp = data.item().materials.get(item.item).and_then(ore_exp);
@@ -269,31 +267,53 @@ pub fn check_upgrade(
     }]);
     let mora_cost = check_cost(world, player, &mora_cost, reason)?;
     let returns = return_ores(gain.saturating_sub(remain), &return_ore_exps(&data));
-    let return_reason = ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL;
-    check_grant(world, player, &returns, return_reason.into())?;
+    let returns_fit = check_returns(world, player, &returns)?;
 
     Ok(UpgradePlan {
         weapon: entity,
         exp: gain.min(remain),
         cost: food_cost.and(items_cost).and(mora_cost),
         returns,
+        returns_fit,
     })
 }
 
+/// Official `checkGrantWeaponUpgradeReturnItems`: a full bag is no refusal and shows nothing.
+fn check_returns(world: &mut World, player: Entity, returns: &[ItemCount]) -> Result<bool, Retcode> {
+    let reason = ActionReason {
+        is_show_check_add_item_exceed_limit_notify: false,
+        ..ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL.into()
+    };
+    match check_grant(world, player, returns, reason) {
+        Ok(()) => Ok(true),
+        Err(Retcode::ITEM_EXCEED_LIMIT) => Ok(false),
+        Err(retcode) => Err(retcode),
+    }
+}
+
+/// Official's food loop: the target, a repeat, a stranger's or an unfeedable weapon is `FAIL`.
 fn food_weapons(
     world: &World,
     player: Entity,
+    target: Guid,
     foods: &[Guid],
     data: &ResourcePack,
 ) -> Result<Vec<FoodWeapon>, Retcode> {
+    let mut seen = BTreeSet::new();
     let mut food_weapons = Vec::with_capacity(foods.len());
     for &guid in foods {
+        if guid == target || !seen.insert(guid) {
+            return Err(Retcode::FAIL);
+        }
         let (_, food) = owned_weapon(world, player, guid).ok_or(Retcode::FAIL)?;
         let row = data
             .weapon()
             .weapons
             .get(food.item_id)
             .ok_or(Retcode::FAIL)?;
+        if row.enhance_rule != 0 {
+            return Err(Retcode::FAIL);
+        }
         let required = level_exp(data, row.rank_level);
         food_weapons.push(FoodWeapon {
             base_exp: row.weapon_base_exp,
@@ -321,13 +341,14 @@ fn return_ore_exps(data: &ResourcePack) -> Vec<(ItemId, u32)> {
         .collect()
 }
 
-/// Pays, levels the weapon and grants the returned ores; answers the old and new level.
+/// Pays, levels the weapon and grants the returned ores that fit; answers them with the levels.
 pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount>) {
     let UpgradePlan {
         weapon: entity,
         exp,
         cost,
         returns,
+        ..
     } = plan;
     let Some(before) = world.get::<Weapon>(entity).copied() else {
         return (0, 0, Vec::new());
@@ -356,6 +377,7 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     };
     changed(world, player, entity, after);
 
+    let returns = clip_to_stack_room(world, player, &returns);
     let reason = ActionReasonType::UNGRADE_WEAPON_RETURN_MATERIAL;
     if !returns.is_empty() {
         grant(world, player, &returns, reason.into());
@@ -370,6 +392,23 @@ pub fn upgrade(world: &mut World, plan: UpgradePlan) -> (u32, u32, Vec<ItemCount
     }
 
     (before.level, after.level, returns)
+}
+
+/// Official `addMaterialBatchWithStackLimit`: each line cut to its stack room, full ones dropped.
+fn clip_to_stack_room(world: &World, player: Entity, items: &[ItemCount]) -> Vec<ItemCount> {
+    let data = world.resource::<GameData>().0.clone();
+    let mut clipped = Vec::with_capacity(items.len());
+    for item in items {
+        let room = stack_limit(&data, item.item).saturating_sub(count(world, player, item.item));
+        if room > 0 {
+            clipped.push(ItemCount {
+                item: item.item,
+                count: item.count.min(room),
+            });
+        }
+    }
+
+    clipped
 }
 
 /// Writes the weapon and its summary, queues its store change, refreshes its wearer.
@@ -390,17 +429,17 @@ fn changed(world: &mut World, player: Entity, entity: Entity, weapon: Weapon) {
 
 /// Official `checkWeaponPromote`.
 pub fn check_promote(world: &World, player: Entity, target: Guid) -> Result<PromotePlan, Retcode> {
+    let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::ITEM_NOT_EXIST)?;
     if !crate::basic::is_open(world, player, OPEN_STATE_WEAPON_PROMOTE) {
         return Err(Retcode::OPEN_STATE_NOT_OPEN);
     }
-    let (entity, weapon) = owned_weapon(world, player, target).ok_or(Retcode::FAIL)?;
     let data = world.resource::<GameData>().0.clone();
     let current = promote_row(&data, weapon.item_id, weapon.promote_level).ok_or(Retcode::FAIL)?;
-    let next = promote_row(&data, weapon.item_id, weapon.promote_level + 1)
-        .ok_or(Retcode::WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT)?;
-    if weapon.level != current.unlock_max_level {
-        return Err(Retcode::WEAPON_LEVEL_INVALID);
+    if weapon.level < current.unlock_max_level {
+        return Err(Retcode::FAIL);
     }
+    let next =
+        promote_row(&data, weapon.item_id, weapon.promote_level + 1).ok_or(Retcode::FAIL)?;
     if crate::basic::level(world, player) < next.required_player_level {
         return Err(Retcode::PLAYER_LEVEL_LESS_THAN);
     }
@@ -511,7 +550,12 @@ pub(super) fn on_calc_return_items(
         ..Default::default()
     };
     match check_upgrade(world, ctx.player, target, &foods, &items) {
-        Ok(plan) => rsp.item_param_list = item_params(&plan.returns),
+        Ok(plan) => {
+            rsp.item_param_list = item_params(&plan.returns);
+            if !plan.returns_fit {
+                rsp.retcode = Retcode::ITEM_EXCEED_LIMIT.0;
+            }
+        }
         Err(retcode) => rsp.retcode = retcode.0,
     }
 
@@ -542,13 +586,13 @@ pub(super) fn on_weapon_promote(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::StoreItemChangeNotify;
+    use open_shen_proto::game::{CheckAddItemExceedLimitNotify, StoreItemChangeNotify};
 
     use super::*;
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AQUILA_FAVONIA, DULL_BLADE, FINE_ORE, Harness, MYSTIC_ORE, ORE, PROMOTE_ORE,
-        WEAPON_EXP_5_STAR_7_2,
+        UNFEEDABLE_SWORD, WEAPON_EXP_5_STAR_7_2,
     };
     use crate::item::{EquipInit, EquipLock, Weapon, count, grant, grant_equipment};
 
@@ -743,7 +787,7 @@ mod tests {
         let player = harness.player;
         let blade = food(&mut harness, DULL_BLADE);
         let itself = check_upgrade(&mut harness.world, player, guid, &[guid], &[]);
-        assert_eq!(itself.unwrap_err(), Retcode::ITEM_INVALID_TARGET);
+        assert_eq!(itself.unwrap_err(), Retcode::FAIL);
         let twice = check_upgrade(&mut harness.world, player, guid, &[blade, blade], &[]);
         assert_eq!(twice.unwrap_err(), Retcode::FAIL);
 
@@ -792,7 +836,7 @@ mod tests {
         let player = harness.player;
         set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
         let low = check_promote(&harness.world, player, guid);
-        assert_eq!(low.unwrap_err(), Retcode::WEAPON_LEVEL_INVALID);
+        assert_eq!(low.unwrap_err(), Retcode::FAIL);
 
         let mut at_cap = weapon(&harness, entity);
         at_cap.level = 20;
@@ -805,8 +849,77 @@ mod tests {
         let summary = harness.world.get::<EquipSummary>(entity).unwrap();
         assert_eq!(summary.promote_level, 1);
 
+        let mut at_top_cap = weapon(&harness, entity);
+        at_top_cap.level = 40;
+        harness.world.entity_mut(entity).insert(at_top_cap);
         let top = check_promote(&harness.world, player, guid);
-        assert_eq!(top.unwrap_err(), Retcode::WEAPON_PROMOTE_LEVEL_EXCEED_LIMIT);
+        assert_eq!(top.unwrap_err(), Retcode::FAIL);
+    }
+
+    fn exceed_notifies(harness: &mut Harness) -> usize {
+        harness
+            .sent()
+            .iter()
+            .filter(|packet| packet.kind() == MessageKind::CheckAddItemExceedLimitNotify)
+            .filter(|packet| CheckAddItemExceedLimitNotify::try_from((*packet).clone()).is_ok())
+            .count()
+    }
+
+    #[test]
+    fn a_full_ore_stack_still_upgrades_and_only_what_fits_returns() {
+        let items = [(MYSTIC_ORE, 26), (FINE_ORE, 99_999), (MORA, 30000)];
+        let (mut harness, entity, guid) = with_weapon(&items);
+        let ctx = harness.ctx();
+        let req = CalcWeaponUpgradeReturnItemsReq {
+            target_weapon_guid: guid.0,
+            item_param_list: item_params(&[line(MYSTIC_ORE, 13)]),
+            ..Default::default()
+        };
+        let preview = on_calc_return_items(&mut harness.world, &ctx, req);
+        assert_eq!(preview.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+        assert_eq!(
+            item_counts(&preview.item_param_list),
+            [line(FINE_ORE, 4), line(ORE, 1)]
+        );
+        harness.settle();
+        assert_eq!(exceed_notifies(&mut harness), 0);
+
+        let req = WeaponUpgradeReq {
+            target_weapon_guid: guid.0,
+            item_param_list: item_params(&[line(MYSTIC_ORE, 13)]),
+            ..Default::default()
+        };
+        let rsp = on_weapon_upgrade(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!((rsp.old_level, rsp.cur_level), (1, 20));
+        assert_eq!(item_counts(&rsp.item_param_list), [line(ORE, 1)]);
+        assert_eq!(weapon(&harness, entity).level, 20);
+        assert_eq!(count(&harness.world, harness.player, FINE_ORE), 99_999);
+        assert_eq!(count(&harness.world, harness.player, ORE), 1);
+        assert_eq!(exceed_notifies(&mut harness), 0);
+    }
+
+    #[test]
+    fn a_stranger_s_target_is_item_not_exist_and_a_stranger_s_food_is_fail() {
+        let (mut harness, _, guid) = with_weapon(&[(MORA, 1000)]);
+        let player = harness.player;
+        let nobody = Guid(guid.0 + 1000);
+        let upgrade = check_upgrade(&mut harness.world, player, nobody, &[], &[line(ORE, 1)]);
+        assert_eq!(upgrade.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        let promote = check_promote(&harness.world, player, nobody);
+        assert_eq!(promote.unwrap_err(), Retcode::ITEM_NOT_EXIST);
+        let food = check_upgrade(&mut harness.world, player, guid, &[nobody], &[]);
+        assert_eq!(food.unwrap_err(), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_weapon_with_an_enhance_rule_cannot_feed() {
+        let (mut harness, _, guid) = with_weapon(&[(MORA, 1000)]);
+        let sword = food(&mut harness, UNFEEDABLE_SWORD);
+        let refused = check_upgrade(&mut harness.world, harness.player, guid, &[sword], &[]);
+        assert_eq!(refused.unwrap_err(), Retcode::FAIL);
     }
 
     #[test]

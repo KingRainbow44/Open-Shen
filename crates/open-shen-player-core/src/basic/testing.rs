@@ -45,6 +45,8 @@ pub(crate) const AQUILA_FAVONIA: ItemId = ItemId(11501);
 pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
 /// The 7.2 Hunter's Bow, which no test avatar can hold.
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
+/// A 7.2 four-star sword with `enhanceRule` 1, which can't be fed to another weapon.
+pub(crate) const UNFEEDABLE_SWORD: ItemId = ItemId(11413);
 /// The 7.2 Enhancement Ore, `stackLimit` 99999, `ITEM_USE_ADD_WEAPON_EXP` 400.
 pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
@@ -527,6 +529,15 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11101,
         ..Default::default()
     };
+    let unfeedable = WeaponRow {
+        id: UNFEEDABLE_SWORD,
+        weapon_type: WeaponType::SwordOneHand,
+        rank_level: 4,
+        weapon_base_exp: 400,
+        weapon_promote_id: 11401,
+        enhance_rule: 1,
+        ..Default::default()
+    };
     let promote = |weapon_promote_id| WeaponPromoteRow {
         weapon_promote_id,
         unlock_max_level: 20,
@@ -551,7 +562,7 @@ fn weapon_tables() -> WeaponTables {
             required_exps: vec![0, 0, 0, 0, exp],
         })
         .collect();
-    let weapons = vec![dull_blade, aquila, favonius, bow];
+    let weapons = vec![dull_blade, aquila, favonius, bow, unfeedable];
     WeaponTables {
         weapons: Table::from_rows("weapons", weapons).unwrap(),
         curves: Table::from_rows(
