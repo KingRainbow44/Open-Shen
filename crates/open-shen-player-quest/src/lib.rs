@@ -136,7 +136,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         }
         PlayerEventKind::LevelUp { .. } => {
             trigger::on_player_event(world, event);
-            personal_line::refresh(world, event.player, true);
+            personal_line::refresh(world, event.player);
             coop::refresh(world, event.player);
         }
         _ => trigger::on_player_event(world, event),

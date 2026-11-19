@@ -32,9 +32,9 @@ pub struct PersonalLines {
     pub(crate) finished_daily_tasks: u32,
 }
 
-/// Runtime only: what the last check found unlockable, so a recheck tells only new ones.
+/// Runtime only: official `cannot_unlock_personal_line_set_`, the lines a check refused.
 #[derive(Component, Debug, Default)]
-pub(crate) struct Unlockable(BTreeSet<u32>);
+pub(crate) struct Locked(BTreeSet<u32>);
 
 /// Why an unlock is refused; the level and chapter ride back in the response.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,25 +245,29 @@ pub(crate) fn all_data(world: &mut World, player: Entity) -> wire::PersonalLineA
     rsp
 }
 
-/// Official `refreshUnlockableLines`: `notify` tells the client only the newly unlockable.
-pub(crate) fn refresh(world: &mut World, player: Entity, notify: bool) {
+/// Official `refreshPersonalLineAndRefreshTime`: tells only lines a check refused before.
+pub(crate) fn refresh(world: &mut World, player: Entity) {
     let Some(lines) = world.get::<PersonalLines>(player) else {
         return;
     };
     let data = tables(world);
-    let open = is_open(world, player, OPEN_STATE);
-    let rows = data.quest().personal_lines.iter();
-    let locked = rows.filter(|row| open && !lines.unlocked.contains(&row.id));
-    let now: BTreeSet<u32> = locked
-        .filter(|row| check_unlockable(world, player, row.id).is_ok())
-        .map(|row| row.id)
-        .collect();
+    let mut unlockable = BTreeSet::new();
+    let mut refused = BTreeSet::new();
+    for row in data.quest().personal_lines.iter() {
+        if lines.unlocked.contains(&row.id) {
+            continue;
+        }
+        match check_unlockable(world, player, row.id) {
+            Ok(()) => unlockable.insert(row.id),
+            Err(_) => refused.insert(row.id),
+        };
+    }
 
     let mut entity = world.entity_mut(player);
-    let mut known = entity.entry::<Unlockable>().or_default();
-    let fresh: Vec<u32> = now.difference(&known.get().0).copied().collect();
-    known.get_mut().0 = now;
-    let Some(uid) = audience(world, player).filter(|_| notify && !fresh.is_empty()) else {
+    let mut locked = entity.entry::<Locked>().or_default();
+    let fresh: Vec<u32> = unlockable.intersection(&locked.get().0).copied().collect();
+    locked.get_mut().0 = refused;
+    let Some(uid) = audience(world, player).filter(|_| !fresh.is_empty()) else {
         return;
     };
     let message = wire::PersonalLineNewUnlockNotify {
@@ -278,12 +282,12 @@ pub(crate) fn on_quest_finished(world: &mut World, player: Entity, quest: QuestI
     let data = tables(world);
     let mut rows = data.quest().personal_lines.iter();
     if rows.any(|row| row.pre_quest_id.contains(&quest)) {
-        refresh(world, player, true);
+        refresh(world, player);
     }
 }
 
 pub(crate) fn on_login(world: &mut World, player: Entity) {
-    refresh(world, player, false);
+    refresh(world, player);
 }
 
 pub(crate) fn personal_line_unlock(cx: &CondCx, cond: &QuestCond) -> bool {
@@ -341,6 +345,7 @@ pub(crate) fn on_all_data(
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::basic::open_state;
+    use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 
     use super::*;
     use crate::event::DailyTaskFinished;
@@ -492,16 +497,40 @@ mod tests {
     fn finishing_a_pre_quest_tells_the_client_once_of_the_new_line() {
         let mut harness = Harness::with_live_quest();
         open(&mut harness);
-        refresh(&mut harness.world, harness.player, false);
+        refresh(&mut harness.world, harness.player);
         harness.sent();
 
         harness.push(QuestOp::Finish { quest: QUEST });
         let sent = harness.sent();
-        refresh(&mut harness.world, harness.player, true);
+        refresh(&mut harness.world, harness.player);
 
         let told = of::<wire::PersonalLineNewUnlockNotify>(&sent);
         assert_eq!(told.len(), 1);
         assert_eq!(told[0].personal_line_id_list, [LINE]);
         assert!(of::<wire::PersonalLineNewUnlockNotify>(&harness.sent()).is_empty());
+    }
+
+    #[test]
+    fn a_level_up_that_opens_the_lines_tells_only_lines_seen_locked() {
+        let mut harness = Harness::with_finished_parent();
+        harness.login();
+        harness.sent();
+
+        harness.set_level(HIGH_LEVEL);
+        open(&mut harness);
+        let level_up = PlayerEvent {
+            uid: UID,
+            player: harness.player,
+            kind: PlayerEventKind::LevelUp {
+                old: 1,
+                new: HIGH_LEVEL,
+            },
+        };
+        emit(&mut harness.world, level_up);
+        harness.settle();
+
+        let told = of::<wire::PersonalLineNewUnlockNotify>(&harness.sent());
+        assert_eq!(told.len(), 1);
+        assert_eq!(told[0].personal_line_id_list, [LINE_HIGH]);
     }
 }

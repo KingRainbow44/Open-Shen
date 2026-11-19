@@ -11,7 +11,7 @@ use crate::cond_meet::CondMeet;
 use crate::coop::{CoopBook, CoopChapter, MainCoop};
 use crate::daily::{DailyTask, DailyTasks};
 use crate::giving::{GivingRecord, Givings};
-use crate::personal_line::{PersonalLines, Unlockable};
+use crate::personal_line::{Locked, PersonalLines};
 use crate::proto::{
     CoopChapterBin, CoopCompBin, DailyTaskBin, DailyTaskCompBin, DailyTaskVarBin, GivingCompBin,
     GivingRecordBin, MainCoopBin, PersonalLineCompBin, RandTaskCompBin, TalkCompBin,
@@ -51,7 +51,7 @@ pub const DAILY_TASKS: PersistEntry = PersistEntry {
     load: load_daily,
 };
 
-/// Also seeds the runtime-only unlockable set.
+/// Also seeds the runtime-only locked set.
 pub const PERSONAL_LINES: PersistEntry = PersistEntry {
     tag: "player-quest/personal-lines",
     scope: PersistScope::Player,
@@ -205,7 +205,7 @@ fn load_personal_lines(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let lines = personal_lines_from_bin(PersonalLineCompBin::decode(bytes)?);
     cx.world()
         .entity_mut(root)
-        .insert((lines, Unlockable::default()));
+        .insert((lines, Locked::default()));
     Ok(())
 }
 
