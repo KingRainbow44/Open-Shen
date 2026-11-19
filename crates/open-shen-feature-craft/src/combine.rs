@@ -67,7 +67,9 @@ pub fn combine(world: &mut World, player: Entity, req: &CombineReq) -> Result<Co
         roll::add(&mut unit_cost, line.item, line.count);
     }
     let mut unit_result = BTreeMap::new();
-    roll::add(&mut unit_result, row.result_item_id, row.result_item_count);
+    if row.result_item_id.0 != 0 {
+        roll::add(&mut unit_result, row.result_item_id, row.result_item_count);
+    }
 
     let mut extra = BTreeMap::new();
     let mut returned = BTreeMap::new();
@@ -349,6 +351,19 @@ mod tests {
         assert_eq!(combined.returned, [line(RICE, 2)]);
         assert_eq!(harness.count(FLOUR), 4);
         assert_eq!(harness.count(RICE), 98);
+    }
+
+    #[test]
+    fn a_drop_only_convert_grants_only_the_dropped_items() {
+        let mut harness = ready();
+        let request = req(&harness, DROP_CONVERT, 2, DOUBLER);
+
+        let combined = combine(&mut harness.world, harness.player, &request).unwrap();
+
+        assert!(combined.result.is_empty());
+        assert!(combined.extra.is_empty());
+        assert_eq!(combined.random, [line(DROPPED_DISH, 2)]);
+        assert_eq!(harness.count(DROPPED_DISH), 2);
     }
 
     #[test]

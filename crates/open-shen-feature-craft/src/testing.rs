@@ -13,11 +13,11 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarTables, CombineRow, CompoundBoostRow, CompoundRow, ConstValueRow, ConstValues,
-    CookBonusRow, CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, CraftTables,
-    ForgeRow, ForgeUpdateRow, ItemTables, MaterialRow, OpenStateRow, ProudSkillRow, RecipeType,
-    ResourcePack, Table, WeaponRow, WeaponTables,
+    CookBonusRow, CookBonusType, CookFoodType, CookMethodType, CookRecipeRow, CountRange,
+    CraftTables, DropEntry, DropRow, DropTables, ForgeRow, ForgeUpdateRow, ItemTables, MaterialRow,
+    OpenStateRow, ProudSkillRow, RecipeType, ResourcePack, Table, WeaponRow, WeaponTables,
 };
-use open_shen_types::{AvatarId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
+use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
 use crate::cook::Cooking;
 
@@ -37,6 +37,8 @@ pub(crate) const BOOST_MATERIAL: ItemId = ItemId(9022);
 pub(crate) const BOOST_KEY: ItemId = ItemId(9023);
 pub(crate) const ORE: ItemId = ItemId(9031);
 pub(crate) const ENHANCED_ORE: ItemId = ItemId(9032);
+/// The one item `DISH_DROP` gives, one per roll.
+pub(crate) const DROPPED_DISH: ItemId = ItemId(9015);
 const BLADE: ItemId = ItemId(11901);
 
 pub(crate) const COOK: AvatarId = AvatarId(10000901);
@@ -70,6 +72,10 @@ pub(crate) const OPEN_STATE_COMBINE: OpenStateId = OpenStateId(30);
 pub(crate) const COMBINE: u32 = 901;
 /// Paid with `ActionReasonType::CONVERT`.
 pub(crate) const CONVERT: u32 = 902;
+/// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
+pub(crate) const DROP_CONVERT: u32 = 903;
+
+pub(crate) const DISH_DROP: DropId = DropId(9901);
 
 pub(crate) fn line(item: ItemId, count: u32) -> ItemCount {
     ItemCount { item, count }
@@ -148,6 +154,7 @@ fn item_tables() -> ItemTables {
         NORMAL_DISH,
         PERFECT_DISH,
         SPECIALTY,
+        DROPPED_DISH,
         PROCESSED,
         BOOST_MATERIAL,
         BOOST_KEY,
@@ -276,6 +283,11 @@ fn craft_tables() -> CraftTables {
     let combines = vec![
         combine(COMBINE, RecipeType::Combine),
         combine(CONVERT, RecipeType::Convert),
+        CombineRow {
+            result_item_id: ItemId(0),
+            drop_id: DISH_DROP,
+            ..combine(DROP_CONVERT, RecipeType::Convert)
+        },
     ];
     CraftTables {
         recipes: Table::from_rows("recipes", recipes).unwrap(),
@@ -285,6 +297,24 @@ fn craft_tables() -> CraftTables {
         forges: Table::from_rows("forges", forges).unwrap(),
         forge_updates: Table::from_rows("forge updates", updates).unwrap(),
         combines: Table::from_rows("combines", combines).unwrap(),
+    }
+}
+
+fn drop_tables() -> DropTables {
+    let dish = DropEntry {
+        id: DROPPED_DISH.0,
+        count: CountRange::Fixed(1),
+        weight: 10_000,
+    };
+    let row = DropRow {
+        id: DISH_DROP,
+        random_type: 1,
+        entries: vec![dish],
+        ..DropRow::default()
+    };
+    DropTables {
+        drops: Table::from_rows("drops", vec![row]).unwrap(),
+        ..DropTables::default()
     }
 }
 
@@ -301,6 +331,7 @@ fn test_pack() -> ResourcePack {
     });
     pack.set_item(item_tables());
     pack.set_craft(craft_tables());
+    pack.set_drops(drop_tables());
     pack
 }
 
