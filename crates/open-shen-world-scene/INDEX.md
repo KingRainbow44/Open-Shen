@@ -151,16 +151,20 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     limits are 1, sprint; the avatar snaps back to where it stood, and walking slowly afterwards
     is accepted with no second snap.
 - `src/peer.rs`: `Peer`, `Peers`, `assign_peer`, `release_peer`, `host_peer`, `peer_of`.
-- `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries.
+- `src/persist.rs`: `PRESENCE` and `OWNED_WORLD` persist entries; a transient dungeon's tag ops
+  are never saved.
 - `src/players.rs`: World and scene player lists: `WorldPlayerInfoNotify`,
   `ScenePlayerInfoNotify`, `HostPlayerNotify`.
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
   `SceneLayout(s)`, `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
-  `despawn_scene` (runs the `despawning` hooks first), `players_in_scene`.
+  `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
+  `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
-  `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and `LevelTagDataNotify`.
+  `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
+  owner is in it), `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
+  `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the

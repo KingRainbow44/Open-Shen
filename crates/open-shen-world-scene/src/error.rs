@@ -29,6 +29,8 @@ pub enum SceneError {
     NotSceneOwner(Uid),
     #[error("tag {tag:?} does not belong to scene {scene}")]
     ForeignTag { scene: SceneId, tag: SceneTagId },
+    #[error("scene {0} has no tags the owner can reach")]
+    UnreachableTags(SceneId),
     #[error("level tag {tag:?} does not belong to scene {scene}")]
     ForeignLevelTag { scene: SceneId, tag: LevelTagId },
     #[error("level tag {0:?} is already active")]

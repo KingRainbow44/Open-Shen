@@ -62,6 +62,7 @@ pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
 pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
+pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
 pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
 /// Removes `COND_TAG`.
@@ -220,6 +221,7 @@ fn pack() -> ResourcePack {
         ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
         tag(LOCKED_WORLD_TAG.0, LOCKED_WORLD, true, ""),
+        tag(DUNGEON_TAG.0, DUNGEON, false, ""),
     ];
     let area = |id, scene_id, area_type, area_id1, area_id2| WorldAreaRow {
         id,

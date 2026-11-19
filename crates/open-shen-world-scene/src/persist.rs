@@ -11,7 +11,7 @@ use crate::proto::{
     LocationBin, OwnedSceneBin, OwnedWorldCompBin, ScenePresenceCompBin, SceneTagOpBin,
     SceneWeatherAreasBin,
 };
-use crate::tags::{SceneTagOp, TagOp};
+use crate::tags::{SceneTagOp, TagOp, is_transient_dungeon};
 use crate::time::TimeLock;
 use crate::weather::{WeatherAreas, WeatherLock};
 use crate::world::{OwnedScene, OwnedWorld, SceneLocation, WorldState};
@@ -88,6 +88,12 @@ fn save_owned_world(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         });
     }
     let world = cx.world();
+    for (scene_id, scene) in &mut owned.scenes {
+        if is_transient_dungeon(world, *scene_id) {
+            scene.tag_ops.clear();
+        }
+    }
+
     let game_ms = world
         .get_resource::<WorldState>()
         .and_then(|state| world.get::<PausableClock>(state.root))
@@ -261,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn owned_world_round_trips_through_its_part() {
+    fn owned_world_round_trips_without_a_transient_dungeons_tag_ops() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
         harness.world.entity_mut(owner).insert(rich_world());
@@ -274,10 +280,12 @@ mod tests {
 
         let envelope = harness.save(owner);
         let restored = harness.restore(Uid(1), &envelope);
-        let expected = OwnedWorld {
+        let mut expected = OwnedWorld {
             game_ms: 90_000,
             ..rich_world()
         };
+        let dungeon = expected.scenes.get_mut(&testing::DUNGEON).unwrap();
+        dungeon.tag_ops.clear();
         assert_eq!(restored.get::<OwnedWorld>(), Some(&expected));
     }
 
