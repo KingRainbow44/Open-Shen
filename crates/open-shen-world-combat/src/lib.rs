@@ -5,6 +5,7 @@ pub mod energy;
 pub mod error;
 pub mod events;
 pub mod guard;
+pub mod hit;
 pub mod hp;
 pub mod kill;
 pub mod life;
@@ -32,6 +33,10 @@ pub use energy::{
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
 pub use guard::{GmInvincible, HpGuards, Pile};
+pub use hit::{
+    AcceptedHit, AvatarBeaten, CombatLimits, CreatureDamaged, DropHit, HitVerdict, NoDamage,
+    validate_hit,
+};
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords,
@@ -70,6 +75,11 @@ fn build(r: &mut Registrar) {
                 .chain()
                 .in_set(CombatSet::Recalc),
         );
+        schedule.add_systems(
+            hit::apply_pending_hits
+                .in_set(Phase::World)
+                .before(CombatSet::Recalc),
+        );
     });
     r.on_request(stamina::on_stamina_step);
     r.login_notify(BURST_RANK, props::notify::notify_all);
@@ -96,12 +106,17 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
+    world.init_resource::<CombatLimits>();
     world.init_resource::<DieRecords>();
+    world.init_resource::<hit::PendingHits>();
 
     world.resource_mut::<InfoHooks>().entity.push(entity_info);
     world
         .resource_mut::<CombatInvokeRoutes>()
         .add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
+    world
+        .resource_mut::<CombatInvokeRoutes>()
+        .add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
 
     let spec = TimerSpec {
         clock: Clock::Wall,
