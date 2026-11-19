@@ -74,12 +74,15 @@ pub use excel::quest::{
     QuestExec, QuestGlobalVarRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
+pub use excel::reward::RewardRow;
 pub use excel::scene::{
     LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, WeatherRow,
     WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow};
-pub use formula::{BaseProps, avatar_base_props, drop, monster_base_props, weapon_base_props};
+pub use formula::{
+    BaseProps, avatar_base_props, drop, monster_base_props, reward, weapon_base_props,
+};
 pub use index::{PathHash, PathHashIndex, PathHashRow};
 pub use json::{Presence, read_dir, read_json, read_rows};
 pub use load::ResourcePack;

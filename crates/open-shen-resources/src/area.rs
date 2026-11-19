@@ -37,6 +37,7 @@ use crate::excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCondType, OpenStateRow, OverflowTransformRow,
     PlayerLevelRow, ProfilePictureRow,
 };
+use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
     LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
@@ -175,6 +176,7 @@ const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
+const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
 const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
@@ -243,6 +245,7 @@ pub struct ItemTables {
 pub struct DropTables {
     /// Both drop overlays in one id space; empty when the pack has neither.
     pub drops: Table<DropRow>,
+    pub rewards: Table<RewardRow>,
     /// Chest drop tags; empty when the pack has none.
     pub chest_drops: ChestDrops,
     /// Community drops for chests their script left without one; empty when the pack has none.
@@ -631,8 +634,10 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDropFixes::default()
             });
+        let rewards = load.read_table(REWARD_EXCEL);
         load.finish(Self {
             drops,
+            rewards,
             chest_drops,
             chest_drop_fixes,
         })
@@ -641,6 +646,7 @@ impl DropTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.drops.len(),
+            self.rewards.len(),
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
         ]

@@ -294,6 +294,14 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
 }
 
 fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
+    let reward = resources.drops().rewards.get(RewardId(100351)).unwrap();
+    assert_eq!(
+        reward.reward_item_list,
+        [ItemCount {
+            item: ItemId(202),
+            count: 500
+        }]
+    );
     let item = resources.item();
     assert_eq!(item.materials.len(), 3);
     let mora = item.materials.get(ItemId(202)).unwrap();
@@ -1820,6 +1828,14 @@ fn the_real_pack_drop_overlays_match_the_seed() {
     assert_eq!((puzzle.drop_id, puzzle.drop_count), (DropId(52010400), 1));
     assert!(drops.drops.get(puzzle.drop_id).is_some());
     assert!(drops.chest_drop_fixes.is_empty());
+
+    assert_eq!(drops.rewards.len(), 15645);
+    let archon = open_shen_resources::reward::items(&resources, RewardId(100351)).unwrap();
+    let line = |item, count| ItemCount {
+        item: ItemId(item),
+        count,
+    };
+    assert_eq!(archon, [line(101, 500), line(102, 225), line(202, 975)]);
 }
 
 #[test]

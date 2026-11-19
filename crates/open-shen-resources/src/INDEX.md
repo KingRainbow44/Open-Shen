@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
   `WeaponTables`, `ItemTables`, `SceneTables`, `GadgetTables`, `MonsterTables`, `NpcTables`,
-  `DungeonTables`, `DropTables`, `CraftTables`) with their loaders, which collect every error of the area.
+  `DungeonTables`, `DropTables` (with the reward rows), `CraftTables`) with their loaders, which collect every error of the area.
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
   pack path, gadget configs by name (`BinOutput/Gadget/**`, the first in path order kept), the
   global defaults; each part the pack lacks loads empty), `AbilityConfigs` from every
@@ -95,6 +95,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
   with its client code; `TypeName`, a known variant or the raw string.
+- `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding.
 - `excel/scene.rs`: `SceneRow` with type and subtype, `WorldAreaRow` and `WorldAreaType`,
   `MapAreaRow` and `MapAreaState`,
   `SceneTagRow` with `SceneTagCond`, `LevelTagRow`, `WeatherRow` keyed by `areaID` (with
@@ -110,6 +111,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
     character's base HP, ATK and DEF match the 7.2 client's own values for level 1.
   - [ ] **In-game:** level an avatar to 20 and ascend it once through admin commands; the stats on
     the character screen match the values the client shows for that level and ascension.
+- `formula/reward.rs`: `reward::items`, official `getItemParamsByRewardIds` for one reward (equal
+  items merged, item id order), and `RewardError` for an unknown id or a count overflow.
 - `index.rs`: `PathHash`, `PathHashRow` and `PathHashIndex`, the hash to pack path lookup of
   `Index/PathHash.json`, with a public `from_rows`.
 - `json.rs`: `read_json`, `read_rows` with `Presence`, and `read_dir` for overlay directories.
