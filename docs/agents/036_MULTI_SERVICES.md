@@ -371,7 +371,8 @@ R.dbgate.multi.delete  rpc  Q  multi -> dbgate  DeleteMultiBlobReq  036
 ```
 
 A blob over 1 MiB is refused by multi before sending (agent; a mailbox at the 1000-mail cap is
-about 300 KiB). Payloads are `store.proto` messages, golden-tested in multi.
+about 300 KiB). Payloads are `store.proto` messages, golden-tested in multi; `BlueprintBin`,
+which transport's reply also names, is common's and golden-tested there.
 
 ```rust
 // blobs.rs
@@ -968,7 +969,7 @@ impl ShareCode {
 ```
 
 ```proto
-message BlueprintBin {          // store.proto, BlobKind::Blueprint
+message BlueprintBin {          // common.proto, BlobKind::Blueprint
   uint32 owner_uid = 1; uint32 module_id = 2; uint32 scene_id = 3;
   bytes arrangement = 4;        // HomeSceneArrangementInfo, base encoding, never decoded here
   uint64 published_at_ms = 5;
@@ -977,7 +978,7 @@ message PublishBlueprintReq { uint32 uid = 1; uint32 module_id = 2; uint32 scene
                               bytes arrangement = 4; }
 message PublishBlueprintRsp { int32 retcode = 1; string share_code = 2; }
 message LookupBlueprintReq { uint32 uid = 1; string share_code = 2; }
-message LookupBlueprintRsp { int32 retcode = 1; BlueprintBin blueprint = 2; }  // open question 2
+message LookupBlueprintRsp { int32 retcode = 1; open_shen.common.BlueprintBin blueprint = 2; }
 message DeleteBlueprintReq { uint32 uid = 1; string share_code = 2; }
 message DeleteBlueprintRsp { int32 retcode = 1; }
 ```
@@ -1144,7 +1145,8 @@ retries, pushes delivered and dropped, the calendar revision. 037 adds its pool 
 in `src/open-shen-multi/proto/store.proto`, package `open_shen.multi`, each with a golden test
 and an entry in 010's lock file: `MailboxBin` (with `applied_op_seq`), `GlobalMailBin`,
 `SocialBin`, `BriefBin`, `ChatBin`, `CalendarBin`, and 037's `RoomBin`. Shapes shared with other
-packages (`ItemCount`, `MailBody`, `CalendarEntryBin`) come from 010's shared internal package.
+packages (`ItemCount`, `MailBody`, `CalendarEntryBin`, `BlueprintBin`) come from 010's shared
+internal package, which holds their golden tests.
 `ActivityData` blobs are opaque here. Offline ops are 015's `offline_op` rows. Nothing in a player
 save changes.
 
@@ -1200,6 +1202,9 @@ Unit tests (pure modules):
 - `uids_spread_over_partitions_by_modulo_and_partition_zero_holds_region_records`
 - `a_chat_lives_in_the_partition_of_its_lower_uid`
 - `every_store_blob_encoding_matches_the_golden_bytes`
+- in `open-shen-common`: `mail_body_encoding_matches_the_golden_bytes` (each `content` arm, every
+  field set), `calendar_entry_bin_encoding_matches_the_golden_bytes`,
+  `blueprint_bin_encoding_matches_the_golden_bytes`
 - `share_codes_are_ten_digits_and_parse_back_to_their_key`
 - `a_share_code_that_is_not_ten_digits_does_not_parse`
 
@@ -1296,8 +1301,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `open-shen-data`: `0003_multi_blob.sql` (both backends), rows and `Store` methods, tests
   first against SQLite.
 - [ ] `multi.proto` and `dbgate.proto` additions in `open-shen-transport`; `store.proto` with
-  golden tests. Built: everything but `LookupBlueprintRsp` (open question 2) and the
-  `MailboxBin`, `SocialBin`, `BriefBin`, `ChatBin` records, left to the mail and social slices.
+  golden tests. Built: everything but the `MailboxBin`, `SocialBin`, `BriefBin`, `ChatBin`
+  records, left to the mail and social slices.
 - [x] Crate skeleton: `config.rs`, `service.rs` with the per-partition guard test, `run`.
 - [x] `blobs.rs` and `slots.rs` with a fake dbgate; failing tests first.
 - [x] `push.rs` against a fake node serving `R.node.player.locate`.
@@ -1327,11 +1332,9 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
    by 010: shapes two crates' schemas use go to `open_shen/common.proto`, so `MailBody` (with its
    parts) and `CalendarEntryBin` (with `EntryConditionBin`) moved there, and the stored records
    stay in multi's `store.proto`.
-2. Transport's `LookupBlueprintRsp` names multi's `BlueprintBin`, which a transport schema cannot
-   import. Move `BlueprintBin` into `open_shen/common.proto` (010's rule for a shape two crates'
-   schemas use; `BlobKind::Blueprint` then stores common's message), or give the reply the
-   record's fields inline? Recommended: move it into common. Built: `BlueprintBin` in
-   `store.proto` and the other four blueprint messages; `LookupBlueprintRsp` waits.
+2. ~~Where transport's `LookupBlueprintRsp` finds `BlueprintBin`.~~ Answered by 010, as 1:
+   `BlueprintBin` moved to `open_shen/common.proto`, `BlobKind::Blueprint` stores common's message
+   and `LookupBlueprintRsp` names it.
 
 ## Progress
 
@@ -1365,3 +1368,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   task ends. `BlobStore::save` refuses a record at `u32::MAX` with `StoreError::VersionExhausted`.
   The catalogue test checks the `multi_blob` dbgate subjects. `MultiError::Config` and `Resources`
   stay out until a slice uses them.
+- [11-19-2026] (12:35:39) Second review fixes: open question 2 answered by 010 like 1, so
+  `BlueprintBin` moved to `open_shen/common.proto` and `multi.proto` gained `LookupBlueprintRsp`.
+  `open-shen-common` pins `MailBody` (both `content` arms), `CalendarEntryBin` and `BlueprintBin`
+  with golden tests, every field set. The `run` and `serve_alive` docs name a stopped task.
