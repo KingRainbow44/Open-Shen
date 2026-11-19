@@ -49,6 +49,10 @@ message AuditEntry
   field 5 region string implicit
   field 6 target_uid uint32 implicit
   field 7 outcome string implicit
+message AuditResult
+  field 1 kind AuditKind implicit
+  field 2 content string implicit
+  field 3 pass bool implicit
 message BanAccountReq
   field 1 account_id uint32 implicit
   field 2 until_ms uint64 implicit
@@ -65,6 +69,10 @@ message BlockSaveResult
   field 1 block_id uint32 implicit
   field 2 result SaveResult implicit
   field 3 stored_data_version uint32 implicit
+message ChargeBack
+  field 1 currency uint32 implicit
+  field 2 amount uint32 implicit
+  field 3 reason uint32 implicit
 message ClaimHomeReq
   field 1 owner_uid uint32 implicit
 message ClaimHomeRsp
@@ -166,6 +174,9 @@ message GetPlayerUidRsp
   field 3 created bool implicit
   field 4 banned_until_ms uint64 implicit
   field 5 ban_reason string implicit
+message GrantItems
+  field 1 items open_shen.common.ItemCount repeated
+  field 2 reason uint32 implicit
 message HoldLoginsReq
   field 1 uid uint32 implicit
   field 2 hold_ms uint32 implicit
@@ -308,11 +319,18 @@ message LoginCommitRsp
   field 3 current_epoch fixed64 implicit
 message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
+message OfflineOp
+  field 1 grant_items GrantItems implicit oneof op
+  field 5 audit_result AuditResult implicit oneof op
+  field 6 charge_back ChargeBack implicit oneof op
 message OfflineOpData
   field 1 seq uint64 implicit
   field 2 kind uint32 implicit
   field 3 payload bytes implicit
   field 4 created_at_ms fixed64 implicit
+message OfflineOpNotify
+  field 1 uid uint32 implicit
+  field 2 seq uint64 implicit
 message OnlineCountReq
 message OnlineCountRsp
   field 1 retcode int32 implicit
@@ -536,6 +554,9 @@ enum AppendResult
   value 2 APPEND_RESULT_DUPLICATE
   value 3 APPEND_RESULT_QUEUE_FULL
   value 4 APPEND_RESULT_NO_SUCH_PLAYER
+enum AuditKind
+  value 0 AUDIT_KIND_NICKNAME
+  value 1 AUDIT_KIND_SIGNATURE
 enum CommandTargetRule
   value 0 COMMAND_TARGET_RULE_NONE
   value 1 COMMAND_TARGET_RULE_SERVER

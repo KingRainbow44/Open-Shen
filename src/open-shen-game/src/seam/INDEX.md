@@ -11,7 +11,11 @@ and info hooks, and the moderation callout.
 
 - `audit.rs`: `AuditCallout` (`[game.audit]` url, timeout, language), `http_client` (no
   redirects), the JSON audit body, `submit`, `born_action`, `PostFailure`, the
-  `open_shen_game_audit_submit_failures_total` counter.
+  `open_shen_game_audit_submit_failures_total` counter; `on_audit_result`, the `AuditResult`
+  offline op handler.
+  - [ ] **In-game:** with `[game.audit] url` set, change the signature and log out, append an
+    `AuditResult` op (signature, the new text, fail) for the uid through dbgate's
+    `offline_op.append`, log in; the profile shows the signature as refused.
   - [ ] **In-game:** with `[game.audit] url` pointing at a request logger, change the nickname in
     the profile page; the logger receives one `POST` with `queue_key` `hk4e_nickname` and the new
     name, and the profile shows the name as under review.
@@ -44,7 +48,7 @@ and info hooks, and the moderation callout.
     closed, and it opens once a material kind is freed.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
-- `mod.rs`: `PLUGIN` (`game-seam`), registered last by `stock_registry`.
+- `mod.rs`: `PLUGIN` (`game-seam`), registered last by `GameBuilder`.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for

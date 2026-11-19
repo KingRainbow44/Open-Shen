@@ -19,7 +19,7 @@ node bookkeeping, kicks, ping and the client language.
     screen after pressing enter; the client is disconnected and never enters the world.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
-  response.
+  response, then the offline ops the born screen held.
   - [x] **In-game:** log in on a new account; the character choice screen appears; pick a
     traveler and a name; the intro plays to its end and the avatar spawns in the world with that
     name, without a reconnect and without the intro being cut short.
@@ -27,15 +27,19 @@ node bookkeeping, kicks, ping and the client language.
     the name as refused and the screen stays open; a valid name then goes through.
   - [ ] **In-game:** close the client on the born screen, log in again; the born screen shows
     again and finishing it enters the world.
+  - [ ] **In-game:** log in on a new account and stay on the character choice screen; grant 100
+    Mora through the admin CLI (a push); pick a traveler and a name; the intro plays to its end,
+    the avatar spawns, and the Mora counter shows 100 with no client error or reconnect.
 - `burst.rs`: `RANK_*` login burst ranks, 100 times the official player component index.
 - `driver.rs`: `drive`, one task per login attempt: `PlayerLoginReq`, sdk account check, node
-  commit, load, world call; `LoginError`, its retcodes, failure response, node abort or status.
+  commit, load, offline op list from the saved cursor, world call; `LoginError`, its retcodes,
+  failure response, node abort or status.
   - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
-- `enter.rs`: `enter_world` (restore, silent stage, then the born notify for a player without an
-  avatar, else the burst and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`,
-  both on the world task; `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`,
-  `LoginKind`, `ClientToken`.
+- `enter.rs`: `enter_world` (restore, silent stage with the listed offline ops, attach and an
+  offline op catch-up list, then the born notify for a player without an avatar, else the burst
+  and 041's `begin_login_enter`, `PlayerLoginRsp` last) and `rebind`, both on the world task;
+  `burst_and_enter`, `refuse_entry`; `LoginInput`, `LoginInfo`, `LoginKind`, `ClientToken`.
   - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [ ] **In-game:** log in on the same account from a second client; the first client shows the
@@ -53,8 +57,9 @@ node bookkeeping, kicks, ping and the client language.
   `PlayerLocator`, `OnlineEntry`, `on_session_open` (picks the session's hotfix entry by the
   ticket's client version), `on_frame`, `on_session_closed`, the reconnect hold timer (none
   armed once stopping), the game's own `plugin`.
-- `node.rs`: Presence with node, the `player.kick` and `account.changed` subscriptions, player
-  status publishes, re-announce on a node restart, the save event consumer.
+- `node.rs`: Presence with node, the `player.kick`, `push.offline_op` and `account.changed`
+  subscriptions, player status publishes, re-announce on a node restart, the save event consumer
+  (an ack carrying `TrimOfflineOps` trims the queue).
   - [ ] **In-game:** kick the player through the admin CLI; the client shows the kick prompt; log
     in again; progress from just before the kick is there.
 - `ping.rs`: `PingReq` handler, `LastPing`, `ping_timed_out`, the `PingChecks` resource and the

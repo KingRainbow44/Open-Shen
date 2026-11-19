@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use open_shen_data::DataVersion;
+use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
     Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, Recipient, Registry,
     SaveEnvelope, WallClock, World, WorldRole,
@@ -24,6 +24,7 @@ use super::ping::LastPing;
 use super::{LoginEpoch, OnlineEntry, lock};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
+use crate::save::offline;
 use crate::save::{LeaveReason, SaveVersions, leave_world};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,10 +62,12 @@ pub(crate) struct LoginInput {
     pub kick: Arc<std::sync::Mutex<Option<CloseReason>>>,
     /// The session's `[[dispatch.hotfix]]` entry, if its client version has one.
     pub hotfix: Option<HotfixConfig>,
+    /// Queued past the saved cursor, applied before the login hooks and the burst.
+    pub offline_ops: Vec<OfflineOpRow>,
 }
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
-pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), LoginError> {
+pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
     let mark = cx.world.resource::<Outbox>().len();
     let player =
         cx.registry
@@ -86,6 +89,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
         cx.registry
             .run_player_hooks(cx.world, PlayerPhase::FirstLogin, player);
     }
+    offline::deliver(cx, input.uid, std::mem::take(&mut input.offline_ops));
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
     cx.world.resource_mut::<Outbox>().truncate(mark);
@@ -106,6 +110,7 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(),
     if !attach(cx, &input, online) {
         return Ok(());
     }
+    offline::catch_up(cx, input.uid);
     let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Fresh);
     let rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
     respond(cx, &input, player, rsp);
@@ -271,6 +276,7 @@ pub(crate) fn login_rsp(
 mod tests {
     use std::time::Duration;
 
+    use open_shen_data::OfflineOpSeq;
     use open_shen_data::{BlobKind, SealedBlob};
     use open_shen_ecs::prelude::{PlayerUid, Recipient, Registrar, Registry, World};
     use open_shen_proto::game::{
@@ -280,7 +286,7 @@ mod tests {
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_protobuf::Message;
     use open_shen_transport::proto::PlayerPresence;
-    use open_shen_types::{Retcode, Vec3};
+    use open_shen_types::{ItemId, Retcode, Vec3};
     use open_shen_world_scene::location::PlayerLocation;
 
     use super::*;
@@ -288,7 +294,9 @@ mod tests {
     use crate::login::born::tests as born;
     use crate::login::burst::{RANK_AVATAR, RANK_BASIC};
     use crate::proto::{PartData, PlayerData};
-    use crate::runtime::testing::{Harness, LEVEL, Sent, big, login_registry, unlaid_preset};
+    use crate::runtime::testing::{
+        Harness, LEVEL, Sent, big, login_registry, unlaid_preset, within,
+    };
 
     const UID: u32 = 10001;
 
@@ -555,6 +563,99 @@ mod tests {
             .await
             .unwrap();
         assert!(!present);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn offline_ops_apply_before_the_burst_shows_the_state() {
+        let mut harness = born::stock_harness("").await;
+        born_and_placed(&mut harness).await;
+        harness
+            .gate
+            .send_packet(7, PlayerLogoutReq::default().into(), 5);
+        let (blob, version) = born::saved_offline(&mut harness).await;
+        let sword = offline::tests::grant_of(ItemId(born::HERO_WEAPON), 1, 0);
+        harness
+            .dbgate
+            .queue_offline_ops(&[offline::tests::row(1, &sword)]);
+        harness.start_login(8, UID);
+        harness.node.commit().await;
+        harness.answer_load(Some(blob), version).await;
+        let packets = harness
+            .gate
+            .packets_until(8, MessageKind::PlayerLoginRsp)
+            .await;
+        let kinds = kinds(&packets);
+        assert!(
+            !kinds.contains(&MessageKind::StoreItemChangeNotify),
+            "{kinds:?}"
+        );
+        let store = packets.iter().find_map(|packet| match packet {
+            Packet::PlayerStoreNotify(store) => Some(store),
+            _ => None,
+        });
+        let swords = store
+            .expect("the burst lists the store")
+            .item_list
+            .iter()
+            .filter(|item| item.item_id == born::HERO_WEAPON)
+            .count();
+        assert_eq!(swords, 2);
+        harness.shutdown().await;
+    }
+
+    async fn offline_harness(registry: Registry, ops: &[OfflineOpRow]) -> Harness {
+        let login_save = LoginSaveConfig::default();
+        let table = offline::tests::grant_table();
+        let harness = Harness::with_offline_ops(registry, login_save, table).await;
+        harness.dbgate.queue_offline_ops(ops);
+        harness
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_parked_op_holds_later_ops_without_failing_the_login() {
+        use offline::tests::{REFUSED, grant_op, row};
+        let ops = [row(1, &grant_op(4, REFUSED)), row(2, &grant_op(3, 0))];
+        let mut harness = offline_harness(login_registry(), &ops).await;
+        let rsp = harness.log_in_new(7, UID).await;
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        let none = (0, OfflineOpSeq(0));
+        assert_eq!(offline::tests::state(&harness).await, none);
+        offline::tests::answer_park(&mut harness, Retcode::SUCC).await;
+        within(async {
+            while offline::tests::state(&harness).await != (3, OfflineOpSeq(2)) {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
+        harness.shutdown().await;
+    }
+
+    /// Runtime only: what the test grant handler had added when the `Login` hooks ran.
+    #[derive(Component)]
+    struct GrantedAtLogin(u32);
+
+    #[tokio::test(start_paused = true)]
+    async fn the_login_hook_runs_after_the_offline_ops() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.on_player(PlayerPhase::Login, |world, player| {
+            let granted = world.get::<offline::tests::Granted>(player);
+            let granted = GrantedAtLogin(granted.map_or(0, |granted| granted.0));
+            world.entity_mut(player).insert(granted);
+        });
+        let ops = [offline::tests::row(1, &offline::tests::grant_op(3, 0))];
+        let mut harness = offline_harness(registrar.finish().unwrap(), &ops).await;
+        harness.log_in_new(7, UID).await;
+        let seen = harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                cx.world.get::<GrantedAtLogin>(player).map(|seen| seen.0)
+            })
+            .await
+            .unwrap();
+        assert_eq!(seen, Some(3));
         harness.shutdown().await;
     }
 }

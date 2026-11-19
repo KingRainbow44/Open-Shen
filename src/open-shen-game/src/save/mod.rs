@@ -93,6 +93,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         .unwrap_or_default();
     let held_again =
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
+    let after_ack = offline::after_ack(cx.world, player);
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
@@ -123,6 +124,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
             version: DataVersion(versions.player.0 + 1),
             envelope: Arc::new(envelope),
             summary: ProfileSummary::default(),
+            after_ack,
         }),
         Err(error) => {
             if on_abort == OnAbort::RetryOnce || held_again {
@@ -212,6 +214,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         }
     };
     let now = cx.world.resource::<WallClock>().now();
+    let after_ack = offline::after_ack(cx.world, player);
     let mut entity = cx.world.entity_mut(player);
     let mut versions = entity.get::<SaveVersions>().copied().unwrap_or_default();
     versions.player.0 += 1;
@@ -221,6 +224,7 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
         version: versions.player,
         envelope: Arc::new(outcome.envelope),
         summary: ProfileSummary::default(),
+        after_ack,
     });
 }
 
@@ -301,6 +305,7 @@ mod tests {
     use crate::runtime::testing::{
         Harness, LEVEL, fixture_pack, login_registry, scene_three_preset, until, within,
     };
+    use crate::save::queue::AfterAck;
 
     const UID: u32 = 10001;
 
@@ -468,6 +473,7 @@ mod tests {
             version: DataVersion(4),
             envelope: Arc::default(),
             summary: ProfileSummary::default(),
+            after_ack: AfterAck::Nothing,
         });
         let in_flight = harness.dbgate.next_save().await;
         let waiting = SaveWaitEntry {

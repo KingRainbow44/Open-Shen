@@ -7,7 +7,6 @@ use std::future::poll_fn;
 use std::path::{Path, PathBuf};
 use std::pin::{Pin, pin};
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::Duration;
 
 use metrics::NoopRecorder;
@@ -17,7 +16,7 @@ use open_shen_bootstrap::{
 };
 use open_shen_dbgate::DbgateConfig;
 use open_shen_dispatch::DispatchConfig;
-use open_shen_game::{GameConfig, GameServer};
+use open_shen_game::{GameBuilder, GameConfig};
 use open_shen_gate::GateConfig;
 use open_shen_node::NodeConfig;
 use open_shen_sdk::SdkConfig;
@@ -519,19 +518,16 @@ async fn run(
     match config {
         ServerConfig::Node(config) => open_shen_node::run(config, broker, token).await?,
         ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
-        ServerConfig::Game(config) => stock_game().run(*config, broker, token).await?,
+        ServerConfig::Game(config) => {
+            let game = GameBuilder::stock().build()?;
+            game.run(*config, broker, token).await?;
+        }
         ServerConfig::Gate(config) => open_shen_gate::run(config, broker, token).await?,
         ServerConfig::Sdk(config) => open_shen_sdk::run(*config, broker, token).await?,
         ServerConfig::Dispatch(config) => open_shen_dispatch::run(*config, broker, token).await?,
         ServerConfig::SdkWithDispatch(..) => unreachable!("`starting` serves it"),
     }
     Ok(())
-}
-
-fn stock_game() -> GameServer {
-    let registry =
-        open_shen_game::stock_registry().expect("the stock plugins register each handler once");
-    GameServer::new(Arc::new(registry))
 }
 
 fn ready_timeout(stage: Stage) -> Duration {
@@ -581,8 +577,8 @@ async fn unrecorded<F: Future>(future: F) -> F::Output {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
 
     use metrics::{Counter, Gauge, Histogram, Key, KeyName, Metadata, SharedString, Unit};
 

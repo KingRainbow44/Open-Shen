@@ -5,8 +5,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use metrics::{counter, describe_counter};
-use open_shen_ecs::prelude::Resource;
-use open_shen_player_core::basic::audit::{AuditKind, BornAudit};
+use open_shen_ecs::prelude::{Entity, Resource, World};
+use open_shen_player_core::basic::audit::{self, AuditKind, BornAudit};
+use open_shen_transport::proto::{self as transport, OfflineOp, offline_op};
 use open_shen_types::{AccountId, Uid, UnixMillis};
 use reqwest::Client;
 use reqwest::redirect::Policy;
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
 use crate::config::AuditSection;
+use crate::save::offline::OfflineOpRejected;
 
 /// `[game.audit]`'s callout half; player-core's `AuditRules` is the other.
 #[derive(Resource, Clone, Debug, Default)]
@@ -273,6 +275,31 @@ fn reason(error: reqwest::Error) -> String {
     reason
 }
 
+/// The `AuditResult` offline op; a verdict for text no longer waiting is applied as ignored.
+pub(crate) fn on_audit_result(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::AuditResult(result)) = &op.op else {
+        return Err(OfflineOpRejected("not an audit result".to_owned()));
+    };
+    let kind = match result.kind {
+        transport::AuditKind::NICKNAME => AuditKind::Nickname,
+        transport::AuditKind::SIGNATURE => AuditKind::Signature,
+        other => {
+            let reason = format!("audit kind {} is unknown", other.0);
+            return Err(OfflineOpRejected(reason));
+        }
+    };
+    let outcome = audit::on_result(world, player, kind, &result.content, result.pass);
+    debug!(
+        "{kind:?} verdict pass={} for {player}: {outcome:?}",
+        result.pass
+    );
+    Ok(())
+}
+
 pub(crate) fn describe_metrics() {
     describe_counter!(
         "open_shen_game_audit_submit_failures_total",
@@ -282,10 +309,46 @@ pub(crate) fn describe_metrics() {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::{Outbox, PlayerIndex, spawn_player};
+    use open_shen_player_core::basic::audit::{
+        AuditRules, AuditState, ContentAudit, ContentAudits,
+    };
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn an_audit_result_op_settles_the_waiting_text_it_names() {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<AuditRules>();
+        let player = spawn_player(&mut world, Uid(10001)).unwrap();
+        let waiting = ContentAudit {
+            content: "hello".to_owned(),
+            state: AuditState::Waiting,
+            ..ContentAudit::default()
+        };
+        let audits = ContentAudits {
+            signature: waiting,
+            ..ContentAudits::default()
+        };
+        world.entity_mut(player).insert(audits);
+        let verdict = transport::AuditResult {
+            kind: transport::AuditKind::SIGNATURE,
+            content: "hello".to_owned(),
+            pass: false,
+            ..transport::AuditResult::default()
+        };
+        let op = OfflineOp {
+            op: Some(offline_op::Op::AuditResult(verdict)),
+            ..OfflineOp::default()
+        };
+        on_audit_result(&mut world, player, &op).unwrap();
+        let audits = world.get::<ContentAudits>(player).unwrap();
+        assert_eq!(audits.signature.state, AuditState::Failed);
+    }
 
     fn request(queue: Queue) -> AuditRequest {
         AuditRequest {

@@ -403,10 +403,11 @@ Flow:
    burst (031), the game pages through `offline_ops_after(uid, cursor, 100)`.
 4. Ops apply in `seq` order, each as one transaction (032) by the `OfflineOpHandler` registered for
    its kind. A seq at or below `OfflineOpCursor` is skipped, which makes the push in step 2 and the
-   fetch in step 3 safe to overlap. A rejected op (unknown item in this pack, bag full) or one
-   of a non-handoff kind with no handler is logged at `warn!` with uid, seq and reason and parked
-   (below): the game sends `R.dbgate.offline_op.park` and waits for the reply before the cursor
-   moves past it. Applying stops at a rejected op until its park is confirmed, so later ops keep
+   fetch in step 3 safe to overlap; a push that lands before the login has attached finds no
+   player and is dropped, so the login lists once more after its attach (031). A rejected op
+   (unknown item in this pack, bag full) or one of a non-handoff kind with no handler is logged
+   at `warn!` with uid, seq and reason and parked (below): the game sends
+   `R.dbgate.offline_op.park` and waits for the reply before the cursor moves past it. Applying stops at a rejected op until its park is confirmed, so later ops keep
    their order. If the park fails, the cursor stays before the op and the run ends; it is retried
    on the next push, the next login, or a 60 s world timer while the player stays online. The
    cursor never passes an op that is neither applied nor parked, and a failed park never fails a
@@ -678,3 +679,34 @@ None.
   histogram is recorded as `open_shen_game_save_sealed_bytes` (022's naming rule), `kind` `player`
   only, since no block or home save is sealed yet. Still open: `block_and_home_envelopes_round_trip`
   with 046 and 052, and the offline op counters (another branch).
+- [11-18-2026] (19:55:30) Offline ops built for M1.
+  `crates/open-shen-transport/proto/offline_op.proto` with its lock lines: `OfflineOp` with oneof
+  fields 1, 5 and 6 (`GrantItems`, `AuditResult`, `ChargeBack`) and 2 to 4 left unused, not
+  `reserved` (the lock would retire them for good), since `GcgSettle`, `FurnitureMakeHelp` and
+  `SendMailOp` (036's `MailBody`) have no bodies yet;
+  `AuditKind`; 036's `OfflineOpNotify { uid, seq }`. In `save/offline.rs`: `OfflineOpKind` (`ALL`,
+  `from_raw`, `of`, `label`), `OfflineOpCursor` with its `OFFLINE_OP_CURSOR` part
+  (`OfflineOpCursorBin` in the game's `save.proto`), `OfflineOpHandler`, `OfflineOpRejected`,
+  `OfflineOpTable` through 022's `GameBuilder::offline_op`, `apply` (no handler parks with `no
+  handler for kind <n>`, an undecodable payload or one of another kind is rejected too), the
+  `GrantItems` handler (`check_grant` with the exceed notify off, then `grant`), the park step, the
+  trim after an acknowledged save and the three counters, named
+  `open_shen_game_offline_ops_applied_total`, `open_shen_game_offline_ops_parked_total` and
+  `open_shen_game_offline_op_holds_total` per 022's rule. Tests:
+  `offline_op_kind_numbers_match_the_oneof_field_numbers`,
+  `an_offline_op_kind_without_a_handler_is_parked_with_its_kind_in_the_reason`,
+  `a_failed_park_leaves_the_cursor_before_the_op`,
+  `an_op_whose_payload_is_another_kind_is_rejected`, `a_grant_of_an_item_the_pack_lacks_is_rejected`
+  and `the_cursor_part_encodes_to_the_envelope_golden_bytes`, each seen failing on `todo!()` first.
+  Agent picks: the trim follows any acknowledged save (written, superseded, or stale at or below the
+  highest version sent), as the saver's ack does not tell them apart; a superseded save is followed
+  by the newer one dbgate queued. No 032 `transact` exists yet, so a handler checks, then applies.
+  Not built: `OpOutcome::Handoff`, `is_handoff`, `RunStop::Relay` and the `SendMail` relay with its
+  tests (065); the `ChargeBack` handler (055's `charge_back` does not exist, so such an op parks);
+  `save_sealed_bytes` (the other save branch).
+- [11-18-2026] (20:20:59) Review fixes (031 has the driver ones). `OfflineOp` no longer carries
+  `reserved 2, 3, 4`: the lock never drops a reserved number, so 074, 075 and 065 could not add
+  their bodies there; the numbers are left unused and the lock lines are gone. Step 4 says a push
+  before the login's attach is dropped and the login lists again after it. The trim is asked by
+  every save until dbgate confirms one up to the cursor, so a save replaced in the queue, retried
+  or failed no longer loses it.

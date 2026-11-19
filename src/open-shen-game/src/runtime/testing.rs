@@ -1,9 +1,11 @@
 //! Test environments and in-process gate tunnels for the runtime's tests.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use open_shen_data::OfflineOpRow;
 use open_shen_ecs::prelude::{
     Component, PersistEntry, PersistScope, Registrar, Registry, SchemaVersion, WorldKind,
     changed_on_root, spawn_player,
@@ -16,9 +18,11 @@ use open_shen_resources::{
 use open_shen_transport::catalogue::{self, dbgate};
 use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
-    AccountChangedNotify, AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp, LoadPlayerReq,
-    LoadPlayerRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp, PlayerStatus,
-    PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TunnelSessionOpen,
+    AccountChangedNotify, AccountInfo, CommitOutcome, GetAccountReq, GetAccountRsp,
+    ListOfflineOpsReq, ListOfflineOpsRsp, LoadPlayerReq, LoadPlayerRsp, LoginAbortNotify,
+    LoginCommitReq, LoginCommitRsp, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp,
+    PlayerStatus, PlayerStatusNotify, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
+    TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -45,6 +49,7 @@ use super::{
 use crate::config::{GameSections, LoginSaveConfig};
 use crate::login::LoginService;
 use crate::preset::WorldPreset;
+use crate::save::offline::OfflineOpTable;
 use crate::save::queue::{SaveEvent, SaveQueue};
 
 pub(crate) const GAME: ServerId = ServerId::new(1).unwrap();
@@ -74,6 +79,7 @@ pub(crate) fn env_on(
     );
     let env = RuntimeEnv {
         registry: Arc::new(registry),
+        offline_ops: Arc::default(),
         data: Arc::new(test_pack()),
         config,
         clock: RuntimeClock::starting_at(UnixMillis(1_000_000)),
@@ -203,6 +209,14 @@ pub(crate) fn game_broker() -> (InProcessBus, Broker) {
 pub(crate) struct Dbgate {
     saves: Service<SavePlayerReq, SavePlayerRsp>,
     loads: Service<LoadPlayerReq, LoadPlayerRsp>,
+    parks: Service<ParkOfflineOpReq, ParkOfflineOpRsp>,
+    trims: Service<TrimOfflineOpsReq, TrimOfflineOpsRsp>,
+    /// Answered at once from here, so every login lists an empty queue unless a test adds ops.
+    offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    /// Joins `offline_ops` once the next list is answered.
+    late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    lists: Arc<AtomicUsize>,
+    lister: JoinHandle<()>,
 }
 
 impl Dbgate {
@@ -211,9 +225,24 @@ impl Dbgate {
         let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
         let saves = dbgate.route(&dbgate::PLAYER_SAVE);
         let loads = dbgate.route(&dbgate::PLAYER_LOAD);
+        let parks = dbgate.route(&dbgate::OFFLINE_OP_PARK);
+        let trims = dbgate.route(&dbgate::OFFLINE_OP_TRIM);
+        let lists = dbgate.route(&dbgate::OFFLINE_OP_LIST);
+        let lists = dbgate.serve(&lists, group()).await.unwrap();
+        let offline_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
+        let late_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
+        let listed = Arc::<AtomicUsize>::default();
+        let lister = answer_lists(lists, offline_ops.clone(), late_ops.clone(), listed.clone());
+        let lister = tokio::spawn(lister);
         Self {
             saves: dbgate.serve(&saves, group()).await.unwrap(),
             loads: dbgate.serve(&loads, group()).await.unwrap(),
+            parks: dbgate.serve(&parks, group()).await.unwrap(),
+            trims: dbgate.serve(&trims, group()).await.unwrap(),
+            offline_ops,
+            late_ops,
+            lists: listed,
+            lister,
         }
     }
 
@@ -223,6 +252,83 @@ impl Dbgate {
 
     pub(crate) async fn next_load(&mut self) -> Request<LoadPlayerReq, LoadPlayerRsp> {
         within(self.loads.next()).await.unwrap()
+    }
+
+    pub(crate) async fn next_park(&mut self) -> Request<ParkOfflineOpReq, ParkOfflineOpRsp> {
+        within(self.parks.next()).await.unwrap()
+    }
+
+    /// Fails the test if a park arrives within 100 ms.
+    pub(crate) async fn no_park(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.parks.next()).await;
+        assert!(next.is_err(), "a park arrived");
+    }
+
+    pub(crate) async fn next_trim(&mut self) -> Request<TrimOfflineOpsReq, TrimOfflineOpsRsp> {
+        within(self.trims.next()).await.unwrap()
+    }
+
+    /// Adds `rows` to the queue later lists answer with.
+    pub(crate) fn queue_offline_ops(&self, rows: &[OfflineOpRow]) {
+        lock(&self.offline_ops).extend(rows.iter().map(op_data));
+    }
+
+    /// Adds `rows` once the next list is answered, like an append racing a login's list.
+    pub(crate) fn queue_offline_ops_after_the_next_list(&self, rows: &[OfflineOpRow]) {
+        lock(&self.late_ops).extend(rows.iter().map(op_data));
+    }
+
+    /// `offline_op.list` requests answered so far.
+    pub(crate) fn lists(&self) -> usize {
+        self.lists.load(Ordering::Relaxed)
+    }
+}
+
+impl Drop for Dbgate {
+    fn drop(&mut self) {
+        self.lister.abort();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn op_data(row: &OfflineOpRow) -> OfflineOpData {
+    OfflineOpData {
+        seq: row.seq.0,
+        kind: row.kind,
+        payload: row.payload.clone(),
+        created_at_ms: row.created_at.0,
+        ..OfflineOpData::default()
+    }
+}
+
+async fn answer_lists(
+    mut lists: Service<ListOfflineOpsReq, ListOfflineOpsRsp>,
+    offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
+    listed: Arc<AtomicUsize>,
+) {
+    while let Some(request) = lists.next().await {
+        listed.fetch_add(1, Ordering::Relaxed);
+        let after = request.message.after_seq;
+        let limit = usize::try_from(request.message.limit).unwrap_or(usize::MAX);
+        let mut ops: Vec<OfflineOpData> = {
+            let mut queued = lock(&offline_ops);
+            let ops = queued.iter().filter(|op| op.seq > after).cloned().collect();
+            queued.append(&mut lock(&late_ops));
+            ops
+        };
+        let more = ops.len() > limit;
+        ops.truncate(limit);
+        let reply = ListOfflineOpsRsp {
+            retcode: Retcode::SUCC.0,
+            ops,
+            more,
+            ..ListOfflineOpsRsp::default()
+        };
+        let _ = request.reply(&reply).await;
     }
 }
 
@@ -394,6 +500,16 @@ impl Harness {
         Self::with_world(registry, login_save, test_pack(), WorldPreset::default()).await
     }
 
+    /// `new` with offline ops applied through `table`.
+    pub(crate) async fn with_offline_ops(
+        registry: Registry,
+        login_save: LoginSaveConfig,
+        table: OfflineOpTable,
+    ) -> Self {
+        let preset = WorldPreset::default();
+        Self::start(registry, login_save, test_pack(), preset, table).await
+    }
+
     /// `new` with the worlds built over `data` and `preset`.
     pub(crate) async fn with_world(
         registry: Registry,
@@ -401,12 +517,23 @@ impl Harness {
         data: ResourcePack,
         preset: WorldPreset,
     ) -> Self {
+        Self::start(registry, login_save, data, preset, OfflineOpTable::new()).await
+    }
+
+    pub(crate) async fn start(
+        registry: Registry,
+        login_save: LoginSaveConfig,
+        data: ResourcePack,
+        preset: WorldPreset,
+        offline_ops: OfflineOpTable,
+    ) -> Self {
         let (bus, broker) = game_broker();
         let node = Node::serve(&bus).await;
         let dbgate = Dbgate::serve(&bus).await;
         let (mut env, events) = env_on(registry, RuntimeConfig::default(), broker, login_save);
         env.data = Arc::new(data);
         env.preset = Arc::new(preset);
+        env.offline_ops = Arc::new(offline_ops);
         env.login
             .spawn(crate::login::run_save_events(env.clone(), events));
         let mut link = Link::new().await;

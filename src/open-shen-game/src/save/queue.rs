@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use metrics::{counter, gauge, histogram};
-use open_shen_data::DataVersion;
+use open_shen_data::{DataVersion, OfflineOpSeq};
 use open_shen_ecs::prelude::SaveEnvelope;
 use open_shen_transport::catalogue::dbgate;
 use open_shen_transport::proto::{SavePlayerReq, SaveResult};
@@ -45,6 +45,15 @@ pub struct SaveJob {
     pub version: DataVersion,
     pub envelope: Arc<SaveEnvelope>,
     pub summary: ProfileSummary,
+    pub after_ack: AfterAck,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AfterAck {
+    #[default]
+    Nothing,
+    /// Every op at or below `upto` was applied or parked before the cursor passed it.
+    TrimOfflineOps { upto: OfflineOpSeq },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,6 +61,7 @@ pub enum SaveEvent {
     Acked {
         key: AggregateKey,
         version: DataVersion,
+        after_ack: AfterAck,
     },
     /// dbgate holds a newer save than any this server sent.
     Foreign {
@@ -182,7 +192,7 @@ struct Saver {
     events: mpsc::Sender<SaveEvent>,
     sending: JoinSet<Reply>,
     /// Which aggregate each send is for, so a send that panicked is still settled.
-    sends: HashMap<task::Id, AggregateKey>,
+    sends: HashMap<task::Id, (AggregateKey, AfterAck)>,
     last_warn: Instant,
 }
 
@@ -208,9 +218,9 @@ impl Saver {
         let mut next_retry: Option<Instant> = None;
         for state in states.values_mut() {
             if let Some(job) = state.start(now) {
-                let key = job.key;
+                let sent = (job.key, job.after_ack);
                 let handle = self.sending.spawn(send(self.broker.clone(), job));
-                self.sends.insert(handle.id(), key);
+                self.sends.insert(handle.id(), sent);
                 continue;
             }
             if let Some(at) = state.retry_at().filter(|&at| at > now) {
@@ -235,12 +245,12 @@ impl Saver {
                 (error.id(), Reply::Transient)
             }
         };
-        if let Some(key) = self.sends.remove(&id) {
-            self.settle(key, reply).await;
+        if let Some((key, after_ack)) = self.sends.remove(&id) {
+            self.settle(key, after_ack, reply).await;
         }
     }
 
-    async fn settle(&mut self, key: AggregateKey, reply: Reply) {
+    async fn settle(&mut self, key: AggregateKey, after_ack: AfterAck, reply: Reply) {
         let settled = {
             let mut failed = lock(&self.shared.failed);
             let mut states = self.shared.states();
@@ -273,7 +283,14 @@ impl Saver {
             settled
         };
         let (event, result) = match settled {
-            Settled::Acked(version) => (Some(SaveEvent::Acked { key, version }), "written"),
+            Settled::Acked(version) => {
+                let acked = SaveEvent::Acked {
+                    key,
+                    version,
+                    after_ack,
+                };
+                (Some(acked), "written")
+            }
             Settled::Foreign { sent, stored } => {
                 (Some(SaveEvent::Foreign { key, sent, stored }), "foreign")
             }
@@ -399,6 +416,7 @@ mod tests {
                 nickname: "Traveler".to_owned(),
                 level: 7,
             },
+            after_ack: AfterAck::Nothing,
         }
     }
 
@@ -438,6 +456,7 @@ mod tests {
         let acked = SaveEvent::Acked {
             key: AggregateKey::Player(UID),
             version: DataVersion(3),
+            after_ack: AfterAck::Nothing,
         };
         assert_eq!(events.recv().await, Some(acked));
         queue.drained(Instant::now()).await.unwrap();

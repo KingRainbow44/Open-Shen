@@ -1,5 +1,6 @@
 //! The game server: world tasks, session routing, offline operations.
 
+pub mod builder;
 pub mod config;
 pub mod console;
 pub mod login;
@@ -12,7 +13,7 @@ pub mod seam;
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::prelude::{Registrar, Registry, RegistryError};
+use open_shen_ecs::prelude::Registry;
 use open_shen_resources::{Area, LoadError, PackDir, PackError, ResourcePack, ResourcesConfig};
 use open_shen_transport::tunnel::{TunnelError, TunnelIdentity, TunnelListener};
 use open_shen_transport::{Broker, BrokerError};
@@ -24,19 +25,26 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tracing::{Instrument, error, info, info_span, warn};
 
+pub use builder::{BuildError, GameBuilder, stock_plugins};
 pub use config::{GameConfig, GameSections, load_config};
 
+use console::CommandRegistry;
 use login::LoginService;
 use preset::{GroupScripts, NoMainSceneLayout, SceneScriptError, WorldPreset};
 use runtime::{RuntimeClock, RuntimeEnv, SessionTable, WorldDirectory, run_tunnel_reader};
+use save::offline::OfflineOpTable;
 use save::queue::SaveQueue;
 
 pub struct GameServer {
     registry: Arc<Registry>,
+    commands: Arc<CommandRegistry>,
+    offline_ops: Arc<OfflineOpTable>,
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum GameError {
+    #[error("build: {0}")]
+    Build(#[from] BuildError),
     #[error("resources: {0}")]
     Pack(#[from] PackError),
     #[error("resources: {0}")]
@@ -56,8 +64,20 @@ pub enum GameError {
 }
 
 impl GameServer {
-    pub fn new(registry: Arc<Registry>) -> Self {
-        Self { registry }
+    pub(crate) fn new(
+        registry: Arc<Registry>,
+        commands: Arc<CommandRegistry>,
+        offline_ops: Arc<OfflineOpTable>,
+    ) -> Self {
+        Self {
+            registry,
+            commands,
+            offline_ops,
+        }
+    }
+
+    pub fn commands(&self) -> &CommandRegistry {
+        &self.commands
     }
 
     /// Serves until `shutdown`, then stops every world and waits for each to finish.
@@ -70,6 +90,7 @@ impl GameServer {
         runtime::describe_metrics();
         login::describe_metrics();
         seam::audit::describe_metrics();
+        save::offline::describe_metrics();
         let stop = shutdown.child_token();
         let served = self.serve(config, &broker, stop.clone()).await;
         stop.cancel();
@@ -94,6 +115,7 @@ impl GameServer {
             SaveQueue::start(broker.clone(), login_save.backoff(), saver_stop.clone());
         let env = RuntimeEnv {
             registry: self.registry,
+            offline_ops: self.offline_ops,
             data,
             config: config.game.runtime,
             clock: RuntimeClock::new(),
@@ -162,21 +184,6 @@ impl GameServer {
         }
         Ok(())
     }
-}
-
-/// The stock plugins, `game-seam` last so its subscribers run after every same-side one.
-pub fn stock_registry() -> Result<Registry, RegistryError> {
-    let mut registrar = Registrar::new();
-    registrar.add(open_shen_world_scene::PLUGIN);
-    registrar.add(open_shen_world_group::PLUGIN);
-    registrar.add(open_shen_world_gadget::PLUGIN);
-    registrar.add(open_shen_script::PLUGIN);
-    #[cfg(feature = "script-world-gadget")]
-    registrar.add(open_shen_script_world_gadget::PLUGIN);
-    registrar.add(open_shen_player_core::PLUGIN);
-    registrar.add(login::plugin());
-    registrar.add(seam::PLUGIN);
-    registrar.finish()
 }
 
 /// Bounded by the save drain, so an audit service that never answers can't hold up shutdown.

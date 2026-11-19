@@ -32,15 +32,15 @@ mod tests {
 
     #[test]
     fn the_stock_registry_registers_the_seam_last() {
-        let registry = crate::stock_registry().unwrap();
+        let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
         let expected = [
             "world-scene",
+            "player-core",
             "world-group",
             "world-gadget",
             "script",
             #[cfg(feature = "script-world-gadget")]
             "script-world-gadget",
-            "player-core",
             "game-login",
             "game-seam",
         ];

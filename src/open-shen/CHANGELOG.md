@@ -42,3 +42,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `[[dispatch.hotfix]]` is also read by the game, for `PlayerLoginRsp`'s version fields, and the
   game refuses to start on an unknown key or an empty or duplicate `version` there; a game
   deployed apart from dispatch needs the same entries in its own file.
+- The game builder: `GameBuilder` with `new` (the core `world-scene` and `player-core` only),
+  `stock` (plus `stock_plugins`), `add`, `without`, `command` and `build`, and `BuildError`
+  (`CoreOmitted`, `OmittedButRequired`, `Command`, `Registry`); the game's own plugins and
+  `game-seam` always register last.
+- `GameBuilder::offline_op` and `BuildError::DuplicateOfflineOp`; the stock builder registers
+  the `GrantItems` and `AuditResult` handlers, and an op whose kind has no handler is parked.
+- The game's counters `open_shen_game_offline_ops_applied_total` and
+  `open_shen_game_offline_ops_parked_total` (label `kind`) and
+  `open_shen_game_offline_op_holds_total` (label `step`).
+- `R.game.{id}.push.offline_op` with `OfflineOpNotify`, which the game answers by applying the
+  player's queue.
+
+### Removed
+
+- `GameServer::new` is no longer public: the stock server is built only through `GameBuilder`,
+  and `open_shen_game::stock_registry` is gone.

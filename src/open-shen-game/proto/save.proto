@@ -33,3 +33,8 @@ message HomeData {
   uint32 format = 1;
   repeated PartData parts = 2;
 }
+
+// Tag `game/offline-op-cursor`, scope Player: the last offline op applied or parked.
+message OfflineOpCursorBin {
+  uint64 seq = 1;
+}

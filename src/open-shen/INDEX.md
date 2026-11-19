@@ -16,7 +16,7 @@ the all-in-one `open-shen` binary.
 - `src/all_in_one/mod.rs`: The all-in-one: `plan_servers`, the forced in-process broker and `mem`
   tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
   order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest), the
-  game on its `stock_registry`, a `shutdown_timeout_ms` within the game's save drain refused.
+  game from `GameBuilder::stock`, a `shutdown_timeout_ms` within the game's save drain refused.
 - `src/all_in_one/stages.rs`: `Stage`, `StageRunner`, `ShutdownBudget` and `RunOutcome`: stages
   stop from `Edge` to `Registry` within one `[server] shutdown_timeout_ms`, the game's save drain
   and a margin kept from the stages before `World`.

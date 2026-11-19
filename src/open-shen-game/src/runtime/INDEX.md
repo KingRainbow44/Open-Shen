@@ -46,5 +46,7 @@ packets to it, dispatch, settle and the flush back to the gates.
     stood, with the same team and HP.
 - `testing.rs`: Test-only: `RuntimeEnv` builders, `test_pack`, `fixture_pack` (the resources
   crate's `pack-minimal`), `scene_three_preset`, `unlaid_preset`, in-process gate tunnels (`Link`, `Gate`), fake
-  `Dbgate`, `Node` and `Sdk` services, the login `Harness` (`with_world` for real plugins) and the
-  `LEVEL` saved test component.
+  `Dbgate` (offline op lists answered from its queue, rows held until the next list answered,
+  parks and trims left to the test), `Node` and `Sdk` services, the login `Harness` (`with_world`
+  for real plugins, `with_offline_ops` for a handler table, `start` for both) and the `LEVEL`
+  saved test component.

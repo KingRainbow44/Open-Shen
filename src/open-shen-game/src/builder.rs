@@ -1,0 +1,260 @@
+//! `GameBuilder`: which plugins, commands and offline op handlers a game server runs with.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::{Plugin, Registrar, Registry, RegistryError};
+
+use crate::GameServer;
+use crate::console::{CommandError, CommandRegistry, CommandSpec};
+use crate::save::offline::{self, OfflineOpHandler, OfflineOpKind, OfflineOpTable};
+
+const CORE: [Plugin; 2] = [open_shen_world_scene::PLUGIN, open_shen_player_core::PLUGIN];
+
+/// Every logic plugin compiled into this build, in dependency order, the core and game's own out.
+pub fn stock_plugins() -> Vec<Plugin> {
+    vec![
+        open_shen_world_group::PLUGIN,
+        open_shen_world_gadget::PLUGIN,
+        open_shen_script::PLUGIN,
+        #[cfg(feature = "script-world-gadget")]
+        open_shen_script_world_gadget::PLUGIN,
+    ]
+}
+
+#[derive(Default)]
+pub struct GameBuilder {
+    plugins: Vec<Plugin>,
+    /// Compared by `Plugin::name`.
+    omitted: Vec<Plugin>,
+    commands: Vec<CommandSpec>,
+    offline_ops: Vec<(OfflineOpKind, OfflineOpHandler)>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BuildError {
+    #[error("core plugin {0} cannot be left out")]
+    CoreOmitted(&'static str),
+    #[error("plugin {0} was left out but another plugin depends on it")]
+    OmittedButRequired(&'static str),
+    #[error(transparent)]
+    Command(#[from] CommandError),
+    #[error("offline op kind {0:?} has two handlers")]
+    DuplicateOfflineOp(OfflineOpKind),
+    #[error(transparent)]
+    Registry(#[from] RegistryError),
+}
+
+impl GameBuilder {
+    /// The core plugins only.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn stock() -> Self {
+        let builder = Self::new()
+            .offline_op(OfflineOpKind::GrantItems, offline::grant_items)
+            .offline_op(
+                OfflineOpKind::AuditResult,
+                crate::seam::audit::on_audit_result,
+            );
+        stock_plugins()
+            .into_iter()
+            .fold(builder, |builder, plugin| builder.add(plugin))
+    }
+
+    // Mirrors `Registrar::add`; consuming `self` is the builder shape, not an `ops::Add`.
+    #[allow(clippy::should_implement_trait)]
+    pub fn add(mut self, plugin: Plugin) -> Self {
+        self.plugins.push(plugin);
+        self
+    }
+
+    pub fn without(mut self, plugin: Plugin) -> Self {
+        self.omitted.push(plugin);
+        self
+    }
+
+    pub fn command(mut self, spec: CommandSpec) -> Self {
+        self.commands.push(spec);
+        self
+    }
+
+    pub fn offline_op(mut self, kind: OfflineOpKind, handler: OfflineOpHandler) -> Self {
+        self.offline_ops.push((kind, handler));
+        self
+    }
+
+    pub fn build(self) -> Result<GameServer, BuildError> {
+        let built = self.assemble()?;
+        Ok(GameServer::new(
+            Arc::new(built.registry),
+            Arc::new(built.commands),
+            Arc::new(built.offline_ops),
+        ))
+    }
+
+    pub(crate) fn assemble(self) -> Result<Built, BuildError> {
+        let omitted = |plugin: &Plugin| self.omitted.iter().any(|out| out.name == plugin.name);
+        if let Some(core) = CORE.iter().find(|plugin| omitted(plugin)) {
+            return Err(BuildError::CoreOmitted(core.name));
+        }
+        let mut registrar = Registrar::new();
+        for plugin in CORE.iter().chain(&self.plugins) {
+            if !omitted(plugin) {
+                registrar.add(*plugin);
+            }
+        }
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        let registry = registrar.finish()?;
+        if let Some(pulled) = self
+            .omitted
+            .iter()
+            .find(|plugin| registry.plugins().contains(&plugin.name))
+        {
+            return Err(BuildError::OmittedButRequired(pulled.name));
+        }
+        let commands = CommandRegistry::new(self.commands)?;
+        let mut offline_ops = OfflineOpTable::new();
+        for (kind, handler) in self.offline_ops {
+            if offline_ops.insert(kind, handler).is_some() {
+                return Err(BuildError::DuplicateOfflineOp(kind));
+            }
+        }
+        Ok(Built {
+            registry,
+            commands,
+            offline_ops,
+        })
+    }
+}
+
+pub(crate) struct Built {
+    pub registry: Registry,
+    pub commands: CommandRegistry,
+    pub offline_ops: OfflineOpTable,
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{Entity, PLUGIN_API, World};
+
+    use super::*;
+    use crate::console::{Builtin, SpecKind, TargetRule};
+
+    const LEAF: Plugin = Plugin {
+        name: "test-leaf",
+        api: PLUGIN_API,
+        build: |_| {},
+    };
+
+    const NEEDS_LEAF: Plugin = Plugin {
+        name: "test-needs-leaf",
+        api: PLUGIN_API,
+        build: |r| {
+            r.add(LEAF);
+        },
+    };
+
+    fn registry(builder: GameBuilder) -> Registry {
+        builder.assemble().unwrap().registry
+    }
+
+    fn spec(name: &'static str, target: TargetRule, kind: SpecKind) -> CommandSpec {
+        CommandSpec {
+            name,
+            aliases: &[],
+            usage: name,
+            summary: "",
+            node: "command.test",
+            target,
+            kind,
+        }
+    }
+
+    fn help(name: &'static str) -> CommandSpec {
+        spec(name, TargetRule::None, SpecKind::Builtin(Builtin::Help))
+    }
+
+    fn rain(_: &mut World, _: Entity, _: &[String]) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    #[test]
+    fn the_stock_builder_registers_every_compiled_plugin() {
+        let registry = registry(GameBuilder::stock());
+        for plugin in CORE.into_iter().chain(stock_plugins()) {
+            assert!(registry.plugins().contains(&plugin.name), "{}", plugin.name);
+        }
+    }
+
+    #[test]
+    fn a_left_out_plugin_is_absent_from_the_registry() {
+        let builder = GameBuilder::new().add(LEAF).without(LEAF);
+        assert!(!registry(builder).plugins().contains(&LEAF.name));
+    }
+
+    #[test]
+    fn leaving_out_a_plugin_another_depends_on_is_a_build_error() {
+        let built = GameBuilder::new().add(NEEDS_LEAF).without(LEAF).build();
+        assert!(matches!(
+            built,
+            Err(BuildError::OmittedButRequired("test-leaf"))
+        ));
+    }
+
+    #[test]
+    fn leaving_out_a_core_plugin_is_a_build_error() {
+        let built = GameBuilder::stock()
+            .without(open_shen_player_core::PLUGIN)
+            .build();
+        assert!(matches!(built, Err(BuildError::CoreOmitted("player-core"))));
+    }
+
+    #[test]
+    fn game_seam_is_registered_after_every_added_plugin() {
+        let registry = registry(GameBuilder::stock().add(LEAF));
+        assert_eq!(registry.plugins().last(), Some(&crate::seam::PLUGIN.name));
+    }
+
+    #[test]
+    fn a_duplicate_command_name_is_a_build_error() {
+        let built = GameBuilder::new()
+            .command(help("rain"))
+            .command(help("rain"))
+            .build();
+        assert!(matches!(
+            built,
+            Err(BuildError::Command(CommandError::Duplicate("rain")))
+        ));
+    }
+
+    #[test]
+    fn a_second_handler_for_one_offline_op_kind_is_a_build_error() {
+        let built = GameBuilder::stock()
+            .offline_op(OfflineOpKind::GrantItems, offline::grant_items)
+            .build();
+        assert!(matches!(
+            built,
+            Err(BuildError::DuplicateOfflineOp(OfflineOpKind::GrantItems))
+        ));
+    }
+
+    #[test]
+    fn the_stock_builder_handles_grants_and_audit_verdicts() {
+        let table = GameBuilder::stock().assemble().unwrap().offline_ops;
+        for kind in [OfflineOpKind::GrantItems, OfflineOpKind::AuditResult] {
+            assert!(table.contains_key(&kind), "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn a_custom_command_without_a_target_is_a_build_error() {
+        let custom = spec("rain", TargetRule::None, SpecKind::Custom(rain));
+        let built = GameBuilder::new().command(custom).build();
+        assert!(matches!(
+            built,
+            Err(BuildError::Command(CommandError::CustomNeedsTarget("rain")))
+        ));
+    }
+}

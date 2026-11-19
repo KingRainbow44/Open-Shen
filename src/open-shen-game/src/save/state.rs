@@ -139,7 +139,7 @@ mod tests {
     use open_shen_types::Uid;
 
     use super::*;
-    use crate::save::queue::{AggregateKey, ProfileSummary};
+    use crate::save::queue::{AfterAck, AggregateKey, ProfileSummary};
 
     const BACKOFF: Backoff = Backoff {
         base: Duration::from_secs(1),
@@ -152,6 +152,7 @@ mod tests {
             version: DataVersion(version),
             envelope: Arc::default(),
             summary: ProfileSummary::default(),
+            after_ack: AfterAck::Nothing,
         }
     }
 

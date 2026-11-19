@@ -485,7 +485,7 @@ mod tests {
         Harness, Link, big, empty_registry, env, env_with, in_world, spawn_reader, until, within,
     };
     use crate::runtime::{RuntimeConfig, WorldHandle, defer};
-    use crate::save::queue::{AggregateKey, ProfileSummary, SaveJob};
+    use crate::save::queue::{AfterAck, AggregateKey, ProfileSummary, SaveJob};
 
     #[derive(Resource, Default)]
     struct Fires(Vec<UnixMillis>);
@@ -852,6 +852,7 @@ mod tests {
             version: open_shen_data::DataVersion(3),
             envelope: Arc::default(),
             summary: ProfileSummary::default(),
+            after_ack: AfterAck::Nothing,
         };
         harness.env.saves.submit(saving);
         let _in_flight = harness.dbgate.next_save().await;

@@ -18,6 +18,8 @@ the `Broker` handle and its hub and in-process backends.
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
+- `proto/offline_op.proto`: `OfflineOp` (its oneof numbers are the game's `OfflineOpKind`),
+  `GrantItems`, `AuditResult`, `AuditKind`, `ChargeBack` and multi's `OfflineOpNotify` push.
 - `proto/payload.proto`: `GamePayload`, a client command's stable kind and base-numbered body.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
   `schema_matches_the_lock_file` in `src/lib.rs`.
@@ -30,8 +32,8 @@ the `Broker` handle and its hub and in-process backends.
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
-  `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject and
-  `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
+  `game::HOME_DROP`, `game::PLAYER_KICK`, `game::PUSH_OFFLINE_OP` and `game::TUNNEL_OPEN`, every
+  `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `HubConfig`, `HubAddress` (`unix:` and `tcp:`

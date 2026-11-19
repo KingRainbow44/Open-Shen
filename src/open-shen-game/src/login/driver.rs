@@ -25,8 +25,8 @@ use super::load::load;
 use super::node::{publish_abort, publish_status, status};
 use super::{LoginEpoch, Opened, lock};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
-use crate::save::SaveVersions;
 use crate::save::envelope::EnvelopeError;
+use crate::save::{SaveVersions, offline};
 
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -202,6 +202,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         from_wait: false,
         kick: kick.clone(),
         hotfix: hotfix.clone(),
+        offline_ops: Vec::new(),
     };
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
@@ -225,6 +226,10 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     let loaded = load(&env.broker, &env.login.waits, uid)
         .await
         .map_err(committed)?;
+    let cursor = offline::cursor_in(&loaded.envelope);
+    let offline_ops = offline::list(&env.broker, uid, cursor)
+        .await
+        .map_err(committed)?;
     // Sent at once: a handle held across a whole idle window can find its world gone.
     let world = env.directory.get_or_start(big(uid), &env);
     let entering = LoginInput {
@@ -235,6 +240,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
             player: loaded.version,
         },
         from_wait: loaded.from_wait,
+        offline_ops,
         ..input(world.clone())
     };
     match world.run(move |cx| enter_world(cx, entering)).await {

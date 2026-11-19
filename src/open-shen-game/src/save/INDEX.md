@@ -24,7 +24,15 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
     where it stood and the server log shows a rebind, not a load.
   - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
     where it stood and the server log shows a load, not a rebind.
-- `offline.rs`: Offline op runner: `pending`, `run`, `OpOutcome`, `RunStop`.
+- `offline.rs`: Offline ops: `OfflineOpKind`, `OfflineOpCursor` and its `OFFLINE_OP_CURSOR` part,
+  `OfflineOpHandler`, `OfflineOpTable`, the runner (`pending`, `run`, `apply`), the login list
+  and its `catch_up` once attached, the driver (park through dbgate after the flush, a 60 s retry
+  while held, nothing applied on the born screen), `apply_through` and `deliver_offline_ops` for
+  pushes, `after_ack` and `trim` (asked by every save until dbgate confirms it), the `GrantItems`
+  handler, the `open_shen_game_offline_op*` counters.
+  - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202)
+    for its uid through dbgate's `offline_op.append`, log in; the Mora counter shows 100 more than
+    before, and a relog does not add it again.
   - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
     Mora counter shows 100 more than before, and a relog does not add it again.
   - [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the
@@ -32,9 +40,9 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   - [ ] **In-game:** with the player logged out, grant an item id the pack does not have through the
     admin CLI, log in; the login succeeds, and the admin dead-letter list shows the op with its
     reason. Discard it; the list is empty and a relog adds nothing.
-- `queue.rs`: `SaveQueue`, `SaveJob`, `SaveEvent`, `AggregateKey`, the saver task sealing and
-  sending `player.save`, `report_lost` for state dropped unsaved until a later save lands,
-  `open_shen_game_save_sealed_bytes`.
+- `queue.rs`: `SaveQueue`, `SaveJob`, `AfterAck`, `SaveEvent`, `AggregateKey`, the saver task
+  sealing and sending `player.save`, `report_lost` for state dropped unsaved until a later save
+  lands, `open_shen_game_save_sealed_bytes`.
 - `retired.rs`: `RETIRED_TAGS`, save tags never to be registered again.
 - `shutdown.rs`: `flush`: cuts save backoffs every second, waits up to `save_drain_timeout_ms`
   for every queued save and reports those left, refused or lost.

@@ -9,7 +9,7 @@ mod tests {
 
     #[test]
     fn no_registered_tag_appears_in_retired_tags() {
-        let registry = crate::stock_registry().unwrap();
+        let registry = crate::GameBuilder::stock().assemble().unwrap().registry;
         let reused: Vec<&str> = RETIRED_TAGS
             .iter()
             .copied()
