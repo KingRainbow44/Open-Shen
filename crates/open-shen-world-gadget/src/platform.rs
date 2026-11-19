@@ -575,7 +575,10 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         .get::<Transform>(gadget)
         .map_or(Vec3::ZERO, |transform| transform.rot);
     let (moving_platform_type, route_id) = match platform.kind {
-        PlatformKind::Config => (MovingPlatformType::USE_CONFIG, platform.route_id),
+        PlatformKind::Config if matches!(route(world, gadget), Ok(Some(_))) => {
+            (MovingPlatformType::USE_CONFIG, platform.route_id)
+        }
+        PlatformKind::Config => (MovingPlatformType::USE_CONFIG, 0),
         PlatformKind::PointArray => (MovingPlatformType::ROUTE, 0),
     };
 
@@ -998,6 +1001,8 @@ mod tests {
         assert!(matches!(changed, Err(GadgetError::UnknownRoute(99))));
         assert_eq!(platform(&harness, gadget).route_id, 99);
         assert!(harness.sent::<PlatformChangeRouteNotify>().is_empty());
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.route_id, 0, "official sends no id without a route");
         let started = start(&mut harness.world, gadget);
         assert!(matches!(started, Err(GadgetError::UnknownRoute(99))));
     }
