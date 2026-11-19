@@ -51,7 +51,7 @@ pub fn init_avatar_combat(world: &mut World, added: &mut QueryState<Entity, NewA
     }
 }
 
-/// HP no higher than the new max, energy no higher than its max; nothing is notified.
+/// HP capped at the new max (full if saved alive at 0), energy at its max; nothing is notified.
 pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     let Some(saved) = world.get::<SavedCombat>(entity).copied() else {
         return;
@@ -64,8 +64,10 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     let dead = saved.life == LifeState::Dead;
     let hp = if dead {
         0.0
+    } else if saved.cur_hp <= 0.0 {
+        props.max_hp()
     } else {
-        saved.cur_hp.clamp(0.0, props.max_hp())
+        saved.cur_hp.min(props.max_hp())
     };
     props.set_cur(FightProp::CurHp, hp);
     if let Some((_, max_prop, cur_prop)) = props.energy_props() {
@@ -526,6 +528,25 @@ mod tests {
         assert_eq!((props.cur_hp(), props.max_hp()), (1000.0, 1000.0));
         assert_eq!(scene.world.get::<Life>(avatar), Some(&Life::ALIVE));
         assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn a_saved_living_avatar_at_zero_hp_restores_at_full_hp() {
+        let (mut scene, avatar, mut schedule) = avatar_world();
+        scene.world.entity_mut(avatar).insert(SavedCombat {
+            cur_hp: 0.0,
+            energy: 0.0,
+            life: LifeState::Alive,
+        });
+
+        schedule.run(&mut scene.world);
+
+        assert_eq!(
+            scene.world.get::<FightProps>(avatar).unwrap().cur_hp(),
+            1000.0
+        );
+        let life = scene.world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Alive);
     }
 
     #[test]

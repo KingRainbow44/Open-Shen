@@ -53,6 +53,10 @@ fn avatar_bin(guid: Guid, object: EntityRef) -> Option<AvatarCombatBin> {
         Some(saved) => *saved,
         None => {
             let props = object.get::<FightProps>()?;
+            // Never summed: a row of 0 HP would bring the avatar back alive at 0.
+            if props.max_hp() <= 0.0 {
+                return None;
+            }
             SavedCombat {
                 cur_hp: props.cur_hp(),
                 energy: props.energy().map_or(0.0, |(_, cur, _)| cur),
@@ -248,6 +252,20 @@ mod tests {
         };
         assert_eq!(saved(&world, 1), Some(alive));
         assert_eq!(saved(&world, 2), Some(dead));
+    }
+
+    #[test]
+    fn an_avatar_never_summed_is_not_saved() {
+        let world = round_trip(
+            &[
+                (1, FightProps::default(), LifeState::Alive),
+                (2, damaged(412.5, 0.0), LifeState::Alive),
+            ],
+            None,
+        );
+
+        assert_eq!(saved(&world, 1), None);
+        assert_eq!(saved(&world, 2).map(|saved| saved.cur_hp), Some(412.5));
     }
 
     #[test]
