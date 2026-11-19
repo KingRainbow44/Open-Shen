@@ -1117,3 +1117,8 @@ In-game checks:
   row has one) for 053's `GetLevelTagNameById`; fixture and real pack tests assert it.
   `LevelTagGroupsExcelConfigData` is still not loaded, which keeps 053's level tag series and
   cooldown calls unbound.
+- [11-19-2026] (15:31:01) On `feat/script-m5-scene-calls`, review fixes: `SceneTagRow::is_skip_loading`
+  (`isSkipLoading`, true on 905 of the 1236 7.2 rows) for the terrain reload 039 has not built,
+  and `SceneRow::is_transient_dungeon` (a `SCENE_DUNGEON` row without
+  `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`) for 039's tags and 057's points. Fixture, unit and real
+  pack tests assert both.

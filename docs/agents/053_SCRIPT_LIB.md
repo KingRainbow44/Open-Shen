@@ -831,10 +831,11 @@ Per class, how a binding reaches the state and why (001 section 5):
   framework (schedule, open state) needs, which `open-shen-script-feature-activity` binds as a
   direct call into 062. Features are optional in a compose-your-own server; absent means a
   stub.
-- **Stateless client notifies** (`ShowReminder*`, `BeginCameraSceneLook*`, `PlayCutScene*`,
+- **Stateless client notifies** (`ShowReminder*`, `BeginCameraSceneLook*`,
   `ShowClientTutorial`, `ShowClientGuide`, `sendShowCommonTipsToClient`,
   `sendCloseCommonTipsToClient`): sent by this crate through `Outbox` (`fns/client.rs`) to the
-  frame's scene players or the named uid; no world state changes.
+  frame's scene players or the named uid; no world state changes. `PlayCutScene*` goes the same
+  way from `fns/scene.rs` (see "M5 scene calls in the core").
 
 Which bindings a server has is which binding crates 022's `script-<provider>` features compile
 in; the stock build turns on all of them (`all-scripts`).
@@ -1229,8 +1230,8 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
 
 | Name | Lua arguments | Calls | Returns |
 |---|---|---|---|
-| `AddSceneTag`, `DelSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `set_scene_tag` with `Add` or `Remove` for the owner's world | 0; -1 with no owner or no scene row; a tag of another scene is skipped and still 0 (official `processSceneTag` only logs it) |
-| `CheckSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `active_scene_tags` | true, false |
+| `AddSceneTag`, `DelSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `set_scene_tag` with `Add` or `Remove` for the owner's world; no terrain reload (below) | 0; -1 with no owner or a scene 039's `scene_tags_reachable` refuses; a tag of another scene is skipped and still 0 (official `processSceneTag` only logs it) |
+| `CheckSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `active_scene_tags` | true; false as `AddSceneTag`'s -1 or for an inactive tag |
 | `GetLevelTagNameById` | `(level_tag_id)` | `LevelTagRow::level_tag_name` (017) | the name, "" for no row |
 | `GetCurrentGroupWeather` | `()` | 039's `climate_at` at the frame group's block `pos`, in the Normal mesh cell `WeatherCells` gives (official `findWeatherByPosition`) | the climate code, 0 in no open area or off the mesh, -1 with no group |
 | `HideScenePoint`, `UnhideScenePoint` | `(point_id)` | 057's `set_point_hidden` (`Hidden`, `Shown`) for the owner on the frame's scene id | 0, -1 with no owner |
@@ -1241,17 +1242,25 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
 | `PlayCutScene` | `(cutscene_id, wait_time)` | `CutSceneBeginNotify { cutscene_id }` to the frame's scene | 0, -1 with no group or a `wait_time` |
 | `PlayCutSceneWithParam` | `(cutscene_id, wait_time, {{double, ...}, ...})` | the same notify with one `CutSceneExtraParam` per inner list | 0, -1 as `PlayCutScene` or for an empty or malformed list |
 
-- Scene tags: official `PlayerSceneComp::addSceneTag` finds the scene in the owner's world (or
-  the owner's current dungeon of that id); 039 keeps tag ops on the owner's world only, so a tag
-  op from a dungeon task changes nothing (039 logs it). A scene id with no `SceneRow` is -1
-  (agent: official `getWorldOrPersistentDungeonScenePtr` finds no scene for it).
+- Scene tags: official `PlayerSceneComp::addSceneTag` acts on the owner's current scene when it
+  is a dungeon of that id, else `getWorldOrPersistentDungeonScenePtr`: a world or room scene, or
+  a persistent dungeon; anything else, a scene id with no `SceneRow` included, is -1 (false for
+  `CheckSceneTag`). 039's `scene_tags_reachable` gives the same answer, so a transient dungeon
+  (no `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`, like 20154 or 20158) takes tag ops only while the
+  owner is in it, and 039 drops them when the dungeon despawns and never saves them, as official
+  keeps them on the `DungeonScene` instance.
+- Official `Scene::processSceneTag` also calls `notifyClientReloadTerrain` when a changed tag's
+  row has `isSkipLoading` false (017 now reads it); no plan designs that reload (039 Open
+  questions), so such a tag, like the Marana tags 1101 to 1106 of scene 3, changes the terrain
+  only on the next scene entry.
 - `TransPlayerToPos` (`MovePlayerToPos` calls it): `uid_list` (1 to 4 uids) and `pos` are
   required, -1 otherwise; `radius` (0 or absent reads 1), `rot` (absent reads zero) and
   `is_skip_ui` are optional, each read on its own. The four positions `pos` plus `radius` on x,
   plus `radius` on z, minus on x and minus on z must each lie in the destination's
   `SceneLayout` (official `isPosValid`; a scene without a layout is -1); the n-th uid goes to
   the n-th position. A non-zero `scene_id` other than the frame's needs the frame's scene to be
-  a big world scene (official `SCENE_WORLD`) with the owner in this world, else -1. Each uid
+  a big world scene (official `SCENE_WORLD`), the owner in this world and that scene already
+  spawned in this world (official `PlayerSceneComp::findScene`, no creation), else -1. Each uid
   found in the frame's scene starts a transfer with reason `Lua`, or `LuaSkipUi` (041's new
   `TransferReason` for official `ENTER_REASON_LUA_SKIP_UI`) when `is_skip_ui`; a refused
   transfer is logged and the call still returns 0, as official ignores `jumpToScene`'s result.
@@ -1265,8 +1274,14 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   cooldown and initial tags from `LevelTagGroupsExcelConfigData`, which 017 does not load
   (039: blocked until 018 names the 7.2 keys); `MoveAvatarByPointArray` and
   `MoveAvatarByPointArrayWithTemplate` wait on 041's `move_avatar_by_point_array`, designed and
-  not built. See Unbuilt names.
-- Tests: `fns/scene.rs` `scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames`,
+  not built. See Unbuilt names. The terrain reload after an `AddSceneTag` or `DelSceneTag` of a
+  tag without `isSkipLoading` is not built either (above).
+- Scene points of a transient dungeon (`UnlockScenePoint` in group 220116001 of dungeon scene
+  20116, say) are kept by 057 for the session but never saved; official keeps them on the
+  dungeon instance (`unlock_info_`), so a later run in the same login still sees them (057
+  Progress).
+- Tests: `fns/scene.rs` `scene_tags_act_on_the_owners_world_and_scene_zero_is_the_frames`
+  (a transient dungeon the owner is not in included),
   `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`,
   `the_current_group_weather_is_the_climate_at_the_group_position`,
   `a_cutscene_goes_to_the_scene_and_a_waiting_one_is_refused`,
@@ -1274,7 +1289,11 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `point_calls_act_for_the_owner_on_the_frames_scene`,
   `lock_cur_scene_point_locks_only_a_portal`; `fns/player.rs`
   `trans_player_to_pos_spreads_the_players_around_the_position`,
-  `trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene`; 057's
+  `trans_player_to_pos_refuses_bad_lists_and_positions_outside_the_scene`,
+  `trans_player_to_pos_needs_another_scene_already_in_this_world`; 039's
+  `a_transient_dungeons_tags_need_the_owner_inside_and_end_with_the_instance` and
+  `owned_world_round_trips_without_a_transient_dungeons_tag_ops`; 057's
+  `a_transient_dungeons_points_are_not_saved` and its
   `scene_progress` tests for `set_point_hidden`, `lock_point`, `unfreeze_group_limit` and their
   saved sets. In-game: on the file entries in `crates/open-shen-script/INDEX.md`.
 
@@ -1873,3 +1892,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
   depends on `open-shen-resources` for the point config. Tests seen failing on `todo!()` stubs
   first. Not built: the four level tag series and cooldown calls and the two point-array moves
   (Unbuilt names, Open questions).
+- [11-19-2026] (15:30:45) Review fixes on `feat/script-m5-scene-calls`: scene tags of a
+  transient dungeon act only while the owner is in it (039's new `scene_tags_reachable`, -1 or
+  false otherwise), are dropped when it despawns and never saved; 057 leaves its scene points
+  out of the save; `TransPlayerToPos` to another scene needs that scene spawned in this world
+  (official `findScene`); the missing terrain reload for a tag without `isSkipLoading` is
+  recorded (039 Open questions) and `PlayCutScene*` is placed in `fns/scene.rs`. Tests seen
+  failing first.
