@@ -34,6 +34,7 @@ mod tests {
             "world-group",
             "world-gadget",
             "script",
+            "script-world-gadget",
             "player-core",
             "game-login",
             "game-seam",

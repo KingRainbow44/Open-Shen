@@ -18,6 +18,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
+open-shen-script-world-gadget = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 open-shen-world-gadget = { workspace = true }
