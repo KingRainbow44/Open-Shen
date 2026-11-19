@@ -67,6 +67,18 @@ impl QuestTables {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Official `findAcceptCondQuestSet` for every type but `PACK_HAVE_ITEM`: any first param.
+    pub fn accept_candidates_of(&self, kind: QuestCondType) -> Vec<QuestId> {
+        let mut candidates: Vec<QuestId> = self
+            .by_accept_cond
+            .range((kind, i64::MIN)..=(kind, i64::MAX))
+            .flat_map(|(_, quests)| quests.iter().copied())
+            .collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates
+    }
+
     /// Official `findPostQuestSet`: sub quests whose accept cond reads `quest`'s state.
     pub fn post_quests(&self, quest: QuestId) -> &[QuestId] {
         self.post_quests.get(&quest).map_or(&[], Vec::as_slice)
@@ -372,6 +384,30 @@ mod tests {
         assert_eq!(
             tables.accept_candidates(QuestCondType::PlayerLevelEqualGreater, 1),
             [QuestId(100)]
+        );
+    }
+
+    #[test]
+    fn candidates_of_a_kind_take_every_first_param_once_each() {
+        let level = |at| cond(QuestCondType::PlayerLevelEqualGreater, &[at]);
+        let tables = tables(
+            vec![
+                sub(100, 1, 1, vec![level(5)]),
+                sub(101, 1, 2, vec![level(1), level(3)]),
+                sub(102, 1, 3, vec![cond(QuestCondType::StateEqual, &[100, 3])]),
+                sub(103, 1, 4, vec![level(1)]),
+            ],
+            vec![],
+        );
+
+        assert_eq!(
+            tables.accept_candidates_of(QuestCondType::PlayerLevelEqualGreater),
+            [QuestId(100), QuestId(101), QuestId(103)]
+        );
+        assert!(
+            tables
+                .accept_candidates_of(QuestCondType::OpenStateEqual)
+                .is_empty()
         );
     }
 
