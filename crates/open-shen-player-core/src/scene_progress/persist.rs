@@ -121,7 +121,9 @@ mod tests {
             schema: SCENE_PROGRESS.schema,
             data: Arc::from([]),
         };
-        envelope.components.insert(SCENE_PROGRESS.tag.to_owned(), empty);
+        envelope
+            .components
+            .insert(SCENE_PROGRESS.tag.to_owned(), empty);
 
         let restored = Harness::restored(&envelope, NOW, false);
         let progress = restored.world.get::<SceneProgress>(restored.player);
