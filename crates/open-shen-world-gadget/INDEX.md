@@ -41,8 +41,8 @@ pipeline.
     70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
-- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua
-  table and `SANDBOX_TABLES`.
+- `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` and
+  `RouteType` Lua tables and `SANDBOX_TABLES`.
   - [ ] **In-game:** a group script sets a gear to `GadgetState.GearStart`; the gear starts moving.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`.
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `Interactable`, `GadgetSpawn`, `spawn_gadget`,
