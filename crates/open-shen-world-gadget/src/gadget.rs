@@ -26,6 +26,7 @@ use crate::consts::{GadgetState, GadgetType};
 use crate::env_animal;
 use crate::error::SpawnError;
 use crate::gather::{Gather, created_gadget_id, gather_row_for};
+use crate::gear::Gear;
 use crate::persist::SavedGadgets;
 use crate::platform::{Platform, PlatformPart, platform_info};
 use crate::trifle::Trifle;
@@ -245,6 +246,9 @@ fn insert_kind(
             world.entity_mut(entity).insert(Worktop::for_script(script));
         }
         GadgetType::EnvAnimal => env_animal::attach(world, entity, gadget_id),
+        GadgetType::Gear => {
+            world.entity_mut(entity).insert(Gear::default());
+        }
         _ => {}
     }
 }

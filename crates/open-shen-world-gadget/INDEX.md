@@ -99,6 +99,9 @@ monster weapons and the monster death pipeline.
     `point_type` 4001001); it plays its pickup animation and sound, then is gone, and item 107001
     is in the bag.
   - [ ] **In-game:** pick an Anemoculus or Geoculus, then log out and back in; it stays gone.
+- `src/gear.rs`: Official `GearComp` on excel type `Gear`: `Gear` (values, maxima, last times),
+  `GearValue`, `gear_value` and `set_gear_value` (clamped, `EntityPropNotify` with
+  `PROP_GEAR_START_VAL` or `PROP_GEAR_STOP_VAL` to the viewers on a change).
 - `src/interact/check.rs`: `InteractDistance` from the const table, `InteractLogLimit`,
   `InteractLogRecord`, the visibility and distance checks, `record_distance` (nothing for a
   trifle, as official skips `INTERACT_TYPE_PICK_ITEM`), `flush_logs`.

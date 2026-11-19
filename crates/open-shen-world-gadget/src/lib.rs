@@ -6,6 +6,7 @@ pub mod env_animal;
 pub mod error;
 pub mod gadget;
 pub mod gather;
+pub mod gear;
 pub mod interact;
 pub mod monster;
 pub mod npc;
@@ -34,6 +35,7 @@ pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
 };
+pub use gear::{Gear, GearSet, GearValue, gear_value, set_gear_value};
 pub use monster::death::{MonsterDied, kill_monster};
 pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
