@@ -393,9 +393,17 @@ impl Mailbox {
         claims
     }
 
-    /// `Claiming(request)` to `Claimed`, once the append is confirmed.
+    /// `Claiming(request)` to `Claimed` once appended; read unless starred, as official.
     pub(crate) fn confirm(&mut self, request: OfflineOpRequestId) -> Vec<MailId> {
-        self.settle(request, Attachment::Claimed)
+        let confirmed = self.settle(request, Attachment::Claimed);
+        for id in &confirmed {
+            let mail = self.mails.get_mut(id).expect("settle returns stored ids");
+            if mail.importance == Importance::Normal {
+                mail.read = ReadState::Read;
+            }
+        }
+
+        confirmed
     }
 
     /// `Claiming(request)` back to `Unclaimed`, after a definite refusal.
@@ -704,6 +712,21 @@ pub(crate) mod tests {
             mailbox.mail(id(5)).unwrap().attachment,
             Attachment::Unclaimed
         );
+    }
+
+    #[test]
+    fn claiming_a_mail_marks_it_read_unless_starred() {
+        let mut mailbox = mailbox_of(&[vec![item(201, 1)], vec![item(202, 1)], vec![item(203, 1)]]);
+        mailbox.update(MailUpdate::Star, &[id(2)]);
+        mailbox.claim(&[id(1), id(2)], NOW, request(1));
+        mailbox.claim(&[id(3)], NOW, request(2));
+        mailbox.confirm(request(1));
+        mailbox.unclaim(request(2));
+
+        let read = |value| mailbox.mail(id(value)).unwrap().read;
+        assert_eq!(read(1), ReadState::Read);
+        assert_eq!(read(2), ReadState::Unread);
+        assert_eq!(read(3), ReadState::Unread);
     }
 
     #[test]
