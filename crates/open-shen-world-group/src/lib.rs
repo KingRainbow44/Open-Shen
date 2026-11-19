@@ -77,6 +77,7 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_finish_unload);
     r.on_event(load::on_load_chunk);
     r.on_event(load::on_reload_scene);
+    r.on_event(load::on_scene_despawned);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
     r.on_notify::<ExecuteGroupTriggerReq>(packet::on_execute_group_trigger);

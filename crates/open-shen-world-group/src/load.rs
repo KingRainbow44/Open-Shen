@@ -10,7 +10,7 @@ use open_shen_proto::game::{GroupSuiteNotify, GroupUnloadNotify};
 use open_shen_types::{BlockId, GroupId, SceneId, Uid, UnixMillis, Vec2};
 use open_shen_world_scene::aoi::{LoadAnchor, PlayerView, ViewState, VisionLevel};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::events::SceneEnterDone;
+use open_shen_world_scene::events::{SceneDespawned, SceneEnterDone};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
 use open_shen_world_scene::time::game_minutes;
@@ -583,6 +583,10 @@ fn drop_orphans(world: &mut World) {
     });
 }
 
+pub(crate) fn on_scene_despawned(world: &mut World, _: &SceneDespawned) {
+    drop_orphans(world);
+}
+
 /// Official `saveGroupToBin`: dungeon and home scenes keep no block data, the rest blocks.
 pub(crate) fn keeps_seeds(kind: SceneKind) -> bool {
     matches!(
@@ -631,7 +635,6 @@ pub(crate) fn store_group(
 
 /// Every `pass_every`: deadlines for unwanted groups, dynamic ones too (official), then unloads.
 pub(crate) fn update_group_loading(world: &mut World, _: Fired) {
-    drop_orphans(world);
     let config = *world.resource::<GroupLoadConfig>();
     let now = world.resource::<WallClock>().now();
     let loaded: Vec<(GroupKey, Entity, bool)> = {
@@ -1044,6 +1047,16 @@ function action_ping(context, evt) Record(context, "ping") end
         harness.raise(group, EventType::LuaNotify, ScriptEvent::default());
         assert_eq!(harness.log(), ["7 ping"]);
         assert!(!harness.world.resource::<GroupReload>().0.contains_key(&old));
+    }
+
+    #[test]
+    fn a_despawned_scene_drops_its_groups_at_once() {
+        let (mut harness, _) = harness(&[(7, NEAR, PLAIN)], &[], GroupLoadConfig::default());
+        let dungeon = harness.dungeon();
+        let group = harness.load(dungeon, 7);
+        despawn_scene(&mut harness.world, dungeon);
+        harness.settle();
+        assert!(harness.world.get_entity(group).is_err());
     }
 
     #[test]
