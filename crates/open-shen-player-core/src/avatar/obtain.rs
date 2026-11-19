@@ -1,21 +1,26 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{ActionReasonType, AvatarAddNotify};
+use open_shen_proto::game::{
+    ActionReasonType, AddNoGachaAvatarCardNotify, AddNoGachaAvatarCardTransferItem, AvatarAddNotify,
+};
+use open_shen_resources::{AvatarTables, QualityType, ResourcePack};
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
 use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{EquipInit, grant_equipment};
+use crate::item::{EquipInit, grant, grant_equipment};
+
+const RARE_GROWTH_PARAM: &str = "CONST_VALUE_RARE_GROWTH_PARAM";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ObtainOutcome {
     Created {
         guid: Guid,
     },
-    /// A duplicate; empty until the item grant turns duplicates into constellation items.
+    /// A duplicate; empty for a four-star avatar at six constellations.
     Converted {
         items: Vec<ItemCount>,
     },
@@ -47,12 +52,8 @@ pub fn obtain(
         );
         return ObtainOutcome::Unknown;
     };
-    if by_id(world, player, avatar_id).is_some() {
-        warn!(
-            "avatar {} is already owned; duplicates are not converted yet",
-            avatar_id.0
-        );
-        return ObtainOutcome::Converted { items: Vec::new() };
+    if let Some(owned) = by_id(world, player, avatar_id) {
+        return convert_duplicate(world, player, owned, avatar_id, reason);
     }
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
@@ -142,17 +143,95 @@ fn send_add_notify(world: &mut World, player: Entity, avatar: Entity) {
     send(world, Recipient::Player(uid), notify);
 }
 
+/// `mainCostItemId` of the first talent of the avatar's depot.
+pub fn constellation_item(tables: &AvatarTables, avatar_id: AvatarId) -> Option<ItemId> {
+    let depot = tables.avatars.get(avatar_id)?.skill_depot_id;
+    let first = tables
+        .skill_depots
+        .get(depot)?
+        .talents
+        .iter()
+        .find(|id| **id != 0)?;
+    let item = tables.talents.get(*first)?.main_cost_item_id;
+    (item.0 != 0).then_some(item)
+}
+
+/// A duplicate's transfer item, recovered from 7.2 data: the Stella Fortuna for a five-star at six.
+pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Option<ItemCount> {
+    let tables = pack.avatar();
+    let param: Vec<u32> = pack
+        .item()
+        .const_values
+        .get(RARE_GROWTH_PARAM)?
+        .iter()
+        .map(|value| value.parse().unwrap_or(0))
+        .collect();
+    let (&[stars, _, item, _, threshold, ..]) = param.as_slice() else {
+        return None;
+    };
+    if talents < threshold {
+        let item = constellation_item(tables, avatar_id)?;
+        return Some(ItemCount { item, count: 1 });
+    }
+
+    let quality = tables.avatars.get(avatar_id)?.quality_type;
+    let five_star = matches!(quality, QualityType::Orange | QualityType::OrangeSp);
+    (five_star && stars == 5 && item != 0).then_some(ItemCount {
+        item: ItemId(item),
+        count: 1,
+    })
+}
+
+/// Grants the transfer item, then tells the client the card turned into it.
+fn convert_duplicate(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    avatar_id: AvatarId,
+    reason: ActionReasonType,
+) -> ObtainOutcome {
+    let data = world.resource::<GameData>().0.clone();
+    let talents = super::talent_count(world, avatar);
+    let items: Vec<ItemCount> = duplicate_item(&data, avatar_id, talents)
+        .into_iter()
+        .collect();
+    let report = grant(world, player, &items, reason.into());
+
+    let transfer_item_list = report
+        .obtained
+        .iter()
+        .map(|obtained| AddNoGachaAvatarCardTransferItem {
+            item_id: obtained.item_id.0,
+            count: obtained.count,
+            is_new: obtained.new,
+            ..Default::default()
+        })
+        .collect();
+    let notify = AddNoGachaAvatarCardNotify {
+        avatar_id: avatar_id.0,
+        is_transfer_to_item: !items.is_empty(),
+        transfer_item_list,
+        reason: reason.0 as u32,
+        ..Default::default()
+    };
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    ObtainOutcome::Converted { items }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
-    use open_shen_proto::game::StoreItemChangeNotify;
+    use open_shen_proto::game::{AddNoGachaAvatarCardNotify, StoreItemChangeNotify};
     use open_shen_types::{SkillDepotId, SkillId, Uid};
 
     use super::*;
-    use crate::avatar::{AvatarCore, AvatarDepots, by_id, count};
+    use crate::avatar::{AvatarCore, AvatarDepots, TalentId, by_id, count};
     use crate::basic::guid::GuidSeq;
     use crate::basic::testing::{
-        AETHER, DULL_BLADE, Harness, NOW, OTHER_AVATAR, UID, UNARMED_AVATAR,
+        AETHER, CONSTELLATION, DULL_BLADE, Harness, NOW, OTHER_AVATAR, STELLA, UID, UNARMED_AVATAR,
     };
     use crate::event::PlayerEventKind;
     use crate::item::Weapon;
@@ -280,10 +359,15 @@ mod tests {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness, AddNotify::Skip);
         let again = obtain_other(&mut harness, AddNotify::Send);
-        assert_eq!(again, ObtainOutcome::Converted { items: Vec::new() });
+        let items = vec![ItemCount {
+            item: CONSTELLATION,
+            count: 1,
+        }];
+        assert_eq!(again, ObtainOutcome::Converted { items });
         assert_eq!(count(&harness.world, harness.player), 1);
         let player = harness.player;
-        assert_eq!(harness.world.get::<GuidSeq>(player), Some(&GuidSeq(2)));
+        // The avatar and its weapon, then the constellation material's stack.
+        assert_eq!(harness.world.get::<GuidSeq>(player), Some(&GuidSeq(3)));
     }
 
     #[test]
@@ -330,5 +414,123 @@ mod tests {
         assert_eq!(count(&harness.world, harness.player), 0);
         assert_eq!(by_id(&harness.world, harness.player, AETHER), None);
         assert!(by_id(&harness.world, other, AETHER).is_some());
+    }
+
+    fn set_talents(harness: &mut Harness, talents: u32) {
+        let avatar = by_id(&harness.world, harness.player, OTHER_AVATAR).unwrap();
+        let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
+        let current = depots.current;
+        let state = depots.depots.get_mut(&current).unwrap();
+        state.talents = (1..=talents).map(TalentId).collect();
+        harness.world.entity_mut(avatar).insert(depots);
+    }
+
+    #[test]
+    fn a_duplicate_card_becomes_the_constellation_material() {
+        let mut harness = Harness::spawned();
+        obtain_other(&mut harness, AddNotify::Skip);
+        harness.sent();
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        assert_eq!(
+            crate::item::count(&harness.world, harness.player, CONSTELLATION),
+            1
+        );
+        let sent = harness.sent();
+        let card = sent
+            .iter()
+            .find_map(|packet| AddNoGachaAvatarCardNotify::try_from(packet.clone()).ok())
+            .unwrap();
+        assert_eq!(card.avatar_id, OTHER_AVATAR.0);
+        assert!(card.is_transfer_to_item);
+        assert_eq!(card.reason, ActionReasonType::ADD_AVATAR.0 as u32);
+        let transfer = &card.transfer_item_list[0];
+        assert_eq!((transfer.item_id, transfer.count), (CONSTELLATION.0, 1));
+        assert!(transfer.is_new);
+    }
+
+    #[test]
+    fn a_five_star_duplicate_at_six_constellations_gives_one_masterless_stella_fortuna() {
+        let mut harness = Harness::spawned();
+        obtain_other(&mut harness, AddNotify::Skip);
+        set_talents(&mut harness, 6);
+
+        let again = obtain_other(&mut harness, AddNotify::Send);
+
+        let items = vec![ItemCount {
+            item: STELLA,
+            count: 1,
+        }];
+        assert_eq!(again, ObtainOutcome::Converted { items });
+        assert_eq!(
+            crate::item::count(&harness.world, harness.player, STELLA),
+            1
+        );
+        assert_eq!(
+            crate::item::count(&harness.world, harness.player, CONSTELLATION),
+            0
+        );
+    }
+
+    #[test]
+    fn a_four_star_duplicate_at_six_constellations_gives_no_transfer_item() {
+        use open_shen_resources::{
+            AvatarRow, AvatarSkillDepotRow, AvatarTalentRow, ConstValueRow, ConstValues,
+            ItemTables, QualityType, Table,
+        };
+
+        let avatar = AvatarRow {
+            id: OTHER_AVATAR,
+            quality_type: QualityType::Purple,
+            skill_depot_id: open_shen_types::SkillDepotId(9003),
+            ..Default::default()
+        };
+        let depot = AvatarSkillDepotRow {
+            id: open_shen_types::SkillDepotId(9003),
+            talents: vec![0, 901],
+            ..Default::default()
+        };
+        let talent = AvatarTalentRow {
+            talent_id: 901,
+            main_cost_item_id: CONSTELLATION,
+            main_cost_item_count: 1,
+            ..Default::default()
+        };
+        let rare_growth = ConstValueRow {
+            name: "CONST_VALUE_RARE_GROWTH_PARAM".to_owned(),
+            value: ["5", "225", "104300", "7016", "6"]
+                .map(str::to_owned)
+                .to_vec(),
+        };
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables {
+            avatars: Table::from_rows("avatars", vec![avatar]).unwrap(),
+            skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
+            talents: Table::from_rows("talents", vec![talent]).unwrap(),
+            ..Default::default()
+        });
+        pack.set_item(ItemTables {
+            const_values: ConstValues::from_rows("consts", vec![rare_growth]).unwrap(),
+            ..Default::default()
+        });
+
+        assert_eq!(duplicate_item(&pack, OTHER_AVATAR, 6), None);
+        let constellation = ItemCount {
+            item: CONSTELLATION,
+            count: 1,
+        };
+        assert_eq!(duplicate_item(&pack, OTHER_AVATAR, 5), Some(constellation));
+    }
+
+    #[test]
+    fn constellation_item_is_the_first_talent_cost_item() {
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        assert_eq!(
+            constellation_item(data.avatar(), OTHER_AVATAR),
+            Some(CONSTELLATION)
+        );
+        assert_eq!(constellation_item(data.avatar(), AETHER), None);
     }
 }

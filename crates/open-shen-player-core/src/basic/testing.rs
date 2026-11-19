@@ -68,6 +68,8 @@ pub(crate) const GEM: ItemId = ItemId(104_161);
 pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
 /// `OTHER_AVATAR`'s talents: the second adds 3 to `skills[1]`, the third 3 to the energy skill.
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
+/// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
+pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -284,6 +286,7 @@ fn material_rows() -> Vec<MaterialRow> {
         material(ON_GAIN, 1, true),
         material(GEM, 2000, false),
         material(CONSTELLATION, 2000, false),
+        material(STELLA, 2000, false),
         exp_book(WANDERERS_ADVICE, "1000"),
         exp_book(HEROS_WIT, "20000"),
     ]
@@ -680,6 +683,10 @@ fn const_values() -> ConstValues {
             &["0.2", "0.2", "0.2"],
         ),
         row("CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL", &["10"]),
+        row(
+            "CONST_VALUE_RARE_GROWTH_PARAM",
+            &["5", "225", "104300", "7016", "6"],
+        ),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }

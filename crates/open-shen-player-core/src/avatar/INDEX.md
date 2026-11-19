@@ -40,7 +40,15 @@ the avatar save part and the avatar login notifies.
   summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and
   repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
-  granted and worn.
+  granted and worn, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
+  the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
+  granted for a duplicate with `AddNoGachaAvatarCardNotify`.
+  - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item
+    appears in the bag and the card screen shows it as the transfer item.
+  - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
+    Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
+  - [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
+    item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill

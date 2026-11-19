@@ -20,7 +20,7 @@ pub use level::{
     AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
     promote, upgrade, upgrade_in_order,
 };
-pub use obtain::{AddNotify, ObtainOutcome, obtain};
+pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
 pub use persist::AVATARS;
 pub use skill::{
     DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
@@ -81,6 +81,14 @@ pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
         .map_or(0, |roster| roster.0.len())
+}
+
+/// Unlocked constellations of the current depot.
+pub fn talent_count(world: &World, avatar: Entity) -> u32 {
+    world
+        .get::<AvatarDepots>(avatar)
+        .and_then(AvatarDepots::current_state)
+        .map_or(0, |state| state.talents.len() as u32)
 }
 
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
