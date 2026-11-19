@@ -59,7 +59,13 @@ pub fn grant(
         return GrantReport::default();
     }
     let mut report = GrantReport::default();
-    let (lines, past_u32) = merge(items);
+    let data = world.resource::<GameData>().0.clone();
+    let (furniture, rest): (Vec<ItemCount>, Vec<ItemCount>) = items
+        .iter()
+        .partition(|line| classify(&data, line.item) == Some(ItemClass::Furniture));
+    let (mut lines, past_u32) = merge(&rest);
+    // Official `addItemBatch` merges nothing, so each later furniture line clips at the stack.
+    lines.extend(furniture.into_iter().filter(|line| line.count > 0));
     for line in past_u32 {
         warn!(
             "{} of item {} lost past the u32 range",
@@ -1622,6 +1628,16 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(detail, Some(expected));
+    }
+
+    #[test]
+    fn furniture_lines_of_one_id_are_added_in_turn_so_later_ones_clip() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(CHAIR, 1), (CHAIR, 2)]);
+        assert_eq!(count(&harness.world, harness.player, CHAIR), 2);
+        let counts: Vec<u32> = report.obtained.iter().map(|item| item.count).collect();
+        assert_eq!(counts, [1, 2]);
+        assert!(report.lost.is_empty());
     }
 
     #[test]
