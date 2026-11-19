@@ -15,10 +15,8 @@ use crate::state::{set_state, write_interactable};
 
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Chest {
-    /// The script's `chest_drop_id`, else its `drop_id`; without either, `drop_tag` names it.
+    /// The script's `chest_drop_id`; its `drop_id` is the death drop, never the chest's.
     pub drop: Option<DropId>,
-    /// The script's `drop_count`, 1 when absent.
-    pub drop_count: u32,
     pub drop_tag: Option<String>,
     /// The script's `level`, which picks the `drop_tag` row.
     pub level: u32,
@@ -36,10 +34,7 @@ pub enum ChestKind {
 impl Chest {
     pub(crate) fn from_script(script: Option<&GadgetScript>) -> Self {
         Self {
-            drop: script
-                .and_then(|script| script.chest_drop_id.or(script.drop_id))
-                .map(DropId),
-            drop_count: script.and_then(|script| script.drop_count).unwrap_or(1),
+            drop: script.and_then(|script| script.chest_drop_id).map(DropId),
             drop_tag: script.and_then(|script| script.drop_tag.clone()),
             level: script.map_or(0, |script| script.level),
             kind: match script {
@@ -76,7 +71,7 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
     Ok(())
 }
 
-/// After official `findDropIdCountByFallbackDropIdOrDropTag`: the drop id, else the tag's row.
+/// Official `findDropIdCountByFallbackDropIdOrDropTag`; no drop fails, as official's -1 does.
 pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
     // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
     if chest.kind != ChestKind::Common {
@@ -84,16 +79,18 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
-        (Some(drop), _) => (drop, chest.drop_count),
+        (Some(drop), _) => (drop, 1),
         (None, Some(tag)) => {
-            // Opening records the chest for good, so loot the tag can't name must not open it.
             let Some(row) = chest_drops.find(tag, chest.level) else {
                 debug!("chest drop tag {tag:?} has no row at level {}", chest.level);
-                return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+                return Err(Retcode::FAIL);
             };
             (row.drop_id, row.drop_count)
         }
-        (None, None) => return Ok(InteractReward::None),
+        (None, None) => {
+            debug!("chest has neither a chest drop id nor a drop tag");
+            return Err(Retcode::FAIL);
+        }
     };
     Ok(InteractReward::Drop {
         drop,
@@ -159,6 +156,7 @@ mod tests {
     use crate::testing::{CHEST, GUEST, Harness, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const OPENABLE: &str = ", chest_drop_id = 1000100";
 
     fn source(level: u32, fields: &str) -> String {
         format!(
@@ -248,7 +246,7 @@ mod tests {
 
     #[test]
     fn an_opened_chest_stays_opened_through_kept_refreshes() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
@@ -273,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_clear_refresh_after_a_kept_one_closes_the_opened_chest_again() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
@@ -291,12 +289,9 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_with_only_an_unresolved_drop_tag_refuses_to_open() {
+    fn a_chest_with_only_an_unresolved_drop_tag_refuses_with_fail() {
         let (harness, _, chest) = harness(", drop_tag = \"puzzle\"");
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
-        );
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     fn planned_reward(harness: &Harness, chest: Entity) -> InteractReward {
@@ -346,17 +341,14 @@ mod tests {
     }
 
     #[test]
-    fn a_drop_tag_below_its_lowest_min_level_refuses_to_open() {
+    fn a_drop_tag_below_its_lowest_min_level_refuses_with_fail() {
         let (harness, _, chest) = harness_at(0, ", drop_tag = \"low chest\"");
-        assert_eq!(
-            try_open(&harness, OWNER, chest),
-            Err(Retcode::GADGET_INTERACT_COND_NOT_MEET)
-        );
+        assert_eq!(try_open(&harness, OWNER, chest), Err(Retcode::FAIL));
     }
 
     #[test]
     fn an_opened_chest_leaves_the_scene_as_a_death() {
-        let (mut harness, group, chest) = harness("");
+        let (mut harness, group, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         harness.sent::<SceneEntityDisappearNotify>();
@@ -372,7 +364,7 @@ mod tests {
 
     #[test]
     fn an_opened_chest_dies_for_its_viewers_before_it_disappears() {
-        let (mut harness, _, chest) = harness("");
+        let (mut harness, _, chest) = harness(OPENABLE);
         let player = harness.player(OWNER);
         let id = harness.entity_id(chest);
         harness.sent::<SceneEntityDisappearNotify>();
@@ -382,7 +374,7 @@ mod tests {
     }
 
     #[test]
-    fn chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag() {
+    fn a_chest_takes_only_its_chest_drop_id_never_the_death_drop_id() {
         let script = |chest_drop_id, drop_id, drop_tag: Option<&str>| GadgetScript {
             chest_drop_id,
             drop_id,
@@ -391,8 +383,8 @@ mod tests {
         };
         let both = Chest::from_script(Some(&script(Some(1), Some(2), Some("tag"))));
         assert_eq!(both.drop, Some(DropId(1)));
-        let drop_only = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
-        assert_eq!(drop_only.drop, Some(DropId(2)));
+        let death_drop = Chest::from_script(Some(&script(None, Some(2), Some("tag"))));
+        assert_eq!(death_drop.drop, None);
         let tag_only = Chest::from_script(Some(&script(None, None, Some("tag"))));
         assert_eq!(tag_only.drop, None);
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
@@ -414,37 +406,25 @@ mod tests {
     }
 
     #[test]
-    fn a_chest_without_drop_count_plans_a_count_of_one() {
-        let (harness, _, chest) = harness(", drop_id = 2000");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+    fn a_chest_drop_id_plans_a_count_of_one_whatever_the_drop_count() {
+        let (harness, _, chest) = harness(", chest_drop_id = 2000, drop_count = 3");
         let expected = InteractReward::Drop {
             drop: DropId(2000),
             count: 1,
             owner_items: ItemLimit::Chest,
         };
-        assert_eq!(planned.reward, expected);
+        assert_eq!(planned_reward(&harness, chest), expected);
     }
 
     #[test]
-    fn a_chest_plans_its_script_drop_count() {
-        let (harness, _, chest) = harness(", drop_id = 2000, drop_count = 3");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
-        assert!(matches!(
-            planned.reward,
-            InteractReward::Drop { count: 3, .. }
-        ));
-    }
-
-    #[test]
-    fn a_chest_without_a_drop_plans_no_reward() {
-        let (harness, _, chest) = harness("");
-        let player = harness.player(OWNER);
-        let id = harness.entity_id(chest);
-        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
-        assert_eq!(planned.reward, InteractReward::None);
+    fn a_chest_without_a_chest_drop_id_or_drop_tag_refuses_with_fail() {
+        for fields in ["", ", drop_id = 2000, drop_count = 3"] {
+            let (harness, _, chest) = harness(fields);
+            assert_eq!(
+                try_open(&harness, OWNER, chest),
+                Err(Retcode::FAIL),
+                "{fields:?}"
+            );
+        }
     }
 }

@@ -303,7 +303,8 @@ mod tests {
                   level = 1, interact_id = 1 }},\n\
                {{ config_id = 3, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, interact_id = 2 }},\n\
-               {{ config_id = 4, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }},\n\
+               {{ config_id = 4, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, chest_drop_id = 1000100 }},\n\
                {{ config_id = 5, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, is_enable_interact = false }},\n\
              }}\n\
