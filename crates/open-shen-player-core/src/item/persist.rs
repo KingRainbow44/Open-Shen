@@ -5,9 +5,9 @@ use open_shen_protobuf::Message;
 use open_shen_types::{Guid, ItemId};
 use tracing::{error, warn};
 
-use super::equipment::{EquipLock, Weapon};
+use super::equipment::{EquipLock, Reliquary, Weapon};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
-use crate::proto::{ItemCompBin, StackBin, WeaponBin};
+use crate::proto::{ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
 
 pub const ITEMS: PersistEntry = PersistEntry {
     tag: "player-core/items",
@@ -24,6 +24,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ItemHistory>(cx)
         || changed_on_root::<CurrencyDebt>(cx)
         || changed_on_objects::<Weapon>(cx)
+        || changed_on_objects::<Reliquary>(cx)
         || changed_on_objects::<EquipLock>(cx)
 }
 
@@ -33,12 +34,17 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .objects()
         .filter_map(|(guid, object)| weapon_to_bin(guid, object))
         .collect();
+    let reliquaries = cx
+        .objects()
+        .filter_map(|(guid, object)| reliquary_to_bin(guid, object))
+        .collect();
     ItemCompBin {
         stacks: root
             .get::<ItemStacks>()
             .map(stacks_to_bin)
             .unwrap_or_default(),
         weapons,
+        reliquaries,
         history: root
             .get::<ItemHistory>()
             .map(|history| history.0.iter().map(|id| id.0).collect())
@@ -53,7 +59,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     Ok(())
 }
 
-/// A guid listed twice, stack or weapon, keeps the first; so does an item id with two stacks.
+/// A guid listed twice, stack or equipment, keeps the first; so does an item id with two stacks.
 fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     let bin = ItemCompBin::decode(bytes)?;
     let mut seen = BTreeSet::new();
@@ -69,11 +75,7 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             continue;
         }
         let entity = cx.claim(guid)?;
-        let lock = if weapon.locked {
-            EquipLock::Locked
-        } else {
-            EquipLock::Unlocked
-        };
+        let lock = lock_of(weapon.locked);
         cx.world().entity_mut(entity).insert((
             Weapon {
                 item_id: ItemId(weapon.item_id),
@@ -85,7 +87,33 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             lock,
         ));
     }
+    for relic in bin.reliquaries {
+        let guid = Guid(relic.guid);
+        if !seen.insert(guid) {
+            error!("artifact guid {guid} is saved twice; keeping the first");
+            continue;
+        }
+        let entity = cx.claim(guid)?;
+        cx.world().entity_mut(entity).insert((
+            Reliquary {
+                item_id: ItemId(relic.item_id),
+                level: relic.level,
+                exp: relic.exp,
+                main_prop: relic.main_prop_id,
+                append_props: relic.append_prop_ids,
+            },
+            lock_of(relic.locked),
+        ));
+    }
     Ok(())
+}
+
+fn lock_of(locked: bool) -> EquipLock {
+    if locked {
+        EquipLock::Locked
+    } else {
+        EquipLock::Unlocked
+    }
 }
 
 fn stacks_to_bin(stacks: &ItemStacks) -> Vec<StackBin> {
@@ -143,6 +171,20 @@ fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
     debt
 }
 
+fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
+    let relic = object.get::<Reliquary>()?;
+    Some(ReliquaryBin {
+        guid: guid.0,
+        item_id: relic.item_id.0,
+        level: relic.level,
+        exp: relic.exp,
+        main_prop_id: relic.main_prop,
+        append_prop_ids: relic.append_props.clone(),
+        locked: object.get::<EquipLock>() == Some(&EquipLock::Locked),
+        ..Default::default()
+    })
+}
+
 fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
     let weapon = object.get::<Weapon>()?;
     let locked = object.get::<EquipLock>() == Some(&EquipLock::Locked);
@@ -164,7 +206,7 @@ mod tests {
     use open_shen_types::ItemCount;
 
     use super::*;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, UID};
+    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, RELIC, UID};
     use crate::item::{EquipInit, count, grant, grant_equipment, item_proto};
 
     const MORA: ItemId = ItemId(202);
@@ -254,6 +296,78 @@ mod tests {
             .unwrap();
         assert_eq!(world.get::<EquipLock>(aquila), Some(&EquipLock::Locked));
         assert!(world.get::<EquipSummary>(aquila).is_some());
+    }
+
+    fn relics(harness: &mut Harness) -> Vec<(Guid, Reliquary, EquipLock)> {
+        let mut relics: Vec<_> = harness
+            .world
+            .query::<(&ObjectGuid, &Reliquary, &EquipLock)>()
+            .iter(&harness.world)
+            .map(|(guid, relic, lock)| (guid.0, relic.clone(), *lock))
+            .collect();
+        relics.sort_unstable_by_key(|(guid, _, _)| *guid);
+        relics
+    }
+
+    #[test]
+    fn artifacts_round_trip_with_their_stats_and_lock() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let batch = [ItemCount {
+            item: RELIC,
+            count: 2,
+        }];
+        grant(
+            &mut harness.world,
+            player,
+            &batch,
+            ActionReasonType::NONE.into(),
+        );
+        let first = harness
+            .world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        harness.world.entity_mut(first).insert(EquipLock::Locked);
+        let saved = relics(&mut harness);
+        assert_eq!(saved.len(), 2);
+        let envelope = harness.snapshot();
+
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        assert_eq!(relics(&mut restored), saved);
+        let entity = restored
+            .world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 2))
+            .unwrap();
+        assert!(item_proto(&restored.world, entity).is_some());
+    }
+
+    #[test]
+    fn an_artifact_missing_from_the_pack_survives_a_load_and_save_unchanged() {
+        let bin = ItemCompBin {
+            reliquaries: vec![ReliquaryBin {
+                guid: Guid::new(UID, 1).0,
+                item_id: 42,
+                level: 5,
+                main_prop_id: 10001,
+                append_prop_ids: vec![501021, 501021],
+                locked: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut harness = restored(&bin);
+        let world = &harness.world;
+        let entity = world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        assert_eq!(item_proto(world, entity), None);
+
+        let resaved = harness.snapshot();
+        let blob = &resaved.components[ITEMS.tag];
+        assert_eq!(ItemCompBin::decode(&blob.data).unwrap(), bin);
     }
 
     #[test]

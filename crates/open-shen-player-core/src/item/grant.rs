@@ -6,7 +6,7 @@ use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
-use super::limits::{LegendaryKeyLimit, material_kinds, weapon_count};
+use super::limits::{LegendaryKeyLimit, relic_count, stack_kinds, weapon_count};
 use super::notify::{
     BagCheck, Exceeded, queue_change, queue_hint, queue_stack_change, send_exceed_limit,
     send_store_change,
@@ -125,9 +125,8 @@ pub fn check_grant(
     reason: ActionReason,
 ) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let mut weapons = 0u32;
-    let mut weapons_past_u32 = false;
-    let mut new_kinds = 0u32;
+    let mut equipment = EquipmentSums::default();
+    let mut new_kinds = StackKinds::default();
     let mut exceeded = Exceeded::default();
     let (lines, past_u32) = merge(items);
     for ItemCount { item, count } in lines {
@@ -139,35 +138,82 @@ pub fn check_grant(
             {
                 return Err(currency.exceed_limit());
             }
-            Some(ItemClass::Weapon) => {
-                weapons = weapons.saturating_add(count);
-                weapons_past_u32 |= overflowed;
+            Some(class @ (ItemClass::Weapon | ItemClass::Reliquary)) => {
+                equipment.add(class, count, overflowed);
             }
             Some(_) if overflowed => return Err(Retcode::ITEM_EXCEED_LIMIT),
-            Some(ItemClass::Material) => {
+            Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
                 let held = super::count(world, player, item);
                 if held.saturating_add(count) > stack_limit(&data, item) {
                     exceeded.items.insert(item);
                 }
                 if held == 0 {
-                    new_kinds += 1;
+                    new_kinds.add(class);
                 }
             }
             Some(_) => {}
         }
     }
-    let kinds = material_kinds(world, player, &data);
-    if kinds.saturating_add(new_kinds) > world.resource::<BagLimits>().material_kinds.soft {
-        exceeded.store(ItemType::Material);
+    let limits = *world.resource::<BagLimits>();
+    for (class, store, new) in [
+        (ItemClass::Material, ItemType::Material, new_kinds.materials),
+        (
+            ItemClass::Furniture,
+            ItemType::Furniture,
+            new_kinds.furniture,
+        ),
+    ] {
+        let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
+        if stack_kinds(world, player, &data, class).saturating_add(new) > soft {
+            exceeded.store(store);
+        }
     }
-    if weapons_past_u32 || weapons > weapon_room(world, player) {
+    if equipment.weapons_past_u32 || equipment.weapons > weapon_room(world, player) {
         exceeded.store(ItemType::Weapon);
+    }
+    if equipment.relics_past_u32 || equipment.relics > relic_room(world, player) {
+        exceeded.store(ItemType::Reliquary);
     }
     if exceeded.is_empty() {
         return Ok(());
     }
     send_exceed_limit(world, player, reason, BagCheck::Strict, &exceeded);
     Err(Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Pieces asked for per equipment store; official sums them saturating into the store count.
+#[derive(Default)]
+struct EquipmentSums {
+    weapons: u32,
+    weapons_past_u32: bool,
+    relics: u32,
+    relics_past_u32: bool,
+}
+
+impl EquipmentSums {
+    fn add(&mut self, class: ItemClass, count: u32, overflowed: bool) {
+        let (sum, past_u32) = match class {
+            ItemClass::Weapon => (&mut self.weapons, &mut self.weapons_past_u32),
+            _ => (&mut self.relics, &mut self.relics_past_u32),
+        };
+        *sum = sum.saturating_add(count);
+        *past_u32 |= overflowed;
+    }
+}
+
+#[derive(Default)]
+struct StackKinds {
+    materials: u32,
+    furniture: u32,
+}
+
+impl StackKinds {
+    fn add(&mut self, class: ItemClass) {
+        match class {
+            ItemClass::Material => self.materials += 1,
+            _ => self.furniture += 1,
+        }
+    }
 }
 
 /// Loose, for world pickups: `ITEM_EXCEED_LIMIT` only when a needed store is already full.
@@ -178,22 +224,34 @@ pub fn check_loose(
     reason: ActionReason,
 ) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let kinds_full =
-        material_kinds(world, player, &data) >= world.resource::<BagLimits>().material_kinds.soft;
+    let limits = *world.resource::<BagLimits>();
+    let kinds_full = |class| {
+        let soft = limits.kinds(class).map_or(0, |limit| limit.soft);
+        stack_kinds(world, player, &data, class) >= soft
+    };
+    let materials_full = kinds_full(ItemClass::Material);
+    let furniture_full = kinds_full(ItemClass::Furniture);
     let mut exceeded = Exceeded::default();
     for line in merge(items).0 {
         match classify(&data, line.item) {
             None => return Err(Retcode::FAIL),
-            Some(ItemClass::Material) => {
+            Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
+                let (full, store) = match class {
+                    ItemClass::Material => (materials_full, ItemType::Material),
+                    _ => (furniture_full, ItemType::Furniture),
+                };
                 let held = super::count(world, player, line.item);
-                if held == 0 && kinds_full {
-                    exceeded.store(ItemType::Material);
+                if held == 0 && full {
+                    exceeded.store(store);
                 } else if held >= stack_limit(&data, line.item) {
                     exceeded.items.insert(line.item);
                 }
             }
             Some(ItemClass::Weapon) if weapon_room(world, player) == 0 => {
                 exceeded.store(ItemType::Weapon);
+            }
+            Some(ItemClass::Reliquary) if relic_room(world, player) == 0 => {
+                exceeded.store(ItemType::Reliquary);
             }
             Some(_) => {}
         }
@@ -237,16 +295,22 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
         Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
         Some(ItemClass::Applied(_)) => u32::MAX,
-        Some(ItemClass::Material) => material_room(world, player, item),
+        Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
+            stack_room(world, player, item, class)
+        }
         Some(ItemClass::Weapon) => weapon_room(world, player),
+        Some(ItemClass::Reliquary) => relic_room(world, player),
     }
 }
 
-fn material_room(world: &World, player: Entity, item: ItemId) -> u32 {
+fn stack_room(world: &World, player: Entity, item: ItemId, class: ItemClass) -> u32 {
     let data = world.resource::<GameData>().0.clone();
     let held = count(world, player, item);
-    let soft = world.resource::<BagLimits>().material_kinds.soft;
-    if held == 0 && material_kinds(world, player, &data) >= soft {
+    let soft = world
+        .resource::<BagLimits>()
+        .kinds(class)
+        .map_or(0, |limit| limit.soft);
+    if held == 0 && stack_kinds(world, player, &data, class) >= soft {
         return 0;
     }
     stack_limit(&data, item).saturating_sub(held)
@@ -295,6 +359,11 @@ fn check_room(world: &World, player: Entity, currency: Currency) -> u32 {
 fn weapon_room(world: &World, player: Entity) -> u32 {
     let soft = world.resource::<BagLimits>().weapons.soft;
     soft.saturating_sub(weapon_count(world, player))
+}
+
+fn relic_room(world: &World, player: Entity) -> u32 {
+    let soft = world.resource::<BagLimits>().relics.soft;
+    soft.saturating_sub(relic_count(world, player))
 }
 
 fn add_currency(
@@ -405,8 +474,15 @@ fn add_lines(
             Some(ItemClass::Applied(applied)) => {
                 apply(world, player, applied, count, reason, report);
             }
-            Some(ItemClass::Material) => add_material(world, player, item, count, report),
-            Some(ItemClass::Weapon) => add_weapons(world, player, item, count, report),
+            Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
+                add_stack(world, player, item, count, class, report);
+            }
+            Some(ItemClass::Weapon) => {
+                add_equipment(world, player, item, count, EquipInit::NEW_WEAPON, report);
+            }
+            Some(ItemClass::Reliquary) => {
+                add_equipment(world, player, item, count, EquipInit::NEW_RELIQUARY, report);
+            }
             None => {
                 warn_unknown(item);
                 report.unknown.push(item);
@@ -471,18 +547,22 @@ fn add_adventure_exp(
 }
 
 /// Official `Material::addCount` keeps a count past `stackLimit`; only a new kind can be lost.
-fn add_material(
+fn add_stack(
     world: &mut World,
     player: Entity,
     item: ItemId,
     added: u32,
+    class: ItemClass,
     report: &mut GrantReport,
 ) {
     let data = world.resource::<GameData>().0.clone();
     let held = count(world, player, item);
-    let hard = world.resource::<BagLimits>().material_kinds.hard;
-    if held == 0 && material_kinds(world, player, &data) >= hard {
-        warn!("{added} of material {item} lost: material kinds are at the hard limit {hard}");
+    let hard = world
+        .resource::<BagLimits>()
+        .kinds(class)
+        .map_or(0, |limit| limit.hard);
+    if held == 0 && stack_kinds(world, player, &data, class) >= hard {
+        warn!("{added} of item {item} lost: its kinds are at the hard limit {hard}");
         report.lost.push(ItemCount { item, count: added });
         return;
     }
@@ -492,7 +572,7 @@ fn add_material(
     }
     let limit = stack_limit(&data, item);
     if held.saturating_add(added) > limit {
-        debug!("material {item} kept past its stack limit {limit}");
+        debug!("item {item} kept past its stack limit {limit}");
     }
     queue_stack_change(world, player, item);
     report.obtained.push(ObtainedItem {
@@ -504,21 +584,26 @@ fn add_material(
     });
 }
 
-fn add_weapons(
+fn add_equipment(
     world: &mut World,
     player: Entity,
     item: ItemId,
     wanted: u32,
+    init: EquipInit,
     report: &mut GrantReport,
 ) {
-    let hard = world.resource::<BagLimits>().weapons.hard;
-    let fits = hard.saturating_sub(weapon_count(world, player)).min(wanted);
+    let limits = *world.resource::<BagLimits>();
+    let (hard, held) = match init {
+        EquipInit::Weapon { .. } => (limits.weapons.hard, weapon_count(world, player)),
+        EquipInit::Reliquary { .. } => (limits.relics.hard, relic_count(world, player)),
+    };
+    let fits = hard.saturating_sub(held).min(wanted);
     let mut placed = 0;
     while placed < fits {
-        let entity = match spawn_equipment(world, player, item, EquipInit::NEW_WEAPON) {
+        let entity = match spawn_equipment(world, player, item, init) {
             Ok(entity) => entity,
             Err(error) => {
-                error!("weapon {item} not granted: {error}");
+                error!("equipment {item} not granted: {error}");
                 break;
             }
         };
@@ -534,7 +619,7 @@ fn add_weapons(
     }
     if placed < wanted {
         let count = wanted - placed;
-        warn!("{count} of weapon {item} lost past the hard limit {hard}");
+        warn!("{count} of equipment {item} lost past the hard limit {hard}");
         report.lost.push(ItemCount { item, count });
     }
 }
@@ -562,8 +647,8 @@ mod tests {
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
     use open_shen_proto::game::{
-        CheckAddItemExceedLimitNotify, Item, ItemAddHintNotify, Material, StoreItemChangeNotify,
-        StoreType, item,
+        CheckAddItemExceedLimitNotify, Furniture, Item, ItemAddHintNotify, Material,
+        StoreItemChangeNotify, StoreType, equip, item,
     };
     use open_shen_resources::{AvatarTables, ResourcePack};
 
@@ -571,10 +656,13 @@ mod tests {
     use crate::basic::guid::GuidSeq;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
-    use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, ON_GAIN, ORE, SINGLE, UID};
+    use crate::basic::testing::{
+        AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ON_GAIN, ORE, RELIC, SINGLE, UID,
+        UNWEIGHTED_RELIC,
+    };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
-    use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Weapon, count};
+    use crate::item::{BagLimits, Currency, LegendaryKeyLimit, Limit, Reliquary, Weapon, count};
 
     const MORA: ItemId = ItemId(202);
     const PRIMOGEM: ItemId = ItemId(201);
@@ -609,6 +697,36 @@ mod tests {
             ..BagLimits::default()
         };
         harness.world.insert_resource(limits);
+    }
+
+    fn small_relic_bag(harness: &mut Harness, soft: u32, hard: u32) {
+        let limits = BagLimits {
+            relics: Limit { soft, hard },
+            ..BagLimits::default()
+        };
+        harness.world.insert_resource(limits);
+    }
+
+    fn small_furniture_bag(harness: &mut Harness, soft: u32, hard: u32) {
+        let limits = BagLimits {
+            furniture_kinds: Limit { soft, hard },
+            ..BagLimits::default()
+        };
+        harness.world.insert_resource(limits);
+    }
+
+    fn relics(harness: &mut Harness) -> Vec<Reliquary> {
+        let mut relics = harness.world.query::<&Reliquary>();
+        relics.iter(&harness.world).cloned().collect()
+    }
+
+    fn store_changes(harness: &mut Harness) -> Vec<StoreItemChangeNotify> {
+        harness
+            .sent()
+            .into_iter()
+            .filter(|packet| packet.kind() == MessageKind::StoreItemChangeNotify)
+            .map(|packet| StoreItemChangeNotify::try_from(packet).unwrap())
+            .collect()
     }
 
     fn small_weapon_bag(harness: &mut Harness, soft: u32, hard: u32) {
@@ -1336,5 +1454,173 @@ mod tests {
         assert_eq!(room_for(&harness.world, player, SINGLE), 0);
         small_material_bag(&mut harness, 1, 5);
         assert_eq!(room_for(&harness.world, player, ORE), 99_994);
+    }
+
+    #[test]
+    fn a_granted_artifact_reaches_the_store_change_with_its_rolled_stats() {
+        let mut harness = Harness::spawned();
+        let report = give(&mut harness, &[(RELIC, 2)]);
+        let guids: Vec<_> = report.obtained.iter().map(|item| item.guid).collect();
+        assert_eq!(guids, [Some(Guid::new(UID, 1)), Some(Guid::new(UID, 2))]);
+        let relics = relics(&mut harness);
+        assert_eq!(relics.len(), 2);
+        harness.settle();
+
+        let changes = store_changes(&mut harness);
+        assert_eq!(changes.len(), 1);
+        let sent: Vec<_> = changes[0]
+            .item_list
+            .iter()
+            .map(|item| {
+                let Some(item::Detail::Equip(equip)) = &item.detail else {
+                    panic!("not equipment: {item:?}");
+                };
+                let Some(equip::Detail::Reliquary(relic)) = &equip.detail else {
+                    panic!("not an artifact: {equip:?}");
+                };
+                (
+                    item.item_id,
+                    relic.level,
+                    relic.main_prop_id,
+                    relic.append_prop_id_list.len(),
+                )
+            })
+            .collect();
+        let expected: Vec<_> = relics
+            .iter()
+            .map(|relic| (RELIC.0, 1, relic.main_prop, 2))
+            .collect();
+        assert_eq!(sent, expected);
+    }
+
+    #[test]
+    fn an_artifact_the_pack_cannot_roll_is_refused_and_never_granted() {
+        let mut harness = Harness::spawned();
+        let batch = items(&[(UNWEIGHTED_RELIC, 1)]);
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::FAIL));
+        assert_eq!(strict(&mut harness, &batch), Err(Retcode::FAIL));
+        let report = give(&mut harness, &[(UNWEIGHTED_RELIC, 1)]);
+        assert_eq!(report.unknown, [UNWEIGHTED_RELIC]);
+        assert!(relics(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn grant_loses_artifacts_past_the_hard_limit() {
+        let mut harness = Harness::spawned();
+        small_relic_bag(&mut harness, 1, 2);
+        let report = give(&mut harness, &[(RELIC, 3), (DULL_BLADE, 1)]);
+        assert_eq!(report.obtained.len(), 3);
+        assert_eq!(report.lost, items(&[(RELIC, 1)]));
+        assert_eq!(relics(&mut harness).len(), 2);
+    }
+
+    #[test]
+    fn check_loose_refuses_an_artifact_when_artifacts_are_already_at_the_soft_limit() {
+        let mut harness = Harness::spawned();
+        small_relic_bag(&mut harness, 2, 5);
+        give(&mut harness, &[(RELIC, 1)]);
+        assert_eq!(loose(&mut harness, &items(&[(RELIC, 4)])), Ok(()));
+        give(&mut harness, &[(RELIC, 1)]);
+        harness.sent();
+        let batch = items(&[(MORA, 10), (RELIC, 1)]);
+        assert_eq!(loose(&mut harness, &batch), Err(Retcode::ITEM_EXCEED_LIMIT));
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies.len(), 1);
+        assert_eq!(notifies[0].exceeded_item_type_list, [3]);
+        assert_eq!(loose(&mut harness, &items(&[(DULL_BLADE, 1)])), Ok(()));
+    }
+
+    #[test]
+    fn check_grant_refuses_artifacts_past_the_soft_limit() {
+        let mut harness = Harness::spawned();
+        small_relic_bag(&mut harness, 2, 5);
+        give(&mut harness, &[(RELIC, 1)]);
+        harness.sent();
+        assert_eq!(strict(&mut harness, &items(&[(RELIC, 1)])), Ok(()));
+        assert_eq!(
+            strict(&mut harness, &items(&[(RELIC, 2)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        let notifies = exceed_notifies(&mut harness);
+        assert_eq!(notifies[0].exceeded_item_type_list, [3]);
+    }
+
+    #[test]
+    fn furniture_stacks_and_reaches_the_store_change_as_furniture() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, &[(CHAIR, 1)]);
+        let report = give(&mut harness, &[(CHAIR, 2)]);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, player, CHAIR), 3);
+        harness.settle();
+
+        let changes = store_changes(&mut harness);
+        let guid = harness
+            .world
+            .get::<ItemStacks>(player)
+            .unwrap()
+            .stack(CHAIR)
+            .unwrap()
+            .guid;
+        let expected = Item {
+            item_id: CHAIR.0,
+            guid: guid.0,
+            detail: Some(item::Detail::Furniture(Furniture {
+                count: 3,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        assert_eq!(changes[0].item_list, [expected]);
+    }
+
+    #[test]
+    fn the_bag_checks_hold_furniture_to_its_stack_limit_and_its_own_kind_limit() {
+        let mut harness = Harness::spawned();
+        small_furniture_bag(&mut harness, 1, 1);
+        assert_eq!(
+            strict(&mut harness, &items(&[(CHAIR, 3)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        assert_eq!(
+            exceed_notifies(&mut harness)[0].exceeded_item_list,
+            [CHAIR.0]
+        );
+        give(&mut harness, &[(CHAIR, 2)]);
+        harness.sent();
+        assert_eq!(
+            loose(&mut harness, &items(&[(CHAIR, 1)])),
+            Err(Retcode::ITEM_EXCEED_LIMIT)
+        );
+        assert_eq!(loose(&mut harness, &items(&[(ORE, 1)])), Ok(()));
+        assert_eq!(strict(&mut harness, &items(&[(ORE, 1)])), Ok(()));
+        assert_eq!(material_kinds_held(&mut harness), 0);
+    }
+
+    fn material_kinds_held(harness: &mut Harness) -> u32 {
+        let data = harness.world.resource::<GameData>().0.clone();
+        let player = harness.player;
+        stack_kinds(&harness.world, player, &data, ItemClass::Material)
+    }
+
+    #[test]
+    fn a_new_furniture_kind_past_the_hard_kind_limit_is_lost() {
+        let mut harness = Harness::spawned();
+        small_furniture_bag(&mut harness, 0, 0);
+        let report = give(&mut harness, &[(CHAIR, 1), (ORE, 1)]);
+        assert_eq!(report.lost, items(&[(CHAIR, 1)]));
+        assert_eq!(count(&harness.world, harness.player, ORE), 1);
+    }
+
+    #[test]
+    fn room_for_furniture_is_its_stack_room_and_for_artifacts_the_soft_limit_left() {
+        let mut harness = Harness::spawned();
+        small_relic_bag(&mut harness, 3, 5);
+        give(&mut harness, &[(CHAIR, 1), (RELIC, 1)]);
+        let player = harness.player;
+        assert_eq!(room_for(&harness.world, player, CHAIR), 1);
+        assert_eq!(room_for(&harness.world, player, RELIC), 2);
+        assert_eq!(room_for(&harness.world, player, UNWEIGHTED_RELIC), 0);
     }
 }

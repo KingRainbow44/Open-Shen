@@ -125,20 +125,23 @@ mod tests {
     use open_shen_player_core::item::BagLimits;
     use open_shen_resources::{
         CountRange, DropEntry, DropRow, DropTables, FurnitureRow, ItemTables, MaterialRow,
-        ReliquaryRow, ResourcePack, Table, WeaponTables,
+        ReliquaryMainPropRow, ReliquaryRow, ResourcePack, Table, WeaponTables,
     };
-    use open_shen_types::{DropId, ItemId, ItemType};
+    use open_shen_types::{DropId, FightProp, ItemId, ItemType};
     use open_shen_world_gadget::interact::ItemLimit;
 
     use super::*;
 
     const ORE: ItemId = ItemId(104_011);
     const RELIC: ItemId = ItemId(71_514);
+    /// Its main props carry no weight, so it cannot be rolled.
+    const UNROLLABLE_RELIC: ItemId = ItemId(71_524);
     const CHAIR: ItemId = ItemId(371_101);
     const ONE_PER_STACK: ItemId = ItemId(101_201);
     const LEVEL_30_CHEST: DropId = DropId(9_000_000);
     const RARELY_A_RELIC: DropId = DropId(9_000_001);
     const RARELY_A_CHAIR: DropId = DropId(9_000_002);
+    const RARELY_AN_UNROLLABLE_RELIC: DropId = DropId(9_000_003);
 
     fn world_at(level: u32) -> (World, Entity) {
         let mut pack = ResourcePack::for_tests("7.2.0");
@@ -154,18 +157,28 @@ mod tests {
             stack_limit: 1,
             use_on_gain: false,
         };
-        let relic = ReliquaryRow {
-            id: RELIC,
+        let relic = |id, main_prop_depot_id| ReliquaryRow {
+            id,
+            main_prop_depot_id,
             ..ReliquaryRow::default()
         };
+        let relics = vec![relic(RELIC, 9000), relic(UNROLLABLE_RELIC, 9001)];
+        let main_prop = |id, prop_depot_id, weight| ReliquaryMainPropRow {
+            id,
+            prop_depot_id,
+            prop_type: FightProp::Hp,
+            weight,
+        };
+        let main_props = vec![main_prop(90001, 9000, 1), main_prop(90011, 9001, 0)];
         let chair = FurnitureRow {
             id: CHAIR,
             ..FurnitureRow::default()
         };
         pack.set_item(ItemTables {
             materials: Table::from_rows("materials", vec![ore, one_per_stack]).unwrap(),
-            reliquaries: Table::from_rows("reliquaries", vec![relic]).unwrap(),
+            reliquaries: Table::from_rows("reliquaries", relics).unwrap(),
             furniture: Table::from_rows("furniture", vec![chair]).unwrap(),
+            reliquary_main_props: Table::from_rows("main props", main_props).unwrap(),
             ..ItemTables::default()
         });
         pack.set_weapon(WeaponTables::default());
@@ -197,6 +210,23 @@ mod tests {
             ],
             ..DropRow::default()
         };
+        let rarely_an_unrollable_relic = DropRow {
+            id: RARELY_AN_UNROLLABLE_RELIC,
+            entries: vec![
+                DropEntry {
+                    id: ORE.0,
+                    count: CountRange::Fixed(1),
+                    weight: 9_999,
+                },
+                DropEntry {
+                    id: UNROLLABLE_RELIC.0,
+                    count: CountRange::Fixed(1),
+                    weight: 1,
+                },
+            ],
+            random_type: 0,
+            ..DropRow::default()
+        };
         let rarely_a_chair = DropRow {
             id: RARELY_A_CHAIR,
             random_type: 1,
@@ -215,7 +245,16 @@ mod tests {
             ..DropRow::default()
         };
         pack.set_drops(DropTables {
-            drops: Table::from_rows("drops", vec![chest, rarely_a_relic, rarely_a_chair]).unwrap(),
+            drops: Table::from_rows(
+                "drops",
+                vec![
+                    chest,
+                    rarely_a_relic,
+                    rarely_a_chair,
+                    rarely_an_unrollable_relic,
+                ],
+            )
+            .unwrap(),
             ..DropTables::default()
         });
         let mut world = World::new();
@@ -265,23 +304,34 @@ mod tests {
         );
     }
 
+    fn rare_drop(drop: DropId) -> InteractReward {
+        InteractReward::Drop {
+            drop,
+            count: 1,
+            owner_items: ItemLimit::Chest,
+        }
+    }
+
     #[test]
     fn a_drop_that_can_reach_an_item_this_server_cannot_grant_refuses_whatever_the_draw() {
+        let reward = rare_drop(RARELY_AN_UNROLLABLE_RELIC);
+        for seed in 0..32 {
+            let (mut world, player) = world_at(1);
+            world.insert_resource(WorldRng::from_seed(seed));
+            assert_eq!(
+                reward_items(&mut world, player, &reward),
+                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                "seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_drop_that_can_reach_an_artifact_or_furniture_rolls() {
         for drop in [RARELY_A_RELIC, RARELY_A_CHAIR] {
-            let reward = InteractReward::Drop {
-                drop,
-                count: 1,
-                owner_items: ItemLimit::Chest,
-            };
-            for seed in 0..32 {
-                let (mut world, player) = world_at(1);
-                world.insert_resource(WorldRng::from_seed(seed));
-                assert_eq!(
-                    reward_items(&mut world, player, &reward),
-                    Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
-                    "drop {drop}, seed {seed}"
-                );
-            }
+            let (mut world, player) = world_at(1);
+            let rolled = reward_items(&mut world, player, &rare_drop(drop)).unwrap();
+            assert!(!rolled.is_empty(), "drop {drop}");
         }
     }
 

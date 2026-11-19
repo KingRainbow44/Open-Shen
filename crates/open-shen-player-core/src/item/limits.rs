@@ -1,7 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ConstValues, ResourcePack};
 
-use super::equipment::Weapon;
+use super::equipment::{Reliquary, Weapon};
 use super::stacks::ItemStacks;
 use super::{ItemClass, classify};
 
@@ -70,26 +70,48 @@ impl BagLimits {
             weight: consts.u32(PACK_MAX_WEIGHT)?,
         })
     }
+
+    /// The kind limit of a stack class; `None` for currencies, applied items and equipment.
+    pub(super) fn kinds(&self, class: ItemClass) -> Option<Limit> {
+        match class {
+            ItemClass::Material => Some(self.material_kinds),
+            ItemClass::Furniture => Some(self.furniture_kinds),
+            _ => None,
+        }
+    }
 }
 
 pub(super) fn weapon_count(world: &World, player: Entity) -> u32 {
-    let weapons = world
+    child_count::<Weapon>(world, player)
+}
+
+pub(super) fn relic_count(world: &World, player: Entity) -> u32 {
+    child_count::<Reliquary>(world, player)
+}
+
+fn child_count<C: Component>(world: &World, player: Entity) -> u32 {
+    let children = world
         .get::<Children>(player)
         .into_iter()
         .flat_map(|children| children.iter())
-        .filter(|child| world.get::<Weapon>(**child).is_some())
+        .filter(|child| world.get::<C>(**child).is_some())
         .count();
-    u32::try_from(weapons).unwrap_or(u32::MAX)
+    u32::try_from(children).unwrap_or(u32::MAX)
 }
 
-/// Official `getTotalMaterialNum`: material stacks, never the currencies kept beside them.
-pub(super) fn material_kinds(world: &World, player: Entity, pack: &ResourcePack) -> u32 {
+/// Official `getTotalMaterialNum` and its furniture twin: never the currencies kept beside them.
+pub(super) fn stack_kinds(
+    world: &World,
+    player: Entity,
+    pack: &ResourcePack,
+    class: ItemClass,
+) -> u32 {
     let Some(stacks) = world.get::<ItemStacks>(player) else {
         return 0;
     };
     let kinds = stacks
         .iter()
-        .filter(|(id, _)| classify(pack, *id) == Some(ItemClass::Material))
+        .filter(|(id, _)| classify(pack, *id) == Some(class))
         .count();
     u32::try_from(kinds).unwrap_or(u32::MAX)
 }

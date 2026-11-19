@@ -34,14 +34,15 @@ and info hooks, and the moderation callout.
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, then
   `check_loose` for a chest or `check_grant` for a gather point, under `OPEN_CHEST` or `GATHER`;
   only then `pay`, world-gadget's `apply` and `grant`. A failed roll answers `FAIL` and a drop
-  that can reach an item `classify` refuses (an artifact or furniture, until 055 grants them)
-  answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every item goes to the bag
-  until world drops exist.
+  that can reach an item `classify` refuses (an artifact the pack's weights cannot roll, a
+  `useOnGain` material) answers `GADGET_INTERACT_COND_NOT_MEET`, so the chest stays closed. Every
+  item goes to the bag until world drops exist.
   - [ ] **In-game:** with a pack whose `Server/DropTable.json` is seeded, open a common chest
     whose script names `chest_drop_id = 1002000` (Mora only in the AstaPS-Resource seed); it
     opens and the Mora reaches the bag. On the 7.2.0 pack, which has no drop overlay yet, the
     same chest refuses and stays closed. Chests that name only a `drop_tag` refuse until a chest
-    drop mapping exists, and chests whose drop can roll an artifact refuse every time. A chest
+    drop mapping exists, and chests whose drop can roll an artifact refuse every time unless the
+    pack holds the reliquary weight overlays. A chest
     on `chest_drop_id = 1000100`, an empty row in the seed, opens with nothing, as official.
   - [ ] **In-game:** with the material bag at its kind limit (lower `[game.player.bag]`), open a
     chest that drops a material you do not hold; the full-bag notice shows, the chest stays

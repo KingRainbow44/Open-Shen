@@ -6,6 +6,7 @@ mod limits;
 mod notify;
 mod pay;
 mod persist;
+mod relic;
 mod stacks;
 
 use open_shen_ecs::prelude::*;
@@ -17,7 +18,7 @@ use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
 pub(crate) use equipment::write_summaries;
-pub use equipment::{EquipInit, EquipLock, ItemError, Weapon};
+pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, Weapon};
 pub use grant::{
     GrantOrMail, GrantReport, ObtainedItem, check_grant, check_loose, grant, grant_equipment,
     grant_or_mail, room_for,
@@ -60,7 +61,9 @@ pub enum ItemClass {
     Currency(Currency),
     Applied(AppliedVirtual),
     Material,
+    Furniture,
     Weapon,
+    Reliquary,
 }
 
 /// Virtual items that are applied on gain and never stored.
@@ -94,7 +97,7 @@ impl AppliedVirtual {
     }
 }
 
-/// `None` for artifacts, furniture and `useOnGain` materials, which nothing here handles yet.
+/// `None` for `useOnGain` materials, which nothing applies yet, and artifacts nothing can roll.
 pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if let Some(currency) = Currency::from_item(id) {
         return Some(ItemClass::Currency(currency));
@@ -108,17 +111,27 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if pack.weapon().weapons.contains(id) {
         return Some(ItemClass::Weapon);
     }
+    if let Some(row) = pack.item().reliquaries.get(id) {
+        return relic::rollable(pack, row).then_some(ItemClass::Reliquary);
+    }
+    if pack.item().furniture.contains(id) {
+        return Some(ItemClass::Furniture);
+    }
     let material = pack.item().materials.get(id)?;
     (material.item_type == ItemType::Material && !material.use_on_gain)
         .then_some(ItemClass::Material)
 }
 
-/// 0 when the pack has no material row for `id`.
+/// 0 when the pack has no material or furniture row for `id`.
 pub(crate) fn stack_limit(pack: &ResourcePack, id: ItemId) -> u32 {
-    pack.item()
-        .materials
-        .get(id)
-        .map_or(0, |material| material.stack_limit)
+    let item = pack.item();
+    match item.materials.get(id) {
+        Some(material) => material.stack_limit,
+        None => item
+            .furniture
+            .get(id)
+            .map_or(0, |furniture| furniture.stack_limit),
+    }
 }
 
 pub(crate) fn register(registrar: &mut Registrar) {
@@ -152,7 +165,9 @@ fn init_world(world: &mut World, _: &WorldInit) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::testing::{DULL_BLADE, Harness, ON_GAIN, ORE};
+    use crate::basic::testing::{
+        CHAIR, DULL_BLADE, Harness, ON_GAIN, ORE, RELIC, UNWEIGHTED_RELIC,
+    };
 
     #[test]
     fn the_burst_rank_matches_the_game_s_item_rank() {
@@ -162,7 +177,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_knows_currencies_applied_exp_weapons_and_materials_and_nothing_else() {
+    fn classify_knows_currencies_applied_exp_equipment_materials_and_furniture_and_nothing_else() {
         let harness = Harness::spawned();
         let data = harness.world.resource::<GameData>().0.clone();
         let class = |id| classify(&data, ItemId(id));
@@ -189,6 +204,9 @@ mod tests {
         assert_eq!(classify(&data, DULL_BLADE), Some(ItemClass::Weapon));
         assert_eq!(classify(&data, ORE), Some(ItemClass::Material));
         assert_eq!(classify(&data, ON_GAIN), None);
+        assert_eq!(classify(&data, RELIC), Some(ItemClass::Reliquary));
+        assert_eq!(classify(&data, UNWEIGHTED_RELIC), None);
+        assert_eq!(classify(&data, CHAIR), Some(ItemClass::Furniture));
         assert_eq!(class(104_013), None);
         assert_eq!(class(319), None);
         assert_eq!(class(42), None);
