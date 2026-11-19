@@ -521,5 +521,9 @@ async fn a_superseded_heartbeat_unregisters_every_region_then_ends_dispatch() {
     let first = first.unwrap().unwrap();
     assert!(matches!(first, Err(DispatchError::Superseded(region)) if region == "dev"));
     assert!(!shutdown.is_cancelled());
-    timeout(WAIT, eu.unregister.next()).await.unwrap().unwrap();
+    // Zero wait: a detached publish after dispatch ended would still pass with time to run.
+    timeout(Duration::ZERO, eu.unregister.next())
+        .await
+        .expect("eu unregistered before dispatch ended")
+        .unwrap();
 }
