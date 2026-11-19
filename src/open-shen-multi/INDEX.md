@@ -10,16 +10,21 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 ---
 
 - `build.rs`: `InternalBuild` over `proto/`.
-- `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin` and
-  `CalendarBin`, over common's `MailBin`, `MailBody` and `CalendarEntryBin`; blueprint records
-  store common's `BlueprintBin`.
+- `proto/store.proto`: The stored payloads built so far: `MailboxBin`, `GlobalMailBin`,
+  `CalendarBin`, `SocialBin`, `BriefBin` and `ChatBin`, over common's `MailBin`, `MailBody`,
+  `CalendarEntryBin`, `PlayerBrief`, `FriendBin`, `FriendAskBin` and `ChatMessageBin`; blueprint
+  records store common's `BlueprintBin`.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
-  cap) and `[multi.mail]` (`MailConfig`), `load_config` and its checks; `[broker]
+  cap), `[multi.mail]` (`MailConfig`) and `[multi.social]` (`SocialConfig`: friend, ask and
+  blacklist caps, chat history and text limit, `friend_caps_at_ask`), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail
-  service, node presence with the `services` and `partitions` endpoints) and `MultiError`.
+  - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
+    7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
+    (`200, 50, 50, 30, 50, 10`) it matches.
+- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail and
+  social services, node presence with the `services` and `partitions` endpoints) and `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
@@ -28,7 +33,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player find) that
   refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
-  the `Fixture` around a `MailService`.
+  the `Fixture` around a `MailService`; the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
@@ -59,9 +64,41 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
   player is online on; saving and pending players count as offline.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
-  partition)` assignments, the `alive` subjects and the guard that asks them; `Fail` and
-  `serve_rpc`, a partition subject served under the in-flight cap.
+  partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
+  `serve_rpc` (a partition subject served under the in-flight cap) and `serve_topic` (a
+  queue-group topic that waits for a permit).
 - `src/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
   load on miss, `lock_pair` in key order, the idle sweep.
+- `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
+  `ChatMessage` to and from `ChatMessageBin`, `Half` to and from `PeerEditKind`.
+- `src/social/brief.rs`: `MAX_BRIEF_UIDS`, a brief's entry with the viewer's relation, uids
+  grouped by owning partition.
+- `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
+  `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
+  the text checks with their retcodes.
+- `src/social/mod.rs`: `start`: serves the social subjects and topics of each served partition
+  and runs the slot sweep.
+- `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
+  operation and its checks (official 3.4's ask and block order), `apply_resent` for a resent
+  half, `Applied`, `SocialError` and its 066 retcodes.
+- `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (the
+  higher half locally or through `peer.apply` resent on a timeout, the lower record saved last),
+  remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
+  and recent with `chat.peek`, write-through saves and `SocialPushNotify` pushes.
+  - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
+    request at once, accepts, and both friend lists show each other online.
+  - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
+    message; it appears in B's chat within a second, and after B logs out and A sends another,
+    B sees it with an unread badge at next login.
+  - [ ] **In-game:** with B offline, open B's profile from A's friend list; nickname,
+    signature, name card and showcased characters match what B last had.
+  - [ ] **In-game:** B blocks A; A's friend list no longer shows B and A's next request to B
+    shows the client's in-target-blacklist message and never reaches B.
+  - [ ] **In-game:** A asks B twice; the second ask shows the client's already-sent message and
+    B sees one request.
+  - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
+    partitions become friends and chat; both lists and both histories match, and after
+    restarting one multi both still do.
 - `tests/run.rs`: `run` on the in-process broker against a stub node: a second multi on a served
-  partition, another partition count, no services, the mail subjects of served partitions only.
+  partition, another partition count, no services, the mail and social subjects of served
+  partitions only.

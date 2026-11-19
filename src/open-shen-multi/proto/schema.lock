@@ -1,7 +1,14 @@
 # open_shen.multi; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BriefBin
+  field 1 brief open_shen.common.PlayerBrief implicit
 message CalendarBin
   field 1 revision uint64 implicit
   field 2 entries open_shen.common.CalendarEntryBin repeated
+message ChatBin
+  field 1 last_seq uint32 implicit
+  field 2 messages open_shen.common.ChatMessageBin repeated
+  field 3 read_low uint32 implicit
+  field 4 read_high uint32 implicit
 message GlobalMailBin
   field 1 id uint32 implicit
   field 2 mail open_shen.common.MailBody implicit
@@ -15,3 +22,8 @@ message MailboxBin
   field 3 globals_above_cursor uint32 repeated
   field 4 applied_op_seq uint64 implicit
   field 5 mails open_shen.common.MailBin repeated
+message SocialBin
+  field 1 friends open_shen.common.FriendBin repeated
+  field 2 asks_in open_shen.common.FriendAskBin repeated
+  field 3 blacklist uint32 repeated
+  field 4 chat_peers uint32 repeated

@@ -129,7 +129,7 @@ pub(crate) fn item_body(item: u32, count: u32) -> MailBody {
 }
 
 /// Serves `multi.*` with the store's `data_version <=` rule, `offline_op.append` and `player.find`.
-async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
+pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let dbgate = broker(bus, ServiceKind::Dbgate, 1);
     let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
     let mut load = dbgate

@@ -17,6 +17,11 @@ message AccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message AddBlacklistReq
+  field 1 uid uint32 implicit
+  field 2 other uint32 implicit
+message AddBlacklistRsp
+  field 1 retcode int32 implicit
 message AddOfflineOpReq
   field 1 uid uint32 implicit
   field 2 op OfflineOp implicit
@@ -66,6 +71,11 @@ message AppendOfflineOpRsp
   field 1 retcode int32 implicit
   field 2 seq uint64 implicit
   field 3 result AppendResult implicit
+message AskFriendReq
+  field 1 from uint32 implicit
+  field 2 to uint32 implicit
+message AskFriendRsp
+  field 1 retcode int32 implicit
 message AuditEntry
   field 1 id uint64 implicit
   field 2 at_ms uint64 implicit
@@ -105,6 +115,8 @@ message ChargeBack
   field 1 currency uint32 implicit
   field 2 amount uint32 implicit
   field 3 reason uint32 implicit
+message ChatReceived
+  field 1 message open_shen.common.ChatMessageBin implicit
 message ClaimHomeReq
   field 1 owner_uid uint32 implicit
 message ClaimHomeRsp
@@ -157,6 +169,12 @@ message DeadOfflineOp
   field 6 replay_request fixed64 implicit
   field 7 created_at uint64 implicit
   field 8 parked_at uint64 implicit
+message DealFriendReq
+  field 1 uid uint32 implicit
+  field 2 asker uint32 implicit
+  field 3 accept bool implicit
+message DealFriendRsp
+  field 1 retcode int32 implicit
 message DeleteBlocksReq
   field 1 uid uint32 implicit
   field 2 block_ids uint32 repeated
@@ -174,6 +192,11 @@ message DeleteDeadOfflineOpReq
 message DeleteDeadOfflineOpRsp
   field 1 retcode int32 implicit
   field 2 deleted bool implicit
+message DeleteFriendReq
+  field 1 uid uint32 implicit
+  field 2 other uint32 implicit
+message DeleteFriendRsp
+  field 1 retcode int32 implicit
 message DeleteMultiBlobReq
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
@@ -208,6 +231,15 @@ message FindPlayerReq
 message FindPlayerRsp
   field 1 retcode int32 implicit
   field 2 players PlayerRowSummary repeated
+message FriendAdded
+  field 1 uid uint32 implicit
+  field 2 brief open_shen.common.PlayerBrief implicit
+message FriendAsked
+  field 1 from uint32 implicit
+  field 2 brief open_shen.common.PlayerBrief implicit
+  field 3 at_ms uint64 implicit
+message FriendRemoved
+  field 1 uid uint32 implicit
 message GachaRecordData
   field 1 gacha_type uint32 implicit
   field 2 seq uint64 implicit
@@ -223,6 +255,13 @@ message GetAccountReq
 message GetAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
+message GetFriendsReq
+  field 1 uid uint32 implicit
+message GetFriendsRsp
+  field 1 retcode int32 implicit
+  field 2 friends open_shen.common.FriendBin repeated
+  field 3 asks open_shen.common.FriendAskBin repeated
+  field 4 blacklist uint32 repeated
 message GetGlobalActivityReq
 message GetGlobalActivityRsp
   field 1 retcode int32 implicit
@@ -234,6 +273,12 @@ message GetMailsReq
 message GetMailsRsp
   field 1 retcode int32 implicit
   field 2 mails open_shen.common.MailBin repeated
+message GetPlayerBriefsReq
+  field 1 viewer uint32 implicit
+  field 2 uids uint32 repeated
+message GetPlayerBriefsRsp
+  field 1 retcode int32 implicit
+  field 2 entries PlayerBriefEntry repeated
 message GetPlayerUidReq
   field 1 account_id uint32 implicit
 message GetPlayerUidRsp
@@ -449,6 +494,33 @@ message ParkOfflineOpReq
   field 7 created_at uint64 implicit
 message ParkOfflineOpRsp
   field 1 retcode int32 implicit
+message PeekBriefsReq
+  field 1 uids uint32 repeated
+message PeekBriefsRsp
+  field 1 retcode int32 implicit
+  field 2 briefs open_shen.common.PlayerBrief repeated
+message PeekChatsReq
+  field 1 viewer uint32 implicit
+  field 2 peers uint32 repeated
+message PeekChatsRsp
+  field 1 retcode int32 implicit
+  field 2 chats RecentChat repeated
+message PeerEditReq
+  field 1 uid uint32 implicit
+  field 2 other uint32 implicit
+  field 3 kind PeerEditKind implicit
+  field 4 at_ms uint64 implicit
+  field 5 resend bool implicit
+message PeerEditRsp
+  field 1 retcode int32 implicit
+  field 2 changed bool implicit
+  field 3 unfriended bool implicit
+message PlayerBriefEntry
+  field 1 brief open_shen.common.PlayerBrief implicit
+  field 2 online bool implicit
+  field 3 friend bool implicit
+  field 4 blocked bool implicit
+  field 5 remark string implicit
 message PlayerLocation
   field 1 uid uint32 implicit
   field 2 presence PlayerPresence implicit
@@ -496,12 +568,28 @@ message PublishBlueprintReq
 message PublishBlueprintRsp
   field 1 retcode int32 implicit
   field 2 share_code string implicit
+message PullPrivateChatReq
+  field 1 uid uint32 implicit
+  field 2 peer uint32 implicit
+  field 3 before_seq uint32 implicit
+  field 4 count uint32 implicit
+message PullPrivateChatRsp
+  field 1 retcode int32 implicit
+  field 2 messages open_shen.common.ChatMessageBin repeated
+message PullRecentChatReq
+  field 1 uid uint32 implicit
+message PullRecentChatRsp
+  field 1 retcode int32 implicit
+  field 2 chats RecentChat repeated
 message PutSettingReq
   field 1 key string implicit
   field 2 value_json string implicit
   field 3 updated_by string implicit
 message PutSettingRsp
   field 1 retcode int32 implicit
+message ReadPrivateChatNotify
+  field 1 uid uint32 implicit
+  field 2 peer uint32 implicit
 message ReannounceReq
   field 1 players PlayerStatus repeated
   field 2 homes AnnouncedHomeBody repeated
@@ -509,6 +597,10 @@ message ReannounceRsp
   field 1 retcode int32 implicit
   field 2 conflicting_uids uint32 repeated
   field 3 conflicting_homes uint32 repeated
+message RecentChat
+  field 1 peer uint32 implicit
+  field 2 last open_shen.common.ChatMessageBin implicit
+  field 3 unread uint32 implicit
 message RegisterServerReq
   field 1 endpoints Endpoint repeated
   field 2 commands CommandInfo repeated
@@ -521,6 +613,11 @@ message RegisteredCommand
 message ReleaseHomeNotify
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
+message RemoveBlacklistReq
+  field 1 uid uint32 implicit
+  field 2 other uint32 implicit
+message RemoveBlacklistRsp
+  field 1 retcode int32 implicit
 message RemoveCalendarEntriesReq
   field 1 keys CalendarKeyBin repeated
 message RemoveCalendarEntriesRsp
@@ -594,6 +691,15 @@ message SendMailRsp
   field 1 retcode int32 implicit
   field 2 mail_id uint32 implicit
   field 3 duplicate bool implicit
+message SendPrivateChatReq
+  field 1 from uint32 implicit
+  field 2 to uint32 implicit
+  field 3 text string implicit oneof body
+  field 4 icon uint32 implicit oneof body
+message SendPrivateChatRsp
+  field 1 retcode int32 implicit
+  field 2 seq uint32 implicit
+  field 3 at_ms uint64 implicit
 message ServerAnnounce
   field 1 text string implicit
   field 2 seconds uint32 implicit
@@ -630,6 +736,12 @@ message SetCalendarEntriesReq
 message SetCalendarEntriesRsp
   field 1 retcode int32 implicit
   field 2 revision uint64 implicit
+message SetFriendRemarkReq
+  field 1 uid uint32 implicit
+  field 2 other uint32 implicit
+  field 3 remark string implicit
+message SetFriendRemarkRsp
+  field 1 retcode int32 implicit
 message SetPermissionsReq
   field 1 account_id uint32 implicit
   field 2 permissions string implicit
@@ -646,6 +758,12 @@ message Setting
   field 4 updated_by string implicit
 message SettingChangedNotify
   field 1 setting Setting implicit
+message SocialPushNotify
+  field 1 uid uint32 implicit
+  field 2 asked FriendAsked implicit oneof push
+  field 3 added FriendAdded implicit oneof push
+  field 4 removed FriendRemoved implicit oneof push
+  field 5 chat ChatReceived implicit oneof push
 message SpawnOp
   field 1 kind SpawnKind implicit
   field 2 id uint32 implicit
@@ -713,6 +831,9 @@ message UpdateMailsRsp
   field 1 retcode int32 implicit
   field 2 mail_ids uint32 repeated
   field 3 mails open_shen.common.MailBin repeated
+message UpdatePlayerBriefNotify
+  field 1 uid uint32 implicit
+  field 2 brief open_shen.common.PlayerBrief implicit
 message VerifyAuthkeyReq
   field 1 authkey string implicit
 message VerifyAuthkeyRsp
@@ -788,6 +909,18 @@ enum MailUpdateOp
   value 2 MAIL_UPDATE_OP_STAR
   value 3 MAIL_UPDATE_OP_UNSTAR
   value 4 MAIL_UPDATE_OP_DELETE
+enum PeerEditKind
+  value 0 PEER_EDIT_KIND_NONE
+  value 1 PEER_EDIT_KIND_ASK
+  value 2 PEER_EDIT_KIND_ASKED
+  value 3 PEER_EDIT_KIND_ACCEPT
+  value 4 PEER_EDIT_KIND_ACCEPTED
+  value 5 PEER_EDIT_KIND_REJECT
+  value 6 PEER_EDIT_KIND_DELETE
+  value 7 PEER_EDIT_KIND_DELETED
+  value 8 PEER_EDIT_KIND_BLOCK
+  value 9 PEER_EDIT_KIND_BLOCKED
+  value 10 PEER_EDIT_KIND_CHAT_PEER
 enum PlayerPresence
   value 0 PLAYER_PRESENCE_NONE
   value 1 PLAYER_PRESENCE_ONLINE

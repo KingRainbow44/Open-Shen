@@ -3,7 +3,7 @@ use std::time::Duration;
 use open_shen_multi::{MultiConfig, MultiError, MultiService, run};
 use open_shen_transport::catalogue::{multi, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
-use open_shen_transport::proto::{GetMailsReq, ListServersRsp, ServerInfo};
+use open_shen_transport::proto::{GetFriendsReq, GetMailsReq, ListServersRsp, ServerInfo};
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
     QueueGroup, Region, Scope, ServerId, ServiceKind,
@@ -183,6 +183,50 @@ async fn a_running_multi_serves_the_mail_subjects_of_its_partitions_only() {
         "no dbgate, so the served partition answers unavailable: {answered:?}"
     );
     let other = game.route_part(&multi::MAIL_LIST, 0);
+    let unserved = game.request(&other, &request, &Context::default()).await;
+    assert!(
+        matches!(unserved, Err(BrokerError::NoResponders { .. })),
+        "{unserved:?}"
+    );
+
+    shutdown.cancel();
+    running.await.unwrap().unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_running_multi_serves_the_social_subjects_of_its_partitions_only() {
+    let (bus, mut tasks, shutdown) = (
+        InProcessBus::new(),
+        JoinSet::new(),
+        CancellationToken::new(),
+    );
+    fake_node(&bus, Vec::new(), &mut tasks).await;
+    let ours = config(&[MultiService::Social], 2, &[1]);
+    let running = tokio::spawn(run(
+        ours,
+        broker(&bus, ServiceKind::Multi, 1),
+        shutdown.clone(),
+    ));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let game = broker(&bus, ServiceKind::Game, 4);
+    let request = GetFriendsReq {
+        uid: 7,
+        ..GetFriendsReq::default()
+    };
+    let ours = game.route_part(&multi::SOCIAL_FRIEND_LIST, 1);
+    let answered = game.request(&ours, &request, &Context::default()).await;
+    assert!(
+        matches!(
+            answered,
+            Err(BrokerError::Remote {
+                status: FailStatus::Unavailable,
+                ..
+            })
+        ),
+        "no dbgate, so the served partition answers unavailable: {answered:?}"
+    );
+    let other = game.route_part(&multi::SOCIAL_FRIEND_LIST, 0);
     let unserved = game.request(&other, &request, &Context::default()).await;
     assert!(
         matches!(unserved, Err(BrokerError::NoResponders { .. })),

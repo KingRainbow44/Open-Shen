@@ -14,7 +14,8 @@ conversions to `open-shen-types`.
 - `proto/common.proto`: `VecBin`, `CountBin`, `ItemCount`, `PingReq` and `PingRsp` for the
   broker's `server.ping`, multi's `MailBody` (with `MailAttachment`, `MailTemplate`, `MailText`,
   `MailImportance`), `MailBin` (with `MailAttachmentState`, `MailSource`), `CalendarEntryBin`
-  (with `EntryConditionBin`) and `BlueprintBin`; none ever changes shape.
+  (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`),
+  `FriendBin`, `FriendAskBin` and `ChatMessageBin`; none ever changes shape.
 - `src/lib.rs`: `From` between `VecBin` and `Vec3`, and between the proto and types `ItemCount`;
   lock, conversion and golden-byte tests.
 - `src/proto.rs`: Includes the generated `open_shen.common.rs`.
