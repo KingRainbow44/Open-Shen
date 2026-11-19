@@ -21,10 +21,13 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::{Context, ServerId};
 use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
-use super::judge::{InFlight, Judgement, agree_slots, guest_can_apply, host_judges};
+use super::judge::{
+    InFlight, Judgement, agree_slots, guest_can_apply, host_judges, host_takes_guests,
+};
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
 use crate::save::{LeaveReason, leave_world};
@@ -116,7 +119,7 @@ fn on_availability(
     }
 }
 
-/// The host's answer; an agreed apply that no longer fits keeps its entry until it expires.
+/// The owner's answer, as official; an agreed apply that no longer fits keeps its entry.
 fn on_apply_result(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -128,6 +131,9 @@ fn on_apply_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterMpResultRsp::default()
     };
+    if ctx.uid != world.resource::<WorldState>().owner {
+        return rsp(Retcode::FAIL);
+    }
     let applicant = Uid(req.apply_uid);
     let pending = world
         .get_resource::<ApplyBook>()
@@ -137,7 +143,8 @@ fn on_apply_result(
     };
     let now = world.resource::<WallClock>().now();
     if req.is_agreed {
-        if let Err(retcode) = agree_slots(world, now) {
+        let fits = host_takes_guests(world, ctx.player).and_then(|()| agree_slots(world, now));
+        if let Err(retcode) = fits {
             return rsp(retcode);
         }
         let until = now.saturating_add(times(world).enter_ttl);
@@ -473,10 +480,11 @@ mod tests {
     use open_shen_proto::game::PlayerLoginRsp;
     use open_shen_transport::proto::{SavePlayerRsp, SaveResult, transfer_target};
     use open_shen_transport::tunnel::{CloseReason, TunnelEvent};
-    use open_shen_world_scene::enter::{LeavingWorld, TransferReason};
+    use open_shen_world_scene::enter::{LeavingWorld, ScenePresence, TransferReason};
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::testing::{self, Coop, GUEST, HOST, THERE};
+    use crate::coop::testing::{self, Coop, GUEST, HOST, NOW, THERE};
     use crate::runtime::testing::Sent;
 
     fn apply_to(host: Uid) -> Packet {
@@ -529,6 +537,80 @@ mod tests {
 
     fn to_host() -> transfer_target::Target {
         transfer_target::Target::PlayerUid(HOST.0)
+    }
+
+    const APPLICANT: Uid = Uid(40001);
+
+    /// The host in its world with `APPLICANT`'s apply pending.
+    fn booked() -> (
+        std::sync::Arc<open_shen_ecs::prelude::Registry>,
+        World,
+        Entity,
+    ) {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let pending = PendingApply {
+            kind: ApplyKind::WORLD,
+            reply_game: ServerId::new(1).unwrap(),
+            until: UnixMillis(NOW.0 + 20_000),
+        };
+        let mut book = world.get_resource_or_init::<ApplyBook>();
+        book.0.insert(APPLICANT, pending);
+        (registry, world, host)
+    }
+
+    fn answered_by(world: &mut World, uid: Uid, is_agreed: bool) -> Retcode {
+        let player = world.resource::<PlayerIndex>().get(uid).unwrap();
+        let ctx = HandlerCtx {
+            uid,
+            player,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let req = PlayerApplyEnterMpResultReq {
+            apply_uid: APPLICANT.0,
+            is_agreed,
+            ..PlayerApplyEnterMpResultReq::default()
+        };
+        Retcode(on_apply_result(world, &ctx, req).retcode)
+    }
+
+    fn still_pending(world: &World) -> bool {
+        world.resource::<ApplyBook>().0.contains_key(&APPLICANT)
+    }
+
+    fn allowed(world: &World) -> usize {
+        let allowed = world.get_resource::<AllowedGuests>();
+        allowed.map_or(0, |allowed| allowed.reserved(NOW))
+    }
+
+    #[test]
+    fn a_guests_answer_to_the_hosts_apply_is_refused() {
+        let (registry, mut world, _) = booked();
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert_eq!(answered_by(&mut world, GUEST, true), Retcode::FAIL);
+        assert_eq!(answered_by(&mut world, GUEST, false), Retcode::FAIL);
+        assert!(still_pending(&world));
+        assert_eq!(allowed(&world), 0);
+        assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
+        assert_eq!(allowed(&world), 1);
+    }
+
+    #[test]
+    fn a_host_leaving_or_alone_in_a_dungeon_cannot_agree() {
+        let (_, mut world, host) = booked();
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::Dungeon;
+        let in_dungeon = answered_by(&mut world, HOST, true);
+        assert_eq!(in_dungeon, Retcode::MP_PLAYER_IN_DUNGEON);
+        world.get_mut::<ScenePresence>(host).unwrap().kind = SceneKind::BigWorld;
+        world.entity_mut(host).insert(LeavingWorld);
+        let leaving = answered_by(&mut world, HOST, true);
+        assert_eq!(leaving, Retcode::MP_TARGET_ENTERING_OTHER);
+        assert!(still_pending(&world));
+        assert_eq!(allowed(&world), 0);
+        assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
+        assert!(!still_pending(&world));
     }
 
     #[tokio::test(start_paused = true)]

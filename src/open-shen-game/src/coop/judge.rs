@@ -7,8 +7,8 @@ use open_shen_player_core::basic::{is_open, prop};
 use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
 use open_shen_types::{Retcode, Uid, UnixMillis};
-use open_shen_world_scene::enter::{in_dungeon, in_own_main_world, is_entering};
-use open_shen_world_scene::world::WorldState;
+use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, is_entering};
+use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use super::admit::AllowedGuests;
 use super::apply::Applying;
@@ -106,6 +106,17 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
         return Err(Retcode::MP_ALLOW_ENTER_PLAYER_FULL);
     }
 
+    Ok(())
+}
+
+/// Official `checkMyWorldEnterable` on the host: not leaving the world, not alone in a dungeon.
+pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
+    if world.get::<LeavingWorld>(host).is_some() {
+        return Err(Retcode::MP_TARGET_ENTERING_OTHER);
+    }
+    if in_dungeon(world, host) && world.resource::<WorldState>().mode == WorldMode::Single {
+        return Err(Retcode::MP_PLAYER_IN_DUNGEON);
+    }
     Ok(())
 }
 
