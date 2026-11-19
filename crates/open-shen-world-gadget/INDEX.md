@@ -16,7 +16,8 @@ monster weapons and the monster death pipeline.
   chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
   and the empty drop rows by table. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
-- `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
+  `proto/schema.lock`.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
@@ -194,11 +195,13 @@ monster weapons and the monster death pipeline.
   monster's scene.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
-  for the first time, owned like `MonsterDied`'s drops with no killer. Not saved.
+  for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
   Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
   tens digit changes, the old one kept as `LastHpPercent`.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
+  - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
+    unloads, return and hit it below 60 percent again; no second particle drops.
   - [ ] **In-game:** fight a monster whose group script watches
     `EVENT_SPECIFIC_MONSTER_HP_CHANGE`; the server log shows the trigger each time its HP crosses
     a tenth.
@@ -215,8 +218,8 @@ monster weapons and the monster death pipeline.
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`) and `force_alert`
-  (`MonsterForceAlertNotify` to group viewers) and `Summoned` (nothing writes it until plan 045's
-  summon action).
+  (`MonsterForceAlertNotify` to group viewers), `Summoned` (nothing writes it until plan 045's
+  summon action), and the saved `DroppedHpPercent` restored at the group's load.
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI
@@ -239,6 +242,8 @@ monster weapons and the monster death pipeline.
   the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
   saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
+  `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
+  as official `GroupMonsterBin`, restored to the monster the load's spawn creates.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.

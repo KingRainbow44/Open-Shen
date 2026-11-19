@@ -34,6 +34,8 @@ use tracing::warn;
 
 use crate::error::SpawnError;
 use crate::gadget::{BORN, MISS, vision_level};
+use crate::monster::hp_drop::DroppedHpPercent;
+use crate::persist::SavedMonsters;
 
 macro_rules! monster_kinds {
     ($($variant:ident = $code:literal => $name:literal,)*) => {
@@ -265,6 +267,12 @@ pub(crate) fn build_member(
         script: Some(script),
     };
     let monster = spawn_monster(world, spawn)?;
+    let saved = world
+        .get_mut::<SavedMonsters>(spec.group)
+        .and_then(|mut saved| saved.0.remove(&spec.config_id));
+    if let Some(dropped) = saved {
+        world.entity_mut(monster).insert(DroppedHpPercent(dropped));
+    }
     let kind = world
         .get::<Monster>(monster)
         .map_or(0, |state| state.kind.code());

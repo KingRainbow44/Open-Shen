@@ -87,6 +87,7 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
     r.persist(persist::GADGET_PARTS);
+    r.persist(persist::MONSTER_PARTS);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
