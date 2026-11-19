@@ -216,7 +216,7 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
     );
     assert!(item.materials.get(ItemId(900002)).unwrap().use_on_gain);
     assert!(item.reliquaries.contains(ItemId(90001)));
-    let drops = &resources.drop().drops;
+    let drops = &resources.drops().drops;
     assert_eq!(drops.len(), 2);
     assert_eq!(drops.get(DropId(9000000)).unwrap().entries.len(), 2);
     let sub = drops.get(DropId(9000100)).unwrap();
@@ -356,7 +356,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
 
     let resources = pack.load_areas(&[Area::Drop]).unwrap();
 
-    assert!(resources.drop().drops.is_empty());
+    assert!(resources.drops().drops.is_empty());
 }
 
 #[test]
@@ -936,7 +936,7 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     let mora = item.materials.get(ItemId(202)).unwrap();
     assert_eq!(mora.item_type, ItemType::Virtual);
     assert_eq!(item.reliquaries.len(), 4352);
-    let drops = &resources.drop().drops;
+    let drops = &resources.drops().drops;
     for row in drops.iter() {
         assert!(matches!(row.random_type, 0 | 1), "drop {}", row.id);
     }

@@ -42,7 +42,7 @@ pub fn roll(
             *held = held.saturating_add(count);
             continue;
         }
-        let Some(row) = pack.drop().drops.get(DropId(id)) else {
+        let Some(row) = pack.drops().drops.get(DropId(id)) else {
             warn!("drop {drop}: {id} is neither an item nor a drop row, nothing dropped");
             return Vec::new();
         };
@@ -100,7 +100,7 @@ fn is_live_child(pack: &ResourcePack, entry: &DropEntry, player_level: u32) -> b
     if is_item(pack, entry.id) {
         return true;
     }
-    pack.drop()
+    pack.drops()
         .drops
         .get(DropId(entry.id))
         .is_some_and(|row| !row.entries.is_empty() && holds_level(row, player_level))
@@ -216,7 +216,7 @@ mod tests {
             .unwrap(),
             ..WeaponTables::default()
         });
-        pack.set_drop(DropTables {
+        pack.set_drops(DropTables {
             drops: Table::from_rows("Server/DropTable.json", drops).unwrap(),
         });
         pack

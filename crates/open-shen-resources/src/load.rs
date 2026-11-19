@@ -134,7 +134,7 @@ impl ResourcePack {
         self.gadget = Some(tables);
     }
 
-    pub fn set_drop(&mut self, tables: DropTables) {
+    pub fn set_drops(&mut self, tables: DropTables) {
         self.drop = Some(tables);
     }
 
@@ -181,7 +181,8 @@ impl ResourcePack {
             .expect("gadget tables requested at startup")
     }
 
-    pub fn drop(&self) -> &DropTables {
+    /// Not `drop`: through an `Arc` that name resolves to `Drop::drop`.
+    pub fn drops(&self) -> &DropTables {
         self.drop
             .as_ref()
             .expect("drop tables requested at startup")
