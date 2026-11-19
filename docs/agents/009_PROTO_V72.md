@@ -451,6 +451,9 @@ tokens):
 - `v72_get_player_token_req_reads_lang_at_793_and_account_type_at_15`
 - `v72_client_set_game_time_req_is_the_7_2_skip_player_game_time_pair`
 - `v72_change_avatar_req_takes_the_client_numbering`
+- `v72_change_avatar_req_reads_is_move_at_14`
+- `v72_store_weight_limit_notify_carries_every_count_limit`
+- `v72_player_enter_scene_notify_carries_the_first_login_flag_at_12_and_skip_ui_at_1345`
 - `v72_player_enter_scene_notify_masks_the_prev_scene_id_at_5`, and one each for
   `dungeon_difficulty_type` 941, `create_player_uid` 957, `template_loading_id` 2008 and
   `extra_pos_scene_id` 46, each against the wire value the client's decode inverts
@@ -478,8 +481,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [ ] **In-game:** open party setup and swap a member; the party UI shows the new member and the
   server log shows the same team id the client chose.
 - [ ] **In-game:** switch the active party member while standing, then while running; the new
-  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows which of the
-  unmapped bools 14 and 10 follows the movement, the one that is `is_move`.
+  member takes over each time, and the gate trace of each `ChangeAvatarReq` shows `is_move` set
+  exactly when `move_pos` is.
+- [ ] **In-game:** log in, pick up a material and open the bag; the capacity reads the configured
+  material limit (2600 from the 7.2 const table) instead of `/0`, and the bag closes.
 - [ ] **In-game:** stand idle for five minutes; the session stays connected on `PingReq` and
   `PingRsp`.
 
@@ -554,8 +559,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
 3. 7.2 `ChangeAvatarReq` has two bools, 14 and 10, for base `is_move` and one field base lacks;
-   AstaPS parks both and the client recovery does not say which is which. Until the in-game check
-   shows it, v72 leaves `is_move` out.
+   AstaPS parks both. The second client recovery reads 14 as `is_move`: only the client's builder
+   that fills `move_pos` sets it, always to true, and 10 comes from a caller argument. v72 now
+   maps 14; does that static reading stand, or does `is_move` wait for the in-game check?
 
 ## Progress
 
@@ -717,3 +723,27 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `scene_time` 3) and `argument_type` 6 = 7, decode to `CombatData::EntityMove` and round-trip.
   Seen failing with v72's `combat_data` moved to 9 (the bytes land in `unknown_fields`). Every
   golden test listed above now exists.
+- [11-18-2026] (21:23:34) Second static client recovery, after the 7.2 bag showed its capacity
+  as `/0` and would not close. Every new golden test was seen failing before the regeneration.
+  - `StoreWeightLimitNotify`: `reliquary_count_limit` 1, `material_count_limit` 14,
+    `weapon_count_limit` 9 and `furniture_count_limit` 5. The client's limit handler files each
+    uint32 under an `ItemType` (3, 2, 4, 6) in its per item type limit table. The other two
+    unnamed uint32s, 4 and 7, are not read by that handler; base has only placeholders for them.
+  - `PlayerEnterSceneNotify`: `is_skip_ui` 1345, which the client turns into its
+    DirectlySetPos loading mode (hk4e-sources sets it for a Lua transfer that skips the UI), and
+    `is_first_login_enter_scene` 12 by elimination, the only other unnamed bool.
+  - `ChangeAvatarReq.is_move` 14 (open question 3 reworded): only the builder that fills
+    `move_pos` sets it, always true; bool 10 is a caller argument base lacks.
+  - Still unrecovered: `PlayerLoginRsp` `is_new_player`, `player_data_version` and the other
+    absent fields. The client's login handler reads the unnamed bools 2 and 389 and uint32s
+    259 and 1331, but only into unnamed state, so nothing ties a number to a base name.
+    `GetPlayerTokenRsp` (`gm_uid`, `reg_platform`, `account_type`, `is_proficient_player`,
+    `is_login_white_list`, `is_watchdog_uid`) and `GetPlayerTokenReq` `account_ext` and
+    `psn_region` were not read further: the earlier size and token deductions still give pairs,
+    not one number each. `PlayerLoginReq` is client-to-server and the gate fills its base
+    fields itself. `AvatarDataNotify` has one unpaired list, 14; whether base's
+    `owned_trails_list` is the trace effect list M4 adds is a naming question, so it stays out.
+    Nested login types still lack `AbilityScalarValueEntry`'s four fields, `is_serverbuff_modifier`
+    in three ability types, `SceneEntityAiInfo.is_ai_open`, `SceneGadgetInfo.trifle_item` and
+    `SceneMonsterInfo` `kill_num` and `monster_route`; none was attempted.
+  - Gap summary: 1189 base fields absent; other counts unchanged.
