@@ -113,7 +113,7 @@ fn land(
     items.iter().map(bag).collect()
 }
 
-/// Ground and shown lines `classify` refuses skip the check: they never reach a bag store.
+/// A ground or shown line `classify` refuses skips the check: pickup refuses it, `grant` drops it.
 fn bag_checked(data: &ResourcePack, drops: &[Landed]) -> Vec<ItemCount> {
     drops
         .iter()
