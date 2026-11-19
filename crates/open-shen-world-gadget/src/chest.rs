@@ -24,6 +24,15 @@ pub struct Chest {
     pub drop_tag: Option<String>,
     /// The script's `level`, which picks the `drop_tag` row.
     pub level: u32,
+    pub kind: ChestKind,
+}
+
+/// Official `ChestComp`, `BossChestComp` and `BlossomChestComp`; only `Common` is built.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChestKind {
+    Common,
+    Boss,
+    Blossom,
 }
 
 impl Chest {
@@ -35,6 +44,11 @@ impl Chest {
             drop_count: script.and_then(|script| script.drop_count).unwrap_or(1),
             drop_tag: script.and_then(|script| script.drop_tag.clone()),
             level: script.map_or(0, |script| script.level),
+            kind: match script {
+                Some(script) if script.is_boss_chest => ChestKind::Boss,
+                Some(script) if script.is_blossom_chest => ChestKind::Blossom,
+                _ => ChestKind::Common,
+            },
         }
     }
 }
@@ -70,6 +84,11 @@ pub(crate) fn check(world: &World, uid: Uid, gadget: Entity) -> Result<(), Retco
 
 /// After official `findDropIdCountByFallbackDropIdOrDropTag`: the drop id, else the tag's row.
 pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<InteractReward, Retcode> {
+    // Boss and blossom chests would open free at the wrong level, so they stay shut until built.
+    if chest.kind != ChestKind::Common {
+        debug!("{:?} chest refused: not built", chest.kind);
+        return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
+    }
     let (drop, count) = match (chest.drop, &chest.drop_tag) {
         (Some(drop), _) => (drop, chest.drop_count),
         (None, Some(tag)) => {
@@ -355,6 +374,20 @@ mod tests {
     }
 
     #[test]
+    fn boss_and_blossom_chests_refuse_to_open_until_their_kinds_are_built() {
+        let boss =
+            ", drop_tag = \"low chest\", boss_chest = { monster_config_id = 1001, resin = 60 }";
+        for fields in [boss, ", chest_drop_id = 2000, is_blossom_chest = true"] {
+            let (harness, _, chest) = harness_at(6, fields);
+            assert_eq!(
+                try_open(&harness, OWNER, chest),
+                Err(Retcode::GADGET_INTERACT_COND_NOT_MEET),
+                "{fields}"
+            );
+        }
+    }
+
+    #[test]
     fn a_drop_tag_below_its_lowest_min_level_refuses_to_open() {
         let (harness, _, chest) = harness_at(0, ", drop_tag = \"low chest\"");
         assert_eq!(
@@ -393,6 +426,20 @@ mod tests {
         assert_eq!(tag_only.drop, None);
         assert_eq!(tag_only.drop_tag.as_deref(), Some("tag"));
         assert_eq!(tag_only.level, 1);
+        assert_eq!(tag_only.kind, ChestKind::Common);
+    }
+
+    #[test]
+    fn a_boss_chest_table_wins_over_the_blossom_flag() {
+        let script = |is_boss_chest, is_blossom_chest| GadgetScript {
+            is_boss_chest,
+            is_blossom_chest,
+            ..crate::testing::gadget_script()
+        };
+        let kind = |boss, blossom| Chest::from_script(Some(&script(boss, blossom))).kind;
+        assert_eq!(kind(true, true), ChestKind::Boss);
+        assert_eq!(kind(false, true), ChestKind::Blossom);
+        assert_eq!(kind(false, false), ChestKind::Common);
     }
 
     #[test]

@@ -13,8 +13,9 @@ pipeline.
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `proto/save.proto`: Save part `GroupGadgetsCompBin`; pinned by `proto/schema.lock`.
-- `src/chest.rs`: `Chest`, `ChestOpened`, the chest check, the reward (drop id, else the
-  `drop_tag` row of 017's `ChestDrops` at the script level) and open, the opened chest record that
+- `src/chest.rs`: `Chest`, `ChestKind`, `ChestOpened`, the chest check, the reward (boss and
+  blossom chests refuse; drop id, else the `drop_tag` row of 017's `ChestDrops` at the script
+  level) and open, the opened chest record that
   outranks script and saved state, and the opened chest cleanup once its group unloads.
   - [ ] **In-game:** open a common chest in Mondstadt (a `drop_tag` chest such as
     `解谜低级蒙德`); it plays the open animation and its items reach the bag. Refuses
@@ -29,6 +30,8 @@ pipeline.
     then with `ChestRecords::Clear` keeping the chest; it opens again.
   - [ ] **In-game:** try a chest whose `drop_tag` has no `Server/ChestDrop` row at its level;
     it refuses to open (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
+  - [ ] **In-game:** try to open a world boss chest in Mondstadt after the boss falls (gadget
+    70210106, a `boss_chest` table); it refuses (`GADGET_INTERACT_COND_NOT_MEET`) and stays closed.
   - [ ] **In-game:** try to open a chest still locked by its puzzle; the client shows the locked
     message and nothing drops.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState` Lua
