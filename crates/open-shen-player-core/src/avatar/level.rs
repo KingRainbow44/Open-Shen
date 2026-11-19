@@ -738,7 +738,11 @@ mod tests {
         let player = harness.player;
         set_prop(&mut harness.world, player, PlayerProp::PlayerLevel, 15);
         let view = WorldAvatarView {
-            entity_id: Some(|_, _| Some(EntityId::from_raw(0x0800_0007))),
+            entity_id: Some(|world, entity| {
+                world
+                    .get::<AvatarCore>(entity)
+                    .map(|_| EntityId::from_raw(0x0800_0007))
+            }),
         };
         harness.world.insert_resource(view);
         harness.sent();
