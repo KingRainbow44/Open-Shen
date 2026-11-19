@@ -47,11 +47,13 @@ pub use gadget::{
 };
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
-pub use monster::death::{MonsterDied, kill_monster};
+pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
 pub use monster::hate::{HateList, engaged_players};
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::route::{MonsterRoute, set_monster_route};
-pub use monster::{Monster, MonsterKind, MonsterSpawn, MonsterWeapon, force_alert, spawn_monster};
+pub use monster::{
+    Monster, MonsterKind, MonsterSpawn, MonsterWeapon, Summoned, force_alert, spawn_monster,
+};
 pub use npc::{Npc, NpcSpawn, spawn_npc};
 pub use platform::{
     Platform, PlatformKind, PlatformRun, PointArraySetup, RecordMode, RouteType,

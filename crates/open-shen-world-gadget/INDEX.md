@@ -163,11 +163,13 @@ monster weapons and the monster death pipeline.
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
     the host kills the hilichurl and the guest gets its drops too.
-- `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
-  counts before the despawn), `MonsterDied` (script `drop` and `drop_tag`, monster level, excel
-  `kill_drop`, drop owners: engaged players, else the killer, else the world owner) and
+- `src/monster/death.rs`: `kill_monster` (a script kill, `SubScript`), the official
+  `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
+  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players, else the
+  killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
+  `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is
-  `ANY_MONSTER_DIE`'s `param2`.
+  `ANY_MONSTER_DIE`'s `param2` and its `HpReason` both death events' `param3`.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
@@ -208,7 +210,8 @@ monster weapons and the monster death pipeline.
   group builder (a script spawn's born type) raising `ANY_MONSTER_LIVE` (at the adjusted level,
   `param2` 1 for script and tide spawns), the `SceneMonsterInfo` hook (with the script's
   `ai_config_id`) and `force_alert`
-  (`MonsterForceAlertNotify` to group viewers).
+  (`MonsterForceAlertNotify` to group viewers) and `Summoned` (nothing writes it until plan 045's
+  summon action).
   - [ ] **In-game:** walk towards a hilichurl camp and away again; the hilichurls appear in their
     script poses with their clubs as you approach and vanish once out of range.
   - [ ] **In-game:** walk into a hilichurl camp; the hilichurls notice the avatar and attack (AI

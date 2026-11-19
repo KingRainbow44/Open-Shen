@@ -100,6 +100,13 @@ pub struct MonsterWeapon {
     pub monster: Entity,
 }
 
+/// On a monster another summoned; official `is_alive_by_owner_` makes it die with `summoner`.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Summoned {
+    pub summoner: Entity,
+    pub alive_by_owner: bool,
+}
+
 /// `script` is the group entry for group monsters; `entity` an entity to spawn onto.
 pub struct MonsterSpawn<'a> {
     pub entity: Option<Entity>,
