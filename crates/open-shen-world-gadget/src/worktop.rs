@@ -30,13 +30,17 @@ impl Worktop {
         let Some(script) = script else {
             return Self::default();
         };
+        let guest_can_operate = script.is_guest_can_operate;
         let Some(config) = &script.worktop_config else {
-            return Self::default();
+            return Self {
+                guest_can_operate,
+                ..Self::default()
+            };
         };
         Self {
             options: config.init_options.clone(),
+            guest_can_operate,
             persistent: script.persistent && config.is_persistent,
-            ..Self::default()
         }
     }
 }
@@ -238,6 +242,23 @@ mod tests {
         let held = harness.world.get::<Worktop>(worktop).unwrap();
         assert_eq!(held.options, BTreeSet::from([2, 4]));
         assert!(!held.persistent);
+        assert!(!held.guest_can_operate);
+    }
+
+    #[test]
+    fn a_worktop_lets_guests_operate_when_its_script_says_so() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {WORKTOP}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1, is_guest_can_operate = true, \
+               worktop_config = {{ init_options = {{ 4 }} }} }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let worktop = harness.gadget(group, 1).unwrap();
+        assert!(harness.world.get::<Worktop>(worktop).unwrap().guest_can_operate);
     }
 
     #[test]
