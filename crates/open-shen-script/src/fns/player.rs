@@ -16,7 +16,8 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "MarkGroupLuaAction", mark_action)?;
     bind(lua, lib, "GetPlayerItemNum", get_player_item_num)?;
     bind(lua, lib, "IsPlayerTransmittable", is_player_transmittable)?;
-    bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)
+    bind(lua, lib, "IsPlayerAllAvatarDie", is_player_all_avatar_die)?;
+    bind(lua, lib, "GetPlayerVehicleType", get_player_vehicle_type)
 }
 
 /// Official `Scene::findPlayer`: an online player standing in the frame's scene.
@@ -44,6 +45,13 @@ fn is_player_all_avatar_die(cx: &mut ScriptCx, uid: u32) -> Result<bool, ScriptE
     });
 
     Ok(!alive)
+}
+
+/// Official `getCurVehicleType` is 0 off a vehicle, and no vehicle is built yet.
+fn get_player_vehicle_type(cx: &mut ScriptCx, uid: u32) -> Result<i64, ScriptError> {
+    scene_player(cx, uid)
+        .map(|_| 0)
+        .ok_or(ScriptError::NoPlayer(Uid(uid)))
 }
 
 /// Official: the player is in the frame's scene and has no transfer under way.
@@ -181,5 +189,21 @@ mod tests {
             harness.log(),
             ["7 true", "7 true", "7 false", "7 true", "7 true", "7 true"]
         );
+    }
+
+    #[test]
+    fn a_player_in_the_scene_rides_no_vehicle() {
+        let script = calls(&format!(
+            "Record(context, ScriptLib.GetPlayerVehicleType(context, {owner}))\n\
+             Record(context, ScriptLib.GetPlayerVehicleType(context, 99))",
+            owner = OWNER.0
+        ));
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.notify(group);
+        harness.enter_owner();
+        harness.notify(group);
+
+        assert_eq!(harness.log(), ["7 -1", "7 -1", "7 0", "7 -1"]);
     }
 }
