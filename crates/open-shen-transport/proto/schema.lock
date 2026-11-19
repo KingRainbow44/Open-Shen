@@ -131,6 +131,10 @@ message Envelope
   field 6 uid uint32 implicit
   field 7 status ReplyStatus implicit
   field 8 error string implicit
+message FieldRemapEntry
+  field 1 message string implicit
+  field 2 field string implicit
+  field 3 number uint32 implicit
 message FindPlayerReq
   field 1 uid uint32 implicit oneof by
   field 2 account_id uint32 implicit oneof by
@@ -346,6 +350,24 @@ message PlayerStatus
   field 5 session_id uint32 implicit
 message PlayerStatusNotify
   field 1 players PlayerStatus repeated
+message ProtoClearRemapsReq
+  field 1 version string implicit
+message ProtoClearRemapsRsp
+  field 1 retcode int32 implicit
+  field 2 error string implicit
+message ProtoLoadSchemaReq
+  field 1 version string implicit
+  field 2 dir string implicit
+message ProtoLoadSchemaRsp
+  field 1 retcode int32 implicit
+  field 2 error string implicit
+  field 3 warnings string repeated
+message ProtoRemapReq
+  field 1 version string implicit
+  field 2 entries FieldRemapEntry repeated
+message ProtoRemapRsp
+  field 1 retcode int32 implicit
+  field 2 error string implicit
 message PutSettingReq
   field 1 key string implicit
   field 2 value_json string implicit

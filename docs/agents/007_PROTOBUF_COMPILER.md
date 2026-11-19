@@ -347,7 +347,9 @@ base numbering a tunnel or `GamePayload` carries is the same in every build that
 
 `correlate.rs` works on a small view (names, numbers, shapes, options) that is built from the IR at
 build time and from a base descriptor set at runtime, so the runtime loader pairs by exactly these
-rules.
+rules. 006's descriptors carry what the view needs beyond names and shapes: `MessageDescriptor::
+command` (the stable command id) and `FieldDescriptor::alts`. Shared messages are the ones the
+base crate's `SHARED_FILES` define (agent).
 
 Missing things are not errors (warnings, counted in the summary):
 
@@ -617,16 +619,66 @@ the compiled tables for anything it does not cover.
 ```rust
 #[cfg(feature = "runtime")]
 pub fn load_version_schema(
-    base: &DescriptorSet,
+    base: &DescriptorSet,                 // the base crate's DESCRIPTORS
+    shared_files: &[(&str, &str)],        // the base crate's SHARED_FILES: import name, text
+    compiled: &CompiledVersion<'_>,
     version_dir: &Path,
-    shift: u32,
 ) -> Result<LoadOutcome, LoadError>;
+
+pub struct CompiledVersion<'a> {         // (agent)
+    pub name: &'a str,                    // "v72", the diagnostics' scope
+    pub set: &'a DescriptorSet,           // the version crate's DESCRIPTORS
+    pub first_packets: &'a [(u16, u16)],  // FIRST_PACKETS: (base command, compiled cmd id)
+}
 
 pub struct LoadOutcome {
     pub schema: LoadedSchema,             // 006's type, handed to the version crate
     pub report: LoadReport,
 }
+
+pub struct LoadReport {
+    pub warnings: Vec<Diagnostic>,        // what the build's report file lists
+    pub unpaired_fields: usize,
+}
+
+pub enum LoadError {
+    Read(CompileError),                   // the directory or a file could not be read
+    Refused { errors: Vec<Diagnostic> },  // parse or correlation errors
+}
 ```
+
+Agent decisions where the design above said nothing:
+
+- Version files import shared base files by name (`import "define.proto"`), so the base crate
+  emits `SHARED_FILES` and the loader compiles the directory beside them, as the build does. A
+  version file importing a non-shared base file fails as `Parse` (the file is not there) rather
+  than `ImportOutsideVersion`.
+- The plan's `shift` parameter is dropped: nothing in the loaded set depends on it, since the
+  version crate's `Numbering` carries `ENTITY_ID_SHIFT`.
+- The loaded set starts from the compiled version set, not base: a base message the directory
+  does not pair keeps its compiled numbers, so its gate stays shut and a directory holding part of
+  a version only changes what it covers. Shared messages take base's numbers, which every
+  version imports unchanged. Payload targets are base's, kept when the load pairs them or the
+  compiled set already listed them.
+- A directory with no `.proto` files is refused (`Manifest`). A first packet is refused only when
+  it would answer no cmd id once installed: the loaded table gives it none and gives its compiled
+  id to another message. One the directory omits or strips of its id keeps the compiled id, so a
+  partial directory loads. `CompiledVersion` carries each first packet's base command number and
+  compiled cmd id; the facade fills it from the version crate's `FIRST_PACKETS`.
+- Appended messages carry no masks, entity id marks or payloads, and only the version enums they
+  use are appended; a field whose type is outside the version and shared files is left out.
+  A version-only command's cmd id is kept in `cmd_ids` at its appended index, where `kind` finds
+  no `MessageKind`, so its decode is `UnknownCmdId`.
+- In the version crate, `kind`, `cmd_id`, `decode` and `encode` consult the installed schema's
+  `cmd_ids` first (a linear scan) and fall through to the compiled tables, except for a compiled
+  pair the loaded table broke: a compiled id it gives another kind, or a kind it gives another id,
+  answers `None`, `UnknownCmdId` or `NotInVersion`. A remap-only schema has no `cmd_ids`, so it
+  falls through everywhere. A command the compiled
+  version lacks is read under the loaded numbering with `merge_dynamic`, re-encoded in base
+  numbering and read with `Packet::decode_base` (and the reverse on encode), so base needs no
+  per-command dynamic conversion; such a packet keeps no version-only unknown fields.
+  `install_schema` opens the reflective gate of every message whose descriptor differs from the
+  compiled one.
 
 The `runtime` feature reuses protox (human ruling), so it pulls protox, and with it prost, into
 the binary that enables it; no generated code uses prost. It is off by default, and the only
@@ -728,7 +780,7 @@ pub const ORIGIN: u16 = 72;
 pub const ENTITY_ID_SHIFT: u32 = 27;
 pub const ENTITY_INDEX_BITS: u32 = 27;
 pub const CLIENT_ENTITY_MARK: u32;
-pub const FIRST_PACKETS: &[CmdId];
+pub const FIRST_PACKETS: &[(MessageKind, CmdId)];
 pub fn kind(cmd_id: CmdId) -> Option<MessageKind>;
 pub fn cmd_id(kind: MessageKind) -> Option<CmdId>;
 pub fn decode(cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
@@ -757,7 +809,7 @@ impl Version {
     pub const fn origin(self) -> u16;
     pub fn from_name(name: &str) -> Option<Version>;
     pub fn from_client_version(client_version: &str) -> Option<Version>;
-    pub fn first_packet_candidates(cmd_id: CmdId) -> &'static [Version];
+    pub fn first_packet_candidates(cmd_id: CmdId) -> Vec<Version>;
     pub fn kind(self, cmd_id: CmdId) -> Option<MessageKind>;
     pub fn cmd_id(self, kind: MessageKind) -> Option<CmdId>;
     pub fn decode(self, cmd_id: CmdId, body: &[u8]) -> Result<Packet, ProtoError>;
@@ -777,8 +829,9 @@ impl Version {
   encodes `QueryCurrRegionHttpRsp`, `RegionInfo` inside it, with the client's version (025).
 - `from_client_version` takes the dispatch `version` parameter (for example `OSRELWin7.2.0`),
   reads the first `major.minor` after the leading letters, and matches the manifest `client` value.
-- `first_packet_candidates` reads a sorted table from cmd id to versions, built once (a
-  `OnceLock`) from every enabled version crate's `FIRST_PACKETS`.
+- `first_packet_candidates` keeps each enabled version whose live `kind(cmd_id)` is one of its
+  `FIRST_PACKETS` kinds, so a loaded schema that moves a first packet moves its detection too
+  (agent; it was a `OnceLock` table of compiled cmd ids).
 - With no version enabled, `Version` is an empty enum and every method compiles to `match self {}`
   or an empty table, so `open-shen-game` builds against base only.
 
@@ -953,8 +1006,6 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `lock_compare_rejects_reuse_of_a_reserved_number`
 - `lock_compare_rejects_reuse_of_a_retired_command_id`
 - `lock_compare_treats_an_identical_renamed_message_as_a_rename`
-- `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime`)
-- `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime`)
 
 Golden tests in `crates/open-shen-protobuf-fixtures/tests/`, over a synthetic base and two
 versions `v98` (entity id shift 21) and `v99` (shift 27) with shuffled numbers, each in its own
@@ -1015,7 +1066,22 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `remap_leaves_other_messages_on_the_compiled_path`
 - `clear_remaps_restores_the_compiled_numbers`
 - `remap_to_a_number_already_used_in_the_message_is_refused`
-- `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime`)
+- `runtime_loader_correlates_by_the_same_rules_as_the_build` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_schema_with_a_correlation_error` (feature `runtime-schema`)
+- `installed_schema_gives_a_missing_command_a_cmd_id` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_directory_with_no_proto_files` (feature `runtime-schema`)
+- `runtime_loader_refuses_a_schema_that_leaves_a_first_packet_without_a_cmd_id` (feature
+  `runtime-schema`)
+- `installed_schema_renumbers_a_compiled_commands_field_until_cleared` (feature `runtime-schema`)
+- `installed_schema_keeps_compiled_numbers_for_a_command_it_omits` (feature `runtime-schema`)
+- `installed_schema_moves_a_compiled_command_to_a_new_cmd_id_until_cleared` (feature
+  `runtime-schema`)
+- `installed_cmd_table_hides_compiled_ids_it_moved_or_reassigned` (feature `runtime-schema`)
+- `installed_schema_keeps_the_compiled_cmd_id_of_a_command_it_strips` (feature `runtime-schema`)
+- `installed_partial_directory_leaves_omitted_first_packets_on_their_compiled_cmd_ids` (feature
+  `runtime-schema`)
+- `first_packet_candidates_follow_an_installed_cmd_table_until_cleared` (feature
+  `runtime-schema`)
 - `packet_to_json_names_fields_and_lists_unknown_ones`
 - `fixture_schemas_match_their_lock_files`
 
@@ -1056,7 +1122,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 - [x] `load.rs`: options and common resolver, per-group loading; test the import rules.
 - [x] `ir.rs`, `names.rs`, `boxing.rs`: tests first, then implementation, including command id and
   entity id checks.
-- [ ] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
+- [x] `correlate.rs` and `payload.rs`: the correlation tests first, then implementation over the
   shared view.
 - [x] `emit/types.rs` and `emit/codec.rs` for the base numbering; create the fixture base crate;
   write the base golden tests and make them pass.
@@ -1069,7 +1135,7 @@ In-game checks: none here; the generated v72 codecs are checked in 009_PROTO_V72
 - [x] `lock.rs`: tests first, then rendering, comparison and `check`; lock files for the fixtures.
 - [x] `InternalBuild` with a fixture internal proto, a fixture common import and the re-emission
   test.
-- [ ] `runtime.rs` behind the `runtime` feature, with its tests.
+- [x] `runtime.rs` behind the `runtime` feature, with its tests.
 - [x] `emit_cargo` and the per-version report file; check a deliberate error fails the build.
 - [x] Run against the ported Starlight-Protocol (008_PROTO_REPO) with all versions; record build
   time against the budget in this file's progress notes.
@@ -1214,3 +1280,30 @@ Numbering is kept so the references above and in the progress notes stay valid.
   message. Left as they are: the derives (`Clone`, `Debug`, `PartialEq`, `Default`), about 31 of
   base's 224 billion, and the codecs, about 50; rustc's frontend runs the base crate on one thread
   while the other build jobs wait on its metadata.
+- [11-18-2026] (20:00:35) Shared correlation view and runtime schema loading built on
+  `feat/protobuf-compiler-runtime-schema`. `correlate.rs` now pairs against `BaseView` (names,
+  shapes, referents, payload targets, `alts`, shared and command flags), built from the IR by the
+  build and from the base descriptor set by `runtime.rs`; every existing compiler test passed
+  unchanged after the move. `payload.rs` needed no change: its resolution is base-only, and the
+  version-side `check_payloads` lives in `correlate.rs` over the view. 006's
+  `MessageDescriptor` gained `command` and `FieldDescriptor` gained `alts`, emitted into every
+  base and version set (`alts` makes a field non-plain). `runtime.rs` (feature `runtime`):
+  `load_version_schema`, `LoadOutcome`, `LoadReport`, `LoadError`; the base crate emits
+  `SHARED_FILES`, each version crate `install_schema` and the loaded-schema entry points, the
+  facade `Version::load_schema` behind its host's `runtime-schema` feature. The agent decisions
+  are listed under the runtime design above.
+- The four runtime tests live in the fixture crate's `tests/runtime.rs`, not in the compiler's
+  unit tests, so they compare the runtime result with the compiled `v98` and `v99` sets; all four
+  were seen failing on a `todo!()` loader. The fourth renumbers a field of a compiled command; no
+  test moved a cmd id until the review fixes below. 008's
+  `v72_loaded_at_runtime_matches_the_compiled_numbering` does the same for the real v72. None run
+  in the default workspace gate (the features are off); workspace CI runs them in a separate
+  clippy and test step.
+- [11-18-2026] (20:21:41) Review fixes on `feat/protobuf-compiler-runtime-schema`: the loader
+  takes a `CompiledVersion` (name, compiled set, first packets) and starts from the compiled set,
+  refuses an empty directory and a first packet left without a cmd id, and the loaded cmd table
+  hides compiled pairs it moved or reassigned. Five new fixture tests, each seen failing first.
+- [11-18-2026] (20:44:34) Second review fixes: a first packet passes while its compiled cmd id
+  stays free, `first_packet_candidates` reads the live cmd tables, shared messages take base's
+  numbers, and the runtime tests pass a zeroed compiled set so every number comes from the load.
+  The partial-directory and candidates tests were seen failing first.

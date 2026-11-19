@@ -267,6 +267,7 @@ mod tests {
     fn field(name: &'static str, kind: FieldKind, rule: FieldRule) -> FieldDescriptor {
         FieldDescriptor {
             name: Cow::Borrowed(name),
+            alts: Cow::Borrowed(&[]),
             number: 1,
             kind,
             rule,
@@ -311,10 +312,12 @@ mod tests {
             messages: Cow::Owned(vec![
                 MessageDescriptor {
                     name: Cow::Borrowed("Sample"),
+                    command: None,
                     fields: Cow::Owned(sample),
                 },
                 MessageDescriptor {
                     name: Cow::Borrowed("Entry"),
+                    command: None,
                     fields: Cow::Owned(entry),
                 },
             ]),

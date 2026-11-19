@@ -14,6 +14,8 @@ the `Broker` handle and its hub and in-process backends.
   offline ops and their dead-letter list, find, import, bans and deletes, wish history.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
+- `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
+  `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages, `Endpoint`, `ServerStatus` and `CommandInfo`.
 - `proto/schema.lock`: Field numbers of every message in `proto/`, checked by
@@ -26,6 +28,7 @@ the `Broker` handle and its hub and in-process backends.
   `serve_ping`, close), the `Backend` enum, `RawSubscription`; broker-level behaviour tests on the
   in-process backend.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
+  `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::HOME_DROP`, `game::PLAYER_KICK` and `game::TUNNEL_OPEN`, every `node::*` subject and
   `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending

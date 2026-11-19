@@ -916,7 +916,9 @@ Unit tests:
   `load_schema_without_the_runtime_schema_feature_is_refused`, `an_unknown_version_name_is_refused`,
   `stdin_line_parses_into_a_remap_command`, `a_malformed_stdin_line_prints_the_usage`,
   `a_remap_to_a_number_protobuf_cannot_carry_is_refused`,
-  `read_commands_applies_each_line_until_the_end_of_input`.
+  `read_commands_applies_each_line_until_the_end_of_input`,
+  `a_remap_request_maps_to_a_remap_command`,
+  `broker_requests_for_an_unknown_version_are_answered_fail`.
 - `limits.rs`: `rate_window_slides`, `rate_window_resets_after_idle`.
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
 - `udp.rs` (loopback socket, real KCP from 005, scripted client):
@@ -928,7 +930,7 @@ Unit tests:
 
 In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `session/cipher.rs`,
 `session/detect.rs`, `session/inbound.rs`, `udp.rs` and `proto_ops.rs` (they need 027 and the M1
-game plans; the remap check runs through stdin until the broker service exists):
+game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
 
 - [ ] **In-game:** log in fresh with the 7.2 client; the gate log shows the version detected as
   `V72` (by ticket, by cmd id while the client sends none), the inbound key switch on the
@@ -954,9 +956,15 @@ game plans; the remap check runs through stdin until the broker service exists):
 - [ ] **In-game:** log in twice on two gates of one region; both accept the first packet under the
   region Ec2b dispatch handed out, with no Ec2b in any heartbeat.
 - [ ] **In-game:** while logged in, remap one field of a message the client sends often through
-  the admin CLI (or the gate's stdin) to a wrong number, then clear the remaps; the gate logs
-  both commands, the message decodes wrongly while the remap is in place and correctly again
-  after the clear, and the session stays up.
+  the gate's stdin or `R.gate.{id}.proto.remap` to a wrong number, then clear the remaps; the
+  gate logs both commands, the message decodes wrongly while the remap is in place and correctly
+  again after the clear, and the session stays up.
+- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap`
+  moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the
+  client still logs in.
+- [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema`
+  with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and
+  a fresh login still spawns the avatar.
 
 ## References
 
@@ -1004,11 +1012,10 @@ game plans; the remap check runs through stdin until the broker service exists):
   returned actions, then the code; the hand-off to `Routing` stays untested wiring.
 - [x] `udp.rs` and the session task loop: ordering and isolation tests on loopback, then the code.
 - [x] `proto_ops.rs`: command tests, then `run_proto_command` and the stdin reader.
-- [ ] The broker service for `proto_ops.rs`: `gate.proto` with the three rpcs and their catalogue
+- [x] The broker service for `proto_ops.rs`: `gate.proto` with the three rpcs and their catalogue
   entries in `open-shen-transport`, then the service on `R.gate.{id}.proto.*`.
-- [ ] The off-by-default `runtime-schema` feature and `load_schema_returns_the_report_warnings`:
-  needs `open-shen-proto/runtime-schema`, `Version::load_schema` and 007's `runtime` loader,
-  none of which exists yet.
+- [x] The off-by-default `runtime-schema` feature and `load_schema_returns_the_report_warnings`:
+  needs `open-shen-proto/runtime-schema`, `Version::load_schema` and 007's `runtime` loader.
 - [x] `lib.rs` `run` and `main.rs` with this plan's own pieces (keys, region pad, socket, udp
   task, session tasks, the 5 s drain) and the metrics in the table above.
 - [ ] `run` wired to 027's pieces (tunnel connector, router, presence, drain), and the session
@@ -1086,3 +1093,19 @@ game plans; the remap check runs through stdin until the broker service exists):
   `run` with an error; flood-prone close warnings are throttled. Seams for 027: the `uid` span
   field, `SessionTable::load`, an awaited `on_closed`, the drain hook before the udp stop, and
   `Outbound::{version, handle}`.
+- [11-18-2026] (20:00:35) Broker service and runtime schema loading built on
+  `feat/protobuf-compiler-runtime-schema`. `gate.proto` (open-shen-transport) holds the seven
+  messages above; the catalogue's `gate` module has `PROTO_REMAP`, `PROTO_CLEAR_REMAPS` and
+  `PROTO_LOAD_SCHEMA` as `InstanceRpc`s, since the subjects are `R.gate.{id}.proto.*` (the
+  audit said `Rpc`, which has no instance). `ProtoService` serves them from `run`; each request
+  becomes a `ProtoCommand` (an unknown version answers `FAIL` with the error text), runs on a
+  blocking thread (a load parses files) and logs at `info!`. The `runtime-schema` feature (off by
+  default; a default gate's normal dependencies hold no protox or prost, checked with `cargo
+  tree`) makes `LoadSchema` call `Version::load_schema` and return the report's warnings as
+  lines; `ProtoOpError::Load` and `NotBuilt` are each behind their side of the feature, and
+  `ProtoOpError` no longer derives `PartialEq`, since `LoadError` wraps an I/O error.
+  `load_schema_returns_the_report_warnings` loads the protocol's own `v72/proto` (identical to the
+  compiled numbering, so no other test sees a change) and was seen failing on a stub. Workspace
+  CI lints and tests the gate, proto and fixture crates with the feature on.
+- In-game, not run (the game was not to be touched): the two `**In-game:**` items on
+  `src/proto_ops.rs` in the gate's `INDEX.md` for `proto.remap` and `proto.load_schema`.

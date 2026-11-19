@@ -29,6 +29,19 @@ jobs:
             - run: cargo fmt --all --check
             - run: cargo clippy --workspace --all-targets -- -D warnings
             - run: cargo test --workspace
+            # Off by default everywhere, so the workspace runs above never build the loader.
+            - run: >-
+                  cargo clippy -p open-shen-gate -p open-shen-proto -p open-shen-protobuf-compiler
+                  -p open-shen-protobuf-fixtures
+                  --all-targets
+                  --features open-shen-gate/runtime-schema,open-shen-protobuf-compiler/runtime
+                  --features open-shen-protobuf-fixtures/runtime-schema
+                  -- -D warnings
+            - run: >-
+                  cargo test -p open-shen-gate -p open-shen-proto -p open-shen-protobuf-compiler
+                  -p open-shen-protobuf-fixtures
+                  --features open-shen-gate/runtime-schema,open-shen-protobuf-compiler/runtime
+                  --features open-shen-protobuf-fixtures/runtime-schema
 
     compose:
         runs-on: ubuntu-latest

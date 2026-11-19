@@ -365,7 +365,7 @@ All generated except `detect`; exact signatures are in 007_PROTOBUF_COMPILER.
 | `client_codes`, `ClientCode` | Recovered client enum codes per manifest version (009; 062, 063) |
 | `Version` | One variant per enabled version; `decode`, `encode`, `kind`, `cmd_id`, `origin` |
 | `Version::from_client_version` | Dispatch `version` parameter (`OSRELWin7.2.0`) to a version |
-| `Version::first_packet_candidates` | Versions whose `first_packets` include a cmd id |
+| `Version::first_packet_candidates` | Versions whose live cmd table reads a cmd id as a first packet |
 | `Version::encode_standalone` | `QueryCurrRegionHttpRsp` under one version's numbering |
 | `Version::encode_drops` | `Raw` entries and entity ids one version's encoders left out (027) |
 | `Version::remap`, `Version::clear_remaps` | Live field-number overrides for one version |
@@ -1063,3 +1063,19 @@ In-game checks:
   `GreatFestivalV2SheetRestoreInfo`, `CatcafeInfo`, `AquariumSellInfo`, `CeremonyDoodleInfo`,
   `DreamSwitchingInfo`, `FruitPickInfo`, `HolidayResortAdventureInfo`) are likely wrong (Open
   questions 3).
+- [11-18-2026] (20:00:35) `runtime-schema` built on `feat/protobuf-compiler-runtime-schema`, as
+  designed above: the feature enables the optional `open-shen-protobuf-compiler` dependency with its
+  `runtime` feature, the generated facade emits `Version::load_schema(self, dir)` behind it (007),
+  and `src/lib.rs` re-exports `LoadError` and `LoadReport` behind it. The base crate also emits
+  `SHARED_FILES` (each shared file's import name and text), which the loader needs to resolve a
+  version file's `import "define.proto"`. `tests/versions.rs` gained
+  `v72_loaded_at_runtime_matches_the_compiled_numbering` (features `runtime-schema` and `v72`):
+  `v72/proto` loaded at runtime gives the compiled v72 descriptor set and cmd ids exactly. The CI
+  workflow's clippy and second test line now pass `open-shen-proto/runtime-schema` with
+  `all-versions`; until Open Shen's `main` has the compiler's `runtime` feature, that CI run fails
+  to resolve the feature.
+- [11-18-2026] (20:21:41) `v72_loaded_at_runtime_matches_the_compiled_numbering` now compares
+  every base `(message index, cmd id)` pair with `Version::V72.cmd_id`, not their count (seen
+  failing with two cmd ids swapped), and passes 007's new `CompiledVersion` argument.
+- [11-18-2026] (20:44:34) The same test passes a zeroed copy of the compiled v72 set and the
+  version crate's `FIRST_PACKETS`, so every number it compares comes from the runtime load.

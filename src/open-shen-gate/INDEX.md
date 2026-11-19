@@ -14,7 +14,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
   `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
-  down watcher, sdk account change watcher, load report, encode drop reader and node presence,
+  down watcher, sdk account change watcher, the proto operations service, load report, encode
+  drop reader and node presence,
   one session task with its `Routing` per connect, the 5 s drain on shutdown over a live KCP with
   routing's drain hook before the udp stop, an error when the udp task dies, during the drain
   too) and `GateError`.
@@ -25,11 +26,19 @@ detection, the per-version decode and encode, limits and the operator protocol c
   `Peaks` (peak frames per window, largest body per message kind), and a test-only `Counters`
   recorder.
 - `src/proto_ops.rs`: `ProtoCommand`, `run_proto_command` (live remap and clear; runtime schema
-  loading refused as `NotBuilt`), the stdin `proto remap|clear|load` lines.
+  loading behind the off-by-default `runtime-schema` feature, else refused as `NotBuilt`),
+  `ProtoService` answering `R.gate.{id}.proto.remap`, `.clear_remaps` and `.load_schema`, the
+  stdin `proto remap|clear|load` lines.
   - [ ] **In-game:** while logged in, remap one field of a message the client sends often to a
     wrong number through stdin, then clear the remaps; the gate logs both commands, the message
     decodes wrongly while the remap is in place and correctly again after the clear, and the
     session stays up.
+  - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.remap`
+    moving a field the client sends at login to its own v72 number; the reply is `SUCC` and the
+    client still logs in.
+  - [ ] **In-game:** with the gate built with `runtime-schema`, send `R.gate.{id}.proto.load_schema`
+    with the protocol's `v72/proto` directory; the reply is `SUCC` with the build's warnings, and
+    a fresh login still spawns the avatar.
 - `src/routing/forward.rs`: Client packets to the game's tunnel (`Raw` invoke entries counted per
   argument), game frames and fan-out bodies back to the client in its own version.
 - `src/routing/kick.rs`: `game_kick` (`ServerDisconnectClientNotify`, then a 5 s close after

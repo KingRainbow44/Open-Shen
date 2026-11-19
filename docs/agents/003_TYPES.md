@@ -613,7 +613,7 @@ In-game checks, recorded on `crates/open-shen-types/src/INDEX.md` under `entity.
 - [x] `math.rs` and `time.rs`, tests first.
 - [x] `code_enum!` with `FightProp`, then the six enums in `enums.rs`; fill the `FightProp`
   table from Grasscutter and check every 7.2 excel string against it.
-- [ ] `retcode.rs` plus `tests/retcode_matches_protocol.rs` (lands once 008's crate builds).
+- [x] `retcode.rs` plus `tests/retcode_matches_protocol.rs` (lands once 008's crate builds).
 - [x] `session.rs`; in the same change switch 013's `tunnel/ids.rs` to re-export, if 013 has
   landed (otherwise 013's task picks it up).
 - [x] `permission.rs`: grammar, matching, negation and `covers` tests, then the implementation.
@@ -644,3 +644,7 @@ None.
   `INVALID_SCENE_ID` (561) to `retcodes!`; the list above does not show them. Their numbers are
   pinned by `scene_retcodes_match_the_protocol` in `open-shen-world-scene`, since
   `tests/retcode_matches_protocol.rs` does not exist.
+- [11-18-2026] (20:00:35) `tests/retcode_matches_protocol.rs` landed on
+  `feat/protobuf-compiler-runtime-schema`: `every_known_retcode_matches_the_protocol_enum` checks
+  each `Retcode::KNOWN` name and number against `open_shen_proto::game::Retcode` (dev-dependency
+  without version features), 039's scene retcodes included. Seen failing with `FAIL` set to -2.

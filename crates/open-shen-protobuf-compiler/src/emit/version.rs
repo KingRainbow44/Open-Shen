@@ -45,11 +45,16 @@ pub(crate) fn emit_version(
         .first_packets
         .iter()
         .filter_map(|name| schema.by_name.get(&format!("{}.{name}", schema.package)))
-        .filter_map(|id| numbering.cmd_ids.get(id))
-        .map(|cmd_id| format!("{RT}::CmdId({cmd_id})"))
+        .filter_map(|id| {
+            let cmd_id = numbering.cmd_ids.get(id)?;
+            let kind = variant(schema, *id);
+            Some(format!(
+                "({base}::MessageKind::{kind}, {RT}::CmdId({cmd_id}))"
+            ))
+        })
         .collect();
     w.line(format!(
-        "pub const FIRST_PACKETS: &[{RT}::CmdId] = &[{}];",
+        "pub const FIRST_PACKETS: &[({base}::MessageKind, {RT}::CmdId)] = &[{}];",
         first.join(", ")
     ));
     w.line("static ENTITY_DROPS: ::core::sync::atomic::AtomicU64 = ::core::sync::atomic::AtomicU64::new(0);");
@@ -64,7 +69,7 @@ pub(crate) fn emit_version(
     };
     emit_tables(&mut w, schema, numbering, &base);
     emit_entry_points(&mut w, &codec, numbering, &base);
-    emit_remap(&mut w, schema, numbering);
+    emit_remap(&mut w, schema, numbering, &base);
 
     w.line("// `__` joins the path segments of a nested type in codec names.");
     w.line("#[allow(non_snake_case)]");
@@ -78,7 +83,7 @@ pub(crate) fn emit_version(
 fn emit_tables(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &str) {
     let commands = commands(schema);
     w.open(format!(
-        "pub fn kind(cmd_id: {RT}::CmdId) -> ::core::option::Option<{base}::MessageKind> {{"
+        "fn compiled_kind(cmd_id: {RT}::CmdId) -> ::core::option::Option<{base}::MessageKind> {{"
     ));
     w.open("match cmd_id.0 {");
     for id in &commands {
@@ -94,7 +99,7 @@ fn emit_tables(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &st
     w.close("}");
 
     w.open(format!(
-        "pub fn cmd_id(kind: {base}::MessageKind) -> ::core::option::Option<{RT}::CmdId> {{"
+        "fn compiled_cmd_id(kind: {base}::MessageKind) -> ::core::option::Option<{RT}::CmdId> {{"
     ));
     if commands.is_empty() {
         w.line("match kind {}");
@@ -131,7 +136,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
     let schema = codec.schema;
     let commands = commands(schema);
     w.open(format!(
-        "pub fn decode(cmd_id: {RT}::CmdId, body: &[u8]) -> ::core::result::Result<{base}::Packet, {base}::ProtoError> {{"
+        "fn compiled_decode(cmd_id: {RT}::CmdId, body: &[u8]) -> ::core::result::Result<{base}::Packet, {base}::ProtoError> {{"
     ));
     w.open("match cmd_id.0 {");
     for id in &commands {
@@ -167,7 +172,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
         .collect();
     let out = if encoded.is_empty() { "_out" } else { "out" };
     w.open(format!(
-        "pub fn encode(packet: &{base}::Packet, {out}: &mut ::std::vec::Vec<u8>) -> ::core::result::Result<{RT}::CmdId, {base}::ProtoError> {{"
+        "fn compiled_encode(packet: &{base}::Packet, {out}: &mut ::std::vec::Vec<u8>) -> ::core::result::Result<{RT}::CmdId, {base}::ProtoError> {{"
     ));
     if commands.is_empty() {
         w.line("match *packet {}");
@@ -236,7 +241,7 @@ fn emit_entry_points(w: &mut Writer, codec: &Codec<'_>, numbering: &Numbering, b
     w.close("}");
 }
 
-fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering) {
+fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering, base: &str) {
     let reflect = format!("{RT}::reflect");
     emit_descriptor_set(w, schema, "DESCRIPTORS", Some(numbering));
     let count = schema.messages.len();
@@ -277,9 +282,16 @@ fn emit_remap(w: &mut Writer, schema: &Schema, numbering: &Numbering) {
         w.line(line.replace("REFLECT", &reflect));
     }
     w.close("}");
+    w.line("/// Drops every remap and an installed schema.");
     w.open("pub fn clear_remaps() {");
     w.line("REMAP.clear();");
     w.close("}");
+    for line in LOADED.lines() {
+        w.line(
+            line.replace("RT::", &format!("{RT}::"))
+                .replace("BASE::", &format!("{base}::")),
+        );
+    }
 }
 
 /// Remapped path of every `len_`, `encode_` and `merge_`, emitted once per crate.
@@ -343,3 +355,97 @@ for &index in &changed {
 }
 REMAP.publish(::std::sync::Arc::new(REFLECT::LoadedSchema { set, cmd_ids }), &changed);
 Ok(())"#;
+
+/// Entry points over a loaded schema's cmd ids; compiled pairs it left alone still answer.
+const LOADED: &str = r#"/// Publishes a runtime-loaded schema; messages it numbers differently take the reflective path.
+pub fn install_schema(schema: RT::reflect::LoadedSchema) {
+    let mut changed: ::std::vec::Vec<u32> = ::std::vec::Vec::new();
+    for (index, message) in DESCRIPTORS.messages.iter().enumerate() {
+        if schema.set.messages.get(index) != ::core::option::Option::Some(message) {
+            changed.push(index as u32);
+        }
+    }
+    REMAP.publish(::std::sync::Arc::new(schema), &changed);
+}
+// Linear scans: a loaded schema is an operator's stopgap, not the steady state.
+fn loaded_index(schema: &RT::reflect::LoadedSchema, cmd_id: RT::CmdId) -> ::core::option::Option<u32> {
+    schema.cmd_ids.iter().find(|entry| entry.1 == cmd_id.0).map(|entry| entry.0)
+}
+fn loaded_kind(schema: &RT::reflect::LoadedSchema, index: u32) -> ::core::option::Option<BASE::MessageKind> {
+    schema.set.messages.get(index as usize)?.command.and_then(BASE::MessageKind::from_u16)
+}
+fn loaded_entry(schema: &RT::reflect::LoadedSchema, kind: BASE::MessageKind) -> ::core::option::Option<(u32, u16)> {
+    schema.cmd_ids.iter().copied().find(|entry| loaded_kind(schema, entry.0) == ::core::option::Option::Some(kind))
+}
+fn base_numbering() -> RT::reflect::Numbering<'static> {
+    RT::reflect::Numbering { set: &BASE::DESCRIPTORS, entity_id_shift: ::core::option::Option::None, origin: 0 }
+}
+pub fn kind(cmd_id: RT::CmdId) -> ::core::option::Option<BASE::MessageKind> {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_kind(cmd_id);
+    };
+    if let ::core::option::Option::Some(index) = loaded_index(&schema, cmd_id) {
+        return loaded_kind(&schema, index);
+    }
+    // A kind the loaded table gives another id no longer answers on its compiled one.
+    compiled_kind(cmd_id).filter(|&kind| loaded_entry(&schema, kind).is_none())
+}
+pub fn cmd_id(kind: BASE::MessageKind) -> ::core::option::Option<RT::CmdId> {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_cmd_id(kind);
+    };
+    if let ::core::option::Option::Some((_, cmd_id)) = loaded_entry(&schema, kind) {
+        return ::core::option::Option::Some(RT::CmdId(cmd_id));
+    }
+    // A compiled id the loaded table gives another kind is that kind's now.
+    compiled_cmd_id(kind).filter(|&cmd_id| loaded_index(&schema, cmd_id).is_none())
+}
+pub fn decode(cmd_id: RT::CmdId, body: &[u8]) -> ::core::result::Result<BASE::Packet, BASE::ProtoError> {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_decode(cmd_id, body);
+    };
+    let ::core::option::Option::Some(index) = loaded_index(&schema, cmd_id) else {
+        if kind(cmd_id).is_none() {
+            return ::core::result::Result::Err(BASE::ProtoError::UnknownCmdId { version: NAME, cmd_id });
+        }
+        return compiled_decode(cmd_id, body);
+    };
+    let ::core::option::Option::Some(kind) = loaded_kind(&schema, index) else {
+        return ::core::result::Result::Err(BASE::ProtoError::UnknownCmdId { version: NAME, cmd_id });
+    };
+    if let ::core::option::Option::Some(compiled) = compiled_cmd_id(kind) {
+        return compiled_decode(compiled, body);
+    }
+    // No compiled codec: read the loaded numbering, then re-read its base encoding.
+    let mut dynamic = RT::reflect::DynamicMessage::default();
+    let mut reader = RT::Reader::new(body);
+    if let ::core::result::Result::Err(source) = RT::reflect::merge_dynamic(&numbering(&schema.set), index, &mut dynamic, &mut reader) {
+        return ::core::result::Result::Err(BASE::ProtoError::Decode { kind, source });
+    }
+    let mut base_body = ::std::vec::Vec::new();
+    RT::reflect::encode_dynamic(&base_numbering(), index, &dynamic, &mut base_body);
+    BASE::Packet::decode_base(kind, &base_body).map_err(|source| BASE::ProtoError::Decode { kind, source })
+}
+pub fn encode(packet: &BASE::Packet, out: &mut ::std::vec::Vec<u8>) -> ::core::result::Result<RT::CmdId, BASE::ProtoError> {
+    let ::core::option::Option::Some(schema) = REMAP.current() else {
+        return compiled_encode(packet, out);
+    };
+    let ::core::option::Option::Some((index, cmd_id)) = loaded_entry(&schema, packet.kind()) else {
+        if cmd_id(packet.kind()).is_none() {
+            return ::core::result::Result::Err(BASE::ProtoError::NotInVersion { version: NAME, message: packet.kind().name() });
+        }
+        return compiled_encode(packet, out);
+    };
+    if compiled_cmd_id(packet.kind()).is_some() {
+        compiled_encode(packet, out)?;
+        return ::core::result::Result::Ok(RT::CmdId(cmd_id));
+    }
+    let mut base_body = ::std::vec::Vec::new();
+    packet.encode_base(&mut base_body);
+    let mut dynamic = RT::reflect::DynamicMessage::default();
+    RT::reflect::merge_dynamic(&base_numbering(), index, &mut dynamic, &mut RT::Reader::new(&base_body)).expect("the base codec reads its own encoding");
+    let drops = RT::reflect::encode_dynamic(&numbering(&schema.set), index, &dynamic, out);
+    ENTITY_DROPS.fetch_add(drops.entity_ids, ::core::sync::atomic::Ordering::Relaxed);
+    RAW_DROPS.fetch_add(drops.raw_entries, ::core::sync::atomic::Ordering::Relaxed);
+    ::core::result::Result::Ok(RT::CmdId(cmd_id))
+}"#;

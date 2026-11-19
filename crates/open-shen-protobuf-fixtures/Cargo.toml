@@ -7,11 +7,13 @@ publish.workspace = true
 
 [features]
 default = ["v98", "v99"]
+runtime-schema = ["dep:open-shen-protobuf-compiler", "open-shen-protobuf-compiler/runtime"]
 v98 = ["dep:open-shen-protobuf-fixtures-v98"]
 v99 = ["dep:open-shen-protobuf-fixtures-v99"]
 
 [dependencies]
 open-shen-protobuf = { workspace = true }
+open-shen-protobuf-compiler = { workspace = true, optional = true }
 open-shen-protobuf-fixtures-base = { workspace = true }
 open-shen-protobuf-fixtures-v98 = { workspace = true, optional = true }
 open-shen-protobuf-fixtures-v99 = { workspace = true, optional = true }

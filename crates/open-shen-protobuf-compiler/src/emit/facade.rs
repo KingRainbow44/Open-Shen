@@ -98,30 +98,15 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     }
     each(
         &mut w,
-        &format!("fn first_packets(self) -> &'static [{RT}::CmdId]"),
+        &format!("fn first_packets(self) -> &'static [({base}::MessageKind, {RT}::CmdId)]"),
         &|v| format!("{}::FIRST_PACKETS", crate_of(v)),
     );
+    w.line("/// Versions whose live cmd table reads `cmd_id` as one of their first packets.");
     w.open(format!(
-        "pub fn first_packet_candidates(cmd_id: {RT}::CmdId) -> &'static [Version] {{"
+        "pub fn first_packet_candidates(cmd_id: {RT}::CmdId) -> ::std::vec::Vec<Version> {{"
     ));
-    w.line(format!(
-        "static TABLE: ::std::sync::OnceLock<::std::vec::Vec<({RT}::CmdId, ::std::vec::Vec<Version>)>> = ::std::sync::OnceLock::new();"
-    ));
-    w.open("let table = TABLE.get_or_init(|| {");
-    w.line(format!("let mut table: ::std::vec::Vec<({RT}::CmdId, ::std::vec::Vec<Version>)> = ::std::vec::Vec::new();"));
-    w.open("for &version in Self::ALL {");
-    w.open("for &first in version.first_packets() {");
-    w.open("match table.binary_search_by_key(&first, |entry| entry.0) {");
-    w.line("Ok(index) => table[index].1.push(version),");
-    w.line("Err(index) => table.insert(index, (first, ::std::vec![version])),");
-    w.close("}");
-    w.close("}");
-    w.close("}");
-    w.line("table");
-    w.close("});");
-    w.line(
-        "table.binary_search_by_key(&cmd_id, |entry| entry.0).map_or(&[], |index| &table[index].1)",
-    );
+    w.line(format!("let first = |version: Version, kind: {base}::MessageKind| version.first_packets().iter().any(|entry| entry.0 == kind);"));
+    w.line("Self::ALL.iter().copied().filter(|&version| version.kind(cmd_id).is_some_and(|kind| first(version, kind))).collect()");
     w.close("}");
     each(
         &mut w,
@@ -173,6 +158,21 @@ pub(crate) fn emit_facade(prefix: &str, versions: &[&VersionSection]) -> String 
     each(&mut w, "pub fn clear_remaps(self)", &|v| {
         format!("{}::clear_remaps()", crate_of(v))
     });
+    let runtime = "::open_shen_protobuf_compiler::runtime";
+    w.line("/// Loads and installs `dir`'s `.proto` files for this version; refused whole on any error.");
+    w.line("#[cfg(feature = \"runtime-schema\")]");
+    each(
+        &mut w,
+        &format!(
+            "pub fn load_schema(self, dir: &::std::path::Path) -> ::core::result::Result<{runtime}::LoadReport, {runtime}::LoadError>"
+        ),
+        &|v| {
+            format!(
+                "{runtime}::load_version_schema(&{base}::DESCRIPTORS, {base}::SHARED_FILES, &{runtime}::CompiledVersion {{ name: {0}::NAME, set: &{0}::DESCRIPTORS, first_packets: &{0}::FIRST_PACKETS.iter().map(|&(kind, cmd_id)| (kind.to_u16(), cmd_id.0)).collect::<::std::vec::Vec<_>>() }}, dir).map(|outcome| {{ {0}::install_schema(outcome.schema); outcome.report }})",
+                crate_of(v)
+            )
+        },
+    );
     w.close("}");
     w.finish()
 }
