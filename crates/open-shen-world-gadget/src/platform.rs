@@ -369,6 +369,9 @@ pub(crate) fn platform_info(world: &World, gadget: Entity) -> Option<PlatformInf
         is_started: platform.run == PlatformRun::Running,
         start_rot: Some(quaternion(rot)),
         stop_scene_time: platform.stop_scene_ms,
+        pos_offset: Some(to_vector(Vec3::ZERO)),
+        // Official's `PlatformParam` default, `w` 0 included, not the identity.
+        rot_offset: Some(MathQuaternion::default()),
         moving_platform_type,
         is_active: true,
         route: platform
@@ -941,6 +944,8 @@ mod tests {
             .expect("the appear carries the platform");
         assert_eq!(platform.route_id, 7);
         assert!(!platform.is_started);
+        assert_eq!(platform.pos_offset, Some(to_vector(Vec3::ZERO)));
+        assert_eq!(platform.rot_offset, Some(MathQuaternion::default()));
     }
 
     #[test]
