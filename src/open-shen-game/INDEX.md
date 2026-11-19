@@ -20,9 +20,9 @@ The game server: world tasks, login and save, offline operations.
   register last, the stock offline op handlers are `GrantItems` and `AuditResult`.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
-  with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a
-  `[game.audit]` url that is not http or https, a zero `timeout_ms`, and an empty or duplicate
-  hotfix `version`).
+  with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
+  `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, and an
+  empty or duplicate hotfix `version`).
 - `src/console/`: Admin command specs, registry, argument parsing and the region's command
   table, indexed in `src/console/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
