@@ -48,6 +48,11 @@ impl<'a> ExecParams<'a> {
         Self(&exec.params)
     }
 
+    /// For params outside a `QuestExec`, such as a talk exec's.
+    pub fn new(params: &'a [Box<str>]) -> Self {
+        Self(params)
+    }
+
     pub fn u32(&self, index: usize) -> Result<u32, ExecError> {
         self.integer(index, "an unsigned number")
     }
@@ -404,6 +409,19 @@ mod tests {
         assert!(matches!(
             read.list(3, &[',']),
             Err(ExecError::BadParam { index: 3, .. })
+        ));
+    }
+
+    #[test]
+    fn params_read_from_a_bare_slice_as_from_an_exec() {
+        let raw: Vec<Box<str>> = vec!["7".into(), "".into()];
+        let read = ExecParams::new(&raw);
+
+        assert_eq!(read.u32(0).unwrap(), 7);
+        assert_eq!(read.u32(1).unwrap(), 0);
+        assert!(matches!(
+            read.u32(2),
+            Err(ExecError::MissingParam { index: 2 })
         ));
     }
 
