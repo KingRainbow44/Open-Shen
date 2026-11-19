@@ -448,11 +448,16 @@ stays empty.
 1. Spawn the group entity with its components; insert into `GroupIndex`.
 2. Restore the saved envelope with `restore_into(.., PersistScope::Group, ..)`: from the scene's
    `InstanceSeeds` in a dungeon or home scene, else from `BlockStore` (Persistence).
-3. Suite pick: one-off records older than the entry's replaceable version expire, then
-   `GroupLoadHooks::restored` runs; a dynamic group takes its registered suite as `target`; when
-   the stored suite is 0 or a target is set, pick by `refresh_suite_index` and clear `dead`, and
-   when the pick changes the stored suite run `GroupLoadHooks::cleaned` (official `cleanBin`);
-   else keep the stored suite. The `refresh_id`
+3. Suite pick (official `findInitSuiteIndex`): one-off records older than the entry's
+   replaceable version expire, then `GroupLoadHooks::restored` runs; a dynamic group takes its
+   registered suite as `target`; when the stored suite is 0 or a target is set, pick by
+   `refresh_suite_index` and clear `dead`; a stored suite the script no longer has becomes 0
+   (official `getSuiteIsBanRefresh` fails, so the pick returns 0); else keep the stored suite.
+   When the pick changes the stored suite, run official `cleanBin(this, 0)`: variables back to
+   their script values except `no_refresh` ones, the dead and opened-chest records and the saved
+   trigger counts cleared, then `GroupLoadHooks::cleaned` (048's gadget parts). Not ported from
+   `cleanBin`: the logic-state `sgv_map_` reset and the boss-death records, which have no store
+   here, and dropping saved variables the script no longer declares. The `refresh_id`
    policy waits for 017's `RefreshPolicyExcelConfigData` table (Tasks), so M2 never refreshes
    on load by period.
 4. Initialise variables missing from the store with their script values.
@@ -1349,7 +1354,10 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_despawned_scene_drops_its_groups_without_touching_a_live_copy`,
   `a_replaced_group_unloads_when_its_replacement_loads`,
   `groups_out_of_range_unload_after_the_delay`, `a_group_with_activity_conditions_does_not_load`,
-  `unload_passes_respect_the_per_pass_cap`.
+  `unload_passes_respect_the_per_pass_cap`,
+  `a_load_that_picks_another_suite_cleans_the_saved_state`,
+  `a_saved_suite_the_script_lacks_loads_no_suite_and_cleans_the_saved_state`,
+  `a_load_that_keeps_the_saved_suite_keeps_the_saved_state`.
 - `persist.rs`: `a_group_round_trips_through_the_block_store`,
   `unloading_a_changed_group_marks_its_block_dirty`,
   `collect_dirty_blocks_returns_each_dirty_block_once`,
@@ -1609,3 +1617,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   records. `GroupLoadHooks` gained `cleaned`, run by the load's suite pick only when it changes
   the saved suite (official `Group::init` calls `cleanBin` then); 048 pushes its drop of the
   saved parts. 048's tests cover both.
+- [11-19-2026] (01:53:54) 048 agent second review fixes: a load whose suite pick changes the
+  saved suite runs the rest of official `cleanBin(this, 0)` before the `cleaned` hooks, so
+  variables reset except `no_refresh` ones and the chest records and saved trigger counts clear;
+  a saved suite the script no longer has loads as suite 0 and is cleaned the same way, as official
+  `findInitSuiteIndex` returns 0 there. Step 3 lists what of `cleanBin` is not ported. 3 tests,
+  2 seen failing before the fix (the third is a guard).

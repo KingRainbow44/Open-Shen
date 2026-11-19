@@ -1031,11 +1031,11 @@ spawn takes its part out, so the part applies once, as official `initEntity` con
 encodes live members only, as official `toBin`. A suite refresh drops what is left (official
 `cleanBin`), and so does a load whose suite pick changes the saved suite, through 046's
 `GroupLoadHooks::cleaned` before the suites spawn (official `Group::init` calls `cleanBin` when
-`findInitSuiteIndex` returns another suite). At the end of the load, 046's
-`GroupLoadHooks::created` (official `initEntity`) spawns the gadget of each part left that is not
-live, not in an active suite and not a dead one-off, outside the suites through `spawn_by_config`,
-which takes its part; a gadget the script lacks only logs. Every other part is dropped, so no
-part outlives its load.
+`findInitSuiteIndex` returns another suite, 0 for a saved suite the script no longer has). At
+the end of the load, 046's `GroupLoadHooks::created` (official `initEntity`) spawns the gadget of
+each part left that is not live, not in an active suite and not a dead one-off, outside the
+suites through `spawn_by_config`, which takes its part; a gadget the script lacks only logs.
+Every other part is dropped, so no part outlives its load.
 
 `changed` is true when `GadgetStateComp`, `Interactable`, `TalkState`, `Worktop` or `Platform`
 changed on any member gadget (021 `DirtyCx` ticks, read through `GroupMembers`). Boss chest,
@@ -1214,7 +1214,8 @@ Unit tests:
   `a_saved_gadget_no_suite_holds_spawns_at_load_with_its_part`,
   `a_saved_part_of_a_dead_one_off_is_dropped_at_load`,
   `a_load_that_picks_another_suite_drops_the_saved_parts`,
-  `a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts`.
+  `a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts`,
+  `a_load_whose_saved_suite_the_script_lacks_drops_the_saved_parts`.
 - `platform.rs`: `a_platform_type_gadget_gets_a_config_platform_with_its_route_id`,
   `a_point_array_gadget_gets_a_point_array_platform_whatever_its_type`,
   `a_route_id_on_another_gadget_type_attaches_no_platform`,
@@ -1720,3 +1721,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   record, as official reads a missing refresh time as due (the earlier note that every gather
   records one was wrong for deaths other than a pick). 046 now expires one-off records before the
   `restored` hooks, so a due one-off point freed by a version bump is not left dead.
+- [11-19-2026] (01:53:54) Second review fixes (`feat/world-gadget-sweep-gaps`): a saved suite the
+  script no longer has now loads as suite 0 through 046's pick, which runs the `cleaned` hooks, so
+  a persistent gadget's part no longer spawns as a stray outside the suites on every load. New
+  test seen failing first.

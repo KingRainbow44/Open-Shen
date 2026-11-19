@@ -133,8 +133,8 @@ monster weapons and the monster death pipeline.
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
   members and applied once, to each member's first spawn after load. A part no active suite
   takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite
-  (`GroupLoadHooks::cleaned`, official `cleanBin`).
+  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite or the
+  saved one is gone from the script (`GroupLoadHooks::cleaned`, official `cleanBin`).
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
     (`CreateGadget`), change the gadget's state, leave until the group unloads and return; the
     gadget is there in the changed state.
