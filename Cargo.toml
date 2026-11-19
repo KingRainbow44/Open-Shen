@@ -9,7 +9,6 @@ license = "AGPL-3.0-only"
 publish = false
 
 [workspace.dependencies]
-anyhow = "1.0.104"
 argon2 = "0.6.0"
 axum = "0.8.9"
 base64 = "0.23"
