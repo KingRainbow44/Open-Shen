@@ -99,24 +99,17 @@ pub(crate) fn reward(chest: &Chest, chest_drops: &ChestDrops) -> Result<Interact
     })
 }
 
-/// Official raises the die event and `ChestOpened` before state 102; this sets it first.
+/// Official `ChestComp::interact` order: die event, `ChestOpened`, state 102, then dead and gone.
 pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
-    write_interactable(world, gadget, Interactable::Disabled);
-    if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
-        warn!("chest {gadget} not opened: {error}");
-        return;
-    }
     let gadget_id = world
         .get::<Gadget>(gadget)
         .map_or(GadgetId(0), |held| held.gadget_id);
     let from = world.get::<FromGroup>(gadget).copied();
     if let Some(from) = from {
-        if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
-            records.opened_chests.insert(from.config_id);
-        }
         let source_eid = world.get::<InScene>(gadget).map(|in_scene| in_scene.id);
         report_death(world, gadget, from, source_eid);
     }
+
     let opened = ChestOpened {
         uid,
         gadget_id,
@@ -124,6 +117,17 @@ pub(crate) fn open(world: &mut World, gadget: Entity, uid: Uid) {
         config_id: from.map_or(ConfigId(0), |from| from.config_id),
     };
     emit(world, opened);
+
+    write_interactable(world, gadget, Interactable::Disabled);
+    if let Err(error) = set_state(world, gadget, GadgetState::CHEST_OPENED) {
+        warn!("chest {gadget} not set opened: {error}");
+    }
+    if let Some(from) = from
+        && let Some(mut records) = world.get_mut::<GroupRecords>(from.group)
+    {
+        records.opened_chests.insert(from.config_id);
+    }
+
     leave_dead(world, gadget);
 }
 
@@ -146,6 +150,7 @@ pub(crate) fn opened_start(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{GadgetStateNotify, SceneEntityDisappearNotify, VisionType};
     use open_shen_types::Vec3;
     use open_shen_world_group::group::MemberKind;
@@ -164,10 +169,15 @@ mod tests {
                pos = {{ x = 150, y = 0, z = 150 }}, level = {level}{fields} }} }}\n\
              triggers = {{ {{ config_id = 11, name = \"died\", \
                event = EventType.EVENT_ANY_GADGET_DIE, source = \"\", \
-               action = \"action_died\", trigger_count = 0 }} }}\n\
+               action = \"action_died\", trigger_count = 0 }}, \
+             {{ config_id = 12, name = \"state\", \
+               event = EventType.EVENT_GADGET_STATE_CHANGE, source = \"\", \
+               action = \"action_state\", trigger_count = 0 }} }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\" }}, rand_weight = 100 }} }}\n\
-             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n"
+             suites = {{ {{ gadgets = {{ 1 }}, triggers = {{ \"died\", \"state\" }}, \
+               rand_weight = 100 }} }}\n\
+             function action_died(context, evt) Record(context, \"died \" .. evt.param1) end\n\
+             function action_state(context, evt) Record(context, \"state \" .. evt.param1) end\n"
         )
     }
 
@@ -183,6 +193,7 @@ mod tests {
         let group = harness.group(scene, 7).expect("loaded around the anchor");
         let chest = harness.gadget(group, 1).unwrap();
         harness.log();
+        harness.sequence();
         (harness, group, chest)
     }
 
@@ -231,7 +242,7 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].1.gadget_state, GadgetState::CHEST_OPENED);
         assert!(!sent[0].1.is_enable_interact);
-        assert_eq!(harness.log(), ["7 died 1"]);
+        assert_eq!(harness.log(), ["7 died 1", "7 state 102"]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.opened_chests.contains(&ConfigId(1)));
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
@@ -426,5 +437,33 @@ mod tests {
                 "{fields:?}"
             );
         }
+    }
+
+    #[test]
+    fn opening_a_chest_follows_the_official_event_and_packet_order() {
+        let (mut harness, _, chest) = harness(OPENABLE);
+        let player = harness.player(OWNER);
+        let id = harness.entity_id(chest);
+        harness.sent_kinds();
+        let planned = plan(&harness.world, player, id, InteractOp::Finish).unwrap();
+        apply(&mut harness.world, planned);
+        harness.settle();
+
+        let packets = harness.sent_kinds();
+        let order = [
+            MessageKind::GadgetStateNotify,
+            MessageKind::LifeStateChangeNotify,
+            MessageKind::SceneEntityDisappearNotify,
+        ];
+        assert_eq!(packets, order);
+
+        let events = [
+            "7 died 1",
+            "ChestOpened",
+            "7 state 102",
+            "GadgetStateChanged",
+            "GadgetInteracted",
+        ];
+        assert_eq!(harness.sequence(), events);
     }
 }

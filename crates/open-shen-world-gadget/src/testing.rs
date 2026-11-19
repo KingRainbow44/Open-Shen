@@ -94,11 +94,21 @@ pub(crate) struct Log(pub Vec<String>);
 #[derive(Resource)]
 pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
 
+/// Probe tags and recorded event type names, interleaved in delivery order.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Sequence(pub Vec<String>);
+
 fn record<E: Event + Clone>(world: &mut World, event: &E) {
     if !world.contains_resource::<Recorded<E>>() {
         world.insert_resource(Recorded::<E>(Vec::new()));
     }
     world.resource_mut::<Recorded<E>>().0.push(event.clone());
+
+    let name = std::any::type_name::<E>()
+        .rsplit("::")
+        .next()
+        .unwrap_or_default();
+    world.resource_mut::<Sequence>().0.push(name.to_owned());
 }
 
 const TEST_PLUGIN: Plugin = Plugin {
@@ -121,7 +131,9 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
         .create_function(|_, (context, tag): (Table, String)| {
             let group: u32 = context.get("group_id")?;
             host(&context, |world: &mut World| {
-                world.resource_mut::<Log>().0.push(format!("{group} {tag}"));
+                let line = format!("{group} {tag}");
+                world.resource_mut::<Sequence>().0.push(line.clone());
+                world.resource_mut::<Log>().0.push(line);
             })
         })
         .map_err(|error| LuaError::Runtime {
@@ -442,6 +454,7 @@ impl Harness {
             world.insert_resource(config);
             world.insert_resource(VmInstallers(vec![install_probes]));
             world.insert_resource(Log::default());
+            world.insert_resource(Sequence::default());
             world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
         });
         let mut harness = Self {
@@ -552,6 +565,18 @@ impl Harness {
 
     pub fn log(&mut self) -> Vec<String> {
         std::mem::take(&mut self.world.resource_mut::<Log>().0)
+    }
+
+    pub fn sequence(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.world.resource_mut::<Sequence>().0)
+    }
+
+    /// Takes everything sent and not yet read, as kinds in send order.
+    pub fn sent_kinds(&mut self) -> Vec<MessageKind> {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let unread = std::mem::take(&mut self.unread);
+        unread.iter().map(|entry| entry.packet.kind()).collect()
     }
 
     pub fn events<E: Event + Clone>(&self) -> Vec<E> {
