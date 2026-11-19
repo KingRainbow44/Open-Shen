@@ -167,8 +167,7 @@ async fn subscribe(broker: &Broker, delivery: Delivery) -> Subscription<Envelope
     subscription.unwrap()
 }
 
-/// A round trip on `broker`'s connection: NATS and the hub return from subscribe before the
-/// server holds the subscription, and another connection's publish can overtake it.
+/// A round trip, so another connection's publish cannot overtake this subscribe.
 async fn settle(broker: &Broker) {
     let route = broker.route(&UNSERVED);
     let result = broker
