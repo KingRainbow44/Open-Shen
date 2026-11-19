@@ -76,7 +76,7 @@ fn avatar_died(world: &mut World, event: &AvatarDied) {
     feed_uid(world, event.uid, &input);
 }
 
-/// Official `Avatar::onDie` reads the killer's top owner, so a monster's bullet counts too.
+/// Official `Avatar::onDie` reads the killer's top owner, so a gadget a monster owns counts too.
 fn killed_by(world: &World, killer: Option<Entity>) -> Option<WatcherEvent> {
     let top = top_owner_or_self(world, killer?);
     let monster_id = world.get::<Monster>(top)?.monster_id;
