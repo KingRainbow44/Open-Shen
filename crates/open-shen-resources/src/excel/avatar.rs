@@ -196,6 +196,9 @@ pub struct ProudSkillRow {
     #[serde(deserialize_with = "add_props")]
     pub add_props: Vec<AddProp>,
     pub param_list: Vec<f32>,
+    /// `PROUD_EFFECT_COOK_PERFECT_MULTI_OUTPUT` and the like; empty on most rows.
+    pub life_effect_type: String,
+    pub life_effect_params: Vec<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]

@@ -18,8 +18,8 @@ mod server;
 mod table;
 
 pub use area::{
-    Area, AvatarTables, DropTables, DungeonTables, GadgetTables, ItemTables, MonsterTables,
-    NpcTables, SceneTables, WeaponTables,
+    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
+    MonsterTables, NpcTables, SceneTables, WeaponTables,
 };
 pub use binout::ability::action::{
     ActionKind, ActionParams, ConfigAction, ConfigMixin, ConfigTypeName, CostStaminaParams,
@@ -45,6 +45,10 @@ pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, CurveInfo, InherentProudSkillOpen,
     PropGrowCurve, ProudSkillRow, QualityType,
+};
+pub use excel::craft::{
+    CombineRow, CompoundBoostRow, CompoundRow, CompoundType, CookBonusRow, CookBonusType,
+    CookFoodType, CookMethodType, CookRecipeRow, ForgeRow, ForgeUpdateRow, RecipeType,
 };
 pub use excel::dungeon::DungeonChallengeRow;
 pub use excel::gadget::{GadgetInteractRow, GadgetRow, GatherRow, InteractAction, InteractCond};

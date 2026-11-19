@@ -1,0 +1,1 @@
+[{"cookMethod": "COOK_METHOD_FRY", "foodType": "COOK_FOOD_HEAL", "id": 901, "inputVec": [{"count": 2, "id": 9001}, {}], "isDefaultUnlocked": true, "maxProficiency": 3, "qteQualityWeightVec": [0, 10, 90], "qualityOutputVec": [{"count": 1, "id": 9011}, {"count": 1, "id": 9012}, {"count": 1, "id": 9013}]}]
