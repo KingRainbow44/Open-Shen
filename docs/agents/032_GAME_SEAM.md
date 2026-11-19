@@ -920,7 +920,9 @@ Free chests go through the same handler with `cost: None`.
    the whole batch under the reward's reason, `OPEN_CHEST` for a chest and `GATHER` for a gather
    point (official `ChestComp` and `GatherComp`; `GADGET_INTERACT` is only the cost's): a chest
    takes player-core `item::check_loose`, 055's check for world pickups, and a gather point the
-   strict `item::check_grant`, as official `GatherComp::interact`. A refused check answers the
+   strict `item::check_grant`, as official `GatherComp::interact`. A caught env animal (049's
+   `InteractKind::EnvAnimal`) takes `check_grant` under `MONSTER_ENV_ANIMAL`, as official
+   `MonsterEnvAnimalComp::interact`. A refused check answers the
    request before `apply`, so a chest with a full bag stays closed and opens again once there is
    room (human, 048).
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
@@ -1340,3 +1342,7 @@ None.
   most Mondstadt common chests can reach a 1-star artifact, so the pre-roll check still refuses
   them with `GADGET_INTERACT_COND_NOT_MEET` until 055 grants artifacts; search points and chests
   whose drop reaches only items 055 grants roll and grant.
+- [11-18-2026] (21:40:00) `interact.rs` answers env animals (049): `reward_reason` gives
+  `MONSTER_ENV_ANIMAL` and `check_reward` the strict `check_grant`, as official
+  `MonsterEnvAnimalComp::interact` (`checkAddItemBatch`); a monster that is not an env animal now
+  answers `FAIL` from 048's `plan` instead of `ENTITY_NOT_EXIST`.

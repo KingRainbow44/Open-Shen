@@ -296,7 +296,8 @@ pub enum InteractOp { Start, Finish }              // InterOpType
 
 /// InteractType, client codes; M2 has these, `PickItem` and the rest join with their kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InteractKind { None, Gather, OpenChest }   // None: only the interact row drives it
+pub enum InteractKind { None, Gather, OpenChest, EnvAnimal }   // None: only the interact row
+                                                          // drives it; EnvAnimal answers NONE
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InteractCost { pub items: Vec<ItemCount> }    // resin is item 106 (agent)
@@ -307,7 +308,7 @@ pub enum InteractReward { None, Drop { drop: DropId, count: u32, owner_items: It
                           Items { items: Vec<ItemCount>, limit: ItemLimit } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemLimit { None, Chest, Gather }       // passed to player-core's limits
+pub enum ItemLimit { None, Chest, Gather, EnvAnimal }   // passed to player-core's limits
 
 #[derive(Debug)]
 pub struct InteractPlan {
@@ -328,6 +329,7 @@ pub enum InteractEffect {
     SetState(u32),                          // the row's STATE action; interactability untouched
     OpenChest,
     Gather,
+    Capture,                                // 049's env animal
 }
 
 pub struct InteractApplied { pub drop_pos: Vec3, pub scene: Entity }
@@ -457,9 +459,12 @@ pub enum ChestKind { Common, Boss, Blossom }
 - Apply: `set_state(ChestOpened)`, `Interactable::Disabled`, record the chest in
   `GroupRecords::opened_chests`, then `on_member_died(Killed)` (official
   `Group::onGroupGadgetDieEvent` on open, so one-off chests stay opened), raise `ANY_GADGET_DIE
-  { param1: config_id }`, emit `ChestOpened`. The opened gadget stays until its group unloads; the
-  client plays the open and fade (agent; verify). Being dead, it is not spawned when its group
-  loads again; a refresh that keeps chest records clears the dead list, so it comes back opened.
+  { param1: config_id }`, emit `ChestOpened`, then leave the scene with `VISION_DIE` (official
+  `ChestComp::interact`: `setState(102)`, `changeLifeState(LIFE_DEAD)`, `leaveScene(VISION_DIE)`).
+  7.2's Radiant Spincrystals (gadget 70217013) and search points (70210101) are `Chest` gadgets
+  and go the same way (human: the 7.2 client kept both in the world until a relog while the
+  opened gadget stayed). Being dead, it is not spawned when its group loads again; a refresh that
+  keeps chest records clears the dead list, so it comes back opened.
 
 ### World drops and pickup (`trifle.rs`)
 
@@ -874,6 +879,7 @@ Unit tests:
   `an_unbuilt_interact_condition_refuses_the_interaction`.
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
+  `an_opened_chest_leaves_the_scene_as_a_death`,
   `chest_drop_id_prefers_chest_drop_id_then_drop_id_then_drop_tag`,
   `a_chest_without_drop_count_plans_a_count_of_one`,
   `a_chest_plans_its_script_drop_count`,
@@ -914,8 +920,11 @@ Ignored pack test, run with `OPEN_SHEN_TEST_PACK` set to the 7.2 pack:
 In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 
 - `chest.rs`:
-  - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation, items
-    appear in the inventory, the chest stays open after walking away and back.
+  - [ ] **In-game:** open a common chest near Starfell Lake; it plays the open animation and
+    fades, items appear in the inventory, and it is still gone after walking away and back.
+  - [ ] **In-game:** pick a Radiant Spincrystal; it vanishes at once and the spincrystal is in
+    the bag.
+  - [ ] **In-game:** investigate a search point; its sparkle is gone at once.
   - [ ] **In-game:** try a locked chest guarded by monsters; the client shows it locked and
     nothing is granted.
   - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
@@ -1148,3 +1157,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `GadgetScriptConfig::getVisionLevel`), not the swapped row's, so the 12 non-Normal 7.2 rows keep
   Normal as official does; the Tests section lists the new unit test, the ignored pack test and
   the plant in-game check.
+- [11-18-2026] (21:40:00) In-game fix (human, 7.2 client): an opened chest stayed in the world
+  until a relog, which kept Radiant Spincrystals (gadget 70217013) and search points (70210101),
+  both `Chest` gadgets, visible after their pickup. `chest::open` now ends with `VISION_DIE`, as
+  official `ChestComp::interact`; `OpenedChest`, `clear_opened` and `drop_unloaded_chests` went
+  with the kept gadget. Gather points already left with `VISION_DIE` (official `GatherComp`); the
+  test now pins the disappear notify. `plan` hands a monster target to 049's `env_animal::plan`,
+  and `apply` emits no `GadgetInteracted` for a caught animal.
