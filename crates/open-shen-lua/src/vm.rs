@@ -54,12 +54,20 @@ struct LoadedChunk {
     group: Option<Arc<GroupScript>>,
 }
 
+/// In the state's app data, so `load_group_chunk` can run a chunk holding only `&Lua`.
+#[derive(Clone)]
+struct ChunkLoader {
+    cache: Arc<ScriptCache>,
+    env_meta: Table,
+    limits: VmLimits,
+}
+
 /// One per world task; every chunk runs in its own environment over one sandboxed state.
 pub struct Vm {
     lua: Lua,
     cache: Arc<ScriptCache>,
     chunks: HashMap<ChunkKey, LoadedChunk>,
-    env_meta: Table,
+    loader: ChunkLoader,
     budget: Arc<AtomicI64>,
     limits: VmLimits,
     sandbox: SandboxSpec,
@@ -91,15 +99,22 @@ impl Vm {
             lua.set_memory_limit(limits.memory_bytes)?;
             Ok((lua, env_meta))
         };
-        let (lua, env_meta) = build().map_err(|error| LuaError::Runtime {
+        let sandbox_error = |error: mlua::Error| LuaError::Runtime {
             path: "sandbox".into(),
             message: error.to_string(),
-        })?;
+        };
+        let (lua, env_meta) = build().map_err(sandbox_error)?;
+        let loader = ChunkLoader {
+            cache: cache.clone(),
+            env_meta,
+            limits,
+        };
+        lua.set_app_data(loader.clone());
         let vm = Self {
             lua,
             cache,
             chunks: HashMap::new(),
-            env_meta,
+            loader,
             budget,
             limits,
             sandbox: sandbox.clone(),
@@ -168,7 +183,10 @@ impl Vm {
         group: GroupId,
         path: &str,
     ) -> Result<Arc<GroupScript>, LuaError> {
-        let env = self.run(path)?;
+        let env = match registered_env(&self.lua, &key).map_err(|e| self.load_error(&e, path))? {
+            Some(env) => env,
+            None => self.run(path)?,
+        };
         let script = match self.cache.group(path) {
             Some(script) => script,
             None => {
@@ -311,15 +329,8 @@ impl Vm {
 
     /// Runs a chunk into a fresh environment under a fresh budget.
     fn run(&mut self, path: &str) -> Result<Table, LuaError> {
-        let script = self.cache.get(path)?;
         self.reset_budget();
-        let env = sandbox::new_env(&self.lua, &self.env_meta)
-            .map_err(|error| self.load_error(&error, path))?;
-        script
-            .load(&self.lua, &env)
-            .and_then(|chunk| chunk.call::<()>(()))
-            .map_err(|error| self.load_error(&error, path))?;
-        Ok(env)
+        run_chunk(&self.lua, &self.loader, path)
     }
 
     /// Kept environments are mirrored in the registry for `ScriptLib` bindings holding `&Lua`.
@@ -349,6 +360,69 @@ impl Vm {
     }
 
     fn load_error(&self, error: &mlua::Error, path: &str) -> LuaError {
+        self.loader.load_error(error, path)
+    }
+
+    fn relocate(&self, path: &str, message: String) -> String {
+        self.loader.relocate(path, message)
+    }
+
+    fn reported<T>(&self, path: &str, result: Result<T, LuaError>) -> Result<T, LuaError> {
+        if let Err(error) = &result {
+            self.cache.report(path, error);
+        }
+        result
+    }
+
+    pub fn used_memory(&self) -> usize {
+        self.lua.used_memory()
+    }
+}
+
+/// A group chunk run from a binding holding `&Lua`, in the call's budget; `load_group` adopts it.
+pub fn load_group_chunk(lua: &Lua, scene: SceneId, group: GroupId) -> Result<(), LuaError> {
+    let path = format!("Scene/{scene}/scene{scene}_group{group}.lua");
+    let key = ChunkKey::Group(group);
+    let Some(loader) = lua.app_data_ref::<ChunkLoader>().map(|loader| loader.clone()) else {
+        return Err(LuaError::NotLoaded(key));
+    };
+    let result = registered_env(lua, &key)
+        .map_err(|error| loader.load_error(&error, &path))
+        .and_then(|env| match env {
+            Some(_) => Ok(()),
+            None => {
+                let env = run_chunk(lua, &loader, &path)?;
+                lua.named_registry_value::<Table>(ENVS_REGISTRY)
+                    .and_then(|envs| envs.raw_set(format!("{key:?}"), env))
+                    .map_err(|error| loader.load_error(&error, &path))
+            }
+        });
+    if let Err(error) = &result {
+        loader.cache.report(&path, error);
+    }
+    result
+}
+
+fn registered_env(lua: &Lua, key: &ChunkKey) -> mlua::Result<Option<Table>> {
+    lua.named_registry_value::<Table>(ENVS_REGISTRY)?
+        .raw_get(format!("{key:?}"))
+}
+
+/// Runs a chunk into a fresh environment; the caller owns the budget.
+fn run_chunk(lua: &Lua, loader: &ChunkLoader, path: &str) -> Result<Table, LuaError> {
+    let script = loader.cache.get(path)?;
+    let env = sandbox::new_env(lua, &loader.env_meta)
+        .map_err(|error| loader.load_error(&error, path))?;
+    script
+        .load(lua, &env)
+        .and_then(|chunk| chunk.call::<()>(()))
+        .map_err(|error| loader.load_error(&error, path))?;
+    Ok(env)
+}
+
+impl ChunkLoader {
+    /// A spent budget stays `Runtime` (human): a load has no function for `Budget` to name.
+    fn load_error(&self, error: &mlua::Error, path: &str) -> LuaError {
         match classify(error) {
             Failure::Budget => LuaError::Runtime {
                 path: path.to_owned(),
@@ -377,17 +451,6 @@ impl Vm {
             Ok(script) => script.lines.relocate(path, &message),
             Err(_) => message,
         }
-    }
-
-    fn reported<T>(&self, path: &str, result: Result<T, LuaError>) -> Result<T, LuaError> {
-        if let Err(error) = &result {
-            self.cache.report(path, error);
-        }
-        result
-    }
-
-    pub fn used_memory(&self) -> usize {
-        self.lua.used_memory()
     }
 }
 
@@ -655,6 +718,48 @@ end";
         assert_eq!(act(&mut vm, "action_one", 0).unwrap(), 1);
         assert_eq!(act(&mut vm, "action_half", 0).unwrap(), 0);
         assert_eq!(act(&mut vm, "action_huge", 0).unwrap(), 0);
+    }
+
+    static EIGHT_RUNS: AtomicU32 = AtomicU32::new(0);
+
+    #[test]
+    fn a_group_chunk_loaded_from_a_binding_runs_now_and_the_vm_adopts_it() {
+        let mut vm = test_vm(&[
+            (
+                "Scene/1/scene1_group7.lua",
+                "function action_call(context, evt) return LoadEight(context) end",
+            ),
+            (
+                "Scene/1/scene1_group8.lua",
+                "Ran()\nfunction Sum(a, b) return a + b end",
+            ),
+        ]);
+        let ran = vm
+            .lua()
+            .create_function(|_, ()| {
+                EIGHT_RUNS.fetch_add(1, Ordering::Relaxed);
+                Ok(())
+            })
+            .unwrap();
+        vm.install_global("Ran", Value::Function(ran)).unwrap();
+        let load_eight = vm
+            .lua()
+            .create_function(|lua, _: Value| {
+                load_group_chunk(lua, SceneId(1), GroupId(8)).map_err(mlua::Error::external)?;
+                let env = registered_env(lua, &ChunkKey::Group(GroupId(8)))?.unwrap();
+                env.get::<mlua::Function>("Sum")?.call::<i64>((1, 2))
+            })
+            .unwrap();
+        vm.install_global("LoadEight", Value::Function(load_eight))
+            .unwrap();
+        vm.load_group(SceneId(1), GroupId(7)).unwrap();
+        let event = ScriptEvent::default();
+        let sum = vm.action(&KEY, "action_call", &mut (), &context(), &event);
+        assert_eq!(sum.unwrap(), 3);
+
+        vm.load_group(SceneId(1), GroupId(8)).unwrap();
+        assert!(vm.has_function(&ChunkKey::Group(GroupId(8)), "Sum"));
+        assert_eq!(EIGHT_RUNS.load(Ordering::Relaxed), 1);
     }
 
     #[test]
