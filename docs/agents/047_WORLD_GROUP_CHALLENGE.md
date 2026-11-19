@@ -602,17 +602,21 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge and hit the group's
     monsters; the damage total rises with each hit by the active avatar, not with hits between
     monsters, and the success banner shows once it reaches the target.
-  - [ ] **In-game:** sandworm group 133314102, full team wipe inside the 30 seconds: father
-    2012004 fails through `fail_on_wipe`, its children go without their own fail, no chest.
+  - [ ] **In-game:** sandworm group 133314102, full team wipe inside the 30 seconds with fewer
+    than 5 sandworm hits (lower HP first with `prop`): father 2012004 fails through
+    `fail_on_wipe`, its children go without their own fail, no chest. Then leave and return so
+    the group reloads and option 177 comes back before the next item.
   - [ ] **In-game:** the same sandworm challenge survived with fewer than 5 hits: child 2012003
     ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears.
   - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
-  - [ ] **In-game:** group 133001576 at difficulty 2 (father 506, `CHALLENGE_DIE_LESS_IN_TIME`
-    child 110254): the first death raises the counter to 1, the second fails the child. Blocked
-    until `EVENT_SELECT_DIFFICULTY` is raised.
+    Blocked until `ScriptLib.AutoMonsterTide` is bound.
+  - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
+    `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
+    counter to 1, the second fails the child. Blocked until `EVENT_SELECT_DIFFICULTY` is raised.
   - [ ] **In-game:** group 133004441 with suite 1 added by hand, option on gadget 441004 starts
     `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze raises the counter, the third fails it.
+    Blocked until a suite can be added (no command adds one).
 - `record.rs`:
   - [ ] **In-game:** finish a timed challenge twice, faster the second time; the second finish
     shows a new record.
@@ -668,10 +672,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 ## Open questions
 
 - The 7.2 `DungeonChallengeConfigData` gives some children `isSuccessWhenNotSettled` (the
-  sandworm's 2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a field 3.4 lacks and
-  `DungeonChallengeRow` does not parse. As built, `SURVIVE_IN_TIME` fails at its deadline as 3.4
-  does, which fails the sandworm father; the 7.2 client likely expects a success there. Does the
-  server read the field and settle such a child as a success when its time runs out?
+  sandworm's 2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a field 3.4 lacks;
+  `DungeonChallengeRow` parses it as `is_success_when_not_settled` but nothing reads it. As
+  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father;
+  the 7.2 client likely expects a success there. Does the server read the field and settle such
+  a child as a success when its time runs out?
 
 ## Progress
 
@@ -728,3 +733,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   fail. No routing bug found. In-game checks on `challenge/INDEX.md`, unticked; the
   `DIE_LESS_IN_TIME` one waits on `EVENT_SELECT_DIFFICULTY`, which nothing raises yet.
   `isSuccessWhenNotSettled` added to the open questions.
+- [11-19-2026] (10:47:35) Review fixes: the sandworm wipe check keeps under 5 hits and reloads
+  the group before the next run, the die-less check names child 110154 (index 110254), the
+  scene 40021 check waits on `ScriptLib.AutoMonsterTide` and the frozen-less one on a way to add
+  a suite, and the `isSuccessWhenNotSettled` question notes the field is already parsed.
