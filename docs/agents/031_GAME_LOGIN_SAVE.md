@@ -1068,12 +1068,13 @@ Unit tests:
   `a_client_clock_running_with_ours_passes_and_moves_the_pivot`,
   `a_tick_time_ahead_of_the_wall_clock_past_the_delay_is_a_tick_time_failure`,
   `a_tick_time_behind_the_pivot_is_a_tick_time_failure`, `a_zero_tick_time_is_not_checked`,
-  `a_ping_check_failure_still_answers_the_ping`; unbuilt with the `ue_time` check:
+  `a_ping_check_failure_still_answers_the_ping`,
+  `a_player_silent_past_the_ping_timeout_is_timed_out`,
+  `a_player_that_never_pinged_is_not_timed_out`; unbuilt with the `ue_time` check:
   `ping_checks_off_never_runs_the_timescale_check`,
-  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`;
-  `set_language_zero_or_unknown_is_refused`, `set_language_updates_client_language`,
-  `a_player_silent_past_the_ping_timeout_is_closed_with_ping_timeout`,
-  `a_player_that_never_pinged_is_not_timed_out`.
+  `a_timescale_at_the_limit_is_a_ue_time_failure`, `a_nan_ue_time_is_a_ue_time_failure`.
+- `login/language.rs`: `set_language_zero_or_unknown_is_refused`,
+  `set_language_updates_client_language`.
 - `login/driver.rs` (in-process broker, paused time, fake node and dbgate services):
   `a_superseded_commit_stops_before_loading`,
   `a_relogin_rebinds_and_closes_the_old_session_with_relogin`,
@@ -1581,3 +1582,5 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   (the `SCSimpleWBDecrypt` data table and the unopened `sc_info`), the `login/ping.rs` test list
   carries the built tick time tests, open question 1 no longer lists `ping_checks`, and 015's
   metrics table names `open_shen_game_save_sealed_bytes`.
+- [11-18-2026] (19:52:43) Review fix: the `login/ping.rs` test list ends with its unbuilt
+  `ue_time` tests, names the built timeout test, and the language tests have their own bullet.
