@@ -237,8 +237,11 @@ first spawn after load, then a chest recorded in `opened_chests` (`ChestOpened`,
 before step 3 so the appear already carries them; then it raises
 `GADGET_CREATE { param1: config_id, source_eid }` to the group.
 
-`MemberBuilders::remove` despawns with `VISION_MISS` (`Silent`) or kills (`Kill`: records,
-`ANY_GADGET_DIE`, `VISION_DIE`, no drops). `MemberBuilders::alive` answers false for every gadget,
+`MemberBuilders::remove` despawns with `VISION_MISS` (`Silent`) or with `VISION_DIE` (`Kill`).
+A kill records the death and raises `ANY_GADGET_DIE` only for a gadget `alive` accepts, none
+before 042: official KillGroupEntity gives a `LIFE_NONE` gadget only the `VISION_DIE` call, and
+`onGroupGadgetDieEvent` runs from `Gadget::onDie` alone. No drops either way.
+`MemberBuilders::alive` answers false for every gadget,
 since none has HP before 042, so 046's `RemoveMode::KillIfAlive` leaves gadgets in their group,
 as official's `LIFE_ALIVE` policy lambdas do; it answers true for anything else (049's monsters).
 
@@ -1016,5 +1019,9 @@ None.
   `KillGroupEntity` policy path). Human answer on a full bag: the chest reward goes through
   `check_loose`, then `grant`; a refusal leaves the chest closed (the seam's `interact.rs`, 032,
   is not built yet).
-- [11-18-2026] (18:47:36) Review fix: `revert_to_script` takes interactability from the script flag only; the
-  gather row's `initDisableInteract` applies at creation, not on a refresh, as official.
+- [11-18-2026] (18:47:36) Review fix: `revert_to_script` takes interactability from the script
+  flag only; the gather row's `initDisableInteract` applies at creation, not on a refresh, as
+  official.
+- [11-18-2026] (19:00:25) Second review fix: a `Kill` on an HP-less gadget despawns it with
+  `VISION_DIE` and no death, so no `ANY_GADGET_DIE` and no dead or one-off record (test
+  `a_kill_despawns_a_gadget_without_hp_and_raises_no_die`).

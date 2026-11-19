@@ -500,10 +500,14 @@ Conventions, matching the official functions' observed returns (agent where unob
   and a gadget without HP never is, so chests, operators and markers stay. The policy path
   removes monsters and gadgets with 046's `RemoveMode::KillIfAlive`, which 048 answers by leaving
   every gadget (none has HP before 042). The list path removes listed monsters with
-  `KillIfAlive` (official lambda 5 checks `LIFE_ALIVE`) and listed gadgets with `Kill`: official
-  lambda 6 gives a `LIFE_NONE` gadget a vision die and kills only a `LIFE_ALIVE` one.
+  `KillIfAlive` (official lambda 5 checks `LIFE_ALIVE`) and listed gadgets with `Kill`. Official
+  lambda 6 kills a `LIFE_ALIVE` gadget through `Gadget::onDie` and gives a `LIFE_NONE` one only
+  the `VISION_DIE` virtual call, which never reaches `onGroupGadgetDieEvent`. 048 answers `Kill`
+  the same way: an HP-less gadget is despawned with `VISION_DIE`, raises no `ANY_GADGET_DIE` and
+  leaves no dead or one-off record. `KillEntityByConfigId` uses `KillIfAlive`: official
+  `killEntity` only calls `subCurHpToZero`, which does nothing to a member without HP.
   `KillExtraGroupSuite` goes through 046's `kill_extra_suite`, which uses `KillIfAlive` as
-  official `killSuiteEntity`.
+  official `Group::killExtraGroupSuite` does.
 - `ShowReminder` and `ShowReminderRadius` read the reminder id as a Lua integer and wrap it to
   `u32`, as official's `unsigned int` cast does: generated scripts pass ids above `i32::MAX` as
   negative numbers.
@@ -901,8 +905,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   a 046 call ending every axis of a group.
 - [ ] Stage 1 `BeginCameraSceneLook` and its template variant (delayed sends, `look_configid`),
   `sendShowCommonTipsToClient` and `sendCloseCommonTipsToClient`.
-- [x] Switch the policy path of `KillGroupEntity` to a kill-if-alive remove mode once 046 and 048
-  have one; the list path stays `Kill`.
+- [x] Switch the policy path and the monster list of `KillGroupEntity`, and
+  `KillEntityByConfigId`, to a kill-if-alive remove mode once 046 and 048 have one; the gadget
+  list stays `Kill`, which leaves an HP-less gadget with no death.
 - [x] Register `open_shen_script::PLUGIN` in the game's stock plugins after world-group's (022,
   030); until then no `ScriptLib` exists in the game and no in-game check can run.
 - [ ] Stages 2 to 5 with their milestones, each class in the binding crate the table above names
@@ -945,6 +950,9 @@ None.
 - [11-18-2026] (18:21:04) 030 knock-on: the game registers `PLUGIN` after world-group's and
   world-gadget's, and presets `ScriptInputs` and `SceneScripts`, so `ScriptLib` exists in game
   worlds.
-- [11-18-2026] (18:47:36) Review fixes: the `KillGroupEntity` monster list uses `KillIfAlive`, the gadget list keeps
-  `Kill` (official removes a listed `LIFE_NONE` gadget), and `KillExtraGroupSuite` spares
-  HP-less gadgets through 046.
+- [11-18-2026] (18:47:36) Review fixes: the `KillGroupEntity` monster list uses `KillIfAlive`,
+  the gadget list keeps `Kill` (official removes a listed `LIFE_NONE` gadget), and
+  `KillExtraGroupSuite` spares HP-less gadgets through 046.
+- [11-18-2026] (19:00:25) Second review fixes: a listed HP-less gadget killed by `KillGroupEntity`
+  leaves with `VISION_DIE` and raises no `ANY_GADGET_DIE`, as official lambda 6;
+  `KillEntityByConfigId` uses `KillIfAlive`, as official `killEntity`.
