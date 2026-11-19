@@ -388,11 +388,15 @@ enum Args<'a> {
     Integers(&'a [i64]),
 }
 
+/// Lua's own float to integer conversion: `1.0` reads as 1, `1.5` and `2^63` do not convert.
 fn integer_return(key: &ChunkKey, function: &str, value: Value) -> i64 {
+    const LIMIT: f64 = 9_223_372_036_854_775_808.0;
     match value {
         Value::Nil => 0,
         Value::Integer(value) => value,
-        Value::Number(value) if value.fract() == 0.0 => value as i64,
+        Value::Number(value) if value.fract() == 0.0 && (-LIMIT..LIMIT).contains(&value) => {
+            value as i64
+        }
         other => {
             let count = ODD_RETURNS.fetch_add(1, Ordering::Relaxed) + 1;
             if count == 1 || count.is_power_of_two() {
@@ -630,6 +634,19 @@ end";
         );
         assert_eq!(act(&mut vm, "action_nothing", 0).unwrap(), 0);
         assert_eq!(act(&mut vm, "action_text", 0).unwrap(), 0);
+    }
+
+    #[test]
+    fn an_action_returning_a_whole_float_reads_as_that_integer() {
+        let mut vm = group_vm(
+            "function action_one(context, evt) return 1.0 end\n\
+             function action_half(context, evt) return 1.5 end\n\
+             function action_huge(context, evt) return 2^63 end",
+            VmLimits::default(),
+        );
+        assert_eq!(act(&mut vm, "action_one", 0).unwrap(), 1);
+        assert_eq!(act(&mut vm, "action_half", 0).unwrap(), 0);
+        assert_eq!(act(&mut vm, "action_huge", 0).unwrap(), 0);
     }
 
     #[test]
