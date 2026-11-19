@@ -669,6 +669,10 @@ mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
+    use crate::binout::ability::action::SwitchHealParams;
+    use crate::binout::ability::dynamic::DynamicFloat;
+    use crate::binout::ability::key_hash;
+    use crate::binout::ability::predicate::{PredicateKind, PredicateParams};
 
     fn sites(json: &str) -> Sites {
         let ability: Map<String, Value> = serde_json::from_str(json).unwrap();
@@ -948,5 +952,33 @@ mod tests {
             panic!("no elite shield");
         };
         assert_eq!(elite.predicates.len(), 1);
+    }
+
+    #[test]
+    fn clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check() {
+        let sites = sites(
+            r#"{ "modifiers": { "UNIQUE_Clorinde_ElementalArt_LifeTimeHandler": {
+                   "modifierMixins": [{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
+                     "predicates": [{ "$type": "ByNot", "predicates": [{ "$type": "EKFEGIIACOL",
+                       "IGECLMHPMKP": ["Clorinde_ElementalArt_Heal"] }] }],
+                     "ratio": "SwitchHealToHPDebtsRatio_Final" }] } } }"#,
+        );
+
+        let Some(Site::Mixin(switch)) = sites.get(sites.modifier_mixins(0)[0]) else {
+            panic!("no heal switch");
+        };
+        let expected = SwitchHealParams {
+            ratio: DynamicFloat::Key(key_hash("SwitchHealToHPDebtsRatio_Final")),
+        };
+        assert_eq!(switch.params, MixinParams::SwitchHeal(expected));
+        let [not] = switch.predicates.as_slice() else {
+            panic!("{:?}", switch.predicates);
+        };
+        assert_eq!(not.kind, PredicateKind::Not);
+        let PredicateParams::Nested(children) = &not.params else {
+            panic!("{:?}", not.params);
+        };
+        assert_eq!(children[0].kind, PredicateKind::Other);
+        assert_eq!(children[0].type_name.0.as_ref(), "EKFEGIIACOL");
     }
 }
