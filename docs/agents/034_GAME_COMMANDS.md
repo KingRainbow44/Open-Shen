@@ -467,29 +467,47 @@ impl RemoteCommands {
 /// 066's `SERVER_CONTACT_UID`, Grasscutter's SERVER_CONSOLE_UID; below the first real uid.
 pub const CONSOLE_UID: Uid = open_shen_feature_social::contact::SERVER_CONTACT_UID;
 
-#[derive(Resource, Default)]
-pub struct TargetMemory(HashMap<Uid, Uid>);
+/// One player's remembered `target`, kept by that player's chat worker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TargetMemory(Option<Uid>);
+impl TargetMemory { fn get(self) -> Option<Uid>; fn apply(&mut self, change: TargetChange); }
+
+/// `[game.console] chat`; false makes the executor drop every `ContactMessage`.
+#[derive(Resource, Clone, Copy, Debug)]
+pub(crate) struct ChatFrontend { pub enabled: bool }
+
+pub(crate) fn contact_profile(config: &ConsoleConfig) -> ContactProfile;
+/// `PlayerLoginReq.language_type` to its text map; `None` for `NONE` and unknown values.
+pub(crate) fn text_map(language: LanguageType) -> Option<Lang>;
+/// Output lines joined by `\n` into chat messages, at most `MESSAGE_CHARS` each.
+pub(crate) fn split_reply(lines: &[String]) -> Vec<String>;
 ```
 
 `chat.rs` is compiled only with the `feature-social` Cargo feature (022); without it the chat
 frontend is absent and stdin and the admin CLI remain.
 
-- `init_world` fills 066's `ContactProfile` from `[game.console]`: nickname `contact_name` (default
-  `"Server"`), `head_avatar_id` and `name_card_id` from config (default the traveler's icon),
-  signature `"Type help"` (agent). The contact keeps uid 99, below every real uid
-  (`dbgate.first_uid`, 014), so no player can ever hold it. 066 lists the contact first in the
-  friend list, always online, and keeps its chat history.
-- The executor of 066's `ContactMessage { uid, text }` (mechanism 2, registered by this plugin):
-  read `AccountPermissions` and the caller's remembered target, `run_line`. `Reply` and
-  `SetTarget` answer in the same settle; `Local` runs its function on the world task with
-  `cx.env()` and answers in the same settle. `Route` and `Account` defer: the deferred effect
-  spawns a task into
-  the `TaskTracker` owned by `ConsoleHandle` (closed and awaited on shutdown, the token cancelling
-  it) that awaits `AdminRouter::run` or the account call (timeout 10 s, agent), then
-  `locator.world_of(uid)` and
-  `world.run` to send the reply. A player who left meanwhile gets nothing, logged at `debug!`.
-- Replies: one `contact::reply(world, player, chunk)` per 500 characters of output, at most 10
-  per command; longer output ends with `"... (truncated)"` (agent). 066 turns each into a
+- `WorldPreset` inserts `contact_profile` (066's `ContactProfile`) and `ChatFrontend` from
+  `[game.console]`: nickname `contact_name` (default `"Server"`), `head_avatar_id` and
+  `name_card_id` from config (default the traveler's icon), signature `"Type help"` (agent). The
+  contact keeps uid 99, below every real uid (`dbgate.first_uid`, 014), so no player can ever hold
+  it. 066 lists the contact first in the friend list, always online, and keeps its chat history.
+- The executor of 066's `ContactMessage { uid, text }` (mechanism 2, registered by `game-seam`
+  when `feature-social` is registered) hands the line, with the player's `ClientLanguage`, to
+  that player's chat worker through a bounded channel (4 lines) held in a `ContactLines`
+  component; the first line creates both, the worker spawned on `RuntimeEnv.audits` from a
+  deferred effect. A full channel answers `busy: wait for the last answer` at once (agent).
+- The worker runs one line at a time, so a `target` is seen by the next line and answers keep
+  line order (agent; this replaces answering `Reply` and `SetTarget` in the same settle). Per line:
+  the caller is `Caller::Player(uid)`, the permissions are the locator's
+  `OnlineEntry.permissions` read then, the language is `text_map` of the client language when
+  the pack's name index has it (else `[game.console] language`), the remembered target is the
+  worker's `TargetMemory`; `Console::execute` (parse, check, route with `reply_timeout_ms`,
+  render), then `locator.world_of(uid)` and `world.run` to call `contact::reply` per chunk. A
+  player who left meanwhile gets nothing, logged at `debug!`. The worker ends when the player
+  entity, and with it the channel's sender, is gone.
+- Replies: `split_reply` joins the output lines by `\n` into messages of at most 500 characters
+  (`MESSAGE_CHARS`), cutting a longer line, at most 10 per command; longer output keeps the first
+  10 with the last cut to end in `\n... (truncated)` (agent). 066 turns each into a
   `PrivateChatNotify` from uid 99 and keeps it in the contact's history.
 
 Ordering per caller: 066 sends the echo of the player's own line and `PrivateChatRsp`, then pushes
@@ -685,7 +703,10 @@ Unit tests:
   `a_refused_listing_is_an_error`.
 - `chat.rs`: `long_output_is_split_into_500_character_messages`,
   `output_past_ten_messages_is_truncated`, `the_contact_profile_is_filled_from_config`,
-  `a_contact_message_with_chat_off_is_ignored`.
+  `a_contact_message_with_chat_off_is_ignored`, `a_first_contact_message_starts_the_worker`,
+  `a_full_line_queue_answers_busy`, `a_target_is_remembered_until_target_off`,
+  `every_client_language_reads_its_own_text_map`,
+  `a_chat_line_is_checked_against_the_players_online_permissions`.
 - `exec.rs` (test world built with the real owning plugins and a test resource pack):
   `a_rejected_grant_leaves_the_bag_unchanged`, `heal_restores_every_team_avatar`,
   `a_prop_value_out_of_bounds_is_rejected`, `unlock_map_unlocks_every_point_of_the_tables`,
@@ -779,9 +800,9 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [ ] `serve.rs`: in-process broker tests with paused time,
   `an_announcement_reaches_every_online_player_once` and, after `quest-report`,
   `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
-- [ ] `chat.rs`: split and profile tests, then the `ContactMessage` executor (after 066's
-  contact). It reaches the console through `cx.env().console.get()` and adds the chat
-  `TaskTracker` to `ConsoleHandle`, closed and awaited in `run`'s shutdown.
+- [ ] `chat.rs`: split, profile, target memory, language and permission tests, then the
+  `ContactMessage` executor and the per-player worker (after 066's M2 contact slice). It reaches
+  the console through `RuntimeEnv.console` and runs on `RuntimeEnv.audits`, drained at shutdown.
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.

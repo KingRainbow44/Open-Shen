@@ -118,6 +118,33 @@ block or delete on it), and has no showcase. A `PrivateChatReq` to it never reac
 (kept to the last 100 lines, agent). It is never saved: command output is ephemeral and is gone
 after a relog.
 
+### M2 contact slice
+
+Human decision (2026-11-19): a minimal contact slice ships in M2, ahead of the rest of this plan,
+so 034's chat commands work before multi's social services exist. Built:
+
+- The crate with `PLUGIN` (`feature-social`), `contact.rs` (`SERVER_CONTACT_UID`,
+  `ContactProfile`, `ContactChat`, `ContactMessage`, `reply`), `friends.rs` and `chat.rs`.
+- `GetPlayerFriendListReq`: `GetPlayerFriendListRsp` with the contact's `FriendBrief` only (uid,
+  nickname, signature, `profile_picture.avatar_id`, name card, online, `is_game_source`, the
+  fields the official brief fill sets that the profile has); no ask list.
+- `PrivateChatReq` to the contact: the three steps above. To any other uid,
+  `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`, since the contact is the only friend until the cache
+  exists (agent).
+- `PullPrivateChatReq` for the contact: its last `pull_num` lines (at most 100), oldest first,
+  as the official multi's `getLastNPrivateChatWithTarget` ignores `from_sequence`; for any other
+  uid an empty list. `PullRecentChatReq`: the contact's last line, if any.
+- `ContactChat` time is the world's `WallClock` in seconds; sequences start at 1.
+- Tests: `the_contact_uid_is_below_the_first_player_uid`,
+  `a_chat_to_the_contact_is_echoed_answered_then_pushed` (no `SocialCall` exists yet),
+  `an_icon_to_the_contact_is_not_supported`, `a_chat_to_another_uid_is_not_a_friend`,
+  `contact_replies_follow_the_echo_and_the_response`, `contact_history_keeps_the_last_100_lines`,
+  `the_friend_list_holds_the_online_contact_first`, `pulling_the_contact_returns_its_last_lines`,
+  `the_recent_list_carries_the_contacts_last_line`.
+
+Not built in M2: the cache, showcase, briefs, friend requests, the blacklist, remarks, social
+detail (also for the contact), chat with players, emoji collections and the save part.
+
 ### The cache
 
 ```rust
@@ -408,3 +435,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (00:52:00) M2 contact slice designed (above), with 034's chat frontend.
