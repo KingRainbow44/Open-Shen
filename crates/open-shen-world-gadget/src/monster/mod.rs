@@ -83,6 +83,8 @@ pub struct Monster {
     pub special_name_id: u32,
     /// The script's nonzero `drop_id`.
     pub drop: Option<DropId>,
+    /// The script's `drop_tag`, read only without `drop`.
+    pub drop_tag: Option<String>,
     pub weapons: Vec<Entity>,
 }
 
@@ -165,6 +167,7 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
             .and_then(|script| script.drop_id)
             .filter(|id| *id != 0)
             .map(DropId),
+        drop_tag: script.and_then(|script| script.drop_tag.clone()),
         weapons: weapons.clone(),
     };
     world

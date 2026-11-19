@@ -122,9 +122,9 @@ monster weapons and the monster death pipeline.
 - `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
   dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/death.rs`: `kill_monster`, the official `Monster::onDie` order (the challenge kill
-  counts before the despawn), `MonsterDied` (script `drop`, excel `kill_drop`, drop
-  owners: engaged players, else the killer, else the world owner) and `on_creature_died`,
-  world-combat's `CreatureDied` subscriber.
+  counts before the despawn), `MonsterDied` (script `drop` and `drop_tag`, monster level, excel
+  `kill_drop`, drop owners: engaged players, else the killer, else the world owner) and
+  `on_creature_died`, world-combat's `CreatureDied` subscriber.
   - [ ] **In-game:** kill a camp's guards in combat; the camp's locked chest unlocks once the last
     one dies.
   - [ ] **In-game:** kill a hilichurl through a script or command kill; it plays its death
