@@ -193,7 +193,8 @@ pub struct Refresh { pub before: BTreeMap<u32, f32>, pub after: BTreeMap<u32, f3
 3. Recompute `derived` from `Layer::WithAbility`.
 4. Energy: if the creature has a `MAX_<element>_ENERGY` above 0 and its current energy exceeds the
    new max, clamp it.
-5. If `old_ratio != 0`, `cur_hp = normalise_hp(max_hp * old_ratio)`. A creature at 0 HP stays at 0;
+5. If `old_ratio != 0`, `cur_hp = normalise_hp(min(max(1, max_hp * old_ratio), max_hp))`, as
+   official `setCurHp(std::max(1.0f, MaxHp * old_hp_ratio))`. A creature at 0 HP stays at 0;
    a creature being initialised (`Added<FightProps>`, no previous max) gets full HP instead
    (agent; `Avatar::init` sets full HP before restoring the saved value, see `init.rs`).
 6. Return the client maps before and after.
@@ -254,19 +255,21 @@ pub struct HpChange {
 pub enum HpOutcome { Unchanged(Blocked), Changed { real_delta: f32 }, Killed { real_delta: f32 } }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Blocked { NotACreature, Dead, GmInvincible, ZeroDelta }
+pub enum Blocked { NotACreature, Dead, GmInvincible, ZeroDelta, NotFinite }
 
 pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutcome;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HealAmount { Flat(f32), MaxHpRatio(f32) }
 pub fn heal(world: &mut World, entity: Entity, amount: HealAmount, reason: HpReason) -> HpOutcome;
-pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue, GM, revive
+pub fn set_hp_ratio(world: &mut World, entity: Entity, ratio: f32);   // statue, GM; alive, >= 1 HP
 ```
 
 `change_hp` algorithm (official `Creature::changeCurHp` then `FightPropComp::changeCurHp`):
 
-1. No `FightProps` or `Life`: `Unchanged(NotACreature)`. `Life` not `Alive`: `Unchanged(Dead)`.
+1. A NaN or infinite delta: `Unchanged(NotFinite)` (agent; NaN passes every `delta < 0` guard and
+   would kill). No `FightProps` or `Life`: `Unchanged(NotACreature)`. `Life` not `Alive`:
+   `Unchanged(Dead)`.
 2. Damage (`delta < 0`) on an avatar whose player entity has `GmInvincible`:
    `Unchanged(GmInvincible)` (official `PlayerGmComp::getIsGlobalAvatarInvincible`, checked for
    every reason).
@@ -447,8 +450,8 @@ pub enum StaminaReason { Motion, Recover, Ability, ItemUse }
 /// Changes `cur_persist`, clamped to `[0, StaminaRecovery::limit]`; returns the new value.
 pub fn change_stamina(world: &mut World, player: Entity, delta: i32, reason: StaminaReason)
     -> StaminaValue;
-/// 200 ms wall timer, official `procStaminaInTimer`: drains by the current avatar's
-/// MotionState, recovers after `recover_wait`.
+/// 200 ms wall timer, official `procStaminaInTimer`: drains by the living current avatar's
+/// MotionState, recovers after `recover_wait`; a dead current avatar neither drains nor recovers.
 fn stamina_tick(world: &mut World, fired: Fired);
 ```
 
@@ -568,7 +571,9 @@ message AvatarCombatBin {
 
 `changed` is `changed_on_objects::<FightProps>` or `Life`, `Satiation`, `ServerBuffs` (043).
 `load` attaches to avatar entities with `LoadCx::object(guid)`; a guid the roster does not claim is
-despawned by 021, so stale combat rows vanish with their avatar. Monster and gadget HP is not
+despawned by 021, so stale combat rows vanish with their avatar. An avatar with no saved state
+and a max HP of 0 (never summed) gets no row, and a saved `Alive` row at 0 HP restores at full
+HP, so neither comes back alive at 0 HP (agent). Monster and gadget HP is not
 saved here; group persistence (046) decides what survives a block unload.
 
 A second tag, scope `Player`: `world-combat/stamina`, schema 1, saving 020's shared `Stamina`.
@@ -602,8 +607,9 @@ removes `GmInvincible`. Shared components written (mechanism 3): `Stamina`.
 
 Sent:
 
-- `AvatarFightPropNotify` (full map) to the owner: login avatar burst (031 calls
-  `send_full_avatar_props`) and on avatar unlock.
+- `AvatarFightPropNotify` (full map) to the owner: an avatar's first recalc calls
+  `send_full_avatar_props` after the saved state is restored, which covers login (after the
+  avatar burst) and avatar unlock.
 - On every diff: `EntityFightPropUpdateNotify` to viewers, then `AvatarFightPropUpdateNotify` to
   the owner, then `EntityFightPropChangeReasonNotify` for HP and energy changes with a reason.
 - `LifeStateChangeNotify` to viewers, then `AvatarLifeStateChangeNotify` to scene players. The
@@ -819,3 +825,13 @@ None.
   `derived_base` table holds the appear info's base-layer derived values, and a recalc whose
   previous max HP was 0 restores the saved state and sends nothing, since `PropSources` can land
   after `FightProps`.
+- [11-19-2026] (01:23:06) Review fixes on `feat/world-combat-props`: `change_hp` refuses a
+  non-finite delta (`Blocked::NotFinite`); `set_hp_ratio` skips a non-finite ratio and a dead
+  creature and never leaves less than 1 HP; `max_hp` is floored at 0 (NaN included); recalc step 5
+  keeps at least 1 HP as official; the stamina timer skips a dead current avatar, as official
+  `procStaminaInTimer`; a saved `Alive` state at 0 HP restores at full HP and an avatar never
+  summed is not saved; an avatar's first recalc sends `AvatarFightPropNotify`; the info hook
+  sends `LIFE_NONE` for every entity without `Life` except avatars and monsters, so gadgets with
+  HP show `LIFE_NONE` until gadget props land; world-gadget adds the `world-combat` plugin. Not
+  built: a monster config's `combat.property.isLockHP` and `isInvincible` at spawn, since no
+  loader reads the monster config combat block yet; until then 043's hit intake damages them.

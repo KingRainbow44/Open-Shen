@@ -34,9 +34,13 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/lib.rs`: `PLUGIN` (`world-combat`), the re-exports, the `InfoHooks::entity` hook filling
-  `fight_prop_list` and `life_state` (0 for a gadget without `Life`).
+  `fight_prop_list` and `life_state` (0 for any entity without `Life` but an avatar or monster).
   - [ ] **In-game:** finish the born screen with a fresh account; the field HP bar reads the
     traveler's real max HP from level and weapon, both numbers equal.
+  - [ ] **In-game:** in co-op, the guest joins; the host's party list shows the guest's avatar
+    with a full HP bar, not empty or missing, and the guest sees the host's the same way.
+  - [ ] **In-game:** open a chest, pick a flower, then hit an ore deposit and a wooden crate; each
+    still reacts to the interaction or the hit.
   - [ ] **In-game:** walk to a hilichurl camp; every hilichurl shows an HP bar once hit.
 - `src/life.rs`: `Life`, `DieInfo`, `ReviveHp`, `set_life_state`, `revive`, the life state
   notifies.
@@ -48,7 +52,8 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
     dish's HP and can be switched in.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life per avatar)
   and `world-combat/stamina`.
-  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged.
+  - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
+    field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
   `charge_efficiency`, `hp_ratio`, `normalise_hp`.
 - `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `CreatureLevel`, `MpScale`,
@@ -58,7 +63,7 @@ guards, life state with death and revive, elemental energy and in-scene stamina.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,
   `send_full_avatar_props`.
 - `src/props/recalc.rs`: `CombatSet`, `InCombat`, `Refresh`, `refresh`, the
-  `recalc_fight_props` react system.
+  `recalc_fight_props` react system; an avatar's first sum sends `AvatarFightPropNotify`.
   - [ ] **In-game:** log in and open the attributes page of the main character; Max HP, ATK, DEF,
     crit rate and energy recharge equal the values computed by hand from the 7.2 tables for that
     level and gear.
