@@ -52,18 +52,21 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
-  default head image and its worn picture, and the profile handlers, the head image
-  (`SetPlayerHeadImageReq`, whose 7.2 `profile_picture_id` it still ignores) among them.
+  default head image and its worn picture, and the profile handlers, among them the head image
+  (`SetPlayerHeadImageReq`: an unlocked `profile_picture_id`, else the 3.4 `avatar_id`) and the
+  special picture list (`GetProfilePictureDataReq`).
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
-  - [ ] **In-game:** once the protocol repository maps the 7.2 `GetProfilePictureDataReq`/`Rsp`
-    and the `SetPlayerHeadImageReq` picture id, log in on an account made before profile pictures
-    were unlocked; the profile shows the traveler's picture and every owned avatar's picture is
-    selectable.
+  - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
+    page shows the traveler's picture.
+  - [ ] **In-game:** open the profile picture page; every owned avatar's picture is selectable,
+    and the chosen one shows on the profile page, also after a relog.
+  - [ ] **In-game:** grant the profile picture item 320001 through a command, then open the
+    profile picture page; its picture is listed and can be worn.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.

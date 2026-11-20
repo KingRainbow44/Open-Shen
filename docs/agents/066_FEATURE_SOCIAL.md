@@ -579,8 +579,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   ways; each line appears once on each side, and after a relog the history pulls back in order.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the signature
   with a friend online; the friend reopens this profile and sees the new signature.
-- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the profile
-  picture with a friend online; the friend's list and this profile card show the new picture.
+- [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
+  profile card show the new picture.
 
 ## References
 
