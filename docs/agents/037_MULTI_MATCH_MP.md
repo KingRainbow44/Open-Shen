@@ -88,9 +88,12 @@ entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pu
 ```
 src/open-shen-multi/src/
   mp.rs               MpDirectory (pure) and the mp service loop
+  status.rs           node's offline players, one subscription for mp and match (agent)
   matching/unit.rs    MatchUnit, MatchPlayer, MatchKind, Identity (pure)
   matching/pool.rs    Pool: host and guest placement, team pools, expiries (pure)
-  matching/service.rs one actor task over every pool
+  matching/bin.rs     multi.proto conversions, effects to MatchResultNotify (pure)
+  matching/mod.rs     start: the match.unit subjects and the actor loop
+  matching/service.rs MatchService, the state one actor task owns over every pool
   gcg/room.rs         Room around an engine Duel: seats, sequence numbers, timers (pure)
   gcg/snapshot.rs     RoomBin from and to a Room, replay (pure, golden-tested)
   gcg/wire.rs         engine Output and views to base GCG messages (pure, golden-tested)
@@ -132,7 +135,6 @@ pub enum WorldRole { Solo, Hosting { guests: Vec<Uid> }, GuestOf(Uid) }
 
 pub struct MpListing {
     pub uid: Uid,
-    pub game: ServerId,              // envelope sender of the last update
     pub nickname: String,
     pub level: u32,
     pub world_level: u32,
@@ -170,6 +172,31 @@ impl MpDirectory {
   `limit = 20` (agent; the client list holds about that many).
 - `mp.status.get` (`GetMpStatusReq { uid }`) answers one listing, with its host if it is a
   guest. 033 and 071 use it to resolve "join X" and to show "in co-op" on profiles.
+- Agent picks from the build: `MpListing` keeps no `game` (nothing reads it; node locates a
+  player); `host_of` is built from the hosts' guest lists only, and a guest's own `GuestOf` role
+  answers `host_of` first, so a guest listed by its host alone is never joinable; node's
+  `player.status` is read by one subscription per process (`status.rs`) that feeds both the
+  directory and the pools, since two subscriptions in the multi queue group would split it.
+
+```proto
+enum MpSettingKind { MP_SETTING_KIND_NONE = 0; MP_SETTING_KIND_REFUSE = 1; MP_SETTING_KIND_ASK = 2;
+                     MP_SETTING_KIND_FREE = 3; }           // REFUSE is the client's NO_ENTER
+message MpListingBin { uint32 uid = 1; string nickname = 2; uint32 level = 3; uint32 world_level = 4;
+                       uint32 head_avatar_id = 5; uint32 head_costume_id = 6; uint32 name_card_id = 7;
+                       string signature = 8; MpSettingKind setting = 9;
+                       repeated uint32 guests = 10;      // Hosting
+                       uint32 host_uid = 11;             // GuestOf; both empty is Solo
+                       repeated uint32 blacklist = 12; }
+message UpdateMpStatusNotify { MpListingBin listing = 1; }
+message RemoveMpStatusNotify { uint32 uid = 1; }
+message GetMpStatusListReq { uint32 viewer = 1; repeated uint32 blacklist = 2; }
+message GetMpStatusListRsp { int32 retcode = 1; repeated MpListingBin listings = 2; }
+message GetMpStatusReq { uint32 uid = 1; }
+message GetMpStatusRsp { int32 retcode = 1; MpListingBin listing = 2; MpListingBin host = 3; }
+```
+
+An unlisted uid answers `PLAYER_NOT_ONLINE`; a listing with `MP_SETTING_KIND_NONE`, uid 0, or both
+`guests` and `host_uid` is a bad request.
 
 The apply and accept relay is not here, as officially: `PlayerMpComp::applyEnterMp` builds
 `PlayerApplyEnterMpNotify` with the applicant's game (`src_app_id`), addresses it to the host's
@@ -209,7 +236,10 @@ pub struct MatchPlayer {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Identity { None, Host, Guest }
+pub enum Identity { None, Host, Guest(MatchUnitId) }   // a guest names the host it was offered to
+
+/// Official `SlotContext`: the join time and the guest's player level, for the new player rule.
+pub struct Slot { pub since: Instant, pub level: u32 }
 
 pub struct MatchUnit {
     pub id: MatchUnitId,
@@ -220,7 +250,8 @@ pub struct MatchUnit {
     pub begin: Instant,                            // reset on rematch
     pub joined_team: Option<Instant>,              // a guest's offer time
     pub rematches: u32,
-    pub slots: BTreeMap<Uid, Instant>,             // a host's agreed guests on their way
+    pub slots: BTreeMap<Uid, Slot>,                // a host's agreed guests on their way
+    pub offered: BTreeSet<MatchUnitId>,            // a host's guests offered, not yet answered
     pub synced: Instant,
     pub gcg: Option<GcgUnit>,                      // card game: deck and optional AI deck
 }
@@ -233,7 +264,10 @@ pub struct PoolRules {
     pub host_timeout: Duration,      // 3600 s, MatchUnitBase::isMatchTimeout
     pub sync_timeout: Duration,      // 20 s, MatchPoolBase::processMatchTeamVec
     pub team_confirm: Duration,      // general: confirmTime; card game: 60 s
+    pub new_player: Option<NewPlayerRule>,  // an enabled MatchNewRuleExcelConfigData row
 }
+
+pub struct NewPlayerRule { pub level_boundary: u32, pub time_boundary: Duration }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TeamId(NonZeroU32);
@@ -268,10 +302,12 @@ pub enum RemoveReason {
 impl Pool {
     pub fn new(kind: MatchKind, rules: PoolRules) -> Self;
     pub fn add(&mut self, unit: MatchUnit, now: Instant) -> Result<Vec<MatchEffect>, MatchError>;
-    pub fn remove(&mut self, uid: Uid, reason: RemoveReason) -> Vec<MatchEffect>;
-    pub fn confirm(&mut self, uid: Uid, agree: bool, now: Instant) -> Vec<MatchEffect>;
+    pub fn remove(&mut self, uid: Uid, reason: RemoveReason)
+        -> Result<Vec<MatchEffect>, MatchError>;
+    pub fn confirm(&mut self, uid: Uid, agree: bool, now: Instant)
+        -> Result<Vec<MatchEffect>, MatchError>;
     /// The host's game reports a player entering or leaving its world.
-    pub fn member(&mut self, host: Uid, uid: Uid, joined: bool, now: Instant) -> Vec<MatchEffect>;
+    pub fn member(&mut self, host: Uid, uid: Uid, joined: bool) -> Result<(), MatchError>;
     pub fn sync(&mut self, uid: Uid, players: Vec<MatchPlayer>, now: Instant)
         -> Result<(), MatchError>;
     /// Expiries first, then placement, as one official dealMatch pass.
@@ -286,6 +322,10 @@ pub enum MatchError {
     AlreadyQueued(Uid),
     #[error("{0} has no unit")]
     NoSuchUnit(Uid),
+    #[error("{0} has no confirm prompt open")]
+    NotConfirming(Uid),
+    #[error("{0} does not host")]
+    NotHosting(Uid),
 }
 ```
 
@@ -297,11 +337,13 @@ Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec`
    is offered to it and its players reach `max_players`; it times out (`Timeout`) after
    `host_timeout` since `begin` with no guest offered or on its way.
 3. A guest offered longer than `guest_confirm` without agreeing is rematched: back to waiting
-   with a fresh `begin` and `rematches + 1`, `Requeued`; past `rematch_limit` it is removed with
-   `Failed`.
+   with a fresh `begin` and `rematches + 1`, `Requeued`; once `rematches` is past
+   `rematch_limit` the next timeout removes it with `Failed`, so with the official 4 the sixth
+   timeout fails it (`getRematchCount() > 4` in `processMatchTeamVec`).
 4. Waiting units without identity: a unit of two or more players, or one with `wants_host`,
    becomes a host (`Host`). A single player is offered to a host chosen from a random sample of up
-   to 100 hosts of the pool: the host's world level is not above the guest's, its players plus
+   to 20 hosts of the pool (official `selectSuitableMatchTeam`; the 100 is `processMatchTeamVec`'s
+   expiry sample, and every host is checked for expiry here, agent): the host's world level is not above the guest's, its players plus
    offered guests plus slots are below `max_players`, and no blacklist holds either side
    (`MatchUnitBase::isPlayerInBlacklist`); among those the highest world level wins, then the
    fewest possible players (`MatchPoolBase::computeBestMatchTeam`). A dungeon whose sub type
@@ -310,7 +352,12 @@ Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec`
    (`DungeonMatchPool::computeBestMatchTeam`): hosts are ranked by how many of their players are
    at or past `playerLevelBoundary`, by their wait against `timeBoundary`, then by player count,
    and a guest below the boundary does not fill a host's last slot when no player there is at or
-   past it. The comparator is ported as written there, with golden cases.
+   past it. The comparator is ported as written there, with golden cases: levels are player
+   levels (adventure rank) of the host's players, its slots and its offered guests, and the
+   wait is whole seconds since the host's team opened. The rule applies to a dungeon when its
+   `MatchNewRuleSpecifiedExcelConfigData` row exists (empty in 7.2), else when its sub type row
+   is enabled and the dungeon's `limitLevel` is at least the row's `minLevel`
+   (`MatchExcelConfigMgr::rewriteMatchNewRuleConfig`).
    No host fits: the single player becomes a host itself.
 5. An offer is `GuestOffered`; the guest's agreement is `GuestAgreed` to both, a slot on the
    host, and the guest's unit leaves the pool; a refusal removes the guest (`Refused`) and the
@@ -348,16 +395,19 @@ co-op world does.
 Matching messages (`multi.proto`):
 
 ```proto
+enum MatchKindBin { MATCH_KIND_BIN_NONE = 0; MATCH_KIND_BIN_DUNGEON = 1; MATCH_KIND_BIN_MP_PLAY = 2;
+                    MATCH_KIND_BIN_GENERAL = 3; MATCH_KIND_BIN_GCG = 4; }
+enum MatchRemoveReason { MATCH_REMOVE_REASON_NONE = 0; ... CANCELLED = 1 to TRANSFERRED = 9 }
 message MatchPlayerInfo { uint32 uid = 1; string nickname = 2; uint32 level = 3;
                           uint32 world_level = 4; repeated uint32 blacklist = 5;
                           uint32 name_card_id = 6; string signature = 7;
                           uint32 head_avatar_id = 8; uint32 head_costume_id = 9; }
 message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // 074's duel deck, store form
-message AddMatchUnitReq { uint32 kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
+message AddMatchUnitReq { MatchKindBin kind = 1; uint32 target_id = 2;  // dungeon, mp play or match id
                           repeated MatchPlayerInfo players = 3; bool wants_host = 4;
                           GcgMatchDeck gcg = 5; }
 message AddMatchUnitRsp { int32 retcode = 1; uint64 estimate_ms = 2; }
-message RemoveMatchUnitReq { uint32 uid = 1; uint32 reason = 2; }
+message RemoveMatchUnitReq { uint32 uid = 1; MatchRemoveReason reason = 2; }
 message RemoveMatchUnitRsp { int32 retcode = 1; }
 message ConfirmMatchReq { uint32 uid = 1; bool agree = 2; }   // 071 MatchReply::Agree = true
 message ConfirmMatchRsp { int32 retcode = 1; }
@@ -373,14 +423,51 @@ message MatchResultNotify {
     MatchRequeued requeued = 11;
   }
 }
+message MatchStarted { uint64 estimate_ms = 1; }
+message MatchHost {}
+message MatchGuestOffered { uint32 host_uid = 1; uint64 deadline_ms = 2; }
+message MatchGuestAgreed { uint32 host_uid = 1; uint32 guest_uid = 2; }
 // match_id: the target id (GCGMatchExcelConfigData id for a card game); blacklists left empty
 message MatchTeamConfirm { uint32 team_id = 1; uint32 match_id = 2; uint64 deadline_ms = 3;
                            repeated MatchPlayerInfo members = 4; }
+message MatchAgreed { uint32 team_id = 1; repeated uint32 agreed = 2; }  // 0: the AI seat
+message MatchDismissed { uint32 team_id = 1; MatchRemoveReason reason = 2;
+                         repeated uint32 uids = 3; bool requeued = 4; }  // uids: did not agree
+message MatchTeamFormed { uint32 team_id = 1; repeated uint32 members = 2; }
+message MatchRemoved { MatchRemoveReason reason = 1; }
+message MatchRequeued {}
 ```
+
+The kind and reason are enums with the plan's numbering (wire-identical to `uint32`, agent).
+Deadlines are wall clock milliseconds.
 
 `MatchResultNotify` is pushed per player to that player's game (the `game` of the unit's player,
 taken from the envelope sender of `AddMatchUnitReq` and refreshed by each sync). A game that gets
 an event for a player it no longer holds ignores it; multi's own timers then clean up.
+
+Agent picks from the build:
+
+- Who is pushed, as the official notifies are addressed: `Host` and `Requeued` and `Removed` to
+  the unit's owner, `GuestOffered` to the guest, `GuestAgreed` to the guest and its host, team
+  events to every member. `Started` answers `AddMatchUnitRsp.estimate_ms` and is not pushed
+  (071's `MatchEvent` has no such arm). A member joining the host's world is pushed through the
+  host's game.
+- The estimate is official `MatchCostTimeInfo`: the last 100 offer waits of the pool averaged,
+  1800 s below 50 samples, at least 1 s.
+- `remove`, `confirm`, `member` and `sync` answer `MatchError`, mapped to
+  `MATCH_NOT_IN_MATCH` (no unit), `MATCH_ALREADY_IN_MATCH`, `MP_MATCH_FULL` and `FAIL` (no prompt
+  open, not hosting). A guest that agrees after its host left the pool is rematched (official
+  `HOST_UNIT_QUIT`). A player reported joining a host's world is counted with the level its slot
+  held until the host's next sync brings its profile; a sync only refreshes players the unit
+  already holds.
+- Team pools fill in uid order; a dismissed team's remaining members keep their place and
+  `begin`. A unit in a confirming team that is removed or expires dismisses the team.
+- The service accepts dungeon units only, at the cap of 4 and without the new player rule:
+  multi loads no pack yet (036's open task), so `DUNGEON_CHESS`'s cap of 2, the
+  `MatchNewRuleExcelConfigData` rows, `MpPlayMatchExcelConfigData.maxPlayers` and the general
+  player counts are not known to it; mp play, general and card game units are answered
+  `MP_MATCH_PLAY_NOT_OPEN` (the card game also waits on the duel creation below). The pure pool
+  takes every one of these as `PoolRules` and is tested with them.
 
 ### Card game hosting (`gcg`)
 
@@ -647,9 +734,12 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 - `DungeonExcelConfigData` `type` (`DUNGEON_CHESS` caps a match at 2) and its sub type (the
   `MatchNewRuleExcelConfigData` key): exist for 7.2.
 - `MatchNewRuleExcelConfigData`: exists for 7.2, rows keyed by dungeon sub type
-  (`BCMOHBGGMOD`, a `DUNGEON_SUB_*` string), not per dungeon. 018's candidates, still to confirm:
-  `IOIILDAEIBE` as `isEnable`, `AGHPDAGFGBD` as `playerLevelBoundary`, `LLMLEMBBHAE` as
-  `timeBoundary`.
+  (`BCMOHBGGMOD`, a `DUNGEON_SUB_*` string), not per dungeon. 018's candidates, still to confirm
+  against the 7.2 client (agent): `IOIILDAEIBE` as `isEnable`, `AGHPDAGFGBD` as
+  `playerLevelBoundary`, `LLMLEMBBHAE` as `timeBoundary`. They fit: AstaPS-Resource lists the
+  row's fields in the 3.4 struct's order (sub type, `is_enable`, `min_level`,
+  `player_level_boundary`, `time_boundary`), and the 7.2 values (`true`; 55 and 50; 5) match
+  that order's types. `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
 - `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
 - `MatchExcelConfigData` (`confirmTime` named; player counts obfuscated, blocked on 018's name
   map), `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH`: general matching forms teams once
@@ -675,7 +765,7 @@ Unit tests:
 - `a_blacklist_either_way_keeps_a_guest_from_a_host`
 - `no_fitting_host_makes_the_single_player_a_host`
 - `a_guest_that_does_not_confirm_in_30_s_is_rematched_with_a_fresh_begin`
-- `the_fifth_confirm_timeout_fails_the_guest`
+- `the_sixth_confirm_timeout_fails_the_guest`
 - `an_agreed_guests_slot_expires_after_360_s`
 - `a_host_finishes_when_its_world_reaches_the_cap`
 - `a_chess_dungeon_caps_at_two`
@@ -781,20 +871,48 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] Confirm the `MatchNewRuleExcelConfigData` candidate fields (`IOIILDAEIBE`, `AGHPDAGFGBD`,
   `LLMLEMBBHAE`) against the 7.2 client before the dungeon pool's rule reads them; locate the
   monster think time in the 7.2 client and make it the default over `gcg.ai_think_ms`.
-- [ ] `multi.proto`: mp, match and gcg messages; golden tests for the ones carrying `GamePayload`.
-- [ ] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
-- [ ] `matching/unit.rs` and `pool.rs`: host and guest, expiry, team and card game tests first;
+- [x] `multi.proto`: mp and match messages (none carries a `GamePayload`, so no golden test).
+- [ ] `multi.proto`: gcg messages; golden tests for the ones carrying `GamePayload`.
+- [x] `mp.rs`: directory tests with `todo!()`, implement, then the service loop with node status.
+- [x] `matching/unit.rs` and `pool.rs`: host and guest, expiry, team and card game tests first;
   port `DungeonMatchPool::computeBestMatchTeam`'s comparator with golden cases; implement.
-- [ ] `matching/service.rs`: actor, pushes, member reports, syncs, node status removal, the duel
-  creation for formed card game teams.
+- [x] `matching/service.rs`: actor, pushes, member reports, syncs, node status removal.
+- [ ] `matching/service.rs`: the duel creation for formed card game teams.
+- [ ] Load the match tables in multi (dungeon type and sub type, `MatchNewRuleExcelConfigData`,
+  `MpPlayMatchExcelConfigData`, the general counts) and open the mp play, general and card game
+  pools; waits on 036's pack loading task.
 - [ ] `gcg/wire.rs` against 076's first stage types, golden tests first.
 - [ ] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
 - [ ] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
 - [ ] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
   restore at start, settle appends in a `JoinSet`, linger and drop.
-- [ ] Add the in-game items to `src/open-shen-multi/INDEX.md`.
+- [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
+- [ ] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (20:42:42) Built on `feat/multi-match-mp`, everything but the card game: the mp
+  and match messages in `multi.proto` with `catalogue::multi::{MP_STATUS_*, MATCH_UNIT_*}` and
+  `game::MATCH_RESULT`, `Retcode::{PLAYER_NOT_ONLINE, MP_MATCH_FULL, MP_MATCH_PLAY_NOT_OPEN,
+  MATCH_NOT_IN_MATCH}`, `[multi.match]` (`MatchConfig`), `mp.rs` (directory and actor),
+  `matching/` (`unit.rs`, `pool.rs` with the host and guest and team pools, `bin.rs`,
+  `service.rs`, `mod.rs`) and `status.rs`, wired into `run` on partition 0. Agent picks are
+  under the co-op directory and the matching design; the ones that change it: the sixth confirm
+  timeout fails a guest (official `> 4`), the candidate sample is 20 hosts, slots carry the
+  guest's level, `Identity::Guest` names its host, and the service serves dungeons only (cap 4,
+  no new player rule) until multi loads the match tables. The pure tests and the service tests
+  were seen failing on `todo!()` first (the service tests against a stubbed actor); the config
+  test was written with its section. Not built: the gcg lines (wire, room, snapshot, service,
+  the duel creation for a formed card game team), which need 076's `Duel`, `DuelSetup`,
+  `Operation` and `CardCatalog`, none built; the match table loading (above); the game side:
+  071's intents (`StartMatch`, `CancelMatch`, `ConfirmMatch`, `ReportMatchMember`,
+  `SyncMatchUnit`) and 074's are not built, so no `ServerCalls` executor or `match.result`
+  subscription exists, and the game's mp status publish is 033's open task (its triggers sit in
+  login, co-op and profile code). `MatchNewRuleExcelConfigData`'s candidates stay unconfirmed
+  (marked agent under Data) and the monster think time is not located: the 7.2 rule rows carry
+  one list, `PAIFIHPOAHB` (1 to 10), not a think time. Three in-game checks added, unrun.

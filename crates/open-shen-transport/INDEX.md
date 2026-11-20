@@ -27,8 +27,10 @@ the `Broker` handle and its NATS, hub and in-process backends.
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
   requests and `ActivityChangedNotify`, blueprint publish, lookup and delete, the social calls
   (friends, asks, deals, blacklist, `PeerEditReq`, briefs and their peek, private chat and its
-  peek) and `SocialPushNotify`; the mail, calendar entry, blueprint, brief, friend and chat shapes
-  are common's.
+  peek) and `SocialPushNotify`, the co-op directory (`MpListingBin`, its update, remove, list and
+  get) and matching (`MatchKindBin`, `MatchRemoveReason`, `MatchPlayerInfo`, the unit add,
+  remove, confirm, member and sync calls, `MatchResultNotify`); the mail, calendar entry,
+  blueprint, brief, friend and chat shapes are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
   `CommandInfo`.
@@ -52,10 +54,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
-  `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::MAIL_GLOBAL`, `game::MP_APPLY`,
+  `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::MAIL_GLOBAL`, `game::MATCH_RESULT`,
+  `game::MP_APPLY`,
   `game::MP_APPLY_RESULT`, `game::PLAYER_KICK`, `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`,
-  `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the mail, social, `OFFLINE_OP_ADD` and calendar
-  subjects in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every
+  `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the mail, social, `OFFLINE_OP_ADD`, calendar,
+  `MP_STATUS_*` and `MATCH_UNIT_*` subjects in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every
   `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
