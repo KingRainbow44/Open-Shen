@@ -5,7 +5,7 @@ use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::set_born_data;
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_player_quest::{BlockReason, HandlerKind, PLUGIN, Startability, startability};
-use open_shen_resources::{Area, QuestExecType, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, QuestContentType, ResourcePack, ResourcesConfig};
 use open_shen_types::{AvatarId, MainQuestId, QuestId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
@@ -77,26 +77,32 @@ const ACT_ONE: [u32; 15] = [
     363, 351, 352, 353, 355, 354, 360, 356, 357, 358, 306, 307, 308, 309, 311,
 ];
 
-/// The three temples grant and take back a trial avatar, which no handler builds yet.
-const TRIAL_TEMPLES: [u32; 3] = [306, 307, 308];
+/// The Act II and III mains that grant or take back a trial avatar.
+const LATER_TRIALS: [u32; 2] = [394, 20101];
 
 #[test]
-fn prologue_act_one_is_startable_but_for_the_trial_avatar_temples() {
+fn prologue_act_one_is_startable_trial_avatar_temples_included() {
     let Some(data) = real_pack() else {
         return;
     };
-    let trial = vec![
-        BlockReason::Unsupported(HandlerKind::Exec(QuestExecType::GrantTrialAvatar)),
-        BlockReason::Unsupported(HandlerKind::Exec(QuestExecType::RemoveTrialAvatar)),
-    ];
 
     for main in ACT_ONE {
         let found = startability(data.quest(), MainQuestId(main), &[]);
-        let expected = if TRIAL_TEMPLES.contains(&main) {
-            Startability::Blocked(trial.clone())
-        } else {
-            Startability::Startable
-        };
-        assert_eq!(found, expected, "main {main}");
+        assert_eq!(found, Startability::Startable, "main {main}");
     }
+}
+
+#[test]
+fn the_later_trial_avatar_mains_wait_only_on_other_handlers() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let gadget = BlockReason::Unsupported(HandlerKind::Content(QuestContentType::InteractGadget));
+
+    let found = LATER_TRIALS.map(|main| startability(data.quest(), MainQuestId(main), &[]));
+
+    assert_eq!(
+        found,
+        [Startability::Startable, Startability::Blocked(vec![gadget])]
+    );
 }
