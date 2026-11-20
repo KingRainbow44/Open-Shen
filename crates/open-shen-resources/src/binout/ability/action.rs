@@ -744,7 +744,7 @@ pub struct SteerParams {
     pub can_revive_stamina: bool,
 }
 
-/// 7.2 obfuscates both keys, so a 7.2 config reads `None` and an empty list.
+/// A 7.2 config the pack leaves unrenamed reads `None` and an empty list.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct LimitHpDebtsParams {

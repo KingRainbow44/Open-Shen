@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::panic;
 use std::thread::{self, ScopedJoinHandle};
 use std::time::Instant;
@@ -11,6 +12,7 @@ use crate::area::{
 use crate::binout::ability::AbilityTables;
 use crate::config::ResourcesConfig;
 use crate::error::{LoadError, PackError};
+use crate::formula::drop;
 use crate::index::PathHashIndex;
 use crate::names::NameIndex;
 use crate::pack::PackDir;
@@ -130,9 +132,18 @@ impl ResourcePack {
             return Err(LoadError(errors));
         }
 
-        let dangling = resources.dangling_references();
+        let dangling: usize = resources.dangling_references().values().sum();
         if dangling > 0 {
             warn!("resources: {dangling} references to rows that do not exist");
+        }
+        let cycles = match (&resources.drop, &resources.item) {
+            (Some(drop), Some(item)) => drop::cycles(&drop.drops, &item.materials).len(),
+            _ => 0,
+        };
+        if cycles > 0 {
+            warn!(
+                "resources: {cycles} drop or chest material ids close a cycle, which official refuses to load"
+            );
         }
         let counts = resources.row_counts();
         info!(
@@ -330,37 +341,41 @@ impl ResourcePack {
             .expect("names tables requested at startup")
     }
 
-    /// References to rows that do not exist; the client's own data has them, so they only warn.
-    pub(crate) fn dangling_references(&self) -> usize {
-        let mut dangling = 0;
-        let mut report = |what: String| {
-            dangling += 1;
-            if dangling == 1 || u32::try_from(dangling).is_ok_and(u32::is_power_of_two) {
-                warn!("{what} ({dangling} dangling so far)");
-            }
-        };
+    /// References to rows that do not exist, by `<Table>.<field>`; the client's own data has them.
+    pub fn dangling_references(&self) -> BTreeMap<&'static str, usize> {
+        let mut dangling = BTreeMap::new();
         let Some(avatar) = &self.avatar else {
-            return 0;
+            return dangling;
+        };
+
+        let mut total = 0;
+        let mut report = |field: &'static str, what: String| {
+            *dangling.entry(field).or_default() += 1;
+            total += 1;
+            if total == 1 || u32::try_from(total).is_ok_and(u32::is_power_of_two) {
+                warn!("{what} ({total} dangling so far)");
+            }
         };
         for row in avatar.avatars.iter() {
             let depot = row.skill_depot_id;
             if depot.0 != 0 && !avatar.skill_depots.contains(depot) {
-                report(format!(
-                    "avatar {}: skill depot {depot} does not exist",
-                    row.id
-                ));
+                report(
+                    "AvatarExcelConfigData.skillDepotId",
+                    format!("avatar {}: skill depot {depot} does not exist", row.id),
+                );
             }
             let weapon = row.initial_weapon;
             if let Some(weapons) = &self.weapon
                 && weapon.0 != 0
                 && !weapons.weapons.contains(weapon)
             {
-                report(format!(
-                    "avatar {}: initial weapon {weapon} does not exist",
-                    row.id
-                ));
+                report(
+                    "AvatarExcelConfigData.initialWeapon",
+                    format!("avatar {}: initial weapon {weapon} does not exist", row.id),
+                );
             }
         }
+
         dangling
     }
 
@@ -491,7 +506,10 @@ mod tests {
             ..AvatarTables::default()
         });
 
-        assert_eq!(resources.dangling_references(), 1);
+        assert_eq!(
+            resources.dangling_references(),
+            BTreeMap::from([("AvatarExcelConfigData.skillDepotId", 1)])
+        );
 
         let weapon = WeaponRow {
             id: ItemId(11101),
@@ -502,6 +520,12 @@ mod tests {
             ..WeaponTables::default()
         });
 
-        assert_eq!(resources.dangling_references(), 2);
+        assert_eq!(
+            resources.dangling_references(),
+            BTreeMap::from([
+                ("AvatarExcelConfigData.initialWeapon", 1),
+                ("AvatarExcelConfigData.skillDepotId", 1),
+            ])
+        );
     }
 }

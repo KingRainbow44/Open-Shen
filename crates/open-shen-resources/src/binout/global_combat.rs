@@ -4,12 +4,11 @@ use serde::Deserialize;
 
 pub(crate) const GLOBAL_COMBAT: &str = "BinOutput/Common/ConfigGlobalCombat.json";
 
-/// `ConfigGlobalCombat.defaultAbilities` under plain names; 7.2's obfuscated lists read empty.
+/// `ConfigGlobalCombat.defaultAbilities` by name; a list the pack leaves obfuscated reads empty.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct DefaultAbilities {
     pub default_avatar_abilities: Vec<String>,
-    /// 7.2 keys it `IJAKKGBINDD` until the pack's rename table names it.
     pub default_team_abilities: Vec<String>,
     #[serde(rename = "defaultMPLevelAbilities")]
     pub default_mp_level_abilities: Vec<String>,
@@ -21,8 +20,7 @@ pub struct DefaultAbilities {
     /// Spelt as in the client data.
     #[serde(rename = "monterEliteAbilityName")]
     pub monster_elite_ability_name: String,
-    /// 7.2 keys it `ECKEKIALKKH` until the pack's rename table names it; `None` when absent.
-    #[serde(alias = "ECKEKIALKKH")]
+    /// `None` when absent.
     pub non_humanoid_move_abilities: Option<Vec<String>>,
 }
 
@@ -104,16 +102,25 @@ mod tests {
     }
 
     #[test]
-    fn the_7_2_non_humanoid_move_key_reads_as_the_named_list() {
-        let file: GlobalCombatFile = serde_json::from_str(
-            r#"{ "defaultAbilities": { "ECKEKIALKKH": ["Unique_AbilityCrash"],
-                 "DGMMHCBBEJK": ["ElementAbility_OverGrow_Mushroom"] } }"#,
+    fn the_7_2_lists_read_only_under_the_names_the_pack_gives_them() {
+        let renamed: GlobalCombatFile = serde_json::from_str(
+            r#"{ "defaultAbilities": { "nonHumanoidMoveAbilities": ["Unique_AbilityCrash"],
+                 "defaultTeamAbilities": ["TeamAbility_MoonPhase"] } }"#,
         )
         .unwrap();
+        let obfuscated: GlobalCombatFile = serde_json::from_str(
+            r#"{ "defaultAbilities": { "ECKEKIALKKH": ["Unique_AbilityCrash"],
+                 "IJAKKGBINDD": ["TeamAbility_MoonPhase"] } }"#,
+        )
+        .unwrap();
+
+        let renamed = renamed.default_abilities;
         assert_eq!(
-            file.default_abilities.non_humanoid_move_abilities,
+            renamed.non_humanoid_move_abilities,
             Some(vec!["Unique_AbilityCrash".to_owned()])
         );
+        assert_eq!(renamed.default_team_abilities, ["TeamAbility_MoonPhase"]);
+        assert_eq!(obfuscated.default_abilities, DefaultAbilities::default());
     }
 
     #[test]

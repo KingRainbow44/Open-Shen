@@ -194,18 +194,21 @@ curated data and need a converter for every inspection. A binary format can come
   these maps are per version. The 7.2 rename table for `LevelEntity` (66 files, every key except
   `$type` obfuscated) and `Common/ConfigGlobalCombat.json` (`defaultAbilities.IJAKKGBINDD` ->
   `defaultTeamAbilities`, whose values are `TeamAbility_*` names; `ECKEKIALKKH`, `DGMMHCBBEJK`)
-  lives here (agent). `ECKEKIALKKH` (1 entry) is `nonHumanoidMoveAbilities` (row below), which
-  017 reads through a serde alias until this table names it. 044 identifies whether
+  lives here (agent). `ECKEKIALKKH` (1 entry) is `nonHumanoidMoveAbilities` (row below); both
+  are in `names/binout/7.2.0/Common/ConfigGlobalCombat.json`, and 017 reads them by name with no
+  alias. `LevelEntity` has no table yet: its keys need 7.2 client evidence. 044 identifies whether
   `DGMMHCBBEJK` (12), the only `dungeonAbilities` candidate, is the dungeon ability list from the
   7.2 data and client; if so it is added here as `dungeonAbilities`, the 3.4 name. If not, the
   table gets no such entry and 044 runs on the 3.4 behaviour. The 7.2
-  `Ability` table must name `LimitHpDebtsByTagMixin`'s `LEKFLPFPKLC` (ratio) and `GLMIOJMEJMA`
-  (tags) and the heal tag predicate `EKFEGIIACOL`, which is a `$type` value, not a key, so that
-  entry renames the value of `$type` only (043, 045; agent).
+  `Ability` table names `LimitHpDebtsByTagMixin`'s `LEKFLPFPKLC` `maxHpDebtRatio` and
+  `GLMIOJMEJMA` `hpDebtTags`, and the heal tag predicate `EKFEGIIACOL` `ByHealTag`, which is a
+  `$type` value, not a key, so that entry renames the value of `$type` only (043, 045; agent). A
+  value entry is keyed `"$type:<value>"` in the same map, `"$type:EKFEGIIACOL": "ByHealTag"`
+  (agent), and renames that `$type` value at every depth of the mapped files, keys untouched.
 - `names/paths.json`: `{ "<u64 hash>": "BinOutput/Monster/ConfigMonster_<name>.json" }`. A
   hash-named file whose hash is in the map is written under the mapped name.
 - `$type` values that are hashes rather than names (`BinOutput/WidgetNew/ConfigWidgetNew.json`,
-  072) are renamed by value-only entries like the heal tag predicate above. They come from
+  072) are renamed by `"$type:<value>"` entries like the heal tag predicate above. They come from
   analysis of the 7.2 client, never from the shape of the fields under them.
 
 Each entry is curated by hand from reverse-engineering evidence and never guessed by the tool.
@@ -224,8 +227,9 @@ entry exists its consumer runs on its configured fallback.
 
 | Table or file | 7.2 key | Name | Status | Consumer |
 |---|---|---|---|---|
-| `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | located (`TeamAbility_*` values) | 044 |
-| `Common/ConfigGlobalCombat.json` | `defaultAbilities.ECKEKIALKKH` | `nonHumanoidMoveAbilities` | located (the one list holding only `Unique_AbilityCrash`, an `onCrash` ability; AstaPS maps the same list to this name by its content); not yet in the map, 017 reads it through an alias meanwhile | 044 |
+| `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | added, located (`TeamAbility_*` values) | 044 |
+| `Common/ConfigGlobalCombat.json` | `defaultAbilities.ECKEKIALKKH` | `nonHumanoidMoveAbilities` | added, located (the one list holding only `Unique_AbilityCrash`, an `onCrash` ability; AstaPS maps the same list to this name by its content); 017's alias is dropped | 044 |
+| `Ability` | `LEKFLPFPKLC`, `GLMIOJMEJMA`; `$type` value `EKFEGIIACOL` | `maxHpDebtRatio`, `hpDebtTags`; `ByHealTag` | added, located (the one `LimitHpDebtsByTagMixin`'s dynamic float key and string list; the 7.2 client's heal tag check, Starlight's name) | 043, 045 |
 | `Common/ConfigGlobalCombat.json` | `DGMMHCBBEJK`, if it is | `dungeonAbilities` | added once 044 identifies it (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`) | 044, 045, 050 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
 | `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); not yet in the map, 017 reads it through an alias meanwhile | 054 |
@@ -235,14 +239,14 @@ entry exists its consumer runs on its configured fallback.
 | `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
-| `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
+| `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | not found by value | the monster think time | to locate: the 3.4 names are five `ai_*_think_time` lists, and no 7.2 rule row carries a matching list; 037's 1 s config stands in | 037 |
 | `MatchNewRuleExcelConfigData` | `IOIILDAEIBE`; `AGHPDAGFGBD`, `LLMLEMBBHAE`; `BCMOHBGGMOD` | `isEnable`; `playerLevelBoundary`, `timeBoundary`; `dungeonSubType` | candidates by type and value (the one bool; 55 or 50 beside `minLevel`, and 5; the `DUNGEON_SUB_*` string), to confirm | 037 |
 | `ConstValueExcelConfigData` `CONST_VALUE_SOCIAL_CONFIG` | positional `value` slots | friend cap, request cap, blacklist cap | slot meanings to recover from the 7.2 client; no rename, recorded in `names/SOURCES.md` | 036 |
 | `ReputationLevelExcelConfigData` | `LBPGCPBMBBK`, `OOHICIKJAHN` | `requestNum`, `requestAcceptNum` | through the 3.4 names; both are 3 on all 46 rows, so their order is confirmed from the 7.2 client before it matters | 069 |
-| `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
-| `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
-| `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8) | 075, 052 |
+| `AranaraCollectionExcelConfigData` | `PHHOGPAAAPH` | `type` | added, located (the row's one field besides `id`, `ARANARA_COLLECTION_TYPE_*` values) | 069 |
+| `TribalReputationExcelConfigData`, `TribalReputationLevelExcelConfigData`, `TribalReputationExploreExcelConfigData`, `TribalReputationQuestExcelConfigData`, `TribalReputationEntranceExcelConfigData` | `APMMIEAGIDA` | `tribeId` | added, located, recovered (the one field every tribal table shares; values 1 to 6 group each tribe's rows; post-3.4, so no 3.4 name) | 069 |
+| `HomeworldLevelExcelConfigData` | `EMPOBPPEDJI`, `MOJLHFEFMBB` | `furnitureMakeSlotCount`, `deployNpcCount` | added, located through the 3.4 names (1 to 9 and 15 at level 10; 1 to 8, which AstaPS-Resource's `deployNpcCount` matches level for level) | 075, 052 |
 | `WidgetNew/ConfigWidgetNew.json` | hashed `$type` values | the class names | value-only entries recovered from the 7.2 client | 072 |
 | `LevelDesign/Routes` | `_name`, `_points`, `_pos` | `name`, `points`, `pos` | located (3.4 `ConfigLevelRoute` field names; 23 7.2 routes already spell them so) | 048 |
 | `GCGWeekRefreshExcelConfigData`, the card game scene distribution tables | obfuscated | the 3.4 names in `gcg_week_challenge.cpp`, `gcg_tavern_scene_builder.cpp` | to locate through the 3.4 names | 074 |
@@ -423,17 +427,25 @@ when every step passes:
 }
 ```
 
-`danglingReferences` (`{ "<Table>.<field>": 4 }`) and `watcherIdClashes` (`[{ "id": 70001,
-"kinds": ["Achievement", "Activity"] }]`) join it with `validate`, which is not built yet.
+`validate` prints `danglingReferences` (`{ "<Table>.<field>": 4 }`), `dropCycles` (the ids a
+walk reaches again while under them, walked as 017's `drop::cycles`), `scriptsNotCompiling` and
+`watcherIdClashes` (`[{ "id": 70001, "kinds": ["Achievement", "Activity"] }]`) as JSON in
+`report.json`'s style rather than writing into the pack's `report.json`, which stays the build's
+(agent).
 
 `validate`: parse `pack.toml`, run `open_shen_resources::ResourcePack::load` with `Area::ALL`, and
-compile every script again. `--strict` turns dangling references and `DropTable` cycles (which
-the official loader refuses, 017) into errors; CI of the pack repository runs `validate` (not
-strict) on every pull request.
+compile every script again; a load error or a script that does not compile fails it. `--strict`
+turns dangling references and `DropTable` cycles (which the official loader refuses, 017) into
+errors; CI of the pack repository runs `validate` (not strict) on every pull request, once the
+pinned Open Shen revision is published. The command sits behind the tool's non-default
+`validate` cargo feature, so `build` and `schema` never compile Open Shen; cargo still fetches
+the pinned revision to resolve the lockfile (agent).
 
 `validate` also reports every bare watcher row id shared by two client-mode rows of different
 watcher tables (061's `WatcherKind`s), a row being client-mode when 061's `handler` for its
-trigger type is `TriggerMode::Client`. Watcher ids reach the wire bare and only client-mode
+trigger type is `TriggerMode::Client`. The reader loads only the global watcher table so far, so
+on a real pack the report covers that table alone and stays empty until another kind's table
+loads. Watcher ids reach the wire bare and only client-mode
 watchers reach it, so that is the one case where a client report would be ambiguous. Ids shared
 with server-mode rows are not reported; 061 keys them apart.
 
@@ -494,7 +506,7 @@ Initial tables:
 | `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
-| `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json`, `GadgetSpawns.json` (fan-made) | seed available; read only behind 049's switch, off by default | 046, 049 |
+| `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json` (fan-made); `GadgetSpawns.json` left out, its spawns carrying `gatherItemId` and `gadgetState`, which 017's `WorldSpawn` lacks, and no `blockId` | seeded (pack format 2.5, 3,194 entries); read only behind 049's switch, off by default, and no reader exists yet | 046, 049 |
 | `GachaBanner`, `GachaPool`, `GachaProbRule`, `GachaTokenDrop` | `scheduleId`; `poolId` and `itemId`; `id`; `id` | none; Grasscutter's hand-authored banner file is the nearest | blocked, seedable; rows carry no window, banner windows are operator calendar entries (063, 036) | 063 |
 | `ShopStock` | `shopId` | only for shops absent from `ShopGoodsExcelConfigData` | not needed yet | 064 |
 | `ActivitySchedule` | `scheduleId` | none | blocked | 062, read by multi (036) |
@@ -617,6 +629,9 @@ In the pack repository, as unit tests of the tool, on small hand-written inputs:
 - `a_failed_step_leaves_the_previous_output_untouched`
 - `validate_fails_on_a_pack_the_server_reader_rejects`
 - `validate_strict_fails_on_a_drop_table_cycle`
+- `validate_fails_on_a_script_that_does_not_compile`
+- `a_type_entry_renames_only_the_type_values_it_names`
+- `world_spawn_rows_are_keyed_by_scene_and_group`
 - `directory_overlay_files_replace_common_files_by_name`
 - `gcg_text_writes_only_strings_referenced_from_gcg_tables`
 - `gcg_text_merges_split_text_maps`
@@ -676,8 +691,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   provenance and ownership stated in the README.
 - [ ] At the build stage, obtain the maintainer-supplied map data set into the workspace and
   record in this plan which overlay tables it seeds.
-- [ ] `validate` against `open-shen-resources` at a pinned revision, with the client-mode
-  watcher id report through `open-shen-player-watcher`; CI job.
+- [x] `validate` against `open-shen-resources` at a pinned revision, with the client-mode
+  watcher id report through `open-shen-player-watcher`, behind the `validate` feature. Repin it
+  to an Open Shen `main` commit once the Open Shen branch merges.
+- [ ] `validate`'s CI job, once the pack repository and the pinned Open Shen revision are
+  published.
 - [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
   it to a release.
 - [x] `build --zip <file>` (step 8), documented in SPEC.md and the README; tests first. Build
@@ -697,9 +715,14 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] Seed `TeamCounterAvatars` (057) and `ReliquaryPowerupWeight` (055).
 - [ ] `MaterialDelete` (055) and `GachaProbRule`'s `radiance` (063): take the recovered rows from
   their plans, marked `Recovered`.
-- [ ] M3: the 7.2 binout rename table for `LevelEntity`, `ConfigGlobalCombat`
-  (`defaultTeamAbilities`, and `dungeonAbilities` once 044 names its key) and the HP debt keys of
-  `Ability` in `names/binout/7.2.0/`, from evidence.
+- [x] M3: the 7.2 binout rename table for `ConfigGlobalCombat` (`defaultTeamAbilities`,
+  `nonHumanoidMoveAbilities`) and the HP debt keys of `Ability` (and its heal tag `$type`) in
+  `names/binout/7.2.0/`, from evidence. Merge order: the pack branch
+  `feat/pack-located-names-and-validate` is merged into the pack repository's `main` and
+  `packs/7.2.0` rebuilt from it before Open Shen's `feat/resources-located-pack-names` merges,
+  which reads those lists by name only (017).
+- [ ] M3: the 7.2 binout rename table for `LevelEntity` and `dungeonAbilities` (once 044 names its
+  key), from 7.2 client evidence.
 - [ ] `names/SOURCES.md`, then the entries server plans have asked for, each with its evidence:
   every row of "Entries server plans need", the `MaterialExcelConfigData` expiry fields (055), the
   picture unlock fields (054), the revive HP constant and the persistent-dungeon field (050), the
@@ -1008,3 +1031,32 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   field) and why the use time type and `NJOCABMDBMO` stay unnamed (no field names in the client;
   `NJOCABMDBMO` is not the group id); both are listed to locate above. The name map is unchanged,
   so `packs/7.2.0-next` needed no rebuild.
+- [11-20-2026] (17:01:21) Pack branch `feat/pack-located-names-and-validate` (not merged): the
+  located names whose evidence this plan records are written, each with its `names/SOURCES.md`
+  row: `Common/ConfigGlobalCombat` `IJAKKGBINDD` `defaultTeamAbilities` and `ECKEKIALKKH`
+  `nonHumanoidMoveAbilities`; `Ability` `LEKFLPFPKLC` `maxHpDebtRatio`, `GLMIOJMEJMA`
+  `hpDebtTags` and the `$type` value `EKFEGIIACOL` `ByHealTag`, through a new `"$type:<value>"`
+  entry form (agent pick: no form was designed); `GCGRuleExcelConfigData` `initTimeOut` and
+  `disconnectTimeOut`, `AranaraCollectionExcelConfigData` `type`, `tribeId` in the five tribal
+  reputation tables and `HomeworldLevelExcelConfigData` `furnitureMakeSlotCount` and
+  `deployNpcCount`. `LevelEntity` and `DGMMHCBBEJK` stay unnamed. `Server/WorldSpawns` is keyed by
+  `sceneId` and `groupId` and seeded from Grasscutter's `Spawns.json` (3,194 entries, 12,936
+  monster spawns, every monster id in the 7.2 table), format 2.5; `GadgetSpawns.json` is left
+  out, its spawns carrying fields 017's `WorldSpawn` lacks. `open-shen-pack validate <pack>
+  [--strict]` loads the pack through `open-shen-resources` and `open-shen-player-watcher` pinned at
+  Open Shen `47d02ddc` and prints dangling references, drop cycles, scripts that do not compile
+  and client-mode watcher id clashes (agent pick: printed, not written into `report.json`); the
+  tool builds from that pin only once it is published, so its CI job waits. Tool tests seen
+  failing first, 89 in all; tool gate passes. `packs/7.2.0-next` is rebuilt: against the last
+  build only the renamed files, `pack.toml`, `report.json` and `Server/WorldSpawns.json` differ;
+  `validate --strict` passes on it in about 4 s, and the Open Shen gate, real pack tests included,
+  passes on it.
+  `packs/7.2.0` is unchanged.
+- [11-20-2026] (17:27:00) Review fixes on pack branch `feat/pack-located-names-and-validate`:
+  `validate` and its two Open Shen dependencies sit behind a non-default `validate` cargo feature,
+  so `build`, `schema` and `seed-quest-accept` compile without Open Shen (cargo still fetches the
+  pinned revision to resolve `Cargo.lock`, so a clean checkout still waits on it being
+  published); the README says so. The pin moves to Open Shen `6f88526f`, whose `drop::cycles`
+  walks as official (017), and `validate` passes it the material table. The merge order is
+  recorded on the M3 binout task. Tool gate passes with and without the feature; the build output
+  is unchanged, so `packs/7.2.0-next` needed no rebuild.

@@ -5,8 +5,10 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use open_shen_types::{DropId, ItemCount, ItemId};
 use tracing::warn;
 
+use crate::excel::item::{ItemUseOp, MaterialRow};
 use crate::load::ResourcePack;
 use crate::server::drop::{CountRange, DropEntry, DropRow};
+use crate::table::Table;
 
 const MAX_ROLL_COUNT: u32 = 100;
 const MAX_NODE_COUNT: u32 = 99;
@@ -53,6 +55,68 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
         }
     }
     items
+}
+
+/// Ids a walk reaches again while still under them, official `checkIsDropTreeHasLoop`'s refusal.
+pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSet<u32> {
+    let children = |id: u32| loop_children(drops, materials, id);
+    let mut closing = BTreeSet::new();
+    let mut done = BTreeSet::new();
+    for root in drops.iter() {
+        if done.contains(&root.id.0) {
+            continue;
+        }
+
+        let mut path = vec![(root.id.0, children(root.id.0), 0)];
+        let mut on_path = BTreeSet::from([root.id.0]);
+        while let Some((id, next, at)) = path.last_mut() {
+            let Some(&child) = next.get(*at) else {
+                on_path.remove(id);
+                done.insert(*id);
+                path.pop();
+                continue;
+            };
+            *at += 1;
+
+            if on_path.contains(&child) {
+                closing.insert(child);
+            } else if !done.contains(&child) {
+                on_path.insert(child);
+                path.push((child, children(child), 0));
+            }
+        }
+    }
+
+    closing
+}
+
+/// Official's loop check: a material only by its chest drops, then entries that can roll.
+fn loop_children(drops: &Table<DropRow>, materials: &Table<MaterialRow>, id: u32) -> Vec<u32> {
+    if let Some(material) = materials.get(ItemId(id)) {
+        return material
+            .item_use
+            .iter()
+            .filter(|item_use| item_use.use_op == ItemUseOp::OpenRandomChest)
+            .filter_map(|item_use| item_use.use_param.first()?.parse().ok())
+            .collect();
+    }
+
+    let Some(row) = drops.get(DropId(id)) else {
+        return Vec::new();
+    };
+    row.entries
+        .iter()
+        .filter(|entry| entry.weight > 0 && max_count(entry.count) > 0)
+        .map(|entry| entry.id)
+        .collect()
+}
+
+fn max_count(range: CountRange) -> u32 {
+    match range {
+        CountRange::Fixed(count) | CountRange::Uniform(_, count) => count,
+        // Official counts any decimal as floor plus one, `"0.0"` included.
+        CountRange::Fractional { floor, .. } => floor + 1,
+    }
 }
 
 /// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
@@ -193,9 +257,8 @@ mod tests {
 
     use super::*;
     use crate::area::{DropTables, ItemTables, WeaponTables};
-    use crate::excel::item::{FurnitureRow, MaterialRow, ReliquaryRow};
+    use crate::excel::item::{FurnitureRow, ItemUse, ReliquaryRow};
     use crate::excel::weapon::WeaponRow;
-    use crate::table::Table;
 
     const MORA: u32 = 202;
     const ORE: u32 = 104011;
@@ -578,5 +641,107 @@ mod tests {
             [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
         assert!(reachable_items(&pack, DropId(404)).is_empty());
+    }
+
+    fn cycles_of(drops: Vec<DropRow>) -> Vec<u32> {
+        cycles_with(drops, Vec::new())
+    }
+
+    fn cycles_with(drops: Vec<DropRow>, materials: Vec<MaterialRow>) -> Vec<u32> {
+        let drops = Table::from_rows("Server/DropTable.json", drops).unwrap();
+        let materials = Table::from_rows("MaterialExcelConfigData.json", materials).unwrap();
+        cycles(&drops, &materials).into_iter().collect()
+    }
+
+    fn chest(id: u32, drop: &str) -> MaterialRow {
+        MaterialRow {
+            id: ItemId(id),
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::OpenRandomChest,
+                use_param: vec![drop.to_owned(), String::new()],
+            }],
+            ..MaterialRow::default()
+        }
+    }
+
+    #[test]
+    fn a_drop_tree_that_shares_a_row_has_no_cycle() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1), fixed(3, 1, 1)]),
+            row(2, RANDOM_EACH, vec![fixed(4, 1, 1)]),
+            row(3, RANDOM_EACH, vec![fixed(4, 1, 1), fixed(MORA, 1, 1)]),
+            row(4, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(404, 1, 1)]),
+        ];
+
+        assert!(cycles_of(drops).is_empty());
+    }
+
+    #[test]
+    fn a_drop_row_naming_itself_is_a_cycle() {
+        let drops = vec![row(1, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(1, 1, 1)])];
+
+        assert_eq!(cycles_of(drops), [1]);
+    }
+
+    #[test]
+    fn a_loop_through_several_rows_is_named_by_the_row_that_closes_it() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(2, RANDOM_BY_WEIGHT, vec![fixed(3, 1, 1)]),
+            row(3, RANDOM_EACH, vec![fixed(1, 1, 1)]),
+            row(4, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(5, RANDOM_EACH, vec![fixed(6, 1, 1)]),
+            row(6, RANDOM_EACH, vec![fixed(5, 1, 1)]),
+        ];
+
+        assert_eq!(cycles_of(drops), [1, 5]);
+    }
+
+    #[test]
+    fn only_entries_that_can_roll_close_a_cycle() {
+        let decimal = |id, up_weight| {
+            entry(
+                id,
+                CountRange::Fractional {
+                    floor: 0,
+                    up_weight,
+                },
+                1,
+            )
+        };
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(1, 1, 0)]),
+            row(2, RANDOM_EACH, vec![fixed(2, 0, 1)]),
+            row(3, RANDOM_EACH, vec![entry(3, CountRange::Uniform(0, 0), 1)]),
+            row(4, RANDOM_EACH, vec![decimal(4, 0)]),
+            row(5, RANDOM_EACH, vec![decimal(5, 1)]),
+        ];
+
+        assert_eq!(cycles_of(drops), [4, 5]);
+    }
+
+    #[test]
+    fn a_loop_through_a_chest_material_is_a_cycle() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(3, RANDOM_EACH, vec![fixed(MORA, 1, 1)]),
+        ];
+        let materials = vec![chest(2, "1"), chest(MORA, "")];
+
+        assert_eq!(cycles_with(drops, materials), [1]);
+    }
+
+    #[test]
+    fn a_material_is_walked_as_a_material_even_with_a_drop_row_of_its_id() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(2, RANDOM_EACH, vec![fixed(1, 1, 1)]),
+        ];
+        let materials = vec![MaterialRow {
+            id: ItemId(2),
+            ..MaterialRow::default()
+        }];
+
+        assert!(cycles_with(drops, materials).is_empty());
     }
 }

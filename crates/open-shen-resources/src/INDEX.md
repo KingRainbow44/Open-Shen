@@ -58,10 +58,12 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/gadget.rs`: `GadgetConfigs`, the `combat.property` block (`GadgetCombatProperty`: hp,
   attack, defense, lock HP, invincible, creator property) of each `BinOutput/Gadget` config by
   name; an absent folder loads none, a name in two files keeps the first.
-- `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
-  names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` also read from 7.2's
-  `ECKEKIALKKH`, `None` while the pack lacks both); `ElementReactions`, its attack tag reaction
-  and amplify tables.
+- `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` by the
+  names the pack gives them (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` `None`
+  while the pack lacks it); `ElementReactions`, its attack tag reaction and amplify tables.
+  - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
+    big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
+    server log has no `AbilityInvocationFailNotify` for the team entity.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
@@ -179,8 +181,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/weapon.rs`: Weapon (with its weapon type and `enhanceRule`), weapon curve, weapon
   promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
-  randomness passed in, so tests script each draw; `DropError` for official's failed rolls and
-  `reachable_items`, every item a drop can give.
+  randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
+  `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked
+  through chest materials like official.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows, `monster_base_props` from the monster curves.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main
@@ -195,7 +198,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `lib.rs`: Re-exports only.
 - `load.rs`: `ResourcePack`: `load` and `load_from` with one thread per requested area, the path
   index slot read when a requested area needs it, accessors, `for_tests` and setters, the dangling
-  reference count.
+  references by field and the drop cycle count.
   - [x] **In-game:** start the game server with `resources.path` at a 7.2 pack, log in; the server
     log shows the load line with an elapsed time under 5 s and the avatar spawns in Mondstadt.
   - [ ] **In-game:** start the game server with `resources.path` at the 7.2 pack's `.zip`, log in;
