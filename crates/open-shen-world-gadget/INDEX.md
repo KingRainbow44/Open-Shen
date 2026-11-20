@@ -80,8 +80,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
-    disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
-    when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
+    disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore`
+    shield runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
   phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
@@ -114,6 +114,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
+  `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
@@ -355,6 +356,14 @@ monster weapons and the monster death pipeline.
   `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
+- `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
+  017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
+  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`; a
+  monster's `drop_owners`, else the world owner) for the seam to roll; and the `DropSubfield`
+  ability action on a gadget or monster target. No per-player daily count or guest ban.
+  - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
+    breaks; the iron chunks drop where it stood and can be picked up. Needs a pack carrying
+    `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

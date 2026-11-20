@@ -1,4 +1,5 @@
 use open_shen_ecs::prelude::*;
+use open_shen_resources::SubfieldEntityType;
 use open_shen_types::{GadgetId, MonsterId, NpcId};
 use open_shen_world_group::spawn::SpawnError as GroupSpawnError;
 use open_shen_world_scene::error::SceneError;
@@ -49,6 +50,21 @@ pub enum GadgetError {
     FixedRoute(Entity),
     #[error("{0:?} is already moving")]
     Started(Entity),
+}
+
+/// Why `drop_subfield` dropped nothing, official's -1.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum SubfieldError {
+    #[error("{0:?} is neither a gadget nor a monster")]
+    NotACreature(Entity),
+    #[error("{0:?} {1} has no subfield row")]
+    NoRow(SubfieldEntityType, u32),
+    #[error("{0:?} {1} has dropped its {2} subfields")]
+    MaxCount(SubfieldEntityType, u32, u32),
+    #[error("{0:?} is in no scene")]
+    NotInScene(Entity),
+    #[error("{0:?} {1} has no subfield {2:?}")]
+    NoSubfield(SubfieldEntityType, u32, String),
 }
 
 /// Official `checkEnvAnimalConfig` refuses the start on this too.

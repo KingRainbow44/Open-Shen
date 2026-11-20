@@ -203,7 +203,7 @@ fn kill_summons(world: &mut World, summoner: Entity) {
     }
 }
 
-pub(super) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
+pub(crate) fn drop_owners(world: &World, monster: Entity, killer: Option<Uid>) -> Vec<Uid> {
     let engaged = engaged_players(world, monster);
     if !engaged.is_empty() {
         return engaged;
