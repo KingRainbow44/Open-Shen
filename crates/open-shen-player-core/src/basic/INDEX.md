@@ -68,7 +68,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
     page shows the traveler's picture.
   - [x] **In-game:** open the profile picture page; every owned avatar's picture is selectable,
     and the chosen one shows on the profile page, also after a relog.
-  - [ ] **In-game:** once the protocol repository maps `special_profile_picture_list` to the 7.2
+  - [x] **In-game:** once the protocol repository maps `special_profile_picture_list` to the 7.2
     field 14, grant the profile picture item 320002 through a command, then open the profile
     picture page; picture 200010 is listed and can be worn.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`,
