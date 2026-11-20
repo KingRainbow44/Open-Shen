@@ -265,11 +265,6 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
         allowed.arriving.remove(&guest);
     }
 
-    let host = world.resource::<WorldState>().owner;
-    if world.resource::<WorldState>().mode == WorldMode::Single {
-        to_multi(world, host, Some(guest));
-    }
-
     // Not to the guest: it is not attached yet, and its own burst carries the same facts.
     let others = Recipient::World {
         except: Some(guest),
@@ -278,10 +273,15 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     send(world, others.clone(), pre_enter);
     notify_world_players(world, others);
 
+    let host = world.resource::<WorldState>().owner;
+    if world.resource::<WorldState>().mode == WorldMode::Single {
+        to_multi(world, host, Some(guest));
+    }
+
     emit(world, PlayerJoinedWorld { host, uid: guest });
 }
 
-/// Official `playerPreEnter`'s; no `TIMEOUT` here, as admission and entry share one login.
+/// Official `playerPreEnter`'s START notify; no `TIMEOUT`, admission and entry share a login.
 fn pre_enter(world: &World, guest: Uid) -> PlayerPreEnterMpNotify {
     let nickname = world
         .resource::<PlayerIndex>()
@@ -571,7 +571,7 @@ mod tests {
     }
 
     #[test]
-    fn the_first_guest_tells_the_others_the_mode_before_the_host_jumps() {
+    fn the_first_guest_is_announced_before_the_mode_switch_and_the_host_jump() {
         let (registry, mut world, _) = host_world();
         testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         testing::sent(&mut world);
@@ -585,10 +585,10 @@ mod tests {
         assert_eq!(testing::mp_flags(&sent), [(others, Some(1))]);
 
         let watched = [
-            MessageKind::WorldDataNotify,
-            MessageKind::PlayerEnterSceneNotify,
             MessageKind::PlayerPreEnterMpNotify,
             MessageKind::WorldPlayerInfoNotify,
+            MessageKind::WorldDataNotify,
+            MessageKind::PlayerEnterSceneNotify,
         ];
         let order: Vec<MessageKind> = sent
             .iter()
