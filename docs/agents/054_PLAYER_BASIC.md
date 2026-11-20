@@ -228,7 +228,7 @@ costume 0, so 3.4-shaped cards match it (agent), while any other picture keeps t
 costume. A zero `profile_picture_id` takes the 3.4 `avatar_id` path (official
 `setProfilePicture`). The special pictures the profile picture page lists come from
 `GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at
-5), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+14; 5 is the head frame list), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
@@ -1679,3 +1679,28 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `GetWidgetQuickSlotListReq`. Measured against the 7.2 client, one `openstate all` on a fresh
   account in the opening quests draws 484 of them within 234 ms; gate now follows official's 500
   frames per 5 s and keeps the session on a flood, so `set_many` needs no further batching.
+- [11-20-2026] (11:15:11) In-game report triage (`fix/player-core-basic-ingame`), from the server
+  log and static analysis of the 7.2 client; no server code changed.
+  - Day clock at 438: official 3.4 behaviour. `onFirstLogin` sets `is_game_time_locked_`, and in
+    the 7.2 data only quest 35722 (main quest 357) unlocks it in the prologue; both accounts were
+    still in quests 351, 354 and 308 with `IS_GAME_TIME_LOCKED` 1. An unlocked clock gains one
+    game minute per real second, as official `updateGameTime`. New in-game check on `time.rs`.
+  - Name card shown as "Current" on 210002: the 7.2 name card page reads the worn card from the
+    social module's own player record, which `SetNameCardRsp` writes always and
+    `GetPlayerSocialDetailRsp` writes only when the detail's uid matches the record's. The client
+    switched from uid 100000007 (which wore 210002 at 13:47 UTC) to 100000008 without a restart,
+    so the record kept 210002. The server already sends the worn card where official does
+    (`SocialDetail`, `OnlinePlayerInfo`, `SetNameCardRsp`). What sets the record's uid at login
+    was not recovered; the `profile.rs` name card check now asks for a freshly started client.
+  - Item profile pictures not listed: the 7.2 profile picture page takes the unlocked
+    `ByItem` and `ByDefault` pictures from `GetProfilePictureDataRsp` field 14, and reads field 5
+    as the unlocked head frame list. The protocol repository maps `special_profile_picture_list`
+    to 5, so it needs remapping to 14; the design above is corrected. The page also skips a row
+    with no `unlockParam`. Outside this plan, reported.
+  - Weapon lock: the client sent `is_locked` true a second time at 13:36:39 UTC, so its toggle
+    still read unlocked although `StoreItemChangeNotify` (before the response, as official) carried
+    `is_locked`. For an item on a client-side list, the client shows a hint instead of sending an
+    unlock. Not settled; no server change.
+  - Overflow hint: the notify matches official `triggerItemAddEvent` (the converted Mora in both
+    lists, merged). The 7.2 client handles reason 38 (`ACTION_REASON_GM`) on a branch of its own;
+    whether it shows a popup there was not recovered. Not settled; no server change.

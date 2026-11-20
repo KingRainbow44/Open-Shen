@@ -57,16 +57,17 @@ daily reset, registration time, guids, born data, the login burst and the save e
   special picture list (`GetProfilePictureDataReq`).
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
-  - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
-    worn and listed as unlocked.
+  - [ ] **In-game:** start the client fresh and log in with a fresh account; the name card page
+    marks the default name card as current and lists it as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
   - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
     page shows the traveler's picture.
   - [x] **In-game:** open the profile picture page; every owned avatar's picture is selectable,
     and the chosen one shows on the profile page, also after a relog.
-  - [ ] **In-game:** grant the profile picture item 320001 through a command, then open the
-    profile picture page; its picture is listed and can be worn.
+  - [ ] **In-game:** once the protocol repository maps `special_profile_picture_list` to the 7.2
+    field 14, grant the profile picture item 320002 through a command, then open the profile
+    picture page; picture 200010 is listed and can be worn.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.
@@ -92,3 +93,5 @@ daily reset, registration time, guids, born data, the login burst and the save e
   `PlayerSetPauseReq` and the `Changed<WorldFacts>` system that resumes a clock in co-op.
   - [ ] **In-game:** open the paimon menu alone in your own world; the day clock and the world
     stop, and both run again once the menu closes.
+  - [ ] **In-game:** on a fresh account, the day clock stays at 07:18 through the prologue; once
+    quest 35722 finishes it advances one game minute per real second.
