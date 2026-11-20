@@ -47,24 +47,40 @@ pub(super) fn item_less_than_now(cx: &ContentCx, content: &QuestContent) -> Opti
     Some(u32::from(below > i64::from(held(cx, content)?)))
 }
 
-/// Recovered from `ITEM_LESS_THAN`: set once the held count is exactly `params[1]`.
+/// Recovered from `ITEM_LESS_THAN`, but any change of the item rewrites it, so it can drop to 0.
+fn item_num(
+    content: &QuestContent,
+    event: &ContentEvent,
+    holds: fn(i64, i64) -> bool,
+) -> Option<Step> {
+    let ContentEvent::Item { item, held, .. } = *event else {
+        return None;
+    };
+    let wanted = *content.params.get(1)?;
+    first_is(content, item.0).then(|| Step::Set(u32::from(holds(i64::from(held), wanted))))
+}
+
+fn item_num_now(
+    cx: &ContentCx,
+    content: &QuestContent,
+    holds: fn(i64, i64) -> bool,
+) -> Option<u32> {
+    let [_, wanted] = content.params[..] else {
+        return None;
+    };
+    Some(u32::from(holds(i64::from(held(cx, content)?), wanted)))
+}
+
 pub(super) fn item_num_equal(
     _: &ContentCx,
     content: &QuestContent,
     event: &ContentEvent,
 ) -> Option<Step> {
-    let ContentEvent::Item { item, held, .. } = *event else {
-        return None;
-    };
-    let equal = *content.params.get(1)?;
-    (first_is(content, item.0) && i64::from(held) == equal).then_some(Step::Set(1))
+    item_num(content, event, |held, wanted| held == wanted)
 }
 
 pub(super) fn item_num_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
-    let [_, equal] = content.params[..] else {
-        return None;
-    };
-    Some(u32::from(equal == i64::from(held(cx, content)?)))
+    item_num_now(cx, content, |held, wanted| held == wanted)
 }
 
 /// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
@@ -212,7 +228,16 @@ mod tests {
             Some(Step::Set(1))
         );
         let more = changed(4, ItemChange::Obtained(1));
-        assert_eq!(item_num_equal(&cx(&harness), &three, &more), None);
+        assert_eq!(
+            item_num_equal(&cx(&harness), &three, &more),
+            Some(Step::Set(0))
+        );
+        let other = ContentEvent::Item {
+            item: ItemId(102),
+            held: 3,
+            change: ItemChange::Obtained(3),
+        };
+        assert_eq!(item_num_equal(&cx(&harness), &three, &other), None);
     }
 
     #[test]
