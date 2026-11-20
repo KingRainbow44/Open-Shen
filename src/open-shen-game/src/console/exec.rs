@@ -5,14 +5,15 @@ use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop}
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
+use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp,
-    TeleportOp, admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, QuestAction, QuestOp, SetPropOp,
+    SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
-use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
+use open_shen_types::{GadgetId, ItemCount, MonsterId, QuestId, Retcode, SceneId, Vec3};
 use open_shen_world_combat::{GmInvincible, StaminaReason, change_stamina, set_temporary_stamina};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
@@ -42,6 +43,8 @@ pub enum ExecError {
     UnknownProp(String),
     #[error("op does not run on a game server")]
     WrongServer,
+    #[error("quest refused: {0}")]
+    QuestRefused(String),
     /// `spawned` came before the failure and were despawned; `error` names the cause.
     #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
     Spawn {
@@ -60,9 +63,9 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
+        Some(admin_op::Op::Quest(op)) => quest(world, player, op),
         Some(
-            admin_op::Op::Quest(_)
-            | admin_op::Op::Heal(_)
+            admin_op::Op::Heal(_)
             | admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
             | admin_op::Op::Announce(_)
@@ -321,6 +324,29 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
+/// Official GM `QUEST ACCEPT` and `QUEST FINISH`: a finish runs the normal finish path.
+fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
+    let quest = QuestId(op.quest_id);
+    let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
+
+    match op.action {
+        QuestAction::ACCEPT => {
+            let gate = if op.force { Gate::Skip } else { Gate::Honour };
+            force_accept(world, player, quest, gate).map_err(refused)?;
+            Ok(vec![format!("accepted quest {quest}")])
+        }
+
+        QuestAction::FINISH => {
+            force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
+            Ok(vec![format!("finished quest {quest}")])
+        }
+
+        _ => Err(ExecError::QuestRefused(
+            "the action is neither accept nor finish".to_owned(),
+        )),
+    }
+}
+
 /// By canonical name only: on this game the name may be another command's alias.
 fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
     let registry = world
@@ -347,12 +373,20 @@ impl From<ExecError> for AdminError {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::prelude::{
-        GameData, Outbox, PlayerIndex, SignalQueue, Stamina, StaminaValue, WallClock, spawn_player,
+        GameData, Outbox, PlayerIndex, Registrar, Registry, SaveEnvelope, Schedule, SettleLimits,
+        SignalQueue, Stamina, StaminaValue, WallClock, WorldInit, WorldKind, settle, spawn_player,
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
-    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_player_quest::state::QuestState;
+    use open_shen_resources::{
+        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
+        QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
+        Table, TypeName, WeaponTables,
+    };
+    use open_shen_types::{ItemId, MainQuestId, Uid, UnixMillis};
     use open_shen_world_combat::StaminaRecovery;
 
     use super::*;
@@ -591,6 +625,181 @@ mod tests {
         assert_eq!(off, reply("godmode off"));
         assert_eq!(again, reply("godmode off"));
         assert!(world.get::<GmInvincible>(player).is_none());
+    }
+
+    const QUEST_UID: Uid = Uid(10001);
+    const FIRST: QuestId = QuestId(90101);
+    const NEXT: QuestId = QuestId(90102);
+    /// Main 902's only step finishes on a content type no build knows, so the gate blocks it.
+    const BLOCKED: QuestId = QuestId(90201);
+
+    fn sub_quest(id: QuestId, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
+        SubQuestRow {
+            id,
+            main: MainQuestId(main),
+            order,
+            accept: Some(AcceptData {
+                cond_comb: LogicType::None,
+                conds,
+                begin_exec: Vec::new(),
+                source: OverlaySource::Curated,
+            }),
+            finish_cond: vec![QuestContent {
+                kind: TypeName::Known(QuestContentType::FinishPlot),
+                ..QuestContent::default()
+            }],
+            ..SubQuestRow::default()
+        }
+    }
+
+    /// Main 901 in two steps, the second accepted once the first is finished; main 902 blocked.
+    fn quest_pack() -> ResourcePack {
+        let after_first = QuestCond {
+            kind: TypeName::Known(QuestCondType::StateEqual),
+            params: vec![i64::from(FIRST.0), 3],
+            ..QuestCond::default()
+        };
+        let unknown = QuestContent {
+            kind: TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into()),
+            ..QuestContent::default()
+        };
+        let blocked = SubQuestRow {
+            finish_cond: vec![unknown],
+            ..sub_quest(BLOCKED, 902, 1, Vec::new())
+        };
+        let subs = vec![
+            sub_quest(FIRST, 901, 1, Vec::new()),
+            sub_quest(NEXT, 901, 2, vec![after_first]),
+            blocked,
+        ];
+        let main = |id| MainQuestRow {
+            id: MainQuestId(id),
+            ..MainQuestRow::default()
+        };
+        let quests = QuestTables::new(
+            Table::from_rows("mains", vec![main(901), main(902)]).unwrap(),
+            Table::from_rows("subs", subs).unwrap(),
+            Table::default(),
+            Table::default(),
+        );
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables::default());
+        pack.set_quest(quests);
+        pack
+    }
+
+    /// The quest plugin's own world, settled after each op as a world task settles a request.
+    struct QuestWorld {
+        registry: Arc<Registry>,
+        world: World,
+        react: Schedule,
+        player: Entity,
+    }
+
+    impl QuestWorld {
+        fn new() -> Self {
+            let mut registrar = Registrar::new();
+            registrar.add(open_shen_player_quest::PLUGIN);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let init = WorldInit {
+                owner: QUEST_UID,
+                kind: WorldKind::Big,
+                seed: 1,
+                data: Arc::new(quest_pack()),
+                now: UnixMillis(1_795_003_200_000),
+            };
+            let parts = registry.new_world(&init, &|_| {});
+            let mut world = parts.world;
+            let envelope = SaveEnvelope::default();
+            let player = registry
+                .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
+                .unwrap();
+
+            Self {
+                registry,
+                world,
+                react: parts.react,
+                player,
+            }
+        }
+
+        fn run(&mut self, action: QuestAction, quest: QuestId, force: bool) -> Ran {
+            let op = op(admin_op::Op::Quest(QuestOp {
+                action,
+                quest_id: quest.0,
+                force,
+                ..QuestOp::default()
+            }));
+            let ran = exec(&mut self.world, self.player, &op);
+
+            let routes = self.registry.routes();
+            settle(
+                &mut self.world,
+                routes,
+                &mut self.react,
+                SettleLimits::default(),
+            );
+
+            ran
+        }
+
+        fn state(&self, quest: QuestId) -> QuestState {
+            open_shen_player_quest::state(&self.world, self.player, quest)
+        }
+    }
+
+    type Ran = Result<Vec<String>, ExecError>;
+
+    #[test]
+    fn a_quest_op_accepts_and_finishes_into_the_quest_book() {
+        let mut quests = QuestWorld::new();
+
+        let accepted = quests.run(QuestAction::ACCEPT, FIRST, false);
+        let running = quests.state(FIRST);
+        let finished = quests.run(QuestAction::FINISH, FIRST, false);
+
+        assert_eq!(accepted, reply("accepted quest 90101"));
+        assert_eq!(running, QuestState::Unfinished);
+        assert_eq!(finished, reply("finished quest 90101"));
+        assert_eq!(quests.state(FIRST), QuestState::Finished);
+        assert_eq!(quests.state(NEXT), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn a_blocked_main_is_accepted_only_when_forced() {
+        let mut quests = QuestWorld::new();
+
+        let refused = quests.run(QuestAction::ACCEPT, BLOCKED, false);
+        let unstarted = quests.state(BLOCKED);
+        let forced = quests.run(QuestAction::ACCEPT, BLOCKED, true);
+
+        let Err(ExecError::QuestRefused(reason)) = refused else {
+            panic!("not refused: {refused:?}");
+        };
+        assert!(reason.starts_with("main quest 902 is blocked"), "{reason}");
+        assert!(
+            reason.contains("QUEST_CONTENT_FROM_A_LATER_CLIENT"),
+            "{reason}"
+        );
+        assert_eq!(unstarted, QuestState::None);
+        assert_eq!(forced, reply("accepted quest 90201"));
+        assert_eq!(quests.state(BLOCKED), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn finishing_a_quest_that_is_not_running_is_refused() {
+        let mut quests = QuestWorld::new();
+
+        let refused = quests.run(QuestAction::FINISH, NEXT, false);
+        let unset = quests.run(QuestAction::NONE, FIRST, false);
+
+        let not_live = ExecError::QuestRefused("quest 90102 is not live".to_owned());
+        assert_eq!(refused, Err(not_live));
+        let unset_text = "quest refused: the action is neither accept nor finish";
+        assert_eq!(unset.unwrap_err().to_string(), unset_text);
+        assert_eq!(quests.state(NEXT), QuestState::None);
     }
 
     #[test]

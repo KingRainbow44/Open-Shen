@@ -1,6 +1,8 @@
 use std::ops::RangeInclusive;
 
-use open_shen_resources::{Lang, NameIndex, NameKind, NameMatch};
+use open_shen_resources::{Lang, NameIndex, NameKind, NameMatch, QuestTables};
+use open_shen_transport::admin::QuestAction;
+use open_shen_types::MainQuestId;
 
 /// Candidates an ambiguous name lists before the caller has to type more.
 const MAX_CANDIDATES: usize = 5;
@@ -30,12 +32,19 @@ pub enum ArgError {
         name: String,
         candidates: Vec<String>,
     },
+    #[error("{name} is main quest {main}; finish one of its sub quests: {}", .subs.join(", "))]
+    MainQuestName {
+        name: String,
+        main: u32,
+        subs: Vec<String>,
+    },
 }
 
-/// The pack's name index and the language the caller reads.
+/// The pack's name index, the language the caller reads, and the quest tables for quest names.
 pub struct Names<'a> {
     pub index: &'a NameIndex,
     pub lang: Lang,
+    pub quests: &'a QuestTables,
 }
 
 /// Splits on ASCII whitespace; "double quotes" group, \" escapes a quote.
@@ -128,24 +137,36 @@ impl<'a> ArgReader<'a> {
         names: &Names<'_>,
     ) -> Result<u32, ArgError> {
         let word = self.word(what)?;
-        if word.bytes().all(|byte| byte.is_ascii_digit()) {
+        if is_decimal(word) {
             return number(what, word);
         }
-        match names.index.lookup(kind, names.lang, word) {
-            NameMatch::One(id) => Ok(id),
-            NameMatch::Many(fits) => Err(ArgError::AmbiguousName {
+        lookup(what, kind, names, word)
+    }
+
+    /// A sub quest id, or a main quest title as its first sub quest; `finish` refuses a title.
+    pub fn quest(&mut self, action: QuestAction, names: &Names<'_>) -> Result<u32, ArgError> {
+        let what = "quest_id";
+        let word = self.word(what)?;
+        if is_decimal(word) {
+            return number(what, word);
+        }
+
+        let main = lookup(what, NameKind::Quest, names, word)?;
+        let subs = names.quests.subs_of(MainQuestId(main));
+        if action == QuestAction::FINISH {
+            return Err(ArgError::MainQuestName {
                 name: word.to_owned(),
-                candidates: fits
-                    .iter()
-                    .take(MAX_CANDIDATES)
-                    .map(|(id, name)| format!("{name} ({id})"))
-                    .collect(),
-            }),
-            NameMatch::None => Err(ArgError::UnknownName {
+                main,
+                subs: subs.iter().map(ToString::to_string).collect(),
+            });
+        }
+
+        subs.first()
+            .map(|quest| quest.0)
+            .ok_or(ArgError::UnknownName {
                 what,
                 name: word.to_owned(),
-            }),
-        }
+            })
     }
 
     /// Removes `--<name>` wherever it stands among the unread arguments.
@@ -183,6 +204,33 @@ impl<'a> ArgReader<'a> {
     }
 }
 
+fn is_decimal(word: &str) -> bool {
+    word.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn lookup(
+    what: &'static str,
+    kind: NameKind,
+    names: &Names<'_>,
+    word: &str,
+) -> Result<u32, ArgError> {
+    match names.index.lookup(kind, names.lang, word) {
+        NameMatch::One(id) => Ok(id),
+        NameMatch::Many(fits) => Err(ArgError::AmbiguousName {
+            name: word.to_owned(),
+            candidates: fits
+                .iter()
+                .take(MAX_CANDIDATES)
+                .map(|(id, name)| format!("{name} ({id})"))
+                .collect(),
+        }),
+        NameMatch::None => Err(ArgError::UnknownName {
+            what,
+            name: word.to_owned(),
+        }),
+    }
+}
+
 fn number(what: &'static str, word: &str) -> Result<u32, ArgError> {
     word.parse().map_err(|_| not_a_number(what, word))
 }
@@ -198,7 +246,8 @@ fn not_a_number(what: &'static str, word: &str) -> ArgError {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_resources::NameRow;
+    use open_shen_resources::{MainQuestRow, NameRow, SubQuestRow, Table};
+    use open_shen_types::QuestId;
 
     use super::*;
 
@@ -224,15 +273,49 @@ mod tests {
             row(NameKind::Item, 204, "Mora Delta"),
             row(NameKind::Item, 205, "Mora Epsilon"),
             row(NameKind::Item, 206, "Mora Zeta"),
+            row(NameKind::Quest, 351, "Bound for Mondstadt"),
         ];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
-    fn resolve(arg: &str, kind: NameKind) -> Result<u32, ArgError> {
-        let index = index();
+    /// Main quest 351 with its steps listed out of order.
+    fn quests() -> QuestTables {
+        let sub = |id, order| SubQuestRow {
+            id: QuestId(id),
+            main: MainQuestId(351),
+            order,
+            ..SubQuestRow::default()
+        };
+        let main = MainQuestRow {
+            id: MainQuestId(351),
+            ..MainQuestRow::default()
+        };
+        QuestTables::new(
+            Table::from_rows("mains", vec![main]).unwrap(),
+            Table::from_rows("subs", vec![sub(35102, 2), sub(35101, 1)]).unwrap(),
+            Table::default(),
+            Table::default(),
+        )
+    }
+
+    fn quest(line: &str, action: QuestAction) -> Result<u32, ArgError> {
+        let (index, quests) = (index(), quests());
         let names = Names {
             index: &index,
             lang: Lang::En,
+            quests: &quests,
+        };
+        let args = words(line);
+        ArgReader::new(&args).quest(action, &names)
+    }
+
+    fn resolve(arg: &str, kind: NameKind) -> Result<u32, ArgError> {
+        let index = index();
+        let quests = quests();
+        let names = Names {
+            index: &index,
+            lang: Lang::En,
+            quests: &quests,
         };
         let args = [arg.to_owned()];
         ArgReader::new(&args).id("item", kind, &names)
@@ -434,9 +517,11 @@ mod tests {
     fn a_quoted_multi_word_name_resolves() {
         let args = words(r#""mystic  enhancement ore" 10"#);
         let index = index();
+        let quests = quests();
         let names = Names {
             index: &index,
             lang: Lang::En,
+            quests: &quests,
         };
         let mut reader = ArgReader::new(&args);
 
@@ -447,9 +532,11 @@ mod tests {
     #[test]
     fn a_name_in_a_language_the_pack_lacks_is_unknown() {
         let index = index();
+        let quests = quests();
         let names = Names {
             index: &index,
             lang: Lang::Fr,
+            quests: &quests,
         };
         let args = words("hilichurl");
 
@@ -460,5 +547,35 @@ mod tests {
                 name: "hilichurl".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn a_quest_name_accepts_the_first_sub_quest_of_its_main() {
+        assert_eq!(quest("\"bound for\"", QuestAction::ACCEPT), Ok(35101));
+        assert_eq!(quest("35102", QuestAction::ACCEPT), Ok(35102));
+        assert_eq!(
+            quest("hilichurl", QuestAction::ACCEPT),
+            Err(ArgError::UnknownName {
+                what: "quest_id",
+                name: "hilichurl".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn finishing_by_quest_name_lists_the_sub_quests() {
+        let refused = quest("\"bound for mondstadt\"", QuestAction::FINISH);
+
+        let listed = ArgError::MainQuestName {
+            name: "bound for mondstadt".to_owned(),
+            main: 351,
+            subs: vec!["35101".to_owned(), "35102".to_owned()],
+        };
+        assert_eq!(
+            listed.to_string(),
+            "bound for mondstadt is main quest 351; finish one of its sub quests: 35101, 35102"
+        );
+        assert_eq!(refused, Err(listed));
+        assert_eq!(quest("35102", QuestAction::FINISH), Ok(35102));
     }
 }

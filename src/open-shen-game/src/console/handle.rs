@@ -208,6 +208,7 @@ impl Console {
             names: Names {
                 index: self.env.data.names(),
                 lang: call.lang.unwrap_or(self.lang),
+                quests: self.env.data.quest(),
             },
             remote: &remote,
             line: call.line,

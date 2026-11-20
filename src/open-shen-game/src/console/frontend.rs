@@ -1,7 +1,7 @@
 //! `run_line`: the path from a typed line to an admin request, shared by every frontend.
 
 use open_shen_transport::admin::{
-    AdminError, AdminOp, AdminOutcome, AdminRequest, Caller, CustomOp, admin_op,
+    AdminError, AdminOp, AdminOutcome, AdminRequest, Caller, CustomOp, admin_op, flag_node,
 };
 use open_shen_transport::proto::CommandInfo;
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
@@ -99,6 +99,13 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         },
         _ => custom(command, line.args),
     };
+    if let Some(node) = refused_flag(&op, input.permissions) {
+        return LineResult::Denied {
+            command: command.to_owned(),
+            target,
+            node,
+        };
+    }
 
     LineResult::Route(AdminRequest {
         caller: input.caller,
@@ -184,6 +191,13 @@ fn resolve_target(rule: TargetRule, line: &Line, input: &LineInput<'_>) -> Optio
     };
 
     line.at.or(input.remembered).or(own).map(Some)
+}
+
+/// A flag's node is known only once the line parsed: `quest accept --force`.
+fn refused_flag(op: &AdminOp, permissions: &PermissionSet) -> Option<PermissionNode> {
+    let node = flag_node(op.op.as_ref()?)?;
+    let node = PermissionNode::parse(node).expect("flag nodes are valid nodes");
+    (!permissions.allows(&node)).then_some(node)
 }
 
 /// Another game's node is checked as the registry checks ours: it may come from an older build.
@@ -301,8 +315,9 @@ mod tests {
     use std::collections::BTreeMap;
 
     use open_shen_ecs::prelude::{Entity, World};
-    use open_shen_resources::{Lang, NameIndex, NameKind, NameRow};
+    use open_shen_resources::{Lang, NameIndex, NameKind, NameRow, QuestTables};
     use open_shen_transport::ServerId;
+    use open_shen_transport::admin::QuestOp;
     use open_shen_transport::proto::{
         CommandInfo, CommandTargetRule, ListCommandsRsp, RegisteredCommand,
     };
@@ -368,7 +383,7 @@ mod tests {
 
     /// Runs `line` for `caller` holding `held`, with `remembered` as the remembered target.
     fn run(caller: Caller, held: &str, remembered: Option<Uid>, line: &str) -> LineResult {
-        let (index, remote) = (index(), remote());
+        let (index, remote, quests) = (index(), remote(), QuestTables::default());
         let permissions = PermissionSet::parse(held).unwrap();
         let input = LineInput {
             caller,
@@ -377,6 +392,7 @@ mod tests {
             names: Names {
                 index: &index,
                 lang: Lang::En,
+                quests: &quests,
             },
             remote: &remote,
             line,
@@ -481,6 +497,29 @@ mod tests {
         assert_eq!(own.target, Some(ME));
         let others = as_me("command.give,command.give.others", "give 202 @100000002");
         assert_eq!(routed(others).target, Some(OTHER));
+    }
+
+    #[test]
+    fn force_needs_its_own_node() {
+        let forced = "quest accept 35501 --force";
+        assert!(is_denied(
+            &as_me("command.quest", forced),
+            "command.quest.force"
+        ));
+        assert!(is_denied(
+            &as_me("command.*,-command.quest.force", forced),
+            "command.quest.force"
+        ));
+        let plain = op_of(as_me("command.quest", "quest accept 35501"));
+        assert!(matches!(
+            plain,
+            admin_op::Op::Quest(QuestOp { force: false, .. })
+        ));
+        let granted = op_of(as_me("command.quest,command.quest.force", forced));
+        assert!(matches!(
+            granted,
+            admin_op::Op::Quest(QuestOp { force: true, .. })
+        ));
     }
 
     #[test]
