@@ -199,7 +199,6 @@ pub enum Visibility { Shown, #[default] Hidden }
 
 pub const MAX_SHOW_AVATARS: usize = 12;
 pub const MAX_SHOW_NAME_CARDS: usize = 16;
-pub const MAX_REMARK_CHARS: usize = 20;      // in-game check below
 
 pub(crate) fn check_show_avatars(ids: &[AvatarId], owned: impl Fn(AvatarId) -> bool)
     -> Result<(), Retcode>;
@@ -529,16 +528,24 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
 ## Tasks
 
-- [ ] Report to the lead: `brief` and the brief publish on `ShowcaseChanged` and `ProfileChanged`
+- [x] Report to the lead: `brief` and the brief publish on `ShowcaseChanged` and `ProfileChanged`
   for 032; the glue's `SocialCall` executor and error table for 036.
 - [x] `contact.rs` with its tests first, so 034 can build on it early.
 - [x] M2 contact slice: the crate, `friends.rs` and `chat.rs` for the contact only, the 7.2
   `GetPlayerFriendListReq` cmd id and pull response fields, `INDEX.md` with its in-game items.
-- [ ] `showcase.rs`: validation tests with `todo!()` bodies, then handlers and `brief`.
-- [ ] `save.proto`, `save.rs`, golden tests.
-- [ ] `cache.rs`, `call.rs`, `retcode.rs`; friend handler tests, then `friends.rs`.
-- [ ] Social detail handlers; `chat.rs` tests, then implementation.
-- [ ] Create `crates/open-shen-feature-social/INDEX.md` with the in-game items; full gate.
+- [x] `showcase.rs`: validation tests with `todo!()` bodies, then handlers and `brief`.
+- [x] `save.proto`, `save.rs`, golden tests.
+- [x] `cache.rs`, `call.rs` (no `retcode.rs`: multi maps its errors); friend handler tests, then
+  `friends.rs`.
+- [x] Social detail handlers; `chat.rs` tests, then implementation.
+- [x] Create `crates/open-shen-feature-social/INDEX.md` with the in-game items; full gate.
+- [ ] `GetFriendShowAvatarInfoReq` (needs each shown avatar's `ShowAvatarInfo`, which the brief
+  does not carry) and `GetFriendShowNameCardInfoReq` (needs a base command).
+- [ ] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
+  `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
+  `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
+  protocol repository.
+- [ ] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
 
 ## Open questions
 
@@ -563,3 +570,22 @@ None.
   `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`; `ReadPrivateChatReq` is answered (`SUCC` for the contact,
   else `PRIVATE_CHAT_READ_NOT_FRIEND`). The three retcodes are in 003's table. The contact's
   lines still carry no `is_read`. New in-game checks are unticked.
+- [11-19-2026] (20:48:01) Multi-backed slice built, against 036 slice C and the game glue as
+  merged: `cache.rs`, `call.rs`, `showcase.rs`, `profile.rs`, `save.rs` with `save.proto` and its
+  lock, the friend, blacklist, remark, detail and chat handlers over `SocialCall`, and the game's
+  `multi/social.rs` (executor, brief publish, push shapes) with `push.social` delivered to
+  `on_social_push` and `ServerCalls::publish`. The contact keeps working without multi: the
+  friend list and the recent chat list answer it alone when a call fails. Design corrected to the
+  merged code (each listed above): multi maps `SocialError` to retcodes itself, so no `retcode.rs`
+  and `BlockedByTarget` is `IN_TARGET_BLACKLIST`, not a success; multi's friend list carries no
+  briefs, so the list is a record fetch then `brief.get`; `PullRecent` takes no count; the table
+  gains `AlreadyAsked`, `BlacklistFull` and `AlreadyBlocked`; pair calls go to the lower uid's
+  partition. Other picks (agent): the cache keeps the askers' uids in place of `pending_asks`;
+  briefs reach the feature as `PlayerBrief`, turned into `FriendBrief` and `SocialDetail` here;
+  `is_show_avatar` rides as `BriefStat` kind 1; the showcase checks follow official 3.4 (`FAIL`
+  for a repeated avatar, `CAN_NOT_FIND_AVATAR` for an unowned one, `FAIL` past the limits), not
+  this plan's first text; `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and
+  `GetFriendShowNameCardInfoReq` are not handled (new tasks). `Retcode` gained
+  `CAN_NOT_FIND_AVATAR`, `NAME_CARD_NOT_UNLOCKED`, `CANNOT_ADD_TARGET_FRIEND`, `REMARK_TOO_LONG`
+  and `SOCIAL_UPDATE_SHOW_LIST_REPEAT_ID`. Every new test was seen failing on `todo!()` first.
+  New in-game checks are unticked; nine of the handled requests have no 7.2 command id yet.

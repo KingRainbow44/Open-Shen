@@ -1297,8 +1297,9 @@ impl ServerCalls {
   mailbox cache (one without is still to fetch it on spawn, and one who left is skipped);
   `GlobalMailNotify` runs `reply::on_global_mail` once in every world with a player online.
   `push.offline_op` stays in the presence task (015). `push.social` is subscribed and decoded in
-  the same task; delivery waits for 066's feature-social hook, so each push is dropped at
-  `debug!` with its uid and oneof arm.
+  the same task and goes to 066's `on_social_push` for a player here with a `SocialCache`
+  (`multi/social.rs`, with the `feature-social` feature); without the feature each push is
+  dropped at `debug!` with its uid and oneof arm.
 - What each feature caches (none of it is saved; all of it is refetched on
   `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
   `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
@@ -1760,3 +1761,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   the mail pushes flowing (the drop is a `debug!` line, so the `push.social` subscription itself
   stays an in-game matter for 066); the push-only badge check now waits on 035's mail command, as
   the overflow path refetches the mailbox itself; the runtime `testing.rs` index entry is rewrapped.
+- [11-19-2026] (20:48:01) 066 built the social part of the game glue: `multi/social.rs` executes
+  066's `SocialCall` (pair calls to the lower uid's partition, `brief.get` in chunks of 100,
+  `chat.read` published), publishes the brief on `social.brief.update` through the new
+  `ServerCalls::publish`, and `push.social` is delivered to 066's `on_social_push`. The Game side
+  paragraph on `push.social` was reworded by 066's branch, not by this plan's owner.
