@@ -21,7 +21,7 @@ use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::points::notify_way_points;
 use crate::revive::{ReviveState, revive_dead_avatars};
-use crate::settle::{DungeonOutcome, FailReason, settle};
+use crate::settle::{DungeonOutcome, settle};
 
 /// On the dungeon's scene entity; one per dungeon scene per world.
 #[derive(Component, Clone, Debug)]
@@ -274,13 +274,13 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     }
 }
 
-/// 039's despawning hook: a run nobody finished counts as failed by quitting.
+/// 039's despawning hook: official `playerLeave` cancels a run its last player leaves.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let running = world
         .get::<DungeonScene>(scene)
         .is_some_and(|instance| instance.phase == DungeonPhase::Running);
     if running {
-        settle(world, scene, DungeonOutcome::Fail(FailReason::Quit));
+        settle(world, scene, DungeonOutcome::Cancel);
     }
 }
 
@@ -292,7 +292,7 @@ mod tests {
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
     use crate::events::DungeonLeft;
-    use crate::settle::DungeonSettled;
+    use crate::settle::{DungeonSettled, FailReason};
     use crate::testing::*;
 
     fn pass(harness: &mut Harness, uid: Uid) {
@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn quitting_a_running_single_player_instance_settles_it_as_failed() {
+    fn quitting_a_running_single_player_instance_settles_it_as_cancelled() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
@@ -377,14 +377,13 @@ mod tests {
         quit(&mut harness.world, player, QuitReason::Client).unwrap();
         harness.settle();
 
-        let failed = DungeonOutcome::Fail(FailReason::Quit);
-        assert_eq!(outcomes(&harness), [failed]);
+        assert_eq!(outcomes(&harness), [DungeonOutcome::Cancel]);
         let left = harness.events::<DungeonLeft>();
         assert_eq!((left[0].uid, left[0].reason), (OWNER, QuitReason::Client));
     }
 
     #[test]
-    fn logging_out_of_a_running_single_player_instance_settles_it_as_failed() {
+    fn logging_out_of_a_running_single_player_instance_settles_it_as_cancelled() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         let player = harness.player(OWNER);
@@ -392,8 +391,7 @@ mod tests {
         open_shen_world_scene::enter::leave_world(&mut harness.world, player);
         harness.settle();
 
-        let failed = DungeonOutcome::Fail(FailReason::Quit);
-        assert_eq!(outcomes(&harness), [failed]);
+        assert_eq!(outcomes(&harness), [DungeonOutcome::Cancel]);
         assert_eq!(harness.events::<DungeonSettled>()[0].players[0].uid, OWNER);
         assert_eq!(harness.dungeon_scene(), None);
     }

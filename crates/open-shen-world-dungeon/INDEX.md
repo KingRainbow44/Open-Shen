@@ -14,7 +14,7 @@ settle and its countdown.
   `DungeonKind` (`Other` for unnamed types), `SubKind`, `PlayType`, `Involve`,
   `SettleCountdowns`, `ReviveRule` (one shared pool, absent is 0), `StatueDef`, `SettleShow`.
 - `src/enter.rs`: `EnterPlan`, `check_enter`, `enter` (joins a running instance), `quit` (a lone
-  player's running instance fails first), `restart` (official `checkRestartDungeon`'s world
+  player's running instance is cancelled first, failed on giving up), `restart` (official `checkRestartDungeon`'s world
   checks, then the reset in place), `ReturnPoint`, `QuitReason`, `RestartReason`.
   - [ ] **In-game:** walk to a domain entrance, open it and enter the first difficulty; the
     loading screen clears inside the domain, the objective shows, and the party is the field
@@ -30,7 +30,7 @@ settle and its countdown.
 - `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
   dungeon's `DungeonWorldLevel`), `reset`, the start on the first `TransferFinished` with the
   `InTime` timer, the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`,
-  `pass_input`), and 039's despawning hook failing a run nobody finished.
+  `pass_input`), and 039's despawning hook cancelling a run nobody finished.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`).
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
   `DungeonCondition` and `checkDungeonResult`.

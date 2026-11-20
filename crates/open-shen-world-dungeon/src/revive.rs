@@ -117,7 +117,7 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     send(world, Recipient::Player(uid), notify);
 }
 
-/// `Replay` restarts and `Cancel` quits; `Revive` is refused with no revive left or too early.
+/// `Replay` restarts and `Cancel` gives up; `Revive` is refused with no revive left or too early.
 pub fn die_option(
     world: &mut World,
     player: Entity,
@@ -126,7 +126,7 @@ pub fn die_option(
     match option {
         DieOption::Revive => revive_on_way_point(world, player),
         DieOption::Replay => restart(world, player, RestartReason::DieRetry).map(|_| ()),
-        DieOption::Cancel => quit(world, player, QuitReason::Client),
+        DieOption::Cancel => quit(world, player, QuitReason::DieOption),
     }
 }
 
@@ -234,7 +234,8 @@ mod tests {
     use super::*;
     use crate::instance::pass_input;
     use crate::pass::PassInput;
-    use crate::settle::DungeonSettled;
+    use crate::events::DungeonLeft;
+    use crate::settle::{DungeonOutcome, DungeonSettled, FailReason};
     use crate::testing::*;
 
     fn all_dead(harness: &mut Harness, uid: Uid) {
@@ -415,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn cancel_quits_the_dungeon() {
+    fn giving_up_fails_the_dungeon_and_quits() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         all_dead(&mut harness, OWNER);
@@ -427,6 +428,11 @@ mod tests {
         let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
 
         assert_eq!(rsp.retcode, 0);
+        let settled = harness.events::<DungeonSettled>();
+        let gave_up = DungeonOutcome::Fail(FailReason::Quit);
+        assert_eq!(settled[0].result.outcome, gave_up);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::DieOption);
         assert_eq!(
             harness.entering(OWNER).unwrap().reason,
             TransferReason::DungeonQuit

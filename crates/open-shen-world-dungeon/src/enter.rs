@@ -43,6 +43,8 @@ pub struct ReturnPoint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuitReason {
     Client,
+    /// The all-dead prompt's give up.
+    DieOption,
     CountdownElapsed,
 }
 
@@ -216,7 +218,7 @@ fn drop_unused(world: &mut World, scene: Entity) {
     despawn_scene(world, scene);
 }
 
-/// A lone player quitting a running instance fails it first (official `trySettleCurDungeonBeforeTransfer`).
+/// A lone player leaving a running instance settles it first: a cancel, or a fail on giving up.
 pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(), DungeonError> {
     let scene = dungeon_of(world, player).ok_or(DungeonError::NotInDungeon)?;
     let uid = world
@@ -228,7 +230,11 @@ pub fn quit(world: &mut World, player: Entity, reason: QuitReason) -> Result<(),
         .ok_or(DungeonError::NotInDungeon)?;
     let (id, phase, alone) = (instance.def.id, instance.phase, instance.players == [uid]);
     if phase == DungeonPhase::Running && alone {
-        settle(world, scene, DungeonOutcome::Fail(FailReason::Quit));
+        let outcome = match reason {
+            QuitReason::DieOption => DungeonOutcome::Fail(FailReason::Quit),
+            QuitReason::Client | QuitReason::CountdownElapsed => DungeonOutcome::Cancel,
+        };
+        settle(world, scene, outcome);
     }
 
     let back = world.get::<ReturnPoint>(player).copied();
