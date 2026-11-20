@@ -1688,3 +1688,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which
   `findRoomPositionInWorld` reads. The 7.2 scene point binouts carry those points (scene 3 has 71
   with `tranSceneId` set, point 1035 to room 1087), so room weather can be built from them.
+- [11-20-2026] (01:37:55) `time.rs` starts a new owner's game clock at `CONST_VALUE_INIT_GAME_TIME` hours on the
+  first login (official `PlayerBasicComp::onFirstLogin`), so a fresh account opens at 07:18
+  instead of midnight.

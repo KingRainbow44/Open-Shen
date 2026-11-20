@@ -1432,3 +1432,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `079#drop-trees`, `079#duplicate-character-conversion`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
   Hydro and Cryo traveler ability groups the pack lacks.
+- [11-20-2026] (01:37:55) `avatar/depot.rs` built for the `CHANGE_AVATAR_ELEMET` quest exec: the current avatar
+  moves to the candidate depot of the asked element (official `Avatar::changeElemType`, 910 when
+  none, 911 when already there) and the world gets `AvatarSkillDepotChangeNotify`. Not built:
+  the energy reset to 0 (a world-combat write) and the 7.2 `unlocked_skill_depot_id_list`.
+  `trial.rs` is still unbuilt and now blocks Prologue mains 306 to 308, 20101 and 394.

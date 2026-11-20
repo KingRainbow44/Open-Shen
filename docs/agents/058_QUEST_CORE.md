@@ -1097,3 +1097,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
   `Q<id>ShareConfig.lua` for quests after the 7.1-era set (1,711 of 4,543 main quests have none,
   e.g. 77900 to 77909); older clients load `Quest/Share/Q<id>ShareConfig` themselves.
+- [11-20-2026] (01:37:55) Opening chain on `feat/player-quest-opening-chain`: a new player's quests are accepted by
+  the login refresh before the born step, as official, so the born code needs no hook. The login
+  refresh now clears `last_dungeon_settle` after `refresh_all` (official
+  `clearLastDungeonSettleMap`), and `tests/pack.rs` pins 35104 accepted after a first login
+  against the real pack. No Act I to III quest lacks accept data.
