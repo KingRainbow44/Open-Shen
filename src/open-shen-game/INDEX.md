@@ -70,7 +70,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
-  `[game.coop]`, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
+  `[game.coop]`, `SceneLayouts`, `VisionTable`, `GroupScripts` (with every scene's
+  `SceneDummyPoints`, a broken dummy point file refusing the start), the process's one
   `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),

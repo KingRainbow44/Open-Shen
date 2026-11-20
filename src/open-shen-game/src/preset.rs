@@ -6,7 +6,9 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::World;
 use open_shen_feature_mail::system::MailSettings;
-use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
+use open_shen_lua::{
+    DummyPointScript, LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits,
+};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
@@ -25,7 +27,7 @@ use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
-use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
+use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts};
 use tracing::warn;
 
 use crate::config::{
@@ -69,11 +71,12 @@ pub struct WorldPreset {
     chat: crate::console::chat::ChatFrontend,
 }
 
-/// The shared script cache and every scene's groups, built once at pack load.
+/// The shared script cache, every scene's groups and dummy points, built once at pack load.
 #[derive(Clone)]
 pub struct GroupScripts {
     pub inputs: ScriptInputs,
     pub scenes: SceneScripts,
+    pub dummy_points: SceneDummyPoints,
 }
 
 impl WorldPreset {
@@ -165,6 +168,7 @@ impl WorldPreset {
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
+            world.insert_resource(scripts.dummy_points.clone());
         }
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
@@ -244,11 +248,44 @@ pub fn group_scripts(
     };
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
+    let dummy_points = dummy_points(&mut vm, scenes)?;
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
+        dummy_points,
     })
+}
+
+/// Official `loadAllDummyPointsScript`: a scene may have none, but a broken file stops the start.
+fn dummy_points(vm: &mut Vm, scenes: &[SceneId]) -> Result<SceneDummyPoints, SceneScriptError> {
+    let mut points = HashMap::new();
+    let mut broken = Vec::new();
+    for &scene in scenes {
+        // A failed script is already logged once by `load_dummy_points`.
+        match vm.load_dummy_points(scene) {
+            Ok(found) if found.is_empty() => {}
+            Ok(found) => {
+                points.insert(scene, found.into_iter().map(dummy_point).collect());
+            }
+            Err(_) => broken.push(scene),
+        }
+    }
+
+    if broken.is_empty() {
+        Ok(SceneDummyPoints(Arc::new(points)))
+    } else {
+        broken.sort_unstable();
+        Err(SceneScriptError::BrokenDummyPoints(broken))
+    }
+}
+
+fn dummy_point(script: DummyPointScript) -> (Arc<str>, DummyPoint) {
+    let point = DummyPoint {
+        pos: script.pos,
+        rot: script.rot,
+    };
+    (Arc::from(script.name), point)
 }
 
 fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
@@ -369,6 +406,8 @@ pub enum SceneScriptError {
     Vm(LuaError),
     #[error("scene meta scripts failed for scenes {0:?}")]
     Broken(Vec<SceneId>),
+    #[error("scene dummy point scripts failed for scenes {0:?}")]
+    BrokenDummyPoints(Vec<SceneId>),
 }
 
 /// Any broken meta script refuses the start, as official `loadAllSceneScript` does.
@@ -469,6 +508,7 @@ mod tests {
                 limits: VmLimits::default(),
             },
             scenes: SceneScripts::default(),
+            dummy_points: SceneDummyPoints::default(),
         }
     }
 
@@ -644,6 +684,51 @@ mod tests {
         preset.insert(&mut world);
         assert!(world.contains_resource::<ScriptInputs>());
         assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
+    }
+
+    fn scripts_with(dummy_points: &str) -> Result<GroupScripts, SceneScriptError> {
+        let sources = [
+            ("Scene/3/scene3.lua", SCENE_3),
+            ("Scene/3/scene3_dummy_points.lua", dummy_points),
+            (
+                "Scene/5/scene5_dummy_points.lua",
+                "dummy_points = { a = 1 }",
+            ),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        group_scripts(
+            sources,
+            &[SceneId(3), SceneId(7)],
+            &MemberLevels::default(),
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+    }
+
+    #[test]
+    fn dummy_points_load_for_scenes_with_a_meta_script_and_a_broken_file_stops_the_start() {
+        let points = "dummy_points = { Q10101BookRoute2 = { pos = { x = 1, y = 2, z = 3 }, \
+                      rot = { x = 0, y = 90, z = 0 } } }";
+
+        let scripts = scripts_with(points).unwrap();
+
+        let game = sections("");
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), scripts);
+        let loaded = resource::<SceneDummyPoints>(&preset);
+        let point = DummyPoint {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        assert_eq!(loaded.0[&SceneId(3)].get("Q10101BookRoute2"), Some(&point));
+        assert_eq!(loaded.0.len(), 1);
+        let broken = scripts_with("dummy_points = { a = { pos = { x = 1, y = 2, z = 3 } } }");
+        assert!(matches!(
+            broken,
+            Err(SceneScriptError::BrokenDummyPoints(scenes)) if scenes == [SceneId(3)]
+        ));
     }
 
     #[test]
