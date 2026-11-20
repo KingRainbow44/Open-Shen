@@ -480,8 +480,21 @@ mod tests {
         assert_eq!(refinement(&harness, entity), 2);
         assert_eq!(count(&harness.world, player, AWAKEN_MATERIAL), 1);
         assert_eq!(count(&harness.world, player, MORA), 7000);
+
+        let mora = [ItemCount {
+            item: MORA,
+            count: 5000,
+        }];
+        grant(
+            &mut harness.world,
+            player,
+            &mora,
+            ActionReasonType::GM.into(),
+        );
         let short = refused(&harness, guid, &[], 2);
         assert_eq!(short, Retcode::ITEM_COUNT_NOT_ENOUGH);
+        assert_eq!(refinement(&harness, entity), 2);
+        assert_eq!(count(&harness.world, player, MORA), 12000);
     }
 
     #[test]
