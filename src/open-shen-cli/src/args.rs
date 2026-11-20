@@ -2,6 +2,8 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use tonic::codegen::http::Uri;
+use tonic::codegen::http::uri::Authority;
 
 /// Operator commands against a region's admin server.
 #[derive(Debug, Parser)]
@@ -191,28 +193,26 @@ fn parse_item(text: &str) -> Result<ItemArg, String> {
     Ok(ItemArg { item_id, count })
 }
 
-/// A token sent over plain `http://` must not leave the host.
+/// A token sent over plain `http://` must not leave the host; userinfo would hide the real host.
 pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
-    if endpoint.starts_with("https://") {
-        return Ok(());
-    }
-    let Some(rest) = endpoint.strip_prefix("http://") else {
-        return Err(format!(
-            "endpoint {endpoint} is neither http:// nor https://"
-        ));
-    };
-    let authority = rest.split('/').next().unwrap_or_default();
-    let host = match authority.rsplit_once(':') {
-        Some((host, port)) if !port.contains(']') => host,
-        _ => authority,
-    };
-    if is_loopback(host) {
-        return Ok(());
+    let uri: Uri = endpoint
+        .parse()
+        .map_err(|error| format!("endpoint {endpoint}: {error}"))?;
+    let authority = uri.authority().map(Authority::as_str).unwrap_or_default();
+    if authority.contains('@') {
+        return Err(format!("endpoint {endpoint} carries userinfo"));
     }
 
-    Err(format!(
-        "endpoint {endpoint} would send the token in clear; use https:// for a remote host"
-    ))
+    match uri.scheme_str() {
+        Some("https") => Ok(()),
+        Some("http") if uri.host().is_some_and(is_loopback) => Ok(()),
+        Some("http") => Err(format!(
+            "endpoint {endpoint} would send the token in clear; use https:// for a remote host"
+        )),
+        _ => Err(format!(
+            "endpoint {endpoint} is neither http:// nor https://"
+        )),
+    }
 }
 
 /// The words as one line the game's console splits back into the same words.
@@ -340,6 +340,8 @@ mod tests {
             "http://10.0.0.5:22400",
             "http://admin:22400",
             "ftp://127.0.0.1",
+            "http://127.0.0.1:80@evil.com/",
+            "https://127.0.0.1@evil.com",
         ];
         for endpoint in refused {
             assert!(check_endpoint(endpoint).is_err(), "{endpoint}");
