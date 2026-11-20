@@ -5,7 +5,7 @@ use open_shen_protobuf::Message;
 use open_shen_resources::SceneRow;
 use open_shen_types::{PointId, SceneId};
 
-use super::{ScenePoints, SceneProgress};
+use super::{MapAreas, ScenePoints, SceneProgress};
 use crate::proto::{ScenePointsBin, SceneProgressCompBin};
 
 pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
@@ -19,14 +19,17 @@ pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
 };
 
 fn changed(cx: &DirtyCx) -> bool {
-    changed_on_root::<SceneProgress>(cx)
+    changed_on_root::<SceneProgress>(cx) || changed_on_root::<MapAreas>(cx)
 }
 
 /// A transient dungeon's points stay out: official keeps them on the instance.
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
-    let Some(progress) = cx.root().get::<SceneProgress>() else {
+    let root = cx.root();
+    let progress = root.get::<SceneProgress>();
+    let map_areas = root.get::<MapAreas>();
+    if progress.is_none() && map_areas.is_none() {
         return Ok(());
-    };
+    }
     let data = &cx.world().resource::<GameData>().0;
     let kept = |scene: &SceneId| {
         let row = data.scene().scenes.get(*scene);
@@ -35,11 +38,12 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
 
     SceneProgressCompBin {
         scenes: progress
-            .0
             .iter()
+            .flat_map(|progress| &progress.0)
             .filter(|(scene, _)| kept(scene))
             .map(|(scene, points)| (scene.0, points_to_bin(points)))
             .collect(),
+        map_areas: map_areas.map(|areas| areas.0.clone()).unwrap_or_default(),
         ..Default::default()
     }
     .encode(out);
@@ -55,7 +59,11 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             .collect(),
     );
     let root = cx.root();
-    cx.world().entity_mut(root).insert(progress);
+    let mut entity = cx.world().entity_mut(root);
+    entity.insert(progress);
+    if !bin.map_areas.is_empty() {
+        entity.insert(MapAreas(bin.map_areas));
+    }
     Ok(())
 }
 
@@ -136,6 +144,20 @@ mod tests {
         assert_eq!(world.get::<SceneProgress>(player), Some(&saved));
         assert!(is_point_unlocked(world, player, TEYVAT, WAYPOINT));
         assert!(!is_point_unlocked(world, player, SceneId(5), WAYPOINT));
+    }
+
+    #[test]
+    fn changed_map_areas_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let areas = MapAreas(BTreeMap::from([(1, false), (2, true)]));
+        harness.world.entity_mut(player).insert(areas.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(world.get::<MapAreas>(restored.player), Some(&areas));
     }
 
     #[test]

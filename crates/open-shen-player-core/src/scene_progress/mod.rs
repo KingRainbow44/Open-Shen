@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
-    GetSceneAreaRsp, GetScenePointRsp, MapAreaInfo, Retcode, SceneAreaUnlockNotify,
-    ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
+    GetSceneAreaRsp, GetScenePointRsp, MapAreaChangeNotify, MapAreaInfo, Retcode,
+    SceneAreaUnlockNotify, ScenePointUnlockNotify, UnfreezeGroupLimitNotify,
 };
 use open_shen_resources::{
     MapAreaRow, MapAreaState, ScenePoint, ScenePointKind, Table, TransPointType, WorldAreaType,
@@ -33,6 +33,10 @@ pub struct ScenePoints {
     /// Official `group_unlimit_point_set`.
     pub group_unlimit: BTreeSet<PointId>,
 }
+
+/// Official `map_area_info_map_`: only the areas a quest changed; the rows hold the rest.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct MapAreas(pub(crate) BTreeMap<u32, bool>);
 
 /// Official `PlayerSceneComp::hidePoint` or `unhidePoint`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,7 +132,7 @@ pub fn unlock_point(world: &mut World, player: Entity, scene: SceneId, point: Po
     true
 }
 
-/// Official `hidePoint` or `unhidePoint`: the point leaves the other set, then the world hears.
+/// Official `hidePoint` or `unhidePoint` of one point.
 pub fn set_point_hidden(
     world: &mut World,
     player: Entity,
@@ -136,20 +140,38 @@ pub fn set_point_hidden(
     point: PointId,
     visibility: PointVisibility,
 ) {
+    set_points_hidden(world, player, scene, &[point], visibility);
+}
+
+/// Official `hidePoint` or `unhidePoint`: each point leaves the other set, then one notify.
+pub fn set_points_hidden(
+    world: &mut World,
+    player: Entity,
+    scene: SceneId,
+    points: &[PointId],
+    visibility: PointVisibility,
+) {
     let mut notify = ScenePointUnlockNotify {
         scene_id: scene.0,
         ..ScenePointUnlockNotify::default()
     };
-    update_points(world, player, scene, |points| match visibility {
-        PointVisibility::Hidden => {
-            points.unhidden.remove(&point);
-            points.hidden.insert(point);
-            notify.hide_point_list.push(point.0);
-        }
-        PointVisibility::Shown => {
-            points.hidden.remove(&point);
-            points.unhidden.insert(point);
-            notify.unhide_point_list.push(point.0);
+    update_points(world, player, scene, |recorded| {
+        for &point in points {
+            let (from, to, list) = match visibility {
+                PointVisibility::Hidden => (
+                    &mut recorded.unhidden,
+                    &mut recorded.hidden,
+                    &mut notify.hide_point_list,
+                ),
+                PointVisibility::Shown => (
+                    &mut recorded.hidden,
+                    &mut recorded.unhidden,
+                    &mut notify.unhide_point_list,
+                ),
+            };
+            from.remove(&point);
+            to.insert(point);
+            list.push(point.0);
         }
     });
 
@@ -313,15 +335,47 @@ pub fn fill_scene_area_rsp(world: &World, player: Entity, rsp: &mut GetSceneArea
     rsp.area_id_list = points.areas.iter().copied().collect();
 }
 
-/// Official `initMapAreaInfoOnLogin`; no quest changes a map area yet, so the rows decide.
-pub fn map_areas(rows: &Table<MapAreaRow>) -> Vec<MapAreaInfo> {
+/// Official `initMapAreaInfoOnLogin`: a changed area keeps its state, the rest follow the rows.
+pub fn map_areas(rows: &Table<MapAreaRow>, changed: Option<&MapAreas>) -> Vec<MapAreaInfo> {
+    let changed_state = |id| changed.and_then(|areas| areas.0.get(&id)).copied();
     rows.iter()
         .map(|row| MapAreaInfo {
             map_area_id: row.id,
-            is_open: row.map_area_state == MapAreaState::MistOpen,
+            is_open: changed_state(row.id).unwrap_or(row.map_area_state == MapAreaState::MistOpen),
             ..Default::default()
         })
         .collect()
+}
+
+/// Official `changeMapAreaInfo`: any row's area, notified even when unchanged.
+pub fn change_map_area(world: &mut World, player: Entity, area: u32, open: bool) -> bool {
+    let data = world.resource::<GameData>().0.clone();
+    if data.scene().map_areas.get(area).is_none() {
+        debug!("map area {area} has no row to change");
+        return false;
+    }
+
+    match world.get_mut::<MapAreas>(player) {
+        Some(mut areas) => {
+            areas.0.insert(area, open);
+        }
+        None => {
+            let areas = MapAreas(BTreeMap::from([(area, open)]));
+            world.entity_mut(player).insert(areas);
+        }
+    }
+
+    let info = MapAreaInfo {
+        map_area_id: area,
+        is_open: open,
+        ..Default::default()
+    };
+    let notify = MapAreaChangeNotify {
+        map_area_info_list: vec![info],
+        ..Default::default()
+    };
+    send_to_world(world, player, notify);
+    true
 }
 
 fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
@@ -435,6 +489,8 @@ pub(crate) mod tests {
     pub(crate) const DOMAIN: PointId = PointId(14);
     pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
     pub(crate) const JUMP: PointId = PointId(16);
+    const MIST_OPEN_AREA: u32 = 1;
+    const CLOSED_AREA: u32 = 2;
     const WAYPOINT_GADGET: GadgetId = GadgetId(70110002);
     const STATUE_GADGET: GadgetId = GadgetId(70110001);
     const SEAL_GADGET: GadgetId = GadgetId(70210001);
@@ -507,11 +563,21 @@ pub(crate) mod tests {
             monster_level,
         };
         let world_levels = vec![world_level(1, 26), world_level(2, 34)];
+        let map_area = |id, map_area_state| MapAreaRow {
+            id,
+            scene_id: TEYVAT,
+            map_area_state,
+        };
+        let map_areas = vec![
+            map_area(MIST_OPEN_AREA, MapAreaState::MistOpen),
+            map_area(CLOSED_AREA, MapAreaState::None),
+        ];
         SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             points: HashMap::from([(TEYVAT, PointFile { points })]),
             world_areas: Table::from_rows("areas", areas).unwrap(),
             world_levels: Table::from_rows("world levels", world_levels).unwrap(),
+            map_areas: Table::from_rows("map areas", map_areas).unwrap(),
             ..SceneTables::default()
         }
     }
@@ -887,19 +953,103 @@ pub(crate) mod tests {
         assert_eq!(points.unhide_point_list, [JUMP.0]);
     }
 
-    #[test]
-    fn only_mist_open_map_areas_start_open() {
-        let row = |id, map_area_state| MapAreaRow {
-            id,
-            scene_id: TEYVAT,
-            map_area_state,
-        };
-        let rows = vec![row(1, MapAreaState::MistOpen), row(2, MapAreaState::None)];
-        let rows = Table::from_rows("MapAreaConfigData.json", rows).unwrap();
-        let open: Vec<_> = map_areas(&rows)
+    fn open_map_areas(world: &World, player: Entity) -> Vec<(u32, bool)> {
+        let data = world.resource::<GameData>().0.clone();
+        map_areas(&data.scene().map_areas, world.get::<MapAreas>(player))
             .iter()
             .map(|info| (info.map_area_id, info.is_open))
-            .collect();
-        assert_eq!(open, [(1, true), (2, false)]);
+            .collect()
+    }
+
+    #[test]
+    fn only_mist_open_map_areas_start_open() {
+        let harness = Harness::spawned();
+
+        let open = open_map_areas(&harness.world, harness.player);
+
+        assert_eq!(open, [(MIST_OPEN_AREA, true), (CLOSED_AREA, false)]);
+    }
+
+    #[test]
+    fn a_changed_map_area_keeps_its_state_over_its_row_and_tells_the_world() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        assert!(change_map_area(
+            &mut harness.world,
+            player,
+            MIST_OPEN_AREA,
+            false
+        ));
+        assert!(change_map_area(
+            &mut harness.world,
+            player,
+            CLOSED_AREA,
+            true
+        ));
+        assert!(change_map_area(
+            &mut harness.world,
+            player,
+            CLOSED_AREA,
+            true
+        ));
+
+        let open = open_map_areas(&harness.world, player);
+        assert_eq!(open, [(MIST_OPEN_AREA, false), (CLOSED_AREA, true)]);
+        let sent: Vec<_> = harness.world.resource_mut::<Outbox>().take();
+        let notify = |map_area_id, is_open| MapAreaChangeNotify {
+            map_area_info_list: vec![MapAreaInfo {
+                map_area_id,
+                is_open,
+                ..MapAreaInfo::default()
+            }],
+            ..MapAreaChangeNotify::default()
+        };
+        let expected = [
+            notify(MIST_OPEN_AREA, false),
+            notify(CLOSED_AREA, true),
+            notify(CLOSED_AREA, true),
+        ];
+        assert_eq!(sent.len(), expected.len());
+        for (out, notify) in sent.into_iter().zip(expected) {
+            assert_eq!(out.to, Recipient::World { except: None });
+            assert_eq!(out.packet, notify.into());
+        }
+    }
+
+    #[test]
+    fn a_map_area_without_a_row_is_not_changed() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        assert!(!change_map_area(&mut harness.world, player, 404, true));
+
+        assert!(harness.world.get::<MapAreas>(player).is_none());
+        assert!(harness.world.resource_mut::<Outbox>().take().is_empty());
+    }
+
+    #[test]
+    fn unhiding_a_list_of_points_sends_one_notify() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let listed = [WAYPOINT, PointId(404)];
+
+        set_points_hidden(
+            &mut harness.world,
+            player,
+            TEYVAT,
+            &listed,
+            PointVisibility::Shown,
+        );
+
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        assert_eq!(progress.0[&TEYVAT].unhidden, BTreeSet::from(listed));
+        let unhidden = ScenePointUnlockNotify {
+            scene_id: TEYVAT.0,
+            unhide_point_list: vec![WAYPOINT.0, 404],
+            ..ScenePointUnlockNotify::default()
+        };
+        let world = Recipient::World { except: None };
+        assert_eq!(point_notifies(&mut harness), [(world, unhidden)]);
     }
 }
