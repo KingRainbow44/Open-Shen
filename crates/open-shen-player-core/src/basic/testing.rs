@@ -57,6 +57,8 @@ pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
 /// A 7.2 four-star sword with `enhanceRule` 1, which can't be fed to another weapon.
 pub(crate) const UNFEEDABLE_SWORD: ItemId = ItemId(11413);
+/// `UNFEEDABLE_SWORD`'s 7.2 `awakenMaterial`, `stackLimit` 9999.
+pub(crate) const AWAKEN_MATERIAL: ItemId = ItemId(200_103);
 /// The 7.2 Enhancement Ore, `stackLimit` 99999, `ITEM_USE_ADD_WEAPON_EXP` 400.
 pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
@@ -400,6 +402,12 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
             0,
             vec![add(FightProp::AttackPercent, 0.2)],
         ),
+        affix(1_115_011, 111_501, 1, Vec::new()),
+        affix(1_115_012, 111_501, 2, Vec::new()),
+        affix(1_115_013, 111_501, 3, Vec::new()),
+        affix(1_115_014, 111_501, 4, Vec::new()),
+        affix(1_114_130, 111_413, 0, Vec::new()),
+        affix(1_114_134, 111_413, 4, Vec::new()),
         affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]),
         affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]),
     ]
@@ -558,6 +566,7 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
         material(PROMOTE_ORE, 2000, false),
+        material(AWAKEN_MATERIAL, 9999, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         MaterialRow {
@@ -909,6 +918,7 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11501,
         weapon_prop: vec![attack(47.537, "GROW_CURVE_ATTACK_302")],
         skill_affix: vec![111_501, 0],
+        awaken_costs: vec![2000, 4000, 8000, 16000],
         initial_lock_state: 1,
         ..Default::default()
     };
@@ -934,6 +944,9 @@ fn weapon_tables() -> WeaponTables {
         rank_level: 4,
         weapon_base_exp: 400,
         weapon_promote_id: 11401,
+        skill_affix: vec![111_413, 0],
+        awaken_costs: vec![1000, 2000, 4000, 8000],
+        awaken_material: AWAKEN_MATERIAL,
         enhance_rule: 1,
         ..Default::default()
     };
@@ -1047,6 +1060,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
         row(5, true, false, vec![]),
+        row(6, true, false, vec![]),
         row(7, true, true, vec![]),
         row(10, true, false, vec![]),
         row(11, true, false, vec![]),

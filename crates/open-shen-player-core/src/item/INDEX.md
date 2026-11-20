@@ -9,6 +9,19 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 ---
 
+- `awaken.rs`: Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and
+  `weaponAwaken` on the 7.2 shape (copies in `item_guid_list`, the `awakenMaterial` count):
+  `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
+  starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
+  the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
+  - [ ] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
+    the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows
+    its rank 2 values.
+  - [ ] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
+    duplicates and both steps' Mora are spent.
+  - [ ] **In-game:** refine a weapon whose refinement takes a material (such as one with
+    `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material
+    count drops by one.
 - `cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
   cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
   login burst's notify that drops the ended ones.

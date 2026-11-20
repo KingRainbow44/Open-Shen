@@ -1,5 +1,6 @@
 //! Items: stacks, weapons, granting and paying, the store notifies and the items save part.
 
+mod awaken;
 mod cooldown;
 mod equipment;
 mod grant;
@@ -21,6 +22,7 @@ use open_shen_resources::{ItemUseOp, ResourcePack};
 use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
+pub use awaken::{AwakenPlan, Awakened, Refined, awaken, check_awaken, on_weapon_awaken, refine};
 pub use cooldown::{ItemCooldowns, notify_all_cooldowns};
 pub use equipment::{EquipInit, EquipLock, ItemError, Reliquary, TrialEquip, Weapon, set_lock};
 pub(crate) use equipment::{TrialGear, spawn_trial_equip, write_summaries};
