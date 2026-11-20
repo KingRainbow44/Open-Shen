@@ -35,8 +35,8 @@ use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
 pub use api::{
-    find_active_group, find_group, find_or_load_group, is_group_dead, is_group_registered, member, notify_lua,
-    recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
+    find_active_group, find_group, find_or_load_group, is_group_dead, is_group_registered, member,
+    notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
     Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,

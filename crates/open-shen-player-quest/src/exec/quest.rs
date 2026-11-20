@@ -85,21 +85,6 @@ pub(super) fn set_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     write_var(cx, exec, |_, value| value)
 }
 
-/// Recovered: `params[0]` indexes and `params[1]` values, `,` lists paired as `SET_QUEST_VAR`.
-pub(super) fn batch_set_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let params = ExecParams::of(exec);
-    let indexes = params.list(0, &[','])?;
-    let values = params.signed_list(1, &[','])?;
-    if indexes.len() != values.len() {
-        return Err(params.bad(1, "one value per index"));
-    }
-
-    for (index, value) in indexes.into_iter().zip(values) {
-        set_var(cx, index, value)?;
-    }
-    Ok(())
-}
-
 pub(super) fn inc_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     write_var(cx, exec, i32::wrapping_add)
 }
@@ -248,41 +233,6 @@ mod tests {
         assert!(matches!(orphan, Err(ExecError::Refused(_))));
         let past = run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["5", "1"]);
         assert!(matches!(past, Err(ExecError::Refused(_))));
-    }
-
-    #[test]
-    fn batch_set_quest_var_sets_each_index_to_its_value_in_order() {
-        let mut harness = Harness::with_live_quest();
-        let var = |harness: &Harness, index| quest_var(&harness.world, harness.player, MAIN, index);
-
-        run_exec(
-            &mut harness,
-            QUEST,
-            MAIN,
-            batch_set_quest_var,
-            &["1,2,3", "4,0,92"],
-        )
-        .unwrap();
-        let set = (var(&harness, 1), var(&harness, 2), var(&harness, 3));
-        let uneven = run_exec(
-            &mut harness,
-            QUEST,
-            MAIN,
-            batch_set_quest_var,
-            &["1,2", "8"],
-        );
-        let past = run_exec(
-            &mut harness,
-            QUEST,
-            MAIN,
-            batch_set_quest_var,
-            &["0,5,1", "6,6,6"],
-        );
-
-        assert_eq!(set, (Some(4), Some(0), Some(92)));
-        assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
-        assert!(matches!(past, Err(ExecError::Refused(_))));
-        assert_eq!((var(&harness, 0), var(&harness, 1)), (Some(6), Some(4)));
     }
 
     #[test]

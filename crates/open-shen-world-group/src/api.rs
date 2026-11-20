@@ -9,9 +9,7 @@ use crate::consts::EventType;
 use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::{
-    Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
-};
+use crate::group::{Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind};
 use crate::load::{
     UnloadReason, is_dead, is_group_replaceable, load_group, load_strategy_allows, scene_groups,
     unload_group,
