@@ -31,6 +31,8 @@ and the save parts.
   `dynamic_load` group no one holds, the login reset's case; `WhenOutOfRange` keeps a loaded group
   valid and unsaved until it leaves range, official `setGroupUnregisterCleared`), the daily task
   group calls (`Unload::Now`); the first registration's revise level goes to a load with no save.
+  `clear_unregistered_dynamic_saves` (official `afterPlayerLogin`) drops the block save of every
+  `dynamic_load` group no registration holds.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.

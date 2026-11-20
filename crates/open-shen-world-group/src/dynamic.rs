@@ -9,6 +9,7 @@ use crate::group::{GroupIndex, GroupKey};
 use crate::load::{
     GroupReload, UnloadReason, UnregisterCleared, clear_group_bin, reload_scene, unload_group,
 };
+use crate::persist::BlockStore;
 use crate::scripts::SceneScripts;
 use open_shen_world_scene::scene::scene_entity;
 
@@ -136,6 +137,32 @@ fn is_dynamic_load(world: &World, scene: SceneId, group: GroupId) -> bool {
         .is_some_and(|(_, entry)| entry.dynamic_load)
 }
 
+/// Official `afterPlayerLogin`: a saved `dynamic_load` group nobody registered loses its save.
+pub fn clear_unregistered_dynamic_saves(world: &mut World) {
+    let Some(scripts) = world.get_resource::<SceneScripts>() else {
+        return;
+    };
+    let store = world.resource::<BlockStore>();
+    let dynamic = world.resource::<DynamicGroups>();
+    // By group id alone, as official `getSceneIdByGroupId`: a block save names no scene.
+    let registered = |group: &GroupId| dynamic.0.keys().any(|(_, held)| held == group);
+
+    let mut stale = Vec::new();
+    for (scene, groups) in scripts.0.iter() {
+        for (group, (block, entry)) in &groups.entries {
+            let saved = store.group(*block, *group).is_some();
+            if entry.dynamic_load && saved && !registered(group) {
+                stale.push((*scene, *group));
+            }
+        }
+    }
+
+    for (scene, group) in stale {
+        debug!("group {group} of scene {scene}: saved but not registered at login, cleared");
+        clear_group_bin(world, scene, group);
+    }
+}
+
 /// 060's `RegisterDailyTaskGroups`: dynamic groups owned by the uid.
 pub fn register_daily_task_groups(
     world: &mut World,
@@ -170,7 +197,7 @@ mod tests {
     use super::*;
     use crate::api::find_active_group;
     use crate::group::MemberKind;
-    use crate::persist::{BlockStore, collect_dirty_blocks};
+    use crate::persist::collect_dirty_blocks;
     use crate::records::GroupRecords;
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
 
@@ -297,6 +324,35 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         assert_eq!(harness.group(scene, 3), fresh);
         assert_eq!(unloading, None);
         assert!(fresh.is_some_and(|fresh| fresh != group));
+    }
+
+    #[test]
+    fn a_login_clears_the_save_of_a_dynamic_group_left_unregistered() {
+        let (mut harness, _, _) = loaded_with_a_kill();
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(Duration::from_secs(20));
+
+        clear_unregistered_dynamic_saves(&mut harness.world);
+        let kept_while_registered = saved(&harness);
+        harness.world.resource_mut::<DynamicGroups>().0.clear();
+        clear_unregistered_dynamic_saves(&mut harness.world);
+
+        assert!(kept_while_registered);
+        assert!(!saved(&harness));
+    }
+
+    #[test]
+    fn a_login_keeps_the_save_of_a_group_that_is_not_dynamic_load() {
+        let (mut harness, scene) = harness(&[]);
+        let group = harness.group(scene, 3).unwrap();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(Duration::from_secs(20));
+
+        clear_unregistered_dynamic_saves(&mut harness.world);
+
+        assert!(saved(&harness));
     }
 
     #[test]

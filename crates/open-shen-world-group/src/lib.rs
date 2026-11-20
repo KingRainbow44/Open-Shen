@@ -39,8 +39,8 @@ pub use api::{
     recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
-    Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
-    unregister_dynamic_group,
+    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;
 pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snapshot_groups};
