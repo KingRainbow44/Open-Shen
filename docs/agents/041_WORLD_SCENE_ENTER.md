@@ -369,8 +369,9 @@ Each starts with `advance` on the player's `Entering`; an error returns the resp
 
 1. If the player has `ScenePresence`: for `SameScene::Yes`, the current avatar disappears to its
    viewers with `VISION_MISS` and `reset_view` misses the rest of the view to the player (official
-   `Player::disappearInCurScene`, whose `resetPlayerViewMgr` sends `disappearAllViewEntities`); otherwise `leave_scene(world, player, LeaveCause::Transfer)`
-   with the transfer's vision (official `leaveCurScene`).
+   `Player::disappearInCurScene`, whose `resetPlayerViewMgr` sends `disappearAllViewEntities`);
+   otherwise `leave_scene(world, player, LeaveCause::Transfer)` with the transfer's vision
+   (official `leaveCurScene`).
 2. Push `EnterScenePeerNotify { dest_scene_id, peer_id, host_peer_id, enter_scene_token }`.
 3. Response.
 
