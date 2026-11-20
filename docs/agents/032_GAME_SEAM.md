@@ -245,9 +245,11 @@ Each item: event and publisher, then the seam subscribers in order. This list is
 event that crosses and is not here is a defect, and a new one is added here with its reason.
 
 - `EnteredScene { uid, scene_id, kind, owner_uid }` (world-scene): `facts::scene_entered`,
-  `facts::world_facts`, `facts::match_facts` (`in_dungeon`), quest `EnterScene` trigger,
-  watcher.
-- `LeftScene { uid, scene_id }` (world-scene): `facts::scene_left`, quest `LeaveScene` trigger.
+  `facts::refresh` (`WorldFacts`, `FieldAvatars`), `facts::match_facts` (`in_dungeon`), quest
+  `EnterScene` trigger, watcher.
+- `LeftScene { uid, scene_id }` (world-scene): `facts::scene_left`, `facts::refresh`, quest
+  `LeaveScene` trigger.
+- `SceneTeamChanged { uid }` (041): `facts::refresh` (`FieldAvatars`).
 - `TransPointUnlocked { uid, scene_id, point_id }` (world-scene, 041): player-core
   `scene_progress::record_point`, quest `UnlockTransPoint` trigger.
 - `SceneInitFinished { uid, scene_id }` (041): player-core `team::notify_counters(world, player)`
@@ -332,8 +334,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   `unlocked_blocks`), so 075 never names 052's type. `HomeComfortChanged { owner, modules }`
   (052): `snapshot::on_comfort(world, owner, module, comfort)` for the current realm's entry.
   `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
-- `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::match_facts` (071's `MatchFacts`:
-  `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
+- `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::refresh` (`WorldFacts.players`),
+  `facts::match_facts` (071's `MatchFacts`: `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
   `on_member_left(world, host, uid)`. A separate route in `seam/routes.rs`, registered only with
   the world-gadget plugin, calls its `rescale_monsters` (049) on both.
 - `CityLevelChanged`, `ReputationRequestChanged`, `AranaraStateChanged` (069): the `QuestFacts`
@@ -355,7 +357,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   no player event carries it.
 - `PlayerEvent { uid, kind: PlayerEventKind::StaminaLimitChanged { limit } }` (054):
   world-combat's stamina limit (042), which caps the shared `Stamina` it drains.
-- `PlayerEvent` with `ActiveTeamChanged` or `CurrentAvatarChanged` (057): `facts::field_avatars`.
+- `PlayerEvent` with `ActiveTeamChanged` or `CurrentAvatarChanged` (057): not routed;
+  `FieldAvatars` follows the scene team's own `SceneTeamChanged`, which fires after the field
+  follows `ActiveTeam`.
 
 A route resolves `uid` through `PlayerIndex`; an absent player (left this world) skips the route at
 `trace!`. Translators are plain functions, one per row, so each is testable alone:
@@ -597,8 +601,15 @@ world through `WorldReads`, mechanism 8, so the `QuestFacts` rows below are not 
   `ForceChanged`.
 - `QuestFacts`' leaf and clock fields (058): the activity, city, reputation, aranara, GCG and
   `game_minutes` writers in the route table above.
-- `WorldFacts` and `FieldAvatars` (057): `world_facts` from `EnteredScene`, `LeftScene` and the
-  world's player count, `field_avatars` from the scene team (041).
+- `WorldFacts` and `FieldAvatars` (057): `facts::refresh` on `Spawned`, `EnteredScene`,
+  `LeftScene`, `SceneTeamChanged` (041) and 033's `PlayerJoinedWorld` and `PlayerLeftWorld`,
+  rewriting every player of the world and writing only what changed. `players` is the world's
+  `PlayerIndex` count, `in_own_world` and `is_host` that the world owner is this player (every
+  scene's `SceneRoot.owner` is the world owner), `scene_id` and `in_dungeon` from
+  `ScenePresence`, kept from the last scene while a player is between scenes. `FieldAvatars` is
+  every player's `on_field` avatars in slot order, players by uid. The world's `WorldMode` is not
+  a fact: 033 turns it to multi only when a guest arrives and back to single when the last one
+  leaves, so it follows `players`.
 - `MatchFacts` (071): `match_facts` from `EnteredScene` (`in_dungeon`) and 033's
   `PlayerJoinedWorld` and `PlayerLeftWorld` (`world_host`, `world_members`, host first).
 
@@ -1076,7 +1087,16 @@ Unit tests in `src/open-shen-game/src/seam/`:
 - `item.rs`: `every_item_effect_maps_to_one_world_call`,
   `use_targets_mark_dead_avatars_and_the_chosen_guid`.
 - `facts.rs`: `apply_scene_entered_records_scene_and_ownership`,
-  `leaving_a_region_removes_it_from_the_facts`, `spawned_players_get_seeded_facts`.
+  `leaving_a_region_removes_it_from_the_facts`, `spawned_players_get_seeded_facts` (the
+  `QuestFacts` rows, not built); for `WorldFacts` and `FieldAvatars`, on a bare world:
+  `a_lone_owner_gets_single_player_facts`, `a_guest_puts_both_players_in_co_op`,
+  `the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts`,
+  `a_dungeon_scene_sets_in_dungeon`, `a_player_between_scenes_keeps_its_last_scene_facts`,
+  `unchanged_facts_and_field_are_not_rewritten`,
+  `field_avatars_list_every_players_field_in_slot_order`; through the routes:
+  `entering_a_dungeon_reaches_the_facts_through_the_route`,
+  `a_guest_leaving_the_world_returns_the_host_to_single_player`,
+  `a_guest_arriving_resumes_the_hosts_paused_clock`.
 - `intents.rs`: `an_intent_for_an_unknown_guid_is_dropped`,
   `every_seam_intent_has_exactly_one_executor` (builds the stock registry),
   `a_gcg_start_match_refused_by_check_can_match_never_calls_multi`,
@@ -1175,9 +1195,11 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 ## Tasks
 
 - [ ] `txn.rs`: tests, then `transact` and `Rejected`.
-- [ ] `mod.rs`: plugin skeleton with the skip-and-order tests.
-- [ ] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
+- [x] `mod.rs`: plugin skeleton with the skip-and-order tests.
+- [x] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
+  - [ ] `SceneUnlockFacts` waits for 057's `SceneLocked` and `SceneUnlocked` events; `MatchFacts`
+    for 071; the `QuestFacts` rows are not built (mechanism 8 replaced them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
 - [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
@@ -1571,3 +1593,17 @@ None.
   `FIRST_CAN_GO`: a straight line to the first listed destination, or 6002
   `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST` on an empty list. Unit tested: both branches. The
   monster pathing check now looks for each 6111 request answered on 6156 by `query_id`.
+- [11-20-2026] (16:11:39) On `feat/game-seam-world-facts`: `facts.rs` keeps 057's `WorldFacts`
+  and `FieldAvatars` true (design under mechanism 6 and the route list), so `in_mp()` now holds in
+  co-op and the co-op team, the co-op clock and the quest co-op paths run. `mod.rs` gains
+  `crossings_for_missing_plugins_are_skipped` (`GameBuilder::new` lacks the dungeon and gadget
+  handlers the stock build has) and `seam_subscribers_run_after_same_side_subscribers` (a
+  world-side `EnteredScene` subscriber still sees the old `WorldFacts`). `facts::register` runs
+  first in the seam's build, so the quest and watcher routes read fresh facts. Agent picks: the
+  `debug!` listing of skipped crossings is not built; `ActiveTeamChanged` and
+  `CurrentAvatarChanged` are not routed, as `SceneTeamChanged` carries the field change. Not
+  built: the `SceneUnlockFacts` writer (no `SceneLocked` or `SceneUnlocked` event yet). Known
+  gap: `WorldFacts` has no world mode, so once 071 calls `set_world_mp_mode`, a host alone in a
+  matched multi world reads single where official `isInMpMode` reads co-op; home worlds raise no
+  leave event, so a visitor leaving a home keeps the owner's `players` until the next refresh
+  (home visits are not built).

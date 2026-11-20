@@ -56,6 +56,18 @@ and info hooks, and the moderation callout.
     `AvatarUpgradeRsp` has no fight prop maps.
   - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
+- `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
+  scene, dungeon) and `FieldAvatars`, rewritten for every player on `Spawned`, `EnteredScene`,
+  `LeftScene`, `SceneTeamChanged`, `PlayerJoinedWorld` and `PlayerLeftWorld`, written only when
+  changed and never removed.
+  - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
+    shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing
+    the in-world clock.
+  - [ ] **In-game:** alone in your world, open the Paimon menu and watch the clock in the time
+    menu stand still; once a guest has joined, open it again and the clock keeps running; after
+    the guest leaves, it stands still again.
+  - [ ] **In-game:** as a guest in another player's world, try to change the world level from
+    the adventure rank screen; it is refused for co-op.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
