@@ -8,8 +8,9 @@ use tracing::error;
 
 use super::open_state::OpenStateId;
 use super::props::{self, is_open};
+use crate::avatar;
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::item::{Cost, Currency, check_cost, check_grant, count, grant, pay};
+use crate::item::{Cost, Currency, add_to_stack, check_cost, check_grant, count, grant, pay};
 
 /// The official resin proxy's open state; the 7.2 row opens by default.
 pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
@@ -99,6 +100,16 @@ const RESIN: ItemId = Currency::Resin.item_id();
 
 /// Official `onAddValue`, `onSubValue` and `onResinChange`; 055 calls it on every resin change.
 pub fn on_changed(world: &mut World, player: Entity) {
+    if world.get::<ResinRecord>(player).is_none() {
+        return;
+    }
+    follow_count(world, player);
+    props::flush_prop_notifies(world, player);
+    send_change(world, player);
+}
+
+/// The deadline and timer the held resin calls for, nothing sent.
+fn follow_count(world: &mut World, player: Entity) {
     let rules = world.resource::<ResinRules>().clone();
     let now = world.resource::<WallClock>().now();
     let value = count(world, player, RESIN);
@@ -117,8 +128,6 @@ pub fn on_changed(world: &mut World, player: Entity) {
         record.next_add_at = next_add_at;
     }
     reschedule(world, player, next_add_at, now);
-    props::flush_prop_notifies(world, player);
-    send_change(world, player);
 }
 
 /// Also the login burst's, since 031's silent stage drops the one the `Spawned` catch-up sent.
@@ -206,6 +215,14 @@ fn on_opened(world: &mut World, player: Entity) {
     if count(world, player, RESIN).saturating_add(rules.regen_cap) > rules.hard_max {
         return;
     }
+    // Official gives it during `onLogin`, so it rides in the login data; ours is the born burst.
+    if avatar::count(world, player) == 0 {
+        if add_to_stack(world, player, RESIN, rules.regen_cap) {
+            follow_count(world, player);
+        }
+        return;
+    }
+
     let gift = [ItemCount {
         item: RESIN,
         count: rules.regen_cap,
@@ -280,6 +297,7 @@ mod tests {
     use crate::basic::open_state::{self, OpenStates};
     use crate::basic::testing::{Harness, NOW};
     use crate::event::PlayerEventKind;
+    use crate::team::tests::born;
 
     const MINUTE: u64 = 60_000;
     const START: UnixMillis = UnixMillis(1_000_000);
@@ -540,6 +558,7 @@ mod tests {
     #[test]
     fn opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward() {
         let mut harness = Harness::spawned();
+        born(&mut harness);
         let player = harness.player;
         give(&mut harness, RESIN, 5);
         harness.settle();
@@ -555,6 +574,24 @@ mod tests {
         });
         assert!(gift);
         assert_eq!(resin_changes(&mut harness), [change(205, None, 0)]);
+    }
+
+    #[test]
+    fn opening_before_the_born_burst_adds_the_gift_without_a_notify() {
+        let mut harness = with_resin(0);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        harness.settle();
+        harness.sent();
+        assert_eq!(record(&harness).next_add_at, Some(after(8)));
+
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        harness.settle();
+        assert_eq!(resin(&harness), 200);
+        assert_eq!(record(&harness).next_add_at, None);
+        assert!(no_timer(&harness));
+        let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        assert_eq!(kinds, [MessageKind::OpenStateChangeNotify]);
     }
 
     #[test]

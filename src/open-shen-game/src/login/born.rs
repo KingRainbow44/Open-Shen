@@ -156,10 +156,15 @@ fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::fs;
+    use std::path::Path;
     use std::time::Duration;
 
     use open_shen_player_core::basic::profile::Profile;
+    use open_shen_player_core::basic::props::PlayerProp;
+    use open_shen_player_core::basic::resin::OPEN_STATE_RESIN;
     use open_shen_proto::{MessageKind, Packet};
+    use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
     use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
     use open_shen_types::{CloseReason, Uid};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -182,10 +187,14 @@ pub(crate) mod tests {
     }
 
     pub(crate) async fn stock_harness_on(preset: WorldPreset) -> Harness {
+        stock_harness_with(fixture_pack(), preset).await
+    }
+
+    async fn stock_harness_with(pack: ResourcePack, preset: WorldPreset) -> Harness {
         let built = crate::GameBuilder::stock().assemble().unwrap();
         let (registry, offline_ops) = (built.registry, built.offline_ops);
         let login_save = LoginSaveConfig::default();
-        Harness::start(registry, login_save, fixture_pack(), preset, offline_ops).await
+        Harness::start(registry, login_save, pack, preset, offline_ops).await
     }
 
     /// Writes every save until the player is offline; the last blob and version stored.
@@ -345,6 +354,72 @@ pub(crate) mod tests {
         assert_eq!(before, 1, "{kinds:?}");
         harness.gate.kinds_until(7, changes).await;
         assert_eq!(state(&harness).await.1.0, 2);
+        harness.shutdown().await;
+    }
+
+    fn copy_dir(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_dir(&entry.path(), &target);
+            } else {
+                fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+
+    /// The fixture pack with the resin open state added as the 7.2 row has it, open by default.
+    fn pack_with_the_resin_state() -> ResourcePack {
+        let fixture = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+        );
+        let root = std::env::temp_dir().join(format!("open-shen-game-born-{}", std::process::id()));
+        copy_dir(Path::new(fixture), &root);
+
+        let states_path = root.join("ExcelBinOutput/OpenStateConfigData.json");
+        let mut states: serde_json::Value =
+            serde_json::from_slice(&fs::read(&states_path).unwrap()).unwrap();
+        let resin = serde_json::json!({ "id": OPEN_STATE_RESIN.0, "defaultState": true });
+        states.as_array_mut().unwrap().push(resin);
+        fs::write(&states_path, states.to_string()).unwrap();
+
+        let config = ResourcesConfig { path: root.clone() };
+        let pack = ResourcePack::load_from(&PackDir::open(&config).unwrap(), &Area::ALL).unwrap();
+        fs::remove_dir_all(&root).unwrap();
+        pack
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_account_s_resin_gift_rides_in_the_born_burst() {
+        let mut harness =
+            stock_harness_with(pack_with_the_resin_state(), scene_three_preset("")).await;
+        to_the_born_screen(&mut harness).await;
+        let req = SetPlayerBornDataReq {
+            avatar_id: HERO,
+            nick_name: "Traveler".to_owned(),
+            ..SetPlayerBornDataReq::default()
+        };
+        harness.gate.send_packet(7, req.into(), 2);
+        let last = MessageKind::SetPlayerBornDataRsp;
+        let packets = harness.gate.packets_until(7, last).await;
+
+        let kinds: Vec<MessageKind> = packets.iter().map(Packet::kind).collect();
+        let data_at = position(&kinds, MessageKind::PlayerDataNotify);
+        for early in [
+            MessageKind::ItemAddHintNotify,
+            MessageKind::PlayerPropNotify,
+            MessageKind::ResinChangeNotify,
+        ] {
+            assert!(!kinds[..data_at].contains(&early), "{kinds:?}");
+        }
+        let Packet::PlayerDataNotify(data) = &packets[data_at] else {
+            unreachable!("found by its kind");
+        };
+        let resin = &data.prop_map[&PlayerProp::Resin.id()];
+        assert_eq!(resin.val, 200);
         harness.shutdown().await;
     }
 
