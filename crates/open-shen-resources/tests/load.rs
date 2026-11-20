@@ -7,8 +7,8 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
     CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp, ItemUseTarget,
-    Lang, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
+    Lang, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
+    Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
     QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack,
     ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
     TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
@@ -1331,6 +1331,40 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+}
+
+#[test]
+fn the_anemo_traveler_skill_sites_match_the_7_2_client_invokes() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let configs = &resources.ability().configs;
+    let skill = configs.get("Avatar_Player_UziExplode").unwrap();
+    let Some(Site::Action(tap)) = skill.sites.get(131_603) else {
+        panic!("no action at 131603");
+    };
+    assert_eq!(tap.kind, ActionKind::AvatarSkillStart);
+    let ActionParams::SkillStart(start) = &tap.params else {
+        panic!("{:?}", tap.params);
+    };
+    assert_eq!(start.skill_id, 10_067);
+
+    let strike = configs.get("Avatar_Player_UziExplode_Strike_01").unwrap();
+    let drop_ball = LocalId::ModifierAction {
+        modifier: 0,
+        config: 0,
+        action: 1,
+    };
+    let Some(Site::Action(ball)) = strike.sites.get(drop_ball.encode()) else {
+        panic!("no action at {drop_ball:?}");
+    };
+    let ActionParams::ElemBall(params) = &ball.params else {
+        panic!("{:?}", ball.params);
+    };
+    assert_eq!((params.config_id, params.base_energy), (ItemId(2021), 6.0));
 }
 
 #[test]
