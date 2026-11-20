@@ -20,6 +20,7 @@ use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_gadget::npc::{NpcSpawn, spawn_npc};
 use open_shen_world_gadget::trifle::{DropOrigin, spawn_trifle};
 use open_shen_world_group::vm::run_lua_call;
+use open_shen_world_scene::aoi::move_room;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::ids::{InScene, entity_by_id};
@@ -160,7 +161,7 @@ fn create(
     let wanted = match kind {
         create_entity_info::Entity::NpcId(npc) => {
             let npc = create_npc(world, ctx.uid, scene, NpcId(npc), parent, pos, rot)?;
-            return finish(world, ctx.uid, npc);
+            return finish(world, ctx.uid, npc, info.room_id);
         }
         create_entity_info::Entity::MonsterId(id) => Wanted::Monster(MonsterId(id)),
         create_entity_info::Entity::GadgetId(id) => Wanted::Gadget(GadgetId(id), chest_drop(info)),
@@ -229,11 +230,19 @@ fn create(
         }
     };
 
-    finish(world, ctx.uid, entity)
+    finish(world, ctx.uid, entity, info.room_id)
 }
 
-fn finish(world: &mut World, creator: Uid, entity: Entity) -> Result<EntityId, &'static str> {
+/// Official passes `room_id` in every param; only a room scene places the entity by it.
+fn finish(
+    world: &mut World,
+    creator: Uid,
+    entity: Entity,
+    room: u32,
+) -> Result<EntityId, &'static str> {
     world.entity_mut(entity).insert(QuestEntity { creator });
+    move_room(world, entity, room);
+
     world
         .get::<InScene>(entity)
         .map(|in_scene| in_scene.id)
@@ -281,6 +290,7 @@ fn create_npc(
         pos,
         rot,
         block_id: BlockId(0),
+        parent_quest: parent,
     };
     let entity = spawn_npc(world, spawn).map_err(|_| "npc spawn failed")?;
     world
@@ -533,6 +543,7 @@ mod tests {
         world.spawn(open_shen_world_gadget::Npc {
             npc_id: NpcId(1005),
             block_id: open_shen_types::BlockId(0),
+            parent_quest: MainQuestId(351),
         });
 
         assert_eq!(

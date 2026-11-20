@@ -615,7 +615,9 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
         ..QuestCreateEntityReq::default()
     });
     assert_eq!(created.retcode, Retcode::SUCC.0);
-    assert!(prologue.in_scene(created.entity_id).is_some());
+    let paimon = prologue.in_scene(created.entity_id).unwrap();
+    let npc = prologue.world.get::<open_shen_world_gadget::Npc>(paimon);
+    assert_eq!(npc.map(|npc| npc.parent_quest.0), Some(352));
 
     let other: QuestDestroyNpcRsp = prologue.request(QuestDestroyNpcReq {
         npc_id: PAIMON,

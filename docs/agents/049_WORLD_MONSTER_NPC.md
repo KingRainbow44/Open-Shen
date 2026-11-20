@@ -555,7 +555,9 @@ pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
 - M2 build: `Npc { npc_id, block_id }` (the block from the group), `NpcSpawn`, `spawn_npc`
   (`Visibility::Range(Normal)`, `AuthorityRule::Viewer`) and `SceneNpcInfo { npc_id, block_id }`.
   `room_id` and `parent_quest_id` stay 0: 019's `NpcScript` has no room and no M2 group names a
-  parent quest, so `scope.rs` and `npc_at` wait for M5 and 060.
+  parent quest, so `scope.rs` and `npc_at` wait for M5 and 060. Since 059's quest entity
+  requests, `Npc` and `NpcSpawn` carry `parent_quest: MainQuestId` (0 for group NPCs) and
+  `SceneNpcInfo` sends it, with `room_id` read from the room sight's placement.
 
 ### Errors
 

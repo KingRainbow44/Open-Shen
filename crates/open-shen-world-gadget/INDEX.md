@@ -270,7 +270,8 @@ monster weapons and the monster death pipeline.
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
     Waits on the gallery and time axis script calls the module needs.
-- `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
+- `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
+  and the `SceneNpcInfo` hook, which reads the room from the room sight.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk

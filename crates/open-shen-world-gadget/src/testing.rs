@@ -44,6 +44,7 @@ use open_shen_world_scene::team::{CurrentAvatar, OnField};
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+pub(crate) const ROOM: SceneId = SceneId(1001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
@@ -612,8 +613,13 @@ pub(crate) fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+    let room = SceneRow {
+        id: ROOM,
+        scene_type: SceneType::Room,
+        ..SceneRow::default()
+    };
     pack.set_scene(SceneTables {
-        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene, room]).unwrap(),
         point_arrays: point_arrays(),
         routes: routes(),
         world_levels: world_levels(),
@@ -900,6 +906,10 @@ impl Harness {
 
     pub fn big_world(&mut self) -> Entity {
         get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap()
+    }
+
+    pub fn room(&mut self) -> Entity {
+        get_or_spawn_scene_of_kind(&mut self.world, ROOM, SceneKind::Room).unwrap()
     }
 
     pub fn player(&self, uid: Uid) -> Entity {
