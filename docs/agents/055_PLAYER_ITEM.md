@@ -359,13 +359,13 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
-   profile picture, avatar card through 056's `gain_from_card` with the grant's reason), the
-   item is reported obtained at the granted count, and `ItemUsed { item, count }` follows with
-   the count capped at 1 for a `MATERIAL_AVATAR` card, then at the row's `stackLimit`. Official
-   `autoUseItem` stores the uncapped remainder in the bag; it is dropped here (agent: nothing
-   stores a `useOnGain` item yet, so the checks and `room_for` leave it no room). The other on-gain ops (costume, flycloak, weapon
-   skin, trace effect, talent material) are unbuilt and their
-   materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
+   profile picture, avatar card through 056's `gain_from_card` with the grant's reason), and
+   the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
+   `ItemUsed { item, count }` and the obtained report carry the used count. Official
+   `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
+   nothing stores a `useOnGain` item yet, so the checks and `room_for` leave it no room). The
+   other on-gain ops (costume, flycloak, weapon skin, trace effect, talent material) are unbuilt
+   and their materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
    assume for ops only a leaf understands, is not built either.
 4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
    `addVirtualItem` case 102 calls `PlayerBasicComp::addExp`. Its `ExpOutcome.converted` is
@@ -1530,3 +1530,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   an avatar card line once, as official `autoUseItem` caps a `MATERIAL_AVATAR` row's use count at
   1 (017's `MaterialType` gains `Avatar`), and step 3 names the dropped remainder as a known
   divergence. Test `an_avatar_card_line_of_two_is_used_once`, seen failing first.
+- [11-20-2026] (06:47:38) Second review fixes on `feat/player-core-gain-avatar-on-use`: the unused
+  remainder of a `useOnGain` line (past an avatar card's single use or the stack limit) is logged
+  and reported lost, and the line is reported obtained at the used count (grant step 3). Tests
+  `an_avatar_card_line_of_two_is_used_once` and
+  `a_use_on_gain_item_is_reported_used_up_to_its_stack_limit`, seen failing first; the real pack
+  card test asserts `MaterialType::Avatar`. The 017 body edit moved to a 017 progress line.

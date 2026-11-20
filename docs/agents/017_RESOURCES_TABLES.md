@@ -516,7 +516,7 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `get`; a chest twice, or a row with neither drop field, fails the load.
 - `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
   (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: `FakeAbsorbate`, `Wood`,
-  `Avatar` (055's avatar card use count), `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
+  `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
   map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
   `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).
@@ -1135,3 +1135,7 @@ In-game checks:
   `079#gadget-and-monster-controllers`, `079#vision-level-grid-widths-and-ranges`, `079#drop-trees`,
   `079#chest-drop-tags`, `079#chest-drop-fields-in-group-scripts`, `079#scene-point-arrays`,
   `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`.
+- [11-20-2026] (06:47:38) On `feat/player-core-gain-avatar-on-use`: `MaterialType` gains `Avatar`
+  (`MATERIAL_AVATAR`, all 133 7.2 avatar cards), read by 055's avatar card use count. The real
+  pack test `the_act_one_avatar_cards_classify_and_name_their_avatars` asserts it for 1021, 1015
+  and 1006.
