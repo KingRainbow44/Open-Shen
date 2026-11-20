@@ -64,8 +64,10 @@ game's chat commands talk through.
     logged out, keep the friend list open; within a few minutes the client re-requests it and the
     friend shows offline without reopening the list.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, log a friend out,
-    then open the list the next day; the friend shows offline for one day (`param`), and no co-op
-    button state is claimed (`is_mp_mode_available` is not built).
+    then open the list the next day; the friend shows offline for one day (`param`).
+  - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, friend B logs in
+    alone in their own world; A's friend list offers to join B's world. B enters a domain and
+    relogs there; A's list no longer offers it.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq` and
     `DeleteFriendReq`, A deletes friend B; B's list drops A without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, set a friend
@@ -78,7 +80,8 @@ game's chat commands talk through.
     and removing them from it empties the page.
 - `src/lib.rs`: `PLUGIN` (`feature-social`).
 - `src/profile.rs`: `brief` (the `PlayerBrief` the game publishes, `SHOW_AVATAR_DETAILS` stat),
-  briefs to `FriendBrief` and `SocialDetail`, `GetPlayerSocialDetailReq` (own, the contact's, or
+  briefs to `FriendBrief` and `SocialDetail` (`is_mp_mode_available` from the brief's
+  `mp_available`), `GetPlayerSocialDetailReq` (own, the contact's, or
   multi's brief; `PLAYER_NOT_EXIST`).
   - [ ] **In-game:** open the server contact's profile card; it shows the contact's nickname,
     signature, head icon and name card.
