@@ -1,11 +1,11 @@
-//! Multi's pushes to this game: `push.mail` for a player here and `mail.global` for every world.
+//! Multi's pushes to this game: `push.mail` and `push.social` for a player here, `mail.global`.
 
 use open_shen_ecs::prelude::{PlayerIndex, World};
 use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::reply;
 use open_shen_proto::game::MailData;
 use open_shen_transport::catalogue::game;
-use open_shen_transport::proto::NewMailNotify;
+use open_shen_transport::proto::{NewMailNotify, SocialPushNotify, social_push_notify};
 use open_shen_transport::{BrokerError, Delivery};
 use open_shen_types::Uid;
 use tokio::task::JoinHandle;
@@ -25,6 +25,8 @@ pub(crate) async fn start(
     let mut mails = broker.subscribe(&mails, Delivery::Fanout).await?;
     let globals = broker.topic(&game::MAIL_GLOBAL);
     let mut globals = broker.subscribe(&globals, Delivery::Fanout).await?;
+    let socials = broker.topic_to(&game::PUSH_SOCIAL, broker.identity().id);
+    let mut socials = broker.subscribe(&socials, Delivery::Fanout).await?;
 
     Ok(tokio::spawn(async move {
         loop {
@@ -33,6 +35,7 @@ pub(crate) async fn start(
                 () = stop.cancelled() => break,
                 Some(push) = mails.next() => on_new_mail(&env, push.message),
                 Some(_) = globals.next() => on_global_mail(&env),
+                Some(push) = socials.next() => on_social_push(push.message),
             }
         }
     }))
@@ -74,6 +77,18 @@ fn on_global_mail(env: &RuntimeEnv) {
     });
 }
 
+/// Feature-social has no receiving hook yet, so each push is dropped here.
+fn on_social_push(notify: SocialPushNotify) {
+    let arm = match notify.push {
+        Some(social_push_notify::Push::Asked(_)) => "asked",
+        Some(social_push_notify::Push::Added(_)) => "added",
+        Some(social_push_notify::Push::Removed(_)) => "removed",
+        Some(social_push_notify::Push::Chat(_)) => "chat",
+        None => "empty",
+    };
+    debug!("social push `{arm}` for uid {} dropped", notify.uid);
+}
+
 /// Without a cache the player's spawn fetch is still to come, or the mail plugin is not loaded.
 fn deliver_mail(world: &mut World, uid: Uid, mails: Vec<MailData>) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
@@ -94,6 +109,7 @@ mod tests {
     use open_shen_ecs::prelude::{PlayerIndex, Plugin, Registrar, Registry};
     use open_shen_feature_mail::cache::MailboxCache;
     use open_shen_proto::MessageKind;
+    use open_shen_transport::proto::FriendAsked;
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -202,6 +218,24 @@ mod tests {
 
         lands(&harness, 6).await;
         assert!(!cached(&harness, 5).await);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_social_push_is_dropped_without_holding_up_the_mail_pushes() {
+        let (harness, multi, _pushes) = logged_in().await;
+        let asked = SocialPushNotify {
+            uid: UID,
+            push: Some(social_push_notify::Push::Asked(FriendAsked::default())),
+            ..SocialPushNotify::default()
+        };
+
+        multi.push_social(asked).await;
+        multi.push_mail(new_mail(UID, 8)).await;
+        lands(&harness, 8).await;
+        multi.push_mail(new_mail(UID, 9)).await;
+
+        lands(&harness, 9).await;
         harness.shutdown().await;
     }
 

@@ -27,7 +27,8 @@ use open_shen_transport::proto::{
     LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
     NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
     PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
-    SendMailReq, SendMailRsp, ServerInfo, TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp,
+    TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -586,6 +587,15 @@ impl Multi {
     /// `NewMailNotify` on this test game's `push.mail`.
     pub(crate) async fn push_mail(&self, notify: NewMailNotify) {
         let route = self.broker.topic_to(&catalogue::game::PUSH_MAIL, GAME);
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    /// `SocialPushNotify` on this test game's `push.social`.
+    pub(crate) async fn push_social(&self, notify: SocialPushNotify) {
+        let route = self.broker.topic_to(&catalogue::game::PUSH_SOCIAL, GAME);
         self.broker
             .publish(&route, &notify, &Context::default())
             .await

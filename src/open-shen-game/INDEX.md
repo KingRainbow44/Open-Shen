@@ -50,7 +50,7 @@ The game server: world tasks, login and save, offline operations.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail` and `mail.global`
-  subscriptions (`push.rs`).
+  subscriptions and the `push.social` one, dropped until feature-social has a hook (`push.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
