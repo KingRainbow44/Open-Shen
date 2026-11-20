@@ -637,6 +637,7 @@ pub enum LuaCallType {
     CurChallengeGroup,
     CurGalleryControlGroup,
     CurRogueBossGroup,
+    AbilityGroupSourceGroup,
     #[serde(other)]
     Other,
 }
@@ -1573,6 +1574,10 @@ mod tests {
         );
         let bare = parse("ServerLuaCall", r#"{ "funcName": "Go" }"#);
         let owner = parse("ServerLuaCall", r#"{ "luaCallType": "OwnerGadegt" }"#);
+        let source_group = parse(
+            "ServerLuaCall",
+            r#"{ "luaCallType": "AbilityGroupSourceGroup" }"#,
+        );
         let hidden = parse(
             "ServerLuaCall",
             r#"{ "luaCallType": "LevelBankZoneContainsGroup" }"#,
@@ -1597,6 +1602,10 @@ mod tests {
         assert_eq!(bare.lua_call_type, LuaCallType::Gadget);
         assert_eq!(bare.param_num, 0);
         assert_eq!(owner.lua_call_type, LuaCallType::OwnerGadget);
+        assert_eq!(
+            source_group.lua_call_type,
+            LuaCallType::AbilityGroupSourceGroup
+        );
         assert_eq!(hidden.lua_call_type, LuaCallType::Other);
         assert_eq!(event.source_name, "loose");
         assert_eq!(event.lua_call_type, LuaCallType::FromGroup);
