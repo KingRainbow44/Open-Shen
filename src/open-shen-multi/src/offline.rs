@@ -17,6 +17,7 @@ use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::config::MultiConfig;
+use crate::metrics;
 use crate::push::Pusher;
 use crate::service::{Fail, MultiService, serve_rpc};
 
@@ -47,7 +48,7 @@ pub(crate) struct OfflineService {
 impl OfflineService {
     pub(crate) fn new(broker: Broker, config: &MultiConfig) -> Self {
         Self {
-            pusher: Pusher::new(broker.clone()),
+            pusher: Pusher::new(broker.clone(), MultiService::Offline),
             broker,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
@@ -220,7 +221,8 @@ async fn send(
         ..AppendOfflineOpReq::default()
     };
     let route = broker.route(&dbgate::OFFLINE_OP_APPEND);
-    let mut left = tries.max(1);
+    let tries = tries.max(1);
+    let mut left = tries;
     loop {
         let context = Context::default();
         let reply = match timeout {
@@ -234,7 +236,10 @@ async fn send(
         left -= 1;
         match reply {
             Err(BrokerError::Timeout { .. }) if left > 0 => tokio::time::sleep(RETRY_PAUSE).await,
-            reply => return reply,
+            reply => {
+                metrics::offline_append(tries - left - 1);
+                return reply;
+            }
         }
     }
 }

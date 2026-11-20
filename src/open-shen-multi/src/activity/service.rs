@@ -9,6 +9,7 @@ use tracing::{error, warn};
 
 use super::calendar;
 use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
+use crate::metrics;
 use crate::proto::CalendarBin;
 use crate::service::Fail;
 
@@ -101,6 +102,7 @@ impl ActivityService {
 
         let revision = changed.value.revision;
         *held = Some(changed);
+        metrics::calendar_revision(revision);
         self.announce(revision).await;
 
         Ok(revision)
@@ -110,7 +112,10 @@ impl ActivityService {
     async fn lock(&self) -> Result<MutexGuard<'_, Held>, Fail> {
         let mut held = self.calendar.lock().await;
         if held.is_none() {
-            *held = Some(self.store.load(BlobKind::Calendar, 0, 0).await?);
+            let calendar: Versioned<CalendarBin> =
+                self.store.load(BlobKind::Calendar, 0, 0).await?;
+            metrics::calendar_revision(calendar.value.revision);
+            *held = Some(calendar);
         }
 
         Ok(held)

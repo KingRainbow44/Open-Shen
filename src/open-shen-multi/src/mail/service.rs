@@ -27,7 +27,7 @@ use crate::config::MultiConfig;
 use crate::offline::{self, Appended};
 use crate::proto::{GlobalMailBin, MailboxBin};
 use crate::push::Pusher;
-use crate::service::Fail;
+use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
 /// `ACTION_REASON_TYPE_MAIL_ATTACHMENT` in the client's `define.proto`.
@@ -64,9 +64,12 @@ impl MailService {
     pub(crate) fn new(broker: Broker, config: &MultiConfig) -> Self {
         Self {
             store: BlobStore::new(broker.clone()),
-            pusher: Pusher::new(broker.clone()),
+            pusher: Pusher::new(broker.clone(), MultiService::Mail),
             broker,
-            slots: Slots::new(Duration::from_millis(config.cache_idle_ms)),
+            slots: Slots::new(
+                MultiService::Mail,
+                Duration::from_millis(config.cache_idle_ms),
+            ),
             globals: AsyncMutex::new(None),
             stuck: Mutex::new(BTreeSet::new()),
             caps: MailCaps::OFFICIAL,

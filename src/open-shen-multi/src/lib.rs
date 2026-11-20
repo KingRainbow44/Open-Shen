@@ -5,6 +5,7 @@ mod blobs;
 mod blueprint;
 mod config;
 mod mail;
+mod metrics;
 mod offline;
 mod partition;
 pub mod proto;

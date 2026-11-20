@@ -28,7 +28,7 @@ use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 use crate::config::MultiConfig;
 use crate::proto::{BriefBin, ChatBin, SocialBin};
 use crate::push::Pusher;
-use crate::service::Fail;
+use crate::service::{Fail, MultiService};
 use crate::slots::{SlotGuard, Slots};
 
 /// The official multi caps `pull_num` at 100.
@@ -116,11 +116,11 @@ impl SocialService {
         let social = &config.social;
         Self {
             store: BlobStore::new(broker.clone()),
-            pusher: Pusher::new(broker.clone()),
+            pusher: Pusher::new(broker.clone(), MultiService::Social),
             broker,
-            records: Slots::new(idle),
-            briefs: Slots::new(idle),
-            chats: Slots::new(idle),
+            records: Slots::new(MultiService::Social, idle),
+            briefs: Slots::new(MultiService::Social, idle),
+            chats: Slots::new(MultiService::Social, idle),
             limits: SocialLimits {
                 max_friends: social.max_friends,
                 max_asks: social.max_asks,
