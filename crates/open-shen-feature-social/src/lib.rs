@@ -1,5 +1,4 @@
-//! Social: friends, requests, the blacklist, profiles, the showcase and private chat through multi,
-//! and the server contact in every friend list.
+//! Social: friends, profiles, the showcase and chat through multi, and the server contact.
 
 pub mod cache;
 pub mod call;
