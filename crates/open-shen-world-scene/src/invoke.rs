@@ -302,6 +302,7 @@ pub fn group_receivers(lists: &[Vec<Uid>]) -> Vec<(Vec<Uid>, Vec<usize>)> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::EvtFaceToDirInfo;
+    use open_shen_proto::{MessageKind, Packet, Version};
     use open_shen_types::{EntityCategory, Vec3};
 
     use super::*;
@@ -627,5 +628,43 @@ mod tests {
         let sent = harness.sent::<CombatInvocationsNotify>();
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![harness.owner]));
+    }
+
+    /// The gate-to-game hop or back: base bytes, as the tunnel carries them.
+    fn tunnel(packet: Packet) -> Packet {
+        let mut base = Vec::new();
+        packet.encode_base(&mut base);
+        Packet::decode_base(packet.kind(), &base).unwrap()
+    }
+
+    #[test]
+    fn a_hit_with_unknown_fields_echoes_byte_identical_through_the_tunnel() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        // 7.2 numbering: damage 100.0 at 14, then 1900 = 1 and 801 = { 1 = 1 }, which 7.2 lacks.
+        let attack = [
+            0x75, 0, 0, 0xc8, 0x42, 0xe0, 0x76, 0x01, 0x8a, 0x32, 0x02, 0x08, 0x01,
+        ];
+        let hit = [&[0x62, attack.len() as u8][..], &attack, &[0x30, 0x05]].concat();
+        let rest = [0x30, 0x01, 0x78, 0x01, 0x20, 0x09];
+        let entry = [&[0x42, hit.len() as u8][..], &hit, &rest].concat();
+        let body = [&[0x72, entry.len() as u8][..], &entry].concat();
+        let cmd_id = Version::V72
+            .cmd_id(MessageKind::CombatInvocationsNotify)
+            .unwrap();
+
+        let received = tunnel(Version::V72.decode(cmd_id, &body).unwrap());
+        harness.invoke(
+            harness.owner,
+            CombatInvocationsNotify::try_from(received).unwrap(),
+        );
+        let sent = harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(sent.len(), 1);
+        let echoed = tunnel(sent[0].1.clone().into());
+
+        let mut out = Vec::new();
+        Version::V72.encode(&echoed, &mut out).unwrap();
+        assert_eq!(out, body);
     }
 }
