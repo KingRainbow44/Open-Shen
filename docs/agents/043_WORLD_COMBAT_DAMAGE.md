@@ -1241,3 +1241,10 @@ None.
   once the monster disappears and `SceneEntityDrownRsp` is mapped for 7.2 (009), not the kill
   alone as the line above said; unverified in-game. The avatar check in world-combat's index waits
   on drowning killing the whole team. Not run in-game.
+- [11-20-2026] (11:29:21) Second review fix for `SceneEntityDrownReq`: a drowned monster without
+  HP now goes through `on_killed` (`CreatureDied` under `SubDrawn`) instead of a bare `DIE`
+  despawn, so world-gadget's pipeline raises `MonsterDied` and the group events, takes its weapons
+  and summons, and frees its group slot, as official runs every drowned monster through
+  `Creature::onDie`. Test `a_monster_without_hp_goes_through_the_death_pipeline`, seen failing
+  first. The monster check in world-combat's index now waits on 009 mapping
+  `SceneEntityDrownRsp`. Not run in-game.
