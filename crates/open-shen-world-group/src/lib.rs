@@ -47,8 +47,8 @@ pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snaps
 pub use records::group_cleared;
 pub use suite::{
     add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,
-    kill_extra_flow_suite, kill_extra_suite, refresh, remove_extra_flow_suite, remove_extra_suite,
-    set_flow_suite, set_suite,
+    kill_extra_flow_suite, kill_extra_suite, refresh, refresh_world_quest_flow_suite,
+    remove_extra_flow_suite, remove_extra_suite, set_flow_suite, set_suite,
 };
 pub use tide::{finish_tide, kill_tide, pause_tide, resume_tide, start_tide};
 pub use timer::{

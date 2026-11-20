@@ -20,6 +20,8 @@ pub enum GroupError {
     NoSuchSuite { group: GroupId, suite: u32 },
     #[error("group {0} is not a flow group")]
     NotFlow(GroupId),
+    #[error("group {0} is not a world quest flow group")]
+    NotWorldQuestFlow(GroupId),
     #[error("group {group} is already in flow suite {suite}")]
     SameFlowSuite { group: GroupId, suite: u32 },
     #[error("group {0} has random suites or no end suite, so it cannot go back")]

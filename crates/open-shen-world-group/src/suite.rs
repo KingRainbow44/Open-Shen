@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{
     FlowGadgetScript, GadgetScript, GroupScript, MOVING_PLATFORM_USE_CONFIG, ScriptEvent,
-    SuiteDiskScript,
+    SubFlowType, SuiteDiskScript,
 };
 use open_shen_types::{ConfigId, GroupId};
 use tracing::warn;
@@ -544,6 +544,27 @@ pub fn set_flow_suite(world: &mut World, group: Entity, suite: u32) -> Result<()
     Ok(())
 }
 
+/// Official `refreshWorldQuestFlowSuite`; `force` refreshes the current suite too.
+pub fn refresh_world_quest_flow_suite(
+    world: &mut World,
+    group: Entity,
+    suite: u32,
+    force: bool,
+) -> Result<(), GroupError> {
+    let (script, state) = script_and_state(world, group)?;
+    let init = script.init_config;
+    if !init.is_flow() || init.sub_flow_type != SubFlowType::WorldQuest {
+        return Err(GroupError::NotWorldQuestFlow(script.id));
+    }
+    flow_disk(&script, suite)?;
+    if !force && state.main == suite {
+        return Ok(());
+    }
+
+    // Official `setFlowSuite` cleans with `keep_chest_record` false.
+    set_suite(world, group, suite, ChestRecords::Clear)
+}
+
 /// Official `goToFlowSuite` with `is_init`: triggers, monsters and gadgets become the disk's.
 pub(crate) fn enter_flow_suite(
     world: &mut World,
@@ -919,7 +940,7 @@ pub(crate) mod tests {
             suite,
             end_suite,
             rand_suite,
-            io_type: 0,
+            ..InitConfig::default()
         }
     }
 
@@ -1286,6 +1307,57 @@ function action_refreshed(context, evt) Record(context, "refreshed " .. evt.para
         let plain = harness.load(scene, 8);
         let not_flow = go_to_flow_suite(&mut harness.world, plain, 1);
         assert!(matches!(not_flow, Err(GroupError::NotFlow(_))));
+    }
+
+    fn world_quest_flow() -> (Harness, Entity) {
+        let source = FLOW.replace("io_type = 1,", "io_type = 1, sub_flow_type = 1,");
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), &source)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        harness.log();
+        (harness, group)
+    }
+
+    #[test]
+    fn a_world_quest_flow_refresh_enters_the_asked_suite_and_raises_the_refresh() {
+        let (mut harness, group) = world_quest_flow();
+        refresh_world_quest_flow_suite(&mut harness.world, group, 3, false).unwrap();
+        harness.settle();
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 3);
+        assert!(harness.member(group, MemberKind::Gadget, 5).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 1).is_none());
+        assert!(harness.log().contains(&"7 refreshed 3".to_owned()));
+    }
+
+    #[test]
+    fn a_world_quest_flow_refresh_refuses_other_groups_and_a_missing_suite() {
+        let (mut harness, group) = flow();
+        let scene = harness.world.get::<Group>(group).unwrap().key.scene;
+        let plain = harness.load(scene, 8);
+        for other in [group, plain] {
+            let refused = refresh_world_quest_flow_suite(&mut harness.world, other, 2, false);
+            assert!(matches!(refused, Err(GroupError::NotWorldQuestFlow(_))));
+        }
+
+        let (mut harness, group) = world_quest_flow();
+        let missing = refresh_world_quest_flow_suite(&mut harness.world, group, 9, false);
+        assert!(matches!(missing, Err(GroupError::NoSuchSuite { .. })));
+    }
+
+    #[test]
+    fn an_unforced_world_quest_flow_refresh_to_the_current_suite_does_nothing() {
+        let (mut harness, group) = world_quest_flow();
+        refresh_world_quest_flow_suite(&mut harness.world, group, 1, false).unwrap();
+        harness.settle();
+        assert!(harness.log().is_empty());
+
+        refresh_world_quest_flow_suite(&mut harness.world, group, 1, true).unwrap();
+        harness.settle();
+        assert!(harness.log().contains(&"7 refreshed 1".to_owned()));
     }
 
     #[test]

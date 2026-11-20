@@ -126,7 +126,8 @@ and the save parts.
   the appear), `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
   extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
-  `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  `set_flow_suite`, `refresh_world_quest_flow_suite`, the add, remove and kill extra flow suite
+  calls).
   - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
     puzzle step by step; at each step the next suite's gadgets show in their new states without
     the group reloading, and after walking away until it unloads and returning, it is back in
