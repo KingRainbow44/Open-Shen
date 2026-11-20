@@ -100,15 +100,18 @@ registers in its `init_world`:
 |---|---|---|---|
 | 0 | `None` | none: 039 drops an unrouted `Never` argument | `Drop` |
 | 1 | `EvtBeingHit` | `hit::on_being_hit` (below) | `Forward { about: defender }`, or `Drop` |
-| 4 | `SetAttackTarget` | `invoke::on_set_attack_target`: `AttackTarget(EntityId)` on a monster (not read yet) | `Forward { about: None }` |
+| 4 | `SetAttackTarget` | `invoke::on_set_attack_target`: `AttackTarget(EntityId)` on a monster (world-gadget does not send it yet) | `Forward { about: None }` |
 | 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is | `Drop` |
-| 17 | `SkillAnchorPositionNtf` | `invoke::on_skill_anchor`: `SkillAnchor(Vec3)` on the entity | `Drop` (stored, never forwarded) |
+| 17 | `SkillAnchorPositionNtf` | `invoke::on_skill_anchor`: a finite `SkillAnchor(Vec3)` on the entity | `Drop` (stored, never forwarded) |
 
 Rows 4 and 17 follow official 3.4 `onCombatInvocationsNotify`. Row 4 caches `attack_target_id` on
-the named entity when it is a monster (`Monster::cacheAttackTargetInfo`) whoever sent it, and
+the named entity when it is a monster (`Monster::cacheAttackTargetInfo`) whoever sent it, through
+`cache_attack_target`, which the standalone `EvtSetAttackTargetNotify` also calls, and
 leaves the forward to 039, which resolves the entity from the payload and checks authority as
-official's `checkAuthority = true`. Row 17 stores the position on any entity the sender's scene
-finds (`Entity::setSkillAnchorPosition`) and forwards nothing; the `InfoHooks::entity` hook
+official's `checkAuthority = true`. Official `Monster::toClient` sends the cached target as
+`SceneMonsterInfo.attack_target_id`; world-gadget does not fill it yet. Row 17 stores the position
+on any entity the sender's scene finds (`Entity::setSkillAnchorPosition`) and forwards nothing;
+a non-finite position is not stored, since every viewer gets it back (as `forward.rs` drops them); the `InfoHooks::entity` hook
 returns it as `EntityAuthorityInfo.client_extra_info.skill_anchor_position`, as official
 `Entity::toClient`, so appear infos and authority changes carry it. Rows 0 and 16 get no handler:
 039 already drops an unrouted argument official never forwards.
@@ -120,6 +123,8 @@ pub struct SkillAnchor(pub Vec3);
 pub struct AttackTarget(pub EntityId);
 pub(crate) fn on_set_attack_target(world: &mut World, ctx: &InvokeCtx,
     entry: &mut CombatInvokeEntry) -> InvokeVerdict;
+pub(crate) fn cache_attack_target(world: &mut World, scene: Entity,
+    info: &EvtSetAttackTargetInfo);
 pub(crate) fn on_skill_anchor(world: &mut World, ctx: &InvokeCtx,
     entry: &mut CombatInvokeEntry) -> InvokeVerdict;
 ```
@@ -155,15 +160,15 @@ peers)` (official `forwardSendPacket` with `should_be_authority` false) about th
 `EvtBulletHitNotify` (hit point and normal; `forward_peer` is the peer set),
 `EvtBulletMoveNotify`, `EvtEntityRenderersChangedNotify`, `EvtEntityStartDieEndNotify`,
 `EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtRushMoveNotify` (velocity, pos,
-attack target pos, rush to pos), `EvtSetAttackTargetNotify`, and `EvtDoSkillSuccNotify` (forward
+attack target pos, rush to pos), `EvtSetAttackTargetNotify` (its target cached first, as
+official `onEvtSetAttackTargetNotify`), and `EvtDoSkillSuccNotify` (forward
 vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes to
 every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
 sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to every player in it, sender
 included (`notifyAllPlayer` excluding nobody); official's sit-down watcher trigger and the
 avatar's sit-on chair id have no reader yet and are not built. `EvtAiSyncSkillCdNotify` is never
 forwarded and only feeds the AI skill CD cache, so it is not handled. Not built, for want of a
-reader: the `is_server_cache` animator parameter and renderer caches, the monster's cached attack
-target, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
+reader: the `is_server_cache` animator parameter and renderer caches, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
 
 ```rust
 trait Forwarded: Command {
@@ -1039,7 +1044,8 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   `server_damage_matches_captured_hits`.
 - [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
-- [x] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
+- [x] `invoke.rs`: handler tests, then `on_set_attack_target` and `on_skill_anchor` registered in
+  `init` (rows 0 and 16 left to 039).
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
 - [x] `element.rs`: tests, then the component and `record_reaction`.
 - [x] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
@@ -1461,3 +1467,10 @@ None.
   `elementType` it needs, the mist trial reaction stats, and the golden hit capture. In-game checks
   on `invoke.rs` and `persist.rs`, not run; `element.rs` and `share_cd.rs` have nothing a client
   shows until those callers exist.
+- [11-20-2026] (17:04:33) Review fixes on `feat/world-combat-element-share-cd`: the standalone
+  `EvtSetAttackTargetNotify` caches its target through `cache_attack_target` before forwarding, as
+  official `onEvtSetAttackTargetNotify` (test
+  `a_standalone_attack_target_is_cached_on_the_monster_and_forwarded`); a non-finite skill anchor
+  is not stored (`a_non_finite_skill_anchor_is_not_stored`); both seen failing first. The element
+  test's out-of-scene case is now a monster without `InScene`, so only the scene guard stops it.
+  `SceneMonsterInfo.attack_target_id` is left to world-gadget.

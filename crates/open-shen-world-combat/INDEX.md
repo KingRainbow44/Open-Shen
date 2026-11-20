@@ -64,9 +64,9 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
     before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
-  focus, rush move, animator, forced air move, renderers, attack target, die end,
-  `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to
-  the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
+  focus, rush move, animator, forced air move, renderers, attack target (cached on its monster
+  first), die end, `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite
+  vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
   the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
   whole scene, sender included.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
@@ -108,9 +108,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
-- `src/invoke.rs`: The `SET_ATTACK_TARGET` route (`AttackTarget` cached on a monster, the forward
-  left to world-scene) and the `SKILL_ANCHOR_POSITION_NTF` route (`SkillAnchor` on any entity,
-  never forwarded, returned in the authority info's `client_extra_info`).
+- `src/invoke.rs`: The `SET_ATTACK_TARGET` route (`AttackTarget` cached on a monster by
+  `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
+  `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
+  returned in the authority info's `client_extra_info`).
   - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
     screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
@@ -162,10 +163,10 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
 - `src/props/gadget.rs`: `GadgetCombat` and `gadget_combat` (official `Gadget::assignProp`: the
   prop row's curve-scaled bases, else the config's flat props, never the creator's) and
   `init_gadget_props` (full HP, alive from 0.01 HP, the config's lock HP and invincible piles).
-- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `saved_view` (that restore
-  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props` (with the config's
-  `isInvincible` and `isLockHP` in the base guard slots), `refresh_mp_props`,
-  `adjust_monster_level`.
+- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` and `SavedHpDebts` restore (the debt
+  floored at 0), `saved_view` (that restore ahead of the first recalc), `CreatureLevel`,
+  `MpScale`, `init_monster_props` (with the config's `isInvincible` and `isLockHP` in the base
+  guard slots), `refresh_mp_props`, `adjust_monster_level`.
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
     `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
     back; the HP bar shows the same value as before the hits.
