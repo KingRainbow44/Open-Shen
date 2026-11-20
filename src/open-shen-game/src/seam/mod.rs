@@ -8,6 +8,7 @@ mod intents;
 mod interact;
 mod item;
 mod monster_drop;
+mod pathfinding;
 mod quest;
 mod quest_exec;
 mod revive;
@@ -34,6 +35,7 @@ fn build(r: &mut Registrar) {
     avatar::register(r);
     equip::register(r);
     scene::register(r);
+    pathfinding::register(r);
     team::register(r);
     revive::register(r);
     item::register(r);
