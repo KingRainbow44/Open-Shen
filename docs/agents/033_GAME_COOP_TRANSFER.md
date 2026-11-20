@@ -1238,3 +1238,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   open question 1); the leave removal goes out once the leave goes ahead; the rest of the
   official listing condition is listed case by case; an unticked check for a host that
   blacklists the viewer.
+- [11-20-2026] (14:01:51) The 7.2 client's join, answer, leave and kick requests now decode
+  (009): `PlayerApplyEnterMpReq` 9526, `PlayerApplyEnterMpResultReq` 4544, `BackMyWorldReq` 6686
+  and `SceneKickPlayerReq` 21380, all already registered here. An unticked check on `apply.rs`
+  covers the full join (A requests, B sees the popup and accepts, A loads into B's world).
+  `PlayerApplyEnterHomeResultReq` is listed above as handled but has no handler; its 7.2 candidate
+  is in 009 open question 5.

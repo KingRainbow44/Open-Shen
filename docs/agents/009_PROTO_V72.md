@@ -614,7 +614,14 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    diff it. 056's extra level handler waits on this.
 4. Which 7.2 command, if any, is `SaveCoopDialogReq` (and its `Rsp`)? Base gives it no command id
    and batch 4 found no coop request carrying a main coop id and a dialog id. 060's handler waits
-   on this.
+   on this. Candidate: 9800, the hangout module's one unmapped request with two uint32s (13 and
+   14), sent from a page's two record fields unless a saved check on the pair already passes. No
+   earlier client names it, so it stays unmapped.
+5. The co-op requests no server handler takes are not recovered: `ChangeWorldToSingleModeReq`,
+   `PSPlayerApplyEnterMpReq`, `PlayerSetOnlyMPWithPSPlayerReq`, `MpPlayOwnerCheckReq` and
+   `MpPlayOwnerStartInviteReq`. `PlayerApplyEnterHomeResultReq`, listed as handled in 033 but not
+   registered, is 7623 by the same apply type switch that gives the mp answer 4544 (type 2,
+   Homeworld); its field numbers were not read. Map each when a plan handles it?
 
 ## Progress
 
@@ -1078,3 +1085,21 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `GetOnlinePlayerListReq` label on 3966 is wrong.
   - `GetPlayerMpModeAvailabilityReq` is 3902: six UI senders at the six call offsets of the 6.7
     client's six senders.
+- [11-20-2026] (14:01:51) `fix/proto-v72-mp-requests`, the co-op and hangout requests v72 lacked,
+  from static analysis of the 7.2 client checked against the 6.7 and 7.1 clients; each is an
+  `overrides.json` entry with a golden test seen failing first:
+  - `PlayerApplyEnterMpReq` is 9526, `target_uid` at 12, the request the 7.2 client sent on
+    Request to Join (`6086c2d72f` decodes to 100000006). Its sender is the mp module's.
+  - `PlayerApplyEnterMpResultReq` is 4544, `apply_uid` at 10 and `is_agreed` at 14: the type 1
+    (Multiplayer) case of the mp module's apply type switch, the case the 7.1 client sends
+    AstaPS's 7.1 id 28491 from. 9447 stays the dump's `Rsp`; its class holds the two uint32s, the
+    int32 and the bool the dump gives it.
+  - `BackMyWorldReq` is 6686 (AstaPS agrees), sent by an mp module method matching the 7.1
+    client's sender of 24714 instruction for instruction.
+  - `SceneKickPlayerReq` is 21380, `target_uid` at 4: the kick confirm callback sends it outside a
+    home and `HomeKickPlayerReq` (27541) in one, as in 6.7. AstaPS's 7.1 id 29095 has no getter in
+    the 7.1 client.
+  - Hangout: `UnlockCoopChapterReq` 687 (`chapter_id` at 2), `CancelCoopTaskReq` 26546 (4),
+    `SetCoopChapterViewedReq` 29066 (13) and `TakeCoopRewardReq` 2646 (`reward_config_id` at 9),
+    each told apart by its callers as in 6.7. `SaveCoopDialogReq` stays open (question 4, with
+    a candidate); the requests no handler takes are open question 5.
