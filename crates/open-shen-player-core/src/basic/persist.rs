@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, ItemId, UnixMillis};
 use tracing::warn;
@@ -26,9 +27,15 @@ pub const BASIC: PersistEntry = PersistEntry {
     load,
 };
 
-/// What a first login starts with besides the stamina limits; diving on as Starlight has it.
-const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 2] =
-    [(PlayerProp::PlayerLevel, 1), (PlayerProp::IsDiveable, 1)];
+/// First login values besides stamina: diving on as Starlight, co-op after apply as official.
+const FIRST_LOGIN_PROPS: [(PlayerProp, i64); 3] = [
+    (PlayerProp::PlayerLevel, 1),
+    (PlayerProp::IsDiveable, 1),
+    (
+        PlayerProp::MpSettingType,
+        MpSettingType::ENTER_AFTER_APPLY.0 as i64,
+    ),
+];
 
 /// The clock is left out: it moves every tick.
 fn changed(cx: &DirtyCx) -> bool {
@@ -265,6 +272,8 @@ mod tests {
         let props = world.get::<PlayerProps>(player).unwrap();
         assert_eq!(props.get(PlayerProp::PlayerLevel), 1);
         assert_eq!(props.get(PlayerProp::MaxStamina), 10_000);
+        let after_apply = i64::from(MpSettingType::ENTER_AFTER_APPLY.0);
+        assert_eq!(props.get(PlayerProp::MpSettingType), after_apply);
         assert_eq!(world.get::<GuidSeq>(player), Some(&GuidSeq(0)));
         assert_eq!(world.get::<PausableClock>(player).unwrap().now_ms(), 0);
         assert_eq!(world.get::<PlayerLevel>(player), Some(&PlayerLevel(1)));

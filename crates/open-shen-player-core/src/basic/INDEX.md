@@ -48,7 +48,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
   notify for a batch), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
     are usable without any quest.
-- `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
+- `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults
+  (co-op setting `ENTER_AFTER_APPLY` among them).
+  - [ ] **In-game:** create a fresh account and open the co-op screen; the world permission reads
+    "Join after approval".
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
