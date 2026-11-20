@@ -97,8 +97,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   every multi service.
 - `[game.debug]` with `auto_born` (false): a login with no avatar is born as Aether named
   `Traveler`, skipping the born screen.
+- Broker subject `R.dbgate.player.exists`.
+- Multi reads `[resources]` and takes its mail cap and its friend, ask and blacklist caps from the
+  pack's const table; `[multi.social]` `max_friends`, `max_asks` and `max_blacklist` (a count or
+  `"unlimited"`) override the pack, 0 refused.
 
 ### Removed
 
 - `GameServer::new` is no longer public: the stock server is built only through `GameBuilder`,
   and `open_shen_game::stock_registry` is gone.
+- `[multi.social]` `chat_text_max_bytes`: a config setting it no longer loads; chat length is the
+  official 80 characters.

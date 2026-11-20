@@ -114,6 +114,8 @@ message PlayerRowSummary {
   fixed64 updated_at_ms = 5; uint32 sealed_bytes = 6;
 }
 message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2; }
+// A `player_uid` row, there from the first login before any save; official muip `isUidExist`.
+message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
@@ -128,7 +130,7 @@ message BanUidReq {
   uint64 until_ms = 2;             // 0: permanent
   string reason = 3;
 }
-message UidReq { uint32 uid = 1; } // unban, delete, reactivate
+message UidReq { uint32 uid = 1; } // unban, delete, reactivate, exists
 message UidStandingRsp {
   int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST for no row or a refused reactivate
   uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent

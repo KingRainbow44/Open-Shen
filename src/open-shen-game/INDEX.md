@@ -52,8 +52,9 @@ The game server: world tasks, login and save, offline operations.
   partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global` and
   `push.social` subscriptions (`push.rs`), and with `feature-social` the `SocialCall` executor,
-  the brief publish (once per react pass, each stamped past the last) and the social push shapes
-  (`social.rs`).
+  the brief publish (once per react pass, each stamped past the last, carrying
+  `mp_mode_available` as `mp_available`, again when a scene change moves it) and the social push
+  shapes (`social.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;

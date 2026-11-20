@@ -1172,7 +1172,8 @@ mod tests {
 
     #[test]
     fn a_multi_section_listing_no_service_is_bad_config() {
-        let mut bare = doc("[server]\nregion = \"dev\"\n[node]\n[multi]\n");
+        let text = "[server]\nregion = \"dev\"\n[node]\n[resources]\npath = \"pack\"\n[multi]\n";
+        let mut bare = doc(text);
         let error = configure(&mut bare).err().expect("multi would end at once");
         assert!(
             matches!(&error, ConfigError::Invalid { path, key, .. }

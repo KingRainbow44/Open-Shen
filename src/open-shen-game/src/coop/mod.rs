@@ -3,7 +3,7 @@
 mod admit;
 mod apply;
 mod home;
-mod judge;
+pub(crate) mod judge;
 mod leave;
 mod matchjoin;
 mod service;

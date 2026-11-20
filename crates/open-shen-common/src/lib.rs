@@ -2,12 +2,33 @@
 
 pub mod proto;
 
-use open_shen_types::{ItemCount, Vec3};
+use open_shen_types::{ItemCount, Retcode, Vec3};
 
 /// The official muip `sendMail` limits on a `MailText`; multi refuses a mail past them.
 pub const MAIL_TITLE_MAX_BYTES: usize = 300;
 pub const MAIL_CONTENT_MAX_BYTES: usize = 3000;
 pub const MAIL_SENDER_MAX_BYTES: usize = 60;
+
+/// Official `MpChatTextMaxLen`, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row.
+pub const CHAT_TEXT_MAX_CHARS: usize = 80;
+
+/// Official 3.4 `checkStrUtf8Len` on a private chat line, as the game and multi both check it.
+pub fn check_chat_text(text: &str) -> Result<(), Retcode> {
+    if text.is_empty() {
+        return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+    }
+
+    for (count, character) in text.chars().enumerate() {
+        if character <= '\u{1f}' || character.len_utf8() > 3 {
+            return Err(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
+        }
+        if count == CHAT_TEXT_MAX_CHARS {
+            return Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+        }
+    }
+
+    Ok(())
+}
 
 impl From<Vec3> for proto::VecBin {
     fn from(value: Vec3) -> Self {
@@ -58,6 +79,32 @@ mod tests {
     fn schema_matches_the_lock_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("proto/schema.lock");
         open_shen_protobuf_compiler::lock::check(&path, proto::SCHEMA_LOCK);
+    }
+
+    #[test]
+    fn a_chat_line_counts_characters_up_to_the_cap() {
+        let longest = "é".repeat(CHAT_TEXT_MAX_CHARS);
+        let over = "a".repeat(CHAT_TEXT_MAX_CHARS + 1);
+
+        assert_eq!(check_chat_text(&longest), Ok(()));
+        assert_eq!(check_chat_text("hi \u{7f} 你好"), Ok(()));
+        assert_eq!(
+            check_chat_text(&over),
+            Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG)
+        );
+        assert_eq!(
+            check_chat_text(""),
+            Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE)
+        );
+    }
+
+    #[test]
+    fn control_and_four_byte_characters_are_not_supported() {
+        let unsupported = Err(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
+
+        assert_eq!(check_chat_text("a\nb"), unsupported);
+        assert_eq!(check_chat_text("\u{1f}"), unsupported);
+        assert_eq!(check_chat_text("smile \u{1f600}"), unsupported);
     }
 
     #[test]
@@ -255,7 +302,7 @@ mod tests {
             0x08, 0x07, 0x12, 0x01, 0x61, 0x18, 0x3c, 0x20, 0x08, 0x2a, 0x01, 0x73, 0x30, 0x02,
             0x38, 0x03, 0x40, 0x04, 0x4a, 0x06, 0x08, 0x01, 0x10, 0x5a, 0x18, 0x05, 0x52, 0x01,
             0x06, 0x58, 0x05, 0x60, 0x09, 0x68, 0xe8, 0x07, 0x70, 0x02, 0x7a, 0x04, 0x08, 0x01,
-            0x10, 0x1e,
+            0x10, 0x1e, 0x80, 0x01, 0x01,
         ];
         let avatar = proto::ShowAvatar {
             avatar_id: 1,
@@ -284,6 +331,7 @@ mod tests {
             last_active_ms: 1000,
             mp_setting: 2,
             stats: vec![stat],
+            mp_available: true,
             ..proto::PlayerBrief::default()
         };
 

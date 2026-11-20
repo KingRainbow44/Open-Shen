@@ -546,8 +546,8 @@ Rules:
    addressed by instance (011).
 5. `load_config` does every check that can fail without the network, so the all-in-one fails
    before it starts anything. Game's `load_config` reads `[game]` and `[resources]`; multi's reads
-   `[multi]` and `[resources]` and loads `ResourcePack::load(&resources, &[Area::Gcg, Area::Item])`
-   for the card game (037, 076) and the mail caps and mail rows (036).
+   `[multi]` and `[resources]`, and multi's `run`, like the game's, loads the pack: `Area::Item`
+   for the mail and social caps (036); 037's card game adds `Area::Gcg` with its duel host.
 6. Each server's config type takes defaults with `#[serde(default)]`, so an empty section is valid
    wherever the server can run on defaults.
 7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
@@ -1415,3 +1415,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-20-2026] (00:47:02) Human answer applied: the `[game.ability]` lines of the TOML sample show
   the modifier cap `max_instanced_modifier_id = 2000` (official default, on), replacing the stale
   commented line noted at 01:42:12, and 045's `use_server_override_map = false`.
+- [11-20-2026] (01:03:16) From 036's answer batch: multi's `load_config` now reads `[resources]` (a file
+  without it fails to load) and its `run` loads `Area::Item`; the compose files mount the pack in
+  multi. `a_multi_section_listing_no_service_is_bad_config` gains a `[resources]` section.

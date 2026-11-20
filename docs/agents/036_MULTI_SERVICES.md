@@ -80,7 +80,8 @@ index of layouts 075 publishes (below).
 - `022_SERVER_FACADE`: config loading; `pub async fn run(config, broker, shutdown)` entry shape.
 - `003_TYPES`: `Uid`, `ItemId`, `UnixMillis`, `Retcode`.
 - `017_RESOURCES_TABLES`: `Area::Item`, whose `ConstValues` carry `CONST_VALUE_MAIL_MAX_NUM`;
-  the `Server/ActivitySchedule` overlay rows (062), the only source of pack calendar entries.
+  `Area::Dungeon`, whose `DungeonRow.dungeon_type` gives 037's match sizes; the
+  `Server/ActivitySchedule` overlay rows (062), the only source of pack calendar entries.
 - `075_FEATURE_HOME`: `BlueprintCall::{Publish, Lookup, Delete}`, `LookupPurpose`,
   `on_blueprint_reply`, the layout as `HomeSceneArrangementInfo` bytes.
 - `029_DBGATE`: subjects `R.dbgate.offline_op.append` (`AppendOfflineOpReq { uid, kind, payload,
@@ -88,7 +89,8 @@ index of layouts 075 publishes (below).
   the original seq for a reused `request_id`, also after its op was trimmed, `NO_SUCH_PLAYER`
   when the uid has no `player_uid` row), `SaveResult`, `R.dbgate.offline_op.list`
   (`ListOfflineOpsReq { uid, after_seq, limit }`), `R.dbgate.offline_op.trim`;
-  `R.dbgate.player.find` by uid, with multi among its callers. 029 hosts the
+  `R.dbgate.player.exists` (`UidReq` to `PlayerExistsRsp { retcode, exists }`, the uid's
+  `player_uid` row), called by multi alone. 029 hosts the
   `R.dbgate.multi.*` handlers whose messages this plan defines.
 - `031_GAME_LOGIN_SAVE` (not written; assumed): `PlayerLocator::world_of(Uid) ->
   Option<WorldHandle>`; the player's creation time (`player_uid.created_at`, 014) on the loaded
@@ -222,7 +224,9 @@ pub enum MultiError {
     #[error("broker: {0}")]
     Broker(#[from] BrokerError),
     #[error("resources: {0}")]
-    Resources(#[from] open_shen_resources::LoadError), // added with the first resource read
+    Resources(#[from] open_shen_resources::LoadError),
+    #[error("resources: {0}")]
+    Limits(#[from] MissingConst),       // a const slot a cap needs is missing or 0
 }
 ```
 
@@ -542,7 +546,7 @@ pub struct Claim { pub claimed: Vec<MailId>, pub items: Vec<MailItem>,
 pub enum MailError {
     #[error("mailbox is full")]
     Full,
-    #[error("mail carries {0} attachments, over 50")]   // agent cap on one mail
+    #[error("mail carries {0} attachments, over its sender's cap")]   // 20 admin, 50 game
     TooManyItems(usize),
     #[error("mail title is {0} bytes, over 300")]       // official muip `sendMail` limits
     TitleTooLong(usize),
@@ -578,7 +582,11 @@ Rules (agent unless cited):
   read mark and in `claiming_a_mail_marks_it_read_unless_starred`.
 - A `MailText` title over 300 bytes, content over 3000 or sender over 60 is refused with
   `MAIL_TITLE_LEN_EXCEED`, `MAIL_CONTENT_LEN_EXCEED` or `MAIL_SENDER_LEN_EXCEED`, the official
-  muip `sendMail` limits; over 50 attachments is `MAIL_ITEM_NUM_EXCEED`. Template arguments have
+  muip `sendMail` limits. Over 20 attachments on an admin or global mail is
+  `MAIL_ITEM_NUM_EXCEED`, as official `addRedisMailByMuip` answers 1303 past 20 (human answer);
+  a game mail keeps the agent cap of 50, since official `addRedisMailByGame` checks none.
+  `send_global` checks the admin cap; a stored global mail is reloaded under the old 50, so one
+  sent before the cap dropped to 20 is still delivered. Template arguments have
   no official limit and only meet the byte budget above.
 
 Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` executors (065)
@@ -603,7 +611,7 @@ message GlobalMailBin {          // store.proto
 }
 message MailBody {
   oneof content { MailTemplate template = 1; MailText text = 2; }
-  repeated MailAttachment items = 3;   // at most 50, MailError::TooManyItems
+  repeated MailAttachment items = 3;   // at most 20 from admin, 50 from a game
   uint32 expire_days = 4;              // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
 }
@@ -716,16 +724,17 @@ Mail slice shapes and picks (agent, from slice B):
 - "`MAIL_FULL`" is `Retcode::MAIL_SPACE_OR_REST_NUM_NOT_ENOUGH` (1318), what the official
   multiserver's `addRedisMailByGame` and `addRedisMailByMuip` answer when
   `ensureSpaceForNewMail` fails; the 7.2 retcodes have no `MAIL_FULL`.
-  `PLAYER_NOT_EXIST` (7002) comes from dbgate's `player.find` by uid, asked only when the mailbox
+  `PLAYER_NOT_EXIST` (7002) comes from dbgate's `player.exists`, official muip's `isUidExist`
+  (`selectPlayerUidByUid`), so a player allocated a uid but not yet saved gets the mail, asked
+  only when the mailbox
   was never stored and the send is not an offline op's (that op's append already found the uid's
   `player_uid` row); the game holds a relayed op on it rather than parking it.
 - A `Claiming` mail is never removed by expiry or to make room, so a refused append can still
   put it back.
 - Every mail is `NotCollectible` for now: the 7.2 `MailExcelConfigData` collectible flag is under
-  an unrecovered field name. The caps are the 7.2 `CONST_VALUE_MAIL_MAX_NUM` values (1000, 1000)
-  and template `expireDays` is not read, since multi loads no pack yet (a task of its own under
-  Tasks); a mail without
-  `expire_days` lives `mail.default_expire_days`.
+  an unrecovered field name. The cap is slot 0 of the pack's `CONST_VALUE_MAIL_MAX_NUM` (7.2:
+  1000); template `expireDays` is not read (`MailExcelConfigData` is not one of 017's tables), so a
+  mail without `expire_days` lives `mail.default_expire_days`.
 - A global mail whose window has not opened stays pending: `global_cursor` only passes settled
   ids and `globals_above_cursor` holds the settled ones above it, so a newer mail delivered first
   never makes the older one skip. Global ids are `max(highest stored + 1, unix seconds at send)`,
@@ -777,9 +786,9 @@ pub struct SocialRecord {
 pub struct Friendship { pub since: UnixMillis, pub remark: String }
 
 pub struct SocialLimits {
-    pub max_friends: usize,       // config social.max_friends, 45
-    pub max_asks: usize,          // config social.max_asks, 50
-    pub max_blacklist: usize,     // config social.max_blacklist, 50
+    pub max_friends: usize,       // CONST_VALUE_SOCIAL_CONFIG slot 0 (7.2: 200), or config
+    pub max_asks: usize,          // slot 1 (50), or config social.max_asks
+    pub max_blacklist: usize,     // slot 2 (50), or config; "unlimited" is usize::MAX
     pub friend_caps_at_ask: bool, // config social.friend_caps_at_ask, false
 }
 
@@ -819,10 +828,13 @@ their first login (agent).
 
 The official limits are data: `SocialHandler` reads them from `CONST_VALUE_SOCIAL_CONFIG` through
 `getFriendLimitNum`, `getAskFriendLimitNum` and `getPlayerBlacklistNum`, whose bodies are not in
-hk4e-sources, so which of the 7.2 row's six params (`200, 50, 50, 30, 50, 10`) is which is
-unknown. Until the mapping is recovered from the 7.2 client (the friend list shows its cap), the
-limits are the config values above; once it is, the table's values become the defaults and config
-still overrides them.
+hk4e-sources. Human answer (2026-11-19): "200 is the in-game displayed friends limit. 200/50/50
+seems appropriate. Blacklist may be unlimited potentially, but unsure. You might be able to make
+it configurable." So the friend cap is slot 0, the ask cap slot 1 and the blacklist cap slot 2 of
+the 7.2 row (`200, 50, 50, 30, 50, 10`), read by `limits.rs` from the pack at start; each of
+`[multi.social] max_friends`, `max_asks` and `max_blacklist` replaces its slot when set (the slot
+is then not read), and `max_blacklist = "unlimited"` lifts that cap. A slot needed and missing,
+or 0, refuses the start (`MultiError::Limits`).
 
 Friend operations lock both records in ascending uid order, the lower one saved last. The request is
 served by the partition of the lower uid (the game addresses it there), which locks its record,
@@ -903,8 +915,9 @@ impl Conversation {
 ```
 
 `social.chat.send` (`SendPrivateChatReq { from, to, body }`), served by the partition of the
-pair's lower uid: both must be friends and neither in the other's blacklist; text over
-`social.chat_text_max_bytes` (500) or empty is refused. Append, save the conversation; on the
+pair's lower uid: both must be friends and neither in the other's blacklist; a text is checked
+with common's `check_chat_text`, the game's own check (066; official 3.4 checks only on the game,
+the multiserver's `onServerPrivateChatReq` checks friendship alone), so the two agree. Append, save the conversation; on the
 first message also add each to the other's `chat_peers` (two more writes, once per pair, the
 higher uid's through `peer.apply`). Reply `{ seq, at }`; push `ChatReceived { message }` to `to`
 if online. The sender's game echoes `PrivateChatNotify` to the sender itself (066). This is how
@@ -960,8 +973,8 @@ Social slice shapes and picks (agent, from slice C):
 - A block ends the friendship on both sides and an accept needs a live ask, which a block drops
   both ways, so friends are never blocked. `chat.send` therefore checks only the lower uid's
   friendship and is refused `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`; an empty text is
-  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, one over `chat_text_max_bytes` is
-  `PRIVATE_CHAT_CONTENT_TOO_LONG`. The first message adds the higher uid's `chat_peers` entry
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, and the rest of common's `check_chat_text` answers its
+  retcodes. The first message adds the higher uid's `chat_peers` entry
   through `peer.apply` before the lower one, so a failed peer half is retried by the next
   message. `chat.pull` between non-friends is refused `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND` and a
   `chat.read` between them is dropped (a topic has no reply for official 3.4's
@@ -1358,6 +1371,8 @@ pub struct MultiConfig {                 // [multi]
     pub gcg: GcgConfig,                  // [multi.gcg], 037; operation_timers (076), default none
     #[serde(skip)]
     pub heartbeat_interval: Duration,    // [broker] heartbeat_interval_ms, as dbgate reads it
+    #[serde(skip)]
+    pub resources: ResourcesConfig,      // [resources], the game's pack
 }
 pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError>;   // 022's loader shape
 ```
@@ -1375,17 +1390,24 @@ default_expire_days = 30
 claim_retry_ms = 30000
 
 [multi.social]
-max_friends = 45        # until CONST_VALUE_SOCIAL_CONFIG's params are mapped (above)
-max_asks = 50
-max_blacklist = 50
+# max_friends = 200      unset: CONST_VALUE_SOCIAL_CONFIG slot 0 of the pack
+# max_asks = 50          unset: slot 1
+# max_blacklist = 50     unset: slot 2; a count or "unlimited"
 chat_history = 100      # official appendPrivateChat trim
-chat_text_max_bytes = 500
 friend_caps_at_ask = false  # official checks friend caps at accept only
 ```
 
 Mail caps are read from `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), which 017 loads
-as `ConstValues` in `Area::Item`, so multi loads `Area::Item` and `MailExcelConfigData` from the
-pack (016). Social limits are config until their table params are mapped (above).
+as `ConstValues` in `Area::Item`, so multi reads the game's `[resources]` and `run` loads
+`Area::Item` and `Area::Dungeon` on a blocking thread, after the twin and partition count checks;
+the social caps come from the same table (above), and the dungeon rows give 037's match sizes
+(`DungeonPlayers`, 2 for `DUNGEON_CHESS`). `MailExcelConfigData` is not one of 017's tables, so
+template `expireDays` is still not read. Services take their caps as arguments
+(`MailService::new(broker, config, caps)`, `SocialService::new(broker, config, limits)`), so their
+tests pass caps directly. Not loaded yet, though the human answer names them: the rest of the match
+rules (037's dungeon sub types, `MatchNewRuleExcelConfigData`, `MpPlayMatchExcelConfigData`; no 017
+table and unconfirmed field names) and the `Server/ActivitySchedule` overlay (no reader in
+`open-shen-resources`).
 
 ### Metrics
 
@@ -1448,7 +1470,13 @@ before the feature responds.
 
 `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), `MailExcelConfigData` (`expireDays`,
 text hashes for template mails); both exist for 7.2 with real field names.
-`CONST_VALUE_SOCIAL_CONFIG` (7.2 `200, 50, 50, 30, 50, 10`): present, param meanings to recover.
+`CONST_VALUE_SOCIAL_CONFIG` (7.2 `200, 50, 50, 30, 50, 10`): slots 0 to 2 are the friend, ask
+and blacklist caps (human answer); the other three are not read.
+`CONST_VALUE_MP_CHAT_PARAM` (7.2 `100, 80, 1, 8, 8, 60`): slot 1 is `MpChatTextMaxLen` (agent
+reading of official 3.4: `ConstValueExcelConfigMgr` keeps `mp_chat_cached_max_count_`,
+`mp_chat_text_max_len_`, an unnamed field, `mp_chat_check_interval_`, `mp_chat_check_num_` and
+`mp_chat_check_cd_` in that order, and 100 matches the 100-line chat trim), common's
+`CHAT_TEXT_MAX_CHARS`, which `limits.rs`'s real-pack test pins.
 Calendar: `Server/ActivitySchedule` (overlay, no 7.2 rows) is the only pack source. Gacha
 banner windows and battle pass seasons have no data source (063, 064) and are operator entries.
 
@@ -1613,13 +1641,13 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `mail/service.rs`, including the claim flow, its revert test and its retry test, and
   `insert_from_op` for 065's durable mails.
 - [x] `mail/retry.rs`: the stuck-claim task, tests first.
-- [ ] Load `Area::Item` in `run` (`MultiError::Resources`) and build `MailCaps` from
-  `CONST_VALUE_MAIL_MAX_NUM`; needs a pack path in multi's config and a pack-free way to run the
-  crate's tests, which no plan settles yet.
+- [x] Load `Area::Item` in `run` (`MultiError::Resources`) and build `MailCaps` from
+  `CONST_VALUE_MAIL_MAX_NUM`; multi reads `[resources]` and its services take caps directly.
 - [x] `social/record.rs`, `brief.rs`, `chat.rs` tests, then implement.
 - [x] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
-- [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
-  blacklist cap from the 7.2 client; make the table the default source once mapped.
+- [x] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
+  blacklist cap from the 7.2 client; make the table the default source once mapped (human answer:
+  slots 0, 1 and 2).
 - [x] `offline.rs`: `append` and the add handler.
 - [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
   `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
@@ -1866,3 +1894,21 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.
 - [11-19-2026] (22:37:11) From 022: the all-in-one now starts multi in its `Services` stage with
   `load_config` and `run` as they are; nothing in this crate changed.
+- [11-20-2026] (01:03:16) Answer batch (human, 2026-11-19): multi reads `[resources]` and `run` loads
+  `Area::Item` (`limits.rs`, `MultiError::{Resources, Limits}`): the mail cap from
+  `CONST_VALUE_MAIL_MAX_NUM` and the friend, ask and blacklist caps from slots 0 to 2 of
+  `CONST_VALUE_SOCIAL_CONFIG` (200, 50, 50), each overridable in `[multi.social]`,
+  `max_blacklist = "unlimited"` lifting its cap; services take caps directly. `chat.send` runs
+  common's `check_chat_text`, the game's own official 3.4 check (80 characters, no control
+  character or emoji), and `chat_text_max_bytes` is gone. Admin and global mails carry at most 20
+  items (official muip), game mails 50. The mail send's player check is dbgate's new
+  `player.exists` (the `player_uid` row, official `isUidExist`), so a plain send to a player not
+  yet saved succeeds as official; `player.find` is admin's alone again. A delivered global mail
+  already expired at its window's end. The compose files mount the pack in multi. Not built:
+  the match rules and the activity schedule overlay (no tables to load). New tests were seen
+  failing first; three in-game checks added, unrun.
+- [11-20-2026] (01:52:14) Fix review: a stored global mail loads under the old 50-item cap
+  (`send_global` keeps the admin 20), so one stored before the cap dropped is still delivered;
+  multi also loads `Area::Dungeon` for 037's `DUNGEON_CHESS` match cap; `R.dbgate.player.exists`
+  is in 011's catalogue and the removed `chat_text_max_bytes` in the changelog. New tests were
+  seen failing first.

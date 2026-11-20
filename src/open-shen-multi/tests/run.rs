@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use open_shen_multi::{MultiConfig, MultiError, MultiService, run};
+use open_shen_resources::ResourcesConfig;
 use open_shen_transport::catalogue::{multi, node};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{GetFriendsReq, GetMailsReq, ListServersRsp, ServerInfo};
@@ -37,11 +38,17 @@ async fn fake_node(bus: &InProcessBus, servers: Vec<ServerInfo>, tasks: &mut Joi
     });
 }
 
+const PACK: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../crates/open-shen-resources/tests/fixtures/pack-minimal"
+);
+
 fn config(services: &[MultiService], partitions: u16, serve: &[u16]) -> MultiConfig {
     MultiConfig {
         services: services.to_vec(),
         partitions,
         serve: serve.iter().copied().map(Partition).collect(),
+        resources: ResourcesConfig { path: PACK.into() },
         ..MultiConfig::default()
     }
 }
