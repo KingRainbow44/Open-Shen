@@ -16,12 +16,12 @@ use open_shen_transport::proto::{
     MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
 use open_shen_types::Uid;
-use open_shen_world_scene::enter::LeavingWorld;
 use open_shen_world_scene::world::WorldState;
 use tokio::sync::oneshot;
 use tracing::warn;
 
 use super::ServerCalls;
+use crate::save::LeaveReason;
 
 /// Well inside multi's 180 s listing expiry.
 const REFRESH: Duration = Duration::from_secs(60);
@@ -38,7 +38,6 @@ struct LastPublish(Option<oneshot::Receiver<()>>);
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, on_login);
-    r.on_player(PlayerPhase::Leaving, on_leaving);
     r.react(|schedule| {
         schedule.add_systems(publish_changed.in_set(Phase::Player));
     });
@@ -132,14 +131,16 @@ fn refresh(world: &mut World, fired: Fired) {
     }
 }
 
-/// A transfer's target world lists the player at its login, and a removal could overtake that.
-fn on_leaving(world: &mut World, player: Entity) {
-    if world.get::<LeavingWorld>(player).is_some() {
+/// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
+pub(crate) fn is_listed(world: &World, player: Entity) -> bool {
+    world.get::<LastListing>(player).is_some()
+}
+
+/// A transfer stays listed: its target world lists the player again at login.
+pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason) {
+    if matches!(reason, LeaveReason::Transfer(_)) {
         return;
     }
-    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
-        return;
-    };
 
     let removed = RemoveMpStatusNotify {
         uid: uid.0,
@@ -222,10 +223,11 @@ async fn in_turn<T>(
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use open_shen_proto::game::PlayerLogoutReq;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::testing::{self, GUEST, HOST, set_mp_setting};
+    use crate::coop::testing::{self, Coop, GUEST, HOST, set_mp_setting};
 
     #[test]
     fn a_solo_owner_is_listed_with_its_card() {
@@ -298,5 +300,26 @@ mod tests {
         second.await.unwrap();
 
         assert_eq!(*order.lock().unwrap(), [1, 2]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_logout_takes_the_player_off_the_directory() {
+        let coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        let logout = PlayerLogoutReq::default().into();
+        coop.harness.gate.send_packet(7, logout, 10);
+        assert_eq!(removals.next().await, HOST.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guest_moving_to_the_host_stays_listed() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        coop.join().await;
+        removals.none().await;
+        coop.shutdown().await;
     }
 }

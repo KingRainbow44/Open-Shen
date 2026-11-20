@@ -30,6 +30,7 @@ pub use state::Backoff;
 use crate::coop::{self, Target};
 use crate::login::node::{publish_status, status, went_offline};
 use crate::login::{OnlineEntry, PendingTransfer};
+use crate::multi::mp;
 use crate::runtime::{Route, RuntimeEnv, SessionRef, WorldCx, WorldKey, defer};
 use cadence::LastSave;
 use queue::{AfterAck, AggregateKey, ProfileSummary, SaveBody, SaveJob};
@@ -103,6 +104,7 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
     let held_again =
         reason == LeaveReason::GraceExpired && cx.world.get::<HeldAgain>(player).is_some();
     let after_ack = offline::after_ack(cx.world, player);
+    let listed = mp::is_listed(cx.world, player);
     let extracted = match (cx.registry.extract_player(cx.world, uid), on_abort) {
         // A foreign write saves nothing, so a failed snapshot changes nothing for it.
         (extracted, _) if reason == LeaveReason::ForeignWrite => extracted,
@@ -119,6 +121,9 @@ fn leave(cx: &mut WorldCx<'_>, uid: Uid, reason: LeaveReason, on_abort: OnAbort)
         (extracted, _) => extracted,
     };
     login.cancel_hold(uid);
+    if listed {
+        mp::on_leave(cx.world, uid, reason);
+    }
     if cx.world.get_entity(player).is_ok() {
         cx.world.despawn(player);
     }
