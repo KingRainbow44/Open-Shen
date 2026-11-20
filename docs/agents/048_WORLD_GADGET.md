@@ -2226,7 +2226,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `raise_now`, so a reach stop's triggers run before `stop` sends `PlatformStopRouteNotify`. Test
   `a_reach_stop_runs_its_triggers_before_the_stop_notify` (with a `RecordSent` probe in
   `testing.rs`), seen failing first.
-- [11-20-2026] (01:12:40) Human answer (2026-11-19) on a route that fails official init, "follow
+- [11-20-2026] (00:59:30) Human answer (2026-11-19) on a route that fails official init, "follow
   official (keep it half-built)": `SimRoute::new` always builds, half built on a too slow
   waypoint or no points; `simulate` reports `failed` on a missing point, which `update` and `stop`
   honour as official; `set_route`, `last_point` and `set_route_index_to_next` follow official
@@ -2235,7 +2235,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `an_empty_route_starts_and_stops_without_moving` and
   `a_change_to_a_half_built_route_keeps_it_and_sends_nothing`, seen failing first, and
   `a_still_waypoint_leaves_the_route_half_built_with_the_points_before_it`.
-- [11-20-2026] (01:31:05) Human answer (2026-11-19) on level-less script gadgets, "follow
+- [11-20-2026] (01:02:10) Human answer (2026-11-19) on level-less script gadgets, "follow
   official, refuse to spawn": official `Gadget::init` fails when `assignProp` finds no
   `GadgetCurveExcelConfigData` curve at the level for a `GadgetPropExcelConfigData` row
   ("findCurveInfo hp fails"), so world-combat's `gadget_combat` is now `None` there and
