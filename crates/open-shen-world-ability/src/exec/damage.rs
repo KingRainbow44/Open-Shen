@@ -676,6 +676,18 @@ mod tests {
         let delay = named("MoonShockDamageDelayMixin");
         let delay = abilities(&mut stage, Vec::new(), vec![delay]);
         assert_eq!(recompute(&mut stage, delay), Some(100.0));
+
+        let mut stage = self::stage();
+        let plain = abilities(&mut stage, Vec::new(), Vec::new());
+        let monster = stage.monster;
+        in_modifier(&mut stage, monster, "AttachToStateIDMixin");
+        assert_eq!(recompute(&mut stage, plain), Some(100.0));
+
+        let mut stage = self::stage();
+        let plain = abilities(&mut stage, Vec::new(), Vec::new());
+        let avatar = stage.avatar;
+        in_modifier(&mut stage, avatar, "AttachToStateIDMixin");
+        assert_eq!(recompute(&mut stage, plain), Some(100.0));
     }
 
     /// Gives `holder` a modifier holding mixin `name`, where the 7.2 pack puts these kinds.
