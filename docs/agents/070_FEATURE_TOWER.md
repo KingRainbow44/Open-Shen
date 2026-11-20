@@ -202,10 +202,11 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
 
 1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
 2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
-3. `TowerProgress` resets to `Idle`. A run inside a level is left for 050's settle and marked
-   `reset_pending` (saved); every refresh, changed or not, then runs `reset_stale_run`, which
-   resets a pending run once it is out of the level, whatever its floor: 7.2 schedules share
-   floor ids, so the lineup cannot tell a stale run (official never resets it; agent).
+3. A run on a schedule floor (not in `entrance`, floor indexes 9 to 12, whose records step 2
+   removed) resets to `Idle`; a run on an entrance floor (1 to 8) is kept (human, 11-19-2026;
+   official never resets it). A schedule floor run inside a level is left for 050's settle and
+   marked `reset_pending` (saved); every refresh, changed or not, then runs `reset_stale_run`,
+   which resets a pending run once it is out of the level.
 4. `schedule = current`, `first_interact_done` clears, an empty summary is inserted for it,
    `summaries` is trimmed to 12 (lowest ids first, never the one just started), and the first
    entrance floor gets a record (official `internalStartSchedule`).
@@ -431,7 +432,7 @@ Unit tests:
   `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`,
   `the_trim_never_drops_the_summary_just_started`,
   `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
-  `a_pending_reset_waits_for_the_level_to_end`,
+  `a_run_on_an_entrance_floor_survives_a_rollover`, `a_pending_reset_waits_for_the_level_to_end`,
   `a_chosen_run_with_no_rollover_survives_every_refresh`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
@@ -466,6 +467,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   are recorded and the teams stay chosen.
 - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
   rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
+- [ ] **In-game:** pick teams for floor 10 and leave before the rollover (admin-set clock), then
+  log in after it; the Abyss menu shows no run in progress. Do the same on floor 5; its picked
+  teams are still there.
 
 ## References
 
@@ -573,3 +577,9 @@ None.
   Still unmapped, with what was tried in 009: `TowerAllDataRsp`'s `commemorative_reward_id`,
   `valid_tower_record_num`, `skip_to_floor_index`, `daily_floor_id` and `daily_level_index`, and
   `TowerMonthlyCombatRecord`'s five single pairs.
+- [11-20-2026] (00:43:49) Human answer applied on `fix/player-core-answer-batch`: a rollover drops
+  the in-progress run only when it is on a schedule floor (9 to 12), once out of the level, and
+  keeps a run on floors 1 to 8; the 22:08:10 "whatever its floor" rule is replaced (design step
+  3). Checked: floor records 1 to 8 are kept and 9 to 12 removed per schedule, as built. Test
+  `a_run_on_an_entrance_floor_survives_a_rollover`; in-game check recorded unticked in the
+  crate's `INDEX.md`.

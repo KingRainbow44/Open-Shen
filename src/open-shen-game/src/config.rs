@@ -291,7 +291,7 @@ pub struct PlayerSection {
     pub teams: TeamsSection,
 }
 
-/// AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, until the 7.2 team screen confirms them.
+/// Four formal teams and 20 in all, the 7.x limit (official 3.4 holds 10).
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TeamsSection {
@@ -688,6 +688,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<GameConfig, ConfigError> {
     check_audit(&game.audit)?;
     check_console(&game.console)?;
     check_mail(&game.mail)?;
+    check_teams(game.player.teams)?;
     let resources = doc.section("resources")?;
     let broker: BrokerConfig = doc.section("broker")?;
     Ok(GameConfig {
@@ -785,6 +786,24 @@ fn check_console(section: &ConsoleConfig) -> Result<(), ConfigError> {
     }
     if section.reply_timeout_ms == 0 {
         return Err(invalid("reply_timeout_ms", "must be at least 1".into()));
+    }
+    Ok(())
+}
+
+fn check_teams(section: TeamsSection) -> Result<(), ConfigError> {
+    let invalid = |key, detail| ConfigError::Invalid {
+        path: "game.player.teams".into(),
+        key,
+        detail,
+    };
+    // Official `isFormalTeam` is `team_id <= 4`, and saves keep the born presets.
+    if section.default_teams != 4 {
+        let detail = "formal teams are fixed at 4".into();
+        return Err(invalid("default_teams", detail));
+    }
+    if section.max_teams < section.default_teams {
+        let detail = format!("{} is below default_teams", section.max_teams);
+        return Err(invalid("max_teams", detail));
     }
     Ok(())
 }
@@ -1186,6 +1205,21 @@ check_every_ms = 5000
             .player
             .teams;
         assert_eq!((teams.default_teams, teams.max_teams), (4, 10));
+    }
+
+    #[test]
+    fn the_team_section_refuses_other_than_four_formal_teams_and_fewer_teams_than_formal() {
+        let refused = |extra: &str| match load(extra) {
+            Err(ConfigError::Invalid { path, key, .. }) => (path, key),
+            other => panic!("expected an invalid team section, got {other:?}"),
+        };
+        for formal in [0, 3, 5] {
+            let odd = refused(&format!("[game.player.teams]\ndefault_teams = {formal}\n"));
+            assert_eq!(odd, ("game.player.teams".into(), "default_teams"));
+        }
+        let short = refused("[game.player.teams]\nmax_teams = 3\n");
+        assert_eq!(short, ("game.player.teams".into(), "max_teams"));
+        assert!(load("[game.player.teams]\ndefault_teams = 4\nmax_teams = 4\n").is_ok());
     }
 
     #[test]
