@@ -1816,8 +1816,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   owner's map areas (057's `MapAreas` over the rows), as official reads the host's
   `PlayerSceneComp`. The dynamic group and flow suite execs cross through the quest seam into
   046 only; nothing in the scene core changed.
-- [11-20-2026] (11:45:00) `SCENE_ENTITY_ID` is now `0x98100001`, the id the 7.2 client names the
+- [11-20-2026] (11:11:25) `SCENE_ENTITY_ID` is now `0x98100001`, the id the 7.2 client names the
   scene by in its ability invokes (`target_id`, `attacker_id`); 3.4's `0x13800001` reads as a
   monster at shift 27. `no_allocated_id_can_be_the_scene_entity_id` now asserts its category
   (19) is none the server allocates, and a second test pins the 7.2 value.
-
