@@ -211,12 +211,11 @@ pub enum Cond {
     GuardHp { group: GroupId, config: ConfigId, min_percent: u32, percent: u32 },
     Child { kind: CondKind, goal: u32, count: u32 },        // ChildSucc, ChildFail
     Counter { kind: CondKind, goal: u32, count: u32 },      // damage, reactions, shield, Lua
-    Unnatural { group: GroupId, goal: u32, count: u32 },
 }
 
 #[derive(Clone, Debug)]
 pub enum CondInput<'a> {
-    MonsterDied { group: GroupId, config: ConfigId, cause: DeathCause, at_ms: u64 },
+    MonsterDied { group: GroupId, config: ConfigId, at_ms: u64 },
     AvatarDied, AvatarBeaten, AvatarFrozen,
     TriggerFired { group: GroupId, tag: &'a str },
     GuardHp { group: GroupId, config: ConfigId, percent: u32 },
@@ -225,9 +224,6 @@ pub enum CondInput<'a> {
     LuaProgress { delta: u32 },
     Clock { now_ms: u64 },
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeathCause { Natural, Unnatural }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReactionClass { Crystallize, Swirl, Other }
@@ -268,8 +264,10 @@ Rules per condition (agent unless marked official; each is one `apply` arm):
   dies.
 - `Child`: counts settled children of the matching result; `ChildSucc` is a Goal, `ChildFail` a
   Limit broken at `goal`.
-- `Counter` and `Unnatural`: count; `Met` at `goal`. `Unnatural` counts monster deaths with
-  `DeathCause::Unnatural` (fall, drown; 049 sets it).
+- `Counter`: count; `Met` at `goal`.
+- `UnnaturalCount` (official `ChallengeCondUnnaturalCount`) is not built: no challenge type
+  composes it in official 3.4 or in the 7.2 client's 25 types. Official counts every death in
+  its group (0: any) with no cause check, meets at its limit, and is already met at init.
 - `FlightGetBadge` is not built (activity content); a type composing it is refused at begin.
 
 ### Challenges (`mod.rs`)
@@ -431,7 +429,7 @@ carries `father_index`. A father that finishes stops its running children with `
 
 ```rust
 pub struct MonsterDeath { pub scene: Entity, pub group: GroupId, pub config: ConfigId,
-                          pub monster: MonsterId, pub cause: DeathCause, pub killer: Option<Uid> }
+                          pub monster: MonsterId, pub killer: Option<Uid> }
 pub fn on_monster_died(world: &mut World, death: &MonsterDeath);
 ```
 
@@ -670,12 +668,20 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 
 ## Open questions
 
-- The 7.2 `DungeonChallengeConfigData` gives some children `isSuccessWhenNotSettled` (the
-  sandworm's 2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a field 3.4 lacks;
-  `DungeonChallengeRow` parses it as `is_success_when_not_settled` but nothing reads it. As
-  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father;
-  the 7.2 client likely expects a success there. Does the server read the field and settle such
-  a child as a success when its time runs out?
+- The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
+  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks;
+  `DungeonChallengeRow` parses it as `is_success_when_not_settled` and nothing reads it. As
+  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father.
+  What does the server do with the flag? Not settled by the 7.2 client: its challenge row holds
+  eight bools filled by a per-row bit mask, and no reader of them was found, so neither which
+  bool this is nor what the client does with it is known. In official 3.4 a child settles
+  (`onChildSettle`) on every finish, a timeout included; only a child still running when its
+  father ends goes unsettled (no settle, sent as a live `ChallengeBrief`). Flagged rows include
+  `TRIGGER_COUNT` children with no time condition and `SURVIVE` (`AllTime`, which already
+  succeeds at its time), so the name reads as "an unsettled child counts as a success when its
+  father ends", not "a timed-out child succeeds". The sandworm script treats both outcomes of
+  2012003 alike (stops the father as a success, spawns the chest). Settle with a capture of a
+  father ending over a running flagged child, or the client's reader of the flag.
 
 ## Progress
 
@@ -749,3 +755,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   3.4 (`challenge_comp.cpp` reads `is_settle_when_all_related_player_exit_sight_as_child` from
   `DungeonExcelConfig`), so only its 7.2 `DungeonChallengeConfigData` column is missing, to locate
   through the 3.4 name in 018's name map.
+- [11-20-2026] (11:36:24) `UnnaturalCount` traced, human answer "KEEP, find its source": the
+  roadmap's `Unnatural` is official `ChallengeCondUnnaturalCount` (`ChallengeCondType` 9,
+  `challenge_condition.cpp`). Official `buildConditionAndParams` and `startFatherChallenge` never
+  create it, and the 7.2 client knows the same 25 challenge types, so no row reaches it. It counts
+  every monster death of its group (0: any) with no cause check, meets at its limit and calls
+  `setMeet` already at init. Not built (unreachable); the design's `DeathCause` is dropped as
+  non-official, and the rule text says so.
+- [11-20-2026] (11:36:24) `isSuccessWhenNotSettled`, human answer "verify via 7.2 client, then
+  build": not settled by static recovery, so nothing built; the open question records what was
+  found and why the timed-out-child-succeeds pick is not supported.
