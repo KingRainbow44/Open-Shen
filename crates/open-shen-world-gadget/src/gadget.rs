@@ -9,7 +9,7 @@ use open_shen_proto::game::{
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
-use open_shen_world_combat::{HpOutcome, HpReason, init_gadget_props, kill};
+use open_shen_world_combat::{HpOutcome, HpReason, gadget_combat, init_gadget_props, kill};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -169,6 +169,11 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         .get(spawn.gadget_id)
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
+    // Official `Gadget::init` refuses any gadget here; drops and client gadgets still spawn bare.
+    let refused = spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
+    if refused {
+        return Err(SpawnError::NoGadgetCurve(spawn.gadget_id, spawn.level));
+    }
     // Official `GadgetScriptConfig::getVisionLevel`: the script's gadget, not the gather swap.
     let level = match spawn.script {
         Some(script) => script
@@ -533,12 +538,13 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
 mod tests {
     use open_shen_proto::game::{AbilitySyncStateInfo, SceneEntityAppearNotify, scene_entity_info};
     use open_shen_types::Vec3;
+    use open_shen_world_combat::FightProps;
     use open_shen_world_group::records::GroupRecords;
 
     use super::*;
     use crate::testing::{
-        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, NEARBY_PLANT,
-        NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT,
+        CHEST, FLOWER, FLOWER_ITEM, GATHER_POINT, HALF_REMOTE, Harness, IN_AIR_POINT, LEVELED,
+        NEARBY_PLANT, NEARBY_POINT, OWNER, PLAIN, SEARCH_POINT,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -886,6 +892,26 @@ mod tests {
         let (harness, _, gadget) = loaded(&source);
         assert!(harness.world.get::<Gather>(gadget).is_none());
         assert!(harness.world.get::<Chest>(gadget).is_some());
+    }
+
+    #[test]
+    fn a_script_gadget_without_a_curve_at_its_level_is_refused() {
+        let source = format!(
+            "gadgets = {{
+               {{ config_id = 1, gadget_id = {LEVELED}, pos = {{ x = 150, y = 0, z = 150 }} }},
+               {{ config_id = 2, gadget_id = {LEVELED}, pos = {{ x = 152, y = 0, z = 150 }},                  level = 1 }},
+             }}
+             init_config = {{ suite = 1 }}
+             suites = {{ {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}
+"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+
+        assert_eq!(harness.gadget(group, 1), None);
+        let leveled = harness.gadget(group, 2).unwrap();
+        assert!(harness.world.get::<FightProps>(leveled).is_some());
     }
 
     #[test]

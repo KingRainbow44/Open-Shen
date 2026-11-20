@@ -215,7 +215,9 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 
 `spawn_gadget`:
 
-1. `GadgetRow` must exist (`SpawnError::UnknownGadget`).
+1. `GadgetRow` must exist (`SpawnError::UnknownGadget`). A script gadget whose
+   `GadgetPropExcelConfigData` row has no curve at its level is refused
+   (`SpawnError::NoGadgetCurve`, official `Gadget::init` failing in `assignProp`).
 2. Spawn the entity with `Gadget`, `GadgetStateComp`, `Interactable`, `CreatureLevel` and the
    kind component from the classification above.
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
@@ -2165,7 +2167,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   line above: a group gadget spawns at `group_spawn_level` (official `Group::createGadget` lifts
   the script level by the owner's world level through `getAdjustedLevel`, as monsters), so only
   a level-less gadget at world level 0, in a dungeon or in a group ignoring the world level keeps
-  level 0 and gets no props; the group revise level is still not kept. A gadget death drop rolls
+  level 0 and gets no props (refused since, see 11-20-2026); the group revise level is still not
+  kept. A gadget death drop rolls
   at each owner's level, not the scene owner's (official `dropItemsForPlayers`). A script kill
   followed by a create of the same config in one action no longer records the new gadget dead.
   The ore vein does not break on this branch: its 7.2 config has 99999 HP and breaks when the
@@ -2232,3 +2235,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `an_empty_route_starts_and_stops_without_moving` and
   `a_change_to_a_half_built_route_keeps_it_and_sends_nothing`, seen failing first, and
   `a_still_waypoint_leaves_the_route_half_built_with_the_points_before_it`.
+- [11-20-2026] (01:31:05) Human answer (2026-11-19) on level-less script gadgets, "follow
+  official, refuse to spawn": official `Gadget::init` fails when `assignProp` finds no
+  `GadgetCurveExcelConfigData` curve at the level for a `GadgetPropExcelConfigData` row
+  ("findCurveInfo hp fails"), so world-combat's `gadget_combat` is now `None` there and
+  `spawn_gadget` refuses a script gadget with `SpawnError::NoGadgetCurve` (046 logs it and the
+  member stays out). Other spawns (drops, client gadgets) still spawn without props, though
+  official refuses those too. The 561 pack gadgets this hits are listed in
+  `docs/wiki/missing-resources/gadget-levels.md`, written by the `missing_chest_drops` example.
+  Test `a_script_gadget_without_a_curve_at_its_level_is_refused`, seen failing first. In-game
+  check recorded unticked on `gadget.rs`; not run.

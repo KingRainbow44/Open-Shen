@@ -11,6 +11,9 @@ pub enum SpawnError {
     UnknownMonster(MonsterId),
     #[error("npc {0} is not in NpcExcelConfigData")]
     UnknownNpc(NpcId),
+    /// Official `Gadget::init` fails on `assignProp`: a prop row with no curve at this level.
+    #[error("gadget {0} has no GadgetCurveExcelConfigData row for level {1}")]
+    NoGadgetCurve(GadgetId, u32),
     #[error(transparent)]
     Scene(#[from] SceneError),
 }
@@ -21,6 +24,7 @@ impl From<SpawnError> for GroupSpawnError {
             SpawnError::UnknownGadget(id) => ("GadgetExcelConfigData", id.0),
             SpawnError::UnknownMonster(id) => ("MonsterExcelConfigData", id.0),
             SpawnError::UnknownNpc(id) => ("NpcExcelConfigData", id.0),
+            SpawnError::NoGadgetCurve(_, level) => ("GadgetCurveExcelConfigData", level),
             SpawnError::Scene(error) => return Self::Scene(error),
         };
         Self::NoRow { table, id }

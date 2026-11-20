@@ -14,7 +14,7 @@ monster weapons and the monster death pipeline.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
   chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
-  and the empty drop rows by table. Prints and
+  the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
@@ -106,13 +106,17 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (props from world-combat's
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (a script gadget whose prop row has
+  no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks.
+  - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
+    basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
+    `GadgetCurveExcelConfigData` row for level 0.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach

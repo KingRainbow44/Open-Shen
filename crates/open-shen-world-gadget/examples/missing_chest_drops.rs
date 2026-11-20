@@ -1,4 +1,4 @@
-//! Writes the `docs/wiki/missing-resources/` lists of chests and drop rows the pack leaves empty.
+//! Writes the `docs/wiki/missing-resources/` lists of chests, drop rows and gadget levels.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
@@ -6,11 +6,14 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use open_shen_lua::{ChunkKey, GadgetScript, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits};
+use open_shen_lua::{
+    BlockGroupEntry, ChunkKey, GadgetScript, LuaError, SandboxSpec, ScriptCache, Vm, VmLimits,
+};
 use open_shen_resources::{
     Area, Lang, NameKind, PackDir, Presence, ResourcePack, ResourcesConfig, read_rows,
 };
-use open_shen_types::{BlockId, DropId, GroupId, SceneId};
+use open_shen_types::{BlockId, DropId, GroupId, SceneId, SceneType};
+use open_shen_world_combat::gadget_combat;
 use open_shen_world_gadget::GadgetType;
 use open_shen_world_gadget::gather::{created_gadget_id, gather_row_for};
 
@@ -31,8 +34,20 @@ struct SceneChest {
     name: String,
 }
 
+/// A script gadget with no `level` whose prop row has no curve at level 0, refused at that level.
+struct LevellessGadget {
+    scene: SceneId,
+    block: BlockId,
+    group: GroupId,
+    script: GadgetScript,
+    name: String,
+    /// Its group ignores the world level, or it sits in a dungeon: level 0 for every player.
+    always: bool,
+}
+
 struct Scan {
     chests: Vec<SceneChest>,
+    levelless: Vec<LevellessGadget>,
     failed: usize,
 }
 
@@ -43,7 +58,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     let pack = PackDir::open(&ResourcesConfig { path: pack.into() })?;
-    let data = ResourcePack::load_from(&pack, &[Area::Gadget, Area::Drop, Area::Names])?;
+    let areas = [Area::Gadget, Area::Drop, Area::Names, Area::Scene];
+    let data = ResourcePack::load_from(&pack, &areas)?;
     let mut scenes: Vec<SceneId> = pack
         .read_scene_meta_scripts()?
         .iter()
@@ -53,8 +69,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let scan = scene_chests(&pack, &data, &scenes)?;
     let sub_rows = sub_table_ids(&pack)?;
     eprintln!(
-        "{} common chests, {} scripts skipped",
+        "{} common chests, {} level-less gadgets, {} scripts skipped",
         scan.chests.len(),
+        scan.levelless.len(),
         scan.failed
     );
 
@@ -69,6 +86,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         out.join("empty-drop-rows.md"),
         empty_rows(&data, &scan, &sub_rows),
     )?;
+    fs::write(out.join("gadget-levels.md"), levelless_gadgets(&scan))?;
 
     Ok(())
 }
@@ -93,6 +111,7 @@ fn scene_chests(
     let mut vm = Vm::new(ScriptCache::preload(pack.read_scripts()?), &sandbox, limits)?;
 
     let mut chests = Vec::new();
+    let mut levelless = Vec::new();
     let mut failed = 0;
     let mut seen = BTreeSet::new();
     for &scene in scenes {
@@ -128,13 +147,19 @@ fn scene_chests(
                 };
                 vm.unload(&ChunkKey::Group(entry.id));
                 push_chests(&mut chests, data, (scene, block, entry.id), &group.gadgets);
+                push_levelless(&mut levelless, data, (scene, block), &entry, &group.gadgets);
             }
         }
     }
 
     chests.sort_by_key(|chest| (chest.scene.0, chest.group.0, chest.script.config_id.0));
+    levelless.sort_by_key(|gadget| (gadget.scene.0, gadget.group.0, gadget.script.config_id.0));
 
-    Ok(Scan { chests, failed })
+    Ok(Scan {
+        chests,
+        levelless,
+        failed,
+    })
 }
 
 /// Counts a script that would not load; out of memory stops the run, since later loads fail too.
@@ -162,10 +187,10 @@ fn sub_table_ids(pack: &PackDir) -> Result<BTreeSet<u32>, Box<dyn Error>> {
 }
 
 /// The header line saying how many scripts the scan could not read, so a short list shows.
-fn skipped_note(scan: &Scan) -> String {
+fn skipped_note(scan: &Scan, counted: &str) -> String {
     format!(
         "{} scene, block or group scripts the pack lists failed to load (the regenerate run\n\
-         prints each one and why); chests in them are not counted here.",
+         prints each one and why); {counted} in them are not counted here.",
         scan.failed
     )
 }
@@ -198,6 +223,40 @@ fn push_chests(
             group,
             script,
             name: name.unwrap_or_default().to_owned(),
+        });
+    }
+}
+
+/// Mirrors world-gadget's `spawn_gadget` refusal at level 0, the script level with no revise.
+fn push_levelless(
+    levelless: &mut Vec<LevellessGadget>,
+    data: &ResourcePack,
+    (scene, block): (SceneId, BlockId),
+    entry: &BlockGroupEntry,
+    gadgets: &[GadgetScript],
+) {
+    let dungeon = data
+        .scene()
+        .scenes
+        .get(scene)
+        .is_some_and(|row| row.scene_type == SceneType::Dungeon);
+    for script in gadgets.iter().filter(|script| script.level == 0) {
+        let created = created_gadget_id(data, script);
+        let Some(row) = data.gadget().gadgets.get(created) else {
+            continue;
+        };
+        if gadget_combat(data.gadget(), row, 0).is_some() {
+            continue;
+        }
+
+        let name = data.names().name(NameKind::Gadget, Lang::En, created.0);
+        levelless.push(LevellessGadget {
+            scene,
+            block,
+            group: entry.id,
+            script: script.clone(),
+            name: name.unwrap_or_default().to_owned(),
+            always: dungeon || entry.is_ignore_world_level_revise,
         });
     }
 }
@@ -264,7 +323,7 @@ Do not edit this file by hand.
 
 "#,
         count = bare.len(),
-        skipped = skipped_note(scan),
+        skipped = skipped_note(scan, "chests"),
     );
     text.push_str(&chest_table(&bare, false));
 
@@ -309,7 +368,7 @@ Do not edit this file by hand.
 
 "#,
         count = empty.len(),
-        skipped = skipped_note(scan),
+        skipped = skipped_note(scan, "chests"),
     );
     text.push_str(&chest_table(&empty, true));
 
@@ -356,7 +415,7 @@ Do not edit this file by hand.
 |---------|-------|-------------------------|
 "#,
         count = empty.len(),
-        skipped = skipped_note(scan),
+        skipped = skipped_note(scan, "chests"),
     );
     for id in empty {
         let table = if sub_rows.contains(&id) {
@@ -366,6 +425,61 @@ Do not edit this file by hand.
         };
         let count = named.get(&id).copied().unwrap_or(0);
         let _ = writeln!(text, "| {id} | {table} | {count} |");
+    }
+
+    text
+}
+
+fn levelless_gadgets(scan: &Scan) -> String {
+    let mut text = format!(
+        r#"# Gadgets with no level
+
+{count} gadgets in block-listed group scripts of the pack have no `level`, and their
+`GadgetPropExcelConfigData` row has no `GadgetCurveExcelConfigData` curve at level 0. The server
+refuses to spawn such a gadget while its level stays 0, as the official server's gadget init
+fails on the missing curve: always in a dungeon or a group with `is_ignore_world_level_revise`,
+else for a world owner at world level 0, since a higher world level lifts the level.
+
+**What is missing:** each gadget's script `level`.
+
+**What a fix looks like:** `level = <n>` on the gadget's line in the group script, with `<n>` the
+level the gadget has on the official 7.2 server.
+
+**Where the fix goes:** the group script in the resource pack repository's script set, then a
+pack rebuild. Say in the pull request where each level came from.
+
+{skipped}
+
+**Regenerate:** `{REGENERATE}`.
+Do not edit this file by hand.
+
+| Scene | Block | Group | Config | Gadget | Name | Position | Refused |
+|-------|-------|-------|--------|--------|------|----------|---------|
+"#,
+        count = scan.levelless.len(),
+        skipped = skipped_note(scan, "gadgets"),
+    );
+    for gadget in &scan.levelless {
+        let script = &gadget.script;
+        let pos = script.pos;
+        let refused = if gadget.always {
+            "always"
+        } else {
+            "world level 0"
+        };
+        let _ = writeln!(
+            text,
+            "| {} | {} | {} | {} | {} | {} | {:.1}, {:.1}, {:.1} | {refused} |",
+            gadget.scene.0,
+            gadget.block.0,
+            gadget.group.0,
+            script.config_id.0,
+            script.gadget_id.0,
+            gadget.name,
+            pos.x,
+            pos.y,
+            pos.z,
+        );
     }
 
     text

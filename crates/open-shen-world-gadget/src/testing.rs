@@ -12,7 +12,8 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetInteractRow, GadgetRow,
+    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow,
     GadgetTables, GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
     MaterialRow, MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp,
     NpcRow, NpcTables, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack,
@@ -68,6 +69,8 @@ pub(crate) const ALONG_X: u32 = 7;
 pub(crate) const ALONG_Z: u32 = 8;
 /// One way along x from 150 to 190 at 10 m/s: a stop at point 2, a reach event and stop at 4.
 pub(crate) const SEELIE_ROUTE: u32 = 9;
+/// Has a `GadgetPropExcelConfigData` row whose HP curve exists at level 1 only.
+pub(crate) const LEVELED: GadgetId = GadgetId(70000010);
 /// Fails official `PlatformRoute::init` at its still second point, keeping (160, 0, 150) only.
 pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
 /// A route with no points, half built as well.
@@ -298,6 +301,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(CRATE, "Gadget", "Crate"),
         hp_row(HP_CHEST, "Chest", "HpChest"),
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
+        gadget_row(LEVELED, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -381,7 +385,32 @@ fn gadget_tables() -> GadgetTables {
                 (name.to_owned(), property)
             })
             .collect(),
+        props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
+            .unwrap(),
+        curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
+            .unwrap(),
         ..GadgetTables::default()
+    }
+}
+
+fn leveled_prop() -> GadgetPropRow {
+    GadgetPropRow {
+        id: LEVELED,
+        hp: 100.0,
+        hp_curve: "GROW_CURVE_HP".into(),
+        ..GadgetPropRow::default()
+    }
+}
+
+fn level_1_curve() -> GadgetCurveRow {
+    let hp = GadgetCurveInfo {
+        grow_curve: "GROW_CURVE_HP".to_owned(),
+        arith: "ARITH_MULTI".to_owned(),
+        value: 2.0,
+    };
+    GadgetCurveRow {
+        level: 1,
+        curve_infos: vec![hp],
     }
 }
 

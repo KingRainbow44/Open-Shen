@@ -26,29 +26,28 @@ pub struct GadgetCombat {
     pub invincible: bool,
 }
 
-/// The prop row's curve-scaled bases, else the config's flat props; creator props are not copied.
-pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> GadgetCombat {
+/// Curve-scaled prop row bases, else flat config props; `None` where official `assignProp` fails.
+pub fn gadget_combat(tables: &GadgetTables, row: &GadgetRow, level: u32) -> Option<GadgetCombat> {
     let property = tables.configs.property(&row.json_name);
     let base = match tables.props.get(row.id) {
-        Some(prop) => curve_bases(&tables.curves, prop, level),
+        Some(prop) => curve_bases(&tables.curves, prop, level)?,
         None => property
             .filter(|property| !property.use_creator_property)
             .map_or_else(Vec::new, flat_bases),
     };
 
-    GadgetCombat {
+    Some(GadgetCombat {
         base,
         lock_hp: property.is_some_and(|property| property.is_lock_hp),
         invincible: property.is_some_and(|property| property.is_invincible),
-    }
+    })
 }
 
-/// Official refuses the gadget when a curve is missing; it spawns without props here instead.
 fn curve_bases(
     curves: &Table<GadgetCurveRow>,
     prop: &GadgetPropRow,
     level: u32,
-) -> Vec<(FightProp, f32)> {
+) -> Option<Vec<(FightProp, f32)>> {
     let bases = [
         (FightProp::BaseHp, prop.hp, &prop.hp_curve),
         (FightProp::BaseAttack, prop.attack, &prop.attack_curve),
@@ -65,12 +64,12 @@ fn curve_bases(
             Some(("ARITH_ADD", value)) => base + value,
             _ => {
                 warn_no_curve(prop, grow_curve, level);
-                return Vec::new();
+                return None;
             }
         };
         scaled.push((fight_prop, value));
     }
-    scaled
+    Some(scaled)
 }
 
 fn warn_no_curve(prop: &GadgetPropRow, grow_curve: &str, level: u32) {
@@ -99,7 +98,9 @@ fn flat_bases(property: &GadgetCombatProperty) -> Vec<(FightProp, f32)> {
 /// Props at full HP, `Life` only from 0.01 HP; a gadget `gadget_combat` gives none is left alone.
 pub fn init_gadget_props(world: &mut World, gadget: Entity, row: &GadgetRow, level: u32) {
     let data = world.resource::<GameData>().0.clone();
-    let combat = gadget_combat(data.gadget(), row, level);
+    let Some(combat) = gadget_combat(data.gadget(), row, level) else {
+        return;
+    };
     if combat.base.is_empty() {
         return;
     }
@@ -192,7 +193,7 @@ mod tests {
     fn a_gadget_without_a_combat_block_gets_no_props() {
         let combat = gadget_combat(&tables(&[]), &row(PLAIN, "Plain"), 1);
 
-        assert_eq!(combat, GadgetCombat::default());
+        assert_eq!(combat, Some(GadgetCombat::default()));
     }
 
     #[test]
@@ -205,7 +206,7 @@ mod tests {
         };
         let tables = tables(&[("Leaves", invincible)]);
 
-        let combat = gadget_combat(&tables, &row(LEAVES, "Leaves"), 1);
+        let combat = gadget_combat(&tables, &row(LEAVES, "Leaves"), 1).unwrap();
 
         let expected = vec![
             (FightProp::BaseHp, 1358.4 * 5.367859),
@@ -216,10 +217,10 @@ mod tests {
     }
 
     #[test]
-    fn a_prop_row_without_a_curve_at_the_level_gives_no_props() {
+    fn a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop() {
         let combat = gadget_combat(&tables(&[]), &row(LEAVES, "Leaves"), 0);
 
-        assert!(combat.base.is_empty());
+        assert_eq!(combat, None);
     }
 
     #[test]
@@ -238,9 +239,9 @@ mod tests {
             ("Zeros", zeros),
         ]);
 
-        let ore = gadget_combat(&tables, &row(ORE, "Ore"), 0);
-        let point = gadget_combat(&tables, &row(PLAIN, "Point"), 30);
-        let zeros = gadget_combat(&tables, &row(PLAIN, "Zeros"), 1);
+        let ore = gadget_combat(&tables, &row(ORE, "Ore"), 0).unwrap();
+        let point = gadget_combat(&tables, &row(PLAIN, "Point"), 30).unwrap();
+        let zeros = gadget_combat(&tables, &row(PLAIN, "Zeros"), 1).unwrap();
 
         let flat = vec![
             (FightProp::BaseHp, 99999.0),
@@ -263,7 +264,7 @@ mod tests {
         };
         let tables = tables(&[("Burst", creator)]);
 
-        let combat = gadget_combat(&tables, &row(PLAIN, "Burst"), 1);
+        let combat = gadget_combat(&tables, &row(PLAIN, "Burst"), 1).unwrap();
 
         assert!(combat.base.is_empty() && combat.invincible);
     }
