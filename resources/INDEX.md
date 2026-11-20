@@ -50,6 +50,12 @@ Files the servers and their deployments read at run time: config, keys, compose 
     `http://127.0.0.1:8080` and log in; the avatar spawns. Then `docker compose -f
     resources/dev-compose.yml restart node` while in the world; walking continues and a second
     client can still log in afterwards.
+- `dev-hub-override.yml`: Swaps the `hub` volume for a bind of `OPEN_SHEN_HUB_DIR` and runs every
+  server as uid 10001 in group `OPEN_SHEN_GID`, so a server from `cargo run` on the host joins the
+  dev stack without root (DEV_SETUP); added after `dev-compose.yml`.
+  - [ ] **In-game:** follow DEV_SETUP's "Running one server from `cargo run`" for the game: stop
+    the game container, start `open-shen-game` on the host, log in; the avatar spawns and the
+    host game's log shows the player.
 - `dev-keys-override.yml`: Mounts the private key folder `OPEN_SHEN_KEYS` read-only at `/keys` in
   sdk, dispatch and gate and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there; added after
   `dev-compose.yml`.

@@ -1,0 +1,15 @@
+# Puts the hub folder on the host, for a server run with `cargo run`; add it after dev-compose.yml.
+x-hub: &hub
+    # Your group, since the hub and tunnel sockets are 0660.
+    user: "10001:${OPEN_SHEN_GID:?set OPEN_SHEN_GID to your group id, from id -g}"
+    volumes:
+        - ${OPEN_SHEN_HUB_DIR:?set OPEN_SHEN_HUB_DIR to the absolute path of a folder your group can write}:/run/open-shen
+
+services:
+    node: *hub
+    sdk: *hub
+    dispatch: *hub
+    dbgate: *hub
+    game: *hub
+    gate: *hub
+    multi: *hub
