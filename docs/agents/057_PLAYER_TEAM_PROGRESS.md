@@ -851,3 +851,7 @@ None.
   tags with 2001 (`MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`), Hexenzirkel avatars the twelve
   `HexenzirkelTopicExcelConfigData` `avatarId`s (044's line). Both notifies still lack a 7.2 cmd id,
   a protocol gap (009's line).
+- [11-20-2026] (02:31:16) `scene_progress::lock_points` locks a list in order and sends one
+  `ScenePointUnlockNotify` with `locked_point_list`, nothing when a point lacks a config (official
+  `PlayerSceneComp::lockPoint(scene, list, is_notify)`); `lock_point` is its one-point form. The
+  quest `LOCK_POINT` exec calls it.

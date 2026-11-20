@@ -1589,3 +1589,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   closing`. The log does not show whether the client sends that cmd per notify or per opened
   state; if `openstate all` still closes the session, find the flooding cmd in gate's inbound log
   instead of batching further.
+- [11-20-2026] (02:31:16) `basic/time.rs`'s `FirstLogin` hook sets `IS_GAME_TIME_LOCKED` and
+  `IS_WEATHER_LOCKED` to 1, silently (official `PlayerBasicComp::onFirstLogin`); world-scene locks
+  the clock and weather to match.

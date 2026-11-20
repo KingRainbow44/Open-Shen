@@ -1102,3 +1102,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   refresh now clears `last_dungeon_settle` after `refresh_all` (official
   `clearLastDungeonSettleMap`), and `tests/pack.rs` pins 35104 accepted after a first login
   against the real pack. No Act I to III quest lacks accept data.
+- [11-20-2026] (02:31:16) `QuestBook::unsettled_dungeon` (official `last_unsettled_dungeon_id`): set by the
+  `EnterDungeon` trigger, cleared by a dungeon settle or the next `EnterScene`; triggers are
+  queued, so a logout inside a running dungeon still saves it, as a failed entry of
+  `last_dungeon_settle` that the next login refresh reads (official `onLogin`). A crash save
+  inside a dungeon does the same.

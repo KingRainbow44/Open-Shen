@@ -1496,3 +1496,8 @@ None.
   names the second subscriber, `routes::register_gadget`, gated on world-gadget.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#drop-trees`, `079#monster-drop-tags`, `079#item-output-limits`.
+- [11-20-2026] (02:31:16) New routes on `feat/player-quest-opening-chain`: `SkillSucceeded` and
+  `AvatarSkillStarted` to the quest `Skill` trigger, a dungeon scene's `EnteredScene` to
+  `EnterDungeon`, `DungeonSettled` to `FinishDungeon` or `FailDungeon` per settled player,
+  `WorldReads::cur_dungeon`, and the quest intents `FillCurAvatarEnergy` and
+  `ChangeAvatarElement`; `WorldAvatarView` gains the avatar's scene reader.
