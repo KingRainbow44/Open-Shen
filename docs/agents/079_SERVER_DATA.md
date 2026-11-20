@@ -64,6 +64,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   scene meta, subfield name, strongbox set and `autoEnterBag` parts moved out as client recovery,
   each noted in its owning plan (009, 018, 039, 041, 044, 048, 055 to 058); packet fields
   corrected; unsettled entries marked `unknown` with a settle step.
+- [11-19-2026] (22:38:47) Second review fixes: the room position and interact distance entries
+  removed (client data: 039's scene points, 048's open task) and the challenge exit-sight rule
+  moved to 047 and 018; the lua key, gear, boss chest, gather, activity cond and auto-pick drop
+  fields corrected (053 told of its lua key row); tower cmd ids and fields and social cmd ids
+  recorded as client recovery in 070 and 066.
 
 ## Entries
 
