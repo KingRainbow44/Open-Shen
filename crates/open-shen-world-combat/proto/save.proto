@@ -40,3 +40,15 @@ message StaminaCompBin {
   uint32 cur_persist = 1;
   uint32 cur_temporary = 2;
 }
+
+// Tag `world-combat/share-cd`, scope Player, on the player root: by ascending id, then use order.
+message ShareCdCompBin {
+  repeated ShareChargeBin charges = 1;
+}
+
+// Start in the player's game ms, or wall ms for a real time row.
+message ShareChargeBin {
+  uint32 share_cd_id = 1;
+  uint32 index = 2;
+  uint64 start_ms = 3;
+}

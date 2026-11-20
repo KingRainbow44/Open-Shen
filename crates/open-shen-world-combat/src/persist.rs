@@ -9,8 +9,12 @@ use crate::kill::LastDeath;
 use crate::life::Life;
 use crate::props::FightProps;
 use crate::props::init::SavedCombat;
-use crate::proto::{AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, StaminaCompBin};
+use crate::proto::{
+    AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, ShareCdCompBin, ShareChargeBin,
+    StaminaCompBin,
+};
 use crate::satiation::{self, Satiation, SatiationParams};
+use crate::share_cd::{ShareCdId, ShareCharge, ShareCooldowns};
 
 pub const AVATAR_COMBAT_STATE: PersistEntry = PersistEntry {
     tag: "world-combat/avatar-combat-state",
@@ -30,6 +34,16 @@ pub const STAMINA: PersistEntry = PersistEntry {
     changed: changed_on_root::<Stamina>,
     save: save_stamina,
     load: load_stamina,
+};
+
+pub const SHARE_CD: PersistEntry = PersistEntry {
+    tag: "world-combat/share-cd",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: changed_on_root::<ShareCooldowns>,
+    save: save_share_cds,
+    load: load_share_cds,
 };
 
 fn avatars_changed(cx: &DirtyCx) -> bool {
@@ -263,6 +277,47 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     Ok(())
 }
 
+fn save_share_cds(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
+    let Some(cooldowns) = cx.root().get::<ShareCooldowns>() else {
+        return Ok(());
+    };
+    let mut charges = Vec::new();
+    for (id, used) in &cooldowns.0 {
+        for charge in used {
+            charges.push(ShareChargeBin {
+                share_cd_id: id.0,
+                index: charge.index,
+                start_ms: charge.start_ms,
+                ..ShareChargeBin::default()
+            });
+        }
+    }
+    ShareCdCompBin {
+        charges,
+        ..ShareCdCompBin::default()
+    }
+    .encode(out);
+    Ok(())
+}
+
+fn load_share_cds(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
+    let bin = ShareCdCompBin::decode(bytes)?;
+    let mut cooldowns = ShareCooldowns::default();
+    for charge in bin.charges {
+        let used = cooldowns
+            .0
+            .entry(ShareCdId(charge.share_cd_id))
+            .or_default();
+        used.push(ShareCharge {
+            index: charge.index,
+            start_ms: charge.start_ms,
+        });
+    }
+    let root = cx.root();
+    cx.world().entity_mut(root).insert(cooldowns);
+    Ok(())
+}
+
 fn save_stamina(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let Some(stamina) = cx.root().get::<Stamina>() else {
         return Ok(());
@@ -335,6 +390,7 @@ mod tests {
         registrar.persist(ROSTER);
         registrar.persist(AVATAR_COMBAT_STATE);
         registrar.persist(STAMINA);
+        registrar.persist(SHARE_CD);
         Arc::new(registrar.finish().unwrap())
     }
 
@@ -505,6 +561,36 @@ mod tests {
             murderer: None,
         };
         assert_eq!(world.get::<LastDeath>(player), Some(&restored));
+    }
+
+    #[test]
+    fn share_cooldowns_round_trip() {
+        let registry = registry();
+        let mut world = fresh();
+        let player = registry
+            .restore_player(&mut world, UID, &SaveEnvelope::default(), WorldRole::Owner)
+            .unwrap();
+        let charge = |index, start_ms| ShareCharge { index, start_ms };
+        let cooldowns = ShareCooldowns(
+            [
+                (ShareCdId(20050), vec![charge(0, 9_000), charge(1, 9_500)]),
+                (ShareCdId(1), vec![charge(1, 12_000)]),
+            ]
+            .into(),
+        );
+        world.entity_mut(player).insert(cooldowns.clone());
+        let envelope = registry
+            .snapshot_player(&mut world, player)
+            .unwrap()
+            .envelope;
+
+        let mut world = fresh();
+        registry
+            .restore_player(&mut world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        assert_eq!(world.get::<ShareCooldowns>(player), Some(&cooldowns));
     }
 
     /// One avatar of `UID` with 1000 max HP, the player's clock at 1000 s.

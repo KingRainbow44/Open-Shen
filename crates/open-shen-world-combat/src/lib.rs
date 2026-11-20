@@ -23,6 +23,7 @@ pub mod proto;
 pub mod recompute;
 pub mod revive;
 pub mod satiation;
+pub mod share_cd;
 pub mod stamina;
 
 #[cfg(test)]
@@ -85,6 +86,10 @@ pub use revive::{
     take_all_died_entry, team_death,
 };
 pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
+pub use share_cd::{
+    ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
+    update_share_cd,
+};
 pub use stamina::{
     StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
     change_stamina, set_limit, set_temporary_stamina,
@@ -130,6 +135,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
+    r.persist(persist::SHARE_CD);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -160,12 +166,17 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_SATIATION_PARAM, using the 7.2 one");
         SatiationParams::default()
     });
+    let share_cd_buffer = ShareCdBuffer::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_SHARECD_SERVER_BUFFER_TIME, using the 7.2 one");
+        ShareCdBuffer::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
     world.insert_resource(revive_rules);
     world.insert_resource(satiation);
     world.insert_resource(fall_hurt);
+    world.insert_resource(share_cd_buffer);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DamageHooks>();
     world.init_resource::<DieRecords>();

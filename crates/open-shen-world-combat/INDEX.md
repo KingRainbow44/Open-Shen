@@ -2,7 +2,7 @@
 
 Creature combat state for one world task: fight props summed from `PropSources`, HP with its
 guards, life state with death and revive, client-reported hits, kills, HP debts, fall damage,
-elemental energy, in-scene stamina, server buffs, satiation and element auras.
+elemental energy, in-scene stamina, server buffs, satiation, element auras and share cooldowns.
 
 ## Notes
 
@@ -11,8 +11,8 @@ elemental energy, in-scene stamina, server buffs, satiation and element auras.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
-- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`) and
-  `StaminaCompBin`; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`),
+  `StaminaCompBin` and `ShareCdCompBin`; pinned by `proto/schema.lock`.
 - `src/buff.rs`: Server buffs, official `BuffComp` and the team buffs of `PlayerAvatarComp`:
   `ServerBuffs` on each avatar, `TeamBuffs` and the buff uid on the player, `add_avatar_buff`,
   `add_team_buff` (refresh, extend and stack, the group delete), expiry on the player's game clock,
@@ -150,8 +150,8 @@ elemental energy, in-scene stamina, server buffs, satiation and element auras.
     dish's HP and can be switched in.
 - `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, satiation and
   persistent own buffs per avatar, the persistent team buffs, each buff's pending avatars, the
-  `LastDeath` die type; encoded again while a buff or satiation time runs) and
-  `world-combat/stamina`.
+  `LastDeath` die type; encoded again while a buff or satiation time runs),
+  `world-combat/stamina` and `world-combat/share-cd`.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
@@ -221,6 +221,9 @@ elemental energy, in-scene stamina, server buffs, satiation and element auras.
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
+- `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
+  (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
+  `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, player or wall time by the row.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
