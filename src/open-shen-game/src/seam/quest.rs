@@ -65,6 +65,7 @@ fn world_reads() -> WorldReads {
         reaches_group: super::quest_exec::reaches_group,
         cur_dungeon,
         dummy_point: dummy_point_pos,
+        own_world: super::quest_exec::own_world,
     }
 }
 

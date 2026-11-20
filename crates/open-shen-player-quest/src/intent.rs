@@ -1,5 +1,7 @@
 //! Requests the quest crate pushes to the world; the game seam executes each.
 
+use std::sync::Arc;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::DepotPlan;
 use open_shen_types::{GroupId, QuestId, SceneId, Uid, Vec3};
@@ -226,3 +228,38 @@ pub struct ChangeAvatarElement {
 }
 
 impl Intent for ChangeAvatarElement {}
+
+/// Official `OPTIONAL_REVIVAL_TEAM`: the player's dead field avatars revive, then all refill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReviveTeam {
+    pub uid: Uid,
+    pub refill: TeamRefill,
+}
+
+impl Intent for ReviveTeam {}
+
+/// The exec's revival type: 1 is `Hp`, 2 `Energy`, 3 both, any other only revives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamRefill {
+    Nothing,
+    Hp,
+    Energy,
+    HpAndEnergy,
+}
+
+/// Talk exec `TRANS_SCENE_DUMMY_POINT`: official `jumpToScene` in the player's own world.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TransferToScenePoint {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub point: ScenePoint,
+}
+
+impl Intent for TransferToScenePoint {}
+
+/// `Named` is a scene dummy point; `Placed` is the 7.2 `[3_13648:x,y,z,rx,ry,rz]` form.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ScenePoint {
+    Named(Arc<str>),
+    Placed { pos: Vec3, rot: Option<Vec3> },
+}

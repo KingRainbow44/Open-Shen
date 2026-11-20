@@ -7,13 +7,16 @@ use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite,
     LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster,
     RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
-    SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
-    UnregisterDynamicGroup,
+    ReviveTeam, ScenePoint, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
-use open_shen_types::{GroupId, SceneId, SceneType, Uid};
+use open_shen_types::{GroupId, LifeState, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
-use open_shen_world_combat::{EnergyGain, add_energy, zero_energy};
+use open_shen_world_combat::{
+    EnergyGain, HpReason, Life, ReviveHp, ReviveRules, add_energy, revive, set_hp_ratio,
+    zero_energy,
+};
 use open_shen_world_group::api::{
     find_active_group, find_or_load_group, notify_lua, refresh_all_monsters,
 };
@@ -27,11 +30,11 @@ use open_shen_world_group::group::GroupIndex;
 use open_shen_world_group::suite::{
     ChestRecords, RefreshRequest, SuiteRef, refresh, refresh_world_quest_flow_suite,
 };
-use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
-use open_shen_world_scene::team::current_avatar;
+use open_shen_world_scene::team::{current_avatar, on_field};
 use open_shen_world_scene::time::{TimeLock, force_set_game_time, lock_game_time};
 use open_shen_world_scene::weather::{
     WeatherLock, close_weather_area, lock_weather, open_weather_area,
@@ -50,6 +53,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_game_time);
     r.on_intent(fill_cur_avatar_energy);
     r.on_intent(change_avatar_element);
+    r.on_intent(revive_team);
+    r.on_intent(transfer_to_scene_point);
 }
 
 pub(super) fn register_groups(r: &mut Registrar) {
@@ -182,7 +187,7 @@ fn unregister_daily_groups(world: &mut World, intent: UnregisterDailyTaskGroups)
 }
 
 /// Official `getPersonalScene`: a player's scenes, tags and clock live in their own world only.
-fn own_world(world: &World, uid: Uid) -> bool {
+pub(super) fn own_world(world: &World, uid: Uid) -> bool {
     world.resource::<WorldState>().owner == uid
 }
 
@@ -401,6 +406,10 @@ fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
         debug!("{intent:?} with no current avatar, ignored");
         return;
     };
+    fill_energy(world, avatar);
+}
+
+fn fill_energy(world: &mut World, avatar: Entity) {
     let Some((_, _, max)) = world.get::<FightProps>(avatar).and_then(FightProps::energy) else {
         return;
     };
@@ -412,6 +421,66 @@ fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
         PropChangeReason::NONE,
         &[],
     );
+}
+
+/// Official `OPTIONAL_REVIVAL_TEAM` over the player's field avatars in this world.
+fn revive_team(world: &mut World, intent: ReviveTeam) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let revive_ratio = world.resource::<ReviveRules>().hurt_revive_hp_percent / 100.0;
+    let (hp, energy) = match intent.refill {
+        TeamRefill::Nothing => (false, false),
+        TeamRefill::Hp => (true, false),
+        TeamRefill::Energy => (false, true),
+        TeamRefill::HpAndEnergy => (true, true),
+    };
+
+    for avatar in on_field(world, player) {
+        let dead = world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Dead);
+        if dead {
+            let hurt = ReviveHp::Ratio(revive_ratio);
+            if let Err(error) = revive(world, avatar, hurt, HpReason::AddRevive) {
+                warn!("{intent:?}: {avatar} not revived: {error}");
+            }
+        }
+        // Official `setCurHpFull` sends no HP change reason, unlike a heal.
+        if hp {
+            set_hp_ratio(world, avatar, 1.0);
+        }
+        if energy {
+            fill_energy(world, avatar);
+        }
+    }
+}
+
+/// Official talk `jumpToScene`, whose `findScene` only looks in the player's own world.
+fn transfer_to_scene_point(world: &mut World, intent: TransferToScenePoint) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+
+    let scene_id = intent.scene_id;
+    let dest = match &intent.point {
+        ScenePoint::Named(name) => TransferDest::DummyPoint {
+            scene_id,
+            name: name.clone(),
+        },
+        ScenePoint::Placed { pos, rot } => TransferDest::Pos {
+            scene_id,
+            pos: *pos,
+            rot: *rot,
+        },
+    };
+    if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::TalkExec) {
+        warn!("{intent:?} refused: {retcode:?}");
+    }
 }
 
 /// Official `changeSkillDepotId` zeroes the old element's energy before the swap.

@@ -47,8 +47,8 @@ cannot be recovered gets no handler and blocks every main quest that uses it
   crate may not name; they become `QuestSuite` and `QuestLuaEvent` here and the executor
   translates (agent; 032 to reconcile).
 - 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `set_prop`, `PlayerProp::{IsFlyable,
-  IsTransferable, IsGameTimeLocked}`, `open_state::set`, intents `AddAvatarEnergy`,
-  `ReviveAvatar`, `TransferPlayer`.
+  IsTransferable, IsGameTimeLocked}`, `open_state::set`, intent `AddAvatarEnergy`. The revive and
+  the talk exec's transfer use this crate's `ReviveTeam` and `TransferToScenePoint` instead.
 - 039_WORLD_SCENE_CORE: the game clock and its lock, reached through this crate's `SetGameTime`
   and `LockGameTime` intents; `LeftQuestSceneRange { uid, quest }` from the range executor.
 - 055_PLAYER_ITEM: `item::count`, `ItemHistory`, `Cost`, `check_cost`, `pay`, `ActionReason`.
@@ -633,7 +633,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `INC_QUEST_VAR` | 244 | index, delta | internal | M5 | GA |
 | `INIT_TIME_VAR` | 220 | key | internal | M5 | GA |
-| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
+| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock`; nothing while no quest team lock exists | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::change_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene list, group list, optional revise level | intent `RegisterDynamicGroup` | M5 | GA |
 | `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` states | intent `SetWeatherArea` per pair | M5 | - |
@@ -654,7 +654,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `RANDOM_CLOSED_QUEST_VAR` | 11 | index, min, max | internal, `WorldRng` | M5 | - |
 | `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
 | `HIDE_SCENE_POINT` | 8 | scene id, point list | 057 `scene_progress::set_points_hidden` | M5 | - |
-| `OPTIONAL_REVIVAL_TEAM` | 5 | hp percent | intent `ReviveAvatar` per dead team avatar | M5 | - |
+| `OPTIONAL_REVIVAL_TEAM` | 5 | revival type (1 HP, 2 energy, 3 both) | intent `ReviveTeam` | M5 | - |
 | `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
 | `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
 | `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id | 056 `trial::grant`, 057 `team::lock` | M5 | - |
@@ -860,7 +860,7 @@ state of the crates they call.
   `ItemsObtained`, `ItemsLost`, `ItemUsed`, `LevelUp`, `OpenStateChanged`, `AreaUnlocked`,
   `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); world state
   read through `WorldReads` (mechanism 8).
-- Pushed: the intents above; 054 `AddAvatarEnergy`, `ReviveAvatar`, `TransferPlayer`.
+- Pushed: the intents above, `ReviveTeam` and 060's `TransferToScenePoint`; 054 `AddAvatarEnergy`.
 - Published: nothing beyond 058's events.
 
 ## Packets
@@ -1581,3 +1581,54 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-20-2026] (07:55:34) Second review fixes: `REFRESH_GROUP_SUITE`, `NOTIFY_GROUP_LUA` and the
   talk group check look up an active group only, and 046 drops a leaving player's dynamic
   registrations so a world reused for their next login starts with none (test seen failing first).
+- [11-20-2026] (08:15:12) Slice B part 2 design on `feat/player-quest-slice-b-part-2`, each
+  official 3.4 `PlayerQuestComp::execAction`. On main (6dcf9e75) `quest-report` over the 7.2 pack
+  gives 99 startable mains and 837 blocked by an unsupported type.
+  - `UNLOCK_AVATAR_TEAM` (`exec/trial.rs`): official `unlockTeamAvatarByQuest` does nothing when
+    the quest team lock list is empty, then clears the parent's lock flag. Nothing fills that list
+    here (`LOCK_AVATAR_TEAM`, the `_AND_LOCK_TEAM` grants and 057's team lock are unbuilt), so the
+    exec does nothing. Agent pick: an entry rather than a block, since every state this server
+    reaches takes official's empty branch; the build of the lock extends it.
+  - `OPTIONAL_REVIVAL_TEAM` (`exec/world.rs`): `params[0]` the revival type (missing or bad fails
+    the exec, as official); pushes `ReviveTeam { uid, refill }`, `TeamRefill` `Hp` (1), `Energy`
+    (2), `HpAndEnergy` (3) or `Nothing` (any other: official still revives, then logs). The seam
+    runs it in the player's world on each of their field avatars (official
+    `foreachMyAvatarInSceneTeam`): a dead one revives at `ReviveRules::hurt_revive_hp_percent`
+    under `ADD_REVIVE`, then HP to full with no reason (official `setCurHpFull`) and energy to max
+    as the refill says. The catalog row's "hp percent" param is wrong: all 5 uses pass type 1.
+  - Not built, by reason. No target on main: `UNLOCK_MIRROR_AVATAR_TEAM`,
+    `LOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (no mirror avatars),
+    `EXIT_VEHICLE`, `ENTER_VEHICLE`, `CLEAR_VEHICLE`, `CLEAR_FEATURE_TAG_VEHICLE` and contents
+    `ENTER_VEHICLE` and `LEAVE_VEHICLE` (048 has no vehicles), contents `ACTIVITY_TRIGGER_UPDATE`
+    and `ACTIVITY_TRIGGER_FAILED`, execs `ACTIVE_ACTIVITY_COND_STATE` and
+    `INACTIVE_ACTIVITY_COND_STATE` and cond `ACTIVITY_END` (062 is unbuilt; the cond reads an
+    activity schedule), `MODIFY_ARANARA_COLLECTION_STATE` (069 is unbuilt), `MODIFY_CLIMATE_AREA`
+    (039 has no climate areas), contents `GCG_LEVEL_WIN` (no card game) and
+    `ENTER_MY_HOME_WORLD` (no home world). No driver: contents `MAIN_COOP_ENTER_SAVE_POINT` and
+    `MAIN_COOP_ENTER_ANY_SAVE_POINT` (060's `SaveMainCoopReq` refuses every save point while the
+    coop graphs are unread, so nothing raises official `MainCoopSavePointEvent`). Post-3.4 with
+    no reading the evidence fixes: `UNLOCK_AVATAR_TEAM_V2` (no V2 lock exists to read),
+    `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`, `SET_TPS_GLASSES_CHAT_PROGRESS`,
+    `CHANGE_PLAYER_TRAIN_FIGURE_SGV`, `UNLOCK_EVENTS_ITEM`, `CLEAR_PERSISTENT_DUNGEON_SCENE`,
+    `SET_WORKER_NOTEBOOK_DATA_VALUE`, `DEFERRED_DUNGEON_NOTIFY_GROUP_LUA`,
+    `ENABLE_HOLY_SOIL_MAP_REGION`, `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (as the 11-19
+    entry), content `SCENERY_STATE_EQUAL`, and content `PARENT_QUEST_STATE_EQUAL` (22 uses, 17
+    `[main, 1]` and 5 `[main, 0]`: state 0 reads as running or as never accepted, and 7710407
+    waits on its own parent 77104). Left as earlier entries record: `LEAVE_SCENE_RANGE_AND_ROOM`
+    and the part 1 types. The talk execs are 060's.
+  - Tests: `unlock_avatar_team_without_a_lock_changes_nothing` in `exec/trial.rs`;
+    `optional_revival_team_asks_the_world_to_revive_and_refill_by_type` and
+    `optional_revival_team_fails_without_a_revival_type` in `exec/world.rs`. The seam executor is
+    wiring over world-combat's `revive`, `set_hp_ratio` and `add_energy`; in-game: 3028's step
+    302825 revives a fallen party and fills its HP.
+- [11-20-2026] (08:21:11) Slice B part 2 built as designed above; every new test was seen failing
+  on a `todo!()` stub first. `UNLOCK_AVATAR_TEAM` and `OPTIONAL_REVIVAL_TEAM` moved from
+  `M5_EXECS_WAITING` to `EXECS`; the seam executes `ReviveTeam` in `seam/quest_exec.rs`. With
+  060's `TRANS_SCENE_DUMMY_POINT`, `quest-report` on the 7.2 pack: mains blocked by an unsupported
+  type 837 -> 796, startable mains 99 -> 102 (2012, 2017 and 2020, each blocked only by
+  `UNLOCK_AVATAR_TEAM` before; none of them locks the team).
+- [11-20-2026] (08:40:05) Slice B part 2 review fixes: `revive` leaves a pending `ReviveAfterDie`
+  alone, as official keeps the flag until the next `procAfterAvatarDie` or logout (a first-round
+  change clearing it was reverted as stricter than official). `ReviveTeam` acts on the field avatars in whatever world the player is in, as
+  official `foreachMyAvatarInSceneTeam`; only the talk exec's transfer is limited to the own
+  world. The 054 intent names this plan listed are replaced by the ones pushed; 032 lists both.

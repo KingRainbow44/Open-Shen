@@ -208,7 +208,7 @@ pub enum TransferDest {
     Pos { scene_id: SceneId, pos: Vec3, rot: Option<Vec3> },
     Born { scene_id: SceneId },
     Dungeon { scene_id: SceneId, dungeon_id: DungeonId, at: Option<(Vec3, Vec3)> },   // 050
-    /// A named dummy point of the scene (060's talk exec, through 054 and 032).
+    /// A named dummy point of the scene (060's talk exec, through 059's `TransferToScenePoint`).
     DummyPoint { scene_id: SceneId, name: Arc<str> },
     /// The saved location: login, and returning to one's own world.
     Resume,
@@ -218,12 +218,12 @@ pub enum TransferDest {
 pub enum TransferReason {
     Login, DungeonReviveOnWaypoint, DungeonEnter, DungeonQuit, Gm, QuestRollback, Revival,
     PersonalScene, TransPoint, ClientTransmit, ForceDragBack, TeamJoin, TeamBack, Lua,
-    HostFromSingleToMp, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule,
+    HostFromSingleToMp, ReloadTerrain, EnterHome, ExitHome, ChangeHomeModule, TalkExec,
 }
 
 impl TransferReason {
     /// EnterReason wire codes: 1, 12, 13, 14, 21, 31, 32, 41, 42, 43, 44, 52, 53, 56, 58, 62,
-    /// 64, 65, 66.
+    /// 64, 65, 66, 78.
     pub const fn code(self) -> u32;
     /// Vision for the arriving avatar (agent): Login, TeamJoin, TeamBack MEET; Revival,
     /// DungeonReviveOnWaypoint REBORN; everything else TRANSPORT.
@@ -732,10 +732,10 @@ Emitted (mechanism 1; types in 039's `events.rs`):
 - `TransPointUnlocked { uid, scene_id, point_id }`: 032 routes it to player-core.
 - `AvatarSwitched { uid, from, to }`, `SceneTeamChanged { uid }`.
 
-Executed for others: 032's `TransferPlayer` executor calls `begin_transfer`. Transactions in 032
-call `can_transfer`, `can_change_team`, `can_change_equip`, `check_point_reach`,
-`revive_destination` (mechanism 5); 033 calls `is_entering`, `in_own_main_world`, `in_dungeon`
-and `jump_in_place`; 053 calls `move_avatar_by_point_array`.
+Executed for others: 032's `TransferToScenePoint` executor calls `begin_transfer` (054's
+`TransferPlayer` has no executor yet). Transactions in 032 call `can_transfer`, `can_change_team`, `can_change_equip`,
+`check_point_reach`, `revive_destination` (mechanism 5); 033 calls `is_entering`,
+`in_own_main_world`, `in_dungeon` and `jump_in_place`; 053 calls `move_avatar_by_point_array`.
 Higher world crates call `set_team_override`, `clear_team_override` and `set_return_location`
 (050). Shared components read (mechanism 3): `ActiveTeam`,
 `Equipment`, `AvatarSceneInfo`, `PlayerCard`, `WorldLevel`.
@@ -1103,3 +1103,8 @@ None.
   with the new current marked, then the leavers are despawned (Scene team). Tests
   `removing_the_current_avatar_sends_one_scene_team_update_without_it` and
   `a_team_change_switches_the_current_avatar_without_replace_notifies`, both seen failing first.
+- [11-20-2026] (08:40:05) Contract note from `feat/player-quest-slice-b-part-2`:
+  `TransferReason::TalkExec` (official `ENTER_REASON_TALK_EXEC_TRANSFER`, 78, default
+  `VISION_TRANSPORT`) for 060's talk exec `TRANS_SCENE_DUMMY_POINT`, whose seam executor calls
+  `begin_transfer` with a `DummyPoint` or a `Pos`; `reason_codes_match_the_enter_reason_values`
+  pins 78.

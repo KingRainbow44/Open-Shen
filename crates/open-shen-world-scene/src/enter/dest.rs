@@ -62,6 +62,7 @@ pub enum TransferReason {
     EnterHome,
     ExitHome,
     ChangeHomeModule,
+    TalkExec,
 }
 
 impl TransferReason {
@@ -87,6 +88,7 @@ impl TransferReason {
             Self::EnterHome => EnterReason::ENTER_HOME,
             Self::ExitHome => EnterReason::EXIT_HOME,
             Self::ChangeHomeModule => EnterReason::CHANGE_HOME_MODULE,
+            Self::TalkExec => EnterReason::TALK_EXEC_TRANSFER,
         };
         reason.0 as u32
     }
@@ -589,6 +591,7 @@ mod tests {
             (EnterHome, 64),
             (ExitHome, 65),
             (ChangeHomeModule, 66),
+            (TalkExec, 78),
         ];
         for (reason, code) in codes {
             assert_eq!(reason.code(), code, "{reason:?}");

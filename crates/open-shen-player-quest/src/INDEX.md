@@ -74,9 +74,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
-  `param_str` carries, or the scene dummy point it names), `ENTER_MY_WORLD`,
-  `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
-  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
+  `param_str` carries, read by `placed_point`, or the scene dummy point it names),
+  `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
+  `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
@@ -141,7 +141,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RANDOM_CLOSED_QUEST_VAR`.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
-  `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials` (official
+  `REMOVE_TRIAL_AVATAR` (0 skipped), `UNLOCK_AVATAR_TEAM` (nothing, as no quest team lock
+  exists), and `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
@@ -164,13 +165,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ends
   them), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (the first group's scene,
   `params[1]` 1 leaving the group until out of range, a 7.2 third param ignored),
-  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`.
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`, `OPTIONAL_REVIVAL_TEAM` (`ReviveTeam`, the revival type
+  picking the refill).
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as
     the step starts, and leaves once 42705 finishes.
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's
     gadgets change to its suite 4.
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is
     already charged when the step starts.
+  - [ ] **In-game:** once main 3028 is startable, finish step 302825 with one party member fallen
+    and the others hurt; the fallen one stands up and every field member's HP bar is full.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks; a talk the main owns counts its finish execs.
@@ -200,7 +204,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
-  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`, and the
+  talk exec's `TransferToScenePoint` with `ScenePoint`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
@@ -267,7 +272,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene, group reach, current dungeon and dummy point reads the seam installs.
+  current avatar on scene, group reach, current dungeon, dummy point and own world reads the seam
+  installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
@@ -284,13 +290,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
-  and `NOTIFY_GROUP_LUA` and `SET_GAME_TIME` as world intents), `NpcTalkReq` (no scene `FAIL`,
+  and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME` and `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
+  a 7.2 placed one in the player's own world, as world intents), `NpcTalkReq` (no scene `FAIL`,
   the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
   - [ ] **In-game:** finish a talk whose finish execs notify a group (the 7.2 data has 38) or set
     the game time; the group's quest gadgets change, or the sky jumps to the new hour.
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
+  - [ ] **In-game:** once main 10003 is startable, finish its talk 1000312; a loading screen
+    plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, the
   world intents it logs, and `run_exec`.
