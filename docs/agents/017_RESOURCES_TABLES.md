@@ -1145,3 +1145,6 @@ In-game checks:
   (`MATERIAL_AVATAR`, all 133 7.2 avatar cards), read by 055's avatar card use count. The real
   pack test `the_act_one_avatar_cards_classify_and_name_their_avatars` asserts it for 1021, 1015
   and 1006.
+- [11-20-2026] (13:45:00) On `feat/player-core-weapon-awaken-skins`: `AvatarWeaponSkinRow` (26
+  7.2 rows, keyed by `weaponSkinId` with the scrambled key as an alias for older packs) and
+  `ItemUseOp::AddWeaponSkin`. Fixture and real pack tests in `tests/load.rs`, seen failing first.

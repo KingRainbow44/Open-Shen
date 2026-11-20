@@ -998,3 +998,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   missing sub quests (058's Data section). Tool tests seen failing first; built into
   `packs/7.2.0-accept`, which differs from 7.2.0 only in `pack.toml` and
   `Server/QuestAccept.json` and needs a server that reads the two fields.
+- [11-20-2026] (13:45:00) Pack branch `feat/pack-weapon-skin-names`: the
+  `AvatarWeaponSkinExcelConfigData` name map (`FBONEHOCBGM` to `weaponSkinId`, located by value
+  with its evidence in `SOURCES.md`), built into `packs/7.2.0-next`; `packs/7.2.0` is unchanged.

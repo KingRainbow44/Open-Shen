@@ -974,7 +974,10 @@ Unit tests, in the file they cover:
   `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`,
   `the_skin_handler_sends_the_skin_data_before_the_response`,
   `the_weapon_skin_data_lists_each_skin_with_its_wearers`,
-  `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`.
+  `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`;
+  055's `grant.rs`: `a_weapon_skin_item_unlocks_its_known_skins_on_gain_and_is_not_stored`;
+  `tests/pack.rs` with `OPEN_SHEN_TEST_PACK`:
+  `every_7_2_weapon_skin_item_classifies_and_names_known_skins`.
 - `mirror.rs`: `a_snapshot_keeps_the_source_stats_after_the_source_levels`,
   `a_snapshot_keeps_only_the_current_depot`, `snapshot_gear_is_outside_the_bag`,
   `a_mirror_refuses_upgrades`, `remove_kind_despawns_mirrors_and_their_gear`.
@@ -997,7 +1000,7 @@ Unit tests, in the file they cover:
   `a_restored_avatar_s_depot_group_is_in_the_skill_depot_source`; `tests/pack.rs` with
   `OPEN_SHEN_TEST_PACK`: `the_elementless_travelers_get_their_normal_attack_ability`.
 - `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
-  `the_burst_sends_one_avatar_data_notify_with_the_roster`,
+  `the_burst_sends_one_avatar_data_notify_with_the_roster_then_the_weapon_skins`,
   `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
   `modify_skill_point_raises_max_charge_count`,
   `core_proud_level_counts_the_unlocked_constellations` (the fixture avatar has three).
@@ -1028,6 +1031,7 @@ Unit tests, in the file they cover:
 - `persist.rs`: `avatar_comp_bin_encodes_to_the_golden_bytes`,
   `the_roster_round_trips_and_is_rebuilt_on_spawn`,
   `worn_artifacts_round_trip_in_their_slots_with_their_props`,
+  `owned_and_worn_weapon_skins_round_trip`,
   `an_avatar_or_depot_id_of_zero_refuses_the_load`; still to write:
   `equipment_links_survive_a_load_in_either_tag_order`,
   `a_round_trip_keeps_every_depot_of_a_traveler`, `a_mirror_round_trips_with_its_kind_and_gear`.
@@ -1641,3 +1645,19 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   questions are updated. The extra level design's `AvatarInfo` tier and max level fields are
   unidentified (29 is not the tier), so the `AvatarExtraLevelUpgradeReq` handler waits on 009's
   open question 3.
+- [11-20-2026] (13:45:00) On `feat/player-core-weapon-awaken-skins`. Talent order: `talent_rows`
+  now follows official `TalentComp::foreachMyTalent` (unlocked talents, inherent proud skills,
+  then each skill's proud skill at its group and level, skill id order), and a skill upgrade
+  rebuilds the talent source. The core proud skill has no 7.2 data and dynamic talents are not
+  built. Tests `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`
+  and `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`, seen failing first.
+- [11-20-2026] (13:45:00) Weapon skins built in `skin.rs` as designed: `ADD_WEAPON_SKIN` items
+  unlock their known skins on gain, `AvatarChangeWeaponSkinReq` wears one per avatar,
+  `AvatarWeaponSkinDataNotify` follows `AvatarDataNotify` in the burst, and owned and worn skins
+  persist (`weapon_skins` 6, `weapon_skin_id` 20). The excel key comes from the pack branch
+  `feat/pack-weapon-skin-names` (018). Tests listed above, seen failing first. Agent picks:
+  `expire_time` is AstaPS's year 9999 value; the check order puts an empty avatar list first.
+  The scene weapon look is not refreshed, since base `SceneWeaponInfo` has no skin field.
+- [11-20-2026] (13:45:00) Extra level not built: 6735/28743 are the special state pair, not
+  `AvatarExtraLevelUpgradeReq`/`Rsp` (25701/5936), and no `AvatarInfo` field is known to carry
+  the tier or caps, so it still waits on 009's open question 3 (Open questions updated).

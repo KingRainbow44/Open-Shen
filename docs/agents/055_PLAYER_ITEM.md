@@ -1581,3 +1581,10 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   4 and `awaken_material_count` 5. `ReliquaryUpgradeRsp` `old_level` 7 and `cur_level` 15 are
   confirmed: the result screen plays the level up only when they differ and counts 15 minus 7. The
   7.2 shape's handler is not built.
+- [11-20-2026] (13:45:00) On `feat/player-core-weapon-awaken-skins`: `WeaponAwakenReq` built in
+  `awaken.rs` as official `onWeaponAwakenReq`. Both request shapes were already in base, so no
+  proto change. The 7.2 sender puts each selected weapon copy's guid in `item_guid_list` and a
+  material selection's count in `awaken_material_count`; each copy or material is one official
+  awaken step charged `awakenCosts` at the rank it starts from. The 3.4 single `item_guid` is not
+  read. Tests listed above, seen failing first. Agent pick: a target listed among its own copies
+  is `RET_FAIL`. In-game checks recorded unticked on `item/INDEX.md`.

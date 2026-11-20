@@ -1384,3 +1384,5 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `0x13800001`, which reads as a monster at the neutral shift of 27. With the old value every
   modifier parented by the scene (the food server buffs, avatar init level modifiers) was stored
   without its parent, so Sweet Madame's two `HealHP` invokes failed on instance 66.
+- [11-20-2026] (13:45:00) 056's talent source now follows official `foreachMyTalent` order, with
+  each skill's level proud skill after the inherent ones; step 1.4 points there.
