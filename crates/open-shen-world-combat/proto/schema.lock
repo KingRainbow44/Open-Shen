@@ -7,6 +7,7 @@ message AvatarCombatBin
   field 5 satiation float implicit
   field 6 satiation_penalty_s float implicit
   field 7 buffs ServerBuffBin repeated
+  field 8 cur_hp_debts float implicit
 message AvatarCombatStateCompBin
   field 1 avatars AvatarCombatBin repeated
   field 2 team_buffs ServerBuffBin repeated

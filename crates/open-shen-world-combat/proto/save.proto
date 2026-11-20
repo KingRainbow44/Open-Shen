@@ -13,7 +13,6 @@ message AvatarCombatStateCompBin {
   uint32 die_type = 3;
 }
 
-// Field 8 is left for HP debts.
 message AvatarCombatBin {
   uint64 guid = 1;
   float cur_hp = 2;
@@ -24,6 +23,7 @@ message AvatarCombatBin {
   float satiation_penalty_s = 6;
   // The avatar's own persistent buffs, in add order.
   repeated ServerBuffBin buffs = 7;
+  float cur_hp_debts = 8;
 }
 
 // Uids and modifier ids are reallocated on load.

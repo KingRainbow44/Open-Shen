@@ -1,14 +1,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{Guid, LifeState, PlayerDieType};
+use open_shen_types::{FightProp, Guid, LifeState, PlayerDieType};
 
 use crate::buff::{
     AvatarBuff, BuffId, BuffSource, BuffTime, ServerBuffUid, ServerBuffs, TeamBuff, TeamBuffs,
 };
 use crate::kill::LastDeath;
 use crate::life::Life;
-use crate::props::FightProps;
-use crate::props::init::SavedCombat;
+use crate::props::init::{SavedCombat, SavedHpDebts};
+use crate::props::{FightProps, Layer};
 use crate::proto::{
     AvatarCombatBin, AvatarCombatStateCompBin, ServerBuffBin, ShareCdCompBin, ShareChargeBin,
     StaminaCompBin,
@@ -152,21 +152,25 @@ fn sorted_guids(guids: &[Guid]) -> Vec<u64> {
 /// A state loaded but not yet applied is saved as loaded, so an early save loses nothing.
 fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<AvatarCombatBin> {
     object.get::<Avatar>()?;
-    let saved = match object.get::<SavedCombat>() {
-        Some(saved) => *saved,
+    let (saved, hp_debts) = match object.get::<SavedCombat>() {
+        Some(saved) => {
+            let debts = object.get::<SavedHpDebts>().map_or(0.0, |debts| debts.0);
+            (*saved, debts)
+        }
         None => {
             let props = object.get::<FightProps>()?;
             // Never summed: a row of 0 HP would bring the avatar back alive at 0.
             if props.max_hp() <= 0.0 {
                 return None;
             }
-            SavedCombat {
+            let saved = SavedCombat {
                 cur_hp: props.cur_hp(),
                 energy: props.energy().map_or(0.0, |(_, cur, _)| cur),
                 life: object
                     .get::<Life>()
                     .map_or(LifeState::Alive, |life| life.state),
-            }
+            };
+            (saved, props.get(FightProp::CurHpDebts, Layer::Base))
         }
     };
     let mut satiation = object.get::<Satiation>().copied().unwrap_or_default();
@@ -192,6 +196,7 @@ fn avatar_bin(guid: Guid, object: EntityRef, saving: &CombatSave) -> Option<Avat
         satiation: satiation.value,
         satiation_penalty_s: satiation.penalty_s,
         buffs,
+        cur_hp_debts: hp_debts,
         ..AvatarCombatBin::default()
     })
 }
@@ -245,6 +250,10 @@ fn load_avatars(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             life,
         };
         cx.world().entity_mut(entity).insert(saved);
+        if avatar.cur_hp_debts > 0.0 {
+            let debts = SavedHpDebts(avatar.cur_hp_debts);
+            cx.world().entity_mut(entity).insert(debts);
+        }
     }
     if let Some(die_type) =
         PlayerDieType::from_code(bin.die_type).filter(|die| *die != PlayerDieType::None)
@@ -591,6 +600,23 @@ mod tests {
 
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
         assert_eq!(world.get::<ShareCooldowns>(player), Some(&cooldowns));
+    }
+
+    #[test]
+    fn cur_hp_debts_round_trips_in_the_avatar_combat_state() {
+        let mut props = damaged(412.5, 0.0);
+        props.set_cur(FightProp::CurHpDebts, 750.0);
+
+        let world = round_trip(&[(1, props, LifeState::Alive)], None);
+
+        let avatar = world
+            .resource::<GuidIndex>()
+            .get(Guid::new(UID, 1))
+            .unwrap();
+        assert_eq!(
+            world.get::<SavedHpDebts>(avatar),
+            Some(&SavedHpDebts(750.0))
+        );
     }
 
     /// One avatar of `UID` with 1000 max HP, the player's clock at 1000 s.

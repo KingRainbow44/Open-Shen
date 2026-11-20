@@ -148,10 +148,12 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
-- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, satiation and
-  persistent own buffs per avatar, the persistent team buffs, each buff's pending avatars, the
-  `LastDeath` die type; encoded again while a buff or satiation time runs),
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
+  satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
+  avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
   `world-combat/stamina` and `world-combat/share-cd`.
+  - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
+    debt bar shows the same debt.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
