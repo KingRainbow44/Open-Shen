@@ -228,7 +228,7 @@ pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     rebuild_shared(world, player);
 }
 
-/// Every picture row of `kind` whose `unlockParam` is `param`; silent, no 7.2 notify is mapped.
+/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 client asks for them.
 pub fn unlock_pictures(
     world: &mut World,
     player: Entity,
