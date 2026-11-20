@@ -322,6 +322,22 @@ pub fn set_prop(world: &mut World, player: Entity, prop: PlayerProp, value: i64)
     write_prop(world, player, prop, value, PropNotify::Queued);
 }
 
+/// Writes `prop` like `set_prop`, then sends its `PlayerPropNotify` now, changed or not.
+pub fn set_prop_and_notify(world: &mut World, player: Entity, prop: PlayerProp, value: i64) {
+    write_prop(world, player, prop, value, PropNotify::Silent);
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+
+    let value = self::prop(world, player, prop);
+    let notify = PlayerPropNotify {
+        prop_map: BTreeMap::from([(prop.id(), prop_value(prop, value))]),
+        ..Default::default()
+    };
+    send(world, Recipient::Player(uid), notify);
+}
+
 pub(crate) fn write_prop(
     world: &mut World,
     player: Entity,

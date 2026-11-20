@@ -68,7 +68,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** once the protocol repository maps `special_profile_picture_list` to the 7.2
     field 14, grant the profile picture item 320002 through a command, then open the profile
     picture page; picture 200010 is listed and can be worn.
-- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
+- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`,
+  `set_prop_and_notify` (a login burst's unconditional send), `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
