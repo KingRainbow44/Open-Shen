@@ -633,7 +633,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `INC_QUEST_VAR` | 244 | index, delta | internal | M5 | GA |
 | `INIT_TIME_VAR` | 220 | key | internal | M5 | GA |
-| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
+| `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock`; nothing while no quest team lock exists | M5 | - |
 | `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::change_map_area` | M5 | A |
 | `REGISTER_DYNAMIC_GROUP` | 173 | scene list, group list, optional revise level | intent `RegisterDynamicGroup` | M5 | GA |
 | `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` states | intent `SetWeatherArea` per pair | M5 | - |
@@ -654,7 +654,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `RANDOM_CLOSED_QUEST_VAR` | 11 | index, min, max | internal, `WorldRng` | M5 | - |
 | `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
 | `HIDE_SCENE_POINT` | 8 | scene id, point list | 057 `scene_progress::set_points_hidden` | M5 | - |
-| `OPTIONAL_REVIVAL_TEAM` | 5 | hp percent | intent `ReviveAvatar` per dead team avatar | M5 | - |
+| `OPTIONAL_REVIVAL_TEAM` | 5 | revival type (1 HP, 2 energy, 3 both) | intent `ReviveTeam` | M5 | - |
 | `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
 | `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
 | `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id | 056 `trial::grant`, 057 `team::lock` | M5 | - |
@@ -1621,3 +1621,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     `optional_revival_team_fails_without_a_revival_type` in `exec/world.rs`. The seam executor is
     wiring over world-combat's `revive`, `set_hp_ratio` and `add_energy`; in-game: 3028's step
     302825 revives a fallen party and fills its HP.
+- [11-20-2026] (08:21:11) Slice B part 2 built as designed above; every new test was seen failing
+  on a `todo!()` stub first. `UNLOCK_AVATAR_TEAM` and `OPTIONAL_REVIVAL_TEAM` moved from
+  `M5_EXECS_WAITING` to `EXECS`; the seam executes `ReviveTeam` in `seam/quest_exec.rs`. With
+  060's `TRANS_SCENE_DUMMY_POINT`, `quest-report` on the 7.2 pack: mains blocked by an unsupported
+  type 837 -> 796, startable mains 99 -> 102 (2012, 2017 and 2020, each blocked only by
+  `UNLOCK_AVATAR_TEAM` before; none of them locks the team).

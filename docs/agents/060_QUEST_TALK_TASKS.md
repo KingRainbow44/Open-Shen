@@ -118,7 +118,7 @@ Talk exec table (same shape as 059's, `TalkExecHandler { kind, provenance, run }
 | `SET_QUEST_GLOBAL_VAR`, `INC_..`, `DEC_..` | 221, 15, 1 | 058 `set_global_var` | M5 |
 | `SAVE_TALK_ID` | 143 | insert into `finished`, `FinishedTalkIdListNotify` delta | M5 |
 | `NOTIFY_GROUP_LUA` | 26 | intent `NotifyGroupLua` | M5 |
-| `TRANS_SCENE_DUMMY_POINT` | 30 | intent `TransferPlayer` to a dummy point; blocked on data (041 has no dummy point table yet) | blocked |
+| `TRANS_SCENE_DUMMY_POINT` | 30 | intent `TransferToScenePoint` to a dummy point or a 7.2 placed point | M5 |
 | `TRANSFER` | 0 | intent `TransferPlayer` to a scene point | M5 |
 | `SET_GAME_TIME` | 3 | intent `SetGameTime` (059; 032 calls 039) | M5 |
 | `SET_GADGET_STATE` | 0 | intent `SetGadgetState { uid, group_id, config_id, state }` (048) | M5 |
@@ -807,3 +807,9 @@ None.
   - Tests: `trans_scene_dummy_point_moves_to_a_named_point_or_a_placed_one` and
     `trans_scene_dummy_point_fails_on_a_missing_param_or_an_unknown_name` in `talk.rs`. The seam
     executor is wiring; in-game: 10003's talk moves the player to the point it names.
+- [11-20-2026] (08:21:11) `TRANS_SCENE_DUMMY_POINT` built as designed above, both tests seen
+  failing on a `todo!()` stub first: the `TALK_EXECS` entry, `TransferToScenePoint` and
+  `ScenePoint` in 059's `intent.rs`, the `[id:x,y,z]` reader shared with `LEAVE_SCENE_RANGE`
+  (`placed_point`), world-scene's `TransferReason::TalkExec`, and the seam executor in
+  `seam/quest_exec.rs`. Contract note for 041: `TransferReason::TalkExec` enters with
+  `ENTER_REASON_TALK_EXEC_TRANSFER` and the default `VISION_TRANSPORT`.
