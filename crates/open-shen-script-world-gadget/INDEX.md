@@ -80,7 +80,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `server_global_value`, seeded before the appear), `AutoMonsterTide` (world-group's
   `start_tide`; official refuses an empty list or a `max_monster_count` above the list's
   length), `PauseAutoMonsterTide`, `ContinueAutoMonster`, `EndMonsterTide` and
-  `KillMonsterTide` (group id 0 is the own group only for the kill).
+  `KillMonsterTide` (group id 0 is the own group only for the kill), and the pool tide calls
+  `AutoPoolMonsterTide` (world-group's `start_pool_tide`, the pool picked at random from the
+  list; a point array or a `fill_time` is refused), `PauseAutoPoolMonsterTide`,
+  `ResumeAutoPoolMonsterTide`, `EndPoolMonsterTide` and `ClearPoolMonsterTide`.
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437,
     y 231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time.
     When the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away

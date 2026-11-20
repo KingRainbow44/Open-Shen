@@ -9,6 +9,10 @@ use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
+use open_shen_world_group::pool_tide::{
+    PointFilter, PoolTideSpec, clear_pool_tide, finish_pool_tide, pause_pool_tide,
+    resume_pool_tide, start_pool_tide,
+};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{
@@ -74,7 +78,22 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "PauseAutoMonsterTide", pause_auto_monster_tide)?;
     bind(lua, lib, "ContinueAutoMonster", continue_auto_monster)?;
     bind(lua, lib, "EndMonsterTide", end_monster_tide)?;
-    bind(lua, lib, "KillMonsterTide", kill_monster_tide)
+    bind(lua, lib, "KillMonsterTide", kill_monster_tide)?;
+    bind(lua, lib, "AutoPoolMonsterTide", auto_pool_monster_tide)?;
+    bind(
+        lua,
+        lib,
+        "PauseAutoPoolMonsterTide",
+        pause_auto_pool_monster_tide,
+    )?;
+    bind(
+        lua,
+        lib,
+        "ResumeAutoPoolMonsterTide",
+        resume_auto_pool_monster_tide,
+    )?;
+    bind(lua, lib, "EndPoolMonsterTide", end_pool_monster_tide)?;
+    bind(lua, lib, "ClearPoolMonsterTide", clear_pool_monster_tide)
 }
 
 /// Official `GroupEntityParam` for a monster: what a script may change about its entry.
@@ -508,6 +527,122 @@ fn kill_monster_tide(cx: &mut ScriptCx, (group_id, index): (u32, u32)) -> Result
     tide_status(kill_tide(cx.world, group, index), index)
 }
 
+/// `(tide_index, group_id, pool_list, point_array_id, point_id_list, affix_list, param_table)`.
+fn auto_pool_monster_tide(
+    cx: &mut ScriptCx,
+    (index, group_id, pools, point_array, _, affix, params): PoolTideArgs,
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_or_own(GroupId(group_id))?;
+    // Route-bound and timer-filled pool tides are unbuilt; no 7.2 script asks for either.
+    if point_array != 0 {
+        return Err(unbuilt("point_array_id"));
+    }
+    let count = |name: &'static str| -> Result<u32, ScriptError> {
+        let value: Option<u32> = params.get(name).map_err(|error| bad(name, &error))?;
+        value.ok_or_else(|| missing(name))
+    };
+    let (total, min_alive, max_alive) = (
+        count("total_count")?,
+        count("min_count")?,
+        count("max_count")?,
+    );
+    let values = match params.get::<Value>("sgv_map") {
+        Ok(Value::Nil) => BTreeMap::new(),
+        Ok(values) => global_values(values)?,
+        Err(error) => return Err(bad("sgv_map", &error)),
+    };
+
+    // Official ignores a bad optional key and reads it as 0.
+    let number = |name: &str| params.get::<Option<u32>>(name).ok().flatten().unwrap_or(0);
+    let flag = |name: &str| {
+        params
+            .get::<Option<bool>>(name)
+            .ok()
+            .flatten()
+            .unwrap_or(false)
+    };
+    let (tag, bit_match) = (number("tag"), flag("is_tag_bit_match"));
+    if number("fill_time") != 0 {
+        return Err(unbuilt("fill_time"));
+    }
+    let filter = match (tag, bit_match) {
+        (0, false) => PointFilter::Any,
+        (0, true) => PointFilter::BitMatch,
+        (tag, false) => PointFilter::Tag(tag),
+        (_, true) => {
+            return Err(ScriptError::BadArgument {
+                name: "is_tag_bit_match",
+                message: "set with a tag".into(),
+            });
+        }
+    };
+
+    let bound = u32::try_from(pools.len()).unwrap_or(u32::MAX);
+    if bound == 0 {
+        return Err(missing("pool_list"));
+    }
+    let pick = cx.world.resource_mut::<WorldRng>().below(bound);
+    let spec = PoolTideSpec {
+        pool: pools[pick as usize],
+        affix,
+        filter,
+        ordered: flag("is_ordered"),
+        total,
+        min_alive,
+        max_alive,
+        values,
+    };
+    start_pool_tide(cx.world, group, index, spec)?;
+    Ok(0)
+}
+
+fn unbuilt(name: &'static str) -> ScriptError {
+    ScriptError::BadArgument {
+        name,
+        message: "pool tides only fill on a death here".into(),
+    }
+}
+
+type PoolTideArgs = (u32, u32, Vec<u32>, u32, Value, Vec<u32>, Table);
+
+/// `(group_id, tide_index)`; group id 0 finds nothing.
+fn pause_auto_pool_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(pause_pool_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index)`; refills at once, as official `resumeMonsterTide`.
+fn resume_auto_pool_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    tide_status(resume_pool_tide(cx.world, group, index), index)
+}
+
+/// `(group_id, tide_index)`; 0 for a missing or finished tide, as official.
+fn end_pool_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    finish_pool_tide(cx.world, group, index);
+    Ok(0)
+}
+
+/// `(group_id, tide_index)`; 0 for a missing tide, as official.
+fn clear_pool_monster_tide(
+    cx: &mut ScriptCx,
+    (group_id, index): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let group = cx.load_group_in_scene(GroupId(group_id))?;
+    clear_pool_tide(cx.world, group, index);
+    Ok(0)
+}
+
 fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
     if !done {
         return Err(ScriptError::BadArgument {
@@ -672,6 +807,94 @@ mod tests {
         assert_eq!(harness.log(), ["0", "-1", "-1", "0", "-1", "-1"]);
         assert!(harness.monster(own, 11).is_none());
         assert!(harness.monster(own, 13).is_none());
+    }
+
+    fn pool_group(body: &str) -> String {
+        format!(
+            "points = {{\n\
+               {{ config_id = 21, pos = {{ x = 150, y = 0, z = 150 }}, tag = 2 }},\n\
+               {{ config_id = 22, pos = {{ x = 152, y = 0, z = 150 }}, tag = 2 }},\n\
+             }}\n\
+             triggers = {{\n\
+               {{ config_id = 100, name = \"call\", event = EventType.EVENT_LUA_NOTIFY, \
+                  source = \"\", action = \"action_call\", trigger_count = 0 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ triggers = {{ \"call\" }}, rand_weight = 100 }} }}\n\
+             function action_call(context, evt)\n{body}\nend\n"
+        )
+    }
+
+    #[test]
+    fn pool_monster_tides_start_pause_resume_end_and_clear_as_official() {
+        use std::collections::BTreeMap;
+        use std::sync::Arc;
+
+        use open_shen_lua::{MonsterPoolScript, MonsterScript};
+        use open_shen_world_group::pool_tide::MonsterPools;
+
+        let params = "{ total_count = 4, min_count = 1, max_count = 1, tag = 2 }";
+        let body = format!(
+            "Record(context, ScriptLib.AutoPoolMonsterTide(context, 1, 0, {{ 5 }}, 0, {{}}, {{}}, {params}))\n\
+             Record(context, ScriptLib.GetGroupMonsterCount(context))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 2, 7, {{ 5 }}, 0, {{}}, {{}}, \
+               {{ total_count = 4, min_count = 1, max_count = 2, tag = 2 }}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 6 }}, 0, {{}}, {{}}, {params}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 0, {{}}, {{}}, \
+               {{ total_count = 4, min_count = 1 }}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 0, {{}}, {{}}, \
+               {{ total_count = 4, min_count = 1, max_count = 1, tag = 2, is_tag_bit_match = true }}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 9, {{ 1 }}, {{}}, {params}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 0, {{}}, {{}}, \
+               {{ total_count = 4, min_count = 1, max_count = 1, fill_time = 5, fill_count = 1 }}))\n\
+             Record(context, ScriptLib.PauseAutoPoolMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.PauseAutoPoolMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.ResumeAutoPoolMonsterTide(context, 0, 1))\n\
+             Record(context, ScriptLib.ResumeAutoPoolMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.EndPoolMonsterTide(context, 7, 9))\n\
+             Record(context, ScriptLib.ClearPoolMonsterTide(context, 9, 1))\n\
+             Record(context, ScriptLib.ClearPoolMonsterTide(context, 7, 1))\n\
+             Record(context, ScriptLib.ClearPoolMonsterTide(context, 7, 1))"
+        );
+        let source = pool_group(&body);
+        let mut harness = Harness::new(&[(7, source.as_str())]);
+        let monster = MonsterScript {
+            config_id: ConfigId(0),
+            monster_id: HILI,
+            pos: Vec3::ZERO,
+            rot: Vec3::ZERO,
+            level: 1,
+            area_id: None,
+            drop_id: None,
+            drop_tag: None,
+            pose_id: None,
+            affix: Vec::new(),
+            is_oneoff: false,
+            persistent: false,
+            disable_wander: false,
+            is_elite: false,
+            is_light_config: false,
+            title_id: None,
+            special_name_id: None,
+            ai_config_id: None,
+            vision_level: None,
+            tag: 2,
+        };
+        let pool = MonsterPoolScript {
+            pool_id: 5,
+            monsters: vec![monster.clone(), monster],
+        };
+        let pools = BTreeMap::from([(5, pool)]);
+        harness.world.insert_resource(MonsterPools(Arc::new(pools)));
+        let own = harness.load(7);
+
+        harness.notify(own);
+
+        let expected = [
+            "0", "1", "-1", "-1", "-1", "-1", "-1", "-1", "0", "-1", "-1", "0", "0", "-1", "0", "0",
+        ];
+        assert_eq!(harness.log(), expected);
+        assert!(harness.monster(own, 21).is_none());
     }
 
     #[test]

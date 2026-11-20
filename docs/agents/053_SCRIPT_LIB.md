@@ -1218,8 +1218,8 @@ Official 3.4 `script_lib.cpp` for each. "Own", "0 own" and "named" as in the mon
   different lengths, or more than 100 keys, are -1.
 - Not bound: `DropSubfield` (no subfield drop runtime: official reads the gadget's or monster's
   ability `subfield` config and its drop tree) and `CreateGadgetWave` (a random grid layout of a
-  suite's gadgets that kills the last wave by HP; no 7.1-era call). The pool tides stay stubs
-  until M7 (banked pick).
+  suite's gadgets that kills the last wave by HP; no 7.1-era call). The pool tides are bound
+  over 046's `pool_tide.rs` (human, 2026-11-19: build them now, M3).
 
 Tests: one per row group with logic of its own: pause and continue and their refusals, the end
 event with `end_type` and the kill without die events, the 0-own lookup of `KillMonsterTide`, the
@@ -1455,7 +1455,7 @@ catalogue's `Milestone` column matches this table. Built since and left out: `St
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, the five flow suite calls,
 the four logic state calls, `GoBackGroupSuite`, persistent `CreateMonster`,
 `SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`, the M3 tide,
-HP and global value calls of `open-shen-script-world-gadget`.
+HP and global value calls of `open-shen-script-world-gadget` and its five pool tide calls.
 `SetEntityServerGlobalValueByConfigId` and `SetEntityServerGlobalValueByEntityId`,
 `UnfreezeGroupLimit`.
 `StopPlatform`, `SetPlatformRouteId`, `GetPlatformArrayInfoByPointId`, `CreateGather`,
@@ -1494,14 +1494,12 @@ HP and global value calls of `open-shen-script-world-gadget`.
 | `ContinueAutoMonster` | the same tide API, resuming with `checkAndAddTideMonster`'s result; only `AutoMonsterTide` starts a tide it can continue | M3 |
 | `EndMonsterTide` | 046's `finishMonsterTide` with `end_type` | M3 |
 | `KillMonsterTide` | 046's `delMonsterTide` | M3 |
-| `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`) | M3 |
 | `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
 | `DelAllSubEntityByOriginOwnerConfigId` | official `Group::delSubEntityIdByOriginOwnerConfigId`: the group's `origin_owner_2_eid_set_map_`, filled only under the group's `is_force_clean_sub_entity` when an owned monster or gadget is created (summons, ability-created gadgets); no crate tracks origin owners or reads that flag yet (044, 045, 046) | M3 |
 | `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
 | `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
 | `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId` | server global values (044, 045) | M3 |
-| `AutoPoolMonsterTide`, `ClearPoolMonsterTide`, `EndPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide` | 046 pool monster tides (official `PoolMonsterTideComp`); banked pick: M7+ | M7 |
 | `CreateGadgetWave` | official `CreateGadgetWave`'s random grid layout of a suite's gadgets and its kill of the last wave by HP; no 7.1-era call | M3 |
 | `DelAllSubEntityByOriginOwnerConfigId` | sub entities and summons with an origin owner (044, 045) | M3 |
 | `DropSubfield` | a subfield drop runtime: official reads the context gadget's or monster's ability `subfield` config and rolls its drop tree; nothing here holds either | M3 |
@@ -2130,3 +2128,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `SwitchSceneEnvAnimal` (official returns -1 only off a `PlayerWorldScene` or past type 2; a
   world scene without a spawner is 0, as built) and `SendServerMessageByLuaKey` (empty key map,
   always -1); the latter's table row now names `ServerMessageExcelConfigData`'s `lua_keys`.
+- [11-20-2026] (01:20:22) Human answer (2026-11-19): the pool tides are built now under M3.
+  `AutoPoolMonsterTide`, `PauseAutoPoolMonsterTide`, `ResumeAutoPoolMonsterTide`,
+  `EndPoolMonsterTide` and `ClearPoolMonsterTide` bound in `open-shen-script-world-gadget`'s
+  `monster.rs` over 046's `pool_tide.rs`; their catalogue rows move from M7 to M3 and leave the
+  unbuilt table. As official: group id 0 is the own group only for the start; the pool is picked
+  uniformly from `pool_list`; `total_count`, `min_count` and `max_count` are required; a `tag`
+  with `is_tag_bit_match` is -1; the end and the clear return 0 for a missing tide. Agent picks:
+  a nonzero `point_array_id` or `fill_time` is -1 (unbuilt, no 7.2 call sets either), and
+  `sgv_map` keys are not checked against the ability strings. Test
+  `pool_monster_tides_start_pause_resume_end_and_clear_as_official`, seen failing on a `todo!()`
+  stub.
