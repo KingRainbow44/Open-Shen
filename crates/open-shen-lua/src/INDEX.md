@@ -17,12 +17,13 @@ reader read, and a `Vm` only loads bytecode from memory.
   duplicate id cleanup.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
-- `config/scene.rs`: `SceneScript`, `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the
-  `groups_replacement.lua` reader.
+- `config/scene.rs`: `SceneScript`, `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
+  `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the `groups_replacement.lua` reader.
 - `context.rs`: `ContextFields`, `ScriptEvent`, the `context` and `evt` tables, `HOST_KEY`, and
   `host` for `ScriptLib` bindings.
 - `error.rs`: `LuaError` and the `mlua::Error` classification (budget, memory, syntax).
-- `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path.
+- `extract.rs`: `TableReader`, typed reads with errors naming the chunk and field path, number
+  or name keyed maps.
 - `inline.rs`: `require "<name>"` inlining of `Common/<name>.lua` at preload, and `LineMap`, which
   points error lines back at the module they came from.
   - [ ] **In-game:** with 046 and 053 in place, walk up to a seelie group that requires
@@ -33,7 +34,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
   `_G`, and read-only library, constant and installed tables.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  `fork`, chunk environments, `reload_chunk`, `load_group_chunk` and `run_chunk_in_call` for a
+  `fork`, chunk environments, `load_dummy_points` (no file is none), `reload_chunk`,
+  `load_group_chunk` and `run_chunk_in_call` for a
   binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.

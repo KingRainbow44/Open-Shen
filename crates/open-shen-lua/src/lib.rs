@@ -17,7 +17,7 @@ pub use config::group::{
     InitConfig, MOVING_PLATFORM_USE_CONFIG, MonsterScript, NpcScript, PointScript, RegionScript,
     SuiteDiskScript, SuiteScript, TriggerScript, VariableScript, WorktopConfig,
 };
-pub use config::scene::{BlockGroupEntry, BlockScript, Replaceable, SceneScript};
+pub use config::scene::{BlockGroupEntry, BlockScript, DummyPointScript, Replaceable, SceneScript};
 pub use context::{ContextFields, HOST_KEY, ScriptEvent, context_table, host};
 pub use error::LuaError;
 pub use extract::TableReader;

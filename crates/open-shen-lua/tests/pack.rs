@@ -28,6 +28,7 @@ fn install_stand_in_constants(vm: &Vm) {
 
 enum SceneFile {
     Meta,
+    DummyPoints,
     Block(BlockId),
     Group(GroupId),
 }
@@ -43,8 +44,10 @@ fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
     let rest = name
         .strip_prefix(&format!("scene{scene}"))?
         .strip_suffix(".lua")?;
-    if rest.is_empty() {
-        return Some(SceneFile::Meta);
+    match rest {
+        "" => return Some(SceneFile::Meta),
+        "_dummy_points" => return Some(SceneFile::DummyPoints),
+        _ => {}
     }
     if let Some(block) = rest.strip_prefix("_block") {
         return block.parse().ok().map(|id| SceneFile::Block(BlockId(id)));
@@ -56,6 +59,7 @@ fn scene_file_kind(scene: SceneId, name: &str) -> Option<SceneFile> {
 fn load(vm: &mut Vm, scene: SceneId, file: SceneFile) -> Result<(), LuaError> {
     match file {
         SceneFile::Meta => vm.load_scene(scene).map(drop),
+        SceneFile::DummyPoints => vm.load_dummy_points(scene).map(drop),
         SceneFile::Block(block) => vm.load_block(scene, block).map(drop),
         SceneFile::Group(group) => {
             let loaded = vm.load_group(scene, group).map(drop);

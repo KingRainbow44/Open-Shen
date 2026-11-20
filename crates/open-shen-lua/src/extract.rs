@@ -95,6 +95,19 @@ impl TableReader {
         Ok(numbered)
     }
 
+    /// `{ ["06Walk01"] = {..}, Q10101 = {..} }` with its keys; a number key fails the read.
+    pub(crate) fn named(&self, key: &str) -> Result<Vec<(String, TableReader)>, LuaError> {
+        let mut named = Vec::new();
+        for (key, entry) in self.keyed(key)? {
+            let MemberKey::Name(name) = key else {
+                return Err(entry.error_at(&entry.field, "expected a name key"));
+            };
+            named.push((name, entry));
+        }
+
+        Ok(named)
+    }
+
     fn keyed(&self, key: &str) -> Result<Vec<(MemberKey, TableReader)>, LuaError> {
         let Some(map) = self.child(key)? else {
             return Ok(Vec::new());
