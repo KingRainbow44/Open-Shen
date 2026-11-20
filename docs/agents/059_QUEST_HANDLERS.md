@@ -1173,3 +1173,56 @@ None.
   and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-20-2026] (01:20:00) Opening chain design on `feat/player-quest-opening-chain`, each official
+  3.4. The Prologue chain in story order is 351, 352, 353, 355, 354, 360, 356, 357, 358, 306 to
+  308, 309, 311 (Act I, series 1001), then Act II from 370 and Act III from 397. `quest-report`
+  blocks 351 on `LOCK_POINT`, 352 on `CHANGE_AVATAR_ELEMET`, 353 on `SKILL` and
+  `ADD_CUR_AVATAR_ENERGY`, 357 on `ENTER_DUNGEON`, 306 to 308 on the dungeon contents and the
+  trial avatar execs, 309 on `FINISH_DUNGEON`. Types, in that order:
+  - `LOCK_POINT` (`exec/player.rs`): `params[0]` scene, `params[1]` a `,` list; player-core's
+    `lock_point` per point, the first that has no config ending the exec as refused (official
+    `PlayerSceneComp::lockPoint` stops at the first failure).
+  - `ADD_CUR_AVATAR_ENERGY` (`exec/world.rs`): no params; pushes `FillCurAvatarEnergy { uid }`,
+    which the seam executes as official `changeCurEnergy(getMaxEnergy)` on the player's current
+    scene avatar through world-combat's `add_energy`; nothing happens with no current avatar.
+  - `SKILL` (`content/player.rs`): event content, `params[0]` the skill id, `ADD 1` on
+    `QuestTrigger::Skill { skill_id }`. Two drivers, as official: world-combat's
+    `EvtDoSkillSuccNotify` handler emits `SkillSucceeded { uid, caster, skill_id }` for an avatar
+    caster (official `SkillEvent` to the sender), and world-ability's `AvatarSkillStart` action
+    emits `AvatarSkillStarted { avatar, skill_id }` (official `AbilityAvatarSkillStartEvent` to
+    the avatar's owner). The seam drops the first, like official, when the skill is the caster's
+    current depot's first skill (the normal attack, `Avatar::getFirstSkillId`).
+  - Dungeon contents (`content/dungeon.rs`): `ENTER_DUNGEON` adds 1 on `EnterDungeon
+    { dungeon_id }`, raised from 041's `EnteredScene` when the scene is a dungeon (official
+    `triggerEnterSceneEvent`, enter type dungeon only, so a relogin into the dungeon does not
+    count). `FINISH_DUNGEON` and `FAIL_DUNGEON` add 1 on `DungeonSettled` per settled player,
+    success finishing and any other outcome failing (official `playerSettle`), and record the
+    outcome in `QuestBook::last_dungeon_settle` (official `last_dungeon_settle_map_`, saved as
+    `QuestCompBin.last_dungeon_settle`, cleared at the end of the login refresh). Their refresh
+    reads 1 when the record says so and the player is not in that dungeon now (official
+    `isLastDungeonFinished`, `isLastDungeonFailed`, `getCurDungeonId` through a new
+    `WorldReads::cur_dungeon`), only in the login refresh: official skips the record when the
+    quest was just created (`refreshProgress`'s `is_new_created`), so `ContentCx` carries
+    `Refreshed::AtStart` or `Later`.
+  - `CHANGE_AVATAR_ELEMET` (player-core `avatar/depot.rs`, 056's design): `check_change_element_to`
+    and `change_element` on the current avatar (`ActiveTeam.current`): the depot of
+    `candSkillDepotIds` whose energy skill's `costElemType` is the element, refused
+    `AVATAR_CAN_NOT_CHANGE_ELEMENT` with none and `SKILL_DEPOT_IS_THE_SAME` for the current one;
+    the change zeroes energy, opens the new depot's state, rebuilds the depot, talent and base
+    sources, and sends `AvatarSkillDepotChangeNotify` (official `changeSkillDepotId`).
+  - `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR`: need 056's `trial.rs` and 057's trial team;
+    built after the above if the batch allows, else reported.
+  - Time of day (039): a fresh owner's `OwnedWorld` is created at `FirstLogin` with
+    `CONST_VALUE_INIT_GAME_TIME` hours (7.31 in 7.2, so 438 minutes, official
+    `PlayerBasicComp::onFirstLogin`'s `(int)(hours * 60)`), so 35104's begin exec
+    `SET_IS_GAME_TIME_LOCKED 1` (accepted at the first login) has a world lock to set and the
+    opening stays at 07:18 until 357's `SET_IS_GAME_TIME_LOCKED 0`.
+  - Accept path: official accepts at login (`PlayerQuestComp::onLogin`, `refreshQuestComp`,
+    `tryAcceptQuestByCond` then `tryStartAllQuest`), before the born screen; ours runs the same
+    `Login` refresh, so once 351 is startable 35104 (no accept conds) is accepted with no change
+    to the born code.
+  - Tests: one per exec and content; the dungeon settle record and its refresh; the seam's skill
+    filter; world-scene's first login clock; player-core's element change; a real-pack test
+    (`tests/pack.rs`, `OPEN_SHEN_TEST_PACK`) that a fresh player's first login accepts 35104 and
+    that Act I's mains are startable. In-game: the items the brief lists, in the seam and quest
+    indexes.
