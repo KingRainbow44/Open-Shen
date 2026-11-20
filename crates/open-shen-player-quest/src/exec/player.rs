@@ -24,6 +24,19 @@ pub(super) fn unlock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
     Ok(())
 }
 
+/// Official `lockPoint` over the list: the first point without a config ends it.
+pub(super) fn lock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let scene = SceneId(params.u32(0)?);
+
+    for point in params.list(1, &[','])? {
+        if !scene_progress::lock_point(cx.world, cx.player, scene, PointId(point)) {
+            return Err(ExecError::Refused(Retcode::FAIL));
+        }
+    }
+    Ok(())
+}
+
 /// Official `unlockArea` over the list tries every area.
 pub(super) fn unlock_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
@@ -89,7 +102,27 @@ mod tests {
     use open_shen_player_core::basic::props::prop;
 
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, UID, run_exec};
+    use crate::testing::{Harness, MAIN, QUEST, SCENE_POINT, UID, run_exec};
+
+    #[test]
+    fn lock_point_locks_each_listed_point_and_stops_at_one_without_a_config() {
+        let mut harness = Harness::new();
+        let (scene, point) = (SceneId(3), SCENE_POINT);
+        scene_progress::unlock_point(&mut harness.world, harness.player, scene, point);
+
+        let listed = format!("{},404", point.0);
+        let stopped = run_exec(&mut harness, QUEST, MAIN, lock_point, &["3", &listed]);
+        let missing = run_exec(&mut harness, QUEST, MAIN, lock_point, &["3"]);
+
+        assert!(matches!(stopped, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(!scene_progress::is_point_unlocked(
+            &harness.world,
+            harness.player,
+            scene,
+            point
+        ));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
+    }
 
     #[test]
     fn set_is_game_time_locked_sets_the_prop_and_locks_the_world_clock() {

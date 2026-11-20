@@ -1,4 +1,4 @@
-//! Contents on the player: level, nickname, team wipe, unlocked points and areas.
+//! Contents on the player: level, nickname, skills, team wipe, unlocked points and areas.
 
 use open_shen_player_core::basic::props;
 use open_shen_player_core::scene_progress::{is_area_unlocked, is_point_unlocked};
@@ -30,6 +30,13 @@ pub(super) fn nick_name(
     event: &ContentEvent,
 ) -> Option<Step> {
     (*event == ContentEvent::Nickname && first_is(content, 0)).then_some(Step::Add(1))
+}
+
+pub(super) fn skill(_: &ContentCx, content: &QuestContent, event: &ContentEvent) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::Skill { skill_id }) = *event else {
+        return None;
+    };
+    first_is(content, skill_id.0).then_some(Step::Add(1))
 }
 
 pub(super) fn team_dead(
@@ -84,6 +91,7 @@ pub(super) fn unlock_area_now(cx: &ContentCx, content: &QuestContent) -> Option<
 #[cfg(test)]
 mod tests {
     use open_shen_resources::QuestContentType;
+    use open_shen_types::SkillId;
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
@@ -111,5 +119,27 @@ mod tests {
         let dead = ContentEvent::World(QuestTrigger::TeamDead);
         assert_eq!(team_dead(&cx, &team, &dead), Some(Step::Add(1)));
         assert_eq!(team_dead(&cx, &team, &up), None);
+    }
+
+    #[test]
+    fn skill_counts_each_cast_of_its_skill() {
+        let harness = Harness::new();
+        let cx = ContentCx {
+            world: &harness.world,
+            player: harness.player,
+            quest: QUEST,
+            main: MAIN,
+            start_game_minutes: 0,
+        };
+        let palm_vortex = content(QuestContentType::Skill, &[10067, 0]);
+        let cast = |id| {
+            ContentEvent::World(QuestTrigger::Skill {
+                skill_id: SkillId(id),
+            })
+        };
+
+        assert_eq!(skill(&cx, &palm_vortex, &cast(10067)), Some(Step::Add(1)));
+        assert_eq!(skill(&cx, &palm_vortex, &cast(10068)), None);
+        assert_eq!(skill(&cx, &palm_vortex, &ContentEvent::Nickname), None);
     }
 }

@@ -1,6 +1,7 @@
 //! Finish and fail content handlers, keyed by `QuestContentType`, and the progress they move.
 
 mod client;
+mod dungeon;
 mod group;
 mod items;
 mod player;
@@ -164,7 +165,13 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         client::not_finish_plot,
         None,
     ),
+    official(QuestContentType::EnterDungeon, dungeon::enter_dungeon, None),
     official(QuestContentType::EnterMyWorld, scene::enter_my_world, None),
+    official(
+        QuestContentType::FinishDungeon,
+        dungeon::finish_dungeon,
+        Some(dungeon::finish_dungeon_now),
+    ),
     official(QuestContentType::DestroyGadget, group::destroy_gadget, None),
     official(QuestContentType::NickName, player::nick_name, None),
     official(QuestContentType::EnterRoom, scene::enter_room, None),
@@ -172,6 +179,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::GameTimeTick,
         scene::game_time_tick,
         Some(scene::game_time_tick_now),
+    ),
+    official(
+        QuestContentType::FailDungeon,
+        dungeon::fail_dungeon,
+        Some(dungeon::fail_dungeon_now),
     ),
     official(QuestContentType::LuaNotify, group::lua_notify, None),
     official(QuestContentType::TeamDead, player::team_dead, None),
@@ -195,6 +207,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         giving::finish_item_giving,
         None,
     ),
+    official(QuestContentType::Skill, player::skill, None),
     official(
         QuestContentType::ItemLessThan,
         items::item_less_than,

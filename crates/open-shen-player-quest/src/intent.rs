@@ -151,3 +151,11 @@ pub struct UnregisterDailyTaskGroups {
 }
 
 impl Intent for UnregisterDailyTaskGroups {}
+
+/// Official `ADD_CUR_AVATAR_ENERGY`: the current avatar's energy to its max.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FillCurAvatarEnergy {
+    pub uid: Uid,
+}
+
+impl Intent for FillCurAvatarEnergy {}

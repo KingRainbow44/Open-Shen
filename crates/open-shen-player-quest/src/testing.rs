@@ -1,5 +1,6 @@
 //! Test-only `Harness`: one restored player over a hand-built quest pack and test handlers.
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -16,12 +17,12 @@ use open_shen_resources::{
     InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
     LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
     PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
-    TypeName, WeaponTables,
+    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
+    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TypeName, WeaponTables,
 };
 use open_shen_types::{
-    ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
-    Uid, UnixMillis,
+    ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, PointId, QuestId, RewardId,
+    SceneId, Uid, UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -30,9 +31,9 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite,
-    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups,
-    UnregisterQuestSceneRange,
+    ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
+    RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea,
+    UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -789,8 +790,26 @@ fn test_pack() -> ResourcePack {
         rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
         ..DropTables::default()
     });
+    pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack
+}
+
+/// A waypoint of scene 3, the one point the test pack's scene config has.
+pub(crate) const SCENE_POINT: PointId = PointId(10);
+
+fn scene_tables() -> SceneTables {
+    let waypoint = ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        ..ScenePoint::default()
+    };
+    let points = ScenePoints {
+        points: BTreeMap::from([(SCENE_POINT, waypoint)]),
+    };
+    SceneTables {
+        points: HashMap::from([(SceneId(3), points)]),
+        ..SceneTables::default()
+    }
 }
 
 fn level_holds(_: &CondCx, _: &QuestCond) -> bool {
@@ -902,6 +921,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);
+        registrar.on_intent(log_intent::<FillCurAvatarEnergy>);
         registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
     },

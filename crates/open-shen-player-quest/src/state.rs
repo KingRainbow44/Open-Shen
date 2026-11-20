@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ChapterId, MainQuestId, QuestId};
+use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 
 /// Official `ParentQuest`'s fixed `quest_var_list_` length.
 pub const QUEST_VAR_COUNT: usize = 5;
@@ -73,6 +73,7 @@ from_code!(ChapterState {
     Begin,
     End
 });
+from_code!(DungeonSettle { Finished, Failed });
 
 /// Whether a chapter's current state reached the client yet.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -164,6 +165,14 @@ impl ParentQuest {
     }
 }
 
+/// Saved values: official `last_dungeon_settle_map_`'s 1 and 2.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DungeonSettle {
+    Finished = 1,
+    Failed = 2,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Chapter {
     pub id: ChapterId,
@@ -179,6 +188,8 @@ pub struct QuestBook {
     pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
     /// Only values that differ from the row default.
     pub(crate) global_vars: BTreeMap<u32, i32>,
+    /// Official `last_dungeon_settle_map_`: each dungeon's last settle since the login refresh.
+    pub(crate) last_dungeon_settle: BTreeMap<DungeonId, DungeonSettle>,
 }
 
 impl QuestBook {

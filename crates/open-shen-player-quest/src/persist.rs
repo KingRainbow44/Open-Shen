@@ -5,14 +5,14 @@ use std::collections::BTreeMap;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::QuestTables;
-use open_shen_types::{ChapterId, MainQuestId, QuestId};
+use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 use tracing::warn;
 
 use crate::ops::QuestOps;
 use crate::proto::{ChapterBin, InferenceWordBin, ParentQuestBin, QuestCompBin, SubQuestBin};
 use crate::state::{
-    Chapter, ChapterState, Notified, ParentQuest, ParentQuestState, QUEST_VAR_COUNT, QuestBook,
-    QuestState, SubQuest, WordState,
+    Chapter, ChapterState, DungeonSettle, Notified, ParentQuest, ParentQuestState, QUEST_VAR_COUNT,
+    QuestBook, QuestState, SubQuest, WordState,
 };
 use crate::tables;
 
@@ -60,6 +60,11 @@ pub(crate) fn to_bin(book: &QuestBook) -> QuestCompBin {
             .global_vars
             .iter()
             .map(|(&key, &value)| (key, value))
+            .collect(),
+        last_dungeon_settle: book
+            .last_dungeon_settle
+            .iter()
+            .map(|(dungeon, settle)| (dungeon.0, settle.code()))
             .collect(),
         ..Default::default()
     }
@@ -157,6 +162,10 @@ pub(crate) fn from_bin(bin: QuestCompBin, quests: &QuestTables) -> Result<QuestB
         );
     }
     book.global_vars = bin.global_vars.into_iter().collect();
+    for (dungeon, code) in bin.last_dungeon_settle {
+        let settle = DungeonSettle::from_code(code).ok_or(PartError::Invalid("dungeon settle"))?;
+        book.last_dungeon_settle.insert(DungeonId(dungeon), settle);
+    }
     Ok(book)
 }
 
@@ -270,6 +279,10 @@ mod tests {
             },
         );
         book.global_vars.insert(9002, -7);
+        book.last_dungeon_settle
+            .insert(DungeonId(1001), DungeonSettle::Finished);
+        book.last_dungeon_settle
+            .insert(DungeonId(1003), DungeonSettle::Failed);
         book
     }
 
