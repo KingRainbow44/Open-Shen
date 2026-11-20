@@ -116,6 +116,9 @@ pub enum ItemUseOp {
     /// The profile picture id.
     #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_PICTURE")]
     UnlockProfilePicture,
+    /// The avatar id, its initial level, then its initial promote level; blanks are defaults.
+    #[serde(rename = "ITEM_USE_GAIN_AVATAR")]
+    GainAvatar,
     #[serde(other)]
     Other,
 }
