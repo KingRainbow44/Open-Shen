@@ -99,4 +99,18 @@ mod tests {
         assert_eq!(stamina(&mut stage), 0);
         assert!(drowned(&stage));
     }
+
+    #[test]
+    fn a_land_cost_that_empties_stamina_drowns_nobody() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        full_stamina(&mut stage);
+        alive(&mut stage);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, vec![(SITE, cost(4.0, 0.0))], &[]);
+
+        stage.invoke(avatar, id, SITE, None, AbilityData::default());
+
+        assert_eq!(stamina(&mut stage), 0);
+        assert!(!drowned(&stage));
+    }
 }
