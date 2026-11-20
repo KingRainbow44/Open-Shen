@@ -241,7 +241,8 @@ costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind b
 `PlayerBrief.mp_available` (field 16, human answer: an additive field) is official
 `fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from
 `coop::judge::mp_mode_available`, official 3.4 `Player::checkMpModeAvailability` as far as built.
-Official asks each player component and none of them looks at the world's player count, whose
+Official asks each player component by type id (Avatar 2, Quest 4, Dungeon 8, Scene 9, Activity
+24), the first refusal winning, and none of them looks at the world's player count, whose
 world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
 guest in another world and a player with no scene yet (login) are all available, so it is not the
 applicant check `guest_can_apply`. Built: `PlayerQuestComp`'s co-op blocking quests (033), and

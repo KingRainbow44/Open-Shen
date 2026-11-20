@@ -286,11 +286,14 @@ pub struct AllowedGuests(BTreeMap<Uid, UnixMillis>);   // official setEnterAllow
 pub struct Applying { pub host: Uid, pub since: UnixMillis }
 ```
 
-`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): only the
-world's owner answers (`RET_MP_PLAYER_NOT_ENTERABLE` otherwise, as official
+`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): a player
+whose `mp_mode_available` refuses is answered `RET_SUCC` and nothing is judged, agree or decline,
+so the apply runs out (official `onPlayerApplyEnterMpResultReq` logs the refusal and returns the
+response's 0); only the world's owner answers (`RET_MP_PLAYER_NOT_ENTERABLE` otherwise, as official
 `checkMpSceneEnterable` refuses a player outside its own world); the pending apply must exist; on
 agree the host's own checks run (`judge::host_takes_guests`, official `checkMyWorldEnterable`:
-leaving the world, or in a dungeon of a single-player world), any failure answered
+co-op mode unavailable, `RET_MP_MODE_NOT_AVAILABLE` (1204), then leaving the world, or in a
+dungeon of a single-player world), any failure answered
 `RET_MP_PLAYER_NOT_ENTERABLE` as official does whatever the inner code (those inner codes,
 `RET_MP_TARGET_ENTERING_OTHER` and `RET_MP_PLAYER_IN_DUNGEON`, go out only at the arrival's
 `JoinPlayerFailNotify`), then the slot check again (`RET_MP_WORLD_IS_FULL`, `RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
@@ -370,8 +373,8 @@ other, reason `TeamJoin`, `target_uid = host`), then `PlayerLoginRsp { is_transf
 target_uid: host }`. The official gate forwards the target server's `PlayerLoginRsp` to the client
 during a transfer, so this plan keeps it and 027 forwards it; the join in-game check confirms the
 7.2 client accepts it. The arrival reruns the host's checks first, as official `joinPlayerScene`
-does: `host_takes_guests` fails the join (`JoinPlayerFailNotify`) when the host is leaving the
-world or in a dungeon of a single-player world, and a host in a dungeon of a multiplayer world is
+does: `host_takes_guests` fails the join (`JoinPlayerFailNotify`) when the host's co-op mode is
+unavailable (1204), the host is leaving the world or in a dungeon of a single-player world, and a host in a dungeon of a multiplayer world is
 joined in the big-world scene it left, at `SavedPresence.prev_*` (official `getMainWorldScene`).
 A guest counts as arrived (`coop::arrived`) before its session attaches, so a session that closed
 during the transfer login holds a joined guest. Everything after (`GuestBeginEnterSceneNotify` to the
@@ -622,9 +625,10 @@ Official `PlayerMpComp` keeps `mp_mode_availability_`, the retcode of
 prop reads 0 and sends nothing on a click, so a server that never sends it shuts co-op off.
 
 - The check stays `judge::mp_mode_available`, now `Result<(), MpRefusal>` with
-  `MpRefusal { retcode, params }`, official's `pair<retcode, param_list>`. Official asks the
-  components in construction order and the first refusal wins, so the quest check (component 7)
-  runs before the dungeon's (component 10). Built besides the dungeon part: official
+  `MpRefusal { retcode, params }`, official's `pair<retcode, param_list>`. Official walks the
+  components by type id (Avatar 2, Quest 4, Dungeon 8, Scene 9, Activity 24) and the first
+  refusal wins, so the quest check runs before the dungeon's; a scene check added later goes
+  after the dungeon's. Built besides the dungeon part: official
   `PlayerQuestComp::checkMpModeAvailability`, `RET_MP_QUEST_BLOCK_MP` (1206) with the set's quest
   ids while `mp_block_quest_set_` is not empty. Official adds a sub quest to the set in
   `Quest::onStart` and in `emplaceQuest` (a loaded `UNFINISHED` one) when its row has
@@ -635,10 +639,11 @@ prop reads 0 and sends nothing on a click, so a server that never sends it shuts
   dreamland dungeon and `RET_MP_PLAYER_IN_DUNGEON` (1236) in an `isBanMpModeDungeon` one, each
   with the dungeon id.
 - `GetPlayerMpModeAvailabilityReq` answers official `onGetPlayerMpModeAvailabilityReq`: a refusal
-  of `mp_mode_available` as `mp_ret` with its `param_list`. Official answers nothing else; this
-  build still answers `guest_can_apply`'s retcode (no params) when the check passes, as before.
-  `PlayerApplyEnterMpReq` refuses on the check's retcode where official `onPlayerApplyEnterMpReq`
-  does, inside `guest_can_apply` after the self check.
+  of `mp_mode_available` as `mp_ret` with its `param_list`, else `RET_SUCC` with no params, and
+  nothing else: a host with guests, a guest in another world or a player in a fight dungeon reads
+  0, as the prop does. `PlayerApplyEnterMpReq` refuses on the check's retcode where official `onPlayerApplyEnterMpReq`
+  does, inside `guest_can_apply` after the self check, and the host's `host_takes_guests` refuses
+  on it with 1204 as official `checkMyWorldEnterable` does.
 - The store is player-core's `PlayerProps` entry for `IsMpModeAvailable` (a `Basic` prop), so
   `prop` and the console read it. It is saved with the props; every login overwrites it.
 - Login: a login burst hook at `RANK_MP` (1200, official `PlayerMpComp` is the 12th component,
@@ -691,8 +696,8 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Packets
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
-`GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params, else
-`guest_can_apply` without a target),
+`GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params and nothing
+else),
 `BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
 and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
@@ -896,6 +901,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   check in `mp_mode_available`; tests first.
 - [x] `mp_mode_available` returns official's retcode and `param_list`; the availability probe and
   the apply answer it; the refresh watches the `QuestBook`; tests first.
+- [x] The host's side refuses on `mp_mode_available` (1204 in `host_takes_guests`, an apply result
+  answered 0 without a judgement) and the probe answers it alone; tests first.
 
 ## Open questions
 
@@ -1047,3 +1054,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `the_availability_probe_answers_the_refusal_with_its_params`, and the retcode and params in
   `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable` and
   `a_started_mp_block_quest_makes_mp_mode_unavailable`. Not built: the destination dungeon check.
+- [11-20-2026] (13:02:24) Second review fixes on `fix/game-mp-mode-available`: the host's side
+  now refuses on `mp_mode_available` too. `host_takes_guests` answers `RET_MP_MODE_NOT_AVAILABLE`
+  (1204, added to the retcodes) first, as official `checkMyWorldEnterable`, so enter freely and
+  the arrival refuse a host with a blocking quest or in a plot dungeon; an apply result from such
+  a host answers 0 and judges nothing, as official `onPlayerApplyEnterMpResultReq` does (not the
+  host's refusal retcode, which the review asked for). `GetPlayerMpModeAvailabilityReq` drops
+  the `guest_can_apply` fallback and answers `mp_mode_available` alone, which corrects the
+  12:39:32 entry's claim that the probe and the prop agreed; `guest_can_apply` now always takes
+  a target. The component order note follows official's type ids, not construction order. Tests,
+  each seen failing first: `a_host_whose_mp_mode_is_unavailable_takes_no_guests` (`judge.rs`),
+  `a_host_with_a_blocking_quest_takes_no_guests` (`availability.rs`),
+  `a_host_whose_mp_mode_is_unavailable_answers_without_judging` and
+  `the_availability_probe_ignores_the_applicant_checks` (`apply.rs`).
