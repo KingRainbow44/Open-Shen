@@ -114,8 +114,8 @@ authorities read.
     `canReviveStamina`); stamina does not refill while steering and resumes about a second
     after.
   - [ ] **In-game:** with `open_shen_world_combat=trace`, sprint across deep water with Mona's or
-    Ayaka's alternate sprint until stamina runs out; the team drowns and reloads at the shore, and
-    the last stamina line before the drowning names `Ability`.
+    Ayaka's alternate sprint until stamina runs out; a stamina line naming `Ability` with the cost
+    reaches 0, the team drowns and reloads at the shore, with no `AbilityInvocationFailNotify`.
 - `src/exec/mod.rs`: `Executors` (one `ActionFn` per `ActionKind`, `MixinHooks` per `MixinKind`,
   one `PredicateFn` per `PredicateKind`), `ExecCtx`, `ExecError`, `UnimplementedStats`,
   `run_site` (invokes with a `local_id`; an unstored modifier or team instance is unseen; a mixin

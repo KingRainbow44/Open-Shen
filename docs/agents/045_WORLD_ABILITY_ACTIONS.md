@@ -324,14 +324,14 @@ Actions:
 
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
-| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio`; CD tracking S4 |
+| `AvatarSkillStart` | 647 | S1 | ability | energy skill: `clear_energy`; stamina cost `costStamina * costStaminaRatio` through 043's `change_avatar_stamina` with `force_zero_die` false; CD tracking S4 |
 | `HealHP` | 432 | S1 | ability | sum of `amount`, ratios of target max HP, caster max HP and attack; times `1 + HEAL_ADD + HEALED_ADD` unless `ignoreAbilityProperty`, times `healRatio`; nothing for a dead target or under the target's `lock_heal` (official `healHPHandler`); on an avatar, a matching `SwitchHealToHPDebtsMixin` first, else 043's `heal_paying_debts` with `muteHealEffect` through `HpDebtHooks.heal_paying` (043's packet order; 043's call takes no heal tag); other creatures `heal` and `EvtBeingHealedNotify` to viewers |
 | `AddHPDebts`, `ReduceHPDebts` | 22, 1 | S1 | ability | 043 `change_hp_debts` on an avatar target with `+value` or `-value` and `hpDebtTag`, through `HpDebtHooks.change`; unimplemented while the hook is empty; 7.2 still obfuscates `hpDebtTag` (`MCGBHGCGDMN`), so it reads empty until 018 names it |
 | `LoseHP` | 305 | S1 | ability | same amount fields, `amount` alone floored at 0 first; a `lethal: false` loss that would kill loses nothing (official sets it to 0); `change_hp` with `SubAbility` |
 | `KillSelf` | 4,028 | S1 | ability | `kill(KillSelf)` on the target, after `duration` on a timer |
 | `ReviveAvatar`, `ReviveDeadAvatar` | 9, 24 | S1 | ability | `revive` with the configured ratio or amount |
 | `ReviveElemEnergy` | 275 | S1 | ability | `add_energy(Flat(value))` |
-| `ReviveStamina`, `DeductStamina` | 62, 5 | S1 | ability | `change_stamina` |
+| `ReviveStamina`, `DeductStamina` | 62, 5 | S1 | ability | `ReviveStamina`: `change_stamina`; `DeductStamina`: `change_avatar_stamina` (`is_swim` as `force_zero_die`), nothing when the payload does not decode |
 | `AddServerBuff`, `RemoveServerBuff` | 0, 7 | S1 | ability | 043 buffs |
 | `GenerateElemBall` | 300 | S1 | ability, then 048 | count `ceil(baseEnergy * ratio / per_ball)`, `per_ball` from the material's item use param index 1 for `ITEM_USE_ADD_ELEM_ENERGY`, index 0 for `ITEM_USE_ADD_ALL_ENERGY` and `ITEM_USE_ADD_PHLOGISTON`; 21 or more balls spawn nothing, with `warn!`; valid position and rotation from the payload; `dropType BigWorldOnly` only in world scenes, `LevelControl` (or empty) skipped when the scene's level entity config disables element ball drops; intent `SpawnTrifles` for every player in the scene (Starlight (kitkat-multiverse), 7.0, for the indexes, the limit and `LevelControl`) |
 | `AvatarShareCDSkillStart` | 20 | S1 | ability | `try_start_share_cd` |
@@ -365,7 +365,7 @@ Mixins (all reached through `on_invoke` unless noted):
 
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
-| `CostStaminaMixin` | 39 | S1 | ability | `change_stamina` per invoke (`is_swim`) |
+| `CostStaminaMixin` | 39 | S1 | ability | `change_avatar_stamina` per invoke (`is_swim` as `force_zero_die`), nothing when the payload does not decode |
 | `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
@@ -1932,3 +1932,6 @@ the design above, official is built:
 - [11-20-2026] (12:52:25) Review fixes: a second unticked in-game check on world-gadget's
   `src/elem_ball.rs` covers the monster source: fought as Kachina, a Hookwalker Primo's
   exploding fireball (`baseEnergy` 20, material 2030) drops one red phlogiston ball. Not run.
+- [11-20-2026] (15:40:59) 043 knock-on: `DeductStamina`, `CostStaminaMixin` and the `AvatarSkillStart` cost
+  go through 043's `change_avatar_stamina` (`is_swim` as `force_zero_die`, false for the skill
+  start); a deduction or cost whose payload does not decode changes nothing, as official.

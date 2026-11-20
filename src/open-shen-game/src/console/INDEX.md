@@ -63,7 +63,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     With 61 the reply names the bound and the rank is unchanged.
   - [x] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open
     bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
-  - [x] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel
+  - [ ] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel
     drops to a fifth of a full 10000 bar and refills from there.
   - [x] **In-game:** log in, type `give 202 1000 @<uid>` on the game's stdin; the reply says
     `gave 1000 x 202` and the Mora count in the open bag rises by 1000 without a relog.

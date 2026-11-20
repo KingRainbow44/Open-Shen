@@ -1360,3 +1360,10 @@ None.
   `a_skill_start_that_empties_stamina_drowns_nobody` and
   `a_gm_stamina_of_zero_drowns_a_swimming_team`, seen failing on `todo!()` stubs first. In-game
   check on world-ability's `src/exec/mixins/` entry. Not run in-game.
+- [11-20-2026] (15:40:59) Review fixes on `fix/world-ability-stamina-and-own-mp-detail`: a deduction or
+  mixin cost whose payload does not decode changes no stamina (official stops on a failed
+  `ParseFromString`), tests `a_deduction_whose_payload_did_not_decode_is_refused` and
+  `a_cost_whose_payload_did_not_decode_is_refused` seen failing first; land guards
+  `a_land_cost_that_empties_stamina_drowns_nobody` and `a_gm_stamina_of_zero_on_land_drowns_nobody`
+  added. The console's persist stamina check is unticked again, since its code changed. 034, 045
+  and the indexes now name `change_avatar_stamina`.
