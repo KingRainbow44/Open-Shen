@@ -72,6 +72,25 @@ pub fn spawn_entities(
     specs: Vec<(Option<Entity>, SpawnSpec)>,
     vision: VisionContext,
 ) -> Result<Vec<Entity>, SceneError> {
+    spawn(world, specs, vision, None)
+}
+
+/// As `spawn_entities`, but `except` sees them without an appear (official `exclude_uid`).
+pub fn spawn_entities_except(
+    world: &mut World,
+    specs: Vec<(Option<Entity>, SpawnSpec)>,
+    vision: VisionContext,
+    except: Uid,
+) -> Result<Vec<Entity>, SceneError> {
+    spawn(world, specs, vision, Some(except))
+}
+
+fn spawn(
+    world: &mut World,
+    specs: Vec<(Option<Entity>, SpawnSpec)>,
+    vision: VisionContext,
+    except: Option<Uid>,
+) -> Result<Vec<Entity>, SceneError> {
     let (ids, allocs) = allocate_ids(world, &specs)?;
     for (scene, alloc) in allocs {
         world.entity_mut(scene).insert(alloc);
@@ -95,7 +114,7 @@ pub fn spawn_entities(
         };
         spawned.push(entity);
     }
-    place_spawned(world, &spawned, vision);
+    place_spawned(world, &spawned, vision, except);
     // After placing: a viewer-ruled entity goes to whoever sees it.
     for entity in &spawned {
         match initial_authority(world, *entity) {
@@ -165,6 +184,20 @@ fn allocate_ids(
 
 /// Sends each viewer its disappear, then removes `InScene`; despawns all but avatars.
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext) {
+    despawn(world, entities, vision, None);
+}
+
+/// As `despawn_entities`, but `except` gets no disappear (official `exclude_uid`).
+pub fn despawn_entities_except(
+    world: &mut World,
+    entities: &[Entity],
+    vision: VisionContext,
+    except: Uid,
+) {
+    despawn(world, entities, vision, Some(except));
+}
+
+fn despawn(world: &mut World, entities: &[Entity], vision: VisionContext, except: Option<Uid>) {
     let mut leaving: Vec<(Entity, InScene)> = Vec::with_capacity(entities.len());
     for entity in entities {
         if leaving.iter().any(|(listed, _)| listed == entity) {
@@ -175,7 +208,7 @@ pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionCo
         };
         leaving.push((*entity, *in_scene));
     }
-    remove_despawned(world, &leaving, vision);
+    remove_despawned(world, &leaving, vision, except);
     for (entity, _) in leaving {
         if world.get::<Avatar>(entity).is_some() {
             run_avatar_left_hooks(world, entity);
@@ -193,7 +226,7 @@ mod tests {
     use open_shen_proto::game::{SceneEntityAppearNotify, SceneEntityDisappearNotify};
 
     use super::*;
-    use crate::aoi::VisionLevel;
+    use crate::aoi::{VisionLevel, viewers_of};
     use crate::testing;
 
     fn meet() -> VisionContext {
@@ -497,5 +530,55 @@ mod tests {
         assert!(harness.world.get_entity(monster).is_err());
         assert!(harness.world.get::<InScene>(avatar).is_none());
         assert!(harness.world.resource::<EntityIndex>().is_empty());
+    }
+
+    #[test]
+    fn a_spawn_except_one_player_keeps_it_a_viewer_without_the_appear() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        harness.clear_sent();
+
+        let spawned = spawn_entities_except(
+            &mut harness.world,
+            vec![(None, spec(scene, EntityCategory::Gadget, SpawnId::Allocate))],
+            meet(),
+            harness.owner,
+        )
+        .unwrap();
+
+        let appeared: Vec<Recipient> = harness
+            .sent::<SceneEntityAppearNotify>()
+            .into_iter()
+            .map(|(to, _)| to)
+            .collect();
+        assert_eq!(appeared, [Recipient::Player(Uid(20))]);
+        assert_eq!(
+            viewers_of(&harness.world, spawned[0]),
+            [harness.owner, Uid(20)]
+        );
+    }
+
+    #[test]
+    fn a_despawn_except_one_player_sends_it_no_disappear() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        harness.field_avatar(harness.owner, scene, Vec3::ZERO);
+        harness.add_player(Uid(20));
+        harness.field_avatar(Uid(20), scene, Vec3::ZERO);
+        let gadget = harness.spawn_in(scene, EntityCategory::Gadget, Vec3::ZERO);
+        harness.clear_sent();
+
+        despawn_entities_except(&mut harness.world, &[gadget], meet(), harness.owner);
+
+        let gone: Vec<Recipient> = harness
+            .sent::<SceneEntityDisappearNotify>()
+            .into_iter()
+            .map(|(to, _)| to)
+            .collect();
+        assert_eq!(gone, [Recipient::Player(Uid(20))]);
+        assert!(harness.world.get_entity(gadget).is_err());
     }
 }
