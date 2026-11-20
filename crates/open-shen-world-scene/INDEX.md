@@ -138,7 +138,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
   `spawn_entities` reads the category through (`holds_index` counts an index with the bit too),
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
-  - [ ] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
+  - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
   `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
