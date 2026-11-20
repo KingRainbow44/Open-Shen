@@ -392,6 +392,9 @@ pub fn save_now(cx: &mut WorldCx<'_>, uid: Uid) {
 fn hold(cx: &mut WorldCx<'_>, uid: Uid, player: Entity) {
     cx.world.entity_mut(player).remove::<HeldAgain>();
     save_now(cx, uid);
+    if cx.registry.plugins().contains(&crate::seam::PLUGIN.name) {
+        crate::seam::destroy_created(cx.world, player);
+    }
     detach_and_hold(cx, uid);
     debug!("player {} disconnected, held for reconnect", uid.0);
 }

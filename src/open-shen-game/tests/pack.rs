@@ -552,20 +552,20 @@ fn a_destroy_request_removes_a_created_tear_once() {
 }
 
 #[test]
-fn a_login_removes_the_tear_its_creator_left_behind() {
+fn leaving_removes_the_tear_its_creator_left_behind() {
     let Some(pack) = pack_dir() else {
         return;
     };
     let mut prologue = Prologue::new(&pack);
     prologue.accept(FIND_THE_TEAR);
     let created = prologue.ask_for_the_tear();
-    assert!(prologue.in_scene(created.entity_id).is_some());
+    let tear = prologue.in_scene(created.entity_id).unwrap();
 
     let player = prologue.player();
     let registry = prologue.registry.clone();
-    registry.run_player_hooks(&mut prologue.world, PlayerPhase::Login, player);
+    registry.run_player_hooks(&mut prologue.world, PlayerPhase::Leaving, player);
     prologue.settle();
-    assert!(prologue.in_scene(created.entity_id).is_none());
+    assert!(prologue.world.get::<InScene>(tear).is_none());
 }
 
 #[test]

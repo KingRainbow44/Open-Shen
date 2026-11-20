@@ -78,7 +78,6 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(create_entity);
     r.on_request(destroy_entity);
     r.on_request(destroy_npc);
-    r.on_player(PlayerPhase::Login, destroy_created);
     r.on_player(PlayerPhase::Leaving, destroy_created);
 }
 
@@ -448,8 +447,8 @@ fn destroy_npc(world: &mut World, ctx: &HandlerCtx, req: QuestDestroyNpcReq) -> 
     }
 }
 
-/// Official `destroyEntityWhenDisconnect`; on login too, since a held disconnect never leaves.
-fn destroy_created(world: &mut World, player: Entity) {
+/// Official `destroyEntityWhenDisconnect`, run on a held disconnect as well as on leaving.
+pub(crate) fn destroy_created(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|id| id.0) else {
         return;
     };

@@ -19,6 +19,8 @@ mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
+pub(crate) use quest_entity::destroy_created;
+
 /// Registered last, so its subscribers run after every same-side subscriber.
 pub const PLUGIN: Plugin = Plugin {
     name: "game-seam",

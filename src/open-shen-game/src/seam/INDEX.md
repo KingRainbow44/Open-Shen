@@ -142,8 +142,8 @@ and info hooks, and the moderation callout.
   player's quest NPC for its parent (`QuestNpc`); a monster, gadget (no chest drop) or item must be
   listed under the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, an item
   landing as one owner-only `QUEST_ITEM` trifle that never expires; a room scene places the
-  entity in the request's room; every created entity (`QuestEntity`) leaves when its creator logs
-  in again or leaves the world. A destroy NPC request removes only a quest NPC of that id and
+  entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
+  disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
   - [ ] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
     Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances
