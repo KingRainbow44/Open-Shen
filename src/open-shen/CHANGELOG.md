@@ -95,6 +95,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
   when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
   every multi service.
+- `[game.debug]` with `auto_born` (false): a login with no avatar is born as Aether named
+  `Traveler`, skipping the born screen.
 
 ### Removed
 
