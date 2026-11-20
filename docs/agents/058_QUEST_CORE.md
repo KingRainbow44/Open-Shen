@@ -147,7 +147,7 @@ pub struct ParentQuest {
     pub id: MainQuestId,
     pub state: ParentQuestState,
     pub children: BTreeMap<QuestId, QuestState>, // child_quest_state_list
-    pub quest_vars: [i32; 5],                    // official ParentQuest ctor: always five
+    pub quest_vars: [i32; QUEST_VAR_COUNT],      // 40, the slots the 7.2 client copies
     pub quest_var_seq: u32,                      // bumped on every var write
     pub time_vars_secs: BTreeMap<u32, u32>,      // index -> unix time
     pub reward_index: u32,
@@ -364,8 +364,9 @@ finish removes it.
   for a key with a row, re-runs the global var accepts and queues
   `QuestOp::Update(ContentEvent::GlobalVar)`
   (no `RefreshKey`; superseded by 059's slice A build).
-- Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. Notify
-  `QuestUpdateQuestTimeVarNotify { parent_quest_id, time_var_map }`. Contents and conds
+- Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. The 7.2 client
+  has no `QuestUpdateQuestTimeVarNotify`, so they go out as `ParentQuest.time_var_map` in the
+  parent quest notifies (009, batch 3). Contents and conds
   `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` are re-checked by one wall-clock timer per player set
   to the earliest pending deadline (official `onQuestTimeVarCheckTimer`), and at login.
 
@@ -759,8 +760,8 @@ world state read through `WorldReads` (mechanism 8). Intents pushed are 059's, p
 Sent: `QuestListNotify`, `QuestListUpdateNotify`, `QuestDelNotify`, `QuestProgressUpdateNotify`,
 `FinishedParentQuestNotify`, `FinishedParentQuestUpdateNotify`, `CancelFinishParentQuestNotify`,
 `ChapterStateNotify`, `QuestGlobalVarNotify`, `QuestUpdateQuestVarNotify`,
-`QuestUpdateQuestTimeVarNotify`, `ServerCondMeetQuestListUpdateNotify` (060 decides its content),
-`ParentQuestInferenceDataNotify`.
+`QuestUpdateQuestTimeVarNotify` (not on 7.2, see time vars), `ServerCondMeetQuestListUpdateNotify`
+(060 decides its content), `ParentQuestInferenceDataNotify`.
 Handled: `AddQuestContentProgressReq`, `QuestUpdateQuestVarReq`, `InterpretInferenceWordReq`,
 `AssociateInferenceWordReq`, `SubmitInferenceWordReq`. `Quest` fields filled: `quest_id`, `state`,
 `start_time`, `parent_quest_id`, `quest_config_id` (= `quest_id`, random quests aside),
@@ -1006,8 +1007,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   single-mode mains; the excel writes `PLAY_MODE_SINGLE` and omits the default `ALL`); the content
   `param_str` is read from the 7.2 binout's scrambled key, whose values match the fan seed's;
   `finishCondComb` and `failCondComb` are absent from every 7.2 binout row and read as `None` (11
-  fan seed rows say `LOGIC_OR`); `quest_var_count` is dropped (always five); `TypeName` carries
-  unknown strings, so the type enums have no `Unknown` variant; `QuestError` gains
+  fan seed rows say `LOGIC_OR`); `quest_var_count` is dropped (always five; superseded: 40
+  slots, see the 11-20 batch 3 line); `TypeName` carries unknown strings, so the type enums have
+  no `Unknown` variant; `QuestError` gains
   `ParentNotLive`; `Retcode::QUEST_NOT_EXIST` (401) added to `open-shen-types`.
 - [11-19-2026] (01:01:19) Not built yet, by reason. Needs 017's reward table (`RewardExcelConfigData`
   rows and `reward::items`): `reward.rs`. Needs 059's types (`QuestTrigger`, `RefreshKey`,
@@ -1186,3 +1188,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     check as it starts (official `tryStartCheckQuestTimeVarTimer`), not a deadline timer.
   - The `vars.rs` test `the_time_var_timer_targets_the_earliest_deadline` is replaced by
     `time_var.rs`'s timer tests.
+- [11-20-2026] (08:39:46) From 009's batch 3 (`fix/proto-v72-batch-3`): `QUEST_VAR_COUNT` is 40,
+  the slots the 7.2 client copies from `ParentQuest.quest_var` and
+  `QuestUpdateQuestVarNotify.quest_var`, so quest var indexes 5 to 39 are kept. The 7.2 client has
+  no `QuestUpdateQuestTimeVarNotify`: the time-var design above now sends time vars as
+  `ParentQuest.time_var_map` in the parent quest notifies, and the 11-19 "needs the v72 mapping"
+  reasons for time vars no longer apply. `notify.rs` does not fill `time_var_map` yet; time vars
+  stay unbuilt.

@@ -195,7 +195,7 @@ mod tests {
         let open = parent_proto(&parent, &InferenceTables::default());
         assert!(!open.is_finished);
         assert!(open.child_quest_list.is_empty());
-        assert_eq!(open.quest_var, [0, 7, 0, 0, 0]);
+        assert_eq!(open.quest_var, parent.quest_vars);
         assert_eq!(open.quest_var_seq, 3);
 
         parent.state = ParentQuestState::Finished;

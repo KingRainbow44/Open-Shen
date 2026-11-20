@@ -79,25 +79,33 @@ fn straight_query_path(req: QueryPathReq) -> QueryPathRsp {
 
 /// A straight line, as above; official walks the scene's voxel nav data instead.
 fn straight_to_the_moon_query_path(req: ToTheMoonQueryPathReq) -> ToTheMoonQueryPathRsp {
-    if req.query_type != to_the_moon_query_path_req::OptionType::NORMAL {
-        return ToTheMoonQueryPathRsp {
-            query_id: req.query_id,
-            retcode: Retcode::FAIL.0,
-            ..ToTheMoonQueryPathRsp::default()
-        };
-    }
-
-    // Official reads an unset destination as the origin rather than rejecting it.
-    ToTheMoonQueryPathRsp {
-        corners: vec![
-            req.source_pos.unwrap_or_default(),
-            req.destination_pos.unwrap_or_default(),
-        ],
+    let mut rsp = ToTheMoonQueryPathRsp {
         query_id: req.query_id,
-        retcode: Retcode::SUCC.0,
-        query_status: to_the_moon_query_path_rsp::PathStatusType::SUCC,
         ..ToTheMoonQueryPathRsp::default()
-    }
+    };
+
+    let destination = match req.query_type {
+        // Official reads an unset destination as the origin rather than rejecting it.
+        to_the_moon_query_path_req::OptionType::NORMAL => req.destination_pos.unwrap_or_default(),
+        // Official 3.4 lacks this 7.2 option; answered like `QueryPathReq`'s FIRST_CAN_GO.
+        to_the_moon_query_path_req::OptionType::FIRST_CAN_GO => {
+            let Some(first) = req.destination_pos_list.into_iter().next() else {
+                rsp.retcode = Retcode::PATHFINDING_DESTINATION_NOT_EXIST.0;
+                return rsp;
+            };
+
+            first
+        }
+        _ => {
+            rsp.retcode = Retcode::FAIL.0;
+            return rsp;
+        }
+    };
+
+    rsp.corners = vec![req.source_pos.unwrap_or_default(), destination];
+    rsp.retcode = Retcode::SUCC.0;
+    rsp.query_status = to_the_moon_query_path_rsp::PathStatusType::SUCC;
+    rsp
 }
 
 #[cfg(test)]
@@ -223,6 +231,48 @@ mod tests {
             to_the_moon_query_path_rsp::PathStatusType::SUCC
         );
         assert_eq!(rsp.corners, vec![at(1.0, 2.0, 3.0), at(4.0, 5.0, 6.0)]);
+    }
+
+    #[test]
+    fn a_first_can_go_to_the_moon_query_runs_straight_to_the_first_listed_destination() {
+        let req = ToTheMoonQueryPathReq {
+            source_pos: Some(at(1.0, 2.0, 3.0)),
+            destination_pos_list: vec![at(4.0, 5.0, 6.0), at(7.0, 8.0, 9.0)],
+            query_type: to_the_moon_query_path_req::OptionType::FIRST_CAN_GO,
+            query_id: 11,
+            ..ToTheMoonQueryPathReq::default()
+        };
+
+        let rsp = straight_to_the_moon_query_path(req);
+
+        assert_eq!(rsp.query_id, 11);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(
+            rsp.query_status,
+            to_the_moon_query_path_rsp::PathStatusType::SUCC
+        );
+        assert_eq!(rsp.corners, vec![at(1.0, 2.0, 3.0), at(4.0, 5.0, 6.0)]);
+    }
+
+    #[test]
+    fn a_first_can_go_to_the_moon_query_with_no_listed_destination_fails_like_a_path_query() {
+        let req = ToTheMoonQueryPathReq {
+            source_pos: Some(at(1.0, 2.0, 3.0)),
+            destination_pos: Some(at(4.0, 5.0, 6.0)),
+            query_type: to_the_moon_query_path_req::OptionType::FIRST_CAN_GO,
+            query_id: 12,
+            ..ToTheMoonQueryPathReq::default()
+        };
+
+        let rsp = straight_to_the_moon_query_path(req);
+
+        assert_eq!(rsp.query_id, 12);
+        assert_eq!(rsp.retcode, Retcode::PATHFINDING_DESTINATION_NOT_EXIST.0);
+        assert_eq!(
+            rsp.query_status,
+            to_the_moon_query_path_rsp::PathStatusType::FAIL
+        );
+        assert!(rsp.corners.is_empty());
     }
 
     #[test]

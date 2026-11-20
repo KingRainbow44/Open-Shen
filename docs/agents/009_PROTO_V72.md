@@ -955,3 +955,54 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   request, 20085, which AstaPS names `GetWidgetSlotReq`, stays unmapped. Regenerating today also
   reorders fields in unrelated messages of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no
   number change; those were left out of the commit.
+- [11-20-2026] (08:10:39) `fix/proto-v72-batch-3`, from static analysis of the 7.2 client unless
+  said otherwise; each mapping's evidence is in `overrides.json`.
+  - `ToTheMoonQueryPathReq` is 6111: nine of base's ten fields mapped (`use_full_neighbor` has no
+    7.2 field; the class's only bool is `refined` at 7); the repeated int32 at 13 stays out (no
+    base field); the repeated Vector at 10 and option 2 were added in the review fixes below.
+  - `QueryPathReq.OptionType` 3 is `OPTION_FIRST_CAN_GO_SUCCESS_ONLY` (the 7.2 version dump),
+    added to base. Official 3.4 lacks it; the seam still answers it `FAIL`.
+  - `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id: every cmd id getter of the 7.2 client has
+    a class in the dump, and none but `ParentQuest` carries the obfuscated `time_var_map`; the 6.7
+    client registered the class and never read it. Time vars reach 7.2 only on `ParentQuest`.
+  - Quest vars: the 7.2 client copies exactly 40 slots from both `ParentQuest.quest_var` and
+    `QuestUpdateQuestVarNotify.quest_var` (a loop bound of 40, missing slots read as 0), so the
+    quest crate's `QUEST_VAR_COUNT` is now 40.
+  - Mapped from the gate's undecodable lines: `SceneEntityDrownReq` 1724 (resent while
+    unanswered), `AvatarEnterElementViewNotify` 948, `EnterTransPointRegionNotify` 25959,
+    `ExitTransPointRegionNotify` 3410, `ClientLockGameTimeNotify` 4743, `ChangeGameTimeReq` 9625,
+    `TakePlayerLevelRewardReq` 8154, `QuestTransmitReq` 8227,
+    `ClientLoadingCostumeVerificationNotify` 23544, `EntityForceSyncReq` 25153,
+    `WatcherEventTypeNotify` 27620, `DestroyMaterialReq` 26446, and the empty
+    `GetWidgetSlotReq` 20085, `PersonalLineAllDataReq` 23596, `GetAllActivatedBargainDataReq`
+    26676, `GetRegionSearchReq` 29966, `ReunionBriefInfoReq` 4610 and `GetHomeExchangeWoodInfoReq`
+    4386.
+  - Gaps base lacks in those: `EntityForceSyncReq` 25153 field 13 (`parent_quest_id` in the dump
+    and Starlight-Protocol's 7.0; two of three captured frames carry it), and `QuestTransmitReq`
+    8227 uint32 field 2 (`template_loading_id` in Starlight-Protocol's 7.0 and AstaPS) and bool
+    field 13. They enter base under the Base gaps rule when 032 or 059 needs them.
+  - Named but not mapped, base lacks them: the character screen's `GetAvatarRecommendationReq`
+    9775 (the dump's name) and a reliquary recommendation request 4111 (unnamed; its response is
+    9326), so 026's check that the character screen drops no frame as undecodable stays open on
+    them; `UiSettingInputTypeNotify` 1419, `GetBeyondPlayerSocialInfoReq` 6368,
+    `QuestQuickLaunchReq` 20326, `GetShopBatchReq` 24181, `GetBeyondPlayerInfoReq` 25656 and
+    `AnecdoteGetDataReq` 29625 (named by AstaPS or the dump; not checked against the client).
+    AstaPS names alone, left unmapped: 346, 498, 3966, 9546 and 28799.
+  - Unnamed: 9194 (one entity id, sent by an ability mixin with no 6.7 counterpart found), 1591,
+    2280, 3385, 3486, 4639, 4918, 5315, 5863, 7253, 9469, 9526, 22134, 22361, 23630, 23788, 25332,
+    28013 and 28563.
+- [11-20-2026] (08:39:46) Review fixes on `fix/proto-v72-batch-3`:
+  - The 7.2 `ToTheMoonQueryPathReq` option enum has `OPTION_FIRST_CAN_GO` (2), which base and
+    official 3.4 lacked, and its only repeated Vector, at 10, is taken to hold that option's
+    candidates (guessed from the shape). Base gained `OPTION_TYPE_FIRST_CAN_GO` and
+    `destination_pos_list` (an Open Shen name, guessed, in `names.toml`), mapped to 10; the
+    repeated int32 at 13 stays out. The seam (032) answers option 2 like `QueryPathReq`'s
+    `FIRST_CAN_GO`: a straight line to the first listed destination, 6002 on an empty list.
+  - `GetAvatarRecommendationReq` and the reliquary recommendation request left base and v72 under
+    the Base gaps rule, since no current plan handles them; base command ids 1736 and 1737 stay
+    reserved in the lock.
+  - The `ChangeGameTimeReq` in-game check names its trigger, the Paimon menu clock.
+- [11-20-2026] (08:58:27) Second review fixes on `fix/proto-v72-batch-3`: the `ChangeGameTimeReq`
+  check now says to turn the clock's hour hand, which reaches the sender through
+  `GlobalActor.ChangeDay24TimeClock`; the time slider class belongs to an environment editor view.
+  The batch 3 `ToTheMoonQueryPathReq` line and 079's scene nav entry match the code again.

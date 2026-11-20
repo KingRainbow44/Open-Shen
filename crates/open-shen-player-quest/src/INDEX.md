@@ -285,8 +285,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
     appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
-  `ParentQuest` (five quest vars, the time vars, the unlocked deduction words and conclusions), `WordState`,
-  `Done`, `Chapter`, `Notified`, `DungeonSettle`.
+  `ParentQuest` (the 7.2 client's 40 quest vars, the time vars, the unlocked deduction words and
+  conclusions), `WordState`, `Done`, `Chapter`, `Notified`, `DungeonSettle`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
@@ -317,3 +317,5 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the
   var notifies and `QuestUpdateQuestVarReq` (no bump, no notify); every write runs
   `quest_var_changed`.
+  - [ ] **In-game:** play a main quest whose data writes a quest var at index 5 or above; the
+    write lands, the client's quest var notify carries it and the step it gates advances.

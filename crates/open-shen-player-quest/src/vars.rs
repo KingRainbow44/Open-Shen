@@ -1,4 +1,4 @@
-//! Quest vars (five per parent), global vars, and the client's quest var request.
+//! Quest vars (40 per parent, the 7.2 client's count), global vars, and the quest var request.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
@@ -278,11 +278,13 @@ mod tests {
         )
         .unwrap();
 
+        let mut expected = [0; QUEST_VAR_COUNT];
+        expected[1] = 7;
         let parent = harness.book().parent(MAIN).unwrap().clone();
-        assert_eq!(parent.quest_vars, [0, 7, 0, 0, 0]);
+        assert_eq!(parent.quest_vars, expected);
         assert_eq!(parent.quest_var_seq, 1);
         let notify: wire::QuestUpdateQuestVarNotify = harness.only_sent();
-        assert_eq!(notify.quest_var, [0, 7, 0, 0, 0]);
+        assert_eq!(notify.quest_var, expected);
         assert_eq!(notify.parent_quest_var_seq, 1);
     }
 
@@ -294,6 +296,16 @@ mod tests {
         write_quest_vars(world, player, MAIN, &[set(0, i32::MAX), add(0, 1)]).unwrap();
 
         assert_eq!(quest_var(&harness.world, player, MAIN, 0), Some(i32::MIN));
+    }
+
+    #[test]
+    fn a_write_to_the_last_var_the_7_2_client_reads_lands() {
+        let mut harness = Harness::with_live_quest();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        write_quest_vars(world, player, MAIN, &[set(39, 1)]).unwrap();
+
+        assert_eq!(quest_var(&harness.world, player, MAIN, 39), Some(1));
     }
 
     #[test]

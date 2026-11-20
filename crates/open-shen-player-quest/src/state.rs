@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ChapterId, DungeonId, MainQuestId, QuestId};
 
-/// Official `ParentQuest`'s fixed `quest_var_list_` length.
-pub const QUEST_VAR_COUNT: usize = 5;
+/// The 7.2 client copies this many quest vars from every parent; official 3.4 kept 5.
+pub const QUEST_VAR_COUNT: usize = 40;
 
 /// Wire values: proto `QuestState`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]

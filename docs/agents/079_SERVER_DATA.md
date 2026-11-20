@@ -947,6 +947,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown; settled by checking the 7.2 client assets for the scene nav meshes.
   If they are absent, guess only (a mesh fitted to recorded corners).
 - **Recorded:** `[11-20-2026]` plan 032, `feat/game-pathfinding-enter-scene`.
+- [11-20-2026] 009 batch 3: `ToTheMoonQueryPathReq` is 6111 on 7.2; its `FIRST_CAN_GO` (2)
+  candidates arrive in `destination_pos_list`, so record that list beside `destination_pos`.
 
 ### Gate per-command frequency limits
 
