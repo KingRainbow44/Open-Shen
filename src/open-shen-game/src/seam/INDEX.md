@@ -111,7 +111,9 @@ and info hooks, and the moderation callout.
   `MONSTER_DIE` with `flush_item_notifies`, the rest landed by `spawn_world_drops` around the
   monster. The `MonsterHpDropped` subscriber, official `dropChangeHp`: the same per owner, under
   `MONSTER_CHANGE_HP`. The `GadgetDied` subscriber, official `Gadget::dropDie`: the script
-  `drop_id` once at each owner's level under `GADGET_DIE`, the same way.
+  `drop_id` once at each owner's level under `GADGET_DIE`, the same way. The `SubfieldDropped`
+  subscriber, official `subfieldDropItem`: the subfield's drop once per owner under
+  `SUBFIELD_DROP`, the same way.
   - [ ] **In-game:** kill a group hilichurl whose script gives only a `drop_tag` (most camps in
     Mondstadt); it drops Mora and masks.
   - [ ] **In-game:** kill a hilichurl in combat; its drops (Mora, masks, energy particles) fall

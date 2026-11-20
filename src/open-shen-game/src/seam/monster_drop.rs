@@ -1,4 +1,4 @@
-//! Official `Monster::dropDie`, `dropChangeHp` and `Gadget::dropDie`: each drop, per drop owner.
+//! Official `Monster::dropDie`, `dropChangeHp`, `Gadget::dropDie`, `subfieldDropItem`, per owner.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{ActionReason, check_loose, flush_item_notifies, grant};
@@ -8,7 +8,7 @@ use open_shen_types::{DropId, Uid};
 use open_shen_world_gadget::trifle::{
     DropConfig, DropOrigin, bag_items, spawn_world_drops, split_drops,
 };
-use open_shen_world_gadget::{GadgetDied, MonsterDied, MonsterHpDropped};
+use open_shen_world_gadget::{GadgetDied, MonsterDied, MonsterHpDropped, SubfieldDropped};
 use tracing::warn;
 
 use super::interact::bag_checked;
@@ -17,6 +17,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_monster_died);
     r.on_event(on_monster_hp_dropped);
     r.on_event(on_gadget_died);
+    r.on_event(on_subfield_dropped);
 }
 
 /// The script drop, then the excel kill drop.
@@ -42,6 +43,17 @@ fn on_monster_died(world: &mut World, died: &MonsterDied) {
 }
 
 fn on_monster_hp_dropped(world: &mut World, dropped: &MonsterHpDropped) {
+    for owner in &dropped.owners {
+        let origin = DropOrigin {
+            owner: *owner,
+            ..dropped.origin
+        };
+        let level = player_level(world, *owner);
+        drop_for(world, &origin, dropped.drop, 1, level);
+    }
+}
+
+fn on_subfield_dropped(world: &mut World, dropped: &SubfieldDropped) {
     for owner in &dropped.owners {
         let origin = DropOrigin {
             owner: *owner,
