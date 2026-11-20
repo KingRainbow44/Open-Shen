@@ -3,11 +3,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent,
-    RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
-    UnregisterDailyTaskGroups,
+    AreaState, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
+    QuestLock, QuestLuaEvent, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag,
+    SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
 };
+use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
+use open_shen_world_combat::props::FightProps;
+use open_shen_world_combat::{EnergyGain, add_energy};
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{register_daily_task_groups, unregister_daily_task_groups};
@@ -18,6 +21,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::tags::{self, SceneTagOp};
+use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::time::{TimeLock, force_set_game_time, lock_game_time};
 use open_shen_world_scene::weather::{
     WeatherLock, close_weather_area, lock_weather, open_weather_area,
@@ -32,6 +36,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(lock_weather_by_quest);
     r.on_intent(lock_game_time_by_quest);
     r.on_intent(set_game_time);
+    r.on_intent(fill_cur_avatar_energy);
 }
 
 pub(super) fn register_groups(r: &mut Registrar) {
@@ -249,6 +254,28 @@ fn set_game_time(world: &mut World, intent: SetGameTime) {
     }
 
     force_set_game_time(world, intent.minute_of_day, 0);
+}
+
+/// Official `changeCurEnergy(getMaxEnergy)` on the current avatar; none on the field, no change.
+fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let Some(avatar) = current_avatar(world, player) else {
+        debug!("{intent:?} with no current avatar, ignored");
+        return;
+    };
+    let Some((_, _, max)) = world.get::<FightProps>(avatar).and_then(FightProps::energy) else {
+        return;
+    };
+
+    add_energy(
+        world,
+        avatar,
+        EnergyGain::Flat(max),
+        PropChangeReason::NONE,
+        &[],
+    );
 }
 
 #[cfg(test)]
