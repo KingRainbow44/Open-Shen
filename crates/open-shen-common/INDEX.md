@@ -14,8 +14,9 @@ conversions to `open-shen-types`.
 - `proto/common.proto`: `VecBin`, `CountBin`, `ItemCount`, `PingReq` and `PingRsp` for the
   broker's `server.ping`, multi's `MailBody` (with `MailAttachment`, `MailTemplate`, `MailText`,
   `MailImportance`), `MailBin` (with `MailAttachmentState`, `MailSource`), `CalendarEntryBin`
-  (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`),
-  `FriendBin`, `FriendAskBin` and `ChatMessageBin`; none ever changes shape.
+  (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`,
+  `mp_available` added as field 16), `FriendBin`, `FriendAskBin` and `ChatMessageBin`; fields are
+  only ever added.
 - `src/lib.rs`: The muip mail text limits, `CHAT_TEXT_MAX_CHARS` and `check_chat_text` (official
   `checkStrUtf8Len` on a private chat line, which the game and multi both run); `From` between
   `VecBin` and `Vec3`, and between the proto and types `ItemCount`; lock, conversion, chat and

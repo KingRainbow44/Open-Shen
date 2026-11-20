@@ -130,6 +130,7 @@ message PlayerBrief {
   uint64 last_active_ms = 13;
   uint32 mp_setting = 14;          // the client's MpSettingType
   repeated BriefStat stats = 15;
+  bool mp_available = 16;          // official PlayerMpBriefData.is_mp_avaliable at publish time
 }
 
 message FriendBin { uint32 uid = 1; uint64 since_ms = 2; string remark = 3; }
