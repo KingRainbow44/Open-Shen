@@ -22,6 +22,7 @@ use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::load::GroupLoadConfig;
+use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
@@ -74,6 +75,7 @@ pub struct WorldPreset {
 pub struct GroupScripts {
     pub inputs: ScriptInputs,
     pub scenes: SceneScripts,
+    pub pools: MonsterPools,
 }
 
 impl WorldPreset {
@@ -165,6 +167,7 @@ impl WorldPreset {
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
+            world.insert_resource(scripts.pools.clone());
         }
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
@@ -245,9 +248,11 @@ pub fn group_scripts(
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
+    let pools = load_monster_pools(&mut vm);
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
+        pools,
     })
 }
 
@@ -469,6 +474,7 @@ mod tests {
                 limits: VmLimits::default(),
             },
             scenes: SceneScripts::default(),
+            pools: MonsterPools::default(),
         }
     }
 
