@@ -10,10 +10,10 @@ use crate::enter::ScenePresence;
 use crate::enter::transfer::SameScene;
 use crate::players::{host_player, scene_player_info, world_player_info};
 use crate::scene::players_in_scene;
-use crate::tags::active_scene_tags;
+use crate::tags::{active_scene_tags, current_level_tags};
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
 use crate::time::{game_time_notify, scene_time_notify};
-use crate::world::{WorldMode, WorldState, owned_world};
+use crate::world::{WorldMode, WorldState};
 
 /// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
 const WORLD_PROP_LEVEL: u32 = 1;
@@ -112,9 +112,10 @@ fn world_rows(
     if world.resource::<WorldOwner>().kind == WorldKind::Big {
         rows.push(world_scene_info_list(world).into());
         let level_tags = LevelTagDataNotify {
-            level_tag_id_list: owned_world(world)
-                .map(|owned| owned.level_tags.iter().map(|tag| tag.0).collect())
-                .unwrap_or_default(),
+            level_tag_id_list: current_level_tags(world)
+                .into_iter()
+                .map(|tag| tag.0)
+                .collect(),
             ..LevelTagDataNotify::default()
         };
         rows.push(level_tags.into());
@@ -188,11 +189,11 @@ mod tests {
     }
 
     #[test]
-    fn level_tag_data_carries_the_owners_active_level_tags() {
+    fn level_tag_data_carries_the_current_level_tags() {
         let mut harness = testing::harness();
         let owner = harness.initialized_owner();
         let mut owned = crate::world::owned_world_mut(&mut harness.world).unwrap();
-        owned.level_tags.extend([testing::NIGHT, testing::DAY]);
+        owned.level_tags.insert(testing::NIGHT);
 
         let burst = scene_init_burst(&harness.world, owner, SameScene::No);
 
@@ -203,9 +204,7 @@ mod tests {
                 _ => None,
             })
             .collect();
-        let mut expected = vec![testing::NIGHT.0, testing::DAY.0];
-        expected.sort();
-        assert_eq!(tags, [expected]);
+        assert_eq!(tags, [[testing::NIGHT.0, testing::CLEAR.0]]);
     }
 
     #[test]
