@@ -2,6 +2,7 @@
 
 pub(crate) mod actions;
 mod damage;
+pub mod lua;
 pub(crate) mod mixins;
 pub mod predicates;
 
@@ -155,6 +156,9 @@ pub(crate) fn init(world: &mut World) {
     actions::register(&mut executors);
     mixins::register(&mut executors);
     predicates::register(&mut executors);
+    executors
+        .action(ActionKind::ServerLuaCall, lua::server_lua_call)
+        .expect("one executor per ability action kind");
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
     world.insert_resource(HpDebtHooks::COMBAT);
