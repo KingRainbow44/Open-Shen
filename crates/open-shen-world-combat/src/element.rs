@@ -150,24 +150,20 @@ mod tests {
     }
 
     #[test]
-    fn a_reaction_between_unknown_entities_is_ignored() {
+    fn a_reaction_with_an_unknown_trigger_or_an_out_of_scene_target_is_ignored() {
         let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
         let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let outside = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
         let unknown = ReactionReport {
-            target: monster,
             trigger: EntityId::from_raw(0x1000_0999),
-            reaction: MELT,
+            ..report(&scene, monster, avatar)
         };
-        let outside = scene.world.spawn_empty().id();
+        let out_of_scene = report(&scene, outside, avatar);
+        scene.world.entity_mut(outside).remove::<InScene>();
 
         record_reaction(&mut scene.world, unknown);
-        record_reaction(
-            &mut scene.world,
-            ReactionReport {
-                target: outside,
-                ..unknown
-            },
-        );
+        record_reaction(&mut scene.world, out_of_scene);
 
         assert!(scene.events::<ElementReactionTriggered>().is_empty());
     }
