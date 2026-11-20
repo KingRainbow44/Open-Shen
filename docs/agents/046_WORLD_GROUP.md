@@ -1985,3 +1985,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `GalleryProgressScoreUIType`, `GalleryProgressScoreType`, `ExhibitionPlayType` (Constants
   above). No table the scripts read is unrecovered. Tests seen failing first; in-game check
   recorded unticked on `consts.rs`, not run.
+- [11-20-2026] (02:49:23) Review fixes on the script tables: `GALLERY_PROGRESS_SCORE_NONE` is 1,
+  as official `registerLib` binds it to `GALLERY_PROGRESS_SCORE_NO_DEGRADE`;
+  `ChallengeEventMarkType` gains official `CHALLENGE_EVENT_NONE` 0 and the boat marks
+  `SUMMER_TIME_SPRINT_BOAT_TIME` 3 and `SUMMER_TIME_SPRINT_BOAT_GATHER_POINT` 4; the pack sweep
+  takes only the declared name list after `local`, `for` and `function`, so a later read is no
+  longer masked. Each test seen failing first. `GadgetState.chestOpened` stays unbound: a
+  script typo official does not bind either.
