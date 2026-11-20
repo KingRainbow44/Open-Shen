@@ -775,7 +775,10 @@ Per class, how a binding reaches the state and why (001 section 5):
   which no frame carries, so it always misses. The team call finds the same team entity as
   `GetTeamServerGlobalValue` and is bound to the same function. Each returns 044's
   `dynamic_value` under `key` (official `AbilityComp::getDynamicValue<float>`), 0.0 on any miss.
-  `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` stay unbound (Open questions).
+  `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` take the same lookups and read the
+  same float, cast to an unsigned int (human, 2026-11-19: "casting the stored float"; official
+  reads a uint stored from a client `UINT` entry, which 7.2 no longer types): saturating, so a
+  negative or NaN value reads 0, and 0 on any miss.
 - **Global value updates** (M3, official `AddEntityGlobalFloatValueByConfigId(context, config_ids,
   key, delta)`, `AddEntityGlobalFloatValueByEntityId(context, entity_ids, key, delta)`,
   `AddTeamEntityGlobalFloatValue(context, uids, key, delta)`, `SetTeamEntityGlobalFloatValue(context,
@@ -1241,7 +1244,7 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
 | `ShowClientTutorial` | `(tutorial_id, {uid, ...})` | `ShowClientTutorialNotify`: an empty set to the owner, else each listed uid in the scene | 0, -1 with no owner |
 | `ShowTemplateReminder` | `(reminder_id, {int, ...})` | `ShowTemplateReminderNotify { template_reminder_id, param_list }` to the scene | 0 |
 | `AssignPlayerShowTemplateReminder` | `(reminder_id, {param_vec, param_uid_vec, uid_vec, is_need_cache})` | `ShowTemplateReminderNotify { template_reminder_id, param_list, param_uid_list, is_need_cache }` to each `uid_vec` uid in the scene | 0, -1 |
-| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | nothing: the lua key map is empty, as the 7.2 `ReminderExcelConfigData` has no lua key column | -1 |
+| `SendServerMessageByLuaKey` | `(key_name, {uid, ...})` | nothing: the lua key map is empty, as the 7.2 `ServerMessageExcelConfigData` has no `lua_keys` column (`079#lua-key-server-messages`) | -1 |
 | `ScenePlaySound` | `{play_pos, sound_name, play_type, is_broadcast}`, all four required | `ScenePlayerSoundNotify` to the scene when `is_broadcast`, else the notify player | 0, -1 |
 | `BeginCameraSceneLook` | `{look_pos or look_configid, duration, is_force, is_broadcast, ...}` | `BeginCameraSceneLookNotify`, now or after `delay` | 0, -1 |
 | `BeginCameraSceneLookWithTemplate` | `(template_id, {look_pos or look_configid, is_broadcast, ...})` | `BeginCameraSceneLookWithTemplateNotify`, now or after `delay` | 0, -1 |
@@ -1320,8 +1323,9 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   `Activity_CatchMushroomMonster.lua` and 212 by the `Activity_BattleMushroomMonster` battle and
   quest groups.
 - `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
-  set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map`, else
-  `ServerMessageNotify { index }` to each listed uid in the scene. Built with an empty map
+  set over 4 uids or a key missing from `ReminderExcelConfigMgr::key_to_message_map` (filled by
+  `rewriteServerMessageExcelConfig` from each `ServerMessageExcelConfig` row's `lua_keys`), else
+  `ServerMessageNotify { index }`, the row's id, to each listed uid in the scene. Built with an empty map
   (Open questions), so every call logs the key at debug and is -1 with nothing sent; the 7.2
   pack's 5 call sites pass `HOMEOWRLD_DUPLICATE_GALLERY`.
 - Tests (`fns/client.rs`, `fns/scene.rs`, `fns/player.rs`): the tips go to the owner only; a
@@ -1494,7 +1498,6 @@ HP and global value calls of `open-shen-script-world-gadget`.
 | `CreateGadgetWave` | official `CreateGadgetWave`'s layout read in full, and the HP kill (042); no 7.1-era call | M3 |
 | `DelAllSubEntityByOriginOwnerConfigId` | official `Group::delSubEntityIdByOriginOwnerConfigId`: the group's `origin_owner_2_eid_set_map_`, filled only under the group's `is_force_clean_sub_entity` when an owned monster or gadget is created (summons, ability-created gadgets); no crate tracks origin owners or reads that flag yet (044, 045, 046) | M3 |
 | `DropSubfield` | 049 drop subfields on the context gadget or monster | M3 |
-| `GetGadgetAbilityUIntValue`, `GetTeamAbilityUIntValue` | a uint-typed dynamic value: see Open questions | M3 |
 | `GetGadgetHpPercent`, `GetMonsterHp`, `GetMonsterHpPercent`, `SetGadgetHp`, `SetMonsterHp` | 042 HP props | M3 |
 | `LockMonsterHp`, `UnlockMonsterHp` | the 042 HP lock | M3 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId` | server global values (044, 045) | M3 |
@@ -1730,16 +1733,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - `LockForce` and `UnlockForce`: build the per-scene unlocked force set now in world-scene
   (official `SceneBin` `unlocked_force_list`, in `OwnedSceneBin`'s fields 4 to 6 reserved for
   player-core scene progress), or wait for 057's force record (M4)? Built: nothing (agent).
-- `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
-  an unknown key, or leave it unbound until a lua key source exists (the 7.2
-  `ReminderExcelConfigData` has no lua key column)? Built: nothing (agent).
-- `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` read official
-  `getDynamicValue<unsigned int>`, a `safeAnyCast<unsigned int>` of the stored `std::any`, whose
-  body is not recovered; official stores a uint only from a client entry typed `UINT`, while 044
-  keeps floats only, as 7.2 drops `value_type`. Read 0, cast the float, or wait for the cast's
-  body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
-  `ReminderExcelConfigData` has no lua key column)? Built: bound with an empty map, always -1
-  (agent).
+- Answered (human, 2026-11-19): `SendServerMessageByLuaKey` stays bound with an empty key map,
+  always -1; its key source is `ServerMessageExcelConfigData`'s `lua_keys`
+  (`079#lua-key-server-messages`).
+- Answered (human, 2026-11-19): `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` are
+  bound, casting the stored float.
 - `PlayCutScene` and `PlayCutSceneWithParam` with a non-zero `wait_time` (3 calls in the 7.2
   pack: groups 220018001, 220025001 and 199002050): official keeps the scene waiting for each
   player's `CutSceneFinishNotify` or the timer, then raises `EVENT_CUTSCENE_END`; no plan
@@ -2121,3 +2119,14 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `ServerMessageExcelConfig` (`rewriteServerMessageExcelConfig`), and `ServerMessageNotify.index`
   is a `ServerMessageExcelConfigData` id, not a reminder id; the 7.2 rows lack that column
   (`079#lua-key-server-messages`).
+- [11-20-2026] (01:05:16) Human answers (2026-11-19) on `fix/world-group-official-batch`:
+  `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` are bound in
+  `open-shen-script-world-ability`, casting the float the float getters read (test
+  `uint_getters_cast_the_held_float_and_0_on_a_miss`, seen failing on a `todo!()` stub);
+  `NotifyQuestWorktopSelection` is bound in `open-shen-script-world-gadget` with official's
+  checks, driving 059's new `WORKTOP_SELECT` content (test
+  `notify_quest_worktop_selection_needs_the_context_player_and_a_worktop`, seen failing on a
+  `todo!()` stub; its catalogue provider is now `GADGET`). Already bound, unchanged:
+  `SwitchSceneEnvAnimal` (official returns -1 only off a `PlayerWorldScene` or past type 2; a
+  world scene without a spawner is 0, as built) and `SendServerMessageByLuaKey` (empty key map,
+  always -1); the latter's table row now names `ServerMessageExcelConfigData`'s `lua_keys`.

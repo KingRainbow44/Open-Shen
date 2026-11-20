@@ -30,7 +30,8 @@ and global value update `ScriptLib` functions, bound into the core's `ScriptLib`
   `SetTeamServerGlobalValue` and `AddTeamServerGlobalValue` (the named player's team entity); -1
   for a key without `SGV_`. `GetTeamServerGlobalValue` and `GetTeamAbilityFloatValue` read that
   team entity's value, `GetGadgetAbilityFloatValue` and `GetMonsterAbilityFloatValue` a gadget or
-  monster of a named group (config id 0: the controller call's gadget), 0 on a miss.
+  monster of a named group (config id 0: the controller call's gadget), 0 on a miss;
+  `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` cast the same float to a uint.
   - [ ] **In-game:** walk to group 133106491 (scene 3, near x -495, y 198, z 1839); its
     `GROUP_LOAD` trigger sets `SGV_GeoBombCannon_Active` to 1 on cannon 491001, which shows as
     active and fires when used.
