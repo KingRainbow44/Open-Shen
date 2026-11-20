@@ -810,7 +810,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 3. Which `maxCount` do seeded `Server/EntityDropSubfield.json` rows carry until
    079#subfield-drops is recorded? The fan-made seeds have none, the loader requires it, and
    official 0 means the entity never drops. Recommended: 1 for ore veins, which drop once per
-   break.
+   break. Assumed until answered: each seeded row's count of subfield names (see Progress).
 
 ## Progress
 
@@ -1080,7 +1080,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     `MonsterHpDropped`.
   - Not built: the per-player daily count (official `refreshAndGetSubfieldDropNum`, a saved
     player counter; `daily_max_count` 0 takes a const whose 7.2 row is unconfirmed, likely
-    `CONST_VALUE_DROP_SUBFIELD_PARAM`), the guest ban (`GADGET_GUEST_BAN_SUBFIELD`,
+    `CONST_VALUE_DROP_SUBFIELD_PARAM`, 9999 in the 7.2.0 client data), the guest ban (`GADGET_GUEST_BAN_SUBFIELD`,
     `MONSTER_GUEST_BAN_SUBFIELD`: no script field is read), ban drop, the activity drop, a
     monster controller's `OnDie`.
   - Tests, each seen failing on a `todo!()` stub first: resources `subfield.rs`
@@ -1107,3 +1107,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   subfield read stubbed to `SubfieldDrops::default()`, then passing restored; Open question 3
   asks for the seeded `maxCount`. The loader and executor are built but inert on the 7.2 pack,
   which carries neither `Server/DropSubfield.json` nor `Server/EntityDropSubfield.json`.
+- [11-20-2026] (16:52:10) The resource pack now seeds `Server/DropSubfield.json` (37 rows) and
+  `Server/EntityDropSubfield.json` (58 rows, format 2.4). Each row's `maxCount` is its number of
+  subfield names, so a death that drops two names drops both; Open question 3 stays open. Ore vein
+  70520001 drops `Ore_Dig` through subfield 101, drop 21000400 (Iron Chunk).
