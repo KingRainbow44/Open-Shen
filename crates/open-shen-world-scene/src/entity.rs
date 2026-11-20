@@ -7,7 +7,7 @@ use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid, Vec3};
 use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
-use crate::ids::{CLIENT_ID_BIT, EntityIdAlloc, EntityIndex, InScene};
+use crate::ids::{EntityIdAlloc, EntityIndex, InScene, unmarked};
 use crate::info::run_avatar_left_hooks;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
@@ -138,11 +138,11 @@ fn allocate_ids(
                 if index.get(scene, id).is_some() || batch.contains(&(scene, id.index())) {
                     return Err(SceneError::IdTaken(id));
                 }
-                let unmarked = match spec.id {
-                    SpawnId::FromClient(_) => EntityId::from_raw(id.raw() & !CLIENT_ID_BIT),
-                    _ => id,
+                let category = match spec.id {
+                    SpawnId::FromClient(_) => unmarked(id).category(),
+                    _ => id.category(),
                 };
-                if unmarked.category() != Some(spec.category)
+                if category != Some(spec.category)
                     || id.index() == 0
                     || index.holds_index(scene, id.index())
                 {
@@ -372,6 +372,21 @@ mod tests {
             meet(),
         );
         assert!(matches!(refused, Err(SceneError::InvalidId(id)) if id == marked_monster));
+    }
+
+    #[test]
+    fn a_7_2_client_id_holds_its_index_under_every_category() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        let client_id = EntityId::from_raw(0xA030_0444);
+        let gadget = |id| spec(scene, EntityCategory::Gadget, SpawnId::FromClient(id));
+        spawn_entities(&mut harness.world, vec![(None, gadget(client_id))], meet()).unwrap();
+
+        let index = harness.world.resource::<EntityIndex>();
+        assert!(index.holds_index(scene, client_id.index()));
+        let unmarked = EntityId::from_raw(0x2030_0444);
+        let refused = spawn_entities(&mut harness.world, vec![(None, gadget(unmarked))], meet());
+        assert!(matches!(refused, Err(SceneError::InvalidId(id)) if id == unmarked));
     }
 
     #[test]
