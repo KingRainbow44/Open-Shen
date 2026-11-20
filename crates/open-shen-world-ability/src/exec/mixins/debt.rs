@@ -195,6 +195,7 @@ fn switch_one(
         target: Some(avatar),
         attack_angle: None,
         hit: None,
+        heal_tag: Some(tag),
     };
     if !run_predicates(world, &predicate_ctx, &mixin.predicates) {
         return false;
@@ -205,7 +206,7 @@ fn switch_one(
     true
 }
 
-/// 7.2's heal tag check (`EKFEGIIACOL`) is unnamed, and counting it true or false both misheal.
+/// A predicate kind the server cannot read: counting it true or false both misheal.
 fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
     predicates.iter().any(|predicate| match &predicate.params {
         PredicateParams::Nested(children) => holds_unread(children),
@@ -281,8 +282,13 @@ mod tests {
     }
 
     fn heal() -> Site {
+        tagged_heal("")
+    }
+
+    fn tagged_heal(tag: &str) -> Site {
         let heal = HealHpParams {
             amount: DynamicFloat::Const(100.0),
+            heal_tag: tag.to_owned(),
             ..HealHpParams::default()
         };
         action(ActionKind::HealHp, ActionParams::HealHp(Box::new(heal)))
@@ -319,17 +325,14 @@ mod tests {
         assert_eq!(stage.hp(avatar), 500.0);
     }
 
-    /// Clorinde's and Arlecchino's 7.2 shape: `ByNot` around the unnamed heal tag check.
-    fn unread_tag_check(wrapped: bool) -> Vec<ConfigPredicate> {
+    /// Clorinde's 7.2 shape: no debt for her own skill's heal, every other heal goes to debt.
+    fn not_her_own_heal() -> Vec<ConfigPredicate> {
         let tag = ConfigPredicate {
-            kind: PredicateKind::Other,
+            kind: PredicateKind::HealTag,
             type_name: ConfigTypeName("EKFEGIIACOL".into()),
             target: ActionTarget::Target,
-            params: PredicateParams::None,
+            params: PredicateParams::Names(vec![OWN_HEAL.to_owned()]),
         };
-        if !wrapped {
-            return vec![tag];
-        }
         vec![ConfigPredicate {
             kind: PredicateKind::Not,
             type_name: ConfigTypeName("ByNot".into()),
@@ -338,17 +341,54 @@ mod tests {
         }]
     }
 
+    const OWN_HEAL: &str = "Clorinde_ElementalArt_Heal";
+
     #[test]
-    fn a_switch_with_an_unread_heal_tag_check_stays_inert() {
-        for wrapped in [true, false] {
-            let (mut stage, id) = switched(unread_tag_check(wrapped));
-            let avatar = stage.avatar;
+    fn a_switch_spares_the_heal_its_tag_check_lists() {
+        let (mut stage, id) = switched(not_her_own_heal());
+        let avatar = stage.avatar;
+        let own = stage.ability(avatar, vec![(on_added(1), tagged_heal(OWN_HEAL))], &[]);
 
-            stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+        stage.invoke(avatar, own, on_added(1), None, AbilityData::default());
 
-            assert_eq!(debt(&stage), 0.0, "wrapped {wrapped}");
-            assert_eq!(stage.hp(avatar), 600.0, "wrapped {wrapped}");
-        }
+        assert_eq!(debt(&stage), 0.0);
+        assert_eq!(stage.hp(avatar), 600.0);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(debt(&stage), 200.0);
+        assert_eq!(stage.hp(avatar), 600.0);
+    }
+
+    #[test]
+    fn a_switch_invoke_checks_the_tag_its_payload_carries() {
+        let (mut stage, id) = switched(not_her_own_heal());
+        let avatar = stage.avatar;
+        let invoke = |stage: &mut Stage, tag: &str| {
+            let mut bytes = vec![0x0D];
+            bytes.extend_from_slice(&50.0f32.to_le_bytes());
+            bytes.push(0x12);
+            bytes.push(tag.len() as u8);
+            bytes.extend_from_slice(tag.as_bytes());
+            let head = AbilityInvokeEntryHead {
+                instanced_ability_id: id.0,
+                instanced_modifier_id: 3,
+                local_id: MIXIN.encode(),
+                ..AbilityInvokeEntryHead::default()
+            };
+            let payload = AbilityData::Raw {
+                argument: AbilityInvokeArgument(123),
+                origin: 72,
+                bytes,
+            };
+            stage.invoke_head(avatar, head, payload);
+        };
+
+        invoke(&mut stage, OWN_HEAL);
+        assert_eq!(debt(&stage), 0.0);
+
+        invoke(&mut stage, "ReHPFoodHeal");
+        assert_eq!(debt(&stage), 100.0);
     }
 
     #[test]

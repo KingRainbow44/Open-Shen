@@ -314,6 +314,7 @@ fn modify(
         value
             .as_ref()
             .map(|value| hook_eval(world, ctx, mixin, value))
+        heal_tag: None,
     };
     let hitting = hook == MixinHook::HittingOther;
     if hitting && let Some(value) = float(&params.damage_percentage) {

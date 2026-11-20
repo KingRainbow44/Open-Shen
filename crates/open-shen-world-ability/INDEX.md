@@ -82,8 +82,8 @@ authorities read.
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
-  `switch_heal` `HealHP` asks first (`debt.rs`; inert while its predicates hold a kind the server
-  cannot read, as 7.2's unnamed heal tag check).
+  `switch_heal` `HealHP` asks first with its heal tag (`debt.rs`; inert while its predicates hold
+  a kind the server cannot read).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
   - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
@@ -91,8 +91,8 @@ authorities read.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
     joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
   - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up;
-    the heal lands as HP (the switch stays inert). Once 018 names the heal tag check, the heal
-    becomes Bond of Life instead, and the bond is still there after a relog.
+    the heal becomes Bond of Life instead of HP, while her own skill's heal still lands as HP,
+    and the bond is still there after a relog.
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an
     avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the
     bond stops at the cap while the modifier lasts.
@@ -114,7 +114,8 @@ authorities read.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
   `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`
   (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a
-  hit), `FeatureTags` and `GadgetEntityType`.
+  hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
+  `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
   order; talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
