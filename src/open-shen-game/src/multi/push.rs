@@ -265,7 +265,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_social_push_is_dropped_without_holding_up_the_mail_pushes() {
+    async fn a_social_push_leaves_the_mail_pushes_running() {
         let (harness, multi, _pushes) = logged_in().await;
         let asked = SocialPushNotify {
             uid: UID,
