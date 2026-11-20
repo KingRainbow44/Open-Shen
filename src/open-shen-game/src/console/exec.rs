@@ -16,8 +16,8 @@ use open_shen_transport::admin::{
 };
 use open_shen_types::{GadgetId, ItemCount, LifeState, MonsterId, QuestId, Retcode, SceneId, Vec3};
 use open_shen_world_combat::{
-    GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_stamina, heal,
-    revive, set_temporary_stamina,
+    GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_avatar_stamina,
+    change_stamina, heal, revive, set_temporary_stamina,
 };
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
@@ -25,7 +25,7 @@ use open_shen_world_gadget::{
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
-use open_shen_world_scene::team::on_field;
+use open_shen_world_scene::team::{current_avatar, on_field};
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
@@ -315,7 +315,11 @@ fn set_stamina(world: &mut World, player: Entity, prop: PlayerProp, value: u32) 
     let held = props::prop(world, player, prop);
     let delta = (i64::from(value) - held).clamp(i64::from(i32::MIN), i64::from(i32::MAX));
     let delta = i32::try_from(delta).expect("clamped to the i32 range");
-    change_stamina(world, player, delta, StaminaReason::Gm);
+    let Some(avatar) = current_avatar(world, player) else {
+        change_stamina(world, player, delta, StaminaReason::Gm);
+        return;
+    };
+    change_avatar_stamina(world, player, avatar, delta, StaminaReason::Gm, false);
 }
 
 fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<String>, ExecError> {
@@ -408,7 +412,7 @@ mod tests {
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
     use open_shen_proto::Packet;
-    use open_shen_proto::game::ChangeHpReason;
+    use open_shen_proto::game::{ChangeHpReason, MotionState};
     use open_shen_resources::{
         AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
         QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
@@ -416,14 +420,18 @@ mod tests {
     };
     use open_shen_transport::admin::HealOp;
     use open_shen_types::{
-        EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, Uid, UnixMillis,
+        EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, PlayerDieType, Uid,
+        UnixMillis,
     };
     use open_shen_world_combat::StaminaRecovery;
-    use open_shen_world_combat::{DieInfo, FightProps, refresh, set_hp_ratio, set_life_state};
+    use open_shen_world_combat::stamina::StaminaMotion;
+    use open_shen_world_combat::{
+        DieInfo, DieRecords, FightProps, refresh, set_hp_ratio, set_life_state,
+    };
     use open_shen_world_scene::aoi::{PlayerView, ViewState};
     use open_shen_world_scene::ids::InScene;
     use open_shen_world_scene::peer::Peer;
-    use open_shen_world_scene::team::OnField;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use super::*;
     use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
@@ -639,6 +647,37 @@ mod tests {
         assert_eq!(temporary, reply("set PROP_CUR_TEMPORARY_STAMINA to 300"));
         let stamina = *world.get::<Stamina>(player).unwrap();
         assert_eq!(stamina.cur_persist, StaminaValue(10_000));
+    }
+
+    #[test]
+    fn a_gm_stamina_of_zero_drowns_a_swimming_team() {
+        let (mut world, player) = bag_world();
+        world.register_component::<Peer>();
+        world.init_resource::<DieRecords>();
+        let scene = world.spawn_empty().id();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            ..PlayerView::default()
+        };
+        let stamina = Stamina {
+            cur_persist: StaminaValue(5_000),
+            cur_temporary: StaminaValue(0),
+        };
+        world.entity_mut(player).insert((view, stamina));
+        let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
+        let swimming = StaminaMotion {
+            state: MotionState::SWIM_IDLE,
+            ..StaminaMotion::default()
+        };
+        world.entity_mut(avatar).insert((CurrentAvatar, swimming));
+
+        let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
+
+        assert_eq!(emptied, reply("set PROP_CUR_PERSIST_STAMINA to 0"));
+        let life = *world.get::<Life>(avatar).unwrap();
+        assert_eq!(life.state, LifeState::Dead);
+        assert_eq!(life.die_type, PlayerDieType::Drawn);
     }
 
     #[test]
