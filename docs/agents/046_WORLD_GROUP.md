@@ -2135,3 +2135,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `refresh_all_monsters_fills_the_living_monsters_hp`.
 - [11-20-2026] (03:47:34) `refresh_all_monsters` built as designed above; its three tests seen
   failing on a `todo!()` stub first. The owner disconnect removal stays unbuilt.
+- [11-20-2026] (05:48:12) `refresh_all_monsters` review fixes: step (2) takes the first dead
+  record among the current suite's monsters only (official `addDeletedEntityRecord` records only
+  `isInitConfigId` deaths, ours record every death), and every monster the refresh spawns drops
+  its dead record (official `createMonster` calls `removeDeletedEntityRecord`). Tests
+  `refresh_all_monsters_respawns_a_dead_suite_monster_over_a_dead_outside_one` and
+  `refresh_all_monsters_clears_the_dead_record_of_a_monster_it_brings_back`, each seen failing
+  first. Not changed here: `on_member_died` and `record_left` still record deaths outside the
+  current suite (plan 049's recorded choice), and `spawn_by_config` still keeps the record for
+  `ScriptLib.CreateMonster` and `CreateGadget`.

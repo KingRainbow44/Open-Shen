@@ -157,8 +157,9 @@ and info hooks, and the moderation callout.
     set hour and the clock in the time menu shows it.
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
     finish exec opens weather area 3137 and rain starts there without a reload.
-  - [ ] **In-game:** in Act III's 388, finish its first step (38801); the three monsters of group
-    133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
+  - [ ] **In-game:** in Act III's 388, finish step 38801 (its plot after the 1062 trigger); the
+    three monsters of group 133004015 (scene 3, near x 2318, z -71) appear, which its empty suite
+    never spawned.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

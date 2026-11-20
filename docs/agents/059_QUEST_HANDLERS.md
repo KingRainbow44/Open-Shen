@@ -1317,3 +1317,6 @@ None.
   startable, 20101 waits only on `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR`, and 9 more
   mains are startable (4,477 blocked before, 4,468 after); no main is blocked on either type now.
   Nothing here is server-side only, so 079 gains nothing.
+- [11-20-2026] (05:48:12) Review fixes: 046's `refresh_all_monsters` respawns only a dead
+  current-suite monster and clears the dead record of every monster it brings back; the 388
+  in-game check names step 38801 as the plot after the 1062 trigger.

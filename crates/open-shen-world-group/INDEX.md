@@ -15,8 +15,8 @@ and the save parts.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
-  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead monster
-  back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
+  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
+  monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
