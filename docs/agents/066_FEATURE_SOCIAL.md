@@ -110,11 +110,9 @@ nickname is configurable and defaults to "Server" (034 fills it). The contact is
 the friend list, always online, never deletable or blockable (`CANNOT_ADD_TARGET_FRIEND` for ask,
 block or delete on it), and has no showcase. A `PrivateChatReq` to it never reaches multi:
 
-1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`. The text is trimmed, as the
-   official 3.4 `onPrivateChatReq` does: empty is `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500
-   characters `PRIVATE_CHAT_CONTENT_TOO_LONG` (agent cap: the official limit is
-   `MpChatTextMaxLen`, whose `CONST_VALUE_MP_CHAT_PARAM` slot is not recovered). A refused line
-   is neither kept nor pushed.
+1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`. The text is trimmed and checked
+   as the official 3.4 `onPrivateChatReq` does for every target (common's `check_chat_text`,
+   below under Private chat). A refused line is neither kept nor pushed.
 2. Append the player's line to `ContactChat`, send `PrivateChatNotify` echoing it, respond
    `PrivateChatRsp`, then push `ContactMessage { uid, text }`.
 3. 034 runs the command in the same settle and calls `reply`, which appends and sends
@@ -148,7 +146,7 @@ so 034's chat commands work before multi's social services exist. Built:
 - Tests: `the_contact_uid_is_below_the_first_player_uid`,
   `a_chat_to_the_contact_is_echoed_answered_then_pushed` (no `SocialCall` exists yet),
   `an_icon_to_the_contact_is_not_supported`, `a_blank_line_to_the_contact_is_refused`,
-  `a_line_past_500_characters_is_too_long_after_the_trim`,
+  `a_line_past_80_characters_is_too_long_after_the_trim`,
   `reading_the_contacts_chat_succeeds_and_another_uid_is_not_a_friend`,
   `a_chat_to_another_uid_is_not_a_friend`,
   `contact_replies_follow_the_echo_and_the_response`, `contact_history_keeps_the_last_100_lines`,
@@ -239,6 +237,13 @@ costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind b
 (`SHOW_AVATAR_DETAILS`, below).
 `PlayerBrief` has no head picture id, so a 7.2 profile picture other than an avatar does not
 reach other players yet.
+
+`PlayerBrief.mp_available` (field 16, human answer: an additive field) is official
+`fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from 033's
+availability probe (`coop::judge::guest_can_apply` with no host, as `GetPlayerMpModeAvailabilityReq`
+answers), true when it passes. Official also counts `MP_IS_BLOCK` (1226) as available; the probe
+never answers it. Official publishes no brief when availability alone changes
+(`refreshMpModeAvailability` only sets the prop), so neither does this.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -337,9 +342,9 @@ and answer at once.
   from its `remark`, and for an offline player `param` the local midnights since its
   `last_active_ms`, at most 31, as official `fillFriendBriefData` and `getPlayerOnlineStatus` set
   it (official counts from the brief's `last_login_time`, which `fillBasicBriefData` sets to now
-  on every brief publish, as `last_active_ms` is here). `is_mp_mode_available` stays unset:
-  official reads the player's live co-op availability, which the brief does not carry (task
-  below). The client polls this list, so each poll also
+  on every brief publish, as `last_active_ms` is here). `is_mp_mode_available` is the brief's
+  `mp_available`, as official `fillFriendBriefData` reads `PlayerMpBriefData.is_mp_avaliable`.
+  The client polls this list, so each poll also
   heals a cache a missed push left behind (agent). A failed fetch over a `Ready` cache still lists
   the cached friends and askers; without multi at all (a cache never filled, or a failed briefs
   call) the answer is `SUCC` with the contact alone, so the console keeps working where no multi
@@ -389,8 +394,8 @@ without any presence push or node subscription.
   `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
   birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
   `remark_name`, online state, and offline the days offline in `param` as the friend list counts
-  them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` stays unset
-  (task below). No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
+  them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` is the brief's
+  `mp_available`, as that function reads it. No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
   brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
   multi's schema stays as built.
 - `GetFriendShowAvatarInfoReq`: not built. Its answer is the full `ShowAvatarInfo` of each shown
@@ -402,9 +407,12 @@ without any presence push or node subscription.
 ### Private chat
 
 - `PrivateChatReq { target_uid, text | icon }`: the contact path above; otherwise local checks, the
-  content first as official `onPrivateChatReq` and multi's `chat_send` do: the text is trimmed as
-  for the contact, empty is `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500 bytes
-  `PRIVATE_CHAT_CONTENT_TOO_LONG` (036's `chat_text_max_bytes`); then a `Ready` cache without that
+  content first as official `onPrivateChatReq` does: the text is trimmed, then
+  `open_shen_common::check_chat_text`, official `checkStrUtf8Len` with `MpChatTextMaxLen`, which
+  multi's `chat_send` repeats (human answer: the two agree): empty is
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, a control character (`U+001F` or below) or one of four
+  UTF-8 bytes (an emoji) `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`, past `CHAT_TEXT_MAX_CHARS` (80)
+  characters `PRIVATE_CHAT_CONTENT_TOO_LONG`; then a `Ready` cache without that
   friend is `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND` (a friend is never blocked, 036); then `SendChat`.
   The reply sends `PrivateChatNotify` with the stored line (sequence and time from multi) to the
   sender, then `PrivateChatRsp`.
@@ -482,7 +490,10 @@ and the asker `AddFriendNotify` (official `onServerDealAddFriend`, `notifyAddFri
 ## Data
 
 None read here directly. Showcase validation goes through 056 (owned avatars) and 054 (unlocked
-name cards). Friend, request and blacklist caps are multi's (036, `[multi.social]`).
+name cards). Friend, request and blacklist caps are multi's (036: slots 0 to 2 of the pack's
+`CONST_VALUE_SOCIAL_CONFIG`, overridable in `[multi.social]`). The chat length is
+`CHAT_TEXT_MAX_CHARS` in `open-shen-common` (80, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
+row, pinned by multi's real-pack test).
 
 ## Tests
 
@@ -501,7 +512,8 @@ Unit tests:
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`, `an_unknown_uid_has_no_detail`,
   `days_offline_count_local_midnights_up_to_31`,
-  `only_an_offline_friend_brief_carries_its_days_offline`.
+  `only_an_offline_friend_brief_carries_its_days_offline`,
+  `a_friend_brief_and_a_detail_carry_the_published_co_op_availability`.
 - `friends.rs` (in-process world, intents captured): `asking_yourself_answers_at_once`,
   `the_contact_cannot_be_asked_deleted_or_blocked`,
   `a_remark_over_twenty_characters_is_refused`,
@@ -518,13 +530,16 @@ Unit tests:
 - `chat.rs`: `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`,
   `chat_to_a_non_friend_is_refused_locally`,
   `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`,
-  `chat_text_over_500_bytes_is_too_long`,
+  `chat_text_over_80_characters_or_with_an_emoji_is_refused`,
   `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`,
   `the_recent_list_holds_the_contact_then_each_conversation`, and the M2 contact tests.
 - `save.rs`: `showcase_round_trips`, `showcase_matches_golden_bytes`,
   `a_save_without_the_part_loads_an_empty_hidden_showcase`.
 - Game glue (`multi/social.rs`): `a_pair_call_goes_to_the_lower_uids_partition`,
-  `brief_entries_and_recent_chats_reach_the_feature_shape`.
+  `brief_entries_and_recent_chats_reach_the_feature_shape`,
+  `the_brief_carries_whether_the_player_could_apply_for_co_op_now`.
+- `open-shen-common`: `a_chat_line_counts_characters_up_to_the_cap`,
+  `control_and_four_byte_characters_are_not_supported`.
 
 In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
@@ -584,9 +599,11 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
   protocol repository.
 - [ ] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
-- [ ] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available`: official sets
-  them from the player's live co-op availability (`fillMpBriefData`,
-  `onServerGetSocialDetailReq`), which 036's `PlayerBrief` does not carry.
+- [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
+  players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
+- [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
+  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach 033's probe, so the own
+  detail answers it unset until the game hands it over.
 
 ## Open questions
 
@@ -659,3 +676,11 @@ None.
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq`, `PlayerReportReq`,
   `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and `GetFriendShowNameCardInfoReq`,
   read from the 7.2 client's cmd id getter as `GetPlayerFriendListReq`'s was, for 009 to map.
+- [11-20-2026] (01:03:16) Answer batch (human, 2026-11-19): `PlayerBrief.mp_available` (field 16) carries
+  the co-op probe's answer at each publish, filling `FriendBrief.is_mp_mode_available` and other
+  players' `SocialDetail.is_mp_mode_available` as official `fillMpBriefData` does; the own
+  detail stays unset (new task). Chat text, to the contact and to players alike, is checked by
+  common's `check_chat_text` as official `onPrivateChatReq` and `checkStrUtf8Len` do: 80
+  characters (`CONST_VALUE_MP_CHAT_PARAM` slot 1), no control character or emoji; multi runs
+  the same check. Friend, ask and blacklist caps come from the pack (036). New tests were seen
+  failing first; four in-game checks added, unrun.

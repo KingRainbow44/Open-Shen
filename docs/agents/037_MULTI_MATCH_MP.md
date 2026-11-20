@@ -936,3 +936,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   rides the update subject" was a recommendation, not built).
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#gcg-ai-trees-and-timing`.
+- [11-20-2026] (01:03:16) 036's answer batch made multi load `Area::Item` from `[resources]`; the match
+  tables named by the human answer (dungeon sub types, `MatchNewRuleExcelConfigData`,
+  `MpPlayMatchExcelConfigData`, the general counts) are still not loaded: no 017 table reads
+  them and the new rule fields are unconfirmed (Tests above), so the pools keep the dungeon-only
+  rules.

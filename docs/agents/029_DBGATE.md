@@ -163,7 +163,8 @@ in-memory SQLite `Store` without a broker. `service.rs` only decodes, enqueues a
 | `R.dbgate.multi.load` | `LoadMultiBlobsReq` | multi | multi | `load_multi_blobs` |
 | `R.dbgate.multi.save` | `SaveMultiBlobReq` | multi | multi | `save_multi_blob` |
 | `R.dbgate.multi.delete` | `DeleteMultiBlobReq` | multi | multi | `delete_multi_blob` |
-| `R.dbgate.player.find` | `FindPlayerReq` | admin, multi (036's first mail to a never-stored mailbox) | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
+| `R.dbgate.player.find` | `FindPlayerReq` | admin | none | `load_player`, `uid_for_account`, `find_players_by_nickname` |
+| `R.dbgate.player.exists` | `UidReq` | multi (036's first mail to a never-stored mailbox) | none | `player_uid_exists` |
 | `R.dbgate.player.import` | `ImportPlayerReq` | admin | player | `load_player`, `save_player` |
 | `R.dbgate.player.ban` | `BanUidReq` | admin | player | `set_uid_ban` |
 | `R.dbgate.player.unban` | `UidReq` | admin | player | `set_uid_ban` |
@@ -271,6 +272,8 @@ message PlayerRowSummary {
   fixed64 updated_at_ms = 5; uint32 sealed_bytes = 6;
 }
 message FindPlayerRsp { int32 retcode = 1; repeated PlayerRowSummary players = 2; }
+// A `player_uid` row, there from the first login before any save; official muip `isUidExist`.
+message PlayerExistsRsp { int32 retcode = 1; bool exists = 2; }
 
 message ImportPlayerReq {
   uint32 uid = 1; uint32 expected_data_version = 2; string nickname = 3; uint32 level = 4;
@@ -285,7 +288,7 @@ message BanUidReq {
   uint64 until_ms = 2;             // 0: permanent
   string reason = 3;
 }
-message UidReq { uint32 uid = 1; } // unban, delete, reactivate
+message UidReq { uint32 uid = 1; } // unban, delete, reactivate, exists
 message UidStandingRsp {
   int32 retcode = 1;               // SUCC, ACCOUNT_NOT_EXIST: no row, or reactivate refused
   uint64 banned_until_ms = 2;      // 0: not banned, u64::MAX: permanent
@@ -1026,3 +1029,9 @@ In-game checks, recorded on `src/open-shen-dbgate/INDEX.md` under `ops.rs` and `
   `an_undecodable_request_is_answered_with_bad_request` now waits for `player.find` itself
   rather than `player.uid`, which it raced. No new in-game checks: no client-visible behaviour
   uses these blobs until multi's mail slice.
+- [11-20-2026] (01:03:16) Answer batch (human, 2026-11-19, from 065 and 036): `R.dbgate.player.exists`
+  (`UidReq` to `PlayerExistsRsp { retcode, exists }`, multi only, unkeyed) reads
+  `player_uid_exists`, the row official muip's `isUidExist` (`selectPlayerUidByUid`) reads, so
+  multi's plain mail send to a player allocated a uid but never saved succeeds as official.
+  `player.find` drops multi from its callers, since multi no longer calls it. The service test
+  was seen failing on `todo!()` first. No in-game check here (036 holds the mail one).
