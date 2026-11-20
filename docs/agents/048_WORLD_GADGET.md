@@ -54,11 +54,10 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `GADGET_INTERACT_COND_NOT_MEET`, `MP_NOT_IN_MY_WORLD`.
 - `039_WORLD_SCENE_CORE`: `InScene { scene, id }`, `Transform`, `SceneRoot`, `WorldState.owner`,
   `spawn_entities(world, Vec<(Option<Entity>, SpawnSpec)>, VisionContext)`, `despawn_entities`,
-  `SpawnSpec { scene, category, transform, visibility, authority, id }`, `SpawnId::{Allocate,
-  FromClient, Reserved}`, `VisionContext { kind: VisionType, param }`, `AuthorityRule`,
-  `InfoHooks::entity`, `SceneLayouts`, `players_in_scene`.
-- `040_WORLD_SCENE_AOI`: `Visibility::{Range, OwnerOnly { uid, level }, AllBut { uid, level }}`,
-  `VisionLevel`,
+  `spawn_entities_except`, `despawn_entities_except`, `SpawnSpec { scene, category, transform,
+  visibility, authority, id }`, `SpawnId::{Allocate, FromClient, Reserved}`, `VisionContext { kind:
+  VisionType, param }`, `AuthorityRule`, `InfoHooks::entity`, `SceneLayouts`, `players_in_scene`.
+- `040_WORLD_SCENE_AOI`: `Visibility::{Range, OwnerOnly { uid, level }}`, `VisionLevel`,
   `viewers_of`, `GroupVisionType`.
 - `055_PLAYER_ITEM` (through the seam): `check_loose` and `grant` for world pickups.
 - `057_PLAYER_TEAM_PROGRESS` (through the seam): `dungeon_records::is_weekly_boss_chest`,
@@ -1080,14 +1079,14 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `init_euler_angles` are finite; `init_pos` is inside the scene's bounds (`SceneLayouts`, a scene
    without one has none); else drop with a throttled `warn!`.
 2. `entity_id` is the client's own and is kept, never remapped (official): 039's
-   `SpawnId::FromClient` requires it non-zero, free in the scene and of category `Gadget`, else
-   the create is dropped with the same `warn!`. 3.4 marks a client id with non-zero bits above its
-   24-bit layout (`entity_id >> 29`). The 7.2 client sets the top bit over its 4-bit category
-   (every arrow id the 7.2 client sent is `0xA03xxxxx`: bit 31 plus category 4), so 039 reads the
-   category past that bit (`CLIENT_ID_BIT`), and counts the index as taken under every category
-   with or without it. When `open_shen_proto::ENTITY_CLIENT_MARK` is non-zero, an id failing
-   `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`; while it
-   is 0 (no 7.2 mark chosen, Open questions) any free `Gadget` id is accepted.
+   `SpawnId::FromClient` requires it non-zero, free in the scene and of category `Gadget`, else the
+   create is dropped with the same `warn!`. 3.4 marks a client id with its peer above its 24-bit
+   layout (`entity_id >> 29`). The 7.2 client gives its arrows its own category 20 (`0xA03xxxxx`,
+   Open questions), which 039 reads as `CLIENT_ID_BIT` (bit 31) over `Gadget` 4, and counts the
+   index as taken under every category with or without that bit. When
+   `open_shen_proto::ENTITY_CLIENT_MARK` is non-zero, an id failing
+   `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`; while it is
+   0 (no 7.2 mark chosen, Open questions) any free `Gadget` id is accepted.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it). `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a
    `ByOwner` gadget gets `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a
@@ -1101,34 +1100,35 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    level, 1 the dungeon revise level, 2 the world level, else the config's `level`), since 017
    loads no gadget config `combat.property`; the gadget gets no fight props, so it cannot be hit.
 5. Spawn with `GadgetBornType::PLAYER`, `Gadget { owner, .. }`, `GadgetStateComp(0)`,
-   `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then
-   `SpawnSpec { id: SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender),
-   visibility: Visibility::AllBut { uid: sender, level }, .. }` with `VISION_MEET` and the
-   sender's uid (official), `level` from the gadget row's `vision_level`. Official
-   `notifyEntityAppear` shows a client-created entity to every viewer but the vision context's
-   `exclude_uid`, the creator, whose client already shows it; the appear carries
-   `SceneGadgetInfo.client_gadget` with the owner and target ids (official
-   `GadgetClientComp::toClient`; camp, guid, async load and the peer flag are unmapped in the 7.2
-   create and stay 0). Combat and ability entries about the gadget reach its viewers, and a
-   server-side despawn sends them the disappear. `sight_group_with_owner` is unmapped in 7.2 and
-   not read.
+   `StateBeginTime`, `ClientGadget`, world-ability's `init_gadget_abilities`, then `SpawnSpec { id:
+   SpawnId::FromClient(entity_id), authority: AuthorityRule::Owner(sender), visibility:
+   Visibility::Range(level), .. }` through 039's `spawn_entities_except` with `VISION_MEET`, the
+   sender's uid as `param` and the sender excluded (official), `level` from the gadget row's
+   `vision_level`. Official `notifyEntityAppear` adds a client-created entity to every viewer's
+   view, the creator's included, and leaves only the creator, whose client already shows it, out of
+   the appear (`VisionContext.exclude_uid`); the appear carries `SceneGadgetInfo.client_gadget` with
+   the owner and target ids (official `GadgetClientComp::toClient`; camp, guid, async load and the
+   peer flag are unmapped in the 7.2 create and stay 0). Combat and ability entries about the gadget
+   reach its viewers, the creator included, and a server-side despawn sends them all the disappear.
+   `sight_group_with_owner` is unmapped in 7.2 and not read.
 6. Forward the notify unchanged by its `forward_type` over the sender's scene (official
    `forwardSendPacket`, 039's `recipients` with no entity); the 7.2 client sends its monster
    arrows `ONLY_SERVER`, which reaches nobody.
 
 `EvtDestroyGadgetNotify`: only the creator may destroy (else drop with a `debug!`); despawn with
-`VISION_MISS` and forward by its `forward_type`. An id already gone is still forwarded (official
-forwards whether or not it found the entity), so peers hear a destroy for a gadget the server
-despawned first. A `ByOwner` gadget is despawned on its owner's `CreatureDied`. Removing
-`LocalGadgetOwner` (the owner's death, or its despawn through the component's `on_remove` hook)
-sends `EvtLocalGadgetOwnerLeaveSceneNotify` to the scene's players once (official
-`notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`); an avatar owner that only
-leaves the field or the scene sends nothing yet. Every client gadget of a player is despawned on that player's `LeftScene`, which
-a disconnect also emits (official destroy-on-leave and destroy-on-disconnect lists); a scene's
-teardown despawns the rest. The creator is found by scanning `ClientGadget`, not through a
-`CreatedGadgets` set on the player (agent: the event runs after the player may be gone).
-`EvtDestroyServerGadgetNotify` (client asking to destroy a server gadget) is honoured only for
-gadgets whose config allows it (M3, 044 flag); not built.
+`VISION_MISS` through `despawn_entities_except`, the creator excluded (official), and forward by its
+`forward_type`. An id already gone is still forwarded (official forwards whether or not it found the
+entity), so peers hear a destroy for a gadget the server despawned first. A `ByOwner` gadget is
+despawned on its owner's `CreatureDied`. Removing `LocalGadgetOwner` (the owner's death, its despawn
+through the component's `on_remove` hook, or an avatar owner leaving the scene or the team through
+039's `InfoHooks::avatar_left`) sends `EvtLocalGadgetOwnerLeaveSceneNotify` to the scene's players
+once (official `notifyLocalGadgetOwnerLeaveScene` from `Scene::entityDisappear`); an avatar owner
+that is only switched out keeps it, since 039 does not despawn it. Every client gadget of a player
+is despawned on that player's `LeftScene`, which a disconnect also emits (official destroy-on-leave
+and destroy-on-disconnect lists); a scene's teardown despawns the rest. The creator is found by
+scanning `ClientGadget`, not through a `CreatedGadgets` set on the player (agent: the event runs
+after the player may be gone). `EvtDestroyServerGadgetNotify` (client asking to destroy a server
+gadget) is honoured only for gadgets whose config allows it (M3, 044 flag); not built.
 
 ### Death (`death.rs`)
 
@@ -1640,8 +1640,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] M3: `trifle.rs`, `death.rs`, `client.rs` with their tests.
 - [ ] `client.rs` remainder: the `levelOption` level and fight props (017 has to load the gadget
   config's `combat.property`), `sight_group_with_owner` once 7.2 maps the flag, the 7.2
-  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner leaving the
-  field or the scene, `EvtDestroyServerGadgetNotify` (044 flag), and the destroy on a same-scene
+  `life_by_owner_type` rule once mapped, the owner-left notify for an avatar owner switched out
+  of the field, `EvtDestroyServerGadgetNotify` (044 flag), and the destroy on a same-scene
   re-entry.
 - [x] `InteractDistance` from `ConstValues` with its fallbacks, `InteractLogLimit` from
   `[game.world.interact_log]` (report the section to 030's owner), the distance check in
@@ -1649,7 +1649,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Recover from the 7.2 client the gadget state values of `GearAction1` to `Action03` (client
   analysis of its gadget state enum; the values already in `consts.rs` match).
 - [ ] Recover from the 7.2 client the client-allocated entity id mark (handed to 009 for the v72
-  manifest's `client_entity_mark`); record how it was obtained.
+  manifest's `client_entity_mark`); record how it was obtained. The allocator is recovered and
+  holds no constant mark (Open questions).
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
   `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
@@ -1726,16 +1727,26 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   the three named keys, so it is one of those, possibly a maximum. Until it is recovered the
   gadget's values clamp to 0 where official may allow 8. Which field is it?
 
-- Which mark should the v72 manifest record for the ids the 7.2 client allocates? Every logged
-  7.2 client gadget id (0xA0300444 to 0xA03005FE across sessions) shares 0xA0300000, so two
-  candidates fit: (a) bit 31, above the category (the ids arrive as category 20, the bit plus
-  `Gadget` 4), which 008's `client_entity_mark` cannot hold since it must lie in the index bits
-  `EntityId::is_client_allocated` reads, so 003 and 008 would model a bit over the category; or
-  (b) the constant index bits 0x300000, whose bit 21 lies inside the 27-bit index and above
-  `ENTITY_MAX_INDEX` (0x1FFFFF), so it already satisfies 008's rule. `client.rs` requires
-  whichever lands in `ENTITY_CLIENT_MARK` (official drops an id with nothing set from bit 29 up).
-  Until answered the mark is 0, any free `Gadget` id is accepted, and 039 reads the category past
-  bit 31 (agent).
+- Which mark should the v72 manifest record for the ids the 7.2 client allocates? Human answer
+  (11-19-2026): the index bits 0x300000, required on client gadget ids, unless the client's own
+  allocator shows the bits vary by version or by allocator. They vary by both, so the requirement
+  is not built and the mark stays 0 (any free id passes). Evidence:
+  - The 7.2 client's networked id allocator (read in its binary) returns
+    `category << 27 | peer << 21 | 0x100000 | sequence`, the sequence 20 bits wide and wrapping
+    to 1; its non-networked twin leaves out 0x100000. 0x300000 is therefore peer 1 (bit 21) plus
+    the networked bit: a guest at peer 2 sends 0x500000, which the answer's rule would refuse.
+  - Every logged arrow id carries the client's category 20 (0xA0000000), which 039 decodes the
+    same way as `CLIENT_ID_BIT` (bit 31) over `Gadget` 4.
+  - The 2.8 client's runtime id constants give `peer << 29 | category << 24 | 1 << 23 | sequence`
+    (3-bit peer, 23-bit sequence), the layout official 3.4's `onEvtCreateGadgetNotify` tests with
+    `entity_id >> 29`: a non-zero peer. The 7.1 client's allocator gives
+    `peer << 26 | category << 21 | 0x100000 | sequence`.
+
+  Official's rule is "the peer field is non-zero", on 7.2 any of the index bits 21 to 26, which
+  008's `client_entity_mark` (all mark bits set) cannot express. Options: (a) keep 0, as today;
+  (b) per-version "any bit set" semantics in 003 and 008, 7.2's mask 0x7E00000, matching official;
+  (c) the networked bit 0x100000, the same for every peer but inside 039's allocatable indexes
+  (`ENTITY_MAX_INDEX` 0x1FFFFF), so a server id could carry it. Agent's pick: (b).
 
 ## Progress
 
@@ -2176,3 +2187,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   despawn; an id must carry `ENTITY_CLIENT_MARK` once one is set. 039 counts an index held by a
   7.2 client id, and world-ability's `category_of` and script-world-ability's `is_creature` read
   `EntityKind` instead of the id bits. The id mark question now lists both candidates.
+- [11-19-2026] (22:56:13) Second client gadget review fixes on `fix/world-gadget-client-gadgets`:
+  client gadgets spawn `Visibility::Range` through 039's new `spawn_entities_except`, so the
+  creator stays a viewer (TO_ALL entries and server despawns reach it) and only its appear is
+  left out, and the creator's own destroy leaves out only its disappear, as official;
+  `Visibility::AllBut` is gone. An avatar owner leaving the scene or the team sends the owner-left
+  notify through `InfoHooks::avatar_left`. The 7.2 id allocator was read: the human's 0x300000
+  mark is peer 1 plus a networked bit, so no mark is required (Open questions). 4 tests added and
+  3 extended, each seen failing first but the destroy's check that its creator gets no disappear.

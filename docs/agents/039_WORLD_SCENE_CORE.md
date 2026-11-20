@@ -416,6 +416,12 @@ pub fn spawn_entities(world: &mut World, specs: Vec<(Option<Entity>, SpawnSpec)>
     vision: VisionContext) -> Result<Vec<Entity>, SceneError>;
 /// Sends one disappear batch per viewer, removes sight and `InScene`, despawns unless avatar.
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext);
+/// As the two above, but `except` gets no appear or disappear, though its view still changes
+/// (official `VisionContext.exclude_uid`; 048's client gadgets skip their creator).
+pub fn spawn_entities_except(world: &mut World, specs: Vec<(Option<Entity>, SpawnSpec)>,
+    vision: VisionContext, except: Uid) -> Result<Vec<Entity>, SceneError>;
+pub fn despawn_entities_except(world: &mut World, entities: &[Entity], vision: VisionContext,
+    except: Uid);
 ```
 
 - `spawn_entities` is all or nothing for id allocation: every target and scene is checked and
