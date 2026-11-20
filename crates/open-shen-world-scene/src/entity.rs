@@ -7,7 +7,7 @@ use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid, Vec3};
 use crate::aoi::{Visibility, place_spawned, remove_despawned};
 use crate::authority::{Authority, AuthorityRule, initial_authority};
 use crate::error::SceneError;
-use crate::ids::{EntityIdAlloc, EntityIndex, InScene};
+use crate::ids::{CLIENT_ID_BIT, EntityIdAlloc, EntityIndex, InScene};
 use crate::info::run_avatar_left_hooks;
 
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq)]
@@ -138,7 +138,11 @@ fn allocate_ids(
                 if index.get(scene, id).is_some() || batch.contains(&(scene, id.index())) {
                     return Err(SceneError::IdTaken(id));
                 }
-                if id.category() != Some(spec.category)
+                let unmarked = match spec.id {
+                    SpawnId::FromClient(_) => EntityId::from_raw(id.raw() & !CLIENT_ID_BIT),
+                    _ => id,
+                };
+                if unmarked.category() != Some(spec.category)
                     || id.index() == 0
                     || index.holds_index(scene, id.index())
                 {
@@ -328,6 +332,46 @@ mod tests {
         );
         assert!(matches!(again, Err(SceneError::IdTaken(id)) if id == client_id));
         assert_eq!(harness.world.resource::<EntityIndex>().len(), 1);
+    }
+
+    #[test]
+    fn a_7_2_client_id_spawns_under_the_id_the_client_gave() {
+        let mut harness = testing::harness();
+        let scene = harness.big_world();
+        // A 7.2 arrow's id: category 4 under the top bit the client sets on its own ids.
+        let client_id = EntityId::from_raw(0xA030_0444);
+        let spawned = spawn_entities(
+            &mut harness.world,
+            vec![(
+                None,
+                spec(
+                    scene,
+                    EntityCategory::Gadget,
+                    SpawnId::FromClient(client_id),
+                ),
+            )],
+            meet(),
+        )
+        .unwrap();
+        assert_eq!(
+            harness.world.get::<InScene>(spawned[0]).unwrap().id,
+            client_id
+        );
+
+        let marked_monster = EntityId::from_raw(0x9030_0001);
+        let refused = spawn_entities(
+            &mut harness.world,
+            vec![(
+                None,
+                spec(
+                    scene,
+                    EntityCategory::Gadget,
+                    SpawnId::FromClient(marked_monster),
+                ),
+            )],
+            meet(),
+        );
+        assert!(matches!(refused, Err(SceneError::InvalidId(id)) if id == marked_monster));
     }
 
     #[test]

@@ -111,6 +111,9 @@ impl EntityIndex {
     }
 }
 
+/// The 7.2 client sets it over the category of ids it allocates, as 3.4 set bits 29 and up.
+pub(crate) const CLIENT_ID_BIT: u32 = 1 << 31;
+
 /// Official `SceneEntity` id the client hard-codes; its category bits mean nothing.
 pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x1380_0001);
 
