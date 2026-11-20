@@ -24,6 +24,7 @@ libc = "0.2.191"
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
+open-shen-admin = { path = "src/open-shen-admin" }
 open-shen-admin-api = { path = "crates/open-shen-admin-api" }
 open-shen-bootstrap = { path = "crates/open-shen-bootstrap" }
 open-shen-common = { path = "crates/open-shen-common" }

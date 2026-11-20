@@ -2308,6 +2308,7 @@ name = "open-shen"
 version = "0.1.0"
 dependencies = [
  "metrics",
+ "open-shen-admin",
  "open-shen-bootstrap",
  "open-shen-crypto",
  "open-shen-data",
