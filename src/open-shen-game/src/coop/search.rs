@@ -1,4 +1,4 @@
-//! The co-op screen's player search and online list, answered from multi's co-op directory.
+//! The co-op screen: its world info, and the player search and online list from multi.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -7,7 +7,7 @@ use open_shen_proto::Command;
 use open_shen_proto::game::get_online_player_info_req::PlayerId;
 use open_shen_proto::game::{
     GetOnlinePlayerInfoReq, GetOnlinePlayerInfoRsp, GetOnlinePlayerListReq, GetOnlinePlayerListRsp,
-    MpSettingType, OnlinePlayerInfo, ProfilePicture,
+    GetWorldMpInfoReq, GetWorldMpInfoRsp, MpSettingType, OnlinePlayerInfo, ProfilePicture,
 };
 use open_shen_protobuf::Message;
 use open_shen_transport::PartitionRpc;
@@ -17,6 +17,7 @@ use open_shen_transport::proto::{
     MpSettingKind,
 };
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::warn;
 
 use crate::multi::ServerCalls;
@@ -25,8 +26,17 @@ use crate::multi::mp::blacklist;
 static FAILURES: AtomicU32 = AtomicU32::new(0);
 
 pub(super) fn register(r: &mut Registrar) {
+    r.on_request(on_world_info);
     r.on_notify(on_info);
     r.on_notify(on_list);
+}
+
+/// Official `onGetWorldMpInfoReq`; `quit_mp_valid_time` stays 0, as no reward point is reserved.
+fn on_world_info(world: &mut World, _: &HandlerCtx, _: GetWorldMpInfoReq) -> GetWorldMpInfoRsp {
+    GetWorldMpInfoRsp {
+        is_in_mp_mode: world.resource::<WorldState>().mode == WorldMode::Multi,
+        ..GetWorldMpInfoRsp::default()
+    }
 }
 
 fn on_info(world: &mut World, ctx: &HandlerCtx, req: GetOnlinePlayerInfoReq) {
@@ -191,7 +201,12 @@ fn card(listing: &MpListingBin, host: Option<&MpListingBin>) -> OnlinePlayerInfo
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::ClientSeq;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::world::set_mode;
+
     use super::*;
+    use crate::coop::testing::{self, GUEST, HOST};
 
     fn by(id: PlayerId) -> GetOnlinePlayerInfoReq {
         GetOnlinePlayerInfoReq {
@@ -338,5 +353,28 @@ mod tests {
         assert_eq!(Retcode(rsp.retcode), Retcode::SUCC);
         let uids: Vec<u32> = rsp.player_info_list.iter().map(|card| card.uid).collect();
         assert_eq!(uids, [1, 2]);
+    }
+
+    #[test]
+    fn the_world_info_answers_whether_the_world_is_in_co_op() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+
+        let alone = on_world_info(&mut world, &ctx, GetWorldMpInfoReq::default());
+        assert!(!alone.is_in_mp_mode);
+        assert_eq!(Retcode(alone.retcode), Retcode::SUCC);
+
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        set_mode(&mut world, WorldMode::Multi);
+        let hosting = on_world_info(&mut world, &ctx, GetWorldMpInfoReq::default());
+        assert!(hosting.is_in_mp_mode);
+        assert_eq!(hosting.quit_mp_valid_time, 0);
     }
 }
