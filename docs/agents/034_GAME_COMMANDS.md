@@ -63,14 +63,14 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
 
 - `035_ADMIN`: `open_shen_transport::admin::{AdminOp, AdminRouter, AdminRequest, AdminOutcome,
   AdminError, Caller, AdminCommandReq, AdminCommandRsp, RunCommandReq, RunCommandRsp,
-  ServerAnnounce, op_node}`, `AdminRouter::{set_permissions, replace_permissions}` with the
-  caller's `held` set, `SetPermissionsReq` and `ReplacePermissionsReq` (023's, re-exported), the
-  subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (addressed to one game, no queue
-  group) and `R.game.server.announce`; the audit table, written by the router methods and by
-  `open_shen_transport::admin::audit::record(&Broker, AuditEntry)` for the rows a frontend writes
-  itself (below); `QuestOp` carries `force`; `AdminOp::QuestReport(QuestReportOp { json,
-  main_id })`, which the router sends on `R.game.{id}.admin.command` with uid 0 (`main_id` 0 is
-  every main quest).
+  ServerAnnounce, op_node, flag_node}`, `AdminRouter::{set_permissions, replace_permissions}`
+  with the caller's `held` set, `SetPermissionsReq` and `ReplacePermissionsReq` (023's,
+  re-exported), the subjects `R.game.{id}.admin.command`, `R.game.{id}.admin.run` (addressed to
+  one game, no queue group) and `R.game.server.announce`; the audit table, written by the router
+  methods and by `open_shen_transport::admin::audit::record(&Broker, AuditEntry)` for the rows a
+  frontend writes itself (below); `QuestOp` carries `force`; `AdminOp::QuestReport(QuestReportOp
+  { json, main_id })`, which the router sends on `R.game.{id}.admin.command` with uid 0
+  (`main_id` 0 is every main quest).
 - `028_NODE`: `node.proto`'s `CommandInfo { name, aliases, usage, node, CommandTargetRule target
   }` (package `open_shen.transport`), passed in `Presence::start`'s `commands` argument and
   carried in the game's `RegisterServerReq.commands`; `R.node.commands.list` (`ListCommandsReq {}`
@@ -99,17 +99,18 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   `revive(world, entity, ReviveHp, HpReason)`, `Life`, `HpReason::AddGm`, and the `GmInvincible`
   marker on the player entity, under which no avatar of that player loses HP.
 - `041_WORLD_SCENE_ENTER`: `begin_transfer(world, player, TransferDest::Pos { scene_id, pos, rot:
-  None }, TransferReason::Gm)`, `CurrentAvatar`; 039's `Transform` for the spawn position.
+  None }, TransferReason::Gm)`, `CurrentAvatar`, `team::on_field(world, player) -> Vec<Entity>`;
+  039's `Transform` for the spawn position.
 - `048_WORLD_GADGET` and `049_WORLD_MONSTER_NPC`: `spawn_gadget(world, GadgetSpawn { .. })`,
   `spawn_monster(world, MonsterSpawn { .. })`, both `-> Result<Entity, SpawnError>`.
 - `054_PLAYER_BASIC`: `PlayerProp::from_name(&str) -> Option<PlayerProp>`, `PlayerProp::bounds(self)
   -> Option<(i64, i64)>`, `set_prop(world, player, PlayerProp, i64)` (infallible).
 - `055_PLAYER_ITEM`: `item::grant(world, player, &[ItemCount], ActionReason) -> GrantReport`.
-- `057_PLAYER_TEAM_PROGRESS`: `team::active_avatars(world, player) -> Vec<Entity>`,
-  `scene_progress::unlock_all(world, player, scene) -> UnlockCount` and
+- `057_PLAYER_TEAM_PROGRESS`: `scene_progress::unlock_all(world, player, scene) -> UnlockCount` and
   `map_area::open_all(world, player) -> u32`; 017's scene table lists the scenes to unlock.
-- `058_QUEST_CORE`: `force_accept(world, player, QuestId, Gate)` and `force_finish(world,
-  player, QuestId)`, both `-> Result<(), Retcode>`, with `Gate::{Honour, Skip}`;
+- `058_QUEST_CORE`: `force_accept(world, player, QuestId, Gate) -> Result<(), QuestError>` and
+  `force_finish(world, player, QuestId) -> Result<(), Retcode>`, with `Gate::{Honour, Skip}`;
+  `state(world, player, QuestId) -> QuestState`;
   `report_live(tables, plugins, failures) -> QuestReport`, `render_text` and `render_json`;
   `QuestTables`. Assumed addition: `QuestTables::subs_of(MainQuestId) -> &[QuestId]`, the
   private `by_main` list (sorted by `order`) made public, for quest names (below).
@@ -324,7 +325,9 @@ pub struct Names<'a> { pub index: &'a NameIndex, pub lang: Lang, pub quests: &'a
   `quest finish` take a sub quest id. `quest accept <name>` accepts the main quest's first sub
   quest (`QuestTables::subs_of(main)`, lowest `order`), which is how the main quest starts.
   `quest finish <name>` answers `ArgError::MainQuestName`, listing the main's sub quest ids, since
-  only the caller knows which step to finish. A decimal argument stays a sub quest id.
+  only the caller knows which step to finish. A decimal argument stays a sub quest id, so an
+  ambiguous title lists each main by its first sub quest id (`main <id>` when it has none), and
+  a title whose main has no sub quests answers `UnknownName` for both actions.
 - Multi-word names are quoted (`give "Mystic Enhancement Ore" 10`).
 - The language is the caller's client language when the pack carries it (`NameIndex::has`;
   player callers, from the `ClientLanguage` component 031 keeps from
@@ -985,3 +988,13 @@ None.
   transport's `a_forced_quest_accept_also_needs_the_force_node`. The admin gRPC mapping and CLI
   commands for the two ops (035's task) are not built. In-game checks recorded unticked in
   `console/INDEX.md`.
+- [11-20-2026] (07:31:51) Review fixes on `feat/game-console-quest-heal`: `quest finish` of a
+  step that is not running (finished or failed steps stay in the book until their main ends)
+  now answers `quest <id> is not live` instead of a `finished` line for a finish that does
+  nothing; a main quest title with no sub quests answers `UnknownName` for `finish` too, not an
+  empty `MainQuestName`; an ambiguous quest title lists each main by its first sub quest id, so
+  a listed id typed back works. `heal_restores_every_team_avatar` now asserts the `ADD_GM`
+  `EntityFightPropChangeReasonNotify` for each healed avatar and the `LifeStateChangeNotify` for
+  the revived one. The Depends on lines name `flag_node`, `team::on_field`, 058's `state` and
+  the real return types. Since `heal` does not switch to each avatar as official `REVIVE` does,
+  a second unticked check in `console/INDEX.md` covers a fallen member's portrait after `heal`.

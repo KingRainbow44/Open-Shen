@@ -45,10 +45,12 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through `change_stamina` and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
-  skipped with `--force`) or `force_finish`. `heal` revives and refills every field avatar of
+  skipped with `--force`) or `force_finish`, refused for a step that is not running. `heal` revives and refills every field avatar of
   the player through world-combat's `revive` and `heal` under `AddGm`.
   - [ ] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
     says `healed <n> avatars` and every team member's HP bar is full again.
+  - [ ] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its
+    portrait is no longer greyed out and switching to it shows a full HP bar.
   - [ ] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>`
     on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
   - [ ] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the
