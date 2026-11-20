@@ -20,6 +20,7 @@ pub struct MultiConfig {
     pub max_inflight: usize,
     pub mail: MailConfig,
     pub social: SocialConfig,
+    pub r#match: MatchConfig,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -35,6 +36,7 @@ impl Default for MultiConfig {
             max_inflight: 256,
             mail: MailConfig::default(),
             social: SocialConfig::default(),
+            r#match: MatchConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
         }
     }
@@ -86,6 +88,32 @@ impl Default for SocialConfig {
     }
 }
 
+/// `[multi.match]`: the official timings, which operators may tune.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MatchConfig {
+    pub guest_confirm_ms: u64,
+    /// Confirm timeouts a guest is rematched after; the next one fails it.
+    pub rematch_limit: u32,
+    pub slot_ms: u64,
+    pub host_timeout_ms: u64,
+    pub sync_timeout_ms: u64,
+    pub gcg_team_confirm_ms: u64,
+}
+
+impl Default for MatchConfig {
+    fn default() -> Self {
+        Self {
+            guest_confirm_ms: 30_000,
+            rematch_limit: 4,
+            slot_ms: 360_000,
+            host_timeout_ms: 3_600_000,
+            sync_timeout_ms: 20_000,
+            gcg_team_confirm_ms: 60_000,
+        }
+    }
+}
+
 /// Reads `[multi]` and `[broker]`.
 pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
     let mut config: MultiConfig = doc.section_or_default("multi")?;
@@ -125,6 +153,17 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
         (
             "social.chat_text_max_bytes",
             config.social.chat_text_max_bytes == 0,
+        ),
+        (
+            "match.guest_confirm_ms",
+            config.r#match.guest_confirm_ms == 0,
+        ),
+        ("match.slot_ms", config.r#match.slot_ms == 0),
+        ("match.host_timeout_ms", config.r#match.host_timeout_ms == 0),
+        ("match.sync_timeout_ms", config.r#match.sync_timeout_ms == 0),
+        (
+            "match.gcg_team_confirm_ms",
+            config.r#match.gcg_team_confirm_ms == 0,
         ),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
@@ -275,6 +314,30 @@ mod tests {
         for key in keys {
             let zero = load(&format!("[multi.social]\n{key} = 0"));
             assert_eq!(rejected_key(zero), format!("social.{key}"));
+        }
+    }
+
+    #[test]
+    fn the_match_section_defaults_to_the_official_timings_and_refuses_zero() {
+        let rules = load("").unwrap().r#match;
+        assert_eq!((rules.guest_confirm_ms, rules.rematch_limit), (30_000, 4));
+        assert_eq!((rules.slot_ms, rules.host_timeout_ms), (360_000, 3_600_000));
+        assert_eq!(
+            (rules.sync_timeout_ms, rules.gcg_team_confirm_ms),
+            (20_000, 60_000)
+        );
+        let set = load("[multi.match]\nrematch_limit = 0").unwrap();
+        assert_eq!(set.r#match.rematch_limit, 0);
+        let keys = [
+            "guest_confirm_ms",
+            "slot_ms",
+            "host_timeout_ms",
+            "sync_timeout_ms",
+            "gcg_team_confirm_ms",
+        ];
+        for key in keys {
+            let zero = load(&format!("[multi.match]\n{key} = 0"));
+            assert_eq!(rejected_key(zero), format!("match.{key}"));
         }
     }
 

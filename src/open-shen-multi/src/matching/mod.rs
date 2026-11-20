@@ -1,0 +1,376 @@
+mod bin;
+mod pool;
+mod service;
+mod unit;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::multi::{Partition, PartitionMap};
+use open_shen_transport::proto::{
+    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchMemberNotify,
+    RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+};
+use open_shen_transport::{Broker, BrokerError, FailStatus, Sender, ServerId};
+use open_shen_types::Uid;
+use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::task::JoinSet;
+use tracing::debug;
+
+use crate::config::MultiConfig;
+use crate::service::{Fail, MultiService, serve_rpc, serve_topic};
+use service::MatchService;
+
+/// Official `dealMatch` runs once a second.
+const DEAL_EVERY: Duration = Duration::from_secs(1);
+const QUEUE: usize = 256;
+
+type Tasks = JoinSet<(MultiService, Partition)>;
+
+enum Command {
+    Add {
+        request: AddMatchUnitReq,
+        game: ServerId,
+        reply: oneshot::Sender<Result<AddMatchUnitRsp, Fail>>,
+    },
+    Remove {
+        request: RemoveMatchUnitReq,
+        reply: oneshot::Sender<Result<RemoveMatchUnitRsp, Fail>>,
+    },
+    Confirm {
+        request: ConfirmMatchReq,
+        reply: oneshot::Sender<ConfirmMatchRsp>,
+    },
+    Member(MatchMemberNotify),
+    Sync {
+        request: SyncMatchUnitReq,
+        game: ServerId,
+        reply: oneshot::Sender<SyncMatchUnitRsp>,
+    },
+}
+
+/// Serves the match pools on partition 0; returns where node's offline players go.
+pub(crate) async fn start(
+    broker: &Broker,
+    config: &MultiConfig,
+    tasks: &mut Tasks,
+) -> Result<mpsc::Sender<Vec<Uid>>, BrokerError> {
+    let (commands, inbox) = mpsc::channel(QUEUE);
+    let (offline, offline_inbox) = mpsc::channel(QUEUE);
+    let limit = Arc::new(Semaphore::new(config.max_inflight));
+    let tag = (MultiService::Match, PartitionMap::REGION);
+
+    let sender = commands.clone();
+    let add = move |request, from: Sender| {
+        let sender = sender.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            let game = from.id;
+            ask(
+                &sender,
+                Command::Add {
+                    request,
+                    game,
+                    reply,
+                },
+            )
+            .await?;
+            answer.await.map_err(|_| stopped())?
+        }
+    };
+    serve_rpc(broker, &multi::MATCH_UNIT_ADD, tag, &limit, tasks, add).await?;
+
+    let sender = commands.clone();
+    let remove = move |request, _| {
+        let sender = sender.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            ask(&sender, Command::Remove { request, reply }).await?;
+            answer.await.map_err(|_| stopped())?
+        }
+    };
+    serve_rpc(
+        broker,
+        &multi::MATCH_UNIT_REMOVE,
+        tag,
+        &limit,
+        tasks,
+        remove,
+    )
+    .await?;
+
+    let sender = commands.clone();
+    let confirm = move |request, _| {
+        let sender = sender.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            ask(&sender, Command::Confirm { request, reply }).await?;
+            answer.await.map_err(|_| stopped())
+        }
+    };
+    serve_rpc(
+        broker,
+        &multi::MATCH_UNIT_CONFIRM,
+        tag,
+        &limit,
+        tasks,
+        confirm,
+    )
+    .await?;
+
+    let sender = commands.clone();
+    let member = move |notify| {
+        let sender = sender.clone();
+        async move { ask(&sender, Command::Member(notify)).await }
+    };
+    serve_topic(
+        broker,
+        &multi::MATCH_UNIT_MEMBER,
+        tag,
+        &limit,
+        tasks,
+        member,
+    )
+    .await?;
+
+    let sync = move |request, from: Sender| {
+        let sender = commands.clone();
+        async move {
+            let (reply, answer) = oneshot::channel();
+            let game = from.id;
+            ask(
+                &sender,
+                Command::Sync {
+                    request,
+                    game,
+                    reply,
+                },
+            )
+            .await?;
+            answer.await.map_err(|_| stopped())
+        }
+    };
+    serve_rpc(broker, &multi::MATCH_UNIT_SYNC, tag, &limit, tasks, sync).await?;
+
+    let service = MatchService::new(broker.clone(), config.r#match.clone());
+    tasks.spawn(async move {
+        serve(service, inbox, offline_inbox).await;
+        tag
+    });
+
+    Ok(offline)
+}
+
+fn stopped() -> Fail {
+    Fail {
+        status: FailStatus::Unavailable,
+        reason: "the match service stopped".into(),
+    }
+}
+
+async fn ask(sender: &mpsc::Sender<Command>, command: Command) -> Result<(), Fail> {
+    sender.send(command).await.map_err(|_| stopped())
+}
+
+/// One actor over every pool, so each call, report, offline batch and pass runs alone.
+async fn serve(
+    mut service: MatchService,
+    mut inbox: mpsc::Receiver<Command>,
+    mut offline: mpsc::Receiver<Vec<Uid>>,
+) {
+    let mut deals = tokio::time::interval(DEAL_EVERY);
+    loop {
+        tokio::select! {
+            command = inbox.recv() => {
+                let Some(command) = command else {
+                    return;
+                };
+                apply(&mut service, command).await;
+            }
+            Some(uids) = offline.recv() => service.offline(uids).await,
+            _ = deals.tick() => service.tick().await,
+        }
+    }
+}
+
+async fn apply(service: &mut MatchService, command: Command) {
+    let answered = match command {
+        Command::Add {
+            request,
+            game,
+            reply,
+        } => reply.send(service.add(request, game)).is_ok(),
+        Command::Remove { request, reply } => reply.send(service.remove(request).await).is_ok(),
+        Command::Confirm { request, reply } => reply.send(service.confirm(request).await).is_ok(),
+        Command::Member(notify) => {
+            service.member(&notify);
+            true
+        }
+        Command::Sync {
+            request,
+            game,
+            reply,
+        } => reply.send(service.sync(request, game)).is_ok(),
+    };
+    if !answered {
+        debug!("a match caller gave up before its reply");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_protobuf::Message;
+    use open_shen_transport::Subscription;
+    use open_shen_transport::catalogue::game;
+    use open_shen_transport::proto::{
+        MatchKindBin, MatchPlayerInfo, MatchRemoveReason, MatchResultNotify, match_result_notify,
+    };
+    use open_shen_transport::{Context, Delivery, InProcessBus, PartitionRpc, ServiceKind};
+    use open_shen_types::Retcode;
+
+    use super::*;
+    use crate::mail::fake::broker;
+
+    struct Region {
+        bus: InProcessBus,
+        _tasks: Tasks,
+    }
+
+    async fn region() -> Region {
+        let bus = InProcessBus::new();
+        let mut tasks = JoinSet::new();
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        start(&multi, &MultiConfig::default(), &mut tasks)
+            .await
+            .unwrap();
+
+        Region { bus, _tasks: tasks }
+    }
+
+    async fn results(region: &Region, id: u32) -> Subscription<MatchResultNotify> {
+        let game = broker(&region.bus, ServiceKind::Game, id);
+        let route = game.topic_to(&game::MATCH_RESULT, ServerId::new(id).unwrap());
+        game.subscribe(&route, Delivery::Fanout).await.unwrap()
+    }
+
+    async fn call<Q: Message, R: Message>(
+        region: &Region,
+        game: u32,
+        rpc: &PartitionRpc<Q, R>,
+        request: &Q,
+    ) -> R {
+        let game = broker(&region.bus, ServiceKind::Game, game);
+        let route = game.route_part(rpc, 0);
+        game.request(&route, request, &Context::default())
+            .await
+            .unwrap()
+    }
+
+    fn dungeon_unit(uid: u32, wants_host: bool) -> AddMatchUnitReq {
+        let player = MatchPlayerInfo {
+            uid,
+            level: 40,
+            world_level: 5,
+            ..MatchPlayerInfo::default()
+        };
+        AddMatchUnitReq {
+            kind: MatchKindBin::DUNGEON,
+            target_id: 5101,
+            players: vec![player],
+            wants_host,
+            ..AddMatchUnitReq::default()
+        }
+    }
+
+    async fn event(
+        inbox: &mut Subscription<MatchResultNotify>,
+    ) -> (u32, match_result_notify::Event) {
+        let notify = inbox.next().await.unwrap().message;
+        (notify.uid, notify.event.unwrap())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dungeon_match_pushes_the_host_the_offer_and_the_agreement_to_each_game() {
+        use match_result_notify::Event;
+
+        let region = region().await;
+        let (mut four, mut five) = (results(&region, 4).await, results(&region, 5).await);
+        let added = call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, true)).await;
+        assert_eq!((added.retcode, added.estimate_ms), (0, 1_800_000));
+        call(&region, 5, &multi::MATCH_UNIT_ADD, &dungeon_unit(2, false)).await;
+
+        tokio::time::sleep(DEAL_EVERY).await;
+        assert!(matches!(event(&mut four).await, (1, Event::Host(_))));
+        let (uid, Event::Offered(offered)) = event(&mut five).await else {
+            panic!("the single player should be offered to the host");
+        };
+        assert_eq!((uid, offered.host_uid), (2, 1));
+
+        let agree = ConfirmMatchReq {
+            uid: 2,
+            agree: true,
+            ..ConfirmMatchReq::default()
+        };
+        let confirmed = call(&region, 5, &multi::MATCH_UNIT_CONFIRM, &agree).await;
+        assert_eq!(confirmed.retcode, 0);
+        assert!(matches!(event(&mut five).await, (2, Event::GuestAgreed(_))));
+        let (uid, Event::GuestAgreed(agreed)) = event(&mut four).await else {
+            panic!("the host should hear its guest agreed");
+        };
+        assert_eq!((uid, agreed.guest_uid), (1, 2));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_kind_without_its_table_data_is_refused_and_a_queued_player_is_already_matching() {
+        let region = region().await;
+        let mut card_game = dungeon_unit(3, false);
+        card_game.kind = MatchKindBin::GCG;
+        let refused = call(&region, 4, &multi::MATCH_UNIT_ADD, &card_game).await;
+        assert_eq!(Retcode(refused.retcode), Retcode::MP_MATCH_PLAY_NOT_OPEN);
+
+        call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, false)).await;
+        let mut other_dungeon = dungeon_unit(1, false);
+        other_dungeon.target_id = 5102;
+        let twice = call(&region, 4, &multi::MATCH_UNIT_ADD, &other_dungeon).await;
+        assert_eq!(Retcode(twice.retcode), Retcode::MATCH_ALREADY_IN_MATCH);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cancel_removes_the_unit_and_pushes_the_reason() {
+        use match_result_notify::Event;
+
+        let region = region().await;
+        let mut four = results(&region, 4).await;
+        call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, true)).await;
+
+        let cancel = RemoveMatchUnitReq {
+            uid: 1,
+            reason: MatchRemoveReason::CANCELLED,
+            ..RemoveMatchUnitReq::default()
+        };
+        let removed = call(&region, 4, &multi::MATCH_UNIT_REMOVE, &cancel).await;
+        assert_eq!(removed.retcode, 0);
+        let (uid, Event::Removed(reason)) = event(&mut four).await else {
+            panic!("the cancel should be pushed back");
+        };
+        assert_eq!((uid, reason.reason), (1, MatchRemoveReason::CANCELLED));
+        let again = call(&region, 4, &multi::MATCH_UNIT_REMOVE, &cancel).await;
+        assert_eq!(Retcode(again.retcode), Retcode::MATCH_NOT_IN_MATCH);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_sync_after_a_restart_answers_not_in_match() {
+        let region = region().await;
+        let sync = SyncMatchUnitReq {
+            uid: 1,
+            ..SyncMatchUnitReq::default()
+        };
+
+        let answered = call(&region, 4, &multi::MATCH_UNIT_SYNC, &sync).await;
+        assert_eq!(Retcode(answered.retcode), Retcode::MATCH_NOT_IN_MATCH);
+        call(&region, 4, &multi::MATCH_UNIT_ADD, &dungeon_unit(1, false)).await;
+        let answered = call(&region, 4, &multi::MATCH_UNIT_SYNC, &sync).await;
+        assert_eq!(answered.retcode, 0);
+    }
+}
