@@ -911,7 +911,9 @@ Behaviour (agent where not named by the human):
    The planned servers are exactly those whose section is in the file (human); the example file
    lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate,
    multi and game; admin once it is wired in). A file naming none of them is bad config,
-   exit 2, rather than a process that waits for a signal with nothing running. One recorder
+   exit 2, rather than a process that waits for a signal with nothing running. So is a
+   `[multi]` listing no `services`: multi's own `run` refuses it, but only after `Registry`
+   and `Storage` have started. One recorder
    serves the whole process with `process = "all-in-one"`, and every server's metric names
    already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
@@ -1402,3 +1404,7 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `plan_servers_starts_only_servers_whose_section_is_present` now expects multi in `Services` and
   was seen failing first. Not built: admin in the all-in-one (its tokens and TLS rule need their own
   example section and decision, 035). In-game check recorded unticked in `src/open-shen/INDEX.md`.
+- [11-19-2026] (22:59:00) Review fixes for multi in the all-in-one: a `[multi]` listing no
+  `services` is now bad config, exit 2, before anything starts (`load_multi`, test
+  `a_multi_section_listing_no_service_is_bad_config`, seen failing first), and `CHANGELOG.md`
+  records multi in the `Services` stage and that exit.
