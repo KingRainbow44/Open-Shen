@@ -1,4 +1,4 @@
-//! Quest vars (five per parent), global vars, and the client's quest var request.
+//! Quest vars (40 per parent, the 7.2 client's count), global vars, and the quest var request.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game as wire;
