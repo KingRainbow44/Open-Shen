@@ -372,16 +372,17 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
 ```rust
 /// Official `allAvatarDie(PLAYER_DIE_DRAWN)`: each living field avatar dead with its HP kept.
 pub(crate) fn drown_team(world: &mut World, player: Entity);
-/// Official `Avatar::changeStamina`: `change_stamina`, then the drown check for `avatar`.
-pub(crate) fn change_avatar_stamina(world: &mut World, player: Entity, avatar: Entity,
-    delta: i32, reason: StaminaReason) -> StaminaValue;
+/// Official `Avatar::changeStamina`: at zero stamina, drowns the team if swimming or forced.
+pub fn change_avatar_stamina(world: &mut World, player: Entity, avatar: Entity,
+    delta: i32, reason: StaminaReason, force_zero_die: bool) -> StaminaValue;
 ```
 
 Official 3.4 `Avatar::changeStamina` runs the player's `changeCurStamina` (our `change_stamina`),
 then calls `allAvatarDie(PLAYER_DIE_DRAWN)` when the avatar's kept motion state (official
 `Entity` motion state, our `StaminaMotion.state`) is `SWIM_MOVE`, `SWIM_IDLE`, `SWIM_DASH` or
-`SWIM_JUMP` and the player's persist plus temporary stamina is 0. `change_avatar_stamina` is that
-wrapper. Its callers here are the ones official routes through `Avatar::changeStamina`:
+`SWIM_JUMP`, or its `is_force_zero_die` is set (our `force_zero_die`), and the player's persist
+plus temporary stamina is 0. `change_avatar_stamina` is that wrapper, exported for the callers
+outside this crate. Its callers here are the ones official routes through `Avatar::changeStamina`:
 
 - the motion change in `on_entity_move` (`Avatar::setMotionState`): every accepted state change
   calls it, a zero cost included, after the new state is kept, so swimming in at zero stamina
@@ -393,12 +394,12 @@ wrapper. Its callers here are the ones official routes through `Avatar::changeSt
 Item use calls `changeCurStamina` directly and stays on `change_stamina`. The ability
 `deductStaminaHandler` (with `is_force_zero_die` set to its `is_swim`), skill costs and the GM
 `changeStamina` also go through `Avatar::changeStamina`; they live in world-ability and the
-console and are not wired here.
+console and are not wired here (Tasks).
 
 `drown_team`, as official `allAvatarDie`: no current avatar, or one outside a scene, does
-nothing. Each field avatar of the player is set `Dead` with an empty `ChangeHpContext`: HP left
-as it is (the no-hurt revive cut reads it), the notify's die type `NONE`, no source, the move
-seq of `change_hp`'s deaths. Then `Avatar::onDie` runs with it (`on_killed`; `HpReason` has no
+nothing. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
+die type `DRAWN`: HP left as it is (the no-hurt revive cut reads it), `DRAWN` in `Life` and both
+life state notifies, no source, the move seq of `change_hp`'s deaths. Then `Avatar::onDie` runs with it (`on_killed`; `HpReason` has no
 `NONE`, so the kill events carry `SubDrawn`), which also sets the avatar's motion state back to
 `STANDBY`, so a revived team is not drowned by a stale swim state. Last, the player's die type
 becomes `DRAWN` with no murderer (`LastDeath`). Agent pick: an avatar already dead is skipped,
@@ -816,7 +817,8 @@ Unit tests:
   `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`; team drowning:
   `a_team_already_dead_is_not_drowned_twice`.
 - `stamina.rs` (team drowning): `stamina_running_out_while_swimming_drowns_every_field_avatar`,
-  `stamina_running_out_on_land_kills_nobody`.
+  `stamina_running_out_on_land_kills_nobody`, `swimming_in_with_no_stamina_drowns_at_once`,
+  `a_forced_zero_die_cost_drowns_the_team_on_land`.
 - `element.rs`: `attach_then_detach_by_modifier_leaves_no_element`,
   `a_reaction_between_unknown_entities_is_ignored`.
 - `buff.rs`: `an_avatar_buff_notifies_its_avatar_with_a_server_modifier_id`,
@@ -891,7 +893,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
     wheel is about a third full, not empty.
 - `stamina.rs`:
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
-    plays, the team loads back in at the shore, and the gate log shows no repeated 1724.
+    plays and the team loads back in at the shore.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -969,6 +971,9 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
+- [ ] Route world-ability's `deductStaminaHandler` action (its `is_swim` as `force_zero_die`) and
+  the console's GM stamina change through `change_avatar_stamina`, as official routes both
+  through `Avatar::changeStamina`.
 
 ## Open questions
 
@@ -1323,3 +1328,11 @@ None.
   world-ability's `deductStaminaHandler` (official passes `is_swim` as `is_force_zero_die`) and
   the console's GM stamina change, which official also routes through `Avatar::changeStamina`.
   Not run in-game.
+- [11-20-2026] (12:06:22) Review fixes for the avatar's drowning: `drown_team` sets the die
+  type `DRAWN` in its context, as official `allAvatarDie` does, so `Life`, both life state
+  notifies and `AvatarDied` carry it; an avatar saved dead keeps its saved HP on load (042),
+  as official `Avatar::fromBin`; `a_team_already_dead_is_not_drowned_twice` now drowns a living
+  team twice; `change_avatar_stamina` takes `force_zero_die` and is exported, its world-ability
+  and console callers left as a task. Tests `a_forced_zero_die_cost_drowns_the_team_on_land` and
+  `an_avatar_saved_dead_stays_dead_with_its_saved_hp`, seen failing first. The avatar drown
+  check no longer watches 1724; the monster drown check does. Not run in-game.

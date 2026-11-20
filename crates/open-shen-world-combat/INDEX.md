@@ -215,7 +215,7 @@ elemental energy, in-scene stamina, server buffs and satiation.
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
   for the motion change, swim dash tick and step costs) drowns the team (`drown_team`) when a
-  swimming avatar's stamina reaches zero.
+  swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
@@ -223,5 +223,5 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
     in the wheel starts from the same value.
   - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
-    plays, the team loads back in at the shore, and the gate log shows no repeated 1724.
+    plays and the team loads back in at the shore.
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
