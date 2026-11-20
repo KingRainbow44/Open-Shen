@@ -124,6 +124,7 @@ guests (`050_WORLD_DUNGEON`).
 src/open-shen-game/src/coop/
   mod.rs      PLUGIN (client handlers), CoopService (broker subscriptions and serves)
   judge.rs    pure checks: guest_can_apply, host_judges, can_kick, can_back -> Result<_, Refusal>
+  availability.rs  prop 10018: the login send and the refresh on a flip
   apply.rs    ApplyBook (host side), Applying (guest side), apply and result handling
   admit.rs    admit(): world and role for a login with a transfer target
   leave.rs    BackMyWorldReq, SceneKickPlayerReq, dissolve
@@ -613,6 +614,45 @@ pub enum Judgement {
 }
 ```
 
+### Multiplayer availability (`availability.rs`)
+
+Official `PlayerMpComp` keeps `mp_mode_availability_`, the retcode of
+`Player::checkMpModeAvailability`, and sends it as player prop `PROP_IS_MP_MODE_AVAILABLE`
+(10018) = (retcode == 0). The 7.2 client greys out the Paimon menu's Co-Op Mode button while the
+prop reads 0 and sends nothing on a click, so a server that never sends it shuts co-op off.
+
+- The check stays `judge::mp_mode_available`. Built besides the dungeon part: official
+  `PlayerQuestComp::checkMpModeAvailability`, `RET_MP_QUEST_BLOCK_MP` while `mp_block_quest_set_`
+  is not empty. Official adds a sub quest to the set in `Quest::onStart` and in `emplaceQuest`
+  (a loaded `UNFINISHED` one) when its row has `isMpBlock`, and drops it on finish, fail and
+  remove, so the set is the live sub quests in `Unfinished` whose `SubQuestRow.is_mp_block` is
+  set; it is read from 058's `QuestBook`, not kept twice. The GM bypass (`is_gm_talk_open` with
+  GM value 12) is not built.
+- The store is player-core's `PlayerProps` entry for `IsMpModeAvailable` (a `Basic` prop), so
+  `prop` and the console read it. It is saved with the props; every login overwrites it.
+- Login: a login burst hook at `RANK_MP` (1200, official `PlayerMpComp` is component 11, after
+  `PlayerBoredComp`) computes it, writes it without queuing a notify and sends one
+  `PlayerPropNotify` carrying 10018 whatever the old value, as official `notifyAllData` does.
+  Player-core gains `set_prop_and_notify` for this. Official sends 10017 and 10028 in the same
+  hook; 10017 already rides in `PlayerDataNotify`, 10028 is not built.
+- Refresh (official `refreshMpModeAvailability`): recompute and `set_prop`, whose settle-time
+  `PlayerPropNotify` goes out only when the value flips. It waits for the login send (a runtime
+  `Sent` marker): before it the stored value is the saved one, and official starts it at 0
+  (available) on every load, so a refresh during login must not send a flip from the save. Called on
+  a changed `ScenePresence` (official `beginEnterScene`; `postEnterScene` refreshes again with
+  nothing new to read here) and on 058's `QuestStateChanged` and `ParentQuestStateChanged` (official
+  `acceptQuest`, `finishQuest`, `failQuest`, `removeQuest`, `refreshQuestComp`). Not wired, as
+  nothing they read exists here: `onMpUpdateTimer` (it catches the MP block's end time), the avatar
+  team unlock, the GM quest command, the gallery start and the music game.
+- The social brief (066) keeps computing `mp_mode_available` at each publish and republishes on
+  the prop's `PropChanged`, instead of its own scene watch and `LastPublished.mp_available`.
+
+Tests (`availability.rs`, on the co-op test world): `the_login_burst_sends_mp_mode_available`,
+`a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`,
+`an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`; `judge.rs`:
+`a_started_mp_block_quest_makes_mp_mode_unavailable`. In-game (`coop/INDEX.md`): the Co-Op Mode
+button after a fresh login, and inside and after a story domain.
+
 ## Persistence
 
 None of its own. The guest's state moves only through 031's save (021 role rules), the home through
@@ -835,6 +875,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+- [x] `availability.rs`: prop `IS_MP_MODE_AVAILABLE` at login and on a flip, with the quest
+  check in `mp_mode_available`; tests first.
 
 ## Open questions
 
@@ -951,3 +993,23 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `PlayerLeftWorld` have a second game-side subscriber besides the one calling 071's
   `on_member_joined`/`on_member_left`: the seam's `routes::register_gadget`, registered with the
   world-gadget plugin, calls world-gadget's `rescale_monsters` on both.
+- [11-20-2026] (12:18:27) Built on `fix/game-mp-mode-available`: the 7.2 client greyed out the
+  Paimon menu's Co-Op Mode button (no packet on a click) because nothing sent prop
+  `IS_MP_MODE_AVAILABLE` (10018); setting it by console made the button active at once. Design under
+  "Multiplayer availability" above: `availability.rs` sends it in the login burst at `RANK_MP`
+  (1200, official component 11) through player-core's new `set_prop_and_notify`, and refreshes it
+  with `set_prop` (a notify only on a flip) on a changed `ScenePresence` and on `QuestStateChanged`
+  and `ParentQuestStateChanged`. `mp_mode_available` gained official `PlayerQuestComp`'s check (a
+  live `Unfinished` sub quest whose row has `isMpBlock`, read from the `QuestBook`). The social
+  brief republishes on the prop's change instead of watching scenes itself (066). With it, a new
+  player's first login sets `MpSettingType` to `ENTER_AFTER_APPLY` as official
+  `PlayerMpComp::onFirstLogin` (054). Not built: `onMpUpdateTimer` and the other official refresh
+  sites whose inputs do not exist here, the quest check's GM bypass, and prop 10028
+  (`IS_ONLY_MP_WITH_PS_PLAYER`), which official sends in the same hook. Tests, each seen failing
+  first: `the_login_burst_sends_mp_mode_available`,
+  `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`,
+  `an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst` (added after
+  the born tests caught a refresh at login sending a flip ahead of the burst),
+  `a_started_mp_block_quest_makes_mp_mode_unavailable`. In-game checks added unticked on
+  `availability.rs` in `coop/INDEX.md`: the Co-Op Mode button after a fresh login, and inside and
+  after a story domain. Not run.

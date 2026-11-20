@@ -252,9 +252,10 @@ never refusing yet: the `IsMpOpen` const switch, the same checks on the destinat
 `PlayerMpComp`'s MP block (official counts `MP_IS_BLOCK`, 1226, as available anyway),
 `PlayerQuestComp`'s co-op blocking quests, `PlayerAvatarComp`'s locked team and
 `PlayerActivityComp`'s running activity plays. Official refreshes it on the events that can move
-it; here a scene change (a changed `ScenePresence`) whose availability differs from the last
-published one (`LastPublished.mp_available`) marks the brief for the pass's publish, so entering
-or leaving a plot dungeon reaches the friend list.
+it; here 033 keeps it as prop `IS_MP_MODE_AVAILABLE`, refreshed on a scene change and on quest
+state changes, and the prop's `PropChanged` marks the brief for the pass's publish, so entering
+or leaving a plot dungeon reaches the friend list. 033 also built `PlayerQuestComp`'s co-op
+blocking quests.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -620,8 +621,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
   players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
 - [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
-  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, so the own
-  detail answers it unset until the game hands it over.
+  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, but
+  player-core's `prop(.., PlayerProp::IsMpModeAvailable)` now holds it (033), so the own detail
+  can read that.
 
 ## Open questions
 
@@ -725,3 +727,9 @@ None.
   `isBanMpModeDungeon` bans (`DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`, its
   type mask `0x2004040000`), test extended and seen failing first; the game glue test list names
   the current tests. No in-game check added: those dungeons open only with their activities.
+- [11-20-2026] (12:18:27) From 033 (`fix/game-mp-mode-available`): the brief's move detection is now
+  the `IsMpModeAvailable` prop's `PropChanged` (033 refreshes the prop on a scene change and on
+  quest state changes), replacing `mark_moved_availability` and `LastPublished.mp_available`; the
+  brief still computes `mp_mode_available` at each publish, which now includes the co-op blocking
+  quests. Test `only_a_published_availability_that_no_longer_holds_has_moved` became
+  `a_flip_of_the_stored_availability_marks_the_brief_changed`, seen failing first.
