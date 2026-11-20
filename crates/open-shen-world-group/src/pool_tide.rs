@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{MonsterPoolScript, MonsterScript, PointScript, ScriptEvent, Vm};
@@ -20,6 +21,9 @@ pub const POOL_SCENE: SceneId = SceneId(3);
 /// Official `PoolMonsterTideComp::checkAndAddTideMonster` caps one death refill at this.
 const MAX_SPAWNS_PER_FILL: usize = 32;
 
+/// Official `PoolMonsterTideComp`'s scene timer, which checks every timer tide.
+const FILL_CHECK_EVERY: Duration = Duration::from_secs(1);
+
 /// By pool id, from `POOL_SCENE`'s `monster.pool.lua`.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct MonsterPools(pub Arc<BTreeMap<u32, MonsterPoolScript>>);
@@ -27,6 +31,10 @@ pub struct MonsterPools(pub Arc<BTreeMap<u32, MonsterPoolScript>>);
 /// By tide index.
 #[derive(Component, Debug, Default)]
 pub struct PoolMonsterTides(pub(crate) BTreeMap<u32, PoolMonsterTide>);
+
+/// The group's fill check runs while it holds a timer tide.
+#[derive(Component, Debug)]
+pub struct PoolFillTimer;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PoolMonsterTide {
@@ -36,6 +44,10 @@ pub struct PoolMonsterTide {
     pub min_alive: u32,
     pub max_alive: u32,
     pub values: BTreeMap<String, f32>,
+    pub fill: PoolFill,
+    /// Wall clock, official `getNowMs`; a pause shifts it by its length.
+    pub last_fill_ms: u64,
+    pub paused_ms: u64,
     pub created: u32,
     /// Refills that spawned at least one monster.
     pub fills: u32,
@@ -47,6 +59,40 @@ pub struct PoolMonsterTide {
 /// Official `monster_pool_id`: `Group::toBin` saves no monster carrying one.
 #[derive(Component, Debug)]
 pub struct FromMonsterPool;
+
+/// Official `PoolMonsterTideFillType`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoolFill {
+    /// Below `min_alive` after a death, at most `MAX_SPAWNS_PER_FILL` at once.
+    OnDeath,
+    /// Every `every_s` seconds whatever is alive, at most `count` at once; a death never refills.
+    OnTimer { every_s: u32, count: u32 },
+}
+
+impl PoolMonsterTide {
+    /// Official `resumeMonsterTide`: a timer tide refills only once due, the pause not counted.
+    pub(crate) fn resumed(&mut self, now_ms: u64) -> bool {
+        if self.fill == PoolFill::OnDeath {
+            return true;
+        }
+
+        self.last_fill_ms += now_ms.saturating_sub(self.paused_ms);
+        let due = self.fill_due(now_ms);
+        if due {
+            self.last_fill_ms = now_ms;
+        }
+        due
+    }
+
+    fn fill_due(&self, now_ms: u64) -> bool {
+        match self.fill {
+            PoolFill::OnDeath => false,
+            PoolFill::OnTimer { every_s, .. } => {
+                now_ms >= self.last_fill_ms + 1000 * u64::from(every_s)
+            }
+        }
+    }
+}
 
 /// Which group points a pool monster may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +126,7 @@ pub struct PoolTideSpec {
     pub min_alive: u32,
     pub max_alive: u32,
     pub values: BTreeMap<String, f32>,
+    pub fill: PoolFill,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -147,14 +194,18 @@ pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>)
         finish: false,
     };
     let below_min = tide.alive.len() < usize::try_from(tide.min_alive).unwrap_or(usize::MAX);
-    if tide.state != TideState::Running || !below_min || tide.candidates.is_empty() {
+    let (open, cap) = match tide.fill {
+        PoolFill::OnDeath => (below_min, MAX_SPAWNS_PER_FILL),
+        PoolFill::OnTimer { count, .. } => (true, usize::try_from(count).unwrap_or(usize::MAX)),
+    };
+    if tide.state != TideState::Running || !open || tide.candidates.is_empty() {
         return plan;
     }
 
     let count = tide.candidates.len();
     let max_alive = usize::try_from(tide.max_alive).unwrap_or(usize::MAX);
     let (mut alive, mut created) = (tide.alive.len(), tide.created);
-    while alive < max_alive && plan.picks.len() < MAX_SPAWNS_PER_FILL {
+    while alive < max_alive && plan.picks.len() < cap {
         if created >= tide.total {
             plan.finish = true;
             break;
@@ -215,6 +266,10 @@ pub fn start_pool_tide(
     if tides.0.contains_key(&index) {
         return Err(GroupError::TideExists(group, index));
     }
+    if spec.fill != PoolFill::OnDeath && world.get::<PoolFillTimer>(group).is_none() {
+        schedule(world, fill_timer(world, group)?)?;
+        world.entity_mut(group).insert(PoolFillTimer);
+    }
 
     let tide = PoolMonsterTide {
         candidates,
@@ -222,6 +277,9 @@ pub fn start_pool_tide(
         min_alive: spec.min_alive,
         max_alive: spec.max_alive,
         values: spec.values,
+        fill: spec.fill,
+        last_fill_ms: world.resource::<WallClock>().now().0,
+        paused_ms: 0,
         created: 0,
         fills: 0,
         alive: BTreeMap::new(),
@@ -281,28 +339,83 @@ pub fn clear_pool_tide(world: &mut World, group: Entity, index: u32) {
 }
 
 pub fn pause_pool_tide(world: &mut World, group: Entity, index: u32) -> bool {
-    set_state(world, group, index, TideState::Running, TideState::Paused)
-}
-
-/// Refills at once, as official `resumeMonsterTide`.
-pub fn resume_pool_tide(world: &mut World, group: Entity, index: u32) -> bool {
-    let resumed = set_state(world, group, index, TideState::Paused, TideState::Running);
-    if resumed {
-        fill(world, group, index);
-    }
-    resumed
-}
-
-fn set_state(world: &mut World, group: Entity, index: u32, from: TideState, to: TideState) -> bool {
-    let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
+    let now = world.resource::<WallClock>().now().0;
+    let Some(mut tide) = tide_in_state(world, group, index, TideState::Running) else {
         return false;
     };
-    match tides.0.get_mut(&index) {
-        Some(tide) if tide.state == from => {
-            tide.state = to;
-            true
+
+    tide.state = TideState::Paused;
+    tide.paused_ms = now;
+
+    true
+}
+
+/// Official `resumeMonsterTide`: a death tide refills at once, a timer tide once it is due.
+pub fn resume_pool_tide(world: &mut World, group: Entity, index: u32) -> bool {
+    let now = world.resource::<WallClock>().now().0;
+    let Some(mut tide) = tide_in_state(world, group, index, TideState::Paused) else {
+        return false;
+    };
+
+    tide.state = TideState::Running;
+    if tide.resumed(now) {
+        fill(world, group, index);
+    }
+
+    true
+}
+
+fn tide_in_state(
+    world: &mut World,
+    group: Entity,
+    index: u32,
+    state: TideState,
+) -> Option<Mut<'_, PoolMonsterTide>> {
+    let tides = world.get_mut::<PoolMonsterTides>(group)?;
+    Mut::filter_map_unchanged(tides, |tides| {
+        tides.0.get_mut(&index).filter(|tide| tide.state == state)
+    })
+}
+
+fn fill_timer(world: &World, group: Entity) -> Result<TimerSpec, GroupError> {
+    let scene = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?
+        .key
+        .scene;
+    Ok(TimerSpec {
+        clock: Clock::Game(scene),
+        delay: FILL_CHECK_EVERY,
+        repeat: Repeat::Every(FILL_CHECK_EVERY),
+        owner: group,
+        callback: on_fill_timer,
+        payload: 0,
+    })
+}
+
+/// Official `onTimer`; the check stops with the group's last timer tide.
+fn on_fill_timer(world: &mut World, fired: Fired) {
+    let group = fired.owner;
+    let now = world.resource::<WallClock>().now().0;
+    let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
+        return;
+    };
+    if tides.0.values().all(|tide| tide.fill == PoolFill::OnDeath) {
+        cancel(world, fired.id);
+        world.entity_mut(group).remove::<PoolFillTimer>();
+        return;
+    }
+
+    let mut due = Vec::new();
+    for (index, tide) in &mut tides.0 {
+        if tide.state == TideState::Running && tide.fill_due(now) {
+            tide.last_fill_ms = now;
+            due.push(*index);
         }
-        _ => false,
+    }
+
+    for index in due {
+        fill(world, group, index);
     }
 }
 
@@ -318,12 +431,14 @@ pub(crate) fn on_pool_member_died(world: &mut World, group: Entity, member: Enti
             .find(|(_, (entity, _))| *entity == member)
             .map(|(config, held)| (*config, *held))?;
         tide.alive.remove(&config);
-        Some((*index, id, gone(tide), tide.state, tide.alive.is_empty()))
+        let refill = tide.state == TideState::Running && tide.fill == PoolFill::OnDeath;
+        let done = tide.state == TideState::Finished && tide.alive.is_empty();
+        Some((*index, id, gone(tide), refill, done))
     });
-    let Some((index, id, gone, state, empty)) = found else {
+    let Some((index, id, gone, refill, done)) = found else {
         return;
     };
-    if state == TideState::Finished && empty {
+    if done {
         tides.0.remove(&index);
     }
 
@@ -336,7 +451,7 @@ pub(crate) fn on_pool_member_died(world: &mut World, group: Entity, member: Enti
         gone,
         0,
     );
-    if state == TideState::Running {
+    if refill {
         fill(world, group, index);
     }
 }
@@ -432,6 +547,7 @@ mod tests {
     use open_shen_types::{MonsterId, Vec3};
 
     use super::*;
+    use crate::load::GroupLoadConfig;
     use crate::testing::{Harness, Setup};
 
     fn monster(id: u32, tag: u32) -> MonsterScript {
@@ -478,6 +594,7 @@ mod tests {
             min_alive: 0,
             max_alive: 0,
             values: BTreeMap::new(),
+            fill: PoolFill::OnDeath,
         }
     }
 
@@ -541,6 +658,9 @@ mod tests {
             min_alive,
             max_alive,
             values: BTreeMap::new(),
+            fill: PoolFill::OnDeath,
+            last_fill_ms: 0,
+            paused_ms: 0,
             created: 0,
             fills: 0,
             alive: BTreeMap::new(),
@@ -594,6 +714,42 @@ mod tests {
         assert!(pool_fill_plan(&paused, &BTreeSet::new()).picks.is_empty());
     }
 
+    #[test]
+    fn pool_fill_plan_on_a_timer_skips_the_min_gate_and_caps_at_the_fill_count() {
+        let mut timed = tide(4, 10, 1, 3);
+        timed.fill = PoolFill::OnTimer {
+            every_s: 10,
+            count: 2,
+        };
+        timed.alive.insert(ConfigId(4), (Entity::PLACEHOLDER, None));
+        assert_eq!(pool_fill_plan(&timed, &BTreeSet::new()).picks, [0, 1]);
+
+        timed.created = 9;
+        let ending = pool_fill_plan(&timed, &BTreeSet::new());
+        assert_eq!((ending.picks, ending.finish), (vec![0], true));
+    }
+
+    #[test]
+    fn a_resumed_timer_tide_does_not_count_its_pause_towards_the_next_fill() {
+        let mut timed = tide(2, 10, 1, 1);
+        timed.fill = PoolFill::OnTimer {
+            every_s: 60,
+            count: 1,
+        };
+        timed.last_fill_ms = 1_000;
+        timed.paused_ms = 31_000;
+        assert!(!timed.resumed(70_000));
+        assert_eq!(timed.last_fill_ms, 40_000);
+
+        timed.last_fill_ms = 0;
+        timed.paused_ms = 61_000;
+        assert!(timed.resumed(62_000));
+        assert_eq!(timed.last_fill_ms, 62_000);
+
+        let mut on_death = tide(2, 10, 1, 1);
+        assert!(on_death.resumed(5_000));
+    }
+
     const POOLED: &str = r#"
 points = {
     { config_id = 21, pos = { x = 150, y = 0, z = 150 }, tag = 2 },
@@ -615,6 +771,10 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
     fn pooled_group() -> (Harness, Entity) {
         let setup = Setup {
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), POOLED)],
+            config: GroupLoadConfig {
+                unload_delay: Duration::from_secs(3600),
+                ..GroupLoadConfig::default()
+            },
             ..Setup::default()
         };
         let mut harness = Harness::new(setup);
@@ -683,6 +843,48 @@ function action_over(context, evt) Record(context, "over " .. evt.param1) end
         );
         let tides = &harness.world.get::<PoolMonsterTides>(group).unwrap().0;
         assert!(tides.is_empty());
+    }
+
+    #[test]
+    fn a_timer_pool_tide_fills_on_its_timer_only_and_drops_the_timer_once_gone() {
+        let (mut harness, group) = pooled_group();
+        let spec = PoolTideSpec {
+            fill: PoolFill::OnTimer {
+                every_s: 10,
+                count: 1,
+            },
+            ..pool_spec(3, 2, 2)
+        };
+        start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
+        harness.settle();
+        harness.advance(Duration::from_secs(9));
+        let early = alive(&harness, group).len();
+        harness.advance(Duration::from_secs(1));
+        let first = alive(&harness, group)[0];
+        harness.kill(first);
+        let after_death = alive(&harness, group).len();
+        harness.advance(Duration::from_secs(10));
+        let second = alive(&harness, group)[0];
+        harness.kill(second);
+        harness.advance(Duration::from_secs(10));
+        let last = alive(&harness, group)[0];
+        harness.kill(last);
+        harness.advance(Duration::from_secs(1));
+
+        assert_eq!((early, after_death), (1, 1));
+        assert_eq!(
+            tide_log(&mut harness),
+            [
+                "7 create 1 1",
+                "7 create 2 2",
+                "7 die 1",
+                "7 create 3 3",
+                "7 die 2",
+                "7 over 2",
+                "7 die 3",
+            ]
+        );
+        assert!(harness.world.get::<PoolFillTimer>(group).is_none());
     }
 
     #[test]

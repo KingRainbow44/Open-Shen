@@ -87,11 +87,17 @@ and the save parts.
 - `src/pool_tide.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
   `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `FromMonsterPool` (no save
   keeps such a monster), `pool_candidates` (pool monsters bound to free group points by tag),
-  `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`, `clear_pool_tide`, `pause_pool_tide`,
-  `resume_pool_tide`, pool tide deaths.
+  `PoolFill` (official `FILL_ON_DEATH` and `FILL_ON_TIMER`), `PoolFillTimer` (the 1 s check
+  while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
+  `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
+  towards its next fill), pool tide deaths.
   - [ ] **In-game:** with gallery 12002 open, pick the start option at group 133007088 (scene 3,
     near x 2856, z -27); each wave's pool monsters appear on the group's tagged points, and
     killing them brings more until the wave's total has spawned.
+  - [ ] **In-game:** in the mushroom battle activity (scene 47101, group 247101001), reach a wave
+    on pool 36002; three monsters appear, a kill brings none early, and up to three more appear
+    every 60 s until five have spawned. Whether the 7.2 client can open the activity is
+    unverified.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,

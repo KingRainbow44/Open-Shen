@@ -10,7 +10,7 @@ use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
 use open_shen_world_group::group::{Group, GroupMembers, MemberKind};
 use open_shen_world_group::pool_tide::{
-    PointFilter, PoolTideSpec, clear_pool_tide, finish_pool_tide, pause_pool_tide,
+    PointFilter, PoolFill, PoolTideSpec, clear_pool_tide, finish_pool_tide, pause_pool_tide,
     resume_pool_tide, start_pool_tide,
 };
 use open_shen_world_group::records::GroupRecords;
@@ -533,9 +533,12 @@ fn auto_pool_monster_tide(
     (index, group_id, pools, point_array, _, affix, params): PoolTideArgs,
 ) -> Result<i64, ScriptError> {
     let group = cx.load_group_or_own(GroupId(group_id))?;
-    // Route-bound and timer-filled pool tides are unbuilt; no 7.2 script asks for either.
+    // Route-bound pool tides are unbuilt; no 7.2 script asks for one.
     if point_array != 0 {
-        return Err(unbuilt("point_array_id"));
+        return Err(ScriptError::BadArgument {
+            name: "point_array_id",
+            message: "pool tide monster routes are unbuilt".into(),
+        });
     }
     let count = |name: &'static str| -> Result<u32, ScriptError> {
         let value: Option<u32> = params.get(name).map_err(|error| bad(name, &error))?;
@@ -562,9 +565,16 @@ fn auto_pool_monster_tide(
             .unwrap_or(false)
     };
     let (tag, bit_match) = (number("tag"), flag("is_tag_bit_match"));
-    if number("fill_time") != 0 {
-        return Err(unbuilt("fill_time"));
-    }
+    let fill = match (number("fill_time"), number("fill_count")) {
+        (0, _) => PoolFill::OnDeath,
+        (_, 0) => {
+            return Err(ScriptError::BadArgument {
+                name: "fill_count",
+                message: "0 with a fill_time".into(),
+            });
+        }
+        (every_s, count) => PoolFill::OnTimer { every_s, count },
+    };
     let filter = match (tag, bit_match) {
         (0, false) => PointFilter::Any,
         (0, true) => PointFilter::BitMatch,
@@ -591,16 +601,10 @@ fn auto_pool_monster_tide(
         min_alive,
         max_alive,
         values,
+        fill,
     };
     start_pool_tide(cx.world, group, index, spec)?;
     Ok(0)
-}
-
-fn unbuilt(name: &'static str) -> ScriptError {
-    ScriptError::BadArgument {
-        name,
-        message: "pool tides only fill on a death here".into(),
-    }
 }
 
 type PoolTideArgs = (u32, u32, Vec<u32>, u32, Value, Vec<u32>, Table);
@@ -614,7 +618,7 @@ fn pause_auto_pool_monster_tide(
     tide_status(pause_pool_tide(cx.world, group, index), index)
 }
 
-/// `(group_id, tide_index)`; refills at once, as official `resumeMonsterTide`.
+/// `(group_id, tide_index)`; refills at once, a timer tide only once due, as official.
 fn resume_auto_pool_monster_tide(
     cx: &mut ScriptCx,
     (group_id, index): (u32, u32),
@@ -846,7 +850,9 @@ mod tests {
                {{ total_count = 4, min_count = 1, max_count = 1, tag = 2, is_tag_bit_match = true }}))\n\
              Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 9, {{ 1 }}, {{}}, {params}))\n\
              Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 0, {{}}, {{}}, \
-               {{ total_count = 4, min_count = 1, max_count = 1, fill_time = 5, fill_count = 1 }}))\n\
+               {{ total_count = 4, min_count = 1, max_count = 1, tag = 2, fill_time = 5 }}))\n\
+             Record(context, ScriptLib.AutoPoolMonsterTide(context, 3, 7, {{ 5 }}, 0, {{}}, {{}}, \
+               {{ total_count = 4, min_count = 1, max_count = 1, tag = 2, fill_time = 5, fill_count = 1 }}))\n\
              Record(context, ScriptLib.PauseAutoPoolMonsterTide(context, 7, 1))\n\
              Record(context, ScriptLib.PauseAutoPoolMonsterTide(context, 7, 1))\n\
              Record(context, ScriptLib.ResumeAutoPoolMonsterTide(context, 0, 1))\n\
@@ -891,7 +897,8 @@ mod tests {
         harness.notify(own);
 
         let expected = [
-            "0", "1", "-1", "-1", "-1", "-1", "-1", "-1", "0", "-1", "-1", "0", "0", "-1", "0", "0",
+            "0", "1", "-1", "-1", "-1", "-1", "-1", "-1", "0", "0", "-1", "-1", "0", "0", "-1",
+            "0", "0",
         ];
         assert_eq!(harness.log(), expected);
         assert!(harness.monster(own, 21).is_none());

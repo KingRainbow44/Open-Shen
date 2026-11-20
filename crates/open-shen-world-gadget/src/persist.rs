@@ -930,7 +930,7 @@ mod tests {
         use open_shen_lua::{MonsterPoolScript, MonsterScript};
         use open_shen_world_group::persist::GROUP_STATE;
         use open_shen_world_group::pool_tide::{
-            MonsterPools, PointFilter, PoolTideSpec, start_pool_tide,
+            MonsterPools, PointFilter, PoolFill, PoolTideSpec, start_pool_tide,
         };
         use open_shen_world_group::proto::GroupStateCompBin;
 
@@ -977,6 +977,7 @@ mod tests {
             min_alive: 1,
             max_alive: 1,
             values: BTreeMap::new(),
+            fill: PoolFill::OnDeath,
         };
         start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
         harness.settle();
