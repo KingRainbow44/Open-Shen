@@ -4,6 +4,7 @@ mod archive;
 mod area;
 mod binout;
 mod config;
+mod environment_zone;
 mod error;
 mod excel;
 pub mod formula;
@@ -59,6 +60,7 @@ pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteTy
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
+pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER};
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::avatar::{
@@ -118,8 +120,8 @@ pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, Type
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
 pub use excel::scene::{
-    LevelTagRow, MapAreaRow, MapAreaState, SceneRow, SceneTagCond, SceneTagRow, TriggerRow,
-    WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapAreaState, SceneRow,
+    SceneTagCond, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{

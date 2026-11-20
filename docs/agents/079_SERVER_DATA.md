@@ -157,6 +157,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: animal lists and rough outlines; zone bit types and exact shapes stay
   a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` 053 and 049: `CreateMonsterFaceAvatar` now reads the zones of scenes 3, 4 and 9
+  through 017's `EnvironmentZones`, `zoneBitType` taken as the OR of `eventTypeList` (the 7.2
+  client's zone enum has the same four bits). Elsewhere it finds no zone and answers -4.
 
 ### Gadget and monster controllers
 
@@ -985,3 +988,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** guess only, and against a live official server, which this project does not
   probe.
 - **Recorded:** `[11-20-2026]` `fix/gate-openstate-burst`.
+
+### Level tag series beyond the client table
+
+- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene`, `tags.rs`'s `change_level_tag`).
+- **Missing:** the series and subgroup of each level tag the 7.2 `LevelTagGroupsExcelConfigData`
+  leaves out (114 of 352, most of the quest targets from 3.6 on). Today such a tag is applied and
+  kept, removing no other level tag, so a quest line's successive tags pile up in the save.
+- **Why server-side:** unknown. Official 3.4 refuses a tag in no series, yet 7.2 quests change
+  to these tags, so either the server holds a series table the client lacks or its code changed.
+- **Packets:** `LevelTagDataNotify` (down, 25174) after each quest step whose finish runs
+  `QUEST_EXEC_CHANGE_SCENE_LEVEL_TAG` on such a tag, with `QuestListUpdateNotify` (down, 24303)
+  to tie the notify to the sub quest; the login `LevelTagDataNotify` of the same account after.
+- **Derivation:** `level_tag_id_list` before and after one change: a tag that drops out when the
+  new one goes in shares its subgroup; one that stays does not. One recording per quest line
+  (127 to 129, 137 to 138 and the like) settles that line's tags.
+- **Recoverable:** unknown; settled first by checking the 7.2 client for a second series table
+  or a series field on `LevelTagExcelConfigData`. If none, full from recordings.
+- **Recorded:** `[11-20-2026]` plan 039, `feat/script-level-tag-and-reminders`.

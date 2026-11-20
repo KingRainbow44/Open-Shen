@@ -14,6 +14,7 @@ use crate::binout::scene_point_array::{PointArray, ScenePointArrays};
 use crate::binout::scene_route::{RouteFile, SceneRoutes};
 use crate::binout::talent::OpenConfigTable;
 use crate::binout::world_area::WorldAreaShapes;
+use crate::environment_zone::EnvironmentZones;
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
@@ -44,8 +45,8 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow,
-    WorldAreaType, WorldLevelRow,
+    LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -167,6 +168,7 @@ const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
+const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
@@ -205,6 +207,7 @@ const POINT_ARRAY_SUFFIX: &str = "_point_array.json";
 const ROUTE_DIR: &str = "BinOutput/LevelDesign/Routes";
 const SCENE_SCRIPTS_DIR: &str = "Scripts/Scene";
 const WEATHER_AREA_SUFFIX: &str = "_weather_areas.json";
+const ENVIRONMENT_SUFFIX: &str = "_environment.json";
 const VISION_OVERLAY: &str = "Server/VisionLevel.json";
 const DROP_OVERLAY: &str = "Server/DropTable.json";
 const REWARD_EXCEL: &str = "ExcelBinOutput/RewardExcelConfigData.json";
@@ -374,6 +377,8 @@ pub struct SceneTables {
     pub world_areas: Table<WorldAreaRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
+    /// Keyed by series id.
+    pub level_tag_groups: Table<LevelTagGroupsRow>,
     pub map_areas: Table<MapAreaRow>,
     pub triggers: Table<TriggerRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
@@ -389,6 +394,8 @@ pub struct SceneTables {
     pub routes: SceneRoutes,
     /// Empty when the pack has no `Scripts/Scene`.
     pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
+    /// Empty when the pack has no `Scripts/Scene`.
+    pub environment_zones: HashMap<SceneId, EnvironmentZones>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -985,6 +992,7 @@ impl SceneTables {
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
         let map_areas = load.read_table(MAP_AREA_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
@@ -1022,13 +1030,15 @@ impl SceneTables {
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
-        let weather_areas = weather_areas(&mut load);
+        let weather_areas = scene_files(&mut load, WEATHER_AREA_SUFFIX);
+        let environment_zones = scene_files(&mut load, ENVIRONMENT_SUFFIX);
         load.finish(Self {
             scenes,
             points,
             world_areas,
             scene_tags,
             level_tags,
+            level_tag_groups,
             map_areas,
             triggers,
             weathers,
@@ -1038,6 +1048,7 @@ impl SceneTables {
             point_arrays,
             routes,
             weather_areas,
+            environment_zones,
         })
     }
 
@@ -1053,12 +1064,18 @@ impl SceneTables {
             .values()
             .map(|file| file.areas.len())
             .sum();
+        let zones = self
+            .environment_zones
+            .values()
+            .map(|file| file.zones.len())
+            .sum();
         vec![
             self.scenes.len(),
             points,
             self.world_areas.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
+            self.level_tag_groups.len(),
             self.map_areas.len(),
             self.triggers.len(),
             self.weathers.len(),
@@ -1068,11 +1085,31 @@ impl SceneTables {
             self.point_arrays.len(),
             self.routes.len(),
             weather_areas,
+            zones,
         ]
     }
 }
 
 impl SceneTables {
+    /// Official `getLevelTagSeriesId`: the series whose subgroups list `tag`.
+    pub fn level_tag_series(&self, tag: u32) -> Option<&LevelTagGroupsRow> {
+        self.level_tag_groups.iter().find(|row| {
+            row.level_tag_group_list
+                .iter()
+                .any(|group| group.level_tag_id_list.contains(&tag))
+        })
+    }
+
+    /// Official `getLevelTagSeriesGroupPair`: the series id and the index of `tag`'s subgroup.
+    pub fn level_tag_subgroup(&self, tag: u32) -> Option<(u32, usize)> {
+        let row = self.level_tag_series(tag)?;
+        let index = row
+            .level_tag_group_list
+            .iter()
+            .position(|group| group.level_tag_id_list.contains(&tag))?;
+        Some((row.id, index))
+    }
+
     /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
     pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
         self.triggers
@@ -1105,35 +1142,36 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
     shapes
 }
 
-fn weather_areas(load: &mut AreaLoad) -> HashMap<SceneId, WeatherAreaShapes> {
-    let mut areas = HashMap::new();
+/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene; none without `Scripts/Scene`.
+fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
+    let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {
-        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no weather areas");
-        return areas;
+        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no scene<N>{suffix} files");
+        return files;
     }
 
     let names = load
         .pack
-        .list(SCENE_SCRIPTS_DIR, WEATHER_AREA_SUFFIX, Depth::All)
+        .list(SCENE_SCRIPTS_DIR, suffix, Depth::All)
         .unwrap_or_else(|error| {
             load.errors.push(error);
             Vec::new()
         });
     for name in names {
         let file = name.rsplit('/').next().unwrap_or(&name);
-        let Some(scene) = scene_of_file(file, WEATHER_AREA_SUFFIX) else {
-            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{WEATHER_AREA_SUFFIX}, skipped");
+        let Some(scene) = scene_of_file(file, suffix) else {
+            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
             continue;
         };
         match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
-            Ok(shapes) => {
-                areas.insert(scene, shapes);
+            Ok(parsed) => {
+                files.insert(scene, parsed);
             }
             Err(error) => load.errors.push(error),
         }
     }
 
-    areas
+    files
 }
 
 fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {

@@ -1,0 +1,1 @@
+[{ "areaId": 4, "pointVec": [{ "x": 0.0, "y": 0.0 }, { "x": 200.0, "y": 0.0 }, { "x": 200.0, "y": 200.0 }, { "x": 0.0, "y": 200.0 }], "bottom": -1000.0, "top": 1000.0, "isUseHeightRange": false, "eventTypeList": ["ZONE_AMBUSH_MONSTER"] }]

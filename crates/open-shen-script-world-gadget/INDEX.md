@@ -85,7 +85,9 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `KillMonsterTide` (group id 0 is the own group only for the kill), and the pool tide calls
   `AutoPoolMonsterTide` (world-group's `start_pool_tide`, the pool picked at random from the
   list; a `fill_time` makes a timer tide, a point array is refused), `PauseAutoPoolMonsterTide`,
-  `ResumeAutoPoolMonsterTide`, `EndPoolMonsterTide` and `ClearPoolMonsterTide`.
+  `ResumeAutoPoolMonsterTide`, `EndPoolMonsterTide` and `ClearPoolMonsterTide`, and
+  `CreateMonsterFaceAvatar` (each monster placed in front of the entity, -4 and none spawned
+  when a spot falls outside the owner's area's ambush zones).
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437,
     y 231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time.
     When the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away
@@ -115,12 +117,15 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
     finish quest 2000907; `QUEST_FINISH_465` creates monster 279 and calls
     `SetMonsterBattleByGroup` on 1308, 1309, 1310 and 279, which turn to fight at once
     (`MonsterForceAlertNotify`). Waits on 058's quest finish event.
+  - [ ] **In-game:** walk into region 145004 of group 133001145 (scene 3, near x 1729, y 214,
+    z -1356); `CreateMonsterFaceAvatar` spawns slimes 145001, 145002 and 145003 5 to 10 m in
+    front of the avatar, within 7.5 degrees of its facing, turned towards it.
 - `src/platform.rs`: `StartPlatform`, `StopPlatform`, `SetPlatformRouteId`,
   `SetPlatformPointArray`, `GetPlatformArrayInfoByPointId`, `GetPlatformPointArray` and
   `SetPlatformRouteIndexToNext`, on the own group's gadget; `SetPlatformPointArray` on a monster
   sets its route (world-gadget's `set_monster_route`).
   - [ ] **In-game:** ride a moving platform that a group script starts; it follows its route and
     stops at the end.
-- `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack,
-  controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
+- `src/testing.rs`: Test harness: a world from the real plugins, a small gadget and monster pack
+  with one area 4 ambush zone, controller scripts with their `Server/GadgetController.json` rows, the `Record` probe, the
   clock advance.

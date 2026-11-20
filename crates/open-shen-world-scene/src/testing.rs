@@ -11,10 +11,10 @@ use open_shen_proto::game::{
     SceneInitFinishReq, VisionType, combat_invoke_entry::CombatData,
 };
 use open_shen_resources::{
-    AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagRow, ResourcePack, ScenePoint,
-    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
-    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WorldAreaRow, WorldAreaShapes,
-    WorldAreaType,
+    AreaPolygon, ConstValueRow, ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow,
+    LevelTagRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
+    SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
+    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -70,8 +70,13 @@ pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
 pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
 pub(crate) const NIGHT: LevelTagId = LevelTagId(1);
-/// Removes `COND_TAG`.
+/// Removes `COND_TAG`; with `NIGHT` the one subgroup of series 1, and its initial tag.
 pub(crate) const DAY: LevelTagId = LevelTagId(2);
+/// Series 2 with `CLEAR`, its initial tag; neither touches a scene tag.
+pub(crate) const RAIN: LevelTagId = LevelTagId(3);
+pub(crate) const CLEAR: LevelTagId = LevelTagId(4);
+/// Scene 3's, in no series; removes `COND_TAG`.
+pub(crate) const SERIESLESS: LevelTagId = LevelTagId(5);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
 pub(crate) const SUB_AREA: u32 = 5;
@@ -279,7 +284,19 @@ fn pack() -> ResourcePack {
     let level_tags = vec![
         level_tag(NIGHT, &[OPTIONAL_TAG], &[DEFAULT_TAG]),
         level_tag(DAY, &[], &[COND_TAG]),
+        level_tag(RAIN, &[], &[]),
+        level_tag(CLEAR, &[], &[]),
+        level_tag(SERIESLESS, &[], &[COND_TAG]),
     ];
+    let series = |id, tags: [LevelTagId; 2]| LevelTagGroupsRow {
+        id,
+        level_tag_group_list: vec![LevelTagGroup {
+            level_tag_id_list: tags.map(|tag| tag.0).to_vec(),
+        }],
+        initial_level_tag_id_list: vec![tags[1].0],
+        ..LevelTagGroupsRow::default()
+    };
+    let level_tag_groups = vec![series(1, [NIGHT, DAY]), series(2, [RAIN, CLEAR])];
     let weather = |area: WeatherAreaId, scene_id, default_climate: &str| WeatherRow {
         area_id: area.0,
         weather_area_id: area.0 + 100,
@@ -327,6 +344,8 @@ fn pack() -> ResourcePack {
         world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         scene_tags: Table::from_rows("SceneTagConfigData.json", tags).unwrap(),
         level_tags: Table::from_rows("LevelTagExcelConfigData.json", level_tags).unwrap(),
+        level_tag_groups: Table::from_rows("LevelTagGroupsExcelConfigData.json", level_tag_groups)
+            .unwrap(),
         weathers: Table::from_rows("WeatherExcelConfigData.json", weathers).unwrap(),
         weather_areas: [(SceneId(3), rainy_areas)].into(),
         world_area_shapes: [

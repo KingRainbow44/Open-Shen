@@ -12,7 +12,8 @@ use open_shen_resources::{
     PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
     QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind,
     SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -606,6 +607,13 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
     assert_eq!(level_tag.level_tag_name, "2_4_Day");
+    let series = scene.level_tag_series(6).unwrap();
+    assert_eq!((series.id, series.change_cd_s), (1, 5));
+    assert_eq!(series.initial_level_tag_id_list, [5]);
+    assert_eq!(series.level_tag_group_list[0].level_tag_id_list, [5, 6]);
+    assert!(scene.level_tag_series(7).is_none());
+    assert_eq!(scene.level_tag_subgroup(6), Some((1, 0)));
+    assert_eq!(scene.level_tag_subgroup(7), None);
     let fired = scene.trigger_id(SceneId(3), GroupId(133001002), "ENTER_REGION_11");
     assert_eq!(fired, Some(8));
     let other_scene = scene.trigger_id(SceneId(5), GroupId(133001001), "ENTER_REGION_11");
@@ -640,6 +648,14 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     );
     assert!(weather.areas[&9].holds_height(400.0));
     assert!(!weather.areas[&9].holds_height(99.0));
+    let zones = &scene.environment_zones[&SceneId(3)];
+    let ambush = zones.find(4, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER);
+    assert_eq!(ambush.map(|zone| zone.zone_bits), Some(ZONE_AMBUSH_MONSTER));
+    assert!(
+        zones
+            .find(5, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER)
+            .is_none()
+    );
 }
 
 #[test]
@@ -1710,6 +1726,15 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(199004045)]);
     assert_eq!(level_tag.level_tag_name, "2_8_BuDing_MDLY");
+    assert_eq!(scene.level_tag_groups.len(), 31);
+    let series = scene.level_tag_series(14).unwrap();
+    assert_eq!((series.id, series.change_cd_s), (3, 5));
+    assert_eq!(series.initial_level_tag_id_list, [14]);
+    assert_eq!(series.level_tag_group_list.len(), 3);
+    assert_eq!(series.level_tag_group_list[0].level_tag_id_list.len(), 10);
+    assert_eq!(scene.level_tag_subgroup(39), Some((12, 0)));
+    let cooldowns = scene.level_tag_groups.iter().map(|row| row.change_cd_s);
+    assert_eq!(cooldowns.filter(|&cd| cd == 3).count(), 12);
     assert_eq!(scene.weathers.len(), 1961);
     let sunny = scene.weathers.get(1).unwrap();
     assert_eq!(sunny.weather_area_id, 1);
@@ -1731,6 +1756,13 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
+    assert_eq!(scene.environment_zones.len(), 3);
+    let teyvat_zones = &scene.environment_zones[&SceneId(3)];
+    let ambush = teyvat_zones
+        .zones
+        .iter()
+        .filter(|zone| zone.zone_bits & ZONE_AMBUSH_MONSTER != 0);
+    assert_eq!(ambush.count(), 10);
     let teyvat = &scene.weather_areas[&SceneId(3)];
     assert_eq!(teyvat.areas.len(), 348);
     let area1001 = &teyvat.areas[&1001];

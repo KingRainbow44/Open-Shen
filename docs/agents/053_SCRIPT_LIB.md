@@ -1315,14 +1315,13 @@ owner when in the scene (official `getHostPlayer`), else nobody (0 all the same)
   result) and a `uid_vec` that is not a table is -1.
   `is_need_cache` is optional, false by default. Each listed uid gets its own send, in list
   order, duplicates included; a uid not in the frame's scene (official `Scene::findPlayer`) is
-  logged and skipped, and the call is still 0. The 7.2 notify has no `is_need_cache`, so the
-  flag is dropped on the 7.2 wire (two 7.1-era call sites set it).
+  logged and skipped, and the call is still 0. 009 recovered the 7.2 `is_need_cache` (12), so
+  the flag reaches the 7.2 wire (two 7.1-era call sites set it).
 - Not built: `LockForce` and `UnlockForce` (official keeps a per-scene unlocked force set; this
-  waits on 057's force record), `RevokePlayerShowTemplateReminder` (7.2's
-  `ShowTemplateReminderNotify` has no `is_revoke`, so a revoke would show the reminder), and the
-  other catalogue-M2 names listed under Unbuilt names. Until the revoke is built, an assigned
-  reminder with a long `showTime` stays up until it expires: 204, 212 and 214 run 3600 s, revoked
-  early as 214 by `Boss_Battle_Process_Scaramouche.lua` (scene 20154), 204 by
+  waits on 057's force record) and the other catalogue-M2 names listed under Unbuilt names.
+  `RevokePlayerShowTemplateReminder` is built under "Level tag cooldown, face avatars and
+  reminder follow-ups"; it closes the long reminders early: 204, 212 and 214 run 3600 s, revoked
+  as 214 by `Boss_Battle_Process_Scaramouche.lua` (scene 20154), 204 by
   `Activity_CatchMushroomMonster.lua` and 212 by the `Activity_BattleMushroomMonster` battle and
   quest groups.
 - `SendServerMessageByLuaKey`, official 3.4 `script_lib.cpp`: -1 for an unreadable uid set, a
@@ -1400,10 +1399,9 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `param2` 1 for every player finished or 0 for the timer, `source_name` the cutscene id.
   Without a wait, official sends the notify and keeps no state, though a waiting one still
   refuses it.
-- Not built here: `ChangeToTargetLevelTag`, `ChangeToTargetLevelTagWithParamTable`,
-  `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD` read official's level tag series, change
-  cooldown and initial tags from `LevelTagGroupsExcelConfigData`, which 017 does not load
-  (039: blocked until 018 names the 7.2 keys); `MoveAvatarByPointArray` and
+- Not built here: `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec` and
+  `IsLevelTagChangeInCD`, outside the follow-up batch that built `ChangeToTargetLevelTag` on
+  017's `LevelTagGroupsExcelConfigData` (below); `MoveAvatarByPointArray` and
   `MoveAvatarByPointArrayWithTemplate` wait on 041's `move_avatar_by_point_array`, designed and
   not built. See Unbuilt names.
 - Scene points of a transient dungeon (`UnlockScenePoint` in group 220116001 of dungeon scene
@@ -1427,6 +1425,93 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `a_transient_dungeons_points_are_not_saved` and its
   `scene_progress` tests for `set_point_hidden`, `lock_point`, `unfreeze_group_limit` and their
   saved sets. In-game: on the file entries in `crates/open-shen-script/INDEX.md`.
+
+### Level tag cooldown, face avatars and reminder follow-ups
+
+The queued audit's three follow-ups (human, answers recorded under Open questions), each as
+official 3.4 `script_lib.cpp` writes it.
+
+`ChangeToTargetLevelTag(level_tag_id)` (core `fns/level_tag.rs`, beside the scene tag calls;
+orchestrator ruling: core is right, as world-scene is a core dependency, the catalogue lists the
+name as `CORE` and core already binds world-scene calls, so no new binding crate): official
+`PlayerSceneComp::changeToTargetLevelTag(tag, is_check_cd = true)` on the scene's own player.
+
+| Case, in official's order | Returns |
+|---|---|
+| no owner in this world (official `getOwnPlayer`) | -1 |
+| no `LevelTagExcelConfigData` row, or one of a scene 039 refuses | -1 |
+| the tag in 039's `current_level_tags` (a changed tag, or the initial tag of a subgroup not yet changed; official `getCurLevelTagIdVec`) | 564 (`LEVEL_TAG_ALREADY_EXIST`) |
+| no 017 `LevelTagGroupsRow` lists the tag (official `findLevelTagGroupsExcelConfig` on its series) | -1 |
+| in cooldown (below) | 563 (`LEVEL_TAG_SWITCH_IN_CD`, the 7.2 client's `RetLevelTagSwitchInCd`) |
+| else 039's `change_level_tag` on the row's scene, then the cooldown is recorded | 0 |
+
+The cooldown (`LevelTagCooldown`, a core resource, one per world as official keeps it on the
+owner's `PlayerSceneComp::level_tag_info_`): `series_change` (series id to the Unix second of its
+last scripted change), `record_change_time` and `record_change_count`. Official
+`isLevelTagChangeInCD`: in cooldown while `record_change_time` is set, `now <=
+record_change_time + 10` and `record_change_count > 4`, or while `now < series_change[series] +
+change_cd`. After a change: `series_change[series] = now`; when `record_change_time` is 0 or
+`now > record_change_time + 10`, `record_change_time = now` and `record_change_count = 0`; then
+`record_change_count += 1`. Only the `is_check_cd` path writes these, so quest and console
+changes leave them alone, and official `LevelTagBin` saves none of them, so they are not saved
+here either. "Now" is `WallClock` seconds, official `TimeUtils::getNow`. 039's
+`change_level_tag` removes only the current tag of the target's series subgroup, as official
+(039, Scene and level tags).
+
+`CreateMonsterFaceAvatar(param_table)` (`open-shen-script-world-gadget` `monster.rs`), as 049
+designs it: `{entity_id, monsters, ranges, angle}`. -5 without a group or with no owner in this
+world; -1 for a missing `entity_id` key or an id naming no entity of the frame's scene (0 is the
+owner's current avatar); -3 for an `angle` missing or outside `(f32::EPSILON, 360]`; -2 for
+`monsters` missing, not a list of ids or naming a config id the group script lacks; -3 for
+`ranges` missing, not two numbers, or not growing by more than `f32::EPSILON`. Per id, in list
+order: `angle_offset = rand(0, angle) - angle / 2`, `length = rand(near, far)` (`WorldRng`, both
+`[low, high)`), `yaw = entity yaw + angle_offset + 180`, less 360 above 360; `rot = (0, yaw, 0)`,
+`pos = (x - sin(yaw) * length, y, z - cos(yaw) * length)` from the entity's position. The
+position must lie in an environment zone of the frame's scene (017's `EnvironmentZones::find`)
+with the owner's level-1 area (039's `CurrentArea.level1`, 0 without one) and bit 8
+(`ZONE_AMBUSH_MONSTER`); one miss is -4 with nothing spawned. Then each spawns as a script
+monster with born type `RANDOM` (`MonsterBornType` 2); a spawn the group refuses (a live member
+of that config id) is logged and skipped, and the call is 0.
+
+The reminders (core `fns/client.rs`, the stateless client notifies):
+
+- `RevokePlayerShowTemplateReminder(reminder_id, param_table)`:
+  `ShowTemplateReminderNotify { template_reminder_id, is_revoke: true }`. Official reads
+  `uid_vec` with `getTableValue`, whose miss leaves the list empty: an absent key (every 7.2
+  call passes a bare `{uid}` list, so all of them) or an empty list goes to the whole scene; a
+  present `uid_vec` that is not a list of uids is -1; else one send per listed uid in the scene,
+  others logged and skipped. 0 otherwise. The 7.2 client closes the reminder on `is_revoke`
+  (009, field 15).
+- `StopReminder(reminder_id)` and `SetLimitOptimization(uid, is_active)`: not built. Official
+  sends `StopReminderNotify { reminder_id }` to the scene and `SetLimitOptimizationNotify {
+  is_active }` to the uid in the scene (-1 without one). From the 7.2 client (009): the
+  `StopReminderNotify` candidate has no 7.2 command id. The `SetLimitOptimizationNotify` one,
+  picked by shape alone, is unconfirmed: 7.0 sent it at command 21715 with `is_active` at 10,
+  and no 7.2 handler or class name ties either reading to the 7.2 message (Open questions).
+
+Tests, each seen failing on a `todo!()` stub first:
+
+- `fns/level_tag.rs`: `change_to_target_level_tag_changes_the_tag_and_answers_official_codes` (no
+  row -1, an active tag 564, no series -1, a change 0 with `LevelTagDataNotify`);
+  `an_initial_tag_is_already_active_and_records_no_cooldown` (a series' initial tag on a fresh
+  world is 564, and the next change in the series is not in cooldown);
+  `a_series_is_in_cooldown_for_its_change_cd_and_five_changes_in_ten_seconds_block_all` (the
+  series cooldown ends after `change_cd`, a second series is free, and after five changes
+  within 10 s a sixth is 563 until 10 s pass).
+- `monster.rs`: `create_monster_face_avatar_places_each_monster_in_front_of_the_entity` (a
+  gadget's entity id; each monster within `ranges` of it, facing it, born `RANDOM`);
+  `entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar` (entity 0 with an
+  on-field current avatar, the case every 7.2 call takes);
+  `create_monster_face_avatar_answers_official_codes` (-1, entity 0 included with no avatar on
+  the field, -2, -3 and -4 with nothing spawned).
+- `fns/client.rs`: `revoke_template_reminder_goes_to_the_scene_or_the_listed_uids` (a bare list
+  and no table reach the scene, a `uid_vec` reaches each listed uid in the scene with
+  `is_revoke`, a `uid_vec` of strings is -1).
+- 017's loader tests below.
+- In-game, on the file entries: the level tag change of quest 7217746 in
+  `crates/open-shen-script/INDEX.md` (the Vanarana dream stone reads `GetCurrentLevelTagVec`,
+  unbound, and never reaches the call), the revoked reminder there, and a face avatar spawn in
+  `crates/open-shen-script-world-gadget/INDEX.md`.
 
 ### Staging
 
@@ -1470,12 +1555,10 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `ActiveChallenge`, `AddChallengeDuration`, `AddChallengeProgress`, `AttachChildChallenge`, `CreateFatherChallenge`, `EndFatherChallenge`, `GetChallengeTransaction`, `IsChallengeStartedByChallengeId`, `IsChallengeStartedByChallengeIndex`, `ModifyFatherChallengeProperty`, `PauseChallenge`, `SetChallengeDuration`, `SetChallengeEventMark`, `StartChallenge`, `StartFatherChallenge`, `StopChallenge` | 047's M2 slice (002) | M2 |
 | `CreateGather` | official `CreateGather` read against 048's gather points; no 7.1-era call | M2 |
 | `CreateMonsterByConfigIdByPosByBornType` | a born type input on world-gadget's group monster builder (049) | M2 |
-| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id | M2 |
 | `AddExtraFlowSuite`, `GoToFlowSuite`, `KillExtraFlowSuite`, `RemoveExtraFlowSuite`, `SetFlowSuite` | 019's `GroupScript` `io_type` and `suite_disk`, then 046's flow groups | M2 |
 | `GetGroupLogicStateValue`, `GetGroupLogicStateValueByGroup`, `SetGroupLogicStateValue`, `SetGroupLogicStateValueByGroup` | 019's `VariableScript.variable_type` | M2 |
 | `GoBackGroupSuite` | a 046 suite change log (official `Group::rollback`) | M2 |
 | `CreateMonster` (persistent) | 046's `persistent_extra` (save field 12), so a monster made outside its suites is saved and re-created | M2 |
-| `CreateMonsterFaceAvatar` | the `ConfigEnvironmentZone` lookup (zone type 8, 018) and the owner's level-1 area id, designed in 049; the pack's zones lack official's `zoneBitType` (049's Open questions) | M2 |
 | `GetGatherConfigIdList` | official `GroupScriptConfig::gather_point_list_map` (the 3.4 decompile only reads it, in `findGatherPointVec`, and copies it), whose loader and 7.x source are not recovered; called from `tree.lua` and `GinsengTree.lua` `OnBeHurt` (M3) and from `GinsengTree.lua` and `ElementFlora02.lua` `OnClientExecuteReq` (no 7.2 group places them) | M2 |
 | `GetPlatformPointArray`, `SetPlatformRouteIndexToNext` | 048 route simulation (the scene 3 routes in the pack) | M2 |
 | `ExecuteGadgetLua`, `GadgetLuaNotifyGroup`, `GetContextGadgetConfigId`, `GetContextGadgetEntityId`, `GetGadgetState`, `ResetGadgetState`, `SetGadgetState` | the `GadgetLuaCall` executor (official `getGadgetPtr` on the context gadget) | M2 |
@@ -1486,12 +1569,10 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `EVENT_PLATFORM_REACH_POINT` (an event, no catalogue row) | 048 route simulation; blocks the end of every seelie puzzle | M2 |
 | `SetGadgetTalkByConfigId` | 048's `TalkState` and its notify | M2 |
 | `LockForce`, `UnlockForce` | 057's force record (`set_force`, `ForceState`); official `Scene::lockForce`/`unlockForce` erase from or insert into the scene's unlocked force set, send `SceneForceLockNotify` or `SceneForceUnlockNotify { is_add: true }` to the scene, and are -1 when nothing changes; world-scene's `OwnedSceneBin` reserves fields 4 to 6 for that record; see Open questions | M2 |
-| `StopReminder`, `SetLimitOptimization` | a 7.2 `StopReminderNotify` and `SetLimitOptimizationNotify`; the 7.2 schema has neither | M2 |
+| `StopReminder`, `SetLimitOptimization` | a decision (Open questions): 009's `StopReminderNotify` candidate has no 7.2 command id, and its `SetLimitOptimizationNotify` identification is unconfirmed (7.0 sent it at 21715) | M2 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built | M2 |
-| `AssignPlayerShowTemplateReminder`, `RevokePlayerShowTemplateReminder` | official's body read, and a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks | M2 |
 | `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CloseClimateArea`, `ModifyClimatePolygonParamTable` | 039 climate areas (official `Scene::modifyClimateAreaType` against `findClimateAreaConfig`, the climate grid and the climate meter), none loaded or built; 039 needs climate meters no earlier than M5 | M5 |
-| `RevokePlayerShowTemplateReminder` | a 7.2 home for `ShowTemplateReminderNotify.is_revoke`, which the 7.2 schema lacks (official sets it and sends to `uid_vec`, or the whole scene without one); until then an assigned 3600 s reminder (204, 212, 214) stays up until it expires | M2 |
 | `AddEntityGlobalFloatValueByConfigId`, `AddEntityGlobalFloatValueByEntityId`, `CreateGadgetWithGlobalValue`, `CreateMonsterWithGlobalValue` | server global values (044, 045) | M3 |
 | `CreateGadgetByParamTable` | server global values (`sgv_key`, `sgv_value`) from the 044 and 045 ability runtime | M3 |
 | `AutoMonsterTide`, `PauseAutoMonsterTide` | a 046 tide API matching official `MonsterTideComp::addMonsterTide` (an existing index refused, total 0 is infinite, the `checkAndAddTideMonster` return) | M3 |
@@ -1510,7 +1591,7 @@ HP and global value calls of `open-shen-script-world-gadget` and its five pool t
 | `ForceRefreshAuthorityByConfigId`, `TryReallocateEntityAuthority` | authority reallocation (039, 043) | M3 |
 | `GetGadgetAbilityFloatValue`, `GetGadgetAbilityUIntValue`, `GetMonsterAbilityFloatValue` | 044 ability values | M3 |
 | `UnfreezeGroupLimit` | the scene point group limit (official `Scene::unfreezeGroupLimit`: the scene's `group_unlimit_point_set` and `UnfreezeGroupLimitNotify`, 057's scene points) | M5 |
-| `ChangeToTargetLevelTag`, `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` | official's level tag series, change cooldown (`series_change_map`, `record_change_count`) and initial tags, all from `LevelTagGroupsExcelConfigData`, which 017 does not load (039: blocked until 018 names the 7.2 keys); see Open questions | M5 |
+| `ChangeToTargetLevelTagWithParamTable`, `GetCurrentLevelTagVec`, `IsLevelTagChangeInCD` | their official bodies read against `ChangeToTargetLevelTag`'s cooldown (`fns/level_tag.rs`) and 017's `LevelTagGroupsRow`; outside the follow-up batch | M5 |
 | `MoveAvatarByPointArray`, `MoveAvatarByPointArrayWithTemplate` | 041's `move_avatar_by_point_array` (`avatar_route.rs`), designed and not built: official's lead point before each array point and `PlatformRoute::initByPointArray`'s client route | M5 |
 | `CreateFoundation`, `CreateFoundations` | 051 multistage play | M8 |
 | `CreateVehicle` | player vehicles (official `Scene::createPlayerVehicle`) | M8 |
@@ -1716,7 +1797,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
   `ChangeGroupGadget`'s gear fields on 048's `Gear`; tests first.
-- [ ] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
+- [x] `CreateMonsterFaceAvatar` as designed in 049, once its `zoneBitType` question is answered.
+- [x] `ChangeToTargetLevelTag` with its cooldown and `RevokePlayerShowTemplateReminder`, as
+  designed under "Level tag cooldown, face avatars and reminder follow-ups"; tests first.
 - [x] Gadget controller calls (`gadget.rs`), 046's `run_lua_call`, 019's `reload_chunk` and
   `run_chunk_in_call` (a fresh environment per call),
   `ExecuteGadgetLuaReq`, the `ExecuteGadgetLua` action and ScriptLib function, the gear
@@ -1756,11 +1839,19 @@ unless a binding crate is named; they exercise 046 and 048 too):
   body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
   `ReminderExcelConfigData` has no lua key column)? Built: bound with an empty map, always -1
   (agent).
-- `ChangeToTargetLevelTag`: bind it now over 039's `change_level_tag` without the script call's
-  change cooldown (official passes `is_check_cd`, 563 `LEVEL_TAG_CHANGE_IN_CD`), or wait for 017
-  to load `LevelTagGroupsExcelConfigData`? Its 7.2 keys are obfuscated, though by shape
-  `GNJAIJCHFDP` is `levelTagGroupList` (AstaPS-Resource names it), `DDHPDJNLNJC` the initial
-  tag list and `ADBJBMOGBHJ` the cooldown. Built: nothing (agent).
+- Answered (human, `053#change-to-target-level-tag`): "verify keys via 7.2 client, then bind
+  with cooldown". Built as designed under "Level tag cooldown, face avatars and reminder
+  follow-ups"; 017 loads `LevelTagGroupsExcelConfigData`.
+- Answered (human, `053#face-avatar-zonebit`): "recover via client, then bind".
+  `CreateMonsterFaceAvatar` built as designed in that section, the zone bits read as 049 says.
+- Answered (human, `053#reminder-msgs`): "recover statically, then bind".
+  `RevokePlayerShowTemplateReminder` built. `StopReminder` and `SetLimitOptimization`: the 7.2
+  client registers no command id for the `StopReminderNotify` candidate, and the
+  `SetLimitOptimizationNotify` identification is unconfirmed (009; 7.0 had it at command 21715).
+  Bind them as official's return values with nothing sent on 7.2 (0, and -1 for
+  `SetLimitOptimization` without the uid in the scene), or leave both unbound? 2 7.1-era call sites: `EchoConch.lua`
+  stops the conch's voice reminder when the player walks off, `V2_8ArenaChallenge.lua` turns the
+  optimisation off. Built: nothing (agent).
 - Answered 2026-11-19, see Progress: the catalogue wins, so platforms and the context-gadget
   functions are M2.
 
@@ -2183,3 +2274,22 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `AssignPlayerShowTemplateReminder`, now unblocked, and `StopReminder` and `SetLimitOptimization`
   once their messages are recovered. The binding table rows citing a missing 7.2 `is_revoke` predate
   this.
+- [11-20-2026] (13:43:14) On `feat/script-level-tag-and-reminders`, the follow-up batch (human
+  answers under Open questions): `ChangeToTargetLevelTag` binds in core `fns/level_tag.rs` with
+  official's series cooldown and burst limit (564 for an active tag, 563 in cooldown), on 017's
+  new `LevelTagGroupsExcelConfigData` table; `CreateMonsterFaceAvatar` binds in
+  `open-shen-script-world-gadget` on 017's new environment zones (049's zone bits, now answered);
+  `RevokePlayerShowTemplateReminder` binds in `fns/client.rs`. `StopReminder` and
+  `SetLimitOptimization` stay unbound: 009 found both 7.2 messages but no command id for either,
+  so the binding choice is a new open question. Each test was seen failing on a `todo!()` stub
+  first; the in-game checks are on the `INDEX.md` entries named in the design, unticked.
+- [11-20-2026] (15:55:01) Review fixes on `feat/script-level-tag-and-reminders`: 039's
+  `change_level_tag` now removes only the target's series subgroup, and `ChangeToTargetLevelTag`
+  answers 564 for a series' untouched initial tag (039's `current_level_tags`, official
+  `getCurLevelTagIdVec`). `CreateMonsterFaceAvatar` gains a test at entity 0 with an on-field
+  avatar. Its in-game check moved from the Vanarana dream stone, which stops on the
+  `GetCurrentLevelTagVec` stub, to quest 7217746's change in group 155005017. The core placement
+  is the orchestrator's ruling, not an agent pick. The `SetLimitOptimizationNotify` identification
+  is marked unconfirmed (009). New tests seen failing first:
+  `an_initial_tag_is_already_active_and_records_no_cooldown`; the entity 0 test was seen failing
+  with the avatar lookup broken on purpose, since the code it covers already existed.

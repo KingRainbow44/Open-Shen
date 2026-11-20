@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<CallStack>();
+    world.init_resource::<fns::LevelTagCooldown>();
     world.resource_mut::<VmInstallers>().0.push(install);
 }
 

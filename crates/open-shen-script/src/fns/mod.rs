@@ -5,6 +5,7 @@ mod challenge;
 mod client;
 mod entity;
 mod group;
+mod level_tag;
 mod log;
 mod player;
 mod points;
@@ -17,6 +18,7 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
+pub(crate) use level_tag::LevelTagCooldown;
 pub(crate) use scene::on_cut_scene_ended;
 
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
@@ -26,6 +28,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     client::install(lua, lib)?;
     entity::install(lua, lib)?;
     group::install(lua, lib)?;
+    level_tag::install(lua, lib)?;
     player::install(lua, lib)?;
     points::install(lua, lib)?;
     region::install(lua, lib)?;

@@ -35,6 +35,7 @@ unbound name.
   `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
   and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
+  `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
@@ -73,8 +74,8 @@ unbound name.
     condition fails until it is bound).
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
-    214 shows, and walking into region 1008 clears it. Waits on the 7.2 `is_revoke` field of
-    `ShowTemplateReminderNotify` and the `RevokePlayerShowTemplateReminder` binding.
+    214 shows, and walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`,
+    `is_revoke` at 15 on 23631, sent to the whole scene).
   - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only
@@ -102,6 +103,15 @@ unbound name.
   - [ ] **In-game:** solve an open-world puzzle whose script counts progress in a group variable
     and refreshes to a reward suite (`SetGroupVariableValue`, `RefreshGroup`); the chest appears
     when the last step is done.
+- `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
+  row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
+  cooldown) and `LevelTagCooldown` (official's per series `changeCd` and the
+  five-changes-in-10-s burst rule, not saved).
+  - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
+    `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night),
+    and the scene turns to night lighting. Level tags of other series set earlier stay. The
+    Vanarana dream stone (group 133301306) is not a check yet: it reads
+    `GetCurrentLevelTagVec`, still a catalogue stub, and stops before the change.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),

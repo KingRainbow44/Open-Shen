@@ -1096,3 +1096,6 @@ In-game checks:
 - [11-20-2026] (13:49:12) Review fix: the v65/v66/v70 paragraph and `ENTITY_CLIENT_MARK` say those versions' client
   gadget ids are refused while v72's mark is set, since 048 checks the common mark; carrying the
   session's protocol version to the game is a follow-up.
+- [11-20-2026] (13:44:26) 053's follow-up batch made no protocol change: `ShowTemplateReminderNotify`'s
+  `is_revoke` and `is_need_cache` were already mapped by 009, and `StopReminderNotify` and
+  `SetLimitOptimizationNotify` have no 7.2 command id (009), so neither joins v72.

@@ -182,14 +182,19 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
-  `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
-  `LevelTagDataNotify`, and the terrain reload (each scene player jumps in place) after an op on
-  a tag without `isSkipLoading`.
+  `set_scene_tag` and `change_level_tag` (only the target's series subgroup gives way, a tag in
+  no series removes none, and only the new tag's scene tag lists apply) with their
+  `SceneDataNotify` and `LevelTagDataNotify`, `current_level_tags` (the changed tags plus each
+  untouched subgroup's initial tag), and the terrain reload (each scene player jumps in place)
+  after an op on a tag without `isSkipLoading`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
   - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
     GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
     reloads in night lighting.
+  - [ ] **In-game:** in scene 3, finish sub quest 7513607, whose exec changes to level tag 137
+    `5_2_TKC_02` (in no series); scene tags 1517 and 1499 come on, 1498 and 1500 go off, group
+    133508481 loads, and no other level tag is dropped from `LevelTagDataNotify`.
   - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
     `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
     facing the same way, and the changed terrain shows without a relog.

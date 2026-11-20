@@ -476,7 +476,7 @@ player unless marked:
 | 2 | `WorldPlayerInfoNotify` | every world player, peer order (`players.rs`) |
 | 3 | `WorldDataNotify` | prop 1 world level, prop 2 multiplayer flag (Grasscutter) |
 | 4 | `PlayerWorldSceneInfoListNotify` | big world only: each big-world scene by id, tags, `is_locked` |
-| 4a | `LevelTagDataNotify` | big world only: the owner's active level tags, ascending (official `notifyWorldAndOwnerData`) |
+| 4a | `LevelTagDataNotify` | big world only: 039's `current_level_tags`, the owner's changed level tags then each untouched subgroup's initial tag (official `notifyWorldAndOwnerData`, `getCurLevelTagIdVec`) |
 | 5 | `SceneForceUnlockNotify` | forces from the owner's `SceneUnlockFacts`, `is_add = true` |
 | 6 | `HostPlayerNotify` | owner uid, host peer |
 | 7 | `SceneDataNotify` | active scene tags, empty level config names |
@@ -1108,3 +1108,6 @@ None.
   `VISION_TRANSPORT`) for 060's talk exec `TRANS_SCENE_DUMMY_POINT`, whose seam executor calls
   `begin_transfer` with a `DummyPoint` or a `Pos`; `reason_codes_match_the_enter_reason_values`
   pins 78.
+- [11-20-2026] (16:07:45) From 039's second level tag review fixes
+  (`feat/script-level-tag-and-reminders`): row 4a lists 039's `current_level_tags`, so a fresh
+  account logs in with each series' initial tag, as official `getCurLevelTagIdVec`.

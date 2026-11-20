@@ -5,6 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::MonsterScript;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
 use open_shen_proto::game::MonsterBornType;
+use open_shen_resources::ZONE_AMBUSH_MONSTER;
 use open_shen_script::{ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityId, GroupId, UnixMillis, Vec3};
 use open_shen_world_gadget::{Monster, force_alert};
@@ -18,6 +19,10 @@ use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{
     GroupError, finish_tide, kill_tide, member, pause_tide, resume_tide, start_tide,
 };
+use open_shen_world_scene::area::CurrentArea;
+use open_shen_world_scene::entity::Transform;
+use open_shen_world_scene::scene::SceneRoot;
+use open_shen_world_scene::team::current_avatar;
 use tracing::debug;
 
 use crate::gadget::{bad, global_values, missing, own_config_id, vector};
@@ -35,6 +40,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
         lib,
         "CreateMonsterByConfigIdByPosByBornType",
         create_monster_by_config_id_by_pos_by_born_type,
+    )?;
+    bind(
+        lua,
+        lib,
+        "CreateMonsterFaceAvatar",
+        create_monster_face_avatar,
     )?;
     bind(lua, lib, "GetGroupMonsterCount", get_group_monster_count)?;
     bind(
@@ -224,6 +235,149 @@ fn create_monster_by_config_id_by_pos_by_born_type(
 
     spawn(cx.world, group, &param)?;
     Ok(0)
+}
+
+/// `{entity_id, monsters, ranges = {near, far}, angle}`: each monster in front of the entity.
+fn create_monster_face_avatar(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let owner = cx.world.resource::<PlayerIndex>().get(cx.frame.owner_uid);
+    let scene = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .map(|root| root.id);
+    let (Ok(group), Some(owner), Some(scene_id)) = (cx.group(), owner, scene) else {
+        return Ok(FaceAvatarRefusal::NoContext.code());
+    };
+
+    let entity = match params.get::<Option<u32>>("entity_id").ok().flatten() {
+        Some(0) => current_avatar(cx.world, owner),
+        Some(id) => cx.scene_entity(EntityId::from_raw(id)),
+        None => None,
+    };
+    let Some(facing) = entity.and_then(|entity| cx.world.get::<Transform>(entity).copied()) else {
+        return Ok(FaceAvatarRefusal::NoEntity.code());
+    };
+    let angle = params.get::<Option<f32>>("angle").ok().flatten();
+    let Some(angle) = angle.filter(|angle| *angle > f32::EPSILON && *angle <= 360.0) else {
+        return Ok(FaceAvatarRefusal::BadShape.code());
+    };
+    let monsters = params.get::<Option<Vec<u32>>>("monsters").ok().flatten();
+    let Some(monsters) =
+        monsters.filter(|ids| ids.iter().all(|&id| in_script(cx.world, group, id)))
+    else {
+        return Ok(FaceAvatarRefusal::BadMonsters.code());
+    };
+    let ranges = params.get::<Option<Vec<f32>>>("ranges").ok().flatten();
+    let Some(&[near, far]) = ranges.as_deref() else {
+        return Ok(FaceAvatarRefusal::BadShape.code());
+    };
+    if far - near <= f32::EPSILON {
+        return Ok(FaceAvatarRefusal::BadShape.code());
+    }
+
+    let area = cx
+        .world
+        .get::<CurrentArea>(owner)
+        .map_or(0, |area| area.level1.0);
+    let data = cx.world.resource::<GameData>().0.clone();
+    let zones = data.scene().environment_zones.get(&scene_id);
+    let mut spawns = Vec::with_capacity(monsters.len());
+    for config_id in monsters {
+        let placed = face_placement(
+            &mut cx.world.resource_mut::<WorldRng>(),
+            facing,
+            angle,
+            near,
+            far,
+        );
+        let zoned = zones.and_then(|zones| zones.find(area, placed.pos, ZONE_AMBUSH_MONSTER));
+        if zoned.is_none() {
+            debug!(
+                "CreateMonsterFaceAvatar: {:?} is in no ambush zone of area {area}",
+                placed.pos
+            );
+            return Ok(FaceAvatarRefusal::NoZone.code());
+        }
+        spawns.push(MonsterParam {
+            config_id: ConfigId(config_id),
+            level: 0,
+            affixes: Vec::new(),
+            pos: Some(placed.pos),
+            rot: Some(placed.rot),
+            born: MonsterBornType::RANDOM,
+            values: BTreeMap::new(),
+        });
+    }
+
+    for param in &spawns {
+        if let Err(error) = spawn(cx.world, group, param) {
+            debug!("CreateMonsterFaceAvatar {}: {error}", param.config_id);
+        }
+    }
+
+    Ok(0)
+}
+
+/// Official `CreateMonsterFaceAvatar`'s refusals.
+#[derive(Clone, Copy, Debug)]
+enum FaceAvatarRefusal {
+    NoContext,
+    NoEntity,
+    BadMonsters,
+    BadShape,
+    NoZone,
+}
+
+impl FaceAvatarRefusal {
+    const fn code(self) -> i64 {
+        match self {
+            Self::NoContext => -5,
+            Self::NoEntity => -1,
+            Self::BadMonsters => -2,
+            Self::BadShape => -3,
+            Self::NoZone => -4,
+        }
+    }
+}
+
+fn in_script(world: &World, group: Entity, config_id: u32) -> bool {
+    world.get::<Group>(group).is_some_and(|held| {
+        held.script
+            .monsters
+            .iter()
+            .any(|monster| monster.config_id == ConfigId(config_id))
+    })
+}
+
+/// `length` in `[near, far)` from `facing`, `angle / 2` either side of its yaw, turned to face it.
+fn face_placement(
+    rng: &mut WorldRng,
+    facing: Transform,
+    angle: f32,
+    near: f32,
+    far: f32,
+) -> Transform {
+    let offset = unit(rng) * angle - angle / 2.0;
+    let length = near + unit(rng) * (far - near);
+    let mut yaw = facing.rot.y + offset + 180.0;
+    if yaw > 360.0 {
+        yaw -= 360.0;
+    }
+
+    let radians = yaw.to_radians();
+    let pos = Vec3::new(
+        facing.pos.x - radians.sin() * length,
+        facing.pos.y,
+        facing.pos.z - radians.cos() * length,
+    );
+    Transform {
+        pos,
+        rot: Vec3::new(0.0, yaw, 0.0),
+    }
+}
+
+/// In `[0, 1)`: 24 bits, since an `f32` rounds a full `u32` ratio up to 1.
+fn unit(rng: &mut WorldRng) -> f32 {
+    (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
 /// 0 without a group, as official.
@@ -661,24 +815,26 @@ fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_ecs::prelude::Entity;
+    use open_shen_ecs::prelude::{ChildOf, Entity};
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::{
         MonsterBornType, ServerGlobalValueChangeNotify, scene_entity_info,
     };
     use open_shen_resources::key_hash;
-    use open_shen_types::{ConfigId, Vec3};
+    use open_shen_types::{ConfigId, EntityCategory, EntityId, SceneId, Vec3};
     use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::Monster;
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_group::records::GroupRecords;
     use open_shen_world_group::suite::{ChestRecords, set_suite};
+    use open_shen_world_scene::area::CurrentArea;
     use open_shen_world_scene::entity::Transform;
-    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::ids::{AreaId, InScene};
     use open_shen_world_scene::info::build_entity_info;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
-    use crate::testing::{HILI, Harness, PLAIN};
+    use crate::testing::{AMBUSH_AREA, HILI, Harness, PLAIN};
 
     fn own_group(body: &str) -> String {
         let monster = |config: u32, extra: &str| {
@@ -1103,6 +1259,134 @@ mod tests {
         };
         assert_eq!(born(11), MonsterBornType::RANDOM);
         assert_eq!(born(13), MonsterBornType::DEFAULT);
+    }
+
+    /// Owner in level-1 area `area` with `avatar` current; a `call` may name `g`, gadget 1's id.
+    fn face_avatar(area: u32, avatar: Option<Transform>, calls: &[&str]) -> (Harness, Entity) {
+        let body: Vec<String> = calls
+            .iter()
+            .map(|call| {
+                format!("Record(context, ScriptLib.CreateMonsterFaceAvatar(context, {{ {call} }}))")
+            })
+            .collect();
+        let body = format!(
+            "local g = ScriptLib.GetEntityIdByConfigId(context, 1)\n{}",
+            body.join("\n")
+        );
+        let (mut harness, own, _) = harness(&body);
+        let area = CurrentArea {
+            scene: SceneId(3),
+            level1: AreaId(area),
+            level2: AreaId(0),
+        };
+        let player = harness.player();
+        harness.world.entity_mut(player).insert(area);
+        if let Some(transform) = avatar {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+            let field = OnField { slot: 0, weapon_id };
+            let avatar = (field, CurrentAvatar, transform, ChildOf(player));
+            harness.world.spawn(avatar);
+        }
+
+        harness.notify(own);
+        (harness, own)
+    }
+
+    #[test]
+    fn create_monster_face_avatar_places_each_monster_in_front_of_the_entity() {
+        let (mut harness, own) = face_avatar(
+            AMBUSH_AREA,
+            None,
+            &["entity_id = g, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
+        );
+
+        assert_eq!(harness.log(), ["0"]);
+        let gadget = harness.gadget(own, 1).unwrap();
+        let from = harness.world.get::<Transform>(gadget).unwrap().pos;
+        for config in [13, 14] {
+            let monster = harness.monster(own, config).unwrap();
+            let placed = *harness.world.get::<Transform>(monster).unwrap();
+            let (dx, dz) = (placed.pos.x - from.x, placed.pos.z - from.z);
+            let length = dx.hypot(dz);
+            assert!((5.0..10.0).contains(&length), "{config} at {length}");
+            assert_eq!(placed.pos.y, from.y);
+            // The gadget faces yaw 0, so each monster stands ahead of it, turned back to face it.
+            assert!(
+                (135.0..225.0).contains(&placed.rot.y),
+                "{config} yaw {}",
+                placed.rot.y
+            );
+            assert!(dz > 0.0);
+            let born = match build_entity_info(&harness.world, monster).entity {
+                Some(scene_entity_info::Entity::Monster(info)) => info.born_type,
+                _ => panic!("no monster member"),
+            };
+            assert_eq!(born, MonsterBornType::RANDOM);
+        }
+    }
+
+    #[test]
+    fn entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar() {
+        let from = Vec3::new(100.0, 5.0, 100.0);
+        let avatar = Transform {
+            pos: from,
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        let (mut harness, own) = face_avatar(
+            AMBUSH_AREA,
+            Some(avatar),
+            &["entity_id = 0, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
+        );
+
+        assert_eq!(harness.log(), ["0"]);
+        for config in [13, 14] {
+            let monster = harness.monster(own, config).unwrap();
+            let placed = *harness.world.get::<Transform>(monster).unwrap();
+            let (dx, dz) = (placed.pos.x - from.x, placed.pos.z - from.z);
+            let length = dx.hypot(dz);
+            assert!((5.0..10.0).contains(&length), "{config} at {length}");
+            assert_eq!(placed.pos.y, from.y);
+            // The avatar faces +x at yaw 90, so each monster stands east of it, turned west.
+            assert!(dx > 0.0, "{config} at dx {dx}");
+            assert!(
+                (225.0..315.0).contains(&placed.rot.y),
+                "{config} yaw {}",
+                placed.rot.y
+            );
+        }
+    }
+
+    #[test]
+    fn create_monster_face_avatar_answers_official_codes() {
+        let (mut harness, own) = face_avatar(
+            AMBUSH_AREA,
+            None,
+            &[
+                "monsters = { 13 }, ranges = { 5, 10 }, angle = 90",
+                "entity_id = 0, monsters = { 13 }, ranges = { 5, 10 }, angle = 90",
+                "entity_id = 999999, monsters = { 13 }, ranges = { 5, 10 }, angle = 90",
+                "entity_id = g, monsters = { 13 }, ranges = { 5, 10 }, angle = 0",
+                "entity_id = g, monsters = { 13 }, ranges = { 5, 10 }, angle = 400",
+                "entity_id = g, monsters = { 99 }, ranges = { 5, 10 }, angle = 90",
+                "entity_id = g, monsters = 5, ranges = { 5, 10 }, angle = 90",
+                "entity_id = g, monsters = { 13 }, ranges = { 10, 5 }, angle = 90",
+                "entity_id = g, monsters = { 13 }, ranges = { 5 }, angle = 90",
+                "entity_id = g, monsters = { 10 }, ranges = { 5, 10 }, angle = 90",
+            ],
+        );
+
+        let codes = ["-1", "-1", "-1", "-3", "-3", "-2", "-2", "-3", "-3", "0"];
+        assert_eq!(harness.log(), codes);
+        assert!(harness.monster(own, 13).is_none());
+
+        let (mut harness, own) = face_avatar(
+            AMBUSH_AREA + 1,
+            None,
+            &["entity_id = g, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
+        );
+        assert_eq!(harness.log(), ["-4"]);
+        assert!(harness.monster(own, 13).is_none());
+        assert!(harness.monster(own, 14).is_none());
     }
 
     #[test]

@@ -87,6 +87,29 @@ pub struct LevelTagRow {
     pub level_tag_name: String,
 }
 
+/// One level tag series; 7.2 obfuscates every key, located by shape (017).
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LevelTagGroupsRow {
+    #[serde(alias = "ID")]
+    pub id: u32,
+    /// One tag of each subgroup is active at a time.
+    #[serde(alias = "GNJAIJCHFDP")]
+    pub level_tag_group_list: Vec<LevelTagGroup>,
+    /// The `i`th entry starts subgroup `i`.
+    #[serde(alias = "DDHPDJNLNJC")]
+    pub initial_level_tag_id_list: Vec<u32>,
+    #[serde(rename = "changeCd", alias = "ADBJBMOGBHJ")]
+    pub change_cd_s: u32,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LevelTagGroup {
+    #[serde(alias = "AFGLIONNJNN")]
+    pub level_tag_id_list: Vec<u32>,
+}
+
 /// `TriggerExcelConfigData`: the id a quest `TRIGGER_FIRE` content names a group trigger by.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -189,6 +212,13 @@ impl Row for SceneTagRow {
 }
 
 impl Row for LevelTagRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for LevelTagGroupsRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id

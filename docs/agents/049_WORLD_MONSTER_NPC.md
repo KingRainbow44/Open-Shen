@@ -179,7 +179,7 @@ The builder reads `ANY_MONSTER_LIVE.param2` as 1 for `ScriptMonster` and `TideMo
 053's `create_monster_by_born_type_appears_with_that_born_type`.
 
 `CreateMonsterFaceAvatar` (053, official 3.4 `ScriptLib::CreateMonsterFaceAvatar`): designed
-here, not built. Official reads `{entity_id, monsters = {config_id, ..}, ranges = {near, far},
+here, built in `open-shen-script-world-gadget`'s `monster.rs`. Official reads `{entity_id, monsters = {config_id, ..}, ranges = {near, far},
 angle}`, uses the scene owner's avatar when `entity_id` is 0, and for each config id draws an
 angle in `[-angle/2, angle/2)` and a length in `[near, far)`; the monster's `rot.y` is the
 entity's yaw plus the angle plus 180 (less 360 above 360), and its position the entity's minus
@@ -196,10 +196,10 @@ type 2 (`RANDOM`). It needs 018 to read `Scripts/Scene/<scene>/scene<scene>_envi
 has 10 `ZONE_AMBUSH_MONSTER` zones). Official's zone test (`findConfigEnvironmentZone`): the
 zones of that level-1 area whose `zoneBitType` has bit 8, the point inside the zone's x/z
 bounding box, inside `bottom..top` when `isUseHeightRange`, then `isInSimplePolygon` on
-`pointVec` (resources' `AreaPolygon::contains`). Blocked: the pack's files carry `eventTypeList`
-but no `zoneBitType`, the key official reads. Reading it as the OR of the list's enum values
-(`ZONE_ANIMAL` 1, `ZONE_RAND_TASK` 2, `ZONE_RAND_QUEST` 4, `ZONE_AMBUSH_MONSTER` 8, official
-3.4's `EnvZoneEventType`) is a guess no official code makes; waits on the human (Open questions).
+`pointVec` (resources' `AreaPolygon::contains`). The pack's files carry `eventTypeList` but no
+`zoneBitType`, the key official reads; 017's `EnvironmentZones` reads it as the OR of the list's
+enum values (`ZONE_ANIMAL` 1, `ZONE_RAND_TASK` 2, `ZONE_RAND_QUEST` 4, `ZONE_AMBUSH_MONSTER` 8),
+which the 7.2 client holds as the same four values (Open questions).
 
 M2 shape (built): `Monster` holds `monster_id`, `kind`, `born`, `level` (the script level),
 `pose_id`, `init_pose_id`, `affixes`, `is_elite`, `title_id`, `special_name_id` and `weapons`;
@@ -790,18 +790,17 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
   1 (tides too) and carry their born type; test first.
-- [ ] 018's environment zones and the `CreateMonsterFaceAvatar` placement, once the
+- [x] 018's environment zones and the `CreateMonsterFaceAvatar` placement, once the
   `zoneBitType` question is answered.
 - [x] Monster and NPC entries in `crates/open-shen-world-gadget/INDEX.md` with the in-game items;
   full gate.
 
 ## Open questions
 
-- `CreateMonsterFaceAvatar` (053): official matches zones on `ConfigEnvironmentZone.zoneBitType`,
-  which the pack's 7.1-era `scene<N>_environment.json` files lack; they carry `eventTypeList`.
-  Read `zoneBitType` as the OR of the list's `EnvZoneEventType` values (1, 2, 4, 8), or wait for
-  files that carry the key? Recommended: the OR, since each official value is one bit and the
-  only server readers test single bits.
+- Answered (human, `053#face-avatar-zonebit`, "recover via client, then bind"):
+  `CreateMonsterFaceAvatar`'s `zoneBitType` is the OR of the zone's `eventTypeList`. The 7.2
+  client's zone event enum holds 1, 2, 4 and 8 for the four names, and its zone config keeps the
+  list with no bit field of its own, so the OR is the only reading that tests a single bit.
 1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
    types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
    `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
@@ -1111,3 +1110,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `Server/EntityDropSubfield.json` (58 rows, format 2.4). Each row's `maxCount` is its number of
   subfield names, so a death that drops two names drops both; Open question 3 stays open. Ore vein
   70520001 drops `Ore_Dig` through subfield 101, drop 21000400 (Iron Chunk).
+- [11-20-2026] (13:43:14) On `feat/script-level-tag-and-reminders` (053's follow-up batch):
+  `CreateMonsterFaceAvatar` built as designed above, on 017's `EnvironmentZones` (zone bits the
+  OR of `eventTypeList`, Open questions answered). Tests in `monster.rs`, seen failing on a
+  `todo!()` stub first; the in-game check (group 133001145's region 145004 in scene 3) is on
+  `crates/open-shen-script-world-gadget/INDEX.md`, unticked.

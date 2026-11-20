@@ -1033,6 +1033,7 @@ pub fn active_scene_tags(world: &World, scene_id: SceneId) -> Vec<SceneTagId>;
 pub(crate) fn apply_tag_ops(defaults: &[SceneTagId], ops: &[SceneTagOp]) -> Vec<SceneTagId>;
 pub fn set_scene_tag(world: &mut World, scene_id: SceneId, op: SceneTagOp)
     -> Result<(), SceneError>;
+pub fn current_level_tags(world: &World) -> Vec<LevelTagId>;
 pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
     -> Result<(), SceneError>;
 ```
@@ -1053,15 +1054,24 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
 - A tag op from a level tag list goes to the scene of that tag's own row (official keys the lists
   by scene); a tag with no row is skipped. Each scene whose tags changed gets one
   `SceneDataNotify`, and the world one `PlayerWorldSceneInfoListNotify` (big worlds only).
-- `change_level_tag` refuses an already active tag (`LevelTagActive`, official
-  `changeToTargetLevelTag`), then makes `tag` the active level tag of its scene: any other active level tag of
-  that scene is removed (agent, a known divergence: see Open questions), each removed tag's `removeSceneTagIdList` is
-  undone and the new tag's `addSceneTagIdList` and `removeSceneTagIdList` applied as scene tag
-  ops, `LevelTagDataNotify` with every active level tag, ascending, goes to world players (official
-  `broadcastLevelTagData`), and `LevelTagChanged { scene_id, removed,
-  added, load_groups }` carries `loadDynamicGroupList` to 046.
+- `current_level_tags` is official `getCurLevelTagIdVec`: `OwnedWorld.level_tags` ascending,
+  then, ascending, each `initial_level_tag_id_list` tag of 017's `LevelTagGroupsRow`s whose
+  subgroup (017's `level_tag_subgroup`, official `getLevelTagSeriesGroupPair`) none of those
+  holds. So a series that never changed shows its initial tag.
+- `change_level_tag` is official `changeToTargetLevelTag` without the cooldown (053 adds it for
+  scripts): a tag in `current_level_tags` is refused (`LevelTagActive`). Of the current tags,
+  only those in the target's subgroup are removed (official erases each one sharing the target's
+  series-group pair; an initial tag has nothing to erase), and only the new tag's
+  `addSceneTagIdList` and `removeSceneTagIdList` are applied as scene tag ops (official has no
+  undo of the removed tag's lists). A tag in no series is applied and stored too, removing no
+  other level tag (agent pick, see Open questions); only 053's script binding keeps official's
+  -1 for it. `LevelTagDataNotify` with `current_level_tags` goes to world players
+  (official `broadcastLevelTagData` through `fillLevelTagDataNotify`), and `LevelTagChanged {
+  scene_id, removed, added, load_groups }` carries `loadDynamicGroupList` to 046. Every official
+  caller (quest exec, scripts, GM, offline ops) goes through the same function, so 059's
+  `ChangeLevelTag` and 053's binding share this rule.
 - Terrain reload (official `processSceneTag`, then `notifyClientReloadTerrain`): a scene whose ops
-  in one call name a tag whose row has `isSkipLoading` false (a `Reload` undo included) reloads
+  in one call name a tag whose row has `isSkipLoading` false reloads
   after the ops are recorded and before its `SceneDataNotify`. Every player in that scene starts
   041's `begin_transfer` to `TransferDest::Pos` at its own `PlayerLocation` `pos` and `rot`, with
   `TransferReason::ReloadTerrain` (same scene, so `ENTER_GOTO`); a refusal (already entering) is
@@ -1229,8 +1239,8 @@ notify the invocation packet caused (they are pushed last).
 - `SceneTagConfigData` (present): `id`, `sceneId`, `isDefaultValid`, `cond`, `isSkipLoading`
   (absent on 331 of the 1,236 7.2 rows, which reload the terrain).
 - `LevelTagExcelConfigData` (present): `id`, `sceneId`, `addSceneTagIdList`,
-  `removeSceneTagIdList`, `loadDynamicGroupList`. `LevelTagGroupsExcelConfigData` is present with
-  obfuscated fields: blocked until 018 names them.
+  `removeSceneTagIdList`, `loadDynamicGroupList`. `LevelTagGroupsExcelConfigData` (present, keys
+  obfuscated): 017 loads it as `LevelTagGroupsRow`, located by shape.
 - `ConstValueExcelConfigData` (present): `CONST_VALUE_MOVE_SPEED_CHECK_PARAM`, six values.
 - `BinOutput/Scene/WorldArea` (present): level 1 area polygons, loaded with the `Scene` area and
   read only with `area_polygon_check`.
@@ -1347,8 +1357,10 @@ Unit tests:
 - `tags.rs`: `apply_tag_ops_applies_ops_in_order_over_defaults`,
   `a_tag_of_another_scene_is_refused`, `a_reload_op_restores_the_default`,
   `setting_a_scene_tag_notifies_the_scene_and_the_world`,
-  `changing_the_level_tag_undoes_the_previous_tags_scene_tags`,
-  `an_active_level_tag_is_refused`, `a_loading_tag_jumps_each_scene_player_in_place`,
+  `changing_the_level_tag_applies_only_the_new_tags_scene_tags`,
+  `an_active_level_tag_is_refused`, `a_level_tag_change_leaves_the_other_series_alone`,
+  `an_initial_level_tag_is_current_until_its_subgroup_changes`,
+  `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`, `a_loading_tag_jumps_each_scene_player_in_place`,
   `a_skip_loading_tag_reloads_nothing`, `a_player_already_entering_is_not_reloaded`.
 - `cutscene.rs`: `a_cutscene_without_a_wait_is_sent_and_keeps_nothing`,
   `a_waiting_cutscene_ends_when_every_player_finishes`,
@@ -1478,11 +1490,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - The scene entity id the 6.5 to 7.0 clients hard-code is not recovered. `SCENE_ENTITY_ID` holds
   the 7.2 value, and the gate converts it by shift like any id, which may not be what those
   clients expect. Recommended: read each client's scene id before supporting it.
-- `change_level_tag` removes every other active level tag of the scene and undoes each removed
-  tag's `removeSceneTagIdList`. Official `changeToTargetLevelTag` removes only the active tag of
-  the target's series (`getLevelTagSeriesGroupPair`) and applies the target's lists with no undo.
-  The 7.2 `LevelTagGroupsExcelConfigData` has obfuscated keys but readable ids and member lists.
-  Recommended: once 017 loads it, limit the removal to the target's series and drop the undo.
+- How official 7.2 treats a level tag in no `LevelTagGroupsExcelConfigData` series is not
+  recovered. The 7.2 pack has 31 series covering 238 of 352 level tags, and 38 of the 58
+  `QUEST_EXEC_CHANGE_SCENE_LEVEL_TAG` execs in its quests name a tag in none (137
+  `5_2_TKC_02`, 190 `7_2_ZEBY_AF` and others). Official 3.4 answers -1 for such a tag, but its
+  data predates them. Either the 7.2 server holds a series table the client lacks
+  (`079#level-tag-series-beyond-the-client-table`) or its code changed after 3.4. Agent pick:
+  `change_level_tag` applies such a tag's lists and stores it, removing no other level tag, so
+  successive tags of one quest line (127, 128 and 129, `Mihai_P1` to `P3`) all stay in
+  `OwnedWorld.level_tags`. Recommended: keep the pick until a recording shows a
+  `LevelTagDataNotify` dropping one.
 - With `area_polygon_check` on, the polygon test reads `PlayerLocation.pos`, which only the
   batched avatar moves update, while the client sends `EnterWorldAreaReq` as soon as its own
   position crosses. An honest player sprinting or gliding over a border can still be a few metres
@@ -1820,3 +1837,21 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene by in its ability invokes (`target_id`, `attacker_id`); 3.4's `0x13800001` reads as a
   monster at shift 27. `no_allocated_id_can_be_the_scene_entity_id` now asserts its category
   (19) is none the server allocates, and a second test pins the 7.2 value.
+- [11-20-2026] (15:51:50) On `feat/script-level-tag-and-reminders`, the level tag removal question
+  answered by the orchestrator (official 3.4 wins): `change_level_tag` removes only the current tag
+  of the target's series subgroup, counts each untouched subgroup's initial tag as current (new
+  `current_level_tags`, official `getCurLevelTagIdVec`, also the `LevelTagDataNotify` list) and
+  refuses a tag in no series (`SerieslessLevelTag`), on 017's `LevelTagGroupsRow`. The undo stays
+  open. Not changed: 041's burst and the game's quest reads still list `OwnedWorld.level_tags`
+  alone, without the initial tags (the burst changed in the next entry). Tests `a_level_tag_change_leaves_the_other_series_alone`,
+  `an_initial_level_tag_is_current_until_its_subgroup_changes` and
+  `a_level_tag_in_no_series_is_refused`, each seen failing first.
+- [11-20-2026] (16:07:45) Second review fixes on `feat/script-level-tag-and-reminders`, each test
+  seen failing first. `change_level_tag` no longer undoes a removed tag's `removeSceneTagIdList`
+  (orchestrator, official 3.4 has no undo: series 29's 71 to 72 brought scene tag 1190 back),
+  test `changing_the_level_tag_applies_only_the_new_tags_scene_tags`. A tag in no series is
+  applied and stored instead of refused, as most 7.2 quest targets are in none
+  (`SerieslessLevelTag` dropped; agent pick and open question), test
+  `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`. 041's burst lists
+  `current_level_tags`, initial tags included, as official `getCurLevelTagIdVec`, test
+  `level_tag_data_carries_the_current_level_tags`.
