@@ -22,11 +22,6 @@ pub(super) fn change_tag(
         return Err(ExecError::Invalid(action.type_name.clone()));
     };
     let entity = ctx.target;
-    let Some((scene, entity_id)) = scene_and_id(world, entity) else {
-        debug!("{entity}: tag {} changed off any scene", params.tag);
-        return Ok(());
-    };
-
     let mut holder = world.entity_mut(entity);
     let tags = &mut holder.entry::<EntityTags>().or_default().into_mut().0;
     if params.is_add {
@@ -35,6 +30,10 @@ pub(super) fn change_tag(
         tags.remove(&params.tag);
     }
 
+    let Some((scene, entity_id)) = scene_and_id(world, entity) else {
+        debug!("{entity}: tag {} changed off any scene", params.tag);
+        return Ok(());
+    };
     let notify = EntityTagChangeNotify {
         tag: params.tag.clone(),
         entity_id,
@@ -64,6 +63,7 @@ mod tests {
     use open_shen_world_scene::info::build_entity_info;
 
     use super::*;
+    use crate::exec::mixins::hook_ctx;
     use crate::exec::testing::{Stage, action, on_added};
 
     fn change(tag: &str, is_add: bool) -> Site {
@@ -144,6 +144,27 @@ mod tests {
             except: None,
         };
         assert_eq!(stage.harness.sent(), [(everyone, notify)]);
+    }
+
+    #[test]
+    fn change_tag_off_any_scene_keeps_the_tag_and_sends_nothing() {
+        let mut stage = Stage::new(&[]);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, Vec::new(), &[]);
+        let loose = stage.harness.world.spawn_empty().id();
+        let ctx = ExecCtx {
+            target: loose,
+            ..hook_ctx(avatar, avatar, id, None)
+        };
+        let Site::Action(action) = change("Moon", true) else {
+            unreachable!()
+        };
+        stage.harness.clear_sent();
+
+        change_tag(&mut stage.harness.world, &ctx, &action).unwrap();
+
+        assert_eq!(tags(&stage, loose), ["Moon"]);
+        assert_eq!(stage.harness.sent::<EntityTagChangeNotify>(), []);
     }
 
     #[test]
