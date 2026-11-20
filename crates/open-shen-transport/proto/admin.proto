@@ -93,7 +93,10 @@ enum AdminErrorCode {
   ADMIN_ERROR_CODE_WRONG_SERVER = 4;
   ADMIN_ERROR_CODE_BAD_ARGUMENT = 5;
   ADMIN_ERROR_CODE_PERMISSION_DENIED = 6;
-  ADMIN_ERROR_CODE_PLAYER_OFFLINE = 7;
+  ADMIN_ERROR_CODE_PLAYER_OFFLINE = 7;   // game_retcode carries the uid's bits
+  ADMIN_ERROR_CODE_NOT_FOUND = 8;
+  ADMIN_ERROR_CODE_UNAVAILABLE = 9;      // message names the service
+  ADMIN_ERROR_CODE_TIMEOUT = 10;         // message names the service
 }
 
 // R.game.{id}.admin.command

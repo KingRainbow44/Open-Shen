@@ -224,7 +224,7 @@ impl Console {
         match tokio::time::timeout(self.reply_timeout, run).await {
             Ok(Ok(outcome)) => outcome.map(|outcome| outcome.lines),
             Ok(Err(error)) => Err(AdminError::Internal(format!("the command task: {error}"))),
-            Err(_) => Err(AdminError::Timeout("the command")),
+            Err(_) => Err(AdminError::Timeout("the command".to_owned())),
         }
     }
 
@@ -308,7 +308,7 @@ mod tests {
 
         let routed = console.route(give()).await;
 
-        assert_eq!(routed, Err(AdminError::Timeout("the command")));
+        assert_eq!(routed, Err(AdminError::Timeout("the command".to_owned())));
         assert_eq!(console.env.audits.len(), 1, "the drain holds it");
         let asked = within(locates.next()).await.unwrap();
         let _ = asked.reply(&LocatePlayersRsp::default()).await;

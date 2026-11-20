@@ -319,7 +319,8 @@ impl AdminRouter {
         let servers = self
             .servers(scope, u32::from(ServiceKind::Multi as u8))
             .await?;
-        let map = PartitionMap::from_servers(&servers).ok_or(AdminError::Unavailable("multi"))?;
+        let map = PartitionMap::from_servers(&servers)
+            .ok_or_else(|| AdminError::Unavailable("multi".to_owned()))?;
 
         Ok(map.of_uid(uid))
     }
@@ -626,8 +627,10 @@ fn check(retcode: i32) -> Result<(), AdminError> {
 
 fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
     match error {
-        BrokerError::NoResponders { .. } | BrokerError::Closed => AdminError::Unavailable(service),
-        BrokerError::Timeout { .. } => AdminError::Timeout(service),
+        BrokerError::NoResponders { .. } | BrokerError::Closed => {
+            AdminError::Unavailable(service.to_owned())
+        }
+        BrokerError::Timeout { .. } => AdminError::Timeout(service.to_owned()),
         BrokerError::Remote {
             status: FailStatus::BadRequest,
             error,
@@ -1069,7 +1072,7 @@ mod tests {
 
         let ran = router(&bus).run(give()).await;
 
-        assert_eq!(ran, Err(AdminError::Unavailable("node")));
+        assert_eq!(ran, Err(AdminError::Unavailable("node".to_owned())));
     }
 
     #[tokio::test]

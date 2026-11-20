@@ -43,8 +43,14 @@ mod tests {
                 AdminError::Rejected(Retcode::MAIL_EXPIRED),
                 Code::FailedPrecondition,
             ),
-            (AdminError::Unavailable("node"), Code::Unavailable),
-            (AdminError::Timeout("node"), Code::DeadlineExceeded),
+            (
+                AdminError::Unavailable("node".to_owned()),
+                Code::Unavailable,
+            ),
+            (
+                AdminError::Timeout("node".to_owned()),
+                Code::DeadlineExceeded,
+            ),
             (AdminError::NotHere, Code::Internal),
             (AdminError::WrongServer, Code::Internal),
             (AdminError::Internal("gone".to_owned()), Code::Internal),
