@@ -618,13 +618,23 @@ pub(crate) mod testing {
             target: Option<Entity>,
             payload: AbilityData,
         ) {
-            let head = AbilityInvokeEntryHead {
-                instanced_ability_id: ability.0,
-                local_id: site.encode(),
-                target_id: target.map_or(0, |target| self.harness.entity_id(target)),
-                ..AbilityInvokeEntryHead::default()
-            };
+            let head = self.head(ability, site, target);
             self.invoke_head(entity, head, payload);
+        }
+
+        /// `invoke` without the settle, so what it pushed is still queued.
+        pub fn invoke_unsettled(
+            &mut self,
+            entity: Entity,
+            ability: InstancedAbilityId,
+            site: LocalId,
+            target: Option<Entity>,
+            payload: AbilityData,
+        ) {
+            let head = self.head(ability, site, target);
+            let notify = self.notify(entity, head, payload);
+            let ctx = self.harness.ctx(OWNER);
+            crate::invoke::on_ability_invocations(&mut self.harness.world, &ctx, notify);
         }
 
         pub fn invoke_head(
@@ -633,6 +643,30 @@ pub(crate) mod testing {
             head: AbilityInvokeEntryHead,
             payload: AbilityData,
         ) {
+            let notify = self.notify(entity, head, payload);
+            self.harness.ability_invoke(OWNER, notify);
+        }
+
+        fn head(
+            &self,
+            ability: InstancedAbilityId,
+            site: LocalId,
+            target: Option<Entity>,
+        ) -> AbilityInvokeEntryHead {
+            AbilityInvokeEntryHead {
+                instanced_ability_id: ability.0,
+                local_id: site.encode(),
+                target_id: target.map_or(0, |target| self.harness.entity_id(target)),
+                ..AbilityInvokeEntryHead::default()
+            }
+        }
+
+        fn notify(
+            &self,
+            entity: Entity,
+            head: AbilityInvokeEntryHead,
+            payload: AbilityData,
+        ) -> AbilityInvocationsNotify {
             let entry = AbilityInvokeEntry {
                 entity_id: self.harness.entity_id(entity),
                 forward_type: ForwardType::TO_ALL,
@@ -640,11 +674,10 @@ pub(crate) mod testing {
                 ability_data: payload,
                 ..AbilityInvokeEntry::default()
             };
-            let notify = AbilityInvocationsNotify {
+            AbilityInvocationsNotify {
                 invokes: vec![entry],
                 ..AbilityInvocationsNotify::default()
-            };
-            self.harness.ability_invoke(OWNER, notify);
+            }
         }
 
         pub fn hp(&self, entity: Entity) -> f32 {

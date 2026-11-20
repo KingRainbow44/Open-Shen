@@ -2,30 +2,50 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, LuaCallType};
-use open_shen_types::Uid;
+use open_shen_types::{AbilityHash, EntityId, Uid};
+use open_shen_world_combat::{KillHooks, original_player};
+use open_shen_world_scene::entity::ConfigRef;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
+use crate::instance::Abilities;
+use crate::values::scene_and_id;
 
-/// A Lua function an ability asks for, run from official `getLuaCallScriptAndCtxVec` on.
+/// A Lua function an ability asks for, resolved at request time: a later `KillSelf` may despawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AbilityLuaCall {
     pub call_type: LuaCallType,
-    /// The entity the call type's script is looked up from.
-    pub src: Entity,
-    pub source: Entity,
-    pub target: Entity,
+    /// The invoking entity's scene.
+    pub scene: Entity,
+    /// None when the entity, or its owner under the `Owner` call types, is gone.
+    pub src: Option<LuaCallSrc>,
+    /// Official `context.source_entity_id`, the invoking entity.
+    pub source_id: EntityId,
+    /// None when the target is off the scene, official 0.
+    pub target_id: Option<EntityId>,
+    /// The invoke's ability, which `AbilityGroupSourceGroup` finds its group by.
+    pub ability: Option<AbilityHash>,
     pub function: String,
-    /// Zero past `param_num`, which picks how many reach the function.
+    /// All three evaluated when `param_num` is non-zero, else 0; only `param_num` reach the call.
     pub params: [f32; 3],
     pub param_num: u32,
     /// The groups `SpecificGroup` calls.
     pub call_param_list: Vec<u32>,
-    /// The player owning the invoking entity, for the call's GM log.
+    /// The invoke's sender, official `context.uid`; None from a server hook.
     pub uid: Option<Uid>,
 }
 
 impl Intent for AbilityLuaCall {}
+
+/// The entity official `getLuaCallScriptAndCtxVec` looks the script up from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LuaCallSrc {
+    pub entity_id: EntityId,
+    /// Official `Entity::getGroup` with the entity's config id in it; group entities only.
+    pub config: Option<ConfigRef>,
+    /// Official `getAncestryOwnerPlayer`, the uid `CurGalleryControlGroup` passes instead.
+    pub owner_uid: Option<Uid>,
+}
 
 pub(super) fn server_lua_call(
     world: &mut World,
@@ -38,7 +58,7 @@ pub(super) fn server_lua_call(
     Ok(())
 }
 
-/// The call `action` asks for; none when `paramNum` is past the three official passes.
+/// The call `action` asks for; none past the three params official passes or off any scene.
 fn lua_call(
     world: &World,
     ctx: &ExecCtx,
@@ -54,6 +74,10 @@ fn lua_call(
         );
         return Ok(None);
     }
+    let Some((scene, source_id)) = scene_and_id(world, ctx.entity) else {
+        debug!("{}: lua call {} off any scene", ctx.entity, config.func_name);
+        return Ok(None);
+    };
 
     let mut params = [0.0; 3];
     if config.param_num != 0 {
@@ -65,34 +89,61 @@ fn lua_call(
     } else {
         ctx.entity
     };
+    let ability = world
+        .get::<Abilities>(ctx.caster)
+        .and_then(|abilities| abilities.get(ctx.ability))
+        .map(|instance| instance.config.hash);
 
     Ok(Some(AbilityLuaCall {
         call_type: config.lua_call_type,
-        src,
-        source: ctx.entity,
-        target: ctx.target,
+        scene,
+        src: lua_src(world, config.lua_call_type, src),
+        source_id: EntityId::from_raw(source_id),
+        target_id: scene_and_id(world, ctx.target).map(|(_, id)| EntityId::from_raw(id)),
+        ability,
         function: config.func_name.clone(),
         params,
         param_num: config.param_num,
         call_param_list: config.call_param_list.clone(),
-        uid: owner_of(world, ctx.entity).map(|(_, uid)| uid),
+        uid: ctx.sender,
     }))
+}
+
+/// `src`, or its owner under the `Owner` types (gadgets only, through world-combat's hook).
+fn lua_src(world: &World, call_type: LuaCallType, src: Entity) -> Option<LuaCallSrc> {
+    let src = match call_type {
+        LuaCallType::OwnerGadget | LuaCallType::OwnerFromGroup => {
+            let owner = world.get_resource::<KillHooks>()?.gadget_owner?;
+            owner(world, src)?
+        }
+        _ => src,
+    };
+    let (_, entity_id) = scene_and_id(world, src)?;
+
+    Some(LuaCallSrc {
+        entity_id: EntityId::from_raw(entity_id),
+        config: world.get::<ConfigRef>(src).copied(),
+        owner_uid: original_player(world, src),
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{DynamicFloat, LuaCallParams, key_hash};
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
+    use open_shen_resources::{ActionKind, DynamicFloat, LuaCallParams, Site, key_hash};
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
     use crate::exec::mixins::hook_ctx;
-    use crate::exec::testing::{Stage, action};
+    use crate::exec::testing::{Stage, TESTED, action, on_added};
     use crate::testing::OWNER;
 
+    fn site(params: LuaCallParams) -> Site {
+        action(ActionKind::ServerLuaCall, ActionParams::Lua(Box::new(params)))
+    }
+
     fn call(params: LuaCallParams) -> ConfigAction {
-        let open_shen_resources::Site::Action(action) = action(
-            open_shen_resources::ActionKind::ServerLuaCall,
-            ActionParams::Lua(Box::new(params)),
-        ) else {
+        let Site::Action(action) = site(params) else {
             unreachable!()
         };
         action
@@ -111,36 +162,126 @@ mod tests {
         }
     }
 
+    fn entity_id(stage: &Stage, entity: Entity) -> EntityId {
+        EntityId::from_raw(stage.harness.entity_id(entity))
+    }
+
     /// The avatar's ability aimed at the monster.
     fn ctx(stage: &mut Stage) -> ExecCtx<'static> {
         let (avatar, monster) = (stage.avatar, stage.monster);
         let id = stage.ability(avatar, Vec::new(), &[("Radius", 6.0)]);
         ExecCtx {
             target: monster,
+            sender: Some(OWNER),
             ..hook_ctx(avatar, avatar, id, None)
         }
     }
 
+    #[derive(Resource, Default)]
+    struct Requested(Vec<AbilityLuaCall>);
+
+    const RECORDER: Plugin = Plugin {
+        name: "test-ability-lua-call",
+        api: 1,
+        build: |r| {
+            r.on_intent(|world: &mut World, call: AbilityLuaCall| {
+                world.resource_mut::<Requested>().0.push(call);
+            });
+        },
+    };
+
+    /// `OWNER` invokes `site` on `entity` aimed at `target`; the calls settle into a recorder.
+    fn requested(
+        stage: &mut Stage,
+        entity: Entity,
+        site: Site,
+        target: Option<Entity>,
+    ) -> Vec<AbilityLuaCall> {
+        let id = stage.ability(entity, vec![(on_added(1), site)], &[("Radius", 6.0)]);
+        let mut registrar = Registrar::new();
+        registrar.add(RECORDER);
+        let registry = registrar.finish().unwrap();
+        stage.harness.world.init_resource::<Requested>();
+
+        stage.invoke_unsettled(entity, id, on_added(1), target, AbilityData::default());
+        let mut react = Schedule::new(ReactSchedule);
+        let world = &mut stage.harness.world;
+        settle(world, registry.routes(), &mut react, SettleLimits::default());
+
+        world.remove_resource::<Requested>().unwrap().0
+    }
+
     #[test]
-    fn server_lua_call_requests_the_lua_call_with_evaluated_params() {
+    fn a_monster_server_lua_call_requests_the_call_with_the_sender_uid() {
         let mut stage = Stage::new(&[]);
-        let ctx = ctx(&mut stage);
-        let action = call(params(2));
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let scene = stage.harness.world.get::<InScene>(monster).unwrap().scene;
 
-        let call = lua_call(&stage.harness.world, &ctx, &action).unwrap();
+        let calls = requested(&mut stage, monster, site(params(2)), Some(avatar));
 
+        let src = LuaCallSrc {
+            entity_id: entity_id(&stage, monster),
+            config: None,
+            owner_uid: None,
+        };
         let expected = AbilityLuaCall {
             call_type: LuaCallType::FromGroup,
-            src: stage.avatar,
-            source: stage.avatar,
-            target: stage.monster,
+            scene,
+            src: Some(src),
+            source_id: entity_id(&stage, monster),
+            target_id: Some(entity_id(&stage, avatar)),
+            ability: Some(TESTED),
             function: "OnMoonField".to_owned(),
             params: [6.0, 2.0, 3.0],
             param_num: 2,
             call_param_list: vec![7],
             uid: Some(OWNER),
         };
-        assert_eq!(call, Some(expected));
+        assert_eq!(calls, [expected]);
+    }
+
+    #[test]
+    fn server_lua_call_resolves_a_group_src_and_its_owner_player() {
+        let mut stage = Stage::new(&[]);
+        let monster = stage.monster;
+        let config = ConfigRef {
+            group: open_shen_types::GroupId(133_001),
+            config: open_shen_types::ConfigId(42),
+        };
+        stage.harness.world.entity_mut(monster).insert(config);
+        let ctx = ExecCtx {
+            target: monster,
+            ..ctx(&mut stage)
+        };
+        let action = call(LuaCallParams {
+            is_target: true,
+            ..params(1)
+        });
+
+        let call = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        let src = LuaCallSrc {
+            entity_id: entity_id(&stage, monster),
+            config: Some(config),
+            owner_uid: None,
+        };
+        assert_eq!(call.src, Some(src));
+        assert_eq!(call.source_id, entity_id(&stage, stage.avatar));
+    }
+
+    #[test]
+    fn server_lua_call_from_an_avatar_names_its_player() {
+        let mut stage = Stage::new(&[]);
+        let ctx = ctx(&mut stage);
+        let action = call(params(0));
+
+        let call = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(call.src.unwrap().owner_uid, Some(OWNER));
     }
 
     #[test]
@@ -158,11 +299,11 @@ mod tests {
     }
 
     #[test]
-    fn server_lua_call_under_is_target_calls_on_the_target() {
+    fn server_lua_call_under_an_owner_type_without_an_owner_has_no_src() {
         let mut stage = Stage::new(&[]);
         let ctx = ctx(&mut stage);
         let action = call(LuaCallParams {
-            is_target: true,
+            lua_call_type: LuaCallType::OwnerFromGroup,
             ..params(1)
         });
 
@@ -170,8 +311,7 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        assert_eq!(call.src, stage.monster);
-        assert_eq!(call.source, stage.avatar);
+        assert_eq!(call.src, None);
     }
 
     #[test]
