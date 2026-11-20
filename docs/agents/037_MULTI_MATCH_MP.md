@@ -896,11 +896,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Open questions
 
-1. An `UpdateMpStatusNotify` published just before a `RemoveMpStatusNotify` travels on another
-   subject and can reach the directory after it, relisting a logged-out player until the 180 s
-   expiry. Recommended: the removal rides the update subject (an `UpdateMpStatusNotify` without
-   a listing, naming the uid), so one game's notifies keep their order; the alternative is a
-   per-uid version on both messages, which needs a counter that survives a move between games.
+1. An `UpdateMpStatusNotify` published just before a removal can reach the directory after it,
+   relisting a logged-out player until the 180 s expiry. Removals come from two sources on other
+   subjects: `RemoveMpStatusNotify` and node's offline `player.status`. Moving the removal onto
+   the update subject closes only the first; a per-uid version or login epoch on `MpListingBin`,
+   checked against a short-lived tombstone that `directory.remove` writes, covers both but needs
+   a counter that survives a move between games. Not built; `MP_STATUS_REMOVE` is still served.
 
 ## Progress
 
@@ -930,3 +931,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   units, teams or wait samples is dropped after each pass; node's `player.status` is a fanout
   subscription; the `rematch_limit` doc and the in-game items name what they wait on. Open: the
   update and remove order across their two subjects (Open questions 1).
+- [11-19-2026] (22:30:00) Second match review fixes: the `rematch_limit` doc names the timeout
+  that fails, and Open question 1 names both removal sources (the first fix report's "removal
+  rides the update subject" was a recommendation, not built).
