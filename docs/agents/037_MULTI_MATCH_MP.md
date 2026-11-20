@@ -156,8 +156,8 @@ impl MpDirectory {
     pub fn remove(&mut self, uid: Uid) -> bool;
     pub fn get(&self, uid: Uid) -> Option<&MpListing>;
     pub fn host_of(&self, uid: Uid) -> Option<Uid>;
-    /// Hosts the viewer may join: not the viewer, setting not Refuse, not a guest, fewer than
-    /// four players, not in the viewer's blacklist; a random sample of at most `limit`.
+    /// Official `onGetPlayerMpStatusListRsp`: every listing but the viewer and the viewer's
+    /// blacklist; a random sample of at most `limit`.
     pub fn joinable(&self, viewer: Uid, viewer_blacklist: &[Uid], limit: usize,
         below: &mut dyn FnMut(u32) -> u32) -> Vec<&MpListing>;
     /// Drops listings not refreshed within `ttl`.
@@ -166,10 +166,14 @@ impl MpDirectory {
 ```
 
 - The game publishes `UpdateMpStatusNotify` (topic) after login, on every change of setting,
-  role, level or profile, and every 60 s; `RemoveMpStatusNotify` on any non-transfer leave of a
-  listed player (logout, kick, grace expiry, shutdown, foreign write), and while a player stops
-  passing 033's listing condition (co-op not unlocked, or alone in a dungeon in single mode),
-  relisted with an update when it passes again. Listings expire after 180 s without a refresh
+  role, level or profile, and every 60 s; `RemoveMpStatusNotify` on any leave of a listed player
+  (logout, kick, grace expiry, shutdown, foreign write, transfer), and while a player stops
+  passing 033's listing condition (official `checkMpSceneEnterable` as far as the game has the
+  facts: only a world's owner, never a full world, a single player scene, a leaving owner or a
+  player alone in a dungeon in single mode), relisted with an update when it passes again;
+  `NO_ENTER` leaves the last listing up unrefreshed, as official. So the directory holds no
+  guests, no refusing players and no full worlds, and `joinable` filters only what official's
+  list answer does. Listings expire after 180 s without a refresh
   (agent), and a node `PLAYER_PRESENCE_OFFLINE` status removes one at once.
 - `mp.status.list` (`GetMpStatusListReq { viewer, blacklist }`) answers `joinable` with
   `limit = 20` (agent; the client list holds about that many).
@@ -177,7 +181,7 @@ impl MpDirectory {
   guest. 033 and 071 use it to resolve "join X" and to show "in co-op" on profiles.
 - Agent picks from the build: `MpListing` keeps no `game` (nothing reads it; node locates a
   player); `host_of` is built from the hosts' guest lists only, and a guest's own `GuestOf` role
-  answers `host_of` first, so a guest listed by its host alone is never joinable; node's
+  answers `host_of` first; node's
   `player.status` is read by one fanout subscription per process (`status.rs`) that feeds both
   the directory and the pools, so `mp` and `match` served by two processes each see every status.
 - The update and remove topics, like `match.unit.member`, are served in delivery order
@@ -469,12 +473,16 @@ Agent picks from the build:
   already holds.
 - Team pools fill in uid order; a dismissed team's remaining members keep their place and
   `begin`. A unit in a confirming team that is removed or expires dismisses the team.
-- The service accepts dungeon units only, without the new player rule, at the cap official
-  `DungeonMatchUnit::initMaxPlayers` gives: 2 for a `DUNGEON_CHESS` dungeon, else 4, from the
-  `Area::Dungeon` rows multi loads beside `Area::Item` (`DungeonPlayers`). The
-  `MatchNewRuleExcelConfigData` rows, `MpPlayMatchExcelConfigData.maxPlayers` and the general
-  player counts are not known to it; mp play, general and card game units are answered
-  `MP_MATCH_PLAY_NOT_OPEN` (the card game also waits on the duel creation below). The pure pool
+- The service sizes its pools from the `Area::Dungeon` tables multi loads beside `Area::Item`
+  (`MatchSizes`): a dungeon at the cap official `DungeonMatchUnit::initMaxPlayers` gives, 2 for a
+  `DUNGEON_CHESS` dungeon, else 4, without the new player rule; an mp play at its
+  `MpPlayMatchExcelConfigData.maxPlayers` (`MpPlayMatchUnit::initMaxPlayers`); a general team at
+  its `MatchExcelConfigData` max player count, confirmed within the row's `confirmTime` seconds
+  (`GeneralMatchTeam::initWithMatchUnit`, 60 s when the row has none). The match rows ride
+  `DungeonTables` (`matches`, `mp_play_matches`), so multi asks for no new area (agent). An mp
+  play or general id without a row is answered `MP_MATCH_PLAY_NOT_OPEN` (agent: official leaves
+  the cap unset and fails the team); card game units still are, until the duel creation below
+  exists. The `MatchNewRuleExcelConfigData` rows wait on the 7.2 client (Data). The pure pool
   takes every one of these as `PoolRules` and is tested with them.
 - A match for a dungeon id missing from the pack keeps the cap of 4; official `initMaxPlayers`
   logs the missing row and leaves the cap unset.
@@ -751,9 +759,12 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
   `player_level_boundary`, `time_boundary`), and the 7.2 values (`true`; 55 and 50; 5) match
   that order's types. `MatchNewRuleSpecifiedExcelConfigData` is empty in 7.2.
 - `MpPlayMatchExcelConfigData` (`maxPlayers`): exists, every row a past activity.
-- `MatchExcelConfigData` (`confirmTime` named; player counts obfuscated, blocked on 018's name
-  map), `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH`: general matching forms teams once
-  the counts are named.
+- `MatchExcelConfigData`: `confirmTime` named; the player counts are scrambled. 3.4 holds
+  `min_player_num` and `max_player_num` (only the max is read, `GeneralMatchTeam::isFull`); in
+  7.2 `JNFFFEJOJCH` is never below `KPJOLGGKMLH` and three rows (103801 to 103803) read 4 and 2,
+  so `JNFFFEJOJCH` is the max and `KPJOLGGKMLH` the min (agent, by value; the real-pack test
+  asserts no row breaks it). `ConstValueExcelConfigData` `CONST_VALUE_GENERAL_MATCH` is not
+  read.
 - `GCGMatchExcelConfigData`: three rows, only `id` in the 7.2 dump; `GCGRuleExcelConfigData`:
   three rows, fields obfuscated in 7.2. 018's entries table names `NHAGNPBLKNA` as `initTimeOut`
   and `EGFNJPBJFGM` as `disconnectTimeOut`, matched by value against AstaPS-Resource's rule 1.
@@ -766,7 +777,7 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 
 Unit tests:
 
-- `joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist`
+- `joinable_drops_only_the_viewer_and_the_viewers_blacklist`
 - `updating_a_host_rebuilds_host_of_for_its_guests`
 - `listings_expire_after_the_ttl_without_a_refresh`
 - `a_unit_of_two_players_becomes_a_host`
@@ -779,7 +790,10 @@ Unit tests:
 - `an_agreed_guests_slot_expires_after_360_s`
 - `a_host_finishes_when_its_world_reaches_the_cap`
 - `a_chess_dungeon_caps_at_two`
-- `a_chess_dungeon_matches_two_players_and_any_other_four` (`DungeonPlayers` from dungeon rows)
+- `a_chess_dungeon_matches_two_players_and_any_other_four` (`MatchSizes` from dungeon rows)
+- `match_rows_size_the_mp_play_and_general_pools_and_a_missing_row_closes_them`
+- `a_general_row_without_a_confirm_time_confirms_within_a_minute`
+- `mp_play_and_general_pools_open_on_their_rows_and_the_card_game_stays_closed`
 - `a_chess_dungeons_pool_takes_two_players`
 - `a_host_times_out_after_an_hour_without_guests`
 - `an_unsynced_unit_is_removed_after_20_s`
@@ -827,6 +841,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   host and the other two get the confirm prompt; after they accept, they load into the host's
   world, the host opens the domain team at the entrance, and all three enter together.
 - [ ] **In-game:** in the same setup, C declines; C's matching stops and the host keeps matching.
+- [ ] **In-game:** two clients start the general match of an open minigame event; both get the
+  confirm prompt, and after both accept the team forms.
 - [ ] **In-game:** two clients start card game matching; both get the confirm prompt, both accept
   and both load into one duel table.
 - [ ] **In-game:** challenge a tavern NPC to a card duel; the table loads, the opening hand and
@@ -892,9 +908,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   port `DungeonMatchPool::computeBestMatchTeam`'s comparator with golden cases; implement.
 - [x] `matching/service.rs`: actor, pushes, member reports, syncs, node status removal.
 - [ ] `matching/service.rs`: the duel creation for formed card game teams.
-- [ ] Load the match tables in multi (dungeon type and sub type, `MatchNewRuleExcelConfigData`,
-  `MpPlayMatchExcelConfigData`, the general counts) and open the mp play, general and card game
-  pools; waits on 036's pack loading task.
+- [x] Load `MpPlayMatchExcelConfigData` and the general counts in multi and open the mp play and
+  general pools.
+- [ ] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
+  confirmed on the 7.2 client, and open the card game pool with the duel creation.
 - [ ] `gcg/wire.rs` against 076's first stage types, golden tests first.
 - [ ] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
 - [ ] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
@@ -966,3 +983,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   them, but multi serves the two topics apart, so the order holds per topic only and an update
   can still overtake a removal (Open questions 1). It removes a listing once a non-transfer leave
   goes ahead (an aborted, re-entered leave sends nothing).
+- [11-20-2026] (18:06:07) On `feat/multi-coop-listing-match-tables`: `MatchExcelConfigData`
+  (`MatchRow`, the scrambled counts named by value, agent) and `MpPlayMatchExcelConfigData`
+  (`MpPlayMatchRow`) load with `Area::Dungeon` (`DungeonTables::{matches, mp_play_matches}`);
+  `DungeonPlayers` is now `MatchSizes`, which sizes the mp play and general pools, and both open;
+  an id without a row and every card game unit still answer `MP_MATCH_PLAY_NOT_OPEN`. From 033:
+  `joinable` drops only the viewer and its blacklist, since the game lists no guest, refusing
+  player or full world any more. The new tests were seen failing first. One in-game check added
+  for the general match, unrun (waits on 071).

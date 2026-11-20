@@ -1402,13 +1402,13 @@ friend_caps_at_ask = false  # official checks friend caps at accept only
 Mail caps are read from `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), which 017 loads
 as `ConstValues` in `Area::Item`, so multi reads the game's `[resources]` and `run` loads
 `Area::Item` and `Area::Dungeon` on a blocking thread, after the twin and partition count checks;
-the social caps come from the same table (above), and the dungeon rows give 037's match sizes
-(`DungeonPlayers`, 2 for `DUNGEON_CHESS`). `MailExcelConfigData` is not one of 017's tables, so
-template `expireDays` is still not read. Services take their caps as arguments
-(`MailService::new(broker, config, caps)`, `SocialService::new(broker, config, limits)`), so their
-tests pass caps directly. Not loaded yet, though the human answer names them: the rest of the match
-rules (037's dungeon sub types, `MatchNewRuleExcelConfigData`, `MpPlayMatchExcelConfigData`; no 017
-table and unconfirmed field names) and the `Server/ActivitySchedule` overlay (no reader in
+the social caps come from the same table (above), and the dungeon area gives 037's match sizes
+(`MatchSizes`: 2 for `DUNGEON_CHESS`, the mp play and general match rows). `MailExcelConfigData`
+is not one of 017's tables, so template `expireDays` is still not read. Services take their caps
+as arguments (`MailService::new(broker, config, caps)`, `SocialService::new(broker, config,
+limits)`), so their tests pass caps directly. Not loaded yet, though the human answer names them:
+the rest of the match rules (037's dungeon sub types and `MatchNewRuleExcelConfigData`, whose
+field names are unconfirmed) and the `Server/ActivitySchedule` overlay (no reader in
 `open-shen-resources`).
 
 ### Metrics
