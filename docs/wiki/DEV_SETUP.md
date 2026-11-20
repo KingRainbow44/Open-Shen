@@ -89,16 +89,20 @@ To debug one server under a debugger or with a fresh build, run it on your machi
 rest of the dev stack. The hub socket normally sits in a Docker volume that only root can reach,
 so start the stack with `resources/dev-hub-override.yml`: it bind-mounts a folder of yours in
 place of the `hub` volume and runs the containers in your group, which is what lets your process
-and theirs open each other's sockets.
+and theirs open each other's sockets. This needs rootful Docker on Linux: rootless Docker and
+Podman map the containers' ids to other host ids, and Docker Desktop's VM does not pass a Unix
+socket through a bind mount.
 
 ```sh
-export OPEN_SHEN_PACK=$PWD/pack/7.2 OPEN_SHEN_HUB_DIR=/tmp/open-shen-hub OPEN_SHEN_GID=$(id -g)
+export OPEN_SHEN_PACK=$PWD/pack/7.2 OPEN_SHEN_GID=$(id -g)
+export OPEN_SHEN_HUB_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/open-shen-hub
 mkdir -p "$OPEN_SHEN_HUB_DIR" && chmod 770 "$OPEN_SHEN_HUB_DIR"
 docker compose -f resources/dev-compose.yml -f resources/dev-hub-override.yml up --build -d
 ```
 
-Every later `docker compose` command on the stack repeats both `-f` and needs the three
-variables.
+Keep the folder out of `/tmp`: the stack restarts after a reboot, and the override refuses to
+start when the folder is missing rather than let Docker create it owned by root. Every later
+`docker compose` command on the stack repeats both `-f` and needs the three variables.
 
 Then stop the server's container and start it from `cargo run` with the stack's settings. For the
 game:

@@ -50,9 +50,10 @@ Files the servers and their deployments read at run time: config, keys, compose 
     `http://127.0.0.1:8080` and log in; the avatar spawns. Then `docker compose -f
     resources/dev-compose.yml restart node` while in the world; walking continues and a second
     client can still log in afterwards.
-- `dev-hub-override.yml`: Swaps the `hub` volume for a bind of `OPEN_SHEN_HUB_DIR` and runs every
-  server as uid 10001 in group `OPEN_SHEN_GID`, so a server from `cargo run` on the host joins the
-  dev stack without root (DEV_SETUP); added after `dev-compose.yml`.
+- `dev-hub-override.yml`: Swaps the `hub` volume for a bind of `OPEN_SHEN_HUB_DIR`, which must
+  already exist, and runs every server as uid 10001 in group `OPEN_SHEN_GID`, so a server from
+  `cargo run` on the host joins the dev stack without root (DEV_SETUP); added after
+  `dev-compose.yml`.
   - [ ] **In-game:** follow DEV_SETUP's "Running one server from `cargo run`" for the game: stop
     the game container, start `open-shen-game` on the host, log in; the avatar spawns and the
     host game's log shows the player.
