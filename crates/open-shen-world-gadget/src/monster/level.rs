@@ -209,10 +209,8 @@ mod tests {
     /// The monster's max HP and current HP after it lost half its HP and a guest arrived.
     fn hp_after_a_guest_joins(kind: SceneKind) -> (f32, f32) {
         let (mut harness, monster) = damaged_mp_hili(kind, 50.0);
-
         harness.add_guest();
         rescale_monsters(&mut harness.world);
-
         hp(&harness, monster)
     }
 
