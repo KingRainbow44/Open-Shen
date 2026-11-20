@@ -853,6 +853,25 @@ mod tests {
         fake(node, |node| node.route(&node::SERVER_LIST), answer).await
     }
 
+    /// The partition owning `UID` among `multi_servers(bus, 2)`.
+    fn owner() -> Partition {
+        PartitionMap::new(2.try_into().unwrap()).of_uid(UID)
+    }
+
+    /// Answers `offline_op.add` on `owner()` with `retcode`, and keeps each add.
+    async fn offline_adds(
+        bus: &InProcessBus,
+        retcode: Retcode,
+    ) -> UnboundedReceiver<AddOfflineOpReq> {
+        let answer = move |_: &AddOfflineOpReq| AddOfflineOpRsp {
+            retcode: retcode.0,
+            ..AddOfflineOpRsp::default()
+        };
+        let multi = broker(bus, ServiceKind::Multi, 1);
+        let pick = |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
+        fake(multi, pick, answer).await
+    }
+
     async fn game(bus: &InProcessBus, id: u32) -> Service<AdminCommandReq, AdminCommandRsp> {
         let game = broker(bus, ServiceKind::Game, id);
         let route = game.route_to(&game::ADMIN_COMMAND, ServerId::new(id).unwrap());
@@ -998,14 +1017,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::SAVE_WAIT, 2)]).await;
         let _servers = multi_servers(&bus, 2).await;
-        let answer = |_: &AddOfflineOpReq| AddOfflineOpRsp {
-            seq: 4,
-            ..AddOfflineOpRsp::default()
-        };
-        let multi = broker(&bus, ServiceKind::Multi, 1);
-        let owner = PartitionMap::new(2.try_into().unwrap()).of_uid(UID);
-        let pick = move |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner.0);
-        let mut adds = fake(multi, pick, answer).await;
+        let mut adds = offline_adds(&bus, Retcode::SUCC).await;
         let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus).run(give()).await;
@@ -1019,6 +1031,31 @@ mod tests {
         let item = grant.items[0].clone();
         assert_eq!((item.item, item.count), (202, 1000));
         assert_eq!(grant.reason, GM_REASON);
+    }
+
+    #[tokio::test]
+    async fn an_offline_grant_the_queue_refuses_carries_multis_retcode() {
+        let refusals = [
+            (
+                Retcode::PLAYER_NOT_EXIST,
+                AdminError::NotFound(format!("player {UID}")),
+            ),
+            (
+                Retcode::OFFLINE_OP_FULL_LENGTH,
+                AdminError::Rejected(Retcode::OFFLINE_OP_FULL_LENGTH),
+            ),
+        ];
+        for (retcode, refused) in refusals {
+            let bus = InProcessBus::new();
+            let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+            let _servers = multi_servers(&bus, 2).await;
+            let _adds = offline_adds(&bus, retcode).await;
+            let _audits = answered_audits(&bus).await;
+
+            let ran = router(&bus).run(give()).await;
+
+            assert_eq!(ran, Err(refused), "{retcode:?}");
+        }
     }
 
     #[tokio::test]
@@ -1064,6 +1101,25 @@ mod tests {
         answer(&mut game, not_here()).await;
 
         assert_eq!(run.await.unwrap(), Err(AdminError::PlayerOffline(UID)));
+    }
+
+    #[tokio::test]
+    async fn a_grant_after_a_second_not_here_is_queued_through_multi() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
+        let mut game = game(&bus, 2).await;
+        let _servers = multi_servers(&bus, 2).await;
+        let mut adds = offline_adds(&bus, Retcode::SUCC).await;
+        let _audits = answered_audits(&bus).await;
+        let router = router(&bus);
+
+        let run = tokio::spawn(async move { router.run(give()).await });
+        answer(&mut game, not_here()).await;
+        answer(&mut game, not_here()).await;
+
+        assert_eq!(run.await.unwrap().unwrap().lines, ["queued for next login"]);
+        assert_eq!(adds.recv().await.unwrap().uid, UID.0);
+        assert!(adds.try_recv().is_err());
     }
 
     #[tokio::test]
