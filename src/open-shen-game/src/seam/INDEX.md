@@ -235,7 +235,7 @@ and info hooks, and the moderation callout.
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
-  player-core's `map_areas`.
+  player-core's `map_areas` of the world owner.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.
