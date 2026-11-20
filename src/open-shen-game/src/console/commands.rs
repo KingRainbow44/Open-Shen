@@ -5,7 +5,7 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, GrantItemsOp, QuestAction, QuestOp, SetPropOp, SpawnKind, SpawnOp,
+    AdminOp, GodmodeOp, GrantItemsOp, HealOp, QuestAction, QuestOp, SetPropOp, SpawnKind, SpawnOp,
     TeleportOp, admin_op,
 };
 use open_shen_types::{ItemCount, ItemId};
@@ -93,6 +93,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.quest"),
             target: TargetRule::Online,
             kind: SpecKind::Op(quest),
+        },
+        CommandSpec {
+            name: "heal",
+            aliases: &["h"],
+            usage: "heal",
+            summary: "revive the field team and refill its HP",
+            node: Some("command.heal"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(heal),
         },
         CommandSpec {
             name: "openstate",
@@ -237,6 +246,10 @@ fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgErro
         force,
         ..QuestOp::default()
     })))
+}
+
+fn heal(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    Ok(op(admin_op::Op::Heal(HealOp::default())))
 }
 
 fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
@@ -456,6 +469,15 @@ mod tests {
         );
         assert_eq!(parse(quest, ""), Err(ArgError::Missing("accept or finish")));
         assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
+    }
+
+    #[test]
+    fn heal_takes_no_arguments() {
+        assert_eq!(parse(heal, ""), Ok(admin_op::Op::Heal(HealOp::default())));
+        assert_eq!(
+            parse(heal, "all"),
+            Err(ArgError::TrailingArgs("all".to_owned()))
+        );
     }
 
     #[test]

@@ -13,14 +13,18 @@ use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, QuestAction, QuestOp, SetPropOp,
     SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
-use open_shen_types::{GadgetId, ItemCount, MonsterId, QuestId, Retcode, SceneId, Vec3};
-use open_shen_world_combat::{GmInvincible, StaminaReason, change_stamina, set_temporary_stamina};
+use open_shen_types::{GadgetId, ItemCount, LifeState, MonsterId, QuestId, Retcode, SceneId, Vec3};
+use open_shen_world_combat::{
+    GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_stamina, heal,
+    revive, set_temporary_stamina,
+};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::team::on_field;
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
@@ -64,9 +68,9 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(admin_op::Op::Quest(op)) => quest(world, player, op),
+        Some(admin_op::Op::Heal(_)) => heal_team(world, player),
         Some(
-            admin_op::Op::Heal(_)
-            | admin_op::Op::Kick(_)
+            admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
             | admin_op::Op::Announce(_)
             | admin_op::Op::SendMail(_),
@@ -347,6 +351,23 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
     }
 }
 
+/// Official GM `REVIVE`: every field avatar of the player alive, then refilled under `ADD_GM`.
+fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
+    let team = on_field(world, player);
+    for &avatar in &team {
+        let dead = world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Dead);
+        if dead {
+            revive(world, avatar, ReviveHp::Ratio(1.0), HpReason::AddGm)
+                .map_err(|error| ExecError::Custom(error.to_string()))?;
+        }
+        heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
+    }
+
+    Ok(vec![format!("healed {} avatars", team.len())])
+}
+
 /// By canonical name only: on this game the name may be another command's alias.
 fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
     let registry = world
@@ -375,8 +396,9 @@ mod tests {
 
     use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::prelude::{
-        GameData, Outbox, PlayerIndex, Registrar, Registry, SaveEnvelope, Schedule, SettleLimits,
-        SignalQueue, Stamina, StaminaValue, WallClock, WorldInit, WorldKind, settle, spawn_player,
+        GameData, Outbox, PlayerIndex, PropMap, PropSource, PropSources, Registrar, Registry,
+        SaveEnvelope, Schedule, SettleLimits, SignalQueue, Stamina, StaminaValue, WallClock,
+        WorldInit, WorldKind, settle, spawn_object, spawn_player,
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
@@ -386,8 +408,13 @@ mod tests {
         QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
         Table, TypeName, WeaponTables,
     };
-    use open_shen_types::{ItemId, MainQuestId, Uid, UnixMillis};
+    use open_shen_transport::admin::HealOp;
+    use open_shen_types::{
+        EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, Uid, UnixMillis,
+    };
     use open_shen_world_combat::StaminaRecovery;
+    use open_shen_world_combat::{DieInfo, FightProps, refresh, set_hp_ratio, set_life_state};
+    use open_shen_world_scene::team::OnField;
 
     use super::*;
     use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
@@ -800,6 +827,54 @@ mod tests {
         let unset_text = "quest refused: the action is neither accept nor finish";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(quests.state(NEXT), QuestState::None);
+    }
+
+    /// An avatar of `player` with 1000 max HP, alive and full, on the field at `slot` if any.
+    fn team_avatar(world: &mut World, player: Entity, seq: u32, slot: Option<u8>) -> Entity {
+        let uid = world.get::<PlayerUid>(player).unwrap().0;
+        let avatar = spawn_object(world, player, Guid::new(uid, seq)).unwrap();
+        world.entity_mut(avatar).insert(PropSources::default());
+
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
+        world.entity_mut(avatar).insert((props, Life::ALIVE));
+        set_hp_ratio(world, avatar, 1.0);
+
+        if let Some(slot) = slot {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
+            world.entity_mut(avatar).insert(OnField { slot, weapon_id });
+        }
+        avatar
+    }
+
+    fn hp(world: &World, avatar: Entity) -> (f32, LifeState) {
+        let props = world.get::<FightProps>(avatar).unwrap();
+        (props.cur_hp(), world.get::<Life>(avatar).unwrap().state)
+    }
+
+    #[test]
+    fn heal_restores_every_team_avatar() {
+        let (mut world, player) = bag_world();
+        let hurt = team_avatar(&mut world, player, 1, Some(0));
+        let dead = team_avatar(&mut world, player, 2, Some(1));
+        let benched = team_avatar(&mut world, player, 3, None);
+        set_hp_ratio(&mut world, hurt, 0.25);
+        set_hp_ratio(&mut world, benched, 0.25);
+        set_life_state(&mut world, dead, LifeState::Dead, DieInfo::default()).unwrap();
+
+        let healed = exec(
+            &mut world,
+            player,
+            &op(admin_op::Op::Heal(HealOp::default())),
+        );
+
+        assert_eq!(healed, reply("healed 2 avatars"));
+        assert_eq!(hp(&world, hurt), (1000.0, LifeState::Alive));
+        assert_eq!(hp(&world, dead), (1000.0, LifeState::Alive));
+        assert_eq!(hp(&world, benched), (250.0, LifeState::Alive));
     }
 
     #[test]

@@ -30,7 +30,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
-  `quest`, `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
+  `quest`, `heal`, `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
   as one `OpenStateChangeNotify`.
   - [ ] **In-game:** on an account still in the opening quests, run `openstate all`; the session
     stays open with no `frames inside one window, closing` line in gate's log, the Paimon menu,
@@ -41,11 +41,14 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
     rises by ten. Send `give Mystic 1`; the reply lists the candidates and nothing is granted.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, quest, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
+  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through `change_stamina` and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
-  skipped with `--force`) or `force_finish`.
+  skipped with `--force`) or `force_finish`. `heal` revives and refills every field avatar of
+  the player through world-combat's `revive` and `heal` under `AddGm`.
+  - [ ] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
+    says `healed <n> avatars` and every team member's HP bar is full again.
   - [ ] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>`
     on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
   - [ ] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the
