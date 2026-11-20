@@ -1,11 +1,13 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
-use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, World};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
+use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+use open_shen_resources::{SubQuestRow, Table};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -82,13 +84,31 @@ const BAN_MP_MODE_DUNGEONS: [&str; 3] = [
     "DUNGEON_MIST_TRIAL",
 ];
 
-/// Official `checkMpModeAvailability` as far as built: plot, dreamland and banned dungeons refuse.
+/// Official `checkMpModeAvailability` as far as built: the dungeon and quest checks.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> bool {
     let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
-    !dungeon.is_some_and(|dungeon| match &dungeon.def.kind {
+    let dungeon_blocks = dungeon.is_some_and(|dungeon| match &dungeon.def.kind {
         DungeonKind::Plot | DungeonKind::Dreamland => true,
         DungeonKind::Other(name) => BAN_MP_MODE_DUNGEONS.contains(&name.as_str()),
         _ => false,
+    });
+
+    let rows = &world.resource::<GameData>().0.quest().subs;
+    let quests_block = world
+        .get::<QuestBook>(player)
+        .is_some_and(|book| quest_blocks_mp(book.quests(), rows));
+
+    !dungeon_blocks && !quests_block
+}
+
+/// Official `PlayerQuestComp::checkMpModeAvailability`: a started `isMpBlock` sub quest refuses.
+fn quest_blocks_mp<'q>(
+    quests: impl IntoIterator<Item = &'q SubQuest>,
+    rows: &Table<SubQuestRow>,
+) -> bool {
+    quests.into_iter().any(|quest| {
+        quest.state == QuestState::Unfinished
+            && rows.get(quest.id).is_some_and(|row| row.is_mp_block)
     })
 }
 
@@ -185,6 +205,7 @@ fn reserved(world: &World, now: UnixMillis) -> usize {
 #[cfg(test)]
 mod tests {
     use open_shen_ecs::prelude::Registry;
+    use open_shen_types::QuestId;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
@@ -233,6 +254,33 @@ mod tests {
             into_dungeon(&mut world, host, kind.clone());
             assert!(!mp_mode_available(&world, host), "{kind:?}");
         }
+    }
+
+    #[test]
+    fn a_started_mp_block_quest_makes_mp_mode_unavailable() {
+        let row = |id: u32, is_mp_block: bool| SubQuestRow {
+            id: QuestId(id),
+            is_mp_block,
+            ..SubQuestRow::default()
+        };
+        let rows = Table::from_rows("subs", vec![row(1, true), row(2, false)]).unwrap();
+        let quest = |id: u32, state: QuestState| SubQuest {
+            id: QuestId(id),
+            state,
+            ..SubQuest::default()
+        };
+
+        assert!(!quest_blocks_mp([], &rows));
+        assert!(!quest_blocks_mp(&[quest(2, QuestState::Unfinished)], &rows));
+        for state in [
+            QuestState::Unstarted,
+            QuestState::Finished,
+            QuestState::Failed,
+        ] {
+            assert!(!quest_blocks_mp(&[quest(1, state)], &rows), "{state:?}");
+        }
+        assert!(quest_blocks_mp(&[quest(1, QuestState::Unfinished)], &rows));
+        assert!(!quest_blocks_mp(&[quest(3, QuestState::Unfinished)], &rows));
     }
 
     #[test]
