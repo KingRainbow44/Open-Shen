@@ -366,11 +366,11 @@ finish removes it.
 
 ### Facts (`facts.rs`)
 
-Superseded by 059's slice A build, pending a human ruling: no `QuestFacts` component exists.
-The quest crate reads world state through `WorldReads` (`reads.rs`), function pointers the game
-seam installs (location, level tags, group gadget state, game clock), and contents refresh only
-on start and at login, as official. Recorded as an agent pick in 001 section 5 and 032; the text
-below stays as the design until the ruling.
+Superseded by 059's slice A build: no `QuestFacts` component exists. The quest crate reads world
+state through `WorldReads` (`reads.rs`), function pointers the game seam installs (location,
+level tags, group gadget state, game clock, group scene, current avatar on scene, group reach),
+and contents refresh only on start and at login, as official. The human accepted this as
+crossing mechanism 8 (001 section 5, 032); the text below is the replaced design.
 
 ```rust
 /// Written only by 032's fact writers; quest reacts on Changed<QuestFacts>.
@@ -743,9 +743,9 @@ Published (mechanism 1, same side and leaf subscribers directly, 032 routes to t
 
 Consumed: `PlayerEvent` (054, directly: items, level, open states, daily refresh feed 059's
 contents and conds); `QuestTrigger` through `trigger` (059, seam routes for world and leaf events);
-`QuestFacts` changes (mechanism 6). Intents pushed are 059's, plus `TransferPlayer` (054) for
-rollback positions. 054 cond evaluators registered at `init_world`: `QuestFinished` and
-`MainQuestFinished`.
+world state read through `WorldReads` (mechanism 8). Intents pushed are 059's, plus
+`TransferPlayer` (054) for rollback positions. 054 cond evaluators registered at `init_world`:
+`QuestFinished` and `MainQuestFinished`.
 
 ## Packets
 
@@ -1097,3 +1097,16 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `unlock_finished_pictures` on `Login` repairs them for parents finished before. Tests:
   `finishing_a_parent_unlocks_its_profile_picture`,
   `login_unlocks_the_pictures_of_parents_finished_before`.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#quest-accept-data`, `079#random-tasks-and-encounter-quests`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
+  `Q<id>ShareConfig.lua` for quests after the 7.1-era set (1,711 of 4,543 main quests have none,
+  e.g. 77900 to 77909); older clients load `Quest/Share/Q<id>ShareConfig` themselves.
+- [11-20-2026] (00:49:30) Human answer on a stale `QuestUpdateQuestVarReq` sequence: follow
+  official 3.4. Its `onQuestUpdateQuestVarReq` returns -1 (`FAIL`) both when no parent is found
+  and when `parent_quest_var_seq` differs from the parent's, and the dispatch lambda writes that
+  as the response retcode. `vars.rs` already answers `FAIL` for both (the earlier
+  `QUEST_NOT_EXIST` was replaced in the quest core review fixes), as the var section above says;
+  nothing changed.
+- [11-20-2026] (00:52:18) Human decision: `WorldReads` is accepted as crossing mechanism 8 (001
+  section 5, 032); the facts section and the consumed list say so, and `QuestFacts` stays unbuilt.

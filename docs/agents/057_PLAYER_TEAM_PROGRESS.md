@@ -149,8 +149,11 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 
 - First login: presets 1 to `default_teams` exist, team 1 holds the born traveler and is current.
   Backup ids start at `default_teams + 1` and are listed in `backup_order`. `default_teams` 4 and
-  `max_teams` 20 are AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, set in `[game.player.teams]`; the
-  in-game check of the 7.2 team screen confirms them.
+  `max_teams` 20 (the 7.x limit, human answer; official 3.4 holds 10), set in
+  `[game.player.teams]`: the preset inserts it as `TeamLimits`, which `init_world` lays over the
+  7.2 constants in `TeamRules`. Config load refuses a `default_teams` other than 4 (official
+  `isFormalTeam` is `team_id <= 4`, and saves keep the presets made at first login) and a
+  `max_teams` below it.
 - `check_setup` rules: the team exists (`CAN_NOT_FIND_TEAM`); 1 to `team_size` guids
   (`FAIL`; base has no count retcode); no duplicates (`DUPLICATE_AVATAR`); each a formal avatar
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
@@ -164,9 +167,10 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   trimmed name is checked by official `checkStrUtf8Len`: empty is `FAIL`, a control char or a
   4-byte char `NICKNAME_UTF8_ERROR`, past `name_max_chars` `NICKNAME_TOO_LONG`. It answers the
   trimmed name and sends no notify. `TEAM_NAME_ILLEGAL` comes only from the word filter, not built.
-- Deleting the selected backup team is `FAIL`.
-- `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is `FAIL`.
-  `del_backup` of an id that is not a backup team is `FAIL`.
+- Deleting the selected backup team is `BACKUP_TEAM_IS_CUR_TEAM`.
+- `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is
+  `FULL_BACKUP_TEAM`. `del_backup` of an id that is not a backup team is
+  `BACKUP_TEAM_ID_NOT_VALID`.
 - Custom teams are the 7.2 client's name for backup teams: `AddCustomTeamReq` and
   `RemoveCustomTeamReq` call `add_backup` and `del_backup`, as the base
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` do. Each change sends
@@ -579,7 +583,7 @@ Rows for 017, named in the 7.2 dump unless marked:
 - `team/presets.rs`: `a_custom_team_takes_the_lowest_free_id`, `removing_a_team_that_is_not_a_backup_is_refused`,
   `a_team_of_five_is_refused`, `a_team_with_a_duplicate_avatar_is_refused`,
   `an_avatar_on_an_expedition_cannot_join_a_team`, `a_trial_avatar_cannot_join_a_preset`,
-  `a_backup_team_gets_the_next_id_and_stops_at_twenty`,
+  `backups_take_the_lowest_free_id_up_to_twenty_teams`,
   `the_selected_backup_team_cannot_be_deleted`, `a_team_name_over_sixteen_chars_is_refused`.
 - `team/active.rs`: `editing_the_selected_team_rewrites_active_team`,
   `editing_another_team_leaves_active_team_unchanged`,
@@ -633,7 +637,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   loading screen.
 - [ ] **In-game:** rename a team; the new name shows on the party setup screen after a relog.
 - [ ] **In-game:** add custom teams from the team screen until the client stops offering more, then
-  remove one; the count stops at 20, and the removed team is gone after a relog.
+  remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen,
+  and the removed team is gone after a relog.
 - [ ] **In-game:** put two Pyro avatars in the team; the resonance icon shows Fervent Flames and
   attack rises on the attributes page.
 - [ ] **In-game:** walk to a locked teleport waypoint and activate it; the unlock animation plays,
@@ -846,3 +851,29 @@ None.
   `a_transient_dungeons_points_are_not_saved`, seen failing first). They stay in memory until
   logout, so a second run of that dungeon in one login still sees them; clearing them when the
   dungeon despawns needs a world-scene despawn hook from a crate above both (not built).
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the
+  `TeamCounterAvatars` lists. Moon phase avatars are the groups `FeatureTagGroupExcelConfigData`
+  tags with 2001 (`MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`), Hexenzirkel avatars the twelve
+  `HexenzirkelTopicExcelConfigData` `avatarId`s (044's line). Both notifies still lack a 7.2 cmd id,
+  a protocol gap (009's line).
+- [11-20-2026] (00:45:10) Human answer applied on `fix/player-core-answer-batch`: the backup team
+  limit is 20 teams in all (7.x), not official 3.4's 10; `TeamRules.max_teams` defaults to 20, so
+  backup ids run 5 to 20. The 04:57:06 correction's 10-team limit is replaced. Test
+  `backups_take_the_lowest_free_id_up_to_twenty_teams`; no new in-game check.
+- [11-20-2026] (01:35:37) Review fix on `fix/player-core-answer-batch`: `[game.player.teams]` is
+  read. Design: player-core gains `TeamLimits { default_teams, max_teams }` (4 and 20); the
+  game's `WorldPreset` inserts it from the section, and `init_world` builds `TeamRules` from the
+  7.2 constants with those two limits laid over them; `load_config` refuses `default_teams` 0 and
+  `max_teams` below `default_teams`. Tests
+  `a_world_takes_the_pack_constants_under_the_preset_team_limits`,
+  `a_preset_world_carries_the_team_limits` and
+  `the_team_section_refuses_no_formal_team_and_fewer_teams_than_formal`, seen failing on
+  `todo!()`. The 20-team in-game check is now recorded on `presets.rs` in `src/team/INDEX.md`, and
+  a `max_teams = 10` check on `preset.rs` in the game's index.
+- [11-20-2026] (01:47:08) Review fix on `fix/player-core-answer-batch`: `load_config` refuses a
+  `default_teams` other than 4, since official `isFormalTeam` fixes the formal teams at 4 and saves
+  are never migrated. Test
+  `the_team_section_refuses_other_than_four_formal_teams_and_fewer_teams_than_formal`, seen
+  failing first. The team-limit in-game checks now expect 16 custom teams (20 in all) and, at
+  `max_teams = 10`, six custom teams accepted and the seventh refused. The backup retcodes above
+  now match `presets.rs`.

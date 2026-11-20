@@ -217,12 +217,15 @@ refused the text (official handlers). A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
 holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, else
 `CAN_NOT_FIND_AVATAR`; an avatar 056 hides counts as not owned), with that avatar's costume and
-the picture kept; base `SetPlayerHeadImageReq` carries only the avatar id (the official 3.4 field),
-so no picture is checked here. The modern request carries only `profile_picture_id`
-(Starlight-Protocol V70: command 1163, field 4); the 7.2 request's command id and field number are
-unrecovered, and base has no `profile_picture_id` field, so that path waits on the protocol
-repository. Any profile
-change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+the picture kept. The modern request carries only `profile_picture_id` (Starlight-Protocol V70:
+command 1163, field 4; the 7.2 client: command 22526, field 3), which base
+`SetPlayerHeadImageReq` holds as field 2 beside the 3.4 `avatar_id`; the handler reads only
+`avatar_id` today, so a 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR` until a picture id
+path is built. That path has no 3.4 counterpart: official `setProfilePicture` is the avatar and
+costume path already built, and the request shape comes from Starlight-Protocol V70 and the 7.2
+client. The special pictures the profile picture page lists come from `GetProfilePictureDataRsp`
+(base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at 5), which nothing answers
+yet. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
@@ -700,6 +703,12 @@ pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenSta
 pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId>;
 /// Item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
+/// One change notify holding only the states that changed, none when nothing did.
+pub fn set_many(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+);
 ```
 
 - The server opens a closed row by itself when it has `defaultState`, or when it has conds and
@@ -722,6 +731,11 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
   level walk with no gain, so a finished ascension quest lifts the cap.
 - At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
   `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
+  `set_many` is for admin batches (034's `openstate all`, about 700 rows in 7.2): one
+  `OpenStateChangeNotify` with every state whose last given value differs from the stored one,
+  an `OpenStateChanged` per such state, so the client reacts to one notify instead of about 700
+  (gate's frequency limit counts client frames only, see Progress). `set` is `set_many` of one
+  entry.
 - A row with no cond and no `defaultState` stays closed until something sets it.
 - `SetOpenStateReq { key, value }` is the official `setOpenStateByClient`: a row missing from the
   pack or without `allowClientOpen` is `FAIL`, any other value is set as sent, and the response
@@ -1613,6 +1627,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   request for its special picture list; not in base) and asking for a picture by id (base
   `SetPlayerHeadImageReq` has no `profile_picture_id`), so no locked picture can be refused yet.
   The name card list after a relog waits on the 7.2 command id of `GetAllUnlockNameCardReq`. In-game check recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
+- [11-19-2026] (22:37:11) Human request from the in-game session: `open_state::set_many` sends one
+  `OpenStateChangeNotify` with only the changed entries (none when nothing changed) and emits
+  `OpenStateChanged` per changed state; `set` is `set_many` of one entry, so its notify is
+  unchanged. Test seen failing on `todo!()` first:
+  `set_many_sends_one_notify_holding_only_the_changed_states`. `recheck` still sends one notify per
+  opened state, as official `setOpenState` does.
 - [11-19-2026] (22:45:00) Review fixes (`fix/player-core-profile-pictures`): the picture design
   names the 7.x `GetProfilePictureDataReq`/`Rsp` and the `profile_picture_id` request instead of a
   login list and unlock notify; neither is in base, so both are protocol follow-ups, as is the 7.2
@@ -1620,3 +1640,20 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   036's `PlayerBrief` gains `head_picture_id` and 066's briefs carry it, so friends see the worn
   picture; 055's `useOnGain` grant emits `ItemUsed`. The `profile.rs` and `grant.rs` in-game checks
   name what they wait on.
+- [11-19-2026] (22:59:00) Review fixes: `set_many` compares each state's last given value with
+  the value before the call, so `[(30, 1), (30, 0)]` on a closed 30 sends nothing (test
+  `set_many_compares_against_the_value_before_the_call`, seen failing first). The session close
+  that prompted `set_many`, from the human's session log: gate's `packets_per_window` (300 client
+  frames a second by default) counts only client frames. About a second after the 710 one-entry
+  notifies, the client sent 287 empty frames of cmd id 6949, which the 7.2 table does not map
+  (normally at most 8 a second), within 150 ms, and gate logged `301 frames inside one window,
+  closing`. The log does not show whether the client sends that cmd per notify or per opened
+  state; if `openstate all` still closes the session, find the flooding cmd in gate's inbound log
+  instead of batching further.
+- [11-19-2026] (23:12:04) From 009's third static recovery and its review fixes: base
+  `SetPlayerHeadImageReq` gains `profile_picture_id` (2), which the 7.2 client sends alone on 22526
+  at 3, and base gains `GetProfilePictureDataReq` and `GetProfilePictureDataRsp` (1734, 1735; 7.2
+  21907 and 27386, `special_profile_picture_list` at 5). Not built here: `on_set_head_image` still
+  reads only `avatar_id`, so every 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR`, and
+  nothing answers `GetProfilePictureDataReq`; both belong to the profile picture work in
+  player-core. The design above is corrected to match.

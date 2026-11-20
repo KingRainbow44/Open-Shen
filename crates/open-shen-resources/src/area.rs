@@ -24,7 +24,7 @@ use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow,
 };
-use crate::excel::dungeon::DungeonChallengeRow;
+use crate::excel::dungeon::{DungeonChallengeRow, DungeonPassRow, DungeonRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
@@ -174,6 +174,8 @@ const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcel
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
+const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
+const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -316,6 +318,8 @@ pub struct NpcTables {
 #[derive(Debug, Default)]
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
+    pub dungeons: Table<DungeonRow>,
+    pub passes: Table<DungeonPassRow>,
 }
 
 #[derive(Debug, Default)]
@@ -914,12 +918,18 @@ impl DungeonTables {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
+            dungeons: load.read_table(DUNGEON_EXCEL),
+            passes: load.read_table(DUNGEON_PASS_EXCEL),
         };
         load.finish(tables)
     }
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
-        vec![self.challenges.len()]
+        vec![
+            self.challenges.len(),
+            self.dungeons.len(),
+            self.passes.len(),
+        ]
     }
 }
 

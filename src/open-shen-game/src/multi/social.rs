@@ -3,10 +3,11 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use bevy_ecs::query::QueryState;
 use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::{
-    Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
-    With, World,
+    Changed, Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid,
+    Registrar, With, World,
 };
 use open_shen_feature_social::call::{
     self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
@@ -24,9 +25,11 @@ use open_shen_transport::proto::{
     SetFriendRemarkReq, UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_world_scene::enter::ScenePresence;
 use tracing::{debug, warn};
 
 use super::{ServerCalls, calls};
+use crate::coop::judge::mp_mode_available;
 
 /// Multi's cap on the uids of one `brief.get`.
 const BRIEFS_PER_CALL: usize = 100;
@@ -35,9 +38,12 @@ const BRIEFS_PER_CALL: usize = 100;
 #[derive(Component)]
 struct BriefChanged;
 
-/// Runtime only: the `last_active_ms` this session last published.
+/// Runtime only: what this session last published.
 #[derive(Component)]
-struct LastPublished(u64);
+struct LastPublished {
+    at_ms: u64,
+    mp_available: bool,
+}
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
@@ -46,7 +52,8 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, publish_brief);
     r.on_player(PlayerPhase::Leaving, publish_brief);
     r.react(|schedule| {
-        schedule.add_systems(publish_changed_briefs.in_set(Phase::Player));
+        let publish = (mark_moved_availability, publish_changed_briefs).chain();
+        schedule.add_systems(publish.in_set(Phase::Player));
     });
 }
 
@@ -388,6 +395,19 @@ fn mark_changed(world: &mut World, player: Entity) {
     }
 }
 
+/// A scene change can take the player into or out of a dungeon that refuses co-op.
+fn mark_moved_availability(
+    world: &mut World,
+    moved: &mut QueryState<Entity, Changed<ScenePresence>>,
+) {
+    let moved: Vec<Entity> = moved.iter(world).collect();
+    for player in moved {
+        if availability_moved(world, player) {
+            mark_changed(world, player);
+        }
+    }
+}
+
 /// Once per react pass, so a level-up and its new world level go out in one brief.
 fn publish_changed_briefs(world: &mut World) {
     let mut changed = world.query_filtered::<Entity, With<BriefChanged>>();
@@ -407,7 +427,7 @@ fn publish_brief(world: &mut World, player: Entity) {
         return;
     };
 
-    let mut brief = profile::brief(world, player);
+    let mut brief = brief_of(world, player);
     stamp(world, player, &mut brief);
 
     let notify = UpdatePlayerBriefNotify {
@@ -427,21 +447,42 @@ fn publish_brief(world: &mut World, player: Entity) {
     });
 }
 
+/// Official `fillMpBriefData`, reading `checkMpModeAvailability` at publish time.
+fn brief_of(world: &World, player: Entity) -> PlayerBrief {
+    PlayerBrief {
+        mp_available: mp_mode_available(world, player),
+        ..profile::brief(world, player)
+    }
+}
+
+/// A published brief whose `mp_available` no longer holds; nothing published yet is not stale.
+fn availability_moved(world: &World, player: Entity) -> bool {
+    world
+        .get::<LastPublished>(player)
+        .is_some_and(|last| last.mp_available != mp_mode_available(world, player))
+}
+
 /// Strictly after the last publish, so multi orders two publishes made in one tick.
 fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
-    let last = world.get::<LastPublished>(player).map_or(0, |last| last.0);
+    let last = world
+        .get::<LastPublished>(player)
+        .map_or(0, |last| last.at_ms);
     brief.last_active_ms = brief.last_active_ms.max(last + 1);
-    world
-        .entity_mut(player)
-        .insert(LastPublished(brief.last_active_ms));
+    let published = LastPublished {
+        at_ms: brief.last_active_ms,
+        mp_available: brief.mp_available,
+    };
+    world.entity_mut(player).insert(published);
 }
 
 #[cfg(test)]
 mod tests {
     use open_shen_common::proto::ChatMessageBin;
     use open_shen_transport::proto::{ChatReceived, FriendAdded};
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::coop::testing::{self, GUEST, HOST};
 
     const LOW: Uid = Uid(100_000_001);
     const HIGH: Uid = Uid(100_000_002);
@@ -458,6 +499,35 @@ mod tests {
         assert_eq!(log.note(start + WARN_EVERY), Some(2));
         assert_eq!(log.note(start + WARN_EVERY + second), None);
         assert_eq!(log.note(start + 5 * WARN_EVERY), Some(1));
+    }
+
+    #[test]
+    fn a_login_brief_before_any_scene_and_a_hosts_with_guests_are_available() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        world.entity_mut(host).remove::<ScenePresence>();
+        assert!(brief_of(&world, host).mp_available);
+        assert_eq!(brief_of(&world, host).uid, HOST.0);
+
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert!(brief_of(&world, host).mp_available);
+    }
+
+    #[test]
+    fn only_a_published_availability_that_no_longer_holds_has_moved() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        assert!(!availability_moved(&world, host));
+
+        let mut brief = brief_of(&world, host);
+        stamp(&mut world, host, &mut brief);
+        assert!(!availability_moved(&world, host));
+
+        brief.mp_available = false;
+        stamp(&mut world, host, &mut brief);
+        assert!(availability_moved(&world, host));
     }
 
     #[test]

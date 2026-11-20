@@ -71,9 +71,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::social`: the server contact (uid 99) first in every friend list; with
   `[game.console] chat`, lines sent to it run as console commands under the player's own
   permissions and are answered as chat lines from it.
-- The `multi` Cargo feature (in `all-servers`) and `open_shen::servers::multi`; the all-in-one
-  does not start multi yet. `[multi]` with `services`, `partitions`, `serve`, `cache_idle_ms` and
-  `max_inflight`, the three numbers refused at 0, and broker subjects
+- The `multi` Cargo feature (in `all-servers`) and `open_shen::servers::multi`. `[multi]` with
+  `services`, `partitions`, `serve`, `cache_idle_ms` and `max_inflight`, the three numbers refused
+  at 0, and broker subjects
   `R.multi.p<n>.<service>.alive`, `R.dbgate.multi.load`, `R.dbgate.multi.save` and
   `R.dbgate.multi.delete`.
 - The `feature-mail` Cargo feature (in `full` through `all-logic`) and plugin, and
@@ -92,8 +92,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   does not start admin yet. `[admin]` with `listen` (`127.0.0.1:22400`), `max_message_bytes`
   (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
   `[admin.tls]` with `dir` and `names`, required unless `listen` is a loopback address.
+- The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
+  when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
+  every multi service.
+- `[game.debug]` with `auto_born` (false): a login with no avatar is born as Aether named
+  `Traveler`, skipping the born screen.
+- Broker subject `R.dbgate.player.exists`.
+- Multi reads `[resources]` and takes its mail cap and its friend, ask and blacklist caps from the
+  pack's const table; `[multi.social]` `max_friends`, `max_asks` and `max_blacklist` (a count or
+  `"unlimited"`) override the pack, 0 refused.
 
 ### Removed
 
 - `GameServer::new` is no longer public: the stock server is built only through `GameBuilder`,
   and `open_shen_game::stock_registry` is gone.
+- `[multi.social]` `chat_text_max_bytes`: a config setting it no longer loads; chat length is the
+  official 80 characters.

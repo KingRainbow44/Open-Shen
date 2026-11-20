@@ -116,7 +116,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
-  runs `InfoHooks::avatar_left` before it loses `InScene`).
+  runs `InfoHooks::avatar_left` before it loses `InScene`), and their `_except` forms that leave
+  one viewer's notify out.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
@@ -124,6 +125,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
+  `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
+  `spawn_entities` reads the category through (`holds_index` counts an index with the bit too),
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
   `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.

@@ -738,3 +738,5 @@ In-game checks, recorded in the crate's `INDEX.md`:
   the last row is kept); an unresolved tribe open state follows `[game.exploration]
   tribal_open_when_unresolved` (default `true`); 7203 joins the retcode list; the tribe data notify
   takes rank 6900, listed in 031; recovery items moved from Open questions to Tasks.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#server-group-block-and-scene-lua`.

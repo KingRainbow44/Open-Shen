@@ -62,6 +62,8 @@ in `src/`.
   override values, the ability invoke stream, client init, ability sync for late joiners.
 - `open-shen-world-combat/`: Creature combat state: fight props from `PropSources`, HP and its
   guards, life state, energy, in-scene stamina, the combat save parts.
+- `open-shen-world-dungeon/`: Dungeons: definitions and pass rules, one instance per dungeon
+  scene, entering, quitting and restarting, revives and way points, settle and its countdown.
 - `open-shen-world-gadget/`: Gadgets: spawning from group members, states, interact checks,
   chests, world drops and pickup, gather points with respawn, worktops, the gadget save part.
 - `open-shen-world-group/`: Groups: block save units, load and unload around anchors, suites,

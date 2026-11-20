@@ -18,10 +18,6 @@ use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
 /// The official multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
-/// Agent cap; the official `MpChatTextMaxLen` slot in the const table is not recovered.
-const CONTACT_TEXT_MAX_CHARS: usize = 500;
-/// Multi's `chat_text_max_bytes`, checked here first so a long line costs no call.
-const TEXT_MAX_BYTES: usize = 500;
 
 /// Echo, response, then the line for the game's console, so its answer follows both.
 pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateChatReq) {
@@ -31,7 +27,7 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     }
 
     let body = match req.content {
-        Some(Content::Text(text)) => match trimmed(&text, |text| text.len() > TEXT_MAX_BYTES) {
+        Some(Content::Text(text)) => match trimmed(&text) {
             Ok(text) => ChatBody::Text(text.to_owned()),
             Err(retcode) => return respond(world, ctx, retcode),
         },
@@ -49,8 +45,7 @@ fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
     let Some(Content::Text(text)) = content else {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
     };
-    let too_long = |text: &str| text.chars().count() > CONTACT_TEXT_MAX_CHARS;
-    let text = match trimmed(&text, too_long) {
+    let text = match trimmed(&text) {
         Ok(text) => text.to_owned(),
         Err(retcode) => return respond(world, ctx, retcode),
     };
@@ -60,16 +55,10 @@ fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
     request(world, ContactMessage { uid: ctx.uid, text });
 }
 
-/// Trimmed as official 3.4's `onPrivateChatReq` does before its checks.
-fn trimmed(text: &str, too_long: impl Fn(&str) -> bool) -> Result<&str, Retcode> {
+/// Trimmed as official 3.4's `onPrivateChatReq` does before its checks, which multi repeats.
+fn trimmed(text: &str) -> Result<&str, Retcode> {
     let text = text.trim();
-    if text.is_empty() {
-        return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
-    }
-    if too_long(text) {
-        return Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
-    }
-
+    open_shen_common::check_chat_text(text)?;
     Ok(text)
 }
 
@@ -428,10 +417,10 @@ mod tests {
     }
 
     #[test]
-    fn a_line_past_500_characters_is_too_long_after_the_trim() {
+    fn a_line_past_80_characters_is_too_long_after_the_trim() {
         let (mut world, player) = world_with_player();
-        let longest = format!("  {}  ", "é".repeat(500));
-        let too_long = "é".repeat(501);
+        let longest = format!("  {}  ", "é".repeat(80));
+        let too_long = "é".repeat(81);
 
         let longest = say(SERVER_CONTACT_UID, Content::Text(longest));
         on_private_chat(&mut world, &ctx(player), longest);
@@ -439,7 +428,7 @@ mod tests {
         on_private_chat(&mut world, &ctx(player), too_long);
 
         let refused = rsp(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
-        let expected = [notify(&"é".repeat(500)), rsp(Retcode::SUCC), refused];
+        let expected = [notify(&"é".repeat(80)), rsp(Retcode::SUCC), refused];
         assert_eq!(sent(&mut world), expected);
         assert_eq!(pushed(&mut world).len(), 1);
         assert_eq!(world.get::<ContactChat>(player).unwrap().last(2).len(), 1);
@@ -493,21 +482,22 @@ mod tests {
     }
 
     #[test]
-    fn chat_text_over_500_bytes_is_too_long() {
+    fn chat_text_over_80_characters_or_with_an_emoji_is_refused() {
         let (mut world, player) = world_with_player();
         ready(&mut world, player, &[FRIEND.0], &[]);
 
-        let too_long = say(FRIEND, Content::Text("é".repeat(251)));
+        let too_long = say(FRIEND, Content::Text("é".repeat(81)));
         on_private_chat(&mut world, &ctx(player), too_long);
-        let longest = say(FRIEND, Content::Text(format!(" {} ", "é".repeat(250))));
+        let emoji = say(FRIEND, Content::Text("hi \u{1f600}".to_owned()));
+        on_private_chat(&mut world, &ctx(player), emoji);
+        let longest = say(FRIEND, Content::Text(format!(" {} ", "é".repeat(80))));
         on_private_chat(&mut world, &ctx(player), longest);
 
-        assert_eq!(
-            sent(&mut world),
-            [rsp(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG)]
-        );
+        let too_long = rsp(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+        let unsupported = rsp(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
+        assert_eq!(sent(&mut world), [too_long, unsupported]);
         let [call] = calls(&mut world).try_into().unwrap();
-        let body = ChatBody::Text("é".repeat(250));
+        let body = ChatBody::Text("é".repeat(80));
         assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
     }
 

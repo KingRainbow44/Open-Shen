@@ -429,3 +429,12 @@ None.
   update whose reply is lost refetches the mailbox, and a lost claim lists the offline ops. New
   tests were seen failing first. One in-game check added on `src/multi/` for a claim's grant,
   unrun.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#mail-by-reason`.
+- [11-20-2026] (01:03:16) Answer batch (human, 2026-11-19): multi's plain `mail.send` asks dbgate's new
+  `player.exists` (the `player_uid` row, official `isUidExist`) instead of `player.find`, so a
+  best-effort mail to a player in its first session, not yet saved, now lands as official rather
+  than answering `PLAYER_NOT_EXIST`. The durable path for a first session stays: its request ids
+  still make a repeated first login's mails `DUPLICATE`. Admin and global mails carry at most 20
+  items (official muip); the game's mails keep 50. A delivered global mail expires at its window's
+  end (built before, official `expire_time`).

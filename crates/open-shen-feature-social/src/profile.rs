@@ -101,6 +101,7 @@ pub(crate) fn friend_brief(
         show_avatar_info_list: show_avatar_infos(brief),
         profile_picture: Some(picture(brief)),
         is_game_source: true,
+        is_mp_mode_available: brief.mp_available,
         ..FriendBrief::default()
     }
 }
@@ -160,6 +161,7 @@ pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
         show_avatar_info_list: show_avatar_infos(brief),
         show_name_card_id_list: brief.show_name_cards.clone(),
         profile_picture: Some(picture(brief)),
+        is_mp_mode_available: brief.mp_available,
         ..SocialDetail::default()
     }
 }
@@ -451,6 +453,19 @@ mod tests {
 
         assert_eq!(offline.param, 3);
         assert_eq!(online.param, 0);
+    }
+
+    #[test]
+    fn a_friend_brief_and_a_detail_carry_the_published_co_op_availability() {
+        let (world, _) = world_with_player();
+        let mut open = entry(100_000_002, "Aether", true);
+        open.brief.mp_available = true;
+        let closed = entry(100_000_003, "Lumine", true);
+
+        assert!(friend_brief(&world, &open.brief, true, "").is_mp_mode_available);
+        assert!(social_detail(&world, &open).is_mp_mode_available);
+        assert!(!friend_brief(&world, &closed.brief, true, "").is_mp_mode_available);
+        assert!(!social_detail(&world, &closed).is_mp_mode_available);
     }
 
     #[test]

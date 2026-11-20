@@ -2612,6 +2612,7 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-ability",
  "open-shen-world-combat",
+ "open-shen-world-dungeon",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
@@ -2682,6 +2683,7 @@ dependencies = [
  "open-shen-data",
  "open-shen-protobuf",
  "open-shen-protobuf-compiler",
+ "open-shen-resources",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",
@@ -3087,6 +3089,24 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "open-shen-world-dungeon"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-combat",
+ "open-shen-world-gadget",
+ "open-shen-world-group",
  "open-shen-world-scene",
  "thiserror",
  "tracing",

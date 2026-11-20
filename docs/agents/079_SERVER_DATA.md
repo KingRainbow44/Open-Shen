@@ -1,0 +1,838 @@
+# Human - Server Data
+
+For the avatars, the **client recovery** is the best way for that.
+
+*For other things, such as the upcoming features for future quests, Lua groups, etc.* **make
+careful note of how to recover them** from __server-side data__.
+
+"Note what packets we would have to record and how to record the data in each in order to create
+the resources that we do not have, precisely because they are server-sided."
+
+Some data (like Lua controller scripts) may never be recovered, as they are server-side-only. But,
+if you record them, we are able to make guesses toward them in the future.
+
+Put this in a centralized place so that way, it is easy for agents to build server-side packet
+recovery tools in the future. We need a **central hub** that all agents from here on out (and you
+should deploy a sub-agent to collect all the existing data) will write to when they encounter a
+truely "server-side-only" resources problem.
+
+---
+
+# Agent - Server Data
+
+The hub for resources the server needs that neither the supplied pack nor the 7.2 client holds,
+because only the official server ever had them. Each entry says what is missing, who needs it, and
+which packets a recording of real play would have to capture to rebuild it, field by field. A
+future recovery tool reads this file as its spec.
+
+## What belongs here
+
+- **Here:** data that lives only on the official server: server-side Lua (group, controller and
+  quest scripts), server-only excel columns and tables, drop and reward tables the client never
+  receives, server timers and schedules, and anything else no client file carries.
+- **Not here:** data the 7.2 client holds in its binary or assets, even when the supplied pack
+  lacks it. Recover that from the client and record the gap in the owning plan.
+- **Not here:** pack rows that are merely empty or absent but could be filled by hand from known
+  game data; `docs/wiki/missing-resources/` lists those.
+
+Not sure which? Write the entry, mark `Recoverable` as `unknown`, and say what would settle it.
+
+## Writing an entry
+
+Every agent that meets a server-side-only gap adds an entry here in the same change, and links it
+from the owning plan's text (`079#<anchor>`). Append to the end of `## Entries`; never edit
+another agent's entry except to add a dated line under it. Keep it to what a recovery tool needs.
+
+```md
+### <Resource name>
+
+- **Plans:** `NNN_NAME.md` (crate or file that reads it).
+- **Missing:** the table, script or field, and what the server does without it today.
+- **Why server-side:** why no client file carries it.
+- **Packets:** each message to record, with direction, the 7.2 cmd id if known (or "unmapped"),
+  and the in-game action that makes the server send it.
+- **Derivation:** which fields of each packet map to which resource field, and how many
+  recordings it takes (one per group, per level, per day of a schedule).
+- **Recoverable:** full | partial (say what stays a guess) | guess only | unknown.
+- **Recorded:** `[MM-DD-YYYY]` and plan or task.
+```
+
+## Progress
+
+- [11-19-2026] (22:18:37) Review fixes: the quest share config and team counter entries and the
+  scene meta, subfield name, strongbox set and `autoEnterBag` parts moved out as client recovery,
+  each noted in its owning plan (009, 018, 039, 041, 044, 048, 055 to 058); packet fields
+  corrected; unsettled entries marked `unknown` with a settle step.
+- [11-19-2026] (22:38:47) Second review fixes: the room position and interact distance entries
+  removed (client data: 039's scene points, 048's open task) and the challenge exit-sight rule
+  moved to 047 and 018; the lua key, gear, boss chest, gather, activity cond and auto-pick drop
+  fields corrected (053 told of its lua key row); tower cmd ids and fields and social cmd ids
+  recorded as client recovery in 070 and 066.
+- [11-20-2026] (01:02:31) The Pyro, Hydro and Cryo traveler ability groups are server-side after
+  all (no 7.2 client file holds them; the client gets avatar abilities from the server): entry
+  added, and the "Not here" example that named them dropped.
+
+## Entries
+
+### Server group, block and scene Lua
+
+- **Plans:** `019_LUA.md`, `039_WORLD_SCENE_CORE.md`, `041_WORLD_SCENE_ENTER.md`,
+  `046_WORLD_GROUP.md`, `050_WORLD_DUNGEON.md`, `052_WORLD_HOME.md`, `060_QUEST_TALK_TASKS.md`,
+  `069_FEATURE_EXPLORATION.md` (`open-shen-world-group`, `open-shen-world-scene`, the pack's
+  `Scripts/Scene/`).
+- **Missing:** the 7.2 `Scripts/Scene/` tree. The pack carries the 7.1-era set from
+  AstaPS-Resource: 1,341 of its 2,340 scene folders hold only `scene<id>.lua` with no blocks or
+  groups, 1,467 block scripts its scene files list are absent (scene 1 lacks 44 of 47, scene 102
+  all 30), 91 excel scenes have no folder at all (87 of them dungeon scenes, e.g. 1164, 2420,
+  20155), and 54 dungeons point at one of those. Groups and scenes new in 7.2 do not exist, so
+  their blocks load empty, talk group events have no handler (060: 18 of 41 groups shipped, none
+  handles one), and the home scene set is unchecked. With `world_spawns` on, the fan-made
+  `Server/WorldSpawns` fills spawns only: no suites, triggers, regions or variables. The scene
+  meta file `scene<id>.lua` (bounds, born point, block list) is not here: older clients keep it
+  as their own, so it is client recovery (039, 041).
+- **Why server-side:** official loads these from the server's script folder
+  (`loadAllSceneScript` in hk4e-sources); the client ships its own scene data but
+  no group Lua.
+- **Packets:**
+  - `PlayerEnterSceneNotify` (down, 27748): every scene entry; scene id, entry `pos`.
+  - `SceneEntityAppearNotify` (down, 4469) and `SceneEntityDisappearNotify` (down, 1530): walking
+    a block's area, every suite change.
+  - `GroupSuiteNotify` (down, 22857): a group loading or changing suite; `group_map` group to
+    suite.
+  - `GroupUnloadNotify` (down, 23385): leaving a group's range or a group being removed.
+  - `GadgetStateNotify` (down, 4303), `WorktopOptionNotify` (down, 5287),
+    `ServerGlobalValueChangeNotify` (down, 21972), `LifeStateChangeNotify` (down, 7450):
+    interacting with the group's gadgets and killing its monsters.
+  - `DungeonChallengeBeginNotify` (down, 5314), `ChallengeDataNotify` (down, 3386),
+    `ShowTemplateReminderNotify` (down, 23631), `ServerMessageNotify` (down, 28577): a group
+    starting a challenge or reminder.
+  - `CombatInvocationsNotify` (up, 5791): the player's own position, to place region triggers.
+- **Derivation:** each appearing entity gives a group member. A `SceneMonsterInfo` gives
+  `monster_id`, `block_id`, `pose_id` and `born_type`; a `SceneGadgetInfo` gives `gadget_id`,
+  `born_type`, `gadget_state` and `interact_id`, and its block comes from its group. Both give
+  `group_id` and `config_id`, and the `SceneEntityInfo` around them gives `motion_info` pos and
+  rot. Members seen together after one `GroupSuiteNotify` form that suite. A group's `region`
+  shapes are only bounded by the player positions at which its entities appeared or its suite
+  changed. One recording per group per suite, so a group needs every path through its puzzle
+  played once.
+- **Recoverable:** partial. Members, suites, positions and states are full; triggers, conditions,
+  actions, regions and variables are guess only, from the order in which the packets above follow
+  each player action.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Common Lua module bodies
+
+- **Plans:** `019_LUA.md`, `046_WORLD_GROUP.md`, `050_WORLD_DUNGEON.md`, `051_WORLD_PLAY.md`,
+  `053_SCRIPT_LIB.md` (`open-shen-lua`, the pack's `Scripts/Common/`).
+- **Missing:** 189 of the pack's 395 `Scripts/Common/` modules are stubs (the pack's
+  `report.json` `scriptStubs`). Groups that require one load with fewer triggers than the client
+  expects, and the dungeons and plays built on one never pass by script.
+- **Why server-side:** shared server Lua that group scripts `require`; no client file carries it.
+- **Packets:** as for [Server group, block and scene Lua](#server-group-block-and-scene-lua),
+  played through a group that requires the module. Add `DungeonSettleNotify` (down, 26907) for
+  dungeons and `MultistagePlaySettleNotify` (down, 23332) for plays, sent when the run passes.
+- **Derivation:** a module turns group variables and events into the same packets in every group
+  that uses it, so diffing two groups that require the same module separates the module's part
+  from the group's. One recording per module, more for each branch it takes.
+- **Recoverable:** guess only. The packets show what the module did, never the code.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Scene environment zones
+
+- **Plans:** `049_WORLD_MONSTER_NPC.md` (`open-shen-world-group`, the scene environment spawner),
+  listed in `docs/wiki/missing-resources/scene-env-animals.md`.
+- **Missing:** `Scripts/Scene/<N>/scene<N>_environment.json` zones (`zoneBitType`, area shapes,
+  animal lists) for every scene but 3, 4 and 9, and the scene 3 level-1 areas added after the
+  7.1-era set. Official spawns most crabs, lizards, frogs, butterflies and fireflies from these
+  outside any group; here they appear only by script or the console `spawn` command.
+- **Why server-side:** part of the server's script tree; the client never sees the zone, only
+  the animals.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) and `SceneEntityDisappearNotify` (down,
+  1530) while walking or gliding over an area; `CombatInvocationsNotify` (up, 5791) for the
+  player's own position.
+- **Derivation:** env animals arrive as monsters or gadgets with `group_id` 0. Their `monster_id`
+  or `gadget_id` per area gives the zone's animal list, and the spread of their spawn positions
+  outlines the zone. Several passes per area at different times of day, since some animals are
+  timed.
+- **Recoverable:** partial: animal lists and rough outlines; zone bit types and exact shapes stay
+  a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Gadget and monster controllers
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `045_WORLD_ABILITY_ACTIONS.md`,
+  `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-resources` `GadgetController`,
+  `open-shen-script-world-gadget`, the pack's `Scripts/Gadget/`).
+- **Missing:** the official `GadgetExcelConfig::server_script` column, which names each gadget's
+  controller script, and every controller script new after the 7.1-era set (the pack has 117).
+  The optional `Server/GadgetController.json` overlay is not in the 7.2.0 pack, so no gadget has
+  a controller: `ExecuteGadgetLua` and `ServerLuaCall` ability actions find nothing and drop the
+  event. Monster controller `OnDie` is skipped the same way; 11 monster rows set `serverScript`,
+  and `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice` are missing from the pack.
+- **Why server-side:** the 7.2 `GadgetExcelConfigData` and `ConfigGadget` carry only client
+  script hashes; official reads `server_script` from its own excel and the Lua from its own
+  gadget folder.
+- **Packets:**
+  - `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297): interacting with the
+    gadget.
+  - `GadgetStateNotify` (down, 4303), `EntityPropNotify` (down, 27039),
+    `ServerGlobalValueChangeNotify` (down, 21972), `SceneEntityAppearNotify` (down, 4469): the
+    controller's reaction.
+  - `CombatInvocationsNotify` (up, 5791) and `EvtBeingHitNotify` (up, 28582): hitting the gadget
+    or monster, which raises `OnBeHurt`.
+  - `LifeStateChangeNotify` (down, 7450) and `SceneEntityDisappearNotify` (down, 1530): its
+    death, which raises `OnDie`.
+- **Derivation:** gadgets whose reactions match one of the 117 known controllers get that
+  controller's name in the overlay (`gadgetId` to `script`). A reaction no known controller
+  explains needs a new script, written from the observed state, prop and spawn sequence per
+  event. One recording per gadget id, plus one per event the controller handles (`OnTimer` needs
+  the gadget left alone long enough).
+- **Recoverable:** partial: the mapping for gadgets that reuse a known controller; new
+  controllers are guess only.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Vision level grid widths and ranges
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `030_GAME_RUNTIME.md`, `040_WORLD_SCENE_AOI.md`,
+  `046_WORLD_GROUP.md` (`open-shen-world-scene`, `Server/VisionLevel.json`).
+- **Missing:** the grid width and vision range of each vision level, and a level for
+  `VISION_LEVEL_HALF_REMOTE` (64 gadget rows in 7.2). The pack's six rows are fan-made seed
+  values; half remote takes `half_remote_level`, Normal by default.
+- **Why server-side:** official reads them from `HK4EDesignConfig::findGridWidth` and
+  `findVisionRange`; the client only knows the enum code.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) and `SceneEntityDisappearNotify` (down,
+  1530) with `VisionType` meet and miss, while walking straight towards and away from an entity;
+  `CombatInvocationsNotify` (up, 5791) for the player's position at each.
+- **Derivation:** the distance between the player and the entity when it appears or disappears,
+  grouped by the entity's vision level (from its gadget or monster config), gives `range`; the
+  jumps in that distance as the player crosses grid lines give `gridWidth`. A few dozen
+  approaches per level, half remote gadgets included.
+- **Recoverable:** full for `range` and the half remote level; `gridWidth` partial: the width is
+  inferred from appear-distance jumps, so grid alignment stays a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Drop trees
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `032_GAME_SEAM.md`,
+  `048_WORLD_GADGET.md`, `050_WORLD_DUNGEON.md`, `055_PLAYER_ITEM.md`, `056_PLAYER_AVATAR.md`
+  (`open-shen-resources` `server/drop.rs`, `Server/DropTable.json`, `Server/DropSubTable.json`),
+  listed in `docs/wiki/missing-resources/empty-drop-rows.md`.
+- **Missing:** official `DropTreeData` and `DropLeafData`. The pack's 13,823 and 1,885 rows are
+  fan-made seeds from AstaPS-Resource: 1,409 rows are empty (841 and 568), 625 boss tag rows name
+  drop ids neither table has, the player level bounds `minLevel` and `maxLevel` are absent (read
+  as 0, unbounded), and rows for content after the seed are absent. An empty row drops nothing;
+  a missing id makes the interact answer `GADGET_INTERACT_COND_NOT_MEET`. Dungeon statue drops,
+  expedition rewards and monster `killDropId` and `hpDrops` all roll here.
+- **Why server-side:** the client excel only names drop ids (`killDropId`, `rewardDropId`,
+  statue drops); the trees behind them live in the server's drop excel, and the client is shown
+  only `RewardPreviewExcelConfigData`.
+- **Packets:**
+  - `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297): opening a chest or
+    claiming a statue.
+  - `SceneEntityAppearNotify` (down, 4469): each dropped item as a gadget with
+    `trifle_gadget.item`, at its landing position.
+  - `DropHintNotify` (down, 24196): `item_id_list` for items that went straight to the bag.
+  - `ItemAddHintNotify` (down, 5662) and `StoreItemChangeNotify` (down, 7608) with `reason`;
+    `GadgetAutoPickDropInfoNotify` (down, 6237, `item_list` only) for auto-picked drops.
+  - `DungeonSettleNotify` (down, 26907): a dungeon pass, before the statue.
+  - `AvatarExpeditionGetRewardRsp` (down, 23263): collecting an expedition.
+  - `LifeStateChangeNotify` (down, 7450): a monster death, followed by its drops.
+- **Derivation:** key each drop event by its source drop id (from the chest, statue, monster or
+  expedition row) and the player's world level and adventure rank (`PlayerPropNotify`, down,
+  22660, and `PlayerEnterSceneNotify.world_level`). The union of item ids over many events gives
+  a leaf's `dropVec` items, the count spread gives each `countRange`, and the frequency of each
+  item gives its weight. A node's `randomType` (all or one of) shows as items that always arrive
+  together or never do. Each drop id needs tens of events per level band for weights; one event
+  proves an item exists.
+- **Recoverable:** partial: item lists and count ranges; weights are estimates and the tree's
+  inner nodes are a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Chest drop tags
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `048_WORLD_GADGET.md`
+  (`open-shen-world-gadget`, `Server/ChestDrop.json`).
+- **Missing:** official `ChestDropData`: each `drop_tag`'s drop id and count by `minLevel`, plus
+  its `category` and `item_limit_type`. The pack's 1,771 rows over 215 tags are the AstaPS seed.
+  In-game, a common chest gave no Primogems: in the seed, `解谜低级蒙德` and `战斗低级蒙德` reach
+  item 201 only from their `minLevel` 26 rows (52010500, 51010500), never at levels 1 to 21, so
+  either those rows lost it or official grants chest Primogems another way.
+- **Why server-side:** group scripts name only the tag; the tag table is server excel.
+- **Packets:** as for [Drop trees](#drop-trees), opening chests; `GadgetInteractRsp` (down,
+  20297) and `WorldChestOpenNotify` (down, 22094) mark the open.
+- **Derivation:** a chest's tag and `level` come from its group script (scene, group, config
+  id). Open chests of one tag across the level bands; the item set per band names the drop id
+  behind that band (match it against [Drop trees](#drop-trees)) and the band edges give
+  `minLevel`. Primogem and Mora counts per chest settle `dropCount`. One tag needs several chests
+  per band.
+- **Recoverable:** partial: level bands and item sets; the exact drop id is a guess when two
+  trees give the same items.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Chest drop fields in group scripts
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `048_WORLD_GADGET.md`
+  (`Server/ChestDropFix.json`), listed in `docs/wiki/missing-resources/chest-drops.md` and
+  `chest-empty-drop-rows.md`.
+- **Missing:** 3,674 common chests in the 7.1-era scripts have neither `chest_drop_id` nor
+  `drop_tag` and answer `FAIL`; 273 more sit on `chest_drop_id = 1000100`, empty in every source,
+  and open with nothing. Chests in the scripts that fail to load are not counted. The
+  `ChestDropFix` overlay that would fix them is empty.
+- **Why server-side:** these are group Lua fields; the client sees the chest gadget, not its
+  drop.
+- **Packets:** as for [Chest drop tags](#chest-drop-tags), opening each listed chest.
+- **Derivation:** match one chest's items against the tag tables at its level: a match gives a
+  `dropTag` row, a unique tree gives a `chestDropId`. One open per chest, two when the first is
+  ambiguous.
+- **Recoverable:** partial: most chests settle on a tag; unique drop ids stay a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Monster drop tags
+
+- **Plans:** `018_RESOURCE_PACK.md`, `032_GAME_SEAM.md`, `049_WORLD_MONSTER_NPC.md`
+  (`open-shen-game` seam `monster_drop.rs`, `Server/MonsterDropTag.json`).
+- **Missing:** official `MonsterDropData` (`drop_tag`, `min_level`, `drop_id`, `drop_count`).
+  The pack's 1,150 rows over 46 tags are the AstaPS seed; group script `drop_tag` and `drop_id`
+  fields the 7.1-era scripts lost behave like the chest case. The poly-drop path
+  (`getCurrentMonsterDropTag` through `MonsterRelationship`) is not built.
+- **Why server-side:** server drop excel; the client never sees a monster's tag.
+- **Packets:** `LifeStateChangeNotify` (down, 7450) for the kill, then
+  `SceneEntityAppearNotify` (down, 4469) trifles, `DropHintNotify` (down, 24196) and
+  `ItemAddHintNotify` (down, 5662).
+- **Derivation:** group drops by the dead monster's `monster_id`, group and config id and its
+  level (the `PROP_LEVEL` entry in `SceneEntityInfo.prop_list` of its `SceneEntityAppearNotify`,
+  down, 4469, or the group's level); the item set per level band names the tag's drop id and
+  `minLevel`, the number of rolls gives `dropCount`. Tens of kills per monster kind per band.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees).
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Boss and blossom chests
+
+- **Plans:** `048_WORLD_GADGET.md`, `050_WORLD_DUNGEON.md` (`open-shen-world-gadget`).
+- **Missing:** the drop rows behind boss and ley line chests (160 of them in the scripts sit on
+  empty drop rows and stay shut), and the `take_num` and `life_time` each group script's
+  `boss_chest` sets (group Lua fields, see
+  [Server group, block and scene Lua](#server-group-block-and-scene-lua)); the tag is resolved at
+  the boss's dead level. Today both are refused until 048's M3
+  (boss) and M8 (blossom) chest components are built.
+- **Why server-side:** drop trees and the reward choice are server excel and code.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) with `boss_chest` (`resin`,
+  `qualify_uid_list`, `monster_config_id`) or `blossom_chest` (`resin`, `dead_time`,
+  `refresh_id`) after the boss dies or the ley line is cleared; `GadgetInteractRsp` (down,
+  20297) and the drop packets of [Drop trees](#drop-trees) on claim;
+  `WorldOwnerBlossomBriefInfoNotify` (down, 20409) for the ley line's `reward_id` and
+  `monster_level`; `SceneEntityDisappearNotify` (down, 1530) when the chest goes.
+- **Derivation:** `resin` from the chest info; `life_time` from the gap between the chest's
+  appear and its `SceneEntityDisappearNotify` (or its first refusal); `take_num` from how many
+  claims succeed. Items per claim, keyed by boss or `refresh_id` and world level, rebuild the drop
+  rows as in [Drop trees](#drop-trees). One claim per boss per world level for the item set, tens
+  for weights.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees); `resin` full, `life_time` and
+  `take_num` partial.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Subfield drops
+
+- **Plans:** `048_WORLD_GADGET.md`, `053_SCRIPT_LIB.md` (`DropSubfield` ScriptLib, ore veins).
+- **Missing:** official `DropSubfieldData` (subfield name and level to drop id) and
+  `EntityDropSubfieldData`. Not bound, so ore veins and the other `DropSubfield` sources drop
+  nothing. The subfield names are client data: the 7.2 ability configs' `DropSubfield` actions
+  carry them as `subfieldName` (`Ore_Dig`, `ElementBall`, `MoraDrop`, `ElectricRock_Destroy` and
+  others). Trees are not here: they drop through `HitTreeNotify` and the 7.2 client's
+  `TreeDropExcelConfigData` `dropId`, so only [Drop trees](#drop-trees) is missing for them.
+- **Why server-side:** server drop excel; the client names the subfield, never its drop.
+- **Packets:** `CombatInvocationsNotify` (up, 5791) hitting the ore or gadget;
+  `SceneEntityAppearNotify` (down, 4469) trifles; `DropHintNotify` (down, 24196) and
+  `ItemAddHintNotify` (down, 5662).
+- **Derivation:** key each break by the `subfieldName` the entity's ability config fires at that
+  hit stage (crack, break) and the entity's level; the items and counts give that subfield's drop
+  row as in [Drop trees](#drop-trees). Tens of breaks per subfield.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees).
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Drop landing and spread constants
+
+- **Plans:** `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`,
+  `Server/DropMaterial.json`, `[game.world.drop]`).
+- **Missing:** `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners
+  are the killer or the world owner today); `KillDropSightRange`. The material `autoEnterBag`
+  flag is a 7.2 client column under an unlocated name, so it is client recovery (048).
+- **Why server-side:** server code constants.
+- **Packets:** trifles in `SceneEntityAppearNotify` (down, 4469) after a kill or chest, counted
+  per item line; in co-op between two clients the recorder runs, which client receives the
+  trifles and `ItemAddHintNotify` (down, 5662), with each client's avatar position from
+  `SceneEntityMoveNotify` (down, 1647).
+- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`;
+  the farthest of the recorder's co-op clients still given a share bounds the surround range.
+  Tens of split drops, a few co-op kills at growing distances.
+- **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Item output limits
+
+- **Plans:** `032_GAME_SEAM.md`, `055_PLAYER_ITEM.md` (`open-shen-player-core`).
+- **Missing:** official `ItemLimitData`, `OutputControlLimitData`, `ItemLimitConstValueData`,
+  `ItemLimitWhiteListData` and `TagArrangeLimit`: the daily and total caps on what chests,
+  gathering, monsters and activities hand out. `ItemLimit` is not applied today.
+- **Why server-side:** server excel only; the client sees just the reduced reward.
+- **Packets:** `ItemAddHintNotify` (down, 5662) and `DropHintNotify` (down, 24196) over a long
+  farming session; `PlayerStoreNotify` (down, 20892) at login for the starting counts.
+- **Derivation:** the point in a day where a repeatable source stops giving an item, or gives
+  less, is that item's cap for that limit type. One full day of farming per source kind, repeated
+  on a second day to tell daily from total caps.
+- **Recoverable:** partial: caps that were hit during the recording.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Gather respawn and gather point lists
+
+- **Plans:** `030_GAME_RUNTIME.md`, `048_WORLD_GADGET.md`, `053_SCRIPT_LIB.md`
+  (`open-shen-world-gadget`, `GetGatherConfigIdList`).
+- **Missing:** which `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes
+  (the four periods are the client's `RefreshPolicyExcelConfigData` rows; a flat 48 h today, human
+  ruling), and official
+  `gather_point_list_map`, whose loader is not recovered and whose source no 7.1-era group script
+  carries (`GetGatherConfigIdList` is a stub). Official also loads `MultiStateGatherData`, which
+  no plan reads yet.
+- **Why server-side:** the slot meaning lives in server code, and the point lists in a server
+  config the client never receives.
+- **Packets:** `SceneEntityAppearNotify` (down, 4469) with `gather_gadget.item_id`, revisiting a
+  picked point; `GadgetInteractRsp` (down, 20297) on pick-up; `PlayerGameTimeNotify` (down, 2518)
+  and the capture clock for elapsed time.
+- **Derivation:** match each observed respawn gap (picking a point to seeing it appear again) to
+  one of the four periods, keyed by the gather row's save type, using only rows that carry one
+  (159 of the 763 7.2 rows); that gives the save type's slot. The `config_id`s of gather gadgets
+  one group shows give that group's point list. Several revisits per save type, spread over three
+  or four days.
+- **Recoverable:** full for the slots of save types revisited; point lists only for groups
+  visited.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Artifact stat weights
+
+- **Plans:** `018_RESOURCE_PACK.md`, `055_PLAYER_ITEM.md` (`open-shen-resources`
+  `server/reliquary_weight.rs`, `open-shen-player-core`).
+- **Missing:** official `ReliquaryMainData` weights and `ReliquaryAffixData` `weight` and
+  `upgrade_weight` (the pack's 66 and 350 rows come from an older client's excel through
+  AstaPS-Resource, and the 7.2 client strips the column); `ReliquaryPowerupWeight` (not in the
+  pack, so every power up is 1; Grasscutter's 90, 9, 1 is the nearest seed); and
+  `ReliquaryMainPropGuaranteeExcelConfig` (official `ReliquaryPoolData`), the per-set main stat
+  guarantee, not built. Without weights an artifact classifies `None` and a chest that can drop
+  one stays closed.
+- **Why server-side:** the client's reliquary tables carry no weight columns, and the guarantee
+  and power up tables are server excel.
+- **Packets:** `StoreItemChangeNotify` (down, 7608) for each new artifact, with its
+  `main_prop_id` and `append_prop_id_list`; `ReliquaryUpgradeRsp` (down, 26976) with
+  `power_up_rate`, `old_append_prop_list` and `cur_append_prop_list`, enhancing artifacts.
+- **Derivation:** main prop frequency per slot and depot gives the main weights, the first append
+  props per depot the affix `weight`, the prop chosen on each upgrade `upgrade_weight`, and the
+  `power_up_rate` spread the power up weights. A run of same-set main stats followed by a forced
+  one hints at the guarantee. Thousands of artifacts for usable estimates.
+- **Recoverable:** partial: estimated weights; the guarantee's rule is a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Strongbox output pools
+
+- **Plans:** `055_PLAYER_ITEM.md`, `068_FEATURE_CRAFT.md` (`open-shen-player-core`).
+- **Missing:** the server `drop_id` column of `ReliquaryDecomposeExcelConfig` and its drop tree.
+  The 7.2 `ReliquaryDecomposeExcelConfigData` rows carry no drop id, so `ReliquaryDecomposeReq`
+  answers `RELIQUARY_DECOMPOSE_PARAM_ERROR`. The set each recipe gives is client data: the
+  recipe's `rewardPreviewId` row (40101 to 40140 for the 40 recipes) names the set's preview item.
+- **Why server-side:** official reads only `drop_id` and the tree behind it from its own excel;
+  the client row has no drop column.
+- **Packets:** `ReliquaryDecomposeReq` (up, unmapped) and `ReliquaryDecomposeRsp` (down, 340),
+  using a strongbox recipe; `StoreItemChangeNotify` (down, 7608) for the artifacts made.
+- **Derivation:** the artifacts made per recipe id, their slots, rarities and main stats, give
+  the spread of the recipe's drop tree as in [Drop trees](#drop-trees). Tens of uses per recipe.
+- **Recoverable:** partial: the drop id stays a guess, and slot and main stat weights are
+  estimates, as for [Drop trees](#drop-trees).
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Duplicate character conversion
+
+- **Plans:** `056_PLAYER_AVATAR.md`, `063_FEATURE_GACHA.md` (`open-shen-player-core`).
+- **Missing:** official `AvatarCardChangeExcelConfig` (`AvatarCardChangeData`), the item a
+  duplicate character turns into by repeat count. A rule rebuilt from the 7.2 item tutorial and
+  `CONST_VALUE_RARE_GROWTH_PARAM` stands in, marked recovered.
+- **Why server-side:** server excel read by `MaterialExcelConfigMgr::findAvatarRepeatAward`.
+- **Packets:** `DoGachaRsp` (down, 6373), wishing until a duplicate lands, whose
+  `gacha_item_list[].transfer_items` and `token_item_list` show what each duplicate became;
+  `ItemAddHintNotify` (down, 5662) for a duplicate from any other source.
+- **Derivation:** per character rarity and constellation count, the transfer item and its count
+  give one row. One duplicate per rarity per repeat count, up to past constellation six.
+- **Recoverable:** full.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Quest accept data
+
+- **Plans:** `018_RESOURCE_PACK.md`, `058_QUEST_CORE.md` (`open-shen-player-quest`,
+  `Server/QuestAccept.json`), listed in `docs/wiki/missing-resources/quest-accept.md`.
+- **Missing:** each sub quest's `acceptCond`, `acceptCondComb`, `beginExec`, `finishCondComb` and
+  `failCondComb`. The pack's 28,288 rows are a seed from older AstaPS-Resource data; 5,961 of
+  34,249 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none, so 4,395 main quests
+  are blocked with `NoAcceptData` and need a GM `--force`. Some dynamic-load groups, Seelie
+  groups among them, only load through these quests.
+- **Why server-side:** the 7.2 client's quest data omits accept conds, begin execs and the
+  combs; official holds them in its quest excel.
+- **Packets:**
+  - `QuestListNotify` (down, 7876) at login: every quest's state.
+  - `QuestListUpdateNotify` (down, 24303): a quest accepted, started, finished or failed, with
+    `accept_time`, `start_time`, `finish_progress_list`.
+  - `ServerCondMeetQuestListUpdateNotify` (down, 27761): the quests whose accept conds just
+    became true.
+  - `FinishedParentQuestUpdateNotify` (down, 26691), `QuestProgressUpdateNotify` (down, 4955),
+    `QuestGlobalVarNotify` (down, 2810), `QuestUpdateQuestVarNotify` (down, 2181),
+    `OpenStateUpdateNotify` (down, 5804), `GroupSuiteNotify` (down, 22857): the begin execs'
+    effects.
+- **Derivation:** the event that comes just before a quest enters `ServerCondMeetQuestList`
+  (a parent quest finishing, a level reached, an open state set) is its accept cond; packets that
+  follow a quest's start with no player action between are its begin execs. Several conds firing
+  at once settle the comb. One playthrough per main quest, with a second account of the
+  recorder's ordering prerequisites differently when the comb is ambiguous.
+- **Recoverable:** partial: conds and execs with a visible effect; silent execs and comb logic
+  stay a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Post-3.4 quest, talk and watcher server types
+
+- **Plans:** `059_QUEST_HANDLERS.md`, `060_QUEST_TALK_TASKS.md`, `061_WATCHER.md`
+  (`open-shen-player-quest`, `open-shen-player-watcher`).
+- **Missing:** what the quest execs, cond and content types, talk finish execs
+  (`NOTIFY_GROUP_LUA_TALK_FINISH`, `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`,
+  `CHANGE_OPENSTATE`) and server-mode watcher trigger types added after 3.4 do (watchers: up to
+  329 types over 3,410 rows, less the client-mode types 061 recovers from the 7.2 client). Each
+  blocks its main quest or never progresses.
+- **Why server-side:** these run on the server; the 7.2 client holds only their names and
+  parameters. Client-mode watchers and talk begin conds are client recovery, not this entry.
+- **Packets:** every packet of [Quest accept data](#quest-accept-data) around the step that uses
+  the type; `WatcherAllDataNotify` (down, 329) at login and `WatcherChangeNotify` (down, 682) on
+  each watcher event the step triggers; `OpenStateUpdateNotify` (down, 5804) and
+  `StoreItemChangeNotify` (down, 7608) for the exec effects.
+- **Derivation:** for each type, the packets between its trigger (talk finish, quest start,
+  watcher event) and the next player action, set against the type's parameters across several
+  rows, give its behaviour. One recording per type, three or more rows with different parameters
+  to tell parameter roles apart.
+- **Recoverable:** guess only for the code; the observed effects are full.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Random tasks and encounter quests
+
+- **Plans:** `053_SCRIPT_LIB.md`, `058_QUEST_CORE.md`, `060_QUEST_TALK_TASKS.md`
+  (`open-shen-player-quest` `random.rs`, `SpawnRandTask`).
+- **Missing:** the map from a random task id to the groups it spawns, the random quest and
+  pattern group Lua official loads for scene encounters (`SceneEncounterRandQuest`), and the rand
+  task reward cap row. `random.rs` is not built and `SpawnRandTask` is blocked.
+- **Why server-side:** official reads them from its random quest and pattern group script
+  folders; the client gets only the result.
+- **Packets:** `AddRandTaskInfoNotify` (down, 6579) with `rand_task_id` and `pos`, and
+  `RemoveRandTaskInfoNotify` (down, 29932), while roaming; `SceneEntityAppearNotify` (down,
+  4469) and `GroupSuiteNotify` (down, 22857) for the groups that come with it;
+  `QuestListUpdateNotify` (down, 24303) for the random quest; `ItemAddHintNotify` (down, 5662)
+  for its reward.
+- **Derivation:** the `group_id`s that appear within a few seconds of an `AddRandTaskInfoNotify`
+  at its `pos` give that task's groups; repeated sightings give the spawn positions per task; the
+  reward stopping after N encounters in a day gives the cap. Several sightings per task id, one
+  full day for the cap.
+- **Recoverable:** partial: task to group map and positions; the encounter scripts are guess
+  only.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Daily commission pools
+
+- **Plans:** `018_RESOURCE_PACK.md`, `060_QUEST_TALK_TASKS.md` (`open-shen-player-quest`
+  `daily/`, `Server/DailyTaskPool.json`).
+- **Missing:** the `DailyTaskExcelConfigData` columns 7.2 strips: `weight`, tags, satisfied
+  conds, finish actions and cycle counts, which feed the sure, possible and common pools and the
+  backup list (the `poolId` column is present). The overlay is unseeded, so only the first
+  refresh's custom pool issues tasks and the common pool is built but not run.
+- **Why server-side:** server excel columns; the client receives only the day's four tasks.
+- **Packets:** `WorldOwnerDailyTaskNotify` (down, 27757) with `task_list` (`daily_task_id`,
+  `reward_id`) and `filter_city_id` after each daily reset; `DailyTaskFilterCityRsp` (down,
+  27919) after choosing a city; `DailyTaskProgressNotify` (down, 22202),
+  `DailyTaskDataNotify` (down, 26315) and `DailyTaskScoreRewardNotify` (down, 26619) as tasks
+  finish.
+- **Derivation:** per city and adventure rank band, how often each `daily_task_id` is issued
+  over many days, grouped by `poolId`, estimates `weight`; a task that never repeats within N
+  days gives its cycle count; tasks issued only after a quest finished give satisfied conds and
+  finish actions. One recording per day per account; months of days on one account, or several
+  accounts the recorder controls each day, for weights.
+- **Recoverable:** partial: weights are estimates; tags and conds are a guess unless a task only
+  ever appears after one event.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Challenge settle and counting
+
+- **Plans:** `018_RESOURCE_PACK.md`, `047_WORLD_GROUP_CHALLENGE.md` (`open-shen-world-group`).
+- **Missing:** whether and how the server reads `isSuccessWhenNotSettled` (parsed, unused, so
+  `SURVIVE_IN_TIME` fails at its deadline; absent in 3.4). The exit-sight settle rule is official
+  3.4 code and its column a 7.2 client column, so it is client recovery (047, 018). In-game, an exploding-barrel challenge counted 1/4 with no barrel
+  exploded; the count most likely comes from the group or gadget controller Lua the pack lacks
+  ([Gadget and monster controllers](#gadget-and-monster-controllers)), which a recording would
+  confirm.
+- **Why server-side:** challenge progress is counted by the server from group events; the client
+  only shows `ChallengeDataNotify`.
+- **Packets:** `DungeonChallengeBeginNotify` (down, 5314) with `challenge_id`, `param_list` and
+  `group_id`; `ChallengeDataNotify` (down, 3386) with `param_index` and `value` after each
+  counted event; `DungeonChallengeFinishNotify` (down, 5786) with `is_success` and
+  `finish_type`; `LifeStateChangeNotify` (down, 7450) and `GadgetStateNotify` (down, 4303) for
+  what was counted.
+- **Derivation:** the event immediately before each `ChallengeDataNotify` names what the
+  challenge counts; a survive challenge left to run out shows what `isSuccessWhenNotSettled`
+  does. One run per challenge type, plus one for the settle rule.
+- **Recoverable:** full for the settle rule; per-group counting partial.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Lua key server messages
+
+- **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script` `SendServerMessageByLuaKey`).
+- **Missing:** the `lua_keys` column of `ServerMessageExcelConfigData`, which official
+  `rewriteServerMessageExcelConfig` splits into the key to message map
+  `SendServerMessageByLuaKey` reads. The 7.2 rows (9) carry only id, text and show type, so the
+  call returns -1 and sends nothing.
+- **Why server-side:** a server-only excel column; the client only receives the message id.
+- **Packets:** `ServerMessageNotify` (down, 28577) with `index`, while playing a group whose
+  script calls `SendServerMessageByLuaKey`.
+- **Derivation:** the `index` that follows the call is the `ServerMessageExcelConfigData` id for
+  that key. One recording per key; the 7.1-era scripts list the keys in use.
+- **Recoverable:** full for keys seen.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Post-3.4 ScriptLib and region behaviour
+
+- **Plans:** `046_WORLD_GROUP.md`, `053_SCRIPT_LIB.md` (`open-shen-script`).
+- **Missing:** the server side of ScriptLib functions newer than 3.4 whose meaning is unknown
+  (`EnterCurve`, `TrySetPlayerEyePoint` stay stubs), the server's conversion of a fractional
+  `CreateMonster` `delay_time` (truncated, agent), `GetGadgetAbilityUIntValue`'s cast (reads
+  nothing, agent), and the post-3.4 `PlayerControlled` region rules (own category, no reload,
+  silent, agent).
+- **Why server-side:** these are server code bound to Lua; the client sees only their effects.
+- **Packets:** whatever follows the call in a group that uses it: `SceneEntityAppearNotify`
+  (down, 4469) timing for `CreateMonster`, `ClientScriptEventNotify` (up, 2568) and
+  `CombatInvocationsNotify` (up, 5791) around `PlayerControlled` regions, camera and
+  `CutSceneBeginNotify` (down, 21974) traffic for `EnterCurve` and `TrySetPlayerEyePoint`.
+- **Derivation:** one recording per function in a group whose 7.1-era script calls it, matched
+  against the script's arguments.
+- **Recoverable:** guess only.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Gear start and stop values
+
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget`).
+- **Missing:** the `startValue` and `stopValue` maxima of gear gadgets, so both clamp to 0.
+  Official `GearComp::initByConfig` reads them from the gadget json's `misc.gear`, group Lua
+  `ChangeGroupGadget` sets them, and ScriptLib `SetGearStartValue` and `SetGearStopValue` set the
+  current values. No 7.2 `ConfigGadget` names them; 70900006 carries an obfuscated
+  `JDELNJFEIPI: 8` (048).
+- **Why server-side:** `unknown`; most likely a 7.2 client config field not yet decoded, else
+  server Lua.
+- **Packets:** `EntityPropNotify` (down, 27039) with `PROP_GEAR_START_VAL` (2001) and
+  `PROP_GEAR_STOP_VAL` (2002), while turning the gear. The appear carries neither (official
+  `Creature::toClient` sends only `PROP_LEVEL`).
+- **Derivation:** the props carry the current value, clamped only when it reaches the maximum, so
+  the largest value seen before the gear completes bounds the maximum; the current value is not
+  the maximum. One recording per gear gadget, turned to completion.
+- **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
+  decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Scene point arrays
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `041_WORLD_SCENE_ENTER.md` (`open-shen-world-scene`).
+- **Missing:** `BinOutput/Scene/PointArray` for 7.2: the pack has the 7.1-era set (86 scenes),
+  and the 7.2 point binout holds points only. An array id the table lacks answers `FAIL`.
+- **Why server-side:** `unknown`; official reads them through `JsonConfigMgr`, and whether the
+  7.2 client carries them in an asset the dump skipped is unsettled.
+- **Packets:** `PlatformStartRouteNotify` (down, 28296) and `PlatformChangeRouteNotify` (down,
+  1089), whose `PlatformInfo.route` lists the points, and `SceneEntityAppearNotify` (down, 4469)
+  with `gadget.platform`, when a group puts a platform on a point array.
+- **Derivation:** the route points and their speeds per `point_array_id` used by the script give
+  the array. One run per array.
+- **Recoverable:** `unknown`; partial if server-side: only arrays a platform runs. Settled by
+  searching the 7.2 client assets for `BinOutput/Scene/PointArray` jsons.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Activity schedules and conditions
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`,
+  `046_WORLD_GROUP.md`, `051_WORLD_PLAY.md`, `062_FEATURE_ACTIVITY.md` (`open-shen-multi`
+  calendar, `Server/ActivitySchedule`).
+- **Missing:**
+  - Schedules: official `t_activity_schedule_config` (schedule id, activity id, begin, end) and
+    `NewActivityScheduleData`, and the content close time before the end (`isContentClosed`).
+    The calendar is empty until an operator adds entries, the end stands in for content close,
+    and activity-gated groups are not loaded.
+  - `NewActivityCondExcelConfigData` server columns `defaultState`, `isOnlyMeetOnce`,
+    `meetExec`, `expireExec`, read as active, false and empty.
+  - Activity drops and limits: `NewActivityDropData`, `NewActivityItemLimitData`, and the
+    rewards an activity's plays settle with; group state such as `GetLanternRiteValue` (a stub
+    returning -1).
+- **Why server-side:** official kept schedules in its ops database and the rest in server excel;
+  the client receives only the open window and its own state.
+- **Packets:**
+  - `ActivityScheduleInfoNotify` (down, 23766) at login: `schedule_id`, `activity_id`,
+    `begin_time`, `end_time`, `is_open`.
+  - `GetActivityScheduleRsp` (down, 3417) and `GetActivityInfoRsp` (down, 26746), opening the
+    events menu; `ActivityInfoNotify` (down, 3191) on change: `ActivityInfo.begin_time`,
+    `end_time`, `first_day_start_time`, `schedule_id` and the per-activity detail.
+  - `ActivityCondStateChangeNotify` (down, 26073): a cond meeting or expiring, in
+    `meet_cond_list` and `expire_cond_list` (unmapped in the 7.2 crate: keep the raw bytes until
+    009 maps them).
+  - `MultistagePlaySettleNotify` (down, 23332) and `ItemAddHintNotify` (down, 5662): finishing an
+    activity play.
+- **Derivation:** each `ActivityScheduleInfo` is one schedule row as it stands that day;
+  `is_open` flipping before `end_time` gives content close. A cond that meets only once or runs
+  an effect on meeting shows as one `ActivityCondStateChangeNotify` followed by that effect. One
+  login per day of a schedule for windows; one recording per activity for conds and rewards.
+- **Recoverable:** partial: windows and conds of schedules live while recording; earlier
+  schedules cannot be recorded.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Sign-in, bonus and op activity schedules
+
+- **Plans:** `036_MULTI_SERVICES.md`, `062_FEATURE_ACTIVITY.md` (`op.rs`).
+- **Missing:** official `t_op_activity_schedule_config`, `t_sign_in_schedule_config`,
+  `t_login_reward_config` and `OpActivityScheduleData`: the windows for sign-in, bonus and op
+  activities (double drops) and login reward mails. Their client tables are present; the stubs
+  answer empty or `OP_ACTIVITY_NOT_OPEN`, and login rewards send nothing.
+- **Why server-side:** ops database tables.
+- **Packets:** `SignInInfoRsp` (down, 27018) and `GetSignInRewardRsp` (down, 9501) opening and
+  claiming a sign-in; `BonusActivityInfoRsp` (down, 867); `GetOpActivityInfoRsp` (down, 8609);
+  `MailChangeNotify` (down, 1675) at login for login reward mails.
+- **Derivation:** `SignInInfo` and `OpActivityInfo` rows give `schedule_id`, `begin_time` and
+  `end_time` directly. `BonusActivityInfo` has only `bonus_activity_id` and `state`, so a bonus
+  activity's window is bounded by the first and last day its `state` shows open. The `config_id`
+  of mails arriving at login gives the login reward entries. One login per day while each runs.
+- **Recoverable:** partial, as for
+  [Activity schedules and conditions](#activity-schedules-and-conditions).
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Gacha banners and pools
+
+- **Plans:** `017_RESOURCES_TABLES.md`, `018_RESOURCE_PACK.md`, `024_SDK_ENDPOINTS.md`,
+  `036_MULTI_SERVICES.md`, `063_FEATURE_GACHA.md` (`Server/GachaBanner`, `Server/GachaPool`,
+  `Server/GachaProbRule`, `Server/GachaTokenDrop`).
+- **Missing:** official `GachaPoolData`, `GachaRuleData`, `GachaProbData`, `GachaNewbieData`,
+  `GachaTokenDropData`, `GachaWish` and the database `t_gacha_schedule_config` and
+  `t_gacha_newbie_url_config`: banners, their windows, record and probability urls, pools, pity
+  rules, starglitter and stardust drops. All four overlays are blocked, so `GetGachaInfoReq`
+  answers an empty list and the wish details page reads "Wish details are unavailable on this
+  server." The Capturing Radiance `chanceByStreak` values are fan-made.
+- **Why server-side:** server excel and ops database; the client is shown only the banner and
+  the published rates page.
+- **Packets:**
+  - `GetGachaInfoRsp` (down, 1508), opening the wish screen: each `GachaInfo` gives
+    `schedule_id`, `gacha_type`, `begin_time`, `end_time`, `cost_item_id`, `cost_item_num`,
+    `ten_cost_item_id`, `ten_cost_item_num`, `gacha_prefab_path`, `gacha_preview_prefab_path`,
+    `title_textmap`, `display_up4_item_list`, `display_up5_item_list`, `gacha_up_info_list`,
+    `gacha_times_limit`, `gacha_sort_id` and the urls.
+  - `DoGachaRsp` (down, 6373), wishing: `gacha_item_list` with `transfer_items` and
+    `token_item_list`, `wish_progress`, `wish_max_progress`.
+  - `GachaWishRsp` (down, 25996), setting Epitomized Path.
+- **Derivation:** one `GachaInfo` per banner is a full `GachaBanner` row. The pool is every item
+  id ever pulled on that banner together with the up lists; pity and rate rules come from the
+  pull index at which each five-star and four-star arrives; token drops come from
+  `token_item_list` by rarity and repeat. The banner row takes one capture per banner window;
+  the pool and rules take thousands of pulls.
+- **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
+  checked against the published rates.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Battle pass seasons
+
+- **Plans:** `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`, `064_FEATURE_SHOP.md`
+  (`open-shen-multi` calendar, `CalendarKind::BattlePassSeason`).
+- **Missing:** official `t_battle_pass_schedule_config`: season windows (the 7.2 rows carry
+  placeholder 1998 dates), and the refresh of missions whose row has no `refreshType` (daily,
+  agent). No battle pass runs until an operator adds a calendar entry.
+- **Why server-side:** ops database.
+- **Packets:** `BattlePassAllDataNotify` (down, 8477) at login: `cur_schedule.schedule_id`,
+  `begin_time`, `end_time`, `cur_cycle`, and `mission_list`; `BattlePassCurScheduleUpdateNotify`
+  (down, 23165) at a season change; `BattlePassMissionUpdateNotify` (down, 9580) across resets.
+- **Derivation:** one login per season gives its window; which missions reset at the daily,
+  weekly or season boundary gives their refresh type. A few days around each reset.
+- **Recoverable:** full for seasons live while recording.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Mail by reason
+
+- **Plans:** `065_FEATURE_MAIL.md` (`open-shen-feature-mail`, `[game.mail]`).
+- **Missing:** which mails official sends on first login, and which `MailExcelConfigData` id each
+  caller of `grantRewardsOrSendMail` uses when the bag overflows. Both are empty config today, so
+  a new player gets no mail and overflow sends a plain text "Bag full".
+- **Why server-side:** server code and config choose the template; the client holds only the
+  template rows.
+- **Packets:** `MailChangeNotify` (down, 1675) and `GetAllMailRsp` (down, 204), on a fresh
+  account's first login and after a reward with a full bag; each `MailData` gives `config_id`,
+  `item_list`, `send_time`, `expire_time` and `argument_list`.
+- **Derivation:** the `config_id` and items of each first-login mail form the first-login list;
+  the `config_id` of an overflow mail, keyed by the action that overflowed (quest, chest,
+  activity), forms the reason map. One fresh account; one full-bag recording per reward source.
+- **Recoverable:** full for reasons recorded.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### GCG skill configs
+
+- **Plans:** `074_FEATURE_GCG.md`, `076_GCG_ENGINE.md` (`open-shen-gcg-engine`).
+- **Missing:** the server-only config behind each of the 3,168 `skillJson` names: triggers,
+  conditions (about 60 kinds) and effects (about 43 kinds). Authored data is the only source, so
+  no duel can run with an unwritten card.
+- **Why server-side:** official's card game server loads them; the 7.2 client carries only the
+  card tables and `BinOutput/GCG/Gcg_DeclaredValueSet` numbers.
+- **Packets:** `GCGMessagePackNotify` (down, 24089), playing duels: each `GCGMessagePack` lists
+  the messages (damage, element, status added, dice change, card moves) one operation caused;
+  `GCGOperationReq` (up, 21496) for the operation itself.
+- **Derivation:** for each card or skill, the messages after its operation, against the board
+  state before it, give its effects; statuses that fire later give its triggers and conditions.
+  Several duels per card, covering its conditional branches.
+- **Recoverable:** partial: effects and common triggers; rare branches stay a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### GCG AI trees and timing
+
+- **Plans:** `037_MULTI_MATCH_MP.md`, `076_GCG_ENGINE.md` (`Server/Gcg/Ai/`,
+  `Server/Gcg/AiDecks.json`, `gcg.ai_think_ms`).
+- **Missing:** official `behavior_tree_file_name` per card group and the tree files, and the
+  five `ai_*_think_time` lists no 7.2 rule row carries (1 s today). A `default` tree rebuilt
+  from the official node set stands in.
+- **Why server-side:** server config for the AI opponent; the think times may instead be an
+  obfuscated 7.2 rule column.
+- **Packets:** `GCGMessagePackNotify` (down, 24089) against each NPC opponent, with the capture
+  clock between the AI's turn starting and its operation.
+- **Derivation:** the AI's chosen operation per board state, over many turns, approximates its
+  tree; the delay per operation kind gives the think times. Several duels per opponent deck.
+- **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
+  measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
+  in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Traveler Pyro, Hydro and Cryo ability groups
+
+- **Plans:** `056_PLAYER_AVATAR.md`, `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-player-core`
+  `props.rs` `depot_abilities`, the resources `AbilityGroupTable`).
+- **Missing:** `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}`, the
+  `skillDepotAbilityGroup` of depots 502, 503, 505, 702, 703 and 705, with their
+  `targetAbilities`. Those depots grant no `SkillDepot` abilities today, so the client is never
+  sent the abilities the groups list.
+- **Why server-side:** the 7.2 client's
+  `BinOutput/AbilityGroup/AbilityGroup_Other_PlayerElementAbility` holds the same 10 groups it has
+  since 6.7 (Common, Wind, Rock, Electric and Grass per gender),
+  and the client receives an avatar's ability list from the server, so only the official server
+  holds these three per gender.
+- **Packets:** with a traveler of the element on the team, `SceneTeamUpdateNotify` (down, 1144),
+  sent on scene entry and team change: `scene_team_avatar_list[].ability_control_block`
+  (`ability_embryo_list` of `ability_id`, `ability_name_hash`, `ability_override_name_hash`) for
+  the traveler's entry; `PlayerEnterSceneInfoNotify` (down, 21761):
+  `avatar_enter_info[].avatar_ability_info.applied_abilities` (instanced id and name hash), as a
+  cross-check; `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`, sent
+  for the traveler after switching to the element at a Statue of The Seven
+  (`AvatarChangeElementTypeReq`, up, 9279).
+- **Derivation:** take the traveler's embryo list from the recording and the list this server
+  builds for the same avatar, constellations, weapon and depot (where the group adds nothing);
+  the embryos only the recording has, in recorded order at the `SkillDepot` position, are the
+  group's `targetAbilities`. Resolve each `ability_name_hash` by hashing every ability name in the
+  7.2 client's `BinOutput/Ability` configs (056 lists the traveler ones present); each
+  `ability_override_name_hash` should be `"Default"`'s, as official passes override 0 for depot
+  groups. `abilityGroupTargetType` follows the four other element groups. One recording per
+  element and gender: six.
+- **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
+  hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
+- **Recorded:** `[11-20-2026]` plan 056, `fix/player-core-answer-batch`.

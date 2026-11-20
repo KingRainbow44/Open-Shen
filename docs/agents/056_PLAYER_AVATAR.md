@@ -274,7 +274,9 @@ pub struct AvatarExpOutcome { pub old_level: u32, pub new_level: u32 }
   answers its retcode and stops the rest, the earlier items staying applied; a request with
   neither checks the 0 pair, so it answers `ITEM_COUNT_IS_ZERO`. The new level and map are filled
   when at least one item was applied (agent). Each entry's waste and at-cap checks see only that
-  entry, so the result depends on list order (Open questions). The maps come from
+  entry, as official 3.4, whose request carries one `item_id` and `count` and runs
+  `checkAvatarUpgrade` on that one item (human answer: follow official); the result depends on
+  list order. The maps come from
   `props::fight_prop_map` until world-combat's `FightProps` is on main. The 7.2
   `AvatarUpgradeRsp` carries no maps, so the 7.2 level-up screen depends on 042 sending
   `AvatarFightPropNotify` before the response.
@@ -1099,16 +1101,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 ## Open questions
 
-- A multi-item 7.2 `AvatarUpgradeReq` runs official `checkAvatarUpgrade` on each entry alone,
-  after the earlier entries are paid (human answer), so a mix the client accepts can be refused
-  halfway: with 22000 exp to the cap, Hero's Wit then two Adventurer's Experience fails at the
-  second entry (`FAIL`), while the reverse order applies all three; an entry that reaches the cap
-  exactly makes every later one `FAIL`. The order in which the 7.2 client fills
-  `item_param_list` and its own waste rule are not recovered. The alternative is one check over
-  the merged selection (`cap_exp + smallest book <= total + summed gain`, one `check_cost` for
-  every book and the summed Mora), then each entry applied without the per-entry waste and
-  at-cap refusals. Agent recommendation: recover the client's fill order and selection rule
-  first; until then keep the answered per-entry rule.
 - `AvatarChangeElementTypeRsp`, `AvatarExpeditionAllDataReq` and `AvatarExpeditionCallBackReq`
   are in base and in this plan's packets but have no v72 mapping (AstaPS gives 8434 and 6802 for
   the two expedition requests). The 7.2 recovery task covered progression messages only, so
@@ -1432,3 +1424,24 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   avatar's 7.2 `PROFILE_PICTURE_UNLOCK_BY_AVATAR` pictures through 054's `unlock_pictures`, and
   `ids` lists the roster's avatar ids for 054's `Login` repair. The friendship level 10 name card
   still waits on `fetter.rs`; once its reward is granted, 055's `useOnGain` grant unlocks it.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#duplicate-character-conversion`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
+  Hydro and Cryo traveler ability groups the pack lacks.
+- [11-20-2026] (01:00:12) Human answer on the multi-item `AvatarUpgradeReq`: follow official 3.4's
+  waste and at-cap checking. Official `AvatarUpgradeReq` has only `count` (2), `item_id` (5) and
+  `avatar_guid` (6); `onAvatarUpgradeReq` runs `checkAvatarUpgrade(guid, item_id, count)` once
+  and `avatarUpgrade` on success, so every check (below the cap, one `ITEM_USE_ADD_EXP` exp
+  fruit, the Mora ratio, the cost, the waste rule) sees one item. The per-entry rule
+  `upgrade_in_order` already runs is that check per entry; nothing changed, and the open question
+  is closed. The client's fill order of `item_param_list` is still not recovered.
+- [11-20-2026] (01:00:12) Ability groups `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}`
+  (depots 502, 503, 505, 702, 703, 705) are server-side, superseding the 21:25:00 data gap note
+  and the 22:18:21 client recovery line: the 7.2 client's
+  `AbilityGroup_Other_PlayerElementAbility` holds the same 10 groups it has held since 6.7
+  (Common, Wind, Rock, Electric and Grass per gender), and the client receives an avatar's
+  abilities from the server as embryos, so only the official server holds the other three.
+  Recording spec in `079#traveler-pyro-hydro-and-cryo-ability-groups`; until recorded those
+  depots grant nothing. The skill rows' missing `abilityName` is normal and
+  not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
+  official 3.4 adds no skill `abilityName` to the `SkillDepot` list.

@@ -49,6 +49,9 @@ zero_fresh_transfer_fields = false
 
 [node]
 
+[multi]
+services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
+
 [dbgate]
 max_blocks_per_save = 1000
 max_blocks_per_delete = 1000
@@ -117,6 +120,10 @@ auto_pass_hours = 72
 [game.daily]
 utc_offset_minutes = 0
 
+[game.dungeon]
+single_only_in_co_op = false
+forbid_restart = false
+
 [game.player.bag]
 legendary_key_limit = 3
 
@@ -154,3 +161,7 @@ overflow_expire_days = 30
 # [[game.mail.first_login]]
 # text = { title = "Welcome", content = "...", sender = "Paimon" }
 # items = [{ item = 201, count = 1600 }]
+
+[game.debug]
+# Development only: a login with no avatar skips the born screen as Aether named "Traveler".
+auto_born = false

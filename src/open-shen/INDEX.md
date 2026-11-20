@@ -13,8 +13,8 @@ the all-in-one `open-shen` binary.
   `PLUGIN_API` (`(plugin API 1)`).
 - `src/all_in_one/edge.rs`: sdk with dispatch's router merged onto its listener, sdk's `unknown`
   answering every route's wrong methods, `EdgeError`.
-- `src/all_in_one/mod.rs`: The all-in-one: `plan_servers`, the forced in-process broker and `mem`
-  tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
+- `src/all_in_one/mod.rs`: The all-in-one: `plan_servers` (multi in the `Services` stage), the
+  forced in-process broker and `mem` tunnel, the default `sqlite://data/accounts.db` and `sqlite://data/region-<name>.db`, start
   order gated on each server's `server.ping` (60 s for the game's stage, 5 s for the rest), the
   game from `GameBuilder::stock` with its stdin console, a `shutdown_timeout_ms` within the
   game's save drain refused, and the game's `quest-report` subcommand.
@@ -31,6 +31,9 @@ the all-in-one `open-shen` binary.
   - [ ] **In-game:** in the all-in-one, open a chest and press Ctrl-C at once; the log shows
     `World` stopping no later than 20 s after `Edge` and no player named lost; after a restart
     the chest is opened and its rewards are in the bag.
+  - [ ] **In-game:** in the all-in-one with the example's `[multi]`, log in, open the mailbox and
+    the friend list; both answer at once instead of timing out, and the log shows multi serving
+    its services and no social or mail request timing out.
   - [x] **In-game:** while logged in to the all-in-one, fetch `http://127.0.0.1:9464/metrics`; the
     game's online player gauge reads 1 and its input counter rises between two fetches while the
     avatar walks.

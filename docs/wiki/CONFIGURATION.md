@@ -86,6 +86,23 @@ script_evict_every_ms = 120000   # the default: looked for every 2 minutes
   a world loads it.
 - `script_evict_every_ms = 0` is refused at startup.
 
+## Skipping the born screen (`[game.debug]`)
+
+For testing with fresh accounts, the game server can skip the character choice screen.
+
+```toml
+[game.debug]
+auto_born = false   # the default
+```
+
+- With `auto_born = true`, a player who logs in without an avatar is born on the spot as Aether,
+  the boy traveler, with the nickname `Traveler`, and goes straight into the world. The name can
+  be changed in game afterwards.
+- The born nickname audit (`[game.audit] url`) is not asked for this name.
+- If the resource pack refuses the born, the server logs a warning and shows the normal character
+  choice screen.
+- Keep it off on a server players use: nobody gets to pick their traveler.
+
 ## Metrics (`[metrics]`)
 
 Every server process serves `GET /metrics` in the Prometheus text format.

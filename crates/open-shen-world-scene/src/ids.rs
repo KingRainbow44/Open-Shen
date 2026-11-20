@@ -101,14 +101,22 @@ impl EntityIndex {
         self.0.is_empty()
     }
 
-    /// `index` is in use in `scene` under any category.
+    /// `index` is in use in `scene` under any category, with or without `CLIENT_ID_BIT`.
     pub(crate) fn holds_index(&self, scene: Entity, index: u32) -> bool {
         (1..=u8::MAX)
             .map_while(EntityCategory::from_code)
-            .any(|category| {
-                EntityId::new(category, index).is_ok_and(|id| self.0.contains_key(&(scene, id)))
-            })
+            .filter_map(|category| EntityId::new(category, index).ok())
+            .flat_map(|id| [id, EntityId::from_raw(id.raw() | CLIENT_ID_BIT)])
+            .any(|id| self.0.contains_key(&(scene, id)))
     }
+}
+
+/// The 7.2 client sets it over the category of ids it allocates, as 3.4 set bits 29 and up.
+pub(crate) const CLIENT_ID_BIT: u32 = 1 << 31;
+
+/// `id` without `CLIENT_ID_BIT`, so its category reads.
+pub(crate) const fn unmarked(id: EntityId) -> EntityId {
+    EntityId::from_raw(id.raw() & !CLIENT_ID_BIT)
 }
 
 /// Official `SceneEntity` id the client hard-codes; its category bits mean nothing.

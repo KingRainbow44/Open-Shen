@@ -847,8 +847,8 @@ state of the crates they call.
 
 - Consumed: `QuestTrigger` through `trigger` (032 routes, leaves); `PlayerEvent` (054,
   `ItemsObtained`, `ItemsLost`, `ItemUsed`, `LevelUp`, `OpenStateChanged`, `AreaUnlocked`,
-  `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); `QuestFacts`
-  changes (mechanism 6).
+  `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); world state
+  read through `WorldReads` (mechanism 8).
 - Pushed: the intents above; 054 `AddAvatarEnergy`, `ReviveAvatar`, `TransferPlayer`.
 - Published: nothing beyond 058's events.
 
@@ -1171,3 +1171,7 @@ None.
   `lua_notify_matches_its_param_str_key`, seen failing first. Still not built: the `LUA_NOTIFY`
   cond (official sets the key parsed as a number while the accepts run; no 7.2 accept uses it)
   and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-20-2026] (00:52:18) Human decision: the slice A agent pick stands; `WorldReads` instead of
+  058's `QuestFacts` is crossing mechanism 8 (001 section 5, 032, 058).

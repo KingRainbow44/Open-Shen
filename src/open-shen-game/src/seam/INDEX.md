@@ -36,6 +36,10 @@ and info hooks, and the moderation callout.
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
+- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
+  intent executor (world-dungeon's `enter` from the player's scene and the point, no player-side
+  checks yet) and the `DungeonSettled` route to `DungeonSettleNotify` (result, close and use time, creator, fail
+  conds; no rewards or settle shows). Its in-game checks are on world-dungeon's index.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then
@@ -150,7 +154,8 @@ and info hooks, and the moderation callout.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team
-  revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id), the
+  revive or `WorldPlayerDieNotify` with the murderer's monster or gadget id; in a dungeon,
+  world-dungeon's `on_all_dead` with the last death and the murderer's entity id), the
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through

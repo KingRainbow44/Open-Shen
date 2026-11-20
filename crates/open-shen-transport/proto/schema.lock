@@ -656,6 +656,9 @@ message PlayerBriefEntry
   field 3 friend bool implicit
   field 4 blocked bool implicit
   field 5 remark string implicit
+message PlayerExistsRsp
+  field 1 retcode int32 implicit
+  field 2 exists bool implicit
 message PlayerLocation
   field 1 uid uint32 implicit
   field 2 presence PlayerPresence implicit

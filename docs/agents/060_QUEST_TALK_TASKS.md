@@ -782,3 +782,6 @@ None.
   with official's group and world scene checks only: the rand task finish is official's scene
   encounter, not this crate's, so `rand_task::on_finished` stays unbuilt and every call answers
   0 or -1.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#post-34-quest-talk-and-watcher-server-types`,
+  `079#random-tasks-and-encounter-quests`, `079#daily-commission-pools`.

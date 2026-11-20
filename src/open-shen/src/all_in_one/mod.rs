@@ -19,6 +19,7 @@ use open_shen_dispatch::DispatchConfig;
 use open_shen_game::console::serve_with_stdin;
 use open_shen_game::{GameBuilder, GameConfig};
 use open_shen_gate::GateConfig;
+use open_shen_multi::MultiConfig;
 use open_shen_node::NodeConfig;
 use open_shen_sdk::SdkConfig;
 use open_shen_transport::{
@@ -54,9 +55,10 @@ pub struct PlannedServer {
 }
 
 /// What this build can start, in start order; each server's section is named after its kind.
-const STARTABLE: [PlannedServer; 6] = [
+const STARTABLE: [PlannedServer; 7] = [
     planned(ServiceKind::Node, Stage::Registry),
     planned(ServiceKind::Dbgate, Stage::Storage),
+    planned(ServiceKind::Multi, Stage::Services),
     planned(ServiceKind::Game, Stage::World),
     planned(ServiceKind::Gate, Stage::Edge),
     planned(ServiceKind::Sdk, Stage::Edge),
@@ -79,6 +81,7 @@ const fn planned(kind: ServiceKind, stage: Stage) -> PlannedServer {
 enum ServerConfig {
     Node(NodeConfig),
     Dbgate(DbgateConfig),
+    Multi(Box<MultiConfig>),
     Game(Box<GameConfig>),
     Gate(GateConfig),
     Sdk(Box<SdkConfig>),
@@ -430,6 +433,7 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
     Ok(match kind {
         ServiceKind::Node => ServerConfig::Node(open_shen_node::load_config(doc)?),
         ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
+        ServiceKind::Multi => ServerConfig::Multi(Box::new(load_multi(doc)?)),
         ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
         ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
         ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
@@ -438,6 +442,20 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
         }
         other => unreachable!("{} is not startable", other.label()),
     })
+}
+
+/// Multi's own `run` refuses an empty list, but only after node and dbgate have started.
+fn load_multi(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
+    let config = open_shen_multi::load_config(doc)?;
+    if config.services.is_empty() {
+        return Err(ConfigError::Invalid {
+            path: "multi".into(),
+            key: "services",
+            detail: "lists no service".into(),
+        });
+    }
+
+    Ok(config)
 }
 
 /// Starts each stage once the one before answers its pings; a signal starts no further stage.
@@ -531,6 +549,7 @@ async fn run(
     match config {
         ServerConfig::Node(config) => open_shen_node::run(config, broker, token).await?,
         ServerConfig::Dbgate(config) => open_shen_dbgate::run(config, broker, token).await?,
+        ServerConfig::Multi(config) => open_shen_multi::run(*config, broker, token).await?,
         ServerConfig::Game(config) => {
             let game = GameBuilder::stock().build()?;
             serve_with_stdin(game, *config, broker, token).await?;
@@ -1033,13 +1052,19 @@ mod tests {
         let some = doc("[gate]\n[node]\n[game.tunnel]\nlisten = \"mem\"\n[multi]\n");
         assert_eq!(
             kinds(&some),
-            [ServiceKind::Node, ServiceKind::Game, ServiceKind::Gate]
+            [
+                ServiceKind::Node,
+                ServiceKind::Multi,
+                ServiceKind::Game,
+                ServiceKind::Gate
+            ]
         );
         assert!(kinds(&doc("[server]\nregion = \"dev\"\n")).is_empty());
         let stages: Vec<Stage> = plan_servers(&some)
             .iter()
             .map(|server| server.stage)
             .collect();
+        assert_eq!(stages[1], Stage::Services);
         assert!(stages.is_sorted(), "{stages:?}");
     }
 
@@ -1129,7 +1154,7 @@ mod tests {
 
     #[test]
     fn a_file_naming_no_startable_server_is_bad_config() {
-        let mut empty = doc("[server]\nregion = \"dev\"\n[multi]\n");
+        let mut empty = doc("[server]\nregion = \"dev\"\n[admin]\n");
         let error = configure(&mut empty).err().expect("nothing to start");
         assert!(matches!(&error, ConfigError::MissingSection(_)), "{error}");
         assert!(error.to_string().contains("[node]"), "{error}");
@@ -1141,6 +1166,18 @@ mod tests {
         let error = configure(&mut zero).err().expect("0 aborts every stage");
         assert!(
             matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_multi_section_listing_no_service_is_bad_config() {
+        let text = "[server]\nregion = \"dev\"\n[node]\n[resources]\npath = \"pack\"\n[multi]\n";
+        let mut bare = doc(text);
+        let error = configure(&mut bare).err().expect("multi would end at once");
+        assert!(
+            matches!(&error, ConfigError::Invalid { path, key, .. }
+                if path == "multi" && *key == "services"),
             "{error}"
         );
     }

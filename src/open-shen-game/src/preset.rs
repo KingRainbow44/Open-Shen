@@ -11,11 +11,13 @@ use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
+use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::QuestExecFailures;
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
 use open_shen_world_ability::AbilityConfig;
 use open_shen_world_combat::{CombatConfig, CombatLimits};
+use open_shen_world_dungeon::DungeonConfig;
 use open_shen_world_gadget::gather::GatherConfig;
 use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
@@ -28,10 +30,11 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tracing::warn;
 
 use crate::config::{
-    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, VisionLevelName,
-    WorldSection,
+    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, TeamsSection,
+    VisionLevelName, WorldSection,
 };
 use crate::coop::CoopTimes;
+use crate::login::born::{AUTO_BORN_AVATAR, AutoBorn};
 use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
 
@@ -54,13 +57,16 @@ pub struct WorldPreset {
     region: RegionId,
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
+    teams: TeamLimits,
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
     limits: CombatLimits,
+    dungeon: DungeonConfig,
     quest_exec_failures: QuestExecFailures,
     mail: MailSettings,
     coop: CoopTimes,
+    auto_born: AutoBorn,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -114,6 +120,7 @@ impl WorldPreset {
             region: RegionId(game.region_id),
             bag: bag_overrides(&game.player.bag),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
+            teams: team_limits(game.player.teams),
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
@@ -126,6 +133,10 @@ impl WorldPreset {
                 max_hit_damage: game.combat.max_hit_damage,
                 recompute_damage: game.combat.recompute_damage,
             },
+            dungeon: DungeonConfig {
+                single_only_in_co_op: game.dungeon.single_only_in_co_op,
+                forbid_restart: game.dungeon.forbid_restart,
+            },
             ability: AbilityConfig {
                 max_instanced_modifier_id: game.ability.max_instanced_modifier_id,
                 use_server_override_map: game.ability.use_server_override_map,
@@ -133,12 +144,22 @@ impl WorldPreset {
             quest_exec_failures: QuestExecFailures::default(),
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
+            auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
             chat: crate::console::chat::ChatFrontend {
                 enabled: game.console.chat,
             },
+        }
+    }
+
+    /// The fixture pack has no Aether, so born tests auto born its hero instead.
+    #[cfg(test)]
+    pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
+        Self {
+            auto_born: AutoBorn(Some(avatar_id)),
+            ..self
         }
     }
 
@@ -163,13 +184,16 @@ impl WorldPreset {
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
+        world.insert_resource(self.teams);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
+        world.insert_resource(self.dungeon);
         world.insert_resource(self.ability);
         world.insert_resource(self.quest_exec_failures.clone());
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
+        world.insert_resource(self.auto_born);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
@@ -267,6 +291,13 @@ fn bag_overrides(section: &BagSection) -> BagOverrides {
         relics: limit(section.relics),
         material_kinds: limit(section.material_kinds),
         furniture_kinds: limit(section.furniture_kinds),
+    }
+}
+
+fn team_limits(section: TeamsSection) -> TeamLimits {
+    TeamLimits {
+        default_teams: section.default_teams,
+        max_teams: section.max_teams,
     }
 }
 
@@ -731,6 +762,17 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_world_carries_the_auto_born_avatar() {
+        let on = sections("[debug]\nauto_born = true\n");
+        let preset = WorldPreset::without_vision(&on, SceneLayouts::default());
+        let aether = open_shen_types::AvatarId(10000005);
+        assert_eq!(resource::<AutoBorn>(&preset), AutoBorn(Some(aether)));
+
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<AutoBorn>(&unset), AutoBorn(None));
+    }
+
+    #[test]
     fn a_preset_world_carries_the_bag_store_overrides() {
         let game = sections("[player.bag]\nrelics = { soft = 10, hard = 20 }\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
@@ -741,6 +783,19 @@ mod tests {
         assert_eq!(resource::<BagOverrides>(&preset), expected);
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<BagOverrides>(&unset), BagOverrides::default());
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_team_limits() {
+        let game = sections("[player.teams]\nmax_teams = 10\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let expected = TeamLimits {
+            default_teams: 4,
+            max_teams: 10,
+        };
+        assert_eq!(resource::<TeamLimits>(&preset), expected);
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<TeamLimits>(&unset), TeamLimits::default());
     }
 
     #[test]

@@ -20,7 +20,11 @@ node bookkeeping, kicks, ping and the client language.
     screen after pressing enter; the client is disconnected and never enters the world.
 - `born.rs`: `AwaitingBornData` and the `SetPlayerBornDataReq` handler: 054's checks, the
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
-  response, then the offline ops the born screen held.
+  response, then the offline ops the born screen held; `AutoBorn` (`[game.debug] auto_born`) and
+  `auto_born`, the same born as Aether named `AUTO_BORN_NICKNAME` inside the login, no audit.
+  - [x] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
+    choice screen appears, the client goes from the login door straight into the world as Aether
+    named Traveler, and the party shows him with his starting sword.
   - [x] **In-game:** log in on a new account; the character choice screen appears; pick a
     traveler and a name; the intro plays to its end and the avatar spawns in the world with that
     name, without a reconnect and without the intro being cut short.
@@ -42,7 +46,8 @@ node bookkeeping, kicks, ping and the client language.
     avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates,
     and the server log shows the old world stopping before the load.
 - `enter.rs`: `enter_world` (the loaded blocks into the block store, restore, silent stage with the listed offline ops, attach and an
-  offline op catch-up list, then the born notify for a player without an avatar, else the burst
+  offline op catch-up list, then the born notify for a player without an avatar (or with
+  `AutoBorn` the born itself), else the burst
   and 041's `begin_login_enter`, `PlayerLoginRsp` last with the saved total tick time) and
   `rebind` (a guest's relogin enters through `coop::rejoin`), both on the world task; `burst_and_enter` (a transfer's `JoinPlayerFailNotify`, then
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,

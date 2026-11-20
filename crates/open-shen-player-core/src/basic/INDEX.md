@@ -44,8 +44,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
     adventure rank and world level.
   - [ ] **In-game:** set `[game] region_id = 1` and log in with an existing account; the login
     completes and the paimon menu opens as it does with 0.
-- `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `recheck`,
-  `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
+- `open_state.rs`: `OpenStateId`, `OpenStates`, `OpenStateRules`, `set`, `set_many` (one change
+  notify for a batch), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [ ] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
     are usable without any quest.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
@@ -53,7 +53,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
   default head image and its worn picture, and the profile handlers, the head image
-  (`SetPlayerHeadImageReq`, whose 7.2 command id is unrecovered) among them.
+  (`SetPlayerHeadImageReq`, whose 7.2 `profile_picture_id` it still ignores) among them.
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card

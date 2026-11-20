@@ -5,8 +5,8 @@ use open_shen_common::proto::{ItemCount, MailAttachment, MailBody};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::dbgate;
 use open_shen_transport::proto::{
-    AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, FindPlayerRsp, LoadMultiBlobsRsp,
-    MultiBlob, PlayerRowSummary, SaveMultiBlobRsp, SaveResult, find_player_req,
+    AppendOfflineOpRsp, AppendResult, DeleteMultiBlobRsp, LoadMultiBlobsRsp, MultiBlob,
+    PlayerExistsRsp, SaveMultiBlobRsp, SaveResult,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, FailStatus, Identity, InProcessBus, Incarnation, QueueGroup,
@@ -14,13 +14,13 @@ use open_shen_transport::{
 };
 use tokio::task::JoinSet;
 
+use super::mailbox::MailCaps;
 use super::service::MailService;
 use crate::config::MultiConfig;
 use crate::proto::MailboxBin;
 
 const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
-const ADMIN_OR_MULTI: &[ServiceKind] = &[ServiceKind::Admin, ServiceKind::Multi];
 
 /// What the fake dbgate holds and how it misbehaves next.
 #[derive(Debug)]
@@ -78,8 +78,11 @@ impl Fixture {
     pub(crate) async fn new() -> Self {
         let (bus, db, mut tasks) = (InProcessBus::new(), Db::default(), JoinSet::new());
         fake_dbgate(&bus, Arc::clone(&db), &mut tasks).await;
-        let service =
-            MailService::new(broker(&bus, ServiceKind::Multi, 1), &MultiConfig::default());
+        let service = MailService::new(
+            broker(&bus, ServiceKind::Multi, 1),
+            &MultiConfig::default(),
+            MailCaps::OFFICIAL,
+        );
 
         Self {
             bus,
@@ -134,7 +137,7 @@ pub(crate) fn item_body(item: u32, count: u32) -> MailBody {
     }
 }
 
-/// Serves `multi.*` with the store's `data_version <=` rule, `offline_op.append` and `player.find`.
+/// Serves `multi.*` with the store's `data_version <=` rule, `offline_op.append`, `player.exists`.
 pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<()>) {
     let dbgate = broker(bus, ServiceKind::Dbgate, 1);
     let group = || Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
@@ -154,8 +157,8 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
         .serve(&dbgate.route(&dbgate::OFFLINE_OP_APPEND), group())
         .await
         .unwrap();
-    let mut find = dbgate
-        .serve(&dbgate.route(&dbgate::PLAYER_FIND), group())
+    let mut exists = dbgate
+        .serve(&dbgate.route(&dbgate::PLAYER_EXISTS), group())
         .await
         .unwrap();
 
@@ -257,28 +260,14 @@ pub(crate) async fn fake_dbgate(bus: &InProcessBus, db: Db, tasks: &mut JoinSet<
     });
 
     tasks.spawn(async move {
-        while let Some(request) = find.next().await {
-            let Some(request) = admitted(request, ADMIN_OR_MULTI).await else {
+        while let Some(request) = exists.next().await {
+            let Some(request) = admitted(request, MULTI).await else {
                 continue;
             };
-            let Some(find_player_req::By::Uid(uid)) = request.message.by else {
-                request
-                    .fail(FailStatus::BadRequest, "uid only")
-                    .await
-                    .unwrap();
-                continue;
-            };
-            let known = db.lock().unwrap().players.contains(&uid);
-            let players = known
-                .then(|| PlayerRowSummary {
-                    uid,
-                    ..PlayerRowSummary::default()
-                })
-                .into_iter()
-                .collect();
-            let reply = FindPlayerRsp {
-                players,
-                ..FindPlayerRsp::default()
+            let uid = request.message.uid;
+            let reply = PlayerExistsRsp {
+                exists: db.lock().unwrap().players.contains(&uid),
+                ..PlayerExistsRsp::default()
             };
             request.reply(&reply).await.unwrap();
         }

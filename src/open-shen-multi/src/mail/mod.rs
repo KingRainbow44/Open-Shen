@@ -17,9 +17,11 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+pub(crate) use mailbox::MailCaps;
+use service::MailService;
+
 use crate::config::MultiConfig;
 use crate::service::{MultiService, serve_rpc};
-use service::MailService;
 
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
@@ -29,6 +31,7 @@ type Tasks = JoinSet<(MultiService, Partition)>;
 pub(crate) async fn start(
     broker: &open_shen_transport::Broker,
     config: &MultiConfig,
+    caps: MailCaps,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -36,7 +39,7 @@ pub(crate) async fn start(
         return Ok(());
     };
 
-    let service = Arc::new(MailService::new(broker.clone(), config));
+    let service = Arc::new(MailService::new(broker.clone(), config, caps));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;

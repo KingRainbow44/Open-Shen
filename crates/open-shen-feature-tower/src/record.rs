@@ -93,8 +93,11 @@ pub fn refresh_schedule(
     records.first_interact_done = false;
     records.schedule = current;
 
-    run.reset_pending = true;
-    reset_stale_run(run);
+    // Entrance floors keep their records, so a run on one outlives the rollover.
+    if run.floor.is_some_and(|floor| !entrance.contains(&floor)) {
+        run.reset_pending = true;
+        reset_stale_run(run);
+    }
 
     let Some(started) = current else {
         let ended = old.expect("an unchanged schedule returned above");
@@ -358,6 +361,28 @@ mod tests {
             ..before
         };
         assert_eq!(run, pending);
+    }
+
+    #[test]
+    fn a_run_on_an_entrance_floor_survives_a_rollover() {
+        for state in [RunState::TeamsChosen, RunState::InLevel] {
+            let mut records = with_floors(PREVIOUS_SCHEDULE);
+            let run = TowerProgress {
+                floor: Some(TowerFloorId(FLOOR_2)),
+                state,
+                ..chosen()
+            };
+            let mut kept = run.clone();
+
+            refresh_schedule(
+                &mut records,
+                &mut kept,
+                Some(TowerScheduleId(SCHEDULE)),
+                &entrance(),
+            );
+
+            assert_eq!(kept, run);
+        }
     }
 
     #[test]

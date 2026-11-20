@@ -7,6 +7,8 @@ use open_shen_player_core::basic::{is_open, prop};
 use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
 use open_shen_types::{Retcode, Uid, UnixMillis};
+use open_shen_world_dungeon::def::DungeonKind;
+use open_shen_world_dungeon::{DungeonScene, dungeon_of};
 use open_shen_world_scene::enter::{LeavingWorld, in_dungeon, in_own_main_world, is_entering};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 
@@ -71,6 +73,23 @@ pub(crate) fn guest_can_apply(
     }
 
     Ok(())
+}
+
+/// Official `isBanMpModeDungeon`, its type bit mask `0x2004040000` by name.
+const BAN_MP_MODE_DUNGEONS: [&str; 3] = [
+    "DUNGEON_ROGUELIKE",
+    "DUNGEON_ROGUE_DIARY",
+    "DUNGEON_MIST_TRIAL",
+];
+
+/// Official `checkMpModeAvailability` as far as built: plot, dreamland and banned dungeons refuse.
+pub(crate) fn mp_mode_available(world: &World, player: Entity) -> bool {
+    let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
+    !dungeon.is_some_and(|dungeon| match &dungeon.def.kind {
+        DungeonKind::Plot | DungeonKind::Dreamland => true,
+        DungeonKind::Other(name) => BAN_MP_MODE_DUNGEONS.contains(&name.as_str()),
+        _ => false,
+    })
 }
 
 /// The host's side of an apply; the blacklist and match checks are not built yet.
@@ -165,8 +184,10 @@ fn reserved(world: &World, now: UnixMillis) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::Registry;
-    use open_shen_world_scene::enter::LeavingWorld;
+    use open_shen_ecs::prelude::{GameData, Registry};
+    use open_shen_types::DungeonId;
+    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
@@ -181,6 +202,54 @@ mod tests {
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
         guest_can_apply(world, player, Some(host), InFlight::Refused)
+    }
+
+    /// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.
+    fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind) {
+        let data = world.resource::<GameData>().clone();
+        let mut def = DungeonDef::resolve(&data, DungeonId(1)).unwrap();
+        def.kind = kind;
+        let scene_id = def.scene_id;
+        let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
+        let presence = ScenePresence {
+            scene,
+            scene_id,
+            kind: SceneKind::Dungeon,
+        };
+        world.entity_mut(player).insert(presence);
+    }
+
+    #[test]
+    fn mp_mode_stays_available_before_a_scene_in_co_op_and_in_another_world() {
+        let (registry, mut world, host) = host_world();
+        world.entity_mut(host).remove::<ScenePresence>();
+        assert!(mp_mode_available(&world, host));
+
+        world.entity_mut(host).insert(LeavingWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert!(mp_mode_available(&world, host));
+        assert!(mp_mode_available(&world, guest));
+    }
+
+    #[test]
+    fn a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable() {
+        let (_, mut world, host) = host_world();
+        into_dungeon(&mut world, host, DungeonKind::Fight);
+        assert!(mp_mode_available(&world, host));
+
+        let banned = [
+            "DUNGEON_ROGUELIKE",
+            "DUNGEON_ROGUE_DIARY",
+            "DUNGEON_MIST_TRIAL",
+        ]
+        .map(|name| DungeonKind::Other(name.to_owned()));
+        for kind in [DungeonKind::Plot, DungeonKind::Dreamland]
+            .into_iter()
+            .chain(banned)
+        {
+            into_dungeon(&mut world, host, kind.clone());
+            assert!(!mp_mode_available(&world, host), "{kind:?}");
+        }
     }
 
     #[test]

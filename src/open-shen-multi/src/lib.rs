@@ -4,6 +4,7 @@ mod activity;
 mod blobs;
 mod blueprint;
 mod config;
+mod limits;
 mod mail;
 mod matching;
 mod metrics;
@@ -19,6 +20,7 @@ mod status;
 
 use std::num::NonZeroU16;
 
+use open_shen_resources::{Area, LoadError, ResourcePack};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::Endpoint;
 use open_shen_transport::{Broker, BrokerError, LoadReport, Presence, PresenceEvent, Scope};
@@ -28,7 +30,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
-pub use crate::config::{MailConfig, MatchConfig, MultiConfig, SocialConfig, load_config};
+pub use crate::config::{
+    BlacklistCap, MailConfig, MatchConfig, MultiConfig, SocialConfig, load_config,
+};
+pub use crate::limits::MissingConst;
+use crate::limits::{DungeonPlayers, Limits};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
@@ -54,6 +60,10 @@ pub enum MultiError {
     ServiceStopped(MultiService, Partition),
     #[error("service task: {0}")]
     Task(#[from] JoinError),
+    #[error("resources: {0}")]
+    Resources(#[from] LoadError),
+    #[error("resources: {0}")]
+    Limits(#[from] MissingConst),
 }
 
 /// Serves until `shutdown`, a newer multi takes this id, or a service task ends; refuses a twin.
@@ -78,10 +88,11 @@ pub async fn run(
     }
 
     service::ensure_alone(&broker, &assignments).await?;
+    let limits = read_limits(&config).await?;
 
     let stop = shutdown.child_token();
     let ping = broker.serve_ping(stop.clone()).await?;
-    let served = serve(&broker, &config, map, &served, &assignments, &stop).await;
+    let served = serve(&broker, &config, &limits, map, &served, &assignments, &stop).await;
     stop.cancel();
     if let Err(error) = ping.await {
         error!("multi ping task failed: {error}");
@@ -90,10 +101,21 @@ pub async fn run(
     served
 }
 
+/// The item area for its const table and the dungeon area for the match sizes, nothing more.
+async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
+    let resources = config.resources.clone();
+    let areas = [Area::Item, Area::Dungeon];
+    let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &areas));
+    let pack = load.await??;
+    let (values, dungeons) = (&pack.item().const_values, &pack.dungeon().dungeons);
+    Ok(Limits::read(values, dungeons.iter(), &config.social)?)
+}
+
 /// Registers with node only once every subject is served; drops them after unregistering.
 async fn serve(
     broker: &Broker,
     config: &MultiConfig,
+    limits: &Limits,
     map: PartitionMap,
     served: &[Partition],
     assignments: &[(MultiService, Partition)],
@@ -108,13 +130,13 @@ async fn serve(
         .filter(|&&(service, _)| service == MultiService::Mail)
         .map(|&(_, partition)| partition)
         .collect();
-    mail::start(broker, config, &mail, &mut tasks).await?;
+    mail::start(broker, config, limits.mail, &mail, &mut tasks).await?;
     let social: Vec<Partition> = assignments
         .iter()
         .filter(|&&(service, _)| service == MultiService::Social)
         .map(|&(_, partition)| partition)
         .collect();
-    social::start(broker, config, &social, &mut tasks).await?;
+    social::start(broker, config, limits.social, &social, &mut tasks).await?;
     let offline = served_by(assignments, MultiService::Offline);
     offline::start(broker, config, &offline, &mut tasks).await?;
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
@@ -123,7 +145,8 @@ async fn serve(
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
         blueprint::start(broker, config, &mut tasks).await?;
     }
-    start_players_actors(broker, config, assignments, &mut tasks).await?;
+    let dungeon_players = &limits.dungeon_players;
+    start_players_actors(broker, config, dungeon_players, assignments, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -171,6 +194,7 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
 async fn start_players_actors(
     broker: &Broker,
     config: &MultiConfig,
+    dungeon_players: &DungeonPlayers,
     assignments: &[(MultiService, Partition)],
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
@@ -181,7 +205,8 @@ async fn start_players_actors(
         first = first.or(Some(MultiService::Mp));
     }
     if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
-        sinks.push(matching::start(broker, config, tasks).await?);
+        let players = dungeon_players.clone();
+        sinks.push(matching::start(broker, config, players, tasks).await?);
         first = first.or(Some(MultiService::Match));
     }
 
@@ -289,7 +314,8 @@ mod tests {
             (MultiService::Mp, PartitionMap::REGION),
             (MultiService::Match, PartitionMap::REGION),
         ];
-        start_players_actors(&multi_broker, &config, &both, &mut tasks)
+        let players = DungeonPlayers::default();
+        start_players_actors(&multi_broker, &config, &players, &both, &mut tasks)
             .await
             .unwrap();
         let game = broker(&bus, ServiceKind::Game, 4);

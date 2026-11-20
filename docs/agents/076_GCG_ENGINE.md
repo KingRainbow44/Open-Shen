@@ -904,3 +904,5 @@ None.
 
 - [11-17-2026] (19:35:45) Human answer applied: `CardCatalog::fingerprint` and `RULES_REVISION` let
   037 settle, rather than replay, a room stored under other rules.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#gcg-skill-configs`, `079#gcg-ai-trees-and-timing`.

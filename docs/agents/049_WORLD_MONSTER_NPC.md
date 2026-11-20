@@ -1009,3 +1009,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   first) and `a_player_leaving_rescales_monsters_back` (the leave path, passes on the built code).
   The co-op paragraph names one count, `mp_scale`'s, for spawn and rescale. Plans 032 and 042 got
   Progress lines for their in-place edits, 033 one for the extra subscriber.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#scene-environment-zones`, `079#gadget-and-monster-controllers`, `079#monster-drop-tags`,
+  `079#drop-landing-and-spread-constants`.

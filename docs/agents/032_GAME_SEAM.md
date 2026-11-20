@@ -18,11 +18,12 @@
 
 ## Scope
 
-Builds `src/open-shen-game/src/seam/`: the seven crossing mechanisms of 001 section 5 made concrete
+Builds `src/open-shen-game/src/seam/`: the eight crossing mechanisms of 001 section 5 made concrete
 (event routes, intent executors, the shared components in use, bridge systems, the transaction
-helper, fact caches, and where script sits), then the seven wide crossings found in the official
-code (player scene state, avatar as creature, quest exec and cond, ScriptLib, activity scene halves,
-dungeon entry, home) and four worked examples (equip, item use, dungeon settle, chest with a cost).
+helper, fact caches, where script sits, and the read functions it installs), then the seven wide
+crossings found in the official code (player scene state, avatar as creature, quest exec and cond,
+ScriptLib, activity scene halves, dungeon entry, home) and four worked examples (equip, item use,
+dungeon settle, chest with a cost).
 
 Human decisions this plan follows, in the ledger's words: the crates split into world, player and
 features in a strict DAG, the world side knows nothing of progression, the player side nothing of
@@ -194,7 +195,8 @@ src/open-shen-game/src/seam/
 ```
 
 Mechanism 3 (shared components) is 020's `seam.rs`; mechanism 7 (script) is the script crates
-(`open-shen-script` and its binding crates, 053).
+(`open-shen-script` and its binding crates, 053); mechanism 8 (reads) is each consumer's install
+in its crossing file (`quest.rs` installs 058's `WorldReads`).
 Nothing here defines a component. `bridges.rs` exists only once a bridge does (mechanism 4).
 
 ### The seam plugin
@@ -260,9 +262,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   into 031's `leave_world` with `LeaveReason::Kick(CloseReason::ServerKick)` (agent: the plain
   server kick, since a full world has no reconnect to hold for).
 - `GameTimeChanged { owner, minutes }`, `GameHourPassed { owner, hour }` (039): `QuestFacts.
-  game_minutes` writer for every player of the world. As built (059 slice A, agent pick pending a
-  human ruling): a `QuestTrigger::GameTime { minutes }` to the owner, the clock read through
-  `WorldReads`, no `QuestFacts`.
+  game_minutes` writer for every player of the world. As built (059 slice A): a
+  `QuestTrigger::GameTime { minutes }` to the owner, the clock read through `WorldReads`
+  (mechanism 8), no `QuestFacts`.
 - `PlayerEnteredRegion { uid, scene_id, group_id, region_config_id, movement: RegionMove }`
   (world-group, 046): `facts::region`, quest `EnterRegion` or `LeaveRegion` trigger.
 - `GroupTriggerFired { owner, uid, scene_id, group_id, trigger_config_id, trigger_name }`
@@ -578,9 +580,8 @@ on its player entity and never writes it; only seam fact writers do, from events
 reacts on `Changed<_>` in `Phase::Player`, so a condition that a fact satisfies completes in the
 same settle as the event.
 
-Fact components and their writers (agent pick pending a human ruling: 059's slice A built no
-`QuestFacts`; the quest crate reads the world through `WorldReads`, function pointers the seam's
-`seam/quest.rs` installs, so the quest rows below are not built until the ruling):
+Fact components and their writers (059's slice A built no `QuestFacts`: the quest crate reads the
+world through `WorldReads`, mechanism 8, so the `QuestFacts` rows below are not built):
 
 - `QuestFacts` (058; `scene_id`, `in_own_world`, `regions`, `level_tags`, `scene_tags`,
   `activity_conds` and the rest 058 lists): `scene_entered`, `scene_left`, `region`, and the
@@ -617,6 +618,15 @@ bodies on its `ScriptVm` itself (046); `open-shen-script` installs `ScriptLib`, 
 `AbilityLuaCall` and runs the gadget controller calls (053 `gadget.rs`). Script effects that other crates react to are emitted as their
 owners' events (a quest progress write calls quest's API, which emits quest's events), so routes
 stay the single path.
+
+### Mechanism 8: reads
+
+A consumer crate that needs a value from the other side at the moment it evaluates (a position, a
+loaded gadget's state, the game clock) defines a `Resource` of function pointers whose defaults
+stand in until the seam installs the real functions over `&World`. Nothing is cached, so nothing
+goes stale between events. Built: 058's `WorldReads` (`location`, `level_tags`, `gadget_state`,
+`game_minutes`, `group_scene`, `cur_avatar_on_scene`, `reaches_group`), installed by
+`seam/quest.rs`.
 
 ### Crossing 1: player scene state
 
@@ -1494,3 +1504,9 @@ None.
 - [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`), edited in place: the 049
   dependency line adds `rescale_monsters`, and the `PlayerJoinedWorld`/`PlayerLeftWorld` route
   names the second subscriber, `routes::register_gadget`, gated on world-gadget.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#monster-drop-tags`, `079#item-output-limits`.
+- [11-20-2026] (00:52:18) Human decision: `WorldReads` is accepted as an eighth crossing
+  mechanism (001 section 5, **Reads**); the scope, the module layout note and a "Mechanism 8:
+  reads" section say so, and the agent pick wording on the `GameTimeChanged` route and the fact
+  cache list is dropped.

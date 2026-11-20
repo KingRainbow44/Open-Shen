@@ -810,6 +810,7 @@ R.dbgate.player.uid            rpc    Q    gate -> dbgate         GetPlayerUidRe
 R.dbgate.player.load           rpc    Q    game,admin -> dbgate   LoadPlayerReq            029
 R.dbgate.player.save           rpc    Q    game -> dbgate         SavePlayerReq            029
 R.dbgate.player.find           rpc    Q    admin -> dbgate        FindPlayerReq            029
+R.dbgate.player.exists         rpc    Q    multi -> dbgate        UidReq                   029
 R.dbgate.player.import         rpc    Q    admin -> dbgate        ImportPlayerReq          029
 R.dbgate.player.ban            rpc    Q    admin -> dbgate        BanUidReq                029
 R.dbgate.player.unban          rpc    Q    admin -> dbgate        UidReq                   029

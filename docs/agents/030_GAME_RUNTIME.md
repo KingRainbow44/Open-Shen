@@ -189,6 +189,7 @@ pub struct GameSections {
     pub exploration: ExplorationSection, // [game.exploration] -> TribalRules, 069
     pub coop: CoopSection,               // [game.coop], 033
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065, added later
+    pub debug: DebugSection,             // [game.debug] -> AutoBorn, 031
 }
 
 /// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60, an
@@ -222,7 +223,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.world.gather]` | `respawn_after_ms = 172800000` (48 h), `check_every_ms = 60000` (048's `GatherConfig`, one flat period until the gather save types are recovered) | 048 |
 | `[game.world.interact_log]` | `interval_ms = 60000`, `limit = 1`, `min_count = 1` (048's `InteractLogLimit`, no official values in 3.4) | 048 |
 | `[game.combat]` | `check_hit_sender = false`, `max_hit_damage` unset, `recompute_damage = false`, `abyss_kill_limbo_monster = true` | 043, 042 |
-| `[game.ability]` | `max_instanced_modifier_id` unset | 044 |
+| `[game.ability]` | `max_instanced_modifier_id = 2000` (official `modifier_id_error_num`, on by default; `4294967295` lifts it), `use_server_override_map = false` | 044, 045 |
 | `[game.groups]` | 046's `GroupLoadConfig`: `unload_delay_ms = 10000`, `max_unloads_per_pass = 50`, `pass_every_ms = 1000`, `half_remote_level = "VISION_LEVEL_NORMAL"` (stands in for `VISION_LEVEL_HALF_REMOTE`, read by 040's `VisionLevel::from_name` names); 019's idle script eviction `script_idle_ms = 300000` (official `lua_script_cache_map_clear_time`) and `script_evict_every_ms = 120000` (official `lua_gc_interval`, 0 refused); 049's `SpawnTableMode` once defined | 046, 019, 049 |
 | `[game.audit]` | `url` unset (audit off), `timeout_ms = 5000`, `language = ""`, `nickname_monthly_limit = 5`, `signature_monthly_limit = 5`, `auto_pass_hours = 72` | 054, 032 |
 | `[game.daily]` | `utc_offset_minutes = 0` | 054 |
@@ -231,9 +232,10 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.gcg]` | `match_punish_secs = []` | 074 |
 | `[game.home]` | `limited_shop_pools` (the `level`, `pool_id`, `count` rows of `HomeWorldLeastShopExcelConfigData`; default: AstaPS-Resource's rows), read only when the rows are not recovered from the 7.2 client; `furniture_make_slots_fallback` unset (a count per trust level), read only when 018's name map lacks the field. `HomeSection` below carries both | 052, 075 |
 | `[game.exploration]` | `tribal_open_when_unresolved = true` (069's `TribalRules`) | 069 |
-| `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`) | 057 |
+| `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (the 7.x limit; official 3.4 holds 10), as player-core's `TeamLimits`; `default_teams` other than 4 (official `isFormalTeam`) or `max_teams` below it refuses the start | 057 |
 | `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 20000` (until the 7.2 client's value is recovered), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
+| `[game.debug]` | `auto_born = false` (developer switch: a login with no avatar is born as Aether, no born screen; 031's `AutoBorn`) | 031 |
 
 ```rust
 /// `[game.home]`; `Default` ships AstaPS-Resource's pool rows and no slot fallback.
@@ -1142,3 +1144,11 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-19-2026] (03:36:58) From 045: `[game.ability]` gains `use_server_override_map = false`
   (official `is_use_server_override_map`): evals and the ability sync read the server override
   map first only when it is on.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#vision-level-grid-widths-and-ranges`, `079#gather-respawn-and-gather-point-lists`.
+- [11-20-2026] (01:10:03) From 031 (`feat/game-debug-auto-born`): `[game.debug]` with
+  `auto_born = false` joins `GameSections` as `DebugSection`; the preset carries it as login's
+  `AutoBorn` resource.
+- [11-20-2026] (00:47:02) Human answer applied: the `[game.ability]` row of the config table shows
+  the modifier cap `max_instanced_modifier_id = 2000` (official default, on), replacing the stale
+  "unset" noted at 01:42:12, and 045's `use_server_override_map = false`.

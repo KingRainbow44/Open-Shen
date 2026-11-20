@@ -28,10 +28,13 @@ the monthly rollover, team select, floor star chests and the record handbook.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
   `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
-  `reset_stale_run` (a run a rollover marked pending, reset once out of its level) and the wall
-  timer at `schedule::next_change`.
+  `reset_stale_run` (a run on a schedule floor a rollover marked pending, reset once out of its
+  level; runs on entrance floors are kept) and the wall timer at `schedule::next_change`.
   - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
     rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
+  - [ ] **In-game:** pick teams for floor 10 and leave before the rollover (admin-set clock), then
+    log in after it; the Abyss menu shows no run in progress. Do the same on floor 5; its picked
+    teams are still there.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or
   level row), `TowerGetFloorStarRewardReq` claiming every reached chest at once, progress kept as
   the official chest index 1 to 3.

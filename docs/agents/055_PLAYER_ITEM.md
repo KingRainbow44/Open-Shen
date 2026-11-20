@@ -1502,6 +1502,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   Tests: `a_name_card_item_unlocks_its_card_on_gain_and_is_not_stored`,
   `a_profile_picture_item_unlocks_its_picture_on_gain`. In-game check recorded unticked on
   `grant.rs` in `src/item/INDEX.md`.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#item-output-limits`, `079#artifact-stat-weights`,
+  `079#strongbox-output-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the artifact
+  set of each strongbox recipe, named by its 7.2 `rewardPreviewId` row (40101 to 40140; only the
+  drop tree is `079#strongbox-output-pools`), and the recovered `MaterialDelete` rows (018).
 - [11-19-2026] (22:40:00) Review fixes from 054 (`fix/player-core-profile-pictures`): the
   `ItemClass` block, `classify` and grant step 3 describe `UsedOnGain` as built, and its grant
   emits `ItemUsed` with the count capped at `stackLimit`, as official `autoUseItem` sends

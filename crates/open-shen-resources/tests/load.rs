@@ -15,9 +15,10 @@ use open_shen_resources::{
     WorldAreaType, key_hash,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
-    ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId, QuestId, RewardId,
-    SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis, Vec3, WeaponType,
+    AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
+    GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId,
+    QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis, Vec3,
+    WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -344,6 +345,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
+    let dungeon = resources.dungeon().dungeons.get(DungeonId(1)).unwrap();
+    assert_eq!(dungeon.scene_id, SceneId(1001));
+    assert_eq!(dungeon.pass_cond, 1);
+    let pass = resources.dungeon().passes.get(1).unwrap();
+    assert_eq!(pass.conds[0].param, [1001001, 0, 0]);
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
@@ -1726,6 +1732,22 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert!(monster.env_animal_gathers.contains(butterfly));
     assert_eq!(resources.npc().npcs.len(), 15494);
     assert_eq!(resources.dungeon().challenges.len(), 963);
+    let dungeon = resources.dungeon();
+    assert_eq!(dungeon.dungeons.len(), 2426);
+    assert_eq!(dungeon.passes.len(), 405);
+    let fight = dungeon.dungeons.get(DungeonId(6)).unwrap();
+    assert_eq!(fight.scene_id, SceneId(20007));
+    assert_eq!(fight.involve_type, "INVOLVE_ONLY_SINGLE");
+    assert_eq!(fight.revive_max_count, 5);
+    assert_eq!(fight.settle_shows[0], "SETTLE_SHOW_TIME_COST");
+    let dynamic = dungeon.dungeons.iter().filter(|row| row.is_dynamic_level);
+    assert_eq!(dynamic.count(), 401);
+    let kill_type = dungeon.passes.get(4).unwrap();
+    assert_eq!(
+        kill_type.conds[0].cond_type,
+        "DUNGEON_COND_KILL_TYPE_MONSTER"
+    );
+    assert_eq!(kill_type.conds[0].param, [2, 2, 0]);
     let world_levels = &resources.scene().world_levels;
     assert_eq!(world_levels.len(), 9);
     assert_eq!(world_levels.get(1).unwrap().monster_level, 26);

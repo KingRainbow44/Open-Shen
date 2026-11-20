@@ -16,9 +16,9 @@ use open_shen_transport::proto::{
     ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq,
     ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
     LoadHomeReq, LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
-    ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-    SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-    TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
+    SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp,
+    TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
@@ -52,7 +52,6 @@ const SDK: &[ServiceKind] = &[ServiceKind::Sdk];
 const MULTI: &[ServiceKind] = &[ServiceKind::Multi];
 const GAME_OR_ADMIN: &[ServiceKind] = &[ServiceKind::Game, ServiceKind::Admin];
 const MULTI_OR_GAME: &[ServiceKind] = &[ServiceKind::Multi, ServiceKind::Game];
-const ADMIN_OR_MULTI: &[ServiceKind] = &[ServiceKind::Admin, ServiceKind::Multi];
 
 /// Why a job failed; each answers its caller with its own `FailStatus`.
 enum JobError {
@@ -190,11 +189,14 @@ pub(crate) async fn subscribe(
         .add("player.save", GAME, &dbgate::PLAYER_SAVE, save_player)
         .await?;
     listeners
+        .add("player.find", ADMIN, &dbgate::PLAYER_FIND, find_player)
+        .await?;
+    listeners
         .add(
-            "player.find",
-            ADMIN_OR_MULTI,
-            &dbgate::PLAYER_FIND,
-            find_player,
+            "player.exists",
+            MULTI,
+            &dbgate::PLAYER_EXISTS,
+            player_exists,
         )
         .await?;
     listeners
@@ -834,6 +836,18 @@ fn find_player(
             retcode: SUCC,
             players: found.into_iter().map(convert::found_player).collect(),
             ..FindPlayerRsp::default()
+        })
+    }))
+}
+
+fn player_exists(shared: &Shared, req: UidReq) -> Result<Planned<PlayerExistsRsp>, InvalidRequest> {
+    let uid = convert::uid(req.uid)?;
+    let store = Arc::clone(&shared.store);
+    Ok(Planned::new(shared.unkeyed(), async move {
+        Ok(PlayerExistsRsp {
+            retcode: SUCC,
+            exists: store.player_uid_exists(uid).await?,
+            ..PlayerExistsRsp::default()
         })
     }))
 }

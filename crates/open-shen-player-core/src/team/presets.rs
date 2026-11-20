@@ -612,24 +612,25 @@ mod tests {
     }
 
     #[test]
-    fn backups_take_the_lowest_free_id_up_to_ten_teams() {
+    fn backups_take_the_lowest_free_id_up_to_twenty_teams() {
         let (mut harness, [traveler, ..]) = party();
         let (world, player) = (&mut harness.world, harness.player);
-        let ids: Vec<u32> = (0..6)
+        let ids: Vec<u32> = (0..16)
             .map(|_| add_backup(world, player).unwrap().0)
             .collect();
-        assert_eq!(ids, [5, 6, 7, 8, 9, 10]);
+        assert_eq!(ids, (5..=20).collect::<Vec<_>>());
         assert_eq!(add_backup(world, player), Err(Retcode::FULL_BACKUP_TEAM));
         del_backup(world, player, TeamId(6)).unwrap();
         assert_eq!(add_backup(world, player), Ok(TeamId(6)));
 
         let order: Vec<u32> = teams(&harness).backup_order.iter().map(|id| id.0).collect();
-        assert_eq!(order, [5, 7, 8, 9, 10, 6]);
+        let expected: Vec<u32> = [5].into_iter().chain(7..=20).chain([6]).collect();
+        assert_eq!(order, expected);
         let sent = harness.sent();
         let last = AvatarTeamAllDataNotify::try_from(sent.last().unwrap().clone()).unwrap();
         assert_eq!(last.backup_avatar_team_order_list, order);
         assert_eq!(last.cur_avatar_team_id, 1);
-        assert_eq!(last.avatar_team_map.len(), 10);
+        assert_eq!(last.avatar_team_map.len(), 20);
         assert_eq!(last.avatar_team_map[&1].avatar_guid_list, [traveler.0]);
     }
 
