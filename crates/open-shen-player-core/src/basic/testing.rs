@@ -134,6 +134,10 @@ pub(crate) const TRIAL: TrialId = TrialId(901);
 pub(crate) const AETHER_TRIAL: TrialId = TrialId(902);
 /// Made up: its avatar id has no avatar row.
 pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
+/// Made up: Lumine at level 5.
+pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
+/// Made up: Aether on the chosen traveler's current depot, as 7.2's `trialSkillDepotId` of the id.
+pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -279,10 +283,16 @@ fn trial_rows() -> Vec<TrialAvatarRow> {
         is_dynamic_level,
         trial_skill_depot_id: 0,
     };
+    let traveler_depot = TrialAvatarRow {
+        trial_skill_depot_id: AETHER.0,
+        ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
+    };
     vec![
         trial(TRIAL, OTHER_AVATAR, 25, false),
         trial(AETHER_TRIAL, AETHER, 5, true),
         trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
+        trial(LUMINE_TRIAL, LUMINE, 5, false),
+        traveler_depot,
     ]
 }
 
@@ -1053,7 +1063,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     }
 }
 
-/// The 7.2 store limits and avatar upgrade Mora ratios.
+/// The 7.2 store limits, avatar upgrade Mora ratios and the rest of the rows below.
 fn const_values() -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
@@ -1084,6 +1094,7 @@ fn const_values() -> ConstValues {
             &["104013", "104012", "104011"],
         ),
         row("CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL", &["10"]),
+        row("CONST_VALUE_WORLD_LEVEL_FORMULA", &["-15", "15", "60"]),
         row(
             "CONST_VALUE_RARE_GROWTH_PARAM",
             &["5", "225", "104300", "7016", "6"],

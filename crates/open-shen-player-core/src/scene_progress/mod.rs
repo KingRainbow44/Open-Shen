@@ -418,6 +418,7 @@ pub(crate) mod tests {
 
     use open_shen_resources::{
         GadgetRow, GadgetTables, ScenePoints as PointFile, SceneRow, SceneTables, WorldAreaRow,
+        WorldLevelRow,
     };
     use open_shen_types::{GadgetId, SceneType, Vec3};
 
@@ -501,10 +502,16 @@ pub(crate) mod tests {
             scene(TEYVAT, SceneType::World),
             scene(DUNGEON, SceneType::Dungeon),
         ];
+        let world_level = |level, monster_level| WorldLevelRow {
+            level,
+            monster_level,
+        };
+        let world_levels = vec![world_level(1, 26), world_level(2, 34)];
         SceneTables {
             scenes: Table::from_rows("scenes", scenes).unwrap(),
             points: HashMap::from([(TEYVAT, PointFile { points })]),
             world_areas: Table::from_rows("areas", areas).unwrap(),
+            world_levels: Table::from_rows("world levels", world_levels).unwrap(),
             ..SceneTables::default()
         }
     }

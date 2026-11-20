@@ -474,9 +474,10 @@ mod tests {
     use crate::avatar::{
         AVATARS, AddNotify, ObtainOutcome, avatar_data_notify, by_guid_with_trials, by_id, obtain,
     };
+    use crate::basic::props::set_prop;
     use crate::basic::testing::{
-        AETHER, AETHER_TRIAL, DULL_BLADE, Harness, NOW, OTHER_AVATAR, RELIC, ROWLESS_TRIAL,
-        TALENTS, TRIAL, UID,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, Harness, LUMINE_TRIAL, NOW,
+        OTHER_AVATAR, RELIC, ROWLESS_TRIAL, TALENTS, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
     };
     use crate::equip::check_wear;
     use crate::proto::AvatarCompBin;
@@ -753,27 +754,56 @@ mod tests {
         born(&mut harness);
         let player = harness.player;
         let first = TrialGrant::Quest(MAIN);
+        let other = TrialGrant::Quest(OTHER_MAIN);
         grant(&mut harness.world, player, TRIAL, first).unwrap();
-        let kept = grant(
-            &mut harness.world,
-            player,
-            AETHER_TRIAL,
-            TrialGrant::Quest(OTHER_MAIN),
-        );
-        let kept = kept.unwrap();
+        grant(&mut harness.world, player, LUMINE_TRIAL, first).unwrap();
+        let kept = grant(&mut harness.world, player, AETHER_TRIAL, other).unwrap();
         harness.settle();
         harness.sent();
 
         let removed = remove_by_grant(&mut harness.world, player, first, DelNotify::Skip);
         harness.settle();
 
-        assert_eq!(removed, 1);
+        assert_eq!(removed, 2);
         let left: Vec<Guid> = trial_avatars(&harness.world, player)
             .into_iter()
             .map(|(guid, _)| guid)
             .collect();
         assert_eq!(left, [kept]);
         assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_trial_depot_naming_its_avatar_takes_the_traveler_s_current_depot() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        let player = harness.player;
+        let formal = crate::avatar::by_guid(&harness.world, player, traveler).unwrap();
+        let mut depots = harness.world.get_mut::<AvatarDepots>(formal).unwrap();
+        depots.current = AETHER_WIND_DEPOT;
+        let quest = TrialGrant::Quest(MAIN);
+
+        let guid = grant(&mut harness.world, player, TRAVELER_DEPOT_TRIAL, quest).unwrap();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
+        assert_eq!(depots.current, AETHER_WIND_DEPOT);
+    }
+
+    #[test]
+    fn a_dynamic_trial_level_follows_the_world_level() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 1);
+        let quest = TrialGrant::Quest(MAIN);
+
+        let guid = grant(&mut harness.world, player, AETHER_TRIAL, quest).unwrap();
+
+        let avatar = by_guid(&harness.world, player, guid).unwrap();
+        let core = harness.world.get::<AvatarCore>(avatar).unwrap();
+        assert_eq!(core.level, adjusted_level(5, 26, [-15, 15, 60]));
+        assert_eq!(core.level, 14);
     }
 
     #[test]
