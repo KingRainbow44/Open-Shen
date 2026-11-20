@@ -25,8 +25,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
   no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
-  exactly one of text and template or with more than 50 items, a `[game.player.teams]` with no
-  formal team or a `max_teams` below `default_teams`, and an empty or duplicate hotfix
+  exactly one of text and template or with more than 50 items, a `[game.player.teams]` with a
+  `default_teams` other than 4 or a `max_teams` below it, and an empty or duplicate hotfix
   `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
   `reply_timeout_ms`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
@@ -99,7 +99,8 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** set `[game.player.bag] weapons = { soft = 10, hard = 20 }`, restart, log in
     and open the weapon tab of the bag; it counts against a limit of 10, not 2000.
   - [ ] **In-game:** set `[game.player.teams] max_teams = 10`, restart, log in and add custom
-    teams from the team screen; the sixth custom team is refused.
+    teams from the team screen; the sixth custom team (team 10) is accepted and the seventh is
+    refused.
 - `src/proto.rs`: Generated `open_shen.game` messages, the lock test and the envelope golden tests.
 - `src/quest_report.rs`: The offline `quest-report --pack <dir> [--json] [--main <id>]`
   subcommand: loads only the quest area, reports the gate against the stock plugins, or one main

@@ -26,5 +26,5 @@ The `player-core/teams` part: team presets and the active team written into the 
   `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
   each change sends `AvatarTeamAllDataNotify` with the current team id).
   - [ ] **In-game:** add custom teams from the team screen until the client stops offering more,
-    then remove one; the count stops at 20, team 20 can be set up and chosen, and the removed team
-    is gone after a relog.
+    then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and
+    chosen, and the removed team is gone after a relog.

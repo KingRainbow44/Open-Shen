@@ -151,7 +151,9 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   Backup ids start at `default_teams + 1` and are listed in `backup_order`. `default_teams` 4 and
   `max_teams` 20 (the 7.x limit, human answer; official 3.4 holds 10), set in
   `[game.player.teams]`: the preset inserts it as `TeamLimits`, which `init_world` lays over the
-  7.2 constants in `TeamRules`. Config load refuses `default_teams` 0 and a `max_teams` below it.
+  7.2 constants in `TeamRules`. Config load refuses a `default_teams` other than 4 (official
+  `isFormalTeam` is `team_id <= 4`, and saves keep the presets made at first login) and a
+  `max_teams` below it.
 - `check_setup` rules: the team exists (`CAN_NOT_FIND_TEAM`); 1 to `team_size` guids
   (`FAIL`; base has no count retcode); no duplicates (`DUPLICATE_AVATAR`); each a formal avatar
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
@@ -635,8 +637,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   loading screen.
 - [ ] **In-game:** rename a team; the new name shows on the party setup screen after a relog.
 - [ ] **In-game:** add custom teams from the team screen until the client stops offering more, then
-  remove one; the count stops at 20, team 20 can be set up and chosen, and the removed team is
-  gone after a relog.
+  remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and chosen,
+  and the removed team is gone after a relog.
 - [ ] **In-game:** put two Pyro avatars in the team; the resonance icon shows Fervent Flames and
   attack rises on the attributes page.
 - [ ] **In-game:** walk to a locked teleport waypoint and activate it; the unlock animation plays,
@@ -868,3 +870,10 @@ None.
   `the_team_section_refuses_no_formal_team_and_fewer_teams_than_formal`, seen failing on
   `todo!()`. The 20-team in-game check is now recorded on `presets.rs` in `src/team/INDEX.md`, and
   a `max_teams = 10` check on `preset.rs` in the game's index.
+- [11-20-2026] (01:47:08) Review fix on `fix/player-core-answer-batch`: `load_config` refuses a
+  `default_teams` other than 4, since official `isFormalTeam` fixes the formal teams at 4 and saves
+  are never migrated. Test
+  `the_team_section_refuses_other_than_four_formal_teams_and_fewer_teams_than_formal`, seen
+  failing first. The team-limit in-game checks now expect 16 custom teams (20 in all) and, at
+  `max_teams = 10`, six custom teams accepted and the seventh refused. The backup retcodes above
+  now match `presets.rs`.
