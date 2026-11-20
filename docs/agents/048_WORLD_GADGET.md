@@ -2245,3 +2245,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `docs/wiki/missing-resources/gadget-levels.md`, written by the `missing_chest_drops` example.
   Test `a_script_gadget_without_a_curve_at_its_level_is_refused`, seen failing first. In-game
   check recorded unticked on `gadget.rs`; not run.
+- [11-20-2026] (01:05:41) Human answer (2026-11-19) on the drop range: recover official
+  `getDropSurroundPlayers`' range and build surround drops. Not recoverable: it reads
+  `ConstValueExcelConfigMgr::getKillDropSightRange()`, whose body and member the 3.4 decompile
+  lacks, and neither the 3.4 const names nor the 7.2 `ConstValueExcelConfigData` rows hold it.
+  Surround drops are not built (no guessed range); the finding is under
+  `079#drop-landing-and-spread-constants`. Found for when the value lands: each scene player whose
+  current avatar is strictly within the range in 3D gets a separate roll seen by them only, the
+  same way the owners loop of `drop_for` already does; callers are `Monster::dropDie`,
+  `Monster::dropChangeHp`, `Gadget::dropDie` and `ChestComp::interact` (dungeons only).
