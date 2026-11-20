@@ -192,6 +192,7 @@ impl MatchService {
         }
 
         self.push(effects, now).await;
+        self.pools.retain(|_, pool| !pool.is_idle());
         self.forget_unqueued();
     }
 
@@ -310,7 +311,7 @@ fn retcode(error: &MatchError) -> Retcode {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo};
+    use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo, MatchRemoveReason};
     use open_shen_transport::{FailStatus, InProcessBus, ServiceKind};
 
     use super::*;
@@ -350,5 +351,22 @@ mod tests {
             );
         }
         assert!(service.pools.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pass_drops_pools_left_without_units_or_wait_samples() {
+        let mut service = service();
+        let game = ServerId::new(4).unwrap();
+        service.add(dungeon(&[1], 5101), game).unwrap();
+        service.add(dungeon(&[2, 3, 4, 5, 6], 5102), game).unwrap();
+
+        let cancel = RemoveMatchUnitReq {
+            uid: 1,
+            reason: MatchRemoveReason::CANCELLED,
+            ..RemoveMatchUnitReq::default()
+        };
+        service.remove(cancel).await.unwrap();
+        service.tick().await;
+        assert!(service.pools.is_empty(), "{:?}", service.pools.keys());
     }
 }

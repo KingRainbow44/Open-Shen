@@ -172,6 +172,11 @@ impl Pool {
         units.flat_map(|unit| unit.players.iter().map(|player| player.uid))
     }
 
+    /// Nothing queued and no wait sample, so dropping it loses nothing.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.units.is_empty() && self.teams.is_empty() && self.waits.samples.is_empty()
+    }
+
     pub(crate) fn has_unit(&self, uid: Uid) -> bool {
         self.units.contains_key(&MatchUnitId(uid))
     }
