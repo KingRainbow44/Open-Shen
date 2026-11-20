@@ -31,6 +31,11 @@ impl Pusher {
 
     /// One `R.node.player.locate` for every uid; `SaveWait` and `Pending` count as offline.
     pub async fn locate(&self, uids: &[Uid]) -> Result<HashMap<Uid, ServerId>, BrokerError> {
+        Ok(self.located(uids).await?.unwrap_or_default())
+    }
+
+    /// `None` when node refused the locate.
+    async fn located(&self, uids: &[Uid]) -> Result<Option<HashMap<Uid, ServerId>>, BrokerError> {
         let request = LocatePlayersReq {
             uids: uids.iter().map(|uid| uid.0).collect(),
             ..LocatePlayersReq::default()
@@ -45,7 +50,7 @@ impl Pusher {
                 "node answered locate with retcode {}; pushing to nobody",
                 reply.retcode
             );
-            return Ok(HashMap::new());
+            return Ok(None);
         }
 
         let mut online = HashMap::new();
@@ -56,7 +61,7 @@ impl Pusher {
             }
         }
 
-        Ok(online)
+        Ok(Some(online))
     }
 
     pub async fn push<M: Message>(
@@ -80,7 +85,10 @@ impl Pusher {
         uid: Uid,
         message: &M,
     ) -> Result<Pushed, BrokerError> {
-        let online = self.locate(&[uid]).await?;
+        let Some(online) = self.located(&[uid]).await? else {
+            metrics::push_dropped(self.service);
+            return Ok(Pushed::Offline);
+        };
         let Some(&game) = online.get(&uid) else {
             return Ok(Pushed::Offline);
         };
