@@ -79,6 +79,10 @@ key override goes on every later command on its project: an `up -d` without it p
 community keys back, with no warning. A `gate-2` copied into `region-compose.yml` needs its own
 line in `region-keys-override.yml`.
 
+`src/docker-compose.yml` has no override: add `${OPEN_SHEN_KEYS}:/keys:ro` to its service's
+volumes and `OPEN_SHEN__CRYPTO__KEYS_DIR: /keys` to its environment by hand. The image sets that
+variable to the community keys, so `crypto.keys_dir` in the TOML file alone is ignored.
+
 ## Accounts
 
 Two settings decide how players get an account:
