@@ -626,7 +626,7 @@ Handlers (player-core requests, registered by the game seam behind official
   pub fn check_awaken(world: &World, player: Entity, target: Guid, copies: &[Guid],
       materials: u32) -> Result<AwakenPlan, Retcode>;
   pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened;
-  pub struct Awakened { pub affixes: Vec<u32>, pub old: u32, pub new: u32, pub wearer: Option<Guid> }
+  pub struct Awakened { pub affixes: Vec<u32>, pub old: u32, pub new: u32 }
   ```
 
   Checks, in official order: the target owned (`ITEM_NOT_EXIST`) with a weapon row (`FAIL`); a
@@ -643,8 +643,10 @@ Handlers (player-core requests, registered by the game seam behind official
   `Weapon.refinement` (official `upgradeAffixLevel`), rewrites the summary, queues the store
   change, rebuilds a wearer's equip props and scene info, and emits `WeaponRefined`. Response
   `{ target_weapon_guid, avatar_guid: the wearer's, old_affix_level_map and cur_affix_level_map:
-  each non-zero skill affix to the old and new refinement, target_weapon_awaken_level }`; the
-  seam's on-scene check answers `AVATAR_NOT_ON_SCENE` first, as for the other weapon requests.
+  each non-zero skill affix to the old and new refinement, target_weapon_awaken_level }`. As
+  official, the handler sets `target_weapon_guid` and `avatar_guid` only once the target is
+  owned and keeps them on every later refusal, so `ITEM_NOT_EXIST` answers both 0. The seam's
+  on-scene check answers `AVATAR_NOT_ON_SCENE` first, as for the other weapon requests.
 
 ### Artifact upgrade (`relic_upgrade.rs`)
 
@@ -1110,7 +1112,8 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `a_material_weapon_refines_with_its_material_count`,
   `a_copy_for_a_material_weapon_is_fail`, `a_weapon_at_rank_five_is_awaken_level_max`,
   `short_mora_is_item_count_not_enough`,
-  `the_awaken_handler_answers_the_affix_maps_and_the_wearer`.
+  `the_awaken_handler_answers_the_affix_maps_and_the_wearer`,
+  `an_awaken_refusal_echoes_the_guids_only_once_the_target_is_owned`.
 - `relic.rs`: `sixteen_thousand_three_hundred_exp_takes_a_five_star_artifact_from_0_to_4`
   (3000 + 3725 + 4425 + 5150, one append roll at level 5),
   `a_new_sub_stat_never_repeats_the_main_or_an_existing_stat`,

@@ -36,7 +36,6 @@ pub struct Awakened {
     pub affixes: Vec<u32>,
     pub old: u32,
     pub new: u32,
-    pub wearer: Option<Guid>,
 }
 
 /// Official per-step rule: each step pays `costs[refinement]` and adds its delta up to `max`.
@@ -233,10 +232,6 @@ pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened {
                 .collect()
         })
         .unwrap_or_default();
-    let wearer = world
-        .get::<EquippedBy>(entity)
-        .and_then(|by| world.get::<ObjectGuid>(by.0))
-        .map(|guid| guid.0);
     if let Some(guid) = world.get::<ObjectGuid>(entity).map(|guid| guid.0) {
         let kind = PlayerEventKind::WeaponRefined { guid, refinement };
         emit_player(world, player, kind);
@@ -246,7 +241,6 @@ pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened {
         affixes,
         old: before.refinement,
         new: refinement,
-        wearer,
     }
 }
 
@@ -258,10 +252,18 @@ pub fn on_weapon_awaken(
 ) -> WeaponAwakenRsp {
     let copies: Vec<_> = req.item_guid_list.iter().copied().map(Guid).collect();
     let target = Guid(req.target_weapon_guid);
-    let mut rsp = WeaponAwakenRsp {
-        target_weapon_guid: req.target_weapon_guid,
-        ..Default::default()
+    let mut rsp = WeaponAwakenRsp::default();
+    let Some((entity, _)) = owned_weapon(world, ctx.player, target) else {
+        rsp.retcode = Retcode::ITEM_NOT_EXIST.0;
+        return rsp;
     };
+
+    rsp.target_weapon_guid = target.0;
+    rsp.avatar_guid = world
+        .get::<EquippedBy>(entity)
+        .and_then(|by| world.get::<ObjectGuid>(by.0))
+        .map_or(0, |guid| guid.0.0);
+
     let materials = req.awaken_material_count;
     let plan = match check_awaken(world, ctx.player, target, &copies, materials) {
         Ok(plan) => plan,
@@ -272,7 +274,6 @@ pub fn on_weapon_awaken(
     };
 
     let awakened = awaken(world, plan);
-    rsp.avatar_guid = awakened.wearer.map_or(0, |guid| guid.0);
     rsp.old_affix_level_map = affix_map(&awakened.affixes, awakened.old);
     rsp.cur_affix_level_map = affix_map(&awakened.affixes, awakened.new);
     rsp.target_weapon_awaken_level = awakened.new;
@@ -404,7 +405,6 @@ mod tests {
                 affixes: vec![111_501],
                 old: 0,
                 new: 2,
-                wearer: None,
             }
         );
         assert_eq!(refinement(&harness, entity), 2);
@@ -578,5 +578,30 @@ mod tests {
 
         let refused = on_weapon_awaken(&mut harness.world, &ctx, WeaponAwakenReq::default());
         assert_eq!(refused.retcode, Retcode::ITEM_NOT_EXIST.0);
+    }
+
+    #[test]
+    fn an_awaken_refusal_echoes_the_guids_only_once_the_target_is_owned() {
+        let (mut harness, entity, guid) = with_weapon(AQUILA_FAVONIA, &[(MORA, 1999)]);
+        let fodder = copy(&mut harness, AQUILA_FAVONIA, 0);
+        let avatar = wearer(&mut harness);
+        harness.world.entity_mut(entity).insert(EquippedBy(avatar));
+        let avatar_guid = harness.world.get::<ObjectGuid>(avatar).unwrap().0;
+        let ctx = harness.ctx();
+        let req = |target: Guid| WeaponAwakenReq {
+            target_weapon_guid: target.0,
+            item_guid_list: vec![fodder.0],
+            ..WeaponAwakenReq::default()
+        };
+
+        let short = on_weapon_awaken(&mut harness.world, &ctx, req(guid));
+        let missing = on_weapon_awaken(&mut harness.world, &ctx, req(Guid(guid.0 + 1000)));
+
+        assert_eq!(short.retcode, Retcode::ITEM_COUNT_NOT_ENOUGH.0);
+        assert_eq!(short.target_weapon_guid, guid.0);
+        assert_eq!(short.avatar_guid, avatar_guid.0);
+        assert_eq!(missing.retcode, Retcode::ITEM_NOT_EXIST.0);
+        assert_eq!(missing.target_weapon_guid, 0);
+        assert_eq!(missing.avatar_guid, 0);
     }
 }
