@@ -16,7 +16,8 @@ use open_shen_transport::proto::{
     MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
 };
 use open_shen_types::Uid;
-use open_shen_world_scene::world::WorldState;
+use open_shen_world_scene::enter::in_dungeon;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 use tokio::sync::oneshot;
 use tracing::warn;
 
@@ -47,8 +48,11 @@ pub(crate) fn register(r: &mut Registrar) {
     });
 }
 
-/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` without a card.
+/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` to be unlisted.
 pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
+    if alone_in_a_dungeon(world, player) {
+        return None;
+    }
     let PlayerUid(uid) = *world.get::<PlayerUid>(player)?;
     let card = &world.get::<PlayerCard>(player)?.0;
     let owner = world.resource::<WorldState>().owner;
@@ -91,6 +95,11 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
         let _ = (world, player);
         Vec::new()
     }
+}
+
+/// Official `checkMpSceneEnterable` as built: its `MP_PLAYER_IN_DUNGEON` (1236) case only.
+fn alone_in_a_dungeon(world: &World, player: Entity) -> bool {
+    in_dungeon(world, player) && world.resource::<WorldState>().mode == WorldMode::Single
 }
 
 fn guests(world: &World, owner: Uid) -> Vec<u32> {
@@ -148,30 +157,43 @@ pub(crate) fn is_listed(world: &World, player: Entity) -> bool {
 
 /// A transfer stays listed: its target world lists the player again at login.
 pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason) {
-    if matches!(reason, LeaveReason::Transfer(_)) {
-        return;
+    if !matches!(reason, LeaveReason::Transfer(_)) {
+        remove(world, uid);
     }
+}
 
+/// Once per react pass: a change goes out at once, and a player no longer listable is removed.
+fn publish_changed(world: &mut World) {
+    let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
+    let players: Vec<Entity> = players.iter(world).collect();
+    for player in players {
+        let listing = listing(world, player);
+        let last = world.get::<LastListing>(player).map(|last| &last.0);
+        if last == listing.as_ref() {
+            continue;
+        }
+
+        match listing {
+            Some(listing) => publish(world, player, listing),
+            None => unlist(world, player),
+        }
+    }
+}
+
+fn unlist(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    world.entity_mut(player).remove::<LastListing>();
+    remove(world, uid);
+}
+
+fn remove(world: &mut World, uid: Uid) {
     let removed = RemoveMpStatusNotify {
         uid: uid.0,
         ..RemoveMpStatusNotify::default()
     };
     send(world, uid, &multi::MP_STATUS_REMOVE, removed);
-}
-
-/// Once per react pass: a setting, role, level or profile change goes out at once.
-fn publish_changed(world: &mut World) {
-    let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
-    let players: Vec<Entity> = players.iter(world).collect();
-    for player in players {
-        let Some(listing) = listing(world, player) else {
-            continue;
-        };
-        let last = world.get::<LastListing>(player);
-        if last.is_none_or(|last| last.0 != listing) {
-            publish(world, player, listing);
-        }
-    }
 }
 
 fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
@@ -236,7 +258,9 @@ mod tests {
     use open_shen_ecs::prelude::{WallClock, fire_due};
     use open_shen_proto::game::PlayerLogoutReq;
     use open_shen_types::UnixMillis;
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
     use crate::coop::testing::{self, Coop, GUEST, HOST, set_mp_setting};
@@ -289,6 +313,39 @@ mod tests {
         publish_changed(&mut world);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::REFUSE);
+    }
+
+    fn stand_in(world: &mut World, player: Entity, kind: SceneKind) {
+        world.get_mut::<ScenePresence>(player).unwrap().kind = kind;
+    }
+
+    #[test]
+    fn a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+
+        stand_in(&mut world, host, SceneKind::Dungeon);
+        publish_changed(&mut world);
+        assert!(!is_listed(&world, host));
+
+        stand_in(&mut world, host, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+    }
+
+    #[test]
+    fn a_dungeon_in_co_op_keeps_the_listing() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mode(&mut world, WorldMode::Multi);
+
+        stand_in(&mut world, host, SceneKind::Dungeon);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
     }
 
     /// Timers fired one refresh after `logins` logins of a host alone in its world.
