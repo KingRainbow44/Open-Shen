@@ -12,7 +12,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 - `cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
   cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
   login burst's notify that drops the ended ones.
-  - [ ] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
+  - [x] **In-game:** eat a stamina dish, log out and back in within five minutes; the dish still
     shows its cooldown in the bag.
 - `equipment.rs`: `Weapon`, `Reliquary`, `EquipLock`, `EquipInit`, `ItemError`, the weapon spawn
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
@@ -97,7 +97,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   history, the cooldowns and the currency debt; trial gear is not saved.
   - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
     log in; the bag shows the same artifact with the same stats.
-  - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
+  - [x] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
 - `relic.rs`: Artifact stat rolls, official `generateMainPropId` and `generateAppendPropId` with
   the randomness passed in: `roll_main`, `roll_append` (a new sub stat by group, or a held one past
@@ -127,7 +127,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `PLAYER_AVATAR` target answers `ITEM_NOT_USABLE` and is kept.
   - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
     the wheel rises by 40 and the dish shows a five minute cooldown.
-  - [ ] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
+  - [x] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
   - [ ] **In-game:** eat a Sweet Madame with an injured avatar; HP rises.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
@@ -137,14 +137,14 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `CalcWeaponUpgradeReturnItemsReq` (`ITEM_EXCEED_LIMIT` with the list when the ores won't fit)
   and `WeaponPromoteReq` handlers, the `WeaponUpgraded` and `WeaponPromoted` events; a worn
   weapon's avatar props and scene info are rebuilt.
-  - [ ] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7
+  - [x] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7
     and 1000 Mora is spent.
   - [ ] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade
     screen previewed is what is spent, and the overflow returns as enhancement ores in the result
     popup.
-  - [ ] **In-game:** feed a weapon with a spare Dull Blade; the blade leaves the bag and the
+  - [x] **In-game:** feed a weapon with a spare Dull Blade; the blade leaves the bag and the
     level bar rises.
-  - [ ] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
+  - [x] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
     selected, or the upgrade is refused.
   - [ ] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
     materials and Mora leave the bag, and the worn weapon's base ATK on the attributes page

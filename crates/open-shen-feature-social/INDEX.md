@@ -26,15 +26,15 @@ game's chat commands talk through.
   collection requests answered empty.
   - [ ] **In-game:** open the server contact's chat twice; the gate trace shows one
     `ReadPrivateChatReq` and `ReadPrivateChatRsp` pair per open and no resends.
-  - [ ] **In-game:** send the server contact a line of only spaces; no command runs and no reply
+  - [x] **In-game:** send the server contact a line of only spaces; no command runs and no reply
     arrives.
-  - [ ] **In-game:** with `command.*` granted, send the server contact `help`; the line shows as
+  - [x] **In-game:** with `command.*` granted, send the server contact `help`; the line shows as
     sent, and the reply lists the commands as chat messages from the contact.
-  - [ ] **In-game:** with `command.give` granted, send the server contact `give 104003 10`; the
+  - [x] **In-game:** with `command.give` granted, send the server contact `give 104003 10`; the
     reply says `gave 10 x 104003` and ten of item 104003 reach the bag without a relog.
   - [ ] **In-game:** send the server contact a sticker; the client shows the send failed and no
     command runs.
-  - [ ] **In-game:** type a line of 81 characters to the server contact; the client's field stops
+  - [x] **In-game:** type a line of 81 characters to the server contact; the client's field stops
     at 80, or the send shows the client's too-long message. A line of exactly 80 is answered. If
     the client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
   - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard;
@@ -53,7 +53,7 @@ game's chat commands talk through.
   `GetPlayerBlacklistReq` (`SVR_ERROR` until the cache is filled), `SetFriendRemarkNameReq`
   (`MAX_REMARK_CHARS`), the friend pushes, `GetRecentMpPlayerListReq` and `PlayerReportReq`
   answered empty.
-  - [ ] **In-game:** open the friend list; the server contact is first, online, with the
+  - [x] **In-game:** open the friend list; the server contact is first, online, with the
     `[game.console]` nickname, head icon and name card.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, with two accounts
     on one server, A asks B; B gets the request badge and sees A in the request list (read from the
