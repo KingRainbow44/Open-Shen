@@ -213,7 +213,7 @@ fn is_decimal(word: &str) -> bool {
     word.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// `shown` turns a candidate's id into the text that resolves it when typed back.
+/// `shown` labels each ambiguous candidate, ideally with the id that resolves it.
 fn lookup(
     what: &'static str,
     kind: NameKind,
