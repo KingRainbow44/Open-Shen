@@ -449,8 +449,9 @@ pub fn leave_world(world: &mut World, player: Entity);
 
 `leave_world` (logout, kick, transfer out): `leave_scene` with `VISION_REMOVE` if in a scene, drop
 `Entering` and `LeavingWorld` (then the scene it headed for goes under the same rule), then (039)
-`release_peer`; to remaining players `WorldPlayerInfoNotify`; their scene
-teams resize through `sync_scene_team`.
+`release_peer`; to remaining players `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify`
+without the leaver (official `PlayerWorld::playerLeave`: the player list, then
+`SceneTeam::onPlayerLeave`); their scene teams resize through `sync_scene_team`.
 
 Same-scene transfers (`ENTER_GOTO`: a waypoint in the same map, a revive) run the full four-step
 handshake, as the client shows a loading screen, but the player stays a member of the scene, as
@@ -569,6 +570,9 @@ on-field avatar in slot order: `player_uid`, `avatar_guid`, `scene_id`, `entity_
 `weapon_guid` (from `Equipment.weapon`'s `ObjectGuid`), `weapon_entity_id`, `is_player_cur_avatar`
 and `is_on_scene` (both true for the current avatar), `scene_entity_info = build_entity_info`;
 in multiplayer also `scene_avatar_info` from `AvatarSceneInfo` (AstaPS sets the two only in co-op).
+`is_in_mp`, and with it both avatar infos, follows official `SceneTeam::isInMpMode`: a guest in
+the world or its host away, not `WorldMode` (a host alone stays in a multiplayer world until it
+asks for single mode, 033).
 `InfoHooks::team_avatar` fill the rest: ability blocks (044) and `avatar_info`, which is player
 data: the game seam registers that hook, reading player-core (reconcile with 032).
 
