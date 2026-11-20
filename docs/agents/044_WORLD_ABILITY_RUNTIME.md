@@ -1349,7 +1349,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ConfigMonster_Hili_None_01`), seen failing before the alias. The same branch makes ability and
   combat invokes keep the client's unknown fields when forwarded (007's entry). In-game checks on
   world-ability `src/grant.rs` and world-scene `src/invoke.rs`, not run.
-- [11-20-2026] (06:12:00) Review fixes on the same branch: the dungeon list text above, 018's name
-  map paragraph and 017 now name `DGMMHCBBEJK` as the only `dungeonAbilities` candidate, and
-  world-gadget's `KillSelf` kill-challenge check no longer waits on the key. The reflective codec
-  passes a shared message's unknown fields raw (006's entry).
+- [11-20-2026] (06:12:00) Review fixes on the same branch: the dungeon list text above and 018's
+  name map paragraph now name `DGMMHCBBEJK` as the only `dungeonAbilities` candidate, 017 records
+  the `ECKEKIALKKH` alias as a rule 3 exception, and world-gadget's `KillSelf` kill-challenge check
+  no longer waits on the key. The reflective codec passes a shared message's unknown fields raw
+  (006's entry).
+- [11-20-2026] (06:25:01) Second review round on the same branch: 018's name map row for
+  `DGMMHCBBEJK` no longer reads "if either", and the log lines above match what changed.
