@@ -8,6 +8,7 @@ use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
     PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, schedule,
 };
+use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
 use open_shen_transport::PartitionTopic;
@@ -22,6 +23,7 @@ use tokio::sync::oneshot;
 use tracing::warn;
 
 use super::ServerCalls;
+use crate::coop::judge::OPEN_STATE_MULTIPLAYER;
 use crate::save::LeaveReason;
 
 /// Well inside multi's 180 s listing expiry.
@@ -50,7 +52,7 @@ pub(crate) fn register(r: &mut Registrar) {
 
 /// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` to be unlisted.
 pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
-    if alone_in_a_dungeon(world, player) {
+    if !enterable(world, player) {
         return None;
     }
     let PlayerUid(uid) = *world.get::<PlayerUid>(player)?;
@@ -97,9 +99,10 @@ pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
     }
 }
 
-/// Official `checkMpSceneEnterable` as built: its `MP_PLAYER_IN_DUNGEON` (1236) case only.
-fn alone_in_a_dungeon(world: &World, player: Entity) -> bool {
-    in_dungeon(world, player) && world.resource::<WorldState>().mode == WorldMode::Single
+/// Official `checkMpSceneEnterable` as built: `MP_OPEN_STATE_FAIL` and `MP_PLAYER_IN_DUNGEON`.
+fn enterable(world: &World, player: Entity) -> bool {
+    let single = world.resource::<WorldState>().mode == WorldMode::Single;
+    is_open(world, player, OPEN_STATE_MULTIPLAYER) && !(single && in_dungeon(world, player))
 }
 
 fn guests(world: &World, owner: Uid) -> Vec<u32> {
@@ -255,8 +258,10 @@ async fn in_turn<T>(
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use open_shen_ecs::prelude::{WallClock, fire_due};
+    use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
+    use open_shen_player_core::basic::open_state;
     use open_shen_proto::game::PlayerLogoutReq;
+    use open_shen_resources::{AvatarTables, OpenStateRow, Table};
     use open_shen_types::UnixMillis;
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
@@ -264,6 +269,7 @@ mod tests {
 
     use super::*;
     use crate::coop::testing::{self, Coop, GUEST, HOST, set_mp_setting};
+    use crate::runtime::testing::fixture_pack;
 
     #[test]
     fn a_solo_owner_is_listed_with_its_card() {
@@ -344,6 +350,38 @@ mod tests {
         set_mode(&mut world, WorldMode::Multi);
 
         stand_in(&mut world, host, SceneKind::Dungeon);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+    }
+
+    /// 7.2's closed row; the fixture pack has none, which reads as open.
+    fn close_co_op(world: &mut World) {
+        let closed = OpenStateRow {
+            id: OPEN_STATE_MULTIPLAYER.0,
+            ..OpenStateRow::default()
+        };
+        let avatars = AvatarTables {
+            open_states: Table::from_rows("open states", vec![closed]).unwrap(),
+            ..AvatarTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_avatar(avatars);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    #[test]
+    fn a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+
+        close_co_op(&mut world);
+        publish_changed(&mut world);
+        assert!(!is_listed(&world, host));
+
+        open_state::set(&mut world, host, OPEN_STATE_MULTIPLAYER, 1);
         publish_changed(&mut world);
         assert!(is_listed(&world, host));
     }
