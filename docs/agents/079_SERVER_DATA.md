@@ -464,8 +464,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** the event that comes just before a quest enters `ServerCondMeetQuestList`
   (a parent quest finishing, a level reached, an open state set) is its accept cond; packets that
   follow a quest's start with no player action between are its begin execs. Several conds firing
-  at once settle the comb. One playthrough per main quest, with a second account ordering
-  prerequisites differently when the comb is ambiguous.
+  at once settle the comb. One playthrough per main quest, with a second account of the
+  recorder's ordering prerequisites differently when the comb is ambiguous.
 - **Recoverable:** partial: conds and execs with a visible effect; silent execs and comb logic
   stay a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -532,8 +532,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Derivation:** per city and adventure rank band, how often each `daily_task_id` is issued
   over many days, grouped by `poolId`, estimates `weight`; a task that never repeats within N
   days gives its cycle count; tasks issued only after a quest finished give satisfied conds and
-  finish actions. One recording per day per account; months of days, or many accounts per day,
-  for weights.
+  finish actions. One recording per day per account; months of days on one account, or several
+  accounts the recorder controls each day, for weights.
+
 - **Recoverable:** partial: weights are estimates; tags and conds are a guess unless a task only
   ever appears after one event.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
