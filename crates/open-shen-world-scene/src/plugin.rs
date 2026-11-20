@@ -24,7 +24,7 @@ use crate::location::{LOCATION_PERIOD, broadcast_locations};
 use crate::movement::{MoveSpeedLimits, on_entity_move, on_force_set_pos, on_sync_transform};
 use crate::peer::{Peers, assign_peer};
 use crate::persist;
-use crate::scene::{SceneIndex, SceneLayouts};
+use crate::scene::{SceneDummyPoints, SceneIndex, SceneLayouts};
 use crate::team::sync_scene_team;
 use crate::time::{self, TIME_SYNC_PERIOD, on_change_game_time, sync_game_time};
 use crate::weather::{WEATHER_CHECK_PERIOD, WeatherCells, check_weather};
@@ -88,6 +88,7 @@ fn init(world: &mut World, init: &WorldInit) {
         warn!("no vision table was preset, ranged entities are never seen in this world");
     }
     world.init_resource::<SceneLayouts>();
+    world.init_resource::<SceneDummyPoints>();
     world.init_resource::<WorldSceneConfig>();
     world.init_resource::<WeatherCells>();
 

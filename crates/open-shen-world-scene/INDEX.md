@@ -67,8 +67,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
-- `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position,
-  `enter_type`, `CrossWorldDest`.
+- `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
+  dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
@@ -161,7 +161,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
+  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene_of_kind` (inits
+  the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,

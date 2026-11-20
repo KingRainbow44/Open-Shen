@@ -42,7 +42,9 @@ use crate::events::{
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
 use crate::movement::place_player;
-use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
+use crate::scene::{
+    DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
 use crate::team::{CurrentAvatar, OnField};
 use crate::weather::{MeshCell, WeatherCells};
 
@@ -84,6 +86,16 @@ pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
 pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
+
+/// Scene 3's only dummy point, at `dummy_point()`.
+pub(crate) const DUMMY_POINT: &str = "Q10101BookRoute2";
+
+pub(crate) fn dummy_point() -> DummyPoint {
+    DummyPoint {
+        pos: Vec3::new(20.0, 30.0, 40.0),
+        rot: Vec3::new(0.0, 45.0, 0.0),
+    }
+}
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
 pub(crate) fn layout() -> SceneLayout {
@@ -352,7 +364,12 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
-    let mut parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    let preset = |world: &mut World| {
+        world.insert_resource(seed_table());
+        let points = [(Arc::from(DUMMY_POINT), dummy_point())].into();
+        world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
+    };
+    let mut parts = registry.new_world(&init, &preset);
     parts
         .world
         .insert_resource(WeatherCells(Some(weather_cell)));
