@@ -16,17 +16,19 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, EntityAbility,
-    FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow,
-    ReliquaryRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneTables, Table,
-    TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
-    WatcherTriggerType, WeaponRow, WeaponTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, DropTables,
+    EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow,
+    PushTipsRow, ReliquaryRow, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints,
+    SceneTables, Table, TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType,
+    WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, RewardId, SceneId, Uid,
+    UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
+use crate::push_tips::{PushTips, PushTipsState};
 use crate::state::{WatcherConfig, WatcherId, WatcherProgress, Watchers};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -47,6 +49,10 @@ pub(crate) const AVATAR_GLOBAL: u32 = 7003;
 /// Its trigger has no handler.
 const GACHA_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
+/// No watcher starts these; one of `OTHER_ITEM` each, through `REWARD`.
+pub(crate) const REWARD_TIP: u32 = 7102;
+pub(crate) const OTHER_REWARD_TIP: u32 = 7103;
+const REWARD: RewardId = RewardId(710_001);
 /// Holds feature tag `BOW_TAG`; `SWORDSMAN` holds none.
 pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
 pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
@@ -128,11 +134,16 @@ fn watcher_tables() -> WatcherTables {
             1,
         ),
     ];
-    let tips = vec![PushTipsRow {
-        push_tips_id: TIP,
-        watcher_id: LOOSE_GLOBAL,
-        reward_id: 0,
-    }];
+    let tip = |push_tips_id, watcher_id, reward_id| PushTipsRow {
+        push_tips_id,
+        watcher_id,
+        reward_id,
+    };
+    let tips = vec![
+        tip(TIP, LOOSE_GLOBAL, 0),
+        tip(REWARD_TIP, 0, REWARD.0),
+        tip(OTHER_REWARD_TIP, 0, REWARD.0),
+    ];
     WatcherTables {
         globals: Table::from_rows("GlobalWatcherConfigData.json", globals).unwrap(),
         push_tips: Table::from_rows("PushTipsConfigData.json", tips).unwrap(),
@@ -235,6 +246,20 @@ fn ability_tables() -> AbilityTables {
     }
 }
 
+fn drop_tables() -> DropTables {
+    let reward = RewardRow {
+        reward_id: REWARD,
+        reward_item_list: vec![ItemCount {
+            item: OTHER_ITEM,
+            count: 1,
+        }],
+    };
+    DropTables {
+        rewards: Table::from_rows("RewardExcelConfigData.json", vec![reward]).unwrap(),
+        ..DropTables::default()
+    }
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(avatar_tables());
@@ -243,6 +268,7 @@ pub(crate) fn test_pack() -> ResourcePack {
     pack.set_scene(scene_tables());
     pack.set_watcher(watcher_tables());
     pack.set_ability(ability_tables());
+    pack.set_drops(drop_tables());
     pack
 }
 
@@ -395,6 +421,12 @@ impl Harness {
         self.run(|world, player| {
             obtain(world, player, avatar_id, reason, AddNotify::Skip);
         });
+    }
+
+    pub fn set_tip(&mut self, tip: u32, state: PushTipsState) {
+        let mut entity = self.world.entity_mut(self.player);
+        let mut tips = entity.entry::<PushTips>().or_default().into_mut();
+        tips.0.insert(tip, state);
     }
 
     pub fn unlock_point(&mut self, scene: SceneId, point: PointId) {

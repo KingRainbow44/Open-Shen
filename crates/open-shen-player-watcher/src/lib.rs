@@ -39,6 +39,7 @@ fn build(registrar: &mut Registrar) {
     registrar.on_event::<PlayerEvent>(input::on_player_event);
     registrar.on_event::<PlayerEvent>(client::on_player_event);
     registrar.on_notify(client::on_event_notify);
+    registrar.on_request(push_tips::on_get_reward);
 }
 
 /// After every owner's `Login` hook re-added its watchers, so the lists are complete.

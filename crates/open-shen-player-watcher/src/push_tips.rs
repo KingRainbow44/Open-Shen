@@ -4,7 +4,13 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{PushTipsAllDataNotify, PushTipsChangeNotify, PushTipsData};
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_proto::game::{
+    ActionReasonType, GetPushTipsRewardReq, GetPushTipsRewardRsp, PushTipsAllDataNotify,
+    PushTipsChangeNotify, PushTipsData, Retcode,
+};
+use open_shen_resources::reward;
+use open_shen_types::RewardId;
 
 use crate::api::is_announced;
 use crate::event::PushTipsChanged;
@@ -86,6 +92,90 @@ pub(crate) fn start(world: &mut World, player: Entity, tips: &[u32]) {
     }
 }
 
+/// Official `onGetPushTipsRewardReq`: the response echoes the request's list whatever happens.
+pub(crate) fn on_get_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetPushTipsRewardReq,
+) -> GetPushTipsRewardRsp {
+    let taken = take_reward(world, ctx.player, &req.push_tips_id_list);
+
+    GetPushTipsRewardRsp {
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        push_tips_id_list: req.push_tips_id_list,
+        ..Default::default()
+    }
+}
+
+/// Official `takePushTipsReward`: all or nothing; a tip listed twice pays its reward twice.
+fn take_reward(world: &mut World, player: Entity, tips: &[u32]) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let held = world.get::<PushTips>(player);
+    let mut rewards = Vec::new();
+    for &tip in tips {
+        let Some(row) = data.watcher().push_tips.get(tip) else {
+            return Err(Retcode::NOT_FOUND_CONFIG);
+        };
+        match held.and_then(|held| held.0.get(&tip)) {
+            None => return Err(Retcode::PUSH_TIPS_NOT_FOUND),
+            Some(PushTipsState::Finish) => return Err(Retcode::FAIL),
+            Some(_) => {}
+        }
+        if row.reward_id != 0 {
+            rewards.push(RewardId(row.reward_id));
+        }
+    }
+
+    let mut items = Vec::new();
+    for reward_id in rewards {
+        items.extend(reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?);
+    }
+    let reason = ActionReason::new(ActionReasonType::PUSH_TIPS_REWARD);
+    item::check_grant(world, player, &items, reason)?;
+
+    finish(world, player, tips);
+    item::grant(world, player, &items, reason);
+
+    if is_announced(world, player)
+        && let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0)
+    {
+        let push_tips_list = tips
+            .iter()
+            .map(|&tip| tip_data(tip, PushTipsState::Finish))
+            .collect();
+        let notify = PushTipsChangeNotify {
+            push_tips_list,
+            ..Default::default()
+        };
+        send(world, Recipient::Player(uid), notify);
+    }
+
+    Ok(())
+}
+
+fn finish(world: &mut World, player: Entity, tips: &[u32]) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let mut entity = world.entity_mut(player);
+    let mut held = entity.entry::<PushTips>().or_default().into_mut();
+    for &tip in tips {
+        held.0.insert(tip, PushTipsState::Finish);
+    }
+
+    for &push_tips_id in tips {
+        let state = PushTipsState::Finish;
+        emit(
+            world,
+            PushTipsChanged {
+                uid,
+                push_tips_id,
+                state,
+            },
+        );
+    }
+}
+
 pub(crate) fn all_data(world: &World, player: Entity) -> PushTipsAllDataNotify {
     let push_tips_list = world
         .get::<PushTips>(player)
@@ -113,6 +203,76 @@ fn tip_data(push_tips_id: u32, state: PushTipsState) -> PushTipsData {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::{Harness, OTHER_ITEM, OTHER_REWARD_TIP, REWARD_TIP, TIP, of};
+
+    fn take(harness: &mut Harness, push_tips_id_list: Vec<u32>) -> GetPushTipsRewardRsp {
+        let req = GetPushTipsRewardReq {
+            push_tips_id_list,
+            ..Default::default()
+        };
+        let ctx = harness.ctx();
+        let rsp = on_get_reward(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn state(harness: &Harness, tip: u32) -> PushTipsState {
+        harness
+            .world
+            .get::<PushTips>(harness.player)
+            .map_or(PushTipsState::None, |tips| tips.state(tip))
+    }
+
+    fn held(harness: &Harness) -> u32 {
+        item::count(&harness.world, harness.player, OTHER_ITEM)
+    }
+
+    #[test]
+    fn taking_a_reward_finishes_the_tips_and_grants_once() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.set_tip(REWARD_TIP, PushTipsState::Start);
+        harness.set_tip(OTHER_REWARD_TIP, PushTipsState::Read);
+        harness.sent();
+
+        let rsp = take(&mut harness, vec![REWARD_TIP, OTHER_REWARD_TIP]);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.push_tips_id_list, [REWARD_TIP, OTHER_REWARD_TIP]);
+        assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Finish);
+        assert_eq!(state(&harness, OTHER_REWARD_TIP), PushTipsState::Finish);
+        assert_eq!(held(&harness), 2);
+        let changes: Vec<PushTipsChangeNotify> = of(&harness.sent());
+        assert_eq!(changes.len(), 1);
+        let finished =
+            [REWARD_TIP, OTHER_REWARD_TIP].map(|tip| tip_data(tip, PushTipsState::Finish));
+        assert_eq!(changes[0].push_tips_list, finished);
+
+        let again = take(&mut harness, vec![REWARD_TIP]);
+
+        assert_eq!(again.retcode, Retcode::FAIL.0);
+        assert_eq!(again.push_tips_id_list, [REWARD_TIP]);
+        assert_eq!(held(&harness), 2);
+    }
+
+    #[test]
+    fn one_bad_tip_refuses_the_whole_batch() {
+        let mut harness = Harness::new();
+        harness.login();
+        harness.set_tip(REWARD_TIP, PushTipsState::Start);
+        harness.sent();
+
+        let unknown = take(&mut harness, vec![REWARD_TIP, 999_999]);
+        let not_started = take(&mut harness, vec![REWARD_TIP, OTHER_REWARD_TIP]);
+        let never_started = take(&mut harness, vec![TIP]);
+
+        assert_eq!(unknown.retcode, Retcode::NOT_FOUND_CONFIG.0);
+        assert_eq!(not_started.retcode, Retcode::PUSH_TIPS_NOT_FOUND.0);
+        assert_eq!(never_started.retcode, Retcode::PUSH_TIPS_NOT_FOUND.0);
+        assert_eq!(state(&harness, REWARD_TIP), PushTipsState::Start);
+        assert_eq!(held(&harness), 0);
+        assert!(of::<PushTipsChangeNotify>(&harness.sent()).is_empty());
+    }
 
     #[test]
     fn a_state_code_round_trips() {
