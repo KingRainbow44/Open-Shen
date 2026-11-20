@@ -70,8 +70,8 @@ pub mod game {
     use crate::identity::ServiceKind;
     use crate::proto::{
         ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify,
-        HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MpApplyReq, MpApplyResultNotify, MpApplyRsp,
-        NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
+        HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify, MpApplyReq,
+        MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
         SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
@@ -94,6 +94,9 @@ pub mod game {
     /// `R.game.{id}.home.enter`, from a visitor's game to the game hosting the home.
     pub const HOME_ENTER: InstanceRpc<HomeEnterReq, HomeEnterRsp> =
         InstanceRpc::new(ServiceKind::Game, "home.enter");
+    /// `R.game.{id}.match.result`, from multi for a player of a match unit on that game.
+    pub const MATCH_RESULT: InstanceTopic<MatchResultNotify> =
+        InstanceTopic::new(ServiceKind::Game, "match.result");
     /// `R.game.{id}.mp.apply`, from the applicant's game to the host's.
     pub const MP_APPLY: InstanceRpc<MpApplyReq, MpApplyRsp> =
         InstanceRpc::new(ServiceKind::Game, "mp.apply");
@@ -138,17 +141,21 @@ pub mod gate {
 pub mod multi {
     use crate::identity::ServiceKind;
     use crate::proto::{
-        AddBlacklistReq, AddBlacklistRsp, AddOfflineOpReq, AddOfflineOpRsp, AskFriendReq,
-        AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq,
+        AddBlacklistReq, AddBlacklistRsp, AddMatchUnitReq, AddMatchUnitRsp, AddOfflineOpReq,
+        AddOfflineOpRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp,
+        ConfirmMatchReq, ConfirmMatchRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq,
         DeleteFriendRsp, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp,
-        GetMailsReq, GetMailsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify,
-        PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp,
-        PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
+        GetMailsReq, GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq,
+        GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify,
+        MatchMemberNotify, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
+        PeerEditRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
         ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq,
-        RemoveCalendarEntriesRsp, RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq,
-        SendGlobalMailRsp, SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp,
-        SetCalendarEntriesReq, SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp,
-        UpdateMailsReq, UpdateMailsRsp, UpdatePlayerBriefNotify,
+        RemoveCalendarEntriesRsp, RemoveMatchUnitReq, RemoveMatchUnitRsp, RemoveMpStatusNotify,
+        RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
+        SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp, SetCalendarEntriesReq,
+        SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp, SyncMatchUnitReq,
+        SyncMatchUnitRsp, UpdateMailsReq, UpdateMailsRsp, UpdateMpStatusNotify,
+        UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -227,6 +234,25 @@ pub mod multi {
         RemoveCalendarEntriesReq,
         RemoveCalendarEntriesRsp,
     > = PartitionRpc::new(MULTI, "activity.calendar.remove");
+    /// Partition 0 only, like every `mp` and `match` subject.
+    pub const MP_STATUS_UPDATE: PartitionTopic<UpdateMpStatusNotify> =
+        PartitionTopic::new(MULTI, "mp.status.update");
+    pub const MP_STATUS_REMOVE: PartitionTopic<RemoveMpStatusNotify> =
+        PartitionTopic::new(MULTI, "mp.status.remove");
+    pub const MP_STATUS_LIST: PartitionRpc<GetMpStatusListReq, GetMpStatusListRsp> =
+        PartitionRpc::new(MULTI, "mp.status.list");
+    pub const MP_STATUS_GET: PartitionRpc<GetMpStatusReq, GetMpStatusRsp> =
+        PartitionRpc::new(MULTI, "mp.status.get");
+    pub const MATCH_UNIT_ADD: PartitionRpc<AddMatchUnitReq, AddMatchUnitRsp> =
+        PartitionRpc::new(MULTI, "match.unit.add");
+    pub const MATCH_UNIT_REMOVE: PartitionRpc<RemoveMatchUnitReq, RemoveMatchUnitRsp> =
+        PartitionRpc::new(MULTI, "match.unit.remove");
+    pub const MATCH_UNIT_CONFIRM: PartitionRpc<ConfirmMatchReq, ConfirmMatchRsp> =
+        PartitionRpc::new(MULTI, "match.unit.confirm");
+    pub const MATCH_UNIT_MEMBER: PartitionTopic<MatchMemberNotify> =
+        PartitionTopic::new(MULTI, "match.unit.member");
+    pub const MATCH_UNIT_SYNC: PartitionRpc<SyncMatchUnitReq, SyncMatchUnitRsp> =
+        PartitionRpc::new(MULTI, "match.unit.sync");
 }
 
 pub mod node {
@@ -353,6 +379,7 @@ mod tests {
         subjects.push(game::HOME_DROP.to(&dev, id).unwrap().subject);
         subjects.push(game::MAIL_GLOBAL.to(&dev).unwrap().subject);
         subjects.push(game::HOME_ENTER.to(&dev, id).unwrap().subject);
+        subjects.push(game::MATCH_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY.to(&dev, id).unwrap().subject);
         subjects.push(game::MP_APPLY_RESULT.to(&dev, id).unwrap().subject);
         subjects.push(game::PLAYER_KICK.to(&dev, id).unwrap().subject);
@@ -406,6 +433,15 @@ mod tests {
             ACTIVITY_GLOBAL_GET.to(dev, 0).unwrap().subject,
             ACTIVITY_CALENDAR_SET.to(dev, 0).unwrap().subject,
             ACTIVITY_CALENDAR_REMOVE.to(dev, 0).unwrap().subject,
+            MP_STATUS_UPDATE.to(dev, 0).unwrap().subject,
+            MP_STATUS_REMOVE.to(dev, 0).unwrap().subject,
+            MP_STATUS_LIST.to(dev, 0).unwrap().subject,
+            MP_STATUS_GET.to(dev, 0).unwrap().subject,
+            MATCH_UNIT_ADD.to(dev, 0).unwrap().subject,
+            MATCH_UNIT_REMOVE.to(dev, 0).unwrap().subject,
+            MATCH_UNIT_CONFIRM.to(dev, 0).unwrap().subject,
+            MATCH_UNIT_MEMBER.to(dev, 0).unwrap().subject,
+            MATCH_UNIT_SYNC.to(dev, 0).unwrap().subject,
         ]
     }
 
@@ -579,6 +615,15 @@ mod tests {
             "dev.multi.p0.activity.global.get",
             "dev.multi.p0.activity.calendar.set",
             "dev.multi.p0.activity.calendar.remove",
+            "dev.multi.p0.mp.status.update",
+            "dev.multi.p0.mp.status.remove",
+            "dev.multi.p0.mp.status.list",
+            "dev.multi.p0.mp.status.get",
+            "dev.multi.p0.match.unit.add",
+            "dev.multi.p0.match.unit.remove",
+            "dev.multi.p0.match.unit.confirm",
+            "dev.multi.p0.match.unit.member",
+            "dev.multi.p0.match.unit.sync",
         ];
         assert_eq!(subjects, table);
     }

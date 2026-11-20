@@ -203,3 +203,119 @@ message SocialPushNotify {
     ChatReceived chat = 5;
   }
 }
+
+// Co-op directory, partition 0 only. The game publishes its players' listings.
+enum MpSettingKind {
+  MP_SETTING_KIND_NONE = 0;
+  MP_SETTING_KIND_REFUSE = 1;      // the client's MP_SETTING_TYPE_NO_ENTER
+  MP_SETTING_KIND_ASK = 2;
+  MP_SETTING_KIND_FREE = 3;
+}
+message MpListingBin {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 level = 3;
+  uint32 world_level = 4;
+  uint32 head_avatar_id = 5;
+  uint32 head_costume_id = 6;
+  uint32 name_card_id = 7;
+  string signature = 8;
+  MpSettingKind setting = 9;
+  repeated uint32 guests = 10;     // a host's guests, itself left out
+  uint32 host_uid = 11;            // a guest's host; 0 for anyone else
+  repeated uint32 blacklist = 12;  // the listed player's own blacklist
+}
+message UpdateMpStatusNotify { MpListingBin listing = 1; }
+message RemoveMpStatusNotify { uint32 uid = 1; }
+message GetMpStatusListReq { uint32 viewer = 1; repeated uint32 blacklist = 2; }
+message GetMpStatusListRsp { int32 retcode = 1; repeated MpListingBin listings = 2; }
+message GetMpStatusReq { uint32 uid = 1; }
+// PLAYER_NOT_ONLINE when unlisted; `host` is set for a guest whose host is listed.
+message GetMpStatusRsp { int32 retcode = 1; MpListingBin listing = 2; MpListingBin host = 3; }
+
+// Matching, partition 0 only. A unit is keyed by its first player, the host of its world.
+enum MatchKindBin {
+  MATCH_KIND_BIN_NONE = 0;
+  MATCH_KIND_BIN_DUNGEON = 1;      // target: DungeonExcelConfigData id
+  MATCH_KIND_BIN_MP_PLAY = 2;      // target: MpPlayMatchExcelConfigData id
+  MATCH_KIND_BIN_GENERAL = 3;      // target: MatchExcelConfigData id
+  MATCH_KIND_BIN_GCG = 4;          // target: GCGMatchExcelConfigData id
+}
+enum MatchRemoveReason {
+  MATCH_REMOVE_REASON_NONE = 0;
+  MATCH_REMOVE_REASON_CANCELLED = 1;
+  MATCH_REMOVE_REASON_LOGOUT = 2;
+  MATCH_REMOVE_REASON_INTERRUPTED = 3;
+  MATCH_REMOVE_REASON_REFUSED = 4;
+  MATCH_REMOVE_REASON_CONFIRM_TIMEOUT = 5;
+  MATCH_REMOVE_REASON_FINISHED = 6;
+  MATCH_REMOVE_REASON_TIMEOUT = 7;
+  MATCH_REMOVE_REASON_FAILED = 8;
+  MATCH_REMOVE_REASON_TRANSFERRED = 9;
+}
+message MatchPlayerInfo {
+  uint32 uid = 1;
+  string nickname = 2;
+  uint32 level = 3;
+  uint32 world_level = 4;
+  repeated uint32 blacklist = 5;
+  uint32 name_card_id = 6;
+  string signature = 7;
+  uint32 head_avatar_id = 8;
+  uint32 head_costume_id = 9;
+}
+message GcgMatchDeck { bytes deck = 1; uint32 ai_deck_id = 2; }   // 074's duel deck, store form
+message AddMatchUnitReq {
+  MatchKindBin kind = 1;
+  uint32 target_id = 2;
+  repeated MatchPlayerInfo players = 3;  // host first
+  bool wants_host = 4;
+  GcgMatchDeck gcg = 5;
+}
+message AddMatchUnitRsp { int32 retcode = 1; uint64 estimate_ms = 2; }
+message RemoveMatchUnitReq { uint32 uid = 1; MatchRemoveReason reason = 2; }
+message RemoveMatchUnitRsp { int32 retcode = 1; }
+message ConfirmMatchReq { uint32 uid = 1; bool agree = 2; }
+message ConfirmMatchRsp { int32 retcode = 1; }
+message MatchMemberNotify { uint32 host_uid = 1; uint32 uid = 2; bool joined = 3; }
+message SyncMatchUnitReq { uint32 uid = 1; repeated MatchPlayerInfo players = 2; }
+message SyncMatchUnitRsp { int32 retcode = 1; }     // MATCH_NOT_IN_MATCH: no unit
+
+// Multi to the game of the unit's player, one notify per player.
+message MatchStarted { uint64 estimate_ms = 1; }
+message MatchHost {}
+message MatchGuestOffered { uint32 host_uid = 1; uint64 deadline_ms = 2; }
+message MatchGuestAgreed { uint32 host_uid = 1; uint32 guest_uid = 2; }
+// match_id: the target id (GCGMatchExcelConfigData id for a card game); blacklists left empty
+message MatchTeamConfirm {
+  uint32 team_id = 1;
+  uint32 match_id = 2;
+  uint64 deadline_ms = 3;
+  repeated MatchPlayerInfo members = 4;
+}
+message MatchAgreed { uint32 team_id = 1; repeated uint32 agreed = 2; }   // 0: the AI seat
+// uids: who did not agree; requeued: whether the receiver is back in the queue
+message MatchDismissed {
+  uint32 team_id = 1;
+  MatchRemoveReason reason = 2;
+  repeated uint32 uids = 3;
+  bool requeued = 4;
+}
+message MatchTeamFormed { uint32 team_id = 1; repeated uint32 members = 2; }
+message MatchRemoved { MatchRemoveReason reason = 1; }
+message MatchRequeued {}
+message MatchResultNotify {
+  uint32 uid = 1;
+  oneof event {
+    MatchStarted started = 2;
+    MatchHost host = 3;
+    MatchGuestOffered offered = 4;
+    MatchGuestAgreed guest_agreed = 5;
+    MatchTeamConfirm team_confirm = 6;
+    MatchAgreed agreed = 7;
+    MatchDismissed dismissed = 8;
+    MatchTeamFormed formed = 9;
+    MatchRemoved removed = 10;
+    MatchRequeued requeued = 11;
+  }
+}
