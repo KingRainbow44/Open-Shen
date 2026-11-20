@@ -2163,3 +2163,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     `Spawned` re-push the rules name is not built: official `GroupsReplacementMgr` keeps
     `reg_groups_map_` in memory only, so only the quest begin execs a login rollback reruns
     register again.
+- [11-20-2026] (07:38:23) Review fixes for 059's slice B, each test seen failing first:
+  - `find_active_group` (official `getActiveGroup`): `find_group` without a group already
+    unloading. The quest seam's `REGISTER_DYNAMIC_GROUP` refresh and flow suite refresh use it, so
+    a registration that unloads a group left for range never refreshes the unloading copy; the
+    fresh copy loads at its init suite.
+  - `clear_unregistered_dynamic_saves` (official `GroupsReplacementMgr::afterPlayerLogin`) drops
+    the block save of every `dynamic_load` group no registration holds, matched by group id as
+    official `getSceneIdByGroupId`. The game seam queues it at the owner's login, not a relogin
+    (official `is_after_player_login_`), behind the registrations the quest rollbacks pushed.
+    Official runs it per scene of the player world; this runs once over every scene's saves.

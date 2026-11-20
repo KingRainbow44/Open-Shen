@@ -42,7 +42,7 @@ cannot be recovered gets no handler and blocks every main quest that uses it
 - 017_RESOURCES_TABLES: the enums `QuestCondType`, `QuestContentType`, `QuestExecType`, written
   with 058's row task, every 7.2 name, string-parsed per 017's enum rule.
 - 032_GAME_SEAM: `QuestTrigger` and the intent names `RefreshGroupSuite`, `RegisterDynamicGroup`,
-  `UnregisterDynamicGroup`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
+  `UnregisterDynamicGroup`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockGameTime`. 032 typed two fields with world-group types (`SuiteRef`, `LuaEvent`), which this
   crate may not name; they become `QuestSuite` and `QuestLuaEvent` here and the executor
   translates (agent; 032 to reconcile).
@@ -396,8 +396,13 @@ pub struct RefreshGroupSuite { pub uid: Uid, pub scene_id: SceneId, pub group_id
                                pub suite: QuestSuite }
 pub struct RefreshGroupMonster { pub uid: Uid, pub group_id: GroupId }
 pub struct RegisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
-                                  pub suite: Option<u32> }
-pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
+                                  pub revise_level: u32, pub suite: InitSuite }
+pub enum InitSuite { Refresh, Keep }   // REGISTER_DYNAMIC_GROUP refreshes, the _ONLY exec keeps
+pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub groups: Vec<GroupId>,
+                                    pub unload: GroupUnload }
+pub enum GroupUnload { Now, WhenOutOfRange }   // official is_force_unload true or false
+pub struct RefreshWorldQuestFlowSuite { pub uid: Uid, pub scene_id: SceneId,
+                                        pub group_id: GroupId, pub suite: u32 }
 pub struct CreatePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub template: GroupId,
                                 pub main: MainQuestId }
 pub struct RemovePatternGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
@@ -435,8 +440,8 @@ official 3.4 reads) is that point's `pos` in the content's scene, found through 
 `dummy_point`, which the game seam installs over 039's `SceneDummyPoints` (official
 `SceneRange::getPosFromConfig`, the name untrimmed). A name the scene lacks registers no range and
 `isNotInSceneRange` reads it as unmet, both logged (official `addQuestSceneRange fail`). The gate
-lets both forms through. Group effects are remembered
-in `QuestBook` only for dynamic groups, which 046 drops on unload and 058 re-pushes on `Spawned`.
+lets both forms through. No group effect is remembered in `QuestBook`: dynamic registrations are
+runtime only in 046, as official, and only the begin execs a login rollback reruns register again.
 
 Intents run after the quest notify that caused them, in the same settle, so their appear notifies
 follow it in the batch (058 ordering summary).
@@ -609,7 +614,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | Type | 7.2 uses | Params | Effect | Stage | Ref |
 |---|---|---|---|---|---|
 | `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (official's dead avatar branch only moves the teleport) | M5 | GA |
-| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group list, optional delay flag | intent `UnregisterDynamicGroup` | M5 | GA |
+| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group list, optional delay flag; a 7.2 third param (27 uses) ignored, see Open questions | intent `UnregisterDynamicGroup` | M5 | GA |
 | `REFRESH_GROUP_SUITE` | 3020 | scene id, `group;suite` list | intent `RefreshGroupSuite` | M5 | GA |
 | `NOTIFY_GROUP_LUA` | 2833 | scene id, group id list | intent `NotifyGroupLua` per group | M5 | GA |
 | `ADD_QUEST_PROGRESS` | 1685 | progress id, count | internal `ContentUpdate` | M5 | GA |
@@ -1006,7 +1011,13 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 
 ## Open questions
 
-None.
+- `UNREGISTER_DYNAMIC_GROUP` carries a third param in 27 of its 7.2 uses (for example
+  `['133719012', '1', '37190978']`), an id 3.4 never reads and not the exec's own quest. What does
+  it name? Until recovered it is ignored.
+- `BATCH_SET_QUEST_VAR` (7.2 data: `,` lists of indexes and values) fits two readings left open by
+  the data alone: one `SET_QUEST_VAR` per pair with a notify each, stopping at the first refusal,
+  or one atomic write with one notify. Which is it, and does the 7.2 client hold more than
+  official's five quest vars? The 7.2 data writes indexes up to 18, which `SET_QUEST_VAR` refuses.
 
 ## Progress
 
@@ -1503,8 +1514,8 @@ None.
     `UNREGISTER_DYNAMIC_GROUP` takes a group list in the first group's scene; `params[1]` other
     than 0 leaves a loaded group until it is out of range (official `is_force_unload` false),
     anything else unloads at once. Official saves no registration: 058's `dynamic_groups` and
-    `DynamicGroupBin` are dropped, matching the human ruling of 046 (runtime state the quest
-    code issues again at login, through the begin execs the login refresh reruns).
+    `DynamicGroupBin` are dropped, as official `GroupsReplacementMgr` keeps `reg_groups_map_` in
+    memory only and `afterPlayerLogin` clears the saves no login registration re-registered.
   - Map areas and points: `CHANGE_MAP_AREA_STATE` (a `MapAreaConfigData` row, any non-zero
     state opens) through player-core's `change_map_area` and `MapAreaChangeNotify` (plan 057);
     `HIDE_SCENE_POINT` and `UNHIDE_SCENE_POINT` (a scene and a `,` point list, one notify).
@@ -1533,3 +1544,29 @@ None.
   default combination. `QuestUpdateQuestTimeVarNotify` has no 7.2 command id yet, so the gate
   drops it; login still carries the map. On the 7.2 pack, quest-report's mains blocked by an
   unsupported type fell from 1845 to 823 and startable mains rose from 66 to 99.
+- [11-20-2026] (07:40:17) Slice B part 1 review fixes, each new test seen failing first:
+  - `BATCH_SET_QUEST_VAR` is unrecovered again, as the 11-19 (11:09:23) entry recorded: the data
+    shapes leave two readings (see Open questions, with the quest var count). Its mains are
+    blocked by it again.
+  - The time var check timer checks at once as it starts, inside the `INIT_TIME_VAR` exec or the
+    login, then every 300 s (official `tryStartCheckQuestTimeVarTimer` calls
+    `updateTimeVarQuest` inline).
+  - The dynamic group refresh and the flow suite refresh look up an active group only (046's
+    `find_active_group`), and the owner's login clears the saves of dynamic groups no login
+    registration re-registered (046's `clear_unregistered_dynamic_saves`, official
+    `afterPlayerLogin`).
+  - `UNREGISTER_DYNAMIC_GROUP`'s 7.2 third param is ignored and listed in Open questions.
+  - The design rewrites of 046, 057 and 058 are back to their owners' text; each change is a
+    contract note in that plan's Progress. The intent block above matches `intent.rs`.
+  - Evidence, `ITEM_NUM_EQUAL` content: 25 uses, all `[item id, count]` finish conds, the ids
+    `MaterialExcelConfigData` rows (22 quest materials), counts 0 to 10; sibling `ITEM_LESS_THAN`
+    with `==`. Most used: 76113 (step 7611301, four items at count 1, their finish execs taking
+    them).
+  - Evidence, `PRESENT_AT_SPECIFIC_SCENE` content: 359 uses, all `[scene id, 0]` with a blank
+    `param_str`, 335 finish and 24 fail conds, the ids `SceneExcelConfigData` rows (279 dungeon,
+    62 room, 18 world); sibling `LEAVE_SCENE` with the scene matched on entry. Most used: 6037
+    (17 uses, step 603701 on dungeon scene 20343).
+  - In-game: the two contents' most used steps, on `content/items.rs` and `content/scene.rs`;
+    neither main is startable yet (no accept data among other blocks).
+  - quest-report on the 7.2 pack: mains blocked by an unsupported type 823 -> 837 (1845 before
+    the slice), startable mains 99 (66 before).
