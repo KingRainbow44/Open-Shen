@@ -73,8 +73,8 @@ fn kick(world: &mut World, host: Uid, target: Uid, reason: QuitReason) {
         target_uid: target.0,
         ..SceneKickPlayerNotify::default()
     };
-    send(world, Recipient::World { except: None }, kicked);
     send(world, Recipient::Player(target), quit(reason));
+    send(world, Recipient::World { except: None }, kicked);
 
     let home = LeaveReason::Transfer(Target::Player(target));
     defer(world, move |cx| leave_world(cx, target, home));
@@ -308,7 +308,14 @@ mod tests {
 
         assert_eq!(to_single(&mut world, HOST), Ok(()));
 
-        let kicked = quits(&testing::sent(&mut world));
+        let sent = testing::sent(&mut world);
+        let kinds: Vec<MessageKind> = sent.iter().map(|(_, packet)| packet.kind()).collect();
+        let each = [
+            MessageKind::PlayerQuitFromMpNotify,
+            MessageKind::SceneKickPlayerNotify,
+        ];
+        assert_eq!(kinds, each.repeat(2));
+        let kicked = quits(&sent);
         let expected =
             [GUEST, second].map(|uid| (Recipient::Player(uid), QuitReason::KICK_BY_HOST_LOGOUT));
         assert_eq!(kicked, expected);
