@@ -19,7 +19,7 @@ const DEFAULT_NAME_MAX_CHARS: usize = 100;
 pub struct MapMarks(pub(crate) Vec<MapMark>);
 
 /// Official `MapMarkPoint`; two marks are one only when every field matches.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct MapMark {
     pub scene_id: SceneId,
     pub name: String,
@@ -28,6 +28,21 @@ pub struct MapMark {
     pub monster_id: u32,
     pub from_type: i32,
     pub quest_id: u32,
+}
+
+/// Positions compare by bits, as official's serialised compare does, so a NaN pin still matches.
+impl PartialEq for MapMark {
+    fn eq(&self, other: &Self) -> bool {
+        let bits = |pos: Vec3| [pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits()];
+
+        self.scene_id == other.scene_id
+            && self.name == other.name
+            && bits(self.pos) == bits(other.pos)
+            && self.point_type == other.point_type
+            && self.monster_id == other.monster_id
+            && self.from_type == other.from_type
+            && self.quest_id == other.quest_id
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -283,6 +298,19 @@ mod tests {
         assert_eq!(stale, Err(Retcode::MARK_NOT_EXISTS));
         assert_eq!(missing_old, Err(Retcode::MARK_NOT_EXISTS));
         assert_eq!(moved, Err(Retcode::MARK_NOT_EXISTS));
+        assert_eq!(deleted, Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_mark_at_a_nan_position_can_be_matched_and_deleted() {
+        let mut harness = Harness::spawned();
+        let (world, player) = (&mut harness.world, harness.player);
+        mark_map(world, player, MarkOp::Add(mark("nan", f32::NAN))).unwrap();
+
+        let repeat = mark_map(world, player, MarkOp::Add(mark("nan", f32::NAN)));
+        let deleted = mark_map(world, player, MarkOp::Delete(mark("nan", f32::NAN)));
+
+        assert_eq!(repeat, Err(Retcode::MARK_ALREADY_EXISTS));
         assert_eq!(deleted, Ok(Vec::new()));
     }
 
