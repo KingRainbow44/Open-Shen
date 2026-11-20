@@ -207,26 +207,16 @@ pub fn change_level_tag(
         .filter(|active| tables.level_tag_subgroup(active.0) == Some(subgroup))
         .collect();
 
-    let mut ops: Vec<SceneTagOp> = Vec::new();
-    for old in &removed {
-        let undone = tables
-            .level_tags
-            .get(old.0)
-            .map_or(&[][..], |row| &row.remove_scene_tag_id_list[..]);
-        ops.extend(undone.iter().map(|&tag| scene_tag_op(tag, TagOp::Reload)));
-    }
-    ops.extend(
-        row.add_scene_tag_id_list
-            .iter()
-            .map(|&tag| scene_tag_op(tag, TagOp::Add)),
-    );
-    ops.extend(
-        row.remove_scene_tag_id_list
-            .iter()
-            .map(|&tag| scene_tag_op(tag, TagOp::Remove)),
-    );
-    let ops: Vec<(SceneId, SceneTagOp)> = ops
-        .into_iter()
+    let added = row
+        .add_scene_tag_id_list
+        .iter()
+        .map(|&tag| scene_tag_op(tag, TagOp::Add));
+    let dropped = row
+        .remove_scene_tag_id_list
+        .iter()
+        .map(|&tag| scene_tag_op(tag, TagOp::Remove));
+    let ops: Vec<(SceneId, SceneTagOp)> = added
+        .chain(dropped)
         .filter_map(|op| {
             let scene = tables.scene_tags.get(op.tag.0).map(|row| row.scene_id);
             if scene.is_none() {
@@ -528,7 +518,7 @@ mod tests {
     }
 
     #[test]
-    fn changing_the_level_tag_undoes_the_previous_tags_scene_tags() {
+    fn changing_the_level_tag_applies_only_the_new_tags_scene_tags() {
         let mut harness = testing::harness();
         harness.entered_owner();
         let tags = |world: &World| active_scene_tags(world, SceneId(3));
@@ -542,10 +532,7 @@ mod tests {
 
         change_level_tag(&mut harness.world, SceneId(3), testing::DAY).unwrap();
 
-        assert_eq!(
-            tags(&harness.world),
-            [testing::DEFAULT_TAG, testing::OPTIONAL_TAG]
-        );
+        assert_eq!(tags(&harness.world), [testing::OPTIONAL_TAG]);
         let owned = owned_world(&harness.world).unwrap();
         assert_eq!(owned.level_tags, [testing::DAY].into());
         let levels = harness.sent::<LevelTagDataNotify>();
