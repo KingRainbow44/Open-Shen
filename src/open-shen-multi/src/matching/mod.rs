@@ -19,7 +19,7 @@ use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::config::MultiConfig;
-use crate::service::{Fail, MultiService, serve_rpc, serve_topic};
+use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use service::MatchService;
 
 /// Official `dealMatch` runs once a second.
@@ -124,15 +124,7 @@ pub(crate) async fn start(
         let sender = sender.clone();
         async move { ask(&sender, Command::Member(notify)).await }
     };
-    serve_topic(
-        broker,
-        &multi::MATCH_UNIT_MEMBER,
-        tag,
-        &limit,
-        tasks,
-        member,
-    )
-    .await?;
+    serve_topic_in_order(broker, &multi::MATCH_UNIT_MEMBER, tag, tasks, member).await?;
 
     let sync = move |request, from: Sender| {
         let sender = commands.clone();

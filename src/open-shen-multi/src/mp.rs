@@ -18,7 +18,7 @@ use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::config::MultiConfig;
-use crate::service::{Fail, MultiService, serve_rpc, serve_topic};
+use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 
 /// A world holds at most four players, host included.
 const MAX_WORLD_PLAYERS: usize = 4;
@@ -259,14 +259,14 @@ pub(crate) async fn start(
             ask(&sender, Command::Update(listing)).await
         }
     };
-    serve_topic(broker, &multi::MP_STATUS_UPDATE, tag, &limit, tasks, update).await?;
+    serve_topic_in_order(broker, &multi::MP_STATUS_UPDATE, tag, tasks, update).await?;
 
     let sender = commands.clone();
     let remove = move |notify: RemoveMpStatusNotify| {
         let sender = sender.clone();
         async move { ask(&sender, Command::Remove(Uid(notify.uid))).await }
     };
-    serve_topic(broker, &multi::MP_STATUS_REMOVE, tag, &limit, tasks, remove).await?;
+    serve_topic_in_order(broker, &multi::MP_STATUS_REMOVE, tag, tasks, remove).await?;
 
     let sender = commands.clone();
     let list = move |request, _| {
