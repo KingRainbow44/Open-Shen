@@ -309,8 +309,8 @@ use client-mode triggers, and the server has no way to recompute them.
     (agent, verify `processAbilityGroupOnAddWatcher`). Until then those watchers never finish.
 - `WatcherAllDataNotify { watcher_list }` at login lists every live watcher's bare id once, as
   official `notifyAllData`; `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on
-  add and remove after the burst. The 7.2 `WatcherChangeNotify` has no fields, so the 7.2 client
-  receives it empty and learns of a watcher enabled mid-session only at the next login.
+  add and remove after the burst. The 7.2 client reads the lists at 4 and 12 (009), so it learns of
+  a watcher enabled mid-session at once.
 
 ### Global watchers and push tips (`global.rs`, `push_tips.rs`)
 
@@ -859,8 +859,10 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the tip
   is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
 - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
-  watcher), relog, then ride an airflow; tip 1026 enters the tips list. The relog is needed: the
-  7.2 `WatcherChangeNotify` has no fields.
+  watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify`
+  with 1026 in its new list and tip 1026 enters the tips list.
+- [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
+  `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row 2009,
   a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
 - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013; unlock
@@ -1013,4 +1015,5 @@ None.
 - [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
   client: `WatcherChangeNotify` 682 carries `new_watcher_list` at 4 and `removed_watcher_list` at 12
   (AstaPS's 3 is wrong): the client adds the ids at 4 and removes the ids at 12. The design text
-  calling the 7.2 notify empty predates this.
+  and the 1026 in-game check now say so, the check split into a mid-session and a relog case; the
+  11-19-2026 follow-up about the empty 7.2 notify is closed.
