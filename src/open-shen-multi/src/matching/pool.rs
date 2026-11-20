@@ -167,6 +167,11 @@ impl Pool {
         self.units.values().any(|unit| unit.holds(uid))
     }
 
+    pub(crate) fn players(&self) -> impl Iterator<Item = Uid> + '_ {
+        let units = self.units.values();
+        units.flat_map(|unit| unit.players.iter().map(|player| player.uid))
+    }
+
     pub(crate) fn has_unit(&self, uid: Uid) -> bool {
         self.units.contains_key(&MatchUnitId(uid))
     }

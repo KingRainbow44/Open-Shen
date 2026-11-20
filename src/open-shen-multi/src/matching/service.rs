@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use open_shen_transport::catalogue::game;
@@ -186,6 +186,13 @@ impl MatchService {
         }
 
         self.push(effects, now).await;
+        self.forget_unqueued();
+    }
+
+    /// Keeps a game only for players a pool still holds; a pass's own pushes already went out.
+    fn forget_unqueued(&mut self) {
+        let held: HashSet<Uid> = self.pools.values().flat_map(Pool::players).collect();
+        self.games.retain(|uid, _| held.contains(uid));
     }
 
     /// Runs `operate` on the pool holding `uid`'s unit and pushes what it caused.
@@ -212,24 +219,15 @@ impl MatchService {
         }
     }
 
-    /// Publishes each notify to the player's game, then forgets players no pool holds.
+    /// Publishes each notify to the player's game.
     async fn push(&mut self, effects: Vec<(MatchKind, MatchEffect)>, now: Instant) {
         let clock = Clock {
             now,
             unix: UnixMillis::now(),
         };
-        let mut touched = Vec::new();
         for (kind, effect) in effects {
             for notify in notifies(&effect, kind, clock) {
-                let uid = Uid(notify.uid);
-                touched.push(uid);
-                self.publish(uid, &notify).await;
-            }
-        }
-
-        for uid in touched {
-            if !self.pools.values().any(|pool| pool.holds(uid)) {
-                self.games.remove(&uid);
+                self.publish(Uid(notify.uid), &notify).await;
             }
         }
     }
