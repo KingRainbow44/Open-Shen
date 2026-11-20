@@ -30,9 +30,9 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
   transfer).
-  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+  - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
-  - [ ] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
+  - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
   - [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
@@ -57,7 +57,7 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
   before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).
-  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
+  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
     A's own world.
