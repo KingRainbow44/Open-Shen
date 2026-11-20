@@ -134,12 +134,13 @@ pub(crate) fn key_of(
     }
 }
 
-/// The float a client scalar carries; 7.2 drops `value_type`, so the member decides.
+/// The float a client scalar carries; 7.2 drops `value_type` and leaves a zero float unsent.
 pub(crate) fn float_of(entry: &AbilityScalarValueEntry) -> Option<f32> {
     match entry.value {
         Some(ability_scalar_value_entry::Value::FloatValue(value)) if value.is_finite() => {
             Some(value)
         }
+        None => Some(0.0),
         _ => None,
     }
 }
@@ -335,6 +336,20 @@ mod tests {
             assert!(!set_global_value(&mut world, entity, &named("Charge", value)).unwrap());
         }
         assert!(world.get::<GlobalValues>(entity).is_none());
+    }
+
+    #[test]
+    fn an_omitted_float_value_is_stored_as_zero() {
+        let mut world = World::new();
+        let entity = world.spawn_empty().id();
+        let mut omitted = named("_ABILITY_UziExplode_Count", 1.0);
+        set_global_value(&mut world, entity, &omitted).unwrap();
+        omitted.value = None;
+
+        assert!(set_global_value(&mut world, entity, &omitted).unwrap());
+
+        let values = world.get::<GlobalValues>(entity).unwrap();
+        assert_eq!(values.get(key_hash("_ABILITY_UziExplode_Count")), Some(0.0));
     }
 
     #[test]

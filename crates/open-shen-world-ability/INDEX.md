@@ -209,7 +209,8 @@ authorities read.
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
-  `set_global_value` (client writes to `SGV_` keys are ignored), `set_server_global_value`
+  `set_global_value` (client writes to `SGV_` keys are ignored, a 7.2 entry without a float
+  is 0), `set_server_global_value`
   (`SGV_` keys only, sent to every player in the scene), `seed_server_global_values` (the same
   keys on an entity not yet shown, no notify), `add_server_global_value`,
   `dynamic_value` (client values, then server ones, official's single map),
