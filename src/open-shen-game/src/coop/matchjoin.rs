@@ -43,7 +43,7 @@ pub fn set_world_mp_mode(world: &mut World, host: Uid) {
         return;
     }
     if state.mode == WorldMode::Single {
-        to_multi(world, host);
+        to_multi(world, host, None);
         crate::seam::refresh_facts(world);
     }
 }
@@ -125,6 +125,18 @@ mod tests {
             testing::host_entering(&world),
             Some(TransferReason::HostFromSingleToMp)
         );
+    }
+
+    #[test]
+    fn set_world_mp_mode_tells_the_whole_world_the_mode() {
+        let (_, mut world, _) = host_world();
+        testing::sent(&mut world);
+
+        set_world_mp_mode(&mut world, HOST);
+
+        let sent = testing::sent(&mut world);
+        let everyone = open_shen_ecs::prelude::Recipient::World { except: None };
+        assert_eq!(testing::mp_flags(&sent), [(everyone, Some(1))]);
     }
 
     #[test]

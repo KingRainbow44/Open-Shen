@@ -247,8 +247,9 @@ Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on
 1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: host is not self
    (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest is in its own
    big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
-   `RET_MP_PLAYER_IN_DUNGEON`); the world has no other player (`RET_MP_IN_MP_MODE`); no apply in
-   flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
+   `RET_MP_PLAYER_IN_DUNGEON`); the own world is not in multiplayer mode, so it has no other
+   player and its flag is off (official `isInMpMode` reads the flag, which outlives the last
+   guest; `RET_MP_IN_MP_MODE`); no apply in flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
    (`RET_MP_PLAYER_IN_BLACKLIST`); not entering a scene (`RET_MP_TARGET_ENTERING_OTHER`).
 2. Insert `Applying { host, since }` on the guest; `runtime::defer` the async apply; respond
    `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
@@ -385,14 +386,54 @@ during the transfer login holds a joined guest. Everything after (`GuestBeginEnt
 host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
 `ScenePlayerInfoNotify`, `SceneTeamUpdateNotify`) is 041's enter sequence.
 
-On the host's world, the first guest's arrival does what the official `PlayerWorld::playerEnter`
-does when the player count passes one and the world is not yet in multiplayer mode: 039's
-`set_mode(world, WorldMode::Multi)`, then 041's `jump_in_place(world, host)`, which re-enters the
-host into its current scene in place with reason `HostFromSingleToMp` unless the host is
-mid-entry (`jumpInplace` runs only in enter state none or post). `Ok(None)` is that skip and
-needs nothing more; an `Err` (the host has no scene) is logged at `warn!` and the join goes on.
-Every arrival raises `PlayerJoinedWorld { host, uid }`; a guest leaving raises
-`PlayerLeftWorld { host, uid }`, and the last one out calls `set_mode(world, WorldMode::Single)`.
+On the host's world, every arrival does what the official `PlayerWorld::playerEnter` does, in its
+order. First `PlayerPreEnterMpNotify { uid, nickname, STATE_START }` (official
+`World::playerPreEnter`), `WorldPlayerInfoNotify` (official `World::notifyAllPlayerInfo`, the 041
+`on_join_world` send) and the world chat's enter line, `PlayerChatNotify { channel_id: 0,
+chat_info: { uid, time (seconds), system_hint: { type: 1 } } }` (official
+`World::notifyEnterWorldChatChannel`, `CHAT_ENTER_WORLD` on `CHANNEL_TEAM`). Then, when the world
+is not yet in multiplayer mode, 039's `set_mode(world, WorldMode::Multi)`, `WorldDataNotify` with
+prop 2 (`IS_IN_MP_MODE`) alone (official `PlayerWorld::setIsInMpMode` ->
+`World::notifyWorldPropData`), and 041's `jump_in_place(world, host)`, which re-enters the host
+into its current scene in place with reason `HostFromSingleToMp` unless the host is mid-entry
+(`jumpInplace` runs only in enter state none or post). `Ok(None)` is that skip and needs nothing
+more; an `Err` (the host has no scene) is logged at `warn!` and the join goes on. Last,
+`PlayerJoinedWorld { host, uid }` is raised.
+
+The host's jump is a same-scene entry, whose burst carries no world rows (041), as official: its
+`Scene::playerEnter` skips `notifySceneAndHostData` and `PlayerEnterSceneInfoNotify` for an
+in-place jump. So without the notifies above the 7.2 host's client never leaves single-player;
+nothing is resent in that burst, since official resends nothing there either.
+
+The arrival notifies go to every world player but the arriving guest (`Recipient::World {
+except }`; `None` for `SetWorldMpMode`, which has no guest): anything sent from `arrived` would
+reach the guest ahead of its `PlayerLoginRsp`, and its login burst carries the same facts. The
+guest's own copy of the chat line, which official also sends it, is deferred past that flush.
+Official sends the start at the guest's pre-enter, seconds before its world enter; ours admits
+and enters the guest in one login, so they go out together and official's `STATE_TIMEOUT` for a
+slot nobody took has no window to fire in. Official also creates the world chat's history queue,
+which nothing in it ever reads, and sends `ChatChannelDataNotify` only for the extra channels
+(hide-and-seek, boat) that are not built; neither is kept.
+
+A guest leaving gets 041's `WorldPlayerInfoNotify` and then `SceneTeamUpdateNotify` without the
+leaver to the rest from world-scene's `leave_world` (official `PlayerWorld::playerLeave`: the
+player list, then `SceneTeam::onPlayerLeave`), raises `PlayerLeftWorld { host, uid }`, and sends
+the rest the chat's leave line (`system_hint.type` 2, `CHAT_LEAVE_WORLD`; kick and return alike).
+The world stays in multiplayer mode with the host alone, as official: only the host's own request
+ends it (Leaving and kicking), and a host alone in it cannot apply elsewhere. The host leaving the
+world for good (extracted: logout, grace expiry, a transfer) turns it single with nothing sent and
+drops a pending quit, since the idle world is reused by the host's next login and official's
+`PlayerWorld` does not outlive its owner; a held host keeps the mode.
+`SceneTeamUpdateNotify.is_in_mp` follows the players, not the mode
+(official `SceneTeam::isInMpMode`: a guest present or the host away), so it is false once the host
+is alone. After the chat leave line every remaining player's field grows back (official
+`PlayerAvatarComp::onWorldPlayerChangeEvent`, fired after `notifyLeaveWorldChatChannel`;
+world-scene `team::grow_field`, called by `coop::left` in uid order): a player in multiplayer
+mode (a guest, or the host while the flag is on), not mid-entry and with its current avatar on the
+field keeps its field in order and tops it up from `ActiveTeam` to the new `allowed_avatars`
+(official's own bound of 4 included), then `SceneTeamUpdateNotify` goes to the world. It never
+shrinks a field. Official skips the trial avatars and walks the preset; `ActiveTeam` is the preset
+with its trials, so a trial in the team can be added back too.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -443,13 +484,30 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
 - `BackMyWorldReq` from a guest: `judge::can_back` (guest here, not entering a scene;
   `RET_MP_QUIT_MP_INVALID` otherwise). Response `BackMyWorldRsp { retcode }`, then
   `PlayerQuitFromMpNotify { QUIT_REASON_BACK_TO_MY_WORLD }`, then `runtime::defer`
-  `leave_world(guest, Transfer(own uid))`. From the host it is invalid while guests are present
-  and a no-op otherwise.
+  `leave_world(guest, Transfer(own uid))`. From the host alone in a single-player world it is a
+  no-op. From the host of a multiplayer world it is official `changeMyWorldToSingleMode` (the 7.2
+  client sends `BackMyWorldReq` for "Return to Single-Player"; v72 maps no
+  `ChangeWorldToSingleModeReq`), refused with `RET_MP_QUIT_MP_INVALID` while the host is entering
+  a scene and for every refusal below, as official `onChangeWorldToSingleModeReq` answers them
+  all (`judge::quit_mp`):
+  - Alone: official `internalQuitMpMode`, refused while a guest is still arriving
+    (`isMpToSingleValid`). `set_mode(Single)`, `WorldDataNotify` with the flag at 0 to the
+    world, `PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and `ClientReconnectNotify {
+    QUIT_MP }` to the host, then `BackMyWorldRsp`. Nothing closes the session: the client
+    reconnects, its session close holds the host (031), and the login rebinds into the now
+    single-player world, whose burst carries the flag at 0 (`leave.rs` covers that relogin).
+  - With guests: official `checkKickAllPlayer` (`can_kick` per guest, the first refusal wins),
+    then each guest is kicked as by `SceneKickPlayerReq` with `KICK_BY_HOST_LOGOUT` (the reason
+    official `kickAllPlayer` passes) and the world keeps a pending quit (official
+    `quit_mp_begin_time_`, a world resource). When the last guest has left and the host is alone,
+    the quit runs as above (official `onWorldPlayerChangeEvent`); a refusal then clears it and
+    the world stays multiplayer. Official has no timeout on a pending quit; neither has this.
 - `SceneKickPlayerReq { target_uid }` from the host: `judge::can_kick`: caller owns the world,
   target is a present guest, target not entering a scene, target not in a dungeon scene, as the
   official `checkKickPlayer` does. `SceneKickPlayerRsp { retcode, target_uid }`;
-  `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world;
-  `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target; deferred
+  `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target, then
+  `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world (official `kickAllPlayer`'s
+  order: the quit, then `Scene::kickPlayer`); deferred
   `leave_world(target, Transfer(target's own uid))`.
 - A guest who disconnects is saved at once and held in the host's world for 120 s (031's
   `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
@@ -842,11 +900,17 @@ Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 `PlayerApplyEnterMpResultRsp`, `PlayerApplyEnterMpResultNotify`, `PlayerQuitFromMpNotify`,
 `SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `TryEnterHomeRsp`,
 `PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
-`PlayerQuitFromHomeNotify` (back to own world, kick); `JoinPlayerFailNotify` and
+`PlayerQuitFromHomeNotify` (back to own world, kick), `WorldDataNotify` (the multiplayer flag
+on a mode switch), `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify` (each guest's arrival, to
+the players already there), `PlayerChatNotify` (the world chat's enter and leave lines),
+`ClientReconnectNotify` (the host's quit from multiplayer); `JoinPlayerFailNotify` and
 `JoinHomeWorldFailNotify` through 031.
 
-Orderings: on the host, the first guest's arrival sets multiplayer mode before the host's
-in-place re-entry starts; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
+Orderings: on the host, each arrival's `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify` and
+chat enter line come first, then the first guest's `WorldDataNotify` and the host's in-place
+re-entry; the host's quit from multiplayer sends `WorldDataNotify`, `PlayerQuitFromMpNotify` and
+`ClientReconnectNotify` before `BackMyWorldRsp`; a leave's `WorldPlayerInfoNotify` before its
+`SceneTeamUpdateNotify` and chat leave line; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
 friend's `TryEnterHomeRsp` after the home's verdict; on a refusal on the visitor's game,
 `TryEnterHomeRsp` before the `EnterHomeFailed` that 075 answers; the result notify
 before the transfer starts; `PlayerQuitFromMpNotify` before the source server's session transfer,
@@ -913,7 +977,19 @@ Unit tests:
   `a_guest_after_set_world_mp_mode_does_not_jump_the_host_again`,
   `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
   `the_host_is_not_jumped_while_entering_a_scene`,
-  `the_last_guest_leaving_switches_the_world_to_single`.
+  `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
+  `the_first_guest_is_announced_before_the_mode_switch_and_the_host_jump`,
+  `every_arrival_tells_the_others_who_is_entering_and_who_is_here`,
+  `the_guest_reads_its_own_enter_line_after_its_login_response`,
+  `set_world_mp_mode_tells_the_whole_world_the_mode`,
+  `a_lone_host_going_single_is_told_then_sent_to_reconnect`,
+  `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`,
+  `a_guest_that_cannot_be_kicked_keeps_the_world_multi`,
+  `the_hosts_back_my_world_kicks_the_guest_then_turns_the_world_single`,
+  `the_host_reconnecting_after_single_mode_logs_in_to_a_single_world` (`leave.rs`),
+  `a_lone_host_quits_now_unless_a_guest_is_on_the_way`,
+  `a_host_with_guests_quits_after_kicking_them_all_if_each_can_be_kicked` (`judge.rs`),
+  `a_hint_is_a_system_line_from_the_player_on_the_world_channel` (`chat.rs`).
 - `tests/transfer.rs` (two game servers in one process, in-process broker and tunnels, a fake gate
   driving `TunnelEvent::Transfer`): `a_guest_moves_across_servers_and_keeps_its_items`,
   `a_guest_moves_within_one_server_through_the_same_steps`,
@@ -956,6 +1032,23 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   into the domain until B opens the candidate team at the entrance.
 - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
   two minutes, and A logging in again within that time lands back in B's world.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
+  party list shows A, and B's co-op screen shows both players.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+  shows A's join line.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+  1P marker (open question 3 lists what may drive it).
+- [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
+  screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+- [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
+  client reconnects and loads into single-player with its full team, and B's co-op screen shows
+  the search page.
+- [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
+  the host-left message, then B reconnects into single-player as above.
+- [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
+  shows the search page, not the co-op player list.
+- [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+  B's preset members.
 
 ## References
 
@@ -1064,6 +1157,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 2. Where do players inside a dropped home go? Recommended: to their own worlds as kicked visitors
    do (`leave_world(uid, Transfer(own))`), which keeps each player's session. Alternative: kick
    them with `CloseReason::ServerRelogin`, as node's displaced players are.
+3. What makes the 7.2 host's HUD co-op button show its 1P marker? Seen missing in-game while the
+   party list and co-op screen were right; it cannot be settled from official 3.4. The host now
+   gets what official sends, in its order: `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify`, the
+   chat enter line, `WorldDataNotify { IS_IN_MP_MODE: 1 }`, the in-place `PlayerEnterSceneNotify`
+   (reason 58, `ENTER_GOTO`), then a same-scene burst with `ScenePlayerInfoNotify` (both peers)
+   and `SceneTeamUpdateNotify { is_in_mp: true }` with `avatar_info` and `scene_avatar_info`; the
+   peer id stays 1. Candidates if the marker is still missing: the order (before this change the
+   host read `WorldDataNotify` and its re-entry ahead of the player list), `ScenePlayerInfo.
+   is_connected` (official never sets it, ours always does), or a 7.2-only packet 3.4 lacks.
+   Recommended: rerun the `admit.rs` check first, then try clearing `is_connected` for the host.
 
 ## Progress
 
@@ -1254,3 +1357,41 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   keeps. `apply.rs` now answers the request `JoinPlayerSceneRsp` with retcode 0 and does nothing
   else, so the full join check should show it decoded and no second transfer; an unticked check
   on `apply.rs` records it.
+- [11-20-2026] (17:05:54) Two 7.2 clients showed the host's client never entering co-op: its
+  jump in place is a same-scene entry, whose burst has no world rows, so only the guest ever got
+  `WorldDataNotify` and `WorldPlayerInfoNotify`. As official `setIsInMpMode` and
+  `playerEnter`, the switch to multiplayer now sends the flag before the host's jump, each
+  arrival sends `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify`, all to every world player
+  but the arriving guest, and the switch back to single sends the flag at 0 (Joining). The join
+  and back-to-my-world checks are unticked again, with new host-side checks on `admit.rs` and
+  `leave.rs`. Not built: `WorldPlayerRTTNotify` (official sends it every second from the
+  world timer; no player's round trip is tracked), the enter and leave world chat channel
+  notifies, and official's `ChangeWorldToSingleModeReq` exit, which ours replaces by switching
+  when the last guest leaves.
+- [11-20-2026] (17:49:37) Review and in-game fixes on `fix/game-coop-host-mp-mode`, each after
+  official 3.4. Arrival order is now official `playerEnter`'s: `PlayerPreEnterMpNotify`,
+  `WorldPlayerInfoNotify` and the world chat enter line (`PlayerChatNotify`, new `coop/chat.rs`;
+  the guest's own copy deferred past its login), then `WorldDataNotify` and the host's jump. A
+  guest leaving sends the rest `SceneTeamUpdateNotify` without it after the player list
+  (world-scene `leave_world`), and the chat leave line. `SceneTeamUpdateNotify.is_in_mp` follows
+  official `SceneTeam::isInMpMode`. The world no longer turns single when the last guest leaves:
+  the host's `BackMyWorldReq` in a multiplayer world runs `changeMyWorldToSingleMode` (Leaving
+  and kicking), ending with `ClientReconnectNotify`, and the host's relogin after it lands in a
+  single-player world. Not built: the host's field widening on a guest leaving (team resize),
+  `PlayerChatReq` (typed co-op chat), `ChatChannelDataNotify` for the extra channels. The HUD 1P
+  marker is open question 3. New unticked checks on `admit.rs`, `leave.rs` and world-scene's
+  `membership.rs`; the `leave.rs` back-to-my-world check is reworded for the world staying
+  multiplayer. Tests seen failing first; the relogin test passed at once (existing behaviour).
+- [11-20-2026] (18:12:39) Second review fixes: `guest_can_apply` refuses `RET_MP_IN_MP_MODE` while
+  the own world's flag is on, as official `isInMpMode`, so a host left alone in its multiplayer
+  world cannot apply elsewhere. A kick sends the target's `PlayerQuitFromMpNotify` before the
+  world's `SceneKickPlayerNotify` (official `kickAllPlayer` order). The host leaving its world for
+  good turns it single and drops a pending quit, so its next login does not open in co-op. The
+  in-game check list matches `coop/INDEX.md`, with a new check for the host's quick relogin, and
+  world-scene's `membership.rs` check expects the full party bar only after single mode. Tests
+  seen failing first.
+- [11-20-2026] (18:20:20) A guest leaving grows every remaining field back, as official
+  `PlayerAvatarComp::onWorldPlayerChangeEvent`: new world-scene `team::grow_field` (the field kept
+  in order, topped up from `ActiveTeam` to the new allowed count, one `SceneTeamUpdateNotify`),
+  called by `coop::left` after the chat leave line. This builds the team resize the earlier
+  entries list as not built. New unticked check on `leave.rs`. Tests seen failing first.

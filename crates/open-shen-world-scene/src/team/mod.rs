@@ -20,7 +20,7 @@ use crate::entity::{
 use crate::events::{AvatarSwitched, SceneTeamChanged};
 use crate::ids::InScene;
 use crate::team::notify::scene_team_update;
-use crate::world::WorldState;
+use crate::world::{WorldMode, WorldState};
 
 /// On the shared avatar entity while it is in its owner's scene team.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,6 +59,21 @@ pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Enti
         *last = current;
     }
     kept
+}
+
+/// The field kept in order, topped up from the team to `allowed`; it never shrinks.
+pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entity> {
+    let allowed = usize::try_from(allowed).unwrap_or(usize::MAX);
+    let mut grown = field.to_vec();
+    for avatar in team {
+        if grown.len() >= allowed {
+            break;
+        }
+        if !grown.contains(avatar) {
+            grown.push(*avatar);
+        }
+    }
+    grown
 }
 
 pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
@@ -179,6 +194,50 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
     despawn_entities(world, &leaving, replace);
 }
 
+/// Official `PlayerAvatarComp::onWorldPlayerChangeEvent`: a field cut for co-op grows back.
+pub fn grow_field(world: &mut World, player: Entity) {
+    let (Some(team), Some(presence), Some(uid)) = (
+        world.get::<ActiveTeam>(player).cloned(),
+        world.get::<ScenePresence>(player).copied(),
+        world.get::<PlayerUid>(player).map(|uid| uid.0),
+    ) else {
+        return;
+    };
+    let host = world_host(world, uid);
+    let in_mp = host == Host::No || world.resource::<WorldState>().mode == WorldMode::Multi;
+    if !in_mp || world.get::<Entering>(player).is_some() {
+        return;
+    }
+    let Some(current) = current_avatar(world, player) else {
+        return;
+    };
+
+    let held = on_field(world, player);
+    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let grown = grown_field(&held, &team.avatars, allowed_avatars(players, host));
+    if grown.len() == held.len() {
+        return;
+    }
+
+    let base = (
+        world.get::<Transform>(current).copied().unwrap_or_default(),
+        world.get::<Motion>(current).copied().unwrap_or_default(),
+    );
+    if let Err(error) = field_joiners(world, presence.scene, uid, &grown[held.len()..], base) {
+        debug!("{uid}'s field could not grow back: {error}");
+        return;
+    }
+    for (slot, avatar) in grown.iter().enumerate() {
+        if let Some(mut field) = world.get_mut::<OnField>(*avatar) {
+            field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
+        }
+    }
+
+    let notify = scene_team_update(world);
+    send(world, Recipient::World { except: None }, notify);
+    emit(world, SceneTeamChanged { uid });
+}
+
 fn field_joiners(
     world: &mut World,
     scene: Entity,
@@ -264,6 +323,7 @@ mod tests {
     use super::*;
     use crate::aoi::PlayerView;
     use crate::testing;
+    use crate::world::{WorldMode, set_mode};
 
     fn entities(count: usize) -> Vec<Entity> {
         let mut world = World::new();
@@ -288,6 +348,73 @@ mod tests {
         assert_eq!(field_avatars(&team, team[1], 2), [team[0], team[1]]);
         assert_eq!(field_avatars(&team, team[3], 2), [team[0], team[3]]);
         assert_eq!(field_avatars(&team, team[2], 1), [team[2]]);
+    }
+
+    #[test]
+    fn grown_field_keeps_the_field_order_and_tops_up_from_the_team() {
+        let team = entities(4);
+        let grown = grown_field(&[team[2]], &team, 4);
+        assert_eq!(grown, [team[2], team[0], team[1], team[3]]);
+        assert_eq!(grown_field(&[team[2]], &team, 2), [team[2], team[0]]);
+        assert_eq!(
+            grown_field(&[team[3], team[1]], &team, 2),
+            [team[3], team[1]]
+        );
+        assert_eq!(grown_field(&[team[0]], &team[..1], 4), [team[0]]);
+    }
+
+    /// The owner's three-avatar field, cut to the current second one by three other players.
+    fn shrunk_owner(harness: &mut testing::Harness) -> (Entity, Vec<Entity>) {
+        let owner = harness.entered_owner();
+        let mut team = on_field(&harness.world, owner);
+        team.push(harness.team_avatar(harness.owner, 3));
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: team.clone(),
+            current: team[1],
+        });
+        harness.settle();
+        let others: Vec<Entity> = (20..23).map(|uid| harness.add_player(Uid(uid))).collect();
+        crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
+        harness.ready_and_init(harness.owner);
+        harness.done_and_post(harness.owner);
+        assert_eq!(on_field(&harness.world, owner), [team[1]]);
+        for other in others {
+            harness.world.despawn(other);
+        }
+        harness.clear_sent();
+        (owner, team)
+    }
+
+    #[test]
+    fn a_cut_field_grows_back_from_the_team_once_the_others_have_left() {
+        let mut harness = testing::harness();
+        let (owner, team) = shrunk_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+
+        grow_field(&mut harness.world, owner);
+
+        assert_eq!(on_field(&harness.world, owner), [team[1], team[0], team[2]]);
+        assert!(harness.world.get::<CurrentAvatar>(team[1]).is_some());
+        let updates = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].0, Recipient::World { except: None });
+        assert_eq!(updates[0].1.scene_team_avatar_list.len(), 3);
+        assert_eq!(harness.events::<SceneTeamChanged>().len(), 1);
+    }
+
+    #[test]
+    fn a_field_stays_cut_mid_entry_or_outside_multiplayer_mode() {
+        let mut harness = testing::harness();
+        let (owner, team) = shrunk_owner(&mut harness);
+
+        grow_field(&mut harness.world, owner);
+        assert_eq!(on_field(&harness.world, owner), [team[1]]);
+
+        set_mode(&mut harness.world, WorldMode::Multi);
+        crate::enter::jump_in_place(&mut harness.world, owner).unwrap();
+        grow_field(&mut harness.world, owner);
+        assert_eq!(on_field(&harness.world, owner), [team[1]]);
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::players::world_players;
 use crate::scene::{SceneRoot, players_in_scene};
 use crate::team::entities::{mp_level, team_entity};
 use crate::team::{CurrentAvatar, OnField, on_field};
-use crate::world::{WorldMode, WorldState};
+use crate::world::WorldState;
 
 fn guid_of(world: &World, object: Entity) -> u64 {
     world.get::<ObjectGuid>(object).map_or(0, |guid| guid.0.0)
@@ -35,11 +35,17 @@ fn weapon_guid(world: &World, avatar: Entity) -> u64 {
         .map_or(0, |weapon| guid_of(world, weapon))
 }
 
+/// Official `SceneTeam::isInMpMode`: a guest is here or the host is away, whatever the mode.
+fn team_in_mp(players: &[(Uid, Entity)], owner: Uid) -> bool {
+    players.len() > 1 || !players.iter().any(|(uid, _)| *uid == owner)
+}
+
 /// Every world player in peer order, each on-field avatar in slot order.
 pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
-    let is_in_mp = world.resource::<WorldState>().mode == WorldMode::Multi;
+    let players = world_players(world);
+    let is_in_mp = team_in_mp(&players, world.resource::<WorldState>().owner);
     let mut scene_team_avatar_list = Vec::new();
-    for (uid, player) in world_players(world) {
+    for (uid, player) in players {
         let scene_id = world
             .get::<ScenePresence>(player)
             .map_or(0, |presence| presence.scene_id.0);
@@ -66,6 +72,10 @@ pub(crate) fn scene_team_update(world: &World) -> SceneTeamUpdateNotify {
             }
             for hook in &world.resource::<InfoHooks>().team_avatar {
                 hook(world, avatar, &mut entry);
+            }
+            // The seam's hook goes by the world mode, which stays multi for a lone host.
+            if !is_in_mp {
+                entry.avatar_info = None;
             }
             scene_team_avatar_list.push(entry);
         }
@@ -183,6 +193,21 @@ pub(crate) fn sync_team_entity(
 mod tests {
     use super::*;
     use crate::testing;
+
+    #[test]
+    fn the_team_is_in_mp_with_a_guest_whatever_the_world_mode() {
+        use crate::world::{WorldMode, set_mode};
+        use open_shen_types::Uid;
+
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        set_mode(&mut harness.world, WorldMode::Multi);
+        assert!(!scene_team_update(&harness.world).is_in_mp);
+
+        harness.add_player(Uid(20));
+        set_mode(&mut harness.world, WorldMode::Single);
+        assert!(scene_team_update(&harness.world).is_in_mp);
+    }
 
     #[test]
     fn enter_info_carries_empty_ability_blocks_until_a_hook_fills_them() {

@@ -5,14 +5,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Entity, Event, GameData, PLUGIN_API, PlayerIndex, Plugin, Registrar, Registry, Resource,
-    SaveEnvelope, SettleLimits, World, WorldInit, WorldKind, WorldRole, settle,
+    Entity, Event, GameData, Outbox, PLUGIN_API, PlayerIndex, Plugin, Recipient, Registrar,
+    Registry, Resource, SaveEnvelope, SettleLimits, World, WorldInit, WorldKind, WorldRole, settle,
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_proto::game::{
     EnterSceneDoneReq, EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq, PlayerLoginReq,
-    PostEnterSceneReq, SceneInitFinishReq, SetPlayerBornDataReq,
+    PostEnterSceneReq, SceneInitFinishReq, SetPlayerBornDataReq, WorldDataNotify, prop_value,
 };
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_transport::proto::{
@@ -28,7 +28,7 @@ use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
-use open_shen_world_scene::world::WorldState;
+use open_shen_world_scene::world::{WORLD_PROP_IS_MP, WorldState};
 use tokio::task::JoinHandle;
 
 use super::{CoopService, PlayerJoinedWorld, PlayerLeftWorld};
@@ -170,6 +170,37 @@ pub(crate) fn emitted<E: Event + Clone>(world: &mut World, registry: &Registry) 
         .get_resource::<Recorded<E>>()
         .map(|recorded| recorded.0.clone())
         .unwrap_or_default()
+}
+
+/// Takes every packet the world queued so far, with its recipient, in push order.
+pub(crate) fn sent(world: &mut World) -> Vec<(Recipient, Packet)> {
+    let outbox = world.resource_mut::<Outbox>().take();
+    outbox
+        .into_iter()
+        .map(|outbound| (outbound.to, outbound.packet))
+        .collect()
+}
+
+/// The multiplayer flag of each queued `WorldDataNotify`, with its recipient.
+pub(crate) fn mp_flags(sent: &[(Recipient, Packet)]) -> Vec<(Recipient, Option<i64>)> {
+    sent.iter()
+        .filter_map(|(to, packet)| match packet {
+            Packet::WorldDataNotify(notify) => Some((to.clone(), mp_flag(notify))),
+            _ => None,
+        })
+        .collect()
+}
+
+fn mp_flag(notify: &WorldDataNotify) -> Option<i64> {
+    match notify
+        .world_prop_map
+        .get(&WORLD_PROP_IS_MP)?
+        .value
+        .as_ref()?
+    {
+        prop_value::Value::Ival(flag) => Some(*flag),
+        _ => None,
+    }
 }
 
 /// The reason of the host's entry under way, if one is.

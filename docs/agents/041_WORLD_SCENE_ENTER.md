@@ -106,7 +106,7 @@ src/enter/membership.rs ScenePresence, join_scene, leave_scene, leave_world, tak
 src/enter/burst.rs      scene_init_burst
 src/enter/points.rs     check_point_reach, announce_point_unlock, revive_destination, nearest_point
 src/team/mod.rs         OnField, CurrentAvatar, TeamOverride, allowed_avatars, field_avatars,
-                        sync_scene_team
+                        grown_field, grow_field, sync_scene_team
 src/team/entities.rs    TeamEntity, MpLevelEntity, spawn_team_entity, ensure_mp_level
 src/team/notify.rs      scene_team_update, player_enter_scene_info, sync_team_entity
 src/players.rs          world_player_info, scene_player_info, host_player
@@ -451,8 +451,10 @@ pub fn leave_world(world: &mut World, player: Entity);
 
 `leave_world` (logout, kick, transfer out): `leave_scene` with `VISION_REMOVE` if in a scene, drop
 `Entering` and `LeavingWorld` (then the scene it headed for goes under the same rule), then (039)
-`release_peer`; to remaining players `WorldPlayerInfoNotify`; their scene
-teams resize through `sync_scene_team`.
+`release_peer`; to remaining players `WorldPlayerInfoNotify`, then `SceneTeamUpdateNotify`
+without the leaver (official `PlayerWorld::playerLeave`: the player list, then
+`SceneTeam::onPlayerLeave`). Once the leaver is gone, 033's `coop::left` calls `grow_field` for
+each remaining player (official `PlayerAvatarComp::onWorldPlayerChangeEvent`).
 
 Same-scene transfers (`ENTER_GOTO`: a waypoint in the same map, a revive) run the full four-step
 handshake, as the client shows a loading screen, but the player stays a member of the scene, as
@@ -532,6 +534,13 @@ pub const fn allowed_avatars(players: u32, host: Host) -> u32;
 /// last kept one. Pure.
 pub fn field_avatars(team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity>;
 
+/// The field kept in order, topped up from `team` to `allowed`; never shrinks. Pure.
+pub fn grown_field(field: &[Entity], team: &[Entity], allowed: u32) -> Vec<Entity>;
+
+/// Official onWorldPlayerChangeEvent after a player left: in multiplayer mode, not mid-entry,
+/// current avatar on the field; joiners as step 2 below, then one SceneTeamUpdateNotify.
+pub fn grow_field(world: &mut World, player: Entity);
+
 /// React schedule, Phase::World.
 pub fn sync_scene_team(world: &mut World);
 ```
@@ -571,6 +580,9 @@ on-field avatar in slot order: `player_uid`, `avatar_guid`, `scene_id`, `entity_
 `weapon_guid` (from `Equipment.weapon`'s `ObjectGuid`), `weapon_entity_id`, `is_player_cur_avatar`
 and `is_on_scene` (both true for the current avatar), `scene_entity_info = build_entity_info`;
 in multiplayer also `scene_avatar_info` from `AvatarSceneInfo` (AstaPS sets the two only in co-op).
+`is_in_mp`, and with it both avatar infos, follows official `SceneTeam::isInMpMode`: a guest in
+the world or its host away, not `WorldMode` (a host alone stays in a multiplayer world until it
+asks for single mode, 033).
 `InfoHooks::team_avatar` fill the rest: ability blocks (044) and `avatar_info`, which is player
 data: the game seam registers that hook, reading player-core (reconcile with 032).
 
@@ -846,6 +858,9 @@ Unit tests:
   `removing_the_current_avatar_sends_one_scene_team_update_without_it`,
   `a_team_change_switches_the_current_avatar_without_replace_notifies`,
   `a_guest_joining_shrinks_the_host_team_to_two`, `weapon_ids_are_allocated_with_avatars`,
+  `grown_field_keeps_the_field_order_and_tops_up_from_the_team`,
+  `a_cut_field_grows_back_from_the_team_once_the_others_have_left`,
+  `a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`,
   `a_team_override_replaces_the_field_team`,
   `a_switch_in_a_room_scene_keeps_the_room_of_the_old_avatar`.
 - `team/notify.rs`: `enter_info_carries_empty_ability_blocks_until_a_hook_fills_them`.

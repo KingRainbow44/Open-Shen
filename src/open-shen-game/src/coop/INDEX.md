@@ -13,8 +13,11 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   transfer login enters: the own world as owner, the host's as guest, else the own world with a
   `JoinPlayerFailNotify` retcode), `host_admits` (rechecks the host, joins a host in a dungeon
   where it left the big world), `rejoin` (a held guest's relogin re-enters its unfinished entry,
-  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (the
-  first guest turns the world multiplayer and jumps the host in place).
+  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (each guest
+  is announced to the others with `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify` and the
+  world chat's enter line, the guest's own copy deferred past its login; then the first guest
+  turns the world multiplayer, tells the others with `WorldDataNotify` and jumps the host in
+  place).
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's
     loading screen clears in B's world next to B, A's client accepts the second
@@ -25,14 +28,20 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     shows the join failure and A loads into A's own world.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
+    party list shows A, and B's co-op screen shows both players.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+    shows A's join line.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+    1P marker (033 open question 3 lists what may drive it).
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
   transfer).
-  - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
-  - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
+  - [ ] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
   - [x] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
@@ -47,17 +56,36 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     badge.
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
     after leaving the domain it is active again.
+- `chat.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
+  `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`).
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable),
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` and its
+  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back` (a multiplayer host's
+  `BackMyWorldReq` asks for single mode), `quit_mp` and `QuitMp` (official
+  `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its
   `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest
   refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
-  before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).
-  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
+  before the host leaves), `to_single` (the host's single mode: at once when alone, with
+  `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else every guest is
+  kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`, the world
+  chat's leave line, then every field grown back; the world stays multiplayer until the host asks
+  or leaves it for good).
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
+    screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
+    client reconnects and loads into single-player with its full team, and B's co-op screen
+    shows the search page.
+  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
+    the host-left message, then B reconnects into single-player as above.
+  - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
+    shows the search page, not the co-op player list.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+    B's preset members.
+  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
     A's own world.
@@ -86,5 +114,6 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
-- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the `Coop` harness (one game or two on
-  one bus, a fake `player.locate`, the gate's side of a transfer).
+- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
+  (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
+  the gate's side of a transfer).
