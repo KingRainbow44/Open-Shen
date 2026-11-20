@@ -33,8 +33,8 @@ pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
 pub use crate::config::{
     BlacklistCap, MailConfig, MatchConfig, MultiConfig, SocialConfig, load_config,
 };
-use crate::limits::Limits;
 pub use crate::limits::MissingConst;
+use crate::limits::{DungeonPlayers, Limits};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
@@ -101,12 +101,14 @@ pub async fn run(
     served
 }
 
-/// Only the item area: its const table holds every cap multi reads.
+/// The item area for its const table and the dungeon area for the match sizes, nothing more.
 async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     let resources = config.resources.clone();
-    let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &[Area::Item]));
+    let areas = [Area::Item, Area::Dungeon];
+    let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &areas));
     let pack = load.await??;
-    Ok(Limits::read(&pack.item().const_values, &config.social)?)
+    let (values, dungeons) = (&pack.item().const_values, &pack.dungeon().dungeons);
+    Ok(Limits::read(values, dungeons.iter(), &config.social)?)
 }
 
 /// Registers with node only once every subject is served; drops them after unregistering.
@@ -143,7 +145,8 @@ async fn serve(
     if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
         blueprint::start(broker, config, &mut tasks).await?;
     }
-    start_players_actors(broker, config, assignments, &mut tasks).await?;
+    let dungeon_players = &limits.dungeon_players;
+    start_players_actors(broker, config, dungeon_players, assignments, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -191,6 +194,7 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
 async fn start_players_actors(
     broker: &Broker,
     config: &MultiConfig,
+    dungeon_players: &DungeonPlayers,
     assignments: &[(MultiService, Partition)],
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
@@ -201,7 +205,8 @@ async fn start_players_actors(
         first = first.or(Some(MultiService::Mp));
     }
     if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
-        sinks.push(matching::start(broker, config, tasks).await?);
+        let players = dungeon_players.clone();
+        sinks.push(matching::start(broker, config, players, tasks).await?);
         first = first.or(Some(MultiService::Match));
     }
 
@@ -309,7 +314,8 @@ mod tests {
             (MultiService::Mp, PartitionMap::REGION),
             (MultiService::Match, PartitionMap::REGION),
         ];
-        start_players_actors(&multi_broker, &config, &both, &mut tasks)
+        let players = DungeonPlayers::default();
+        start_players_actors(&multi_broker, &config, &players, &both, &mut tasks)
             .await
             .unwrap();
         let game = broker(&bus, ServiceKind::Game, 4);

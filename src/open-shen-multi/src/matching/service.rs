@@ -16,22 +16,29 @@ use super::bin::{Clock, notifies};
 use super::pool::{MatchEffect, MatchError, Pool, RemoveReason};
 use super::unit::{GcgUnit, MatchKind, MatchPlayer, MatchUnit, PoolRules};
 use crate::config::MatchConfig;
+use crate::limits::DungeonPlayers;
 use crate::service::Fail;
 
 /// The pools of every match kind and the game each queued player is on.
 pub(super) struct MatchService {
     broker: Broker,
     config: MatchConfig,
+    dungeon_players: DungeonPlayers,
     pools: BTreeMap<MatchKind, Pool>,
     games: HashMap<Uid, ServerId>,
     rng: StdRng,
 }
 
 impl MatchService {
-    pub(super) fn new(broker: Broker, config: MatchConfig) -> Self {
+    pub(super) fn new(
+        broker: Broker,
+        config: MatchConfig,
+        dungeon_players: DungeonPlayers,
+    ) -> Self {
         Self {
             broker,
             config,
+            dungeon_players,
             pools: BTreeMap::new(),
             games: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
@@ -264,13 +271,13 @@ impl MatchService {
 
     /// Dungeons only: the other kinds need table data multi does not load, or a duel host.
     fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
-        let MatchKind::Dungeon(_) = kind else {
+        let MatchKind::Dungeon(dungeon) = kind else {
             return None;
         };
 
         let config = &self.config;
         Some(PoolRules {
-            max_players: DUNGEON_PLAYERS,
+            max_players: self.dungeon_players.max(dungeon),
             guest_confirm: Duration::from_millis(config.guest_confirm_ms),
             rematch_limit: config.rematch_limit,
             slot: Duration::from_millis(config.slot_ms),
@@ -281,9 +288,6 @@ impl MatchService {
         })
     }
 }
-
-/// Official `DungeonMatchUnit::initMaxPlayers` for any dungeon but a `DUNGEON_CHESS` one.
-const DUNGEON_PLAYERS: u8 = 4;
 
 fn now() -> Instant {
     tokio::time::Instant::now().into_std()
@@ -311,15 +315,17 @@ fn retcode(error: &MatchError) -> Retcode {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::DungeonRow;
     use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo, MatchRemoveReason};
     use open_shen_transport::{FailStatus, InProcessBus, ServiceKind};
+    use open_shen_types::DungeonId;
 
     use super::*;
     use crate::mail::fake::broker;
 
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
-        MatchService::new(multi, MatchConfig::default())
+        MatchService::new(multi, MatchConfig::default(), DungeonPlayers::default())
     }
 
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
@@ -336,6 +342,26 @@ mod tests {
             players,
             ..AddMatchUnitReq::default()
         }
+    }
+
+    #[tokio::test]
+    async fn a_chess_dungeons_pool_takes_two_players() {
+        let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
+        let chess = DungeonRow {
+            id: DungeonId(5101),
+            dungeon_type: "DUNGEON_CHESS".to_owned(),
+            ..DungeonRow::default()
+        };
+        let players = DungeonPlayers::read([&chess]);
+        let service = MatchService::new(multi, MatchConfig::default(), players);
+
+        let max = |id| {
+            service
+                .rules(MatchKind::Dungeon(DungeonId(id)))
+                .unwrap()
+                .max_players
+        };
+        assert_eq!((max(5101), max(5102)), (2, 4));
     }
 
     #[tokio::test]
