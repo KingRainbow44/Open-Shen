@@ -179,7 +179,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   entry revive (official `initEnterSceneAvatar`: a dead current avatar gives way to the first
   living one, or after the no-hurt cut to the last one left alive, through the seam's
   `ReviveHooks::set_current`, and stamina is topped up to the hurt revive percent of max) with
-  `AllDiedEntry` and `take_all_died_entry`, `ReviveAfterDie` with
+  `AllDiedEntry` and `take_all_died_entry`, `EntryRefresh` (official `refresh_avatar_vec`: the
+  avatars the entry revive touched, told on `SceneInitFinished` after the burst, each its HP then
+  an `AvatarLifeStateChangeNotify`), `ReviveAfterDie` with
   `mark_revive_after_die`, and `after_die_animation` (official `procAfterAvatarDie` up to its
   choice, `OthersAlive` naming the first living field avatar).
   - [ ] **In-game:** die to fall damage with a one-avatar team; the revive screen appears and the

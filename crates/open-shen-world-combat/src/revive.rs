@@ -1,20 +1,27 @@
 //! Team death and revives: on entry, pending on death, at the die animation end.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::Retcode;
+use open_shen_proto::game::{
+    AvatarFightPropUpdateNotify, AvatarLifeStateChangeNotify, EntityFightPropUpdateNotify, Retcode,
+};
 use open_shen_resources::ConstValues;
 use open_shen_types::{FightProp, LifeState};
 use open_shen_world_scene::enter::{TeamDeath, is_no_hurt_die};
+use open_shen_world_scene::events::SceneInitFinished;
 use open_shen_world_scene::ids::InScene;
-use open_shen_world_scene::team::{current_avatar, on_field};
+use open_shen_world_scene::team::{CurrentAvatar, current_avatar, on_field};
 use tracing::debug;
 
+use crate::buff::server_buff_list;
 use crate::error::CombatError;
 use crate::hp::HpReason;
 use crate::kill::LastDeath;
 use crate::life::{Life, ReviveHp, is_alive, revive};
 use crate::props::FightProps;
 use crate::props::formula::normalise_hp;
+use crate::props::notify::avatar_owner;
 use crate::stamina::{StaminaReason, StaminaRecovery, change_stamina};
 
 const NO_HURT_DIE_SUB_HP: &str = "CONST_VALUE_NO_HURT_DIE_SUB_HP_PERCENT";
@@ -52,6 +59,10 @@ impl ReviveRules {
 /// On the player: the last entry found every field avatar dead and revived them all.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AllDiedEntry;
+
+/// On the player: official `refresh_avatar_vec`, told once the scene init burst is out.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EntryRefresh(Vec<Entity>);
 
 /// On a dead avatar: an ability's `ReviveAvatar` revives it in place when its death ends.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
@@ -149,6 +160,9 @@ fn revive_entry_team(world: &mut World, player: Entity) -> Option<Entity> {
             world.entity_mut(*avatar).insert(Life::ALIVE);
         }
     }
+    world
+        .entity_mut(player)
+        .insert(EntryRefresh(avatars.clone()));
     if is_alive(world, current) {
         return None;
     }
@@ -167,7 +181,9 @@ fn revive_entry_team(world: &mut World, player: Entity) -> Option<Entity> {
         });
         world.entity_mut(*avatar).insert(Life::ALIVE);
     }
-    world.entity_mut(player).insert(AllDiedEntry);
+    // Official pushes every avatar again here, after the cut pass, so each is told twice.
+    let refresh = EntryRefresh(avatars.repeat(2));
+    world.entity_mut(player).insert((refresh, AllDiedEntry));
 
     None
 }
@@ -188,6 +204,63 @@ fn set_hp_silently(world: &mut World, avatar: Entity, hp: impl Fn(f32, f32) -> f
     let new = normalise_hp(hp(props.cur_hp(), max).clamp(0.0, max));
     props.set_cur(FightProp::CurHp, new);
     new
+}
+
+/// Official `playerEnterScene`'s refresh: each avatar's HP, then its life state, to the owner.
+pub(crate) fn on_scene_init_finished(world: &mut World, event: &SceneInitFinished) {
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    let Some(EntryRefresh(avatars)) = world.entity_mut(player).take::<EntryRefresh>() else {
+        return;
+    };
+    for avatar in avatars {
+        tell_refreshed(world, avatar);
+    }
+}
+
+/// `notifyProp(CUR_HP)`, as an entity notify for the current avatar, then the bare life state.
+fn tell_refreshed(world: &mut World, avatar: Entity) {
+    let Some((guid, uid)) = avatar_owner(world, avatar) else {
+        return;
+    };
+    let (Some(hp), Some(life)) = (
+        world.get::<FightProps>(avatar).map(FightProps::cur_hp),
+        world.get::<Life>(avatar).copied(),
+    ) else {
+        return;
+    };
+
+    let fight_prop_map = BTreeMap::from([(FightProp::CurHp.code(), hp)]);
+    let on_scene = world
+        .get::<InScene>(avatar)
+        .filter(|_| world.get::<CurrentAvatar>(avatar).is_some());
+    match on_scene {
+        Some(in_scene) => {
+            let notify = EntityFightPropUpdateNotify {
+                fight_prop_map,
+                entity_id: in_scene.id.raw(),
+                ..EntityFightPropUpdateNotify::default()
+            };
+            send(world, Recipient::Player(uid), notify);
+        }
+        None => {
+            let notify = AvatarFightPropUpdateNotify {
+                fight_prop_map,
+                avatar_guid: guid,
+                ..AvatarFightPropUpdateNotify::default()
+            };
+            send(world, Recipient::Player(uid), notify);
+        }
+    }
+
+    let notify = AvatarLifeStateChangeNotify {
+        life_state: life.state.code(),
+        avatar_guid: guid,
+        server_buff_list: server_buff_list(world, avatar),
+        ..AvatarLifeStateChangeNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 /// Official `getIsAllDieEnterScene` then `setIsAllDieEnterScene(false)`.
@@ -250,14 +323,14 @@ pub fn after_die_animation(world: &mut World, player: Entity) -> Result<AfterDie
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::MessageKind;
     use open_shen_resources::ConstValueRow;
-    use open_shen_types::{FightProp, Guid, PlayerDieType};
-    use open_shen_world_scene::team::CurrentAvatar;
+    use open_shen_types::{Guid, PlayerDieType, SceneId};
 
     use super::*;
     use crate::kill::kill;
     use crate::props::testing::with_base;
-    use crate::testing::{OWNER, Scene};
+    use crate::testing::{GUID, OWNER, Scene};
 
     fn team(scene: &mut Scene) -> (Entity, Entity) {
         let base = || with_base(&[(FightProp::BaseHp, 1000.0)]);
@@ -666,5 +739,132 @@ mod tests {
             after_die_animation(&mut scene.world, scene.player),
             Err(Retcode::AVATAR_NOT_ON_SCENE)
         );
+    }
+
+    fn init_finished(scene: &mut Scene) {
+        let event = SceneInitFinished {
+            uid: OWNER,
+            scene_id: SceneId(3),
+        };
+        on_scene_init_finished(&mut scene.world, &event);
+    }
+
+    fn cur_hp(hp: f32) -> BTreeMap<u32, f32> {
+        BTreeMap::from([(FightProp::CurHp.code(), hp)])
+    }
+
+    /// Each `AvatarLifeStateChangeNotify` as its recipient, guid and life state, in send order.
+    fn lives(scene: &mut Scene) -> Vec<(Recipient, u64, u32)> {
+        scene
+            .sent::<AvatarLifeStateChangeNotify>()
+            .into_iter()
+            .map(|(to, notify)| (to, notify.avatar_guid, notify.life_state))
+            .collect()
+    }
+
+    #[test]
+    fn an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst() {
+        let mut scene = Scene::new();
+        let (first, second) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubMonster);
+        die(&mut scene, second, HpReason::SubMonster);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+        assert!(scene.kinds().is_empty());
+        init_finished(&mut scene);
+
+        for avatar in [first, second] {
+            assert_eq!(
+                (hp(&scene, avatar), state(&scene, avatar)),
+                (350.0, LifeState::Alive)
+            );
+        }
+        let pass = [
+            MessageKind::EntityFightPropUpdateNotify,
+            MessageKind::AvatarLifeStateChangeNotify,
+            MessageKind::AvatarFightPropUpdateNotify,
+            MessageKind::AvatarLifeStateChangeNotify,
+        ];
+        assert_eq!(scene.kinds(), pass.repeat(2));
+        let first_id = scene.entity_id(first);
+        for (to, notify) in scene.sent::<EntityFightPropUpdateNotify>() {
+            assert_eq!(
+                (to, notify.entity_id, notify.fight_prop_map),
+                (Recipient::Player(OWNER), first_id, cur_hp(350.0))
+            );
+        }
+        let second_guid = Guid::new(OWNER, 8).0;
+        for (to, notify) in scene.sent::<AvatarFightPropUpdateNotify>() {
+            assert_eq!(
+                (to, notify.avatar_guid, notify.fight_prop_map),
+                (Recipient::Player(OWNER), second_guid, cur_hp(350.0))
+            );
+        }
+        let alive = LifeState::Alive.code();
+        let told = [
+            (Recipient::Player(OWNER), GUID.0, alive),
+            (Recipient::Player(OWNER), second_guid, alive),
+        ];
+        assert_eq!(lives(&mut scene), [&told[..], &told[..]].concat());
+
+        init_finished(&mut scene);
+        assert!(scene.kinds().is_empty());
+    }
+
+    #[test]
+    fn a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched() {
+        let mut scene = Scene::new();
+        let (current, other) = team(&mut scene);
+        drown(&mut scene, &[current], 600.0);
+        drown(&mut scene, &[other], 50.0);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+        init_finished(&mut scene);
+
+        assert_eq!(
+            scene.kinds(),
+            [
+                MessageKind::EntityFightPropUpdateNotify,
+                MessageKind::AvatarLifeStateChangeNotify,
+                MessageKind::AvatarFightPropUpdateNotify,
+                MessageKind::AvatarLifeStateChangeNotify,
+            ]
+        );
+        let [(_, on_scene)] = scene
+            .sent::<EntityFightPropUpdateNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(on_scene.fight_prop_map, cur_hp(500.0));
+        let [(_, off_scene)] = scene
+            .sent::<AvatarFightPropUpdateNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(off_scene.fight_prop_map, cur_hp(0.0));
+        assert_eq!(
+            lives(&mut scene),
+            [
+                (Recipient::Player(OWNER), GUID.0, LifeState::Alive.code()),
+                (
+                    Recipient::Player(OWNER),
+                    Guid::new(OWNER, 8).0,
+                    LifeState::Dead.code()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst() {
+        let mut scene = Scene::new();
+        let (first, _) = team(&mut scene);
+        die(&mut scene, first, HpReason::SubFall);
+        scene.clear();
+
+        revive_on_entry(&mut scene.world, scene.player);
+        init_finished(&mut scene);
+
+        assert!(scene.kinds().is_empty());
     }
 }
