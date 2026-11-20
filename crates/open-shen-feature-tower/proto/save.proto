@@ -1,0 +1,54 @@
+syntax = "proto3";
+package open_shen.feature_tower;
+
+// The `feature-tower/tower` part: floor records, monthly summaries and the run in progress.
+message TowerCompBin {
+  uint32 schedule_id = 1;
+  repeated FloorRecordBin floors = 2;
+  repeated MonthlySummaryBin summaries = 3;
+  bool first_interact_done = 4;
+  TowerProgressBin progress = 5;
+}
+
+message FloorRecordBin {
+  uint32 floor_id = 1;
+  // Level index to its best star mask; bit i is star condition i + 1.
+  map<uint32, uint32> level_stars = 2;
+  uint32 star_reward_progress = 3;
+}
+
+message MonthlySummaryBin {
+  uint32 schedule_id = 1;
+  uint32 best_floor_index = 2;
+  uint32 best_level_index = 3;
+  uint32 total_stars = 4;
+  FightSummaryBin combat = 5;
+}
+
+message FightSummaryBin {
+  repeated FightPairBin most_revealed = 1;
+  FightPairBin most_kills = 2;
+  FightPairBin highest_hit = 3;
+  FightPairBin most_damage_taken = 4;
+  FightPairBin most_normal_skills = 5;
+  FightPairBin most_bursts = 6;
+}
+
+message FightPairBin {
+  uint32 avatar_id = 1;
+  uint32 value = 2;
+}
+
+message TowerProgressBin {
+  uint32 floor_id = 1;
+  uint32 level_index = 2;
+  repeated TeamBin teams = 3;
+  repeated uint32 buffs = 4;
+  reserved 5;
+  // 0 idle, 1 teams chosen, 2 in a level.
+  uint32 state = 6;
+}
+
+message TeamBin {
+  repeated uint64 avatar_guids = 1;
+}

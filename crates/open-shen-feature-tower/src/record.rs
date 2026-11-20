@@ -1,0 +1,440 @@
+//! `TowerRecords`: floor records, stars, monthly summaries and the schedule rollover.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_resources::TowerTables;
+use open_shen_types::{AvatarId, UnixMillis};
+use tracing::warn;
+
+use crate::progress::{RunState, TowerProgress};
+use crate::schedule::{self, CurrentSchedule};
+use crate::{OPEN_STATE, StarMask, TowerFloorId, TowerScheduleId, handlers};
+
+/// Summaries kept for the handbook; the oldest schedule goes first.
+pub const MAX_SUMMARIES: usize = 12;
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TowerRecords {
+    pub schedule: Option<TowerScheduleId>,
+    pub floors: BTreeMap<TowerFloorId, FloorRecord>,
+    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,
+    /// Official `is_interact_this_schedule`: cleared when the schedule changes.
+    pub first_interact_done: bool,
+}
+
+/// A floor the player may enter; it holds only the levels passed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FloorRecord {
+    /// Level index, 1 to 3, to its best stars.
+    pub levels: BTreeMap<u32, StarMask>,
+    /// 0, 3, 6 or 9: the highest star chest claimed.
+    pub star_reward_progress: u32,
+}
+
+impl FloorRecord {
+    pub fn stars(&self) -> u32 {
+        self.levels.values().map(|mask| mask.count()).sum()
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MonthlySummary {
+    pub best_floor_index: u32,
+    pub best_level_index: u32,
+    pub total_stars: u32,
+    pub combat: FightSummary,
+}
+
+/// Official `TowerMonthlyCombatRecord`; settle fills it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FightSummary {
+    pub most_revealed: Vec<FightPair>,
+    pub most_kills: FightPair,
+    pub highest_hit: FightPair,
+    pub most_damage_taken: FightPair,
+    pub most_normal_skills: FightPair,
+    pub most_bursts: FightPair,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FightPair {
+    pub avatar: AvatarId,
+    pub value: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScheduleChange {
+    Unchanged,
+    Started(TowerScheduleId),
+    Ended(TowerScheduleId),
+}
+
+/// Runtime only, rebuilt on spawn: the wall timer set at `schedule::next_change`.
+#[derive(Component, Clone, Copy, Debug)]
+pub(crate) struct ScheduleTimer(TimerId);
+
+/// Official `checkAndRefreshTowerSchedule` with `internalFinishSchedule` and `internalStartSchedule`.
+pub fn refresh_schedule(
+    records: &mut TowerRecords,
+    run: &mut TowerProgress,
+    current: Option<TowerScheduleId>,
+    entrance: &[TowerFloorId],
+) -> ScheduleChange {
+    let old = records.schedule;
+    if old == current {
+        return ScheduleChange::Unchanged;
+    }
+
+    records.floors.retain(|floor, _| entrance.contains(floor));
+    records.first_interact_done = false;
+    records.schedule = current;
+    if run.state != RunState::InLevel {
+        *run = TowerProgress {
+            last_team_select: run.last_team_select,
+            ..TowerProgress::default()
+        };
+    }
+
+    let Some(started) = current else {
+        let ended = old.expect("an unchanged schedule returned above");
+        return ScheduleChange::Ended(ended);
+    };
+    records.summaries.entry(started).or_default();
+    while records.summaries.len() > MAX_SUMMARIES {
+        records.summaries.pop_first();
+    }
+    if let Some(first) = entrance.first() {
+        records.floors.entry(*first).or_default();
+    }
+
+    ScheduleChange::Started(started)
+}
+
+/// The schedule the tables name for now, against the saved one; nothing while the tower is closed.
+pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
+    if !basic::is_open(world, player, OPEN_STATE) {
+        return ScheduleChange::Unchanged;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let tables = data.tower();
+    let (sched, entrance) = lookup(tables, rules, now);
+
+    let mut records = world
+        .get::<TowerRecords>(player)
+        .cloned()
+        .unwrap_or_default();
+    let mut run = world
+        .get::<TowerProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    let current = sched.as_ref().map(CurrentSchedule::id);
+    let change = refresh_schedule(&mut records, &mut run, current, &entrance);
+    if change != ScheduleChange::Unchanged {
+        world.entity_mut(player).insert((records, run));
+    }
+    arm_timer(world, player, schedule::next_change(tables, rules, now));
+
+    change
+}
+
+/// `refresh`, then the brief and run notifies the change calls for.
+pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
+    let run_before = world.get::<TowerProgress>(player).map(|run| run.floor);
+    if refresh(world, player) == ScheduleChange::Unchanged {
+        return;
+    }
+
+    handlers::notify_brief(world, player);
+    let run_after = world.get::<TowerProgress>(player).map(|run| run.floor);
+    if run_before.flatten().is_some() && run_after.flatten().is_none() {
+        handlers::notify_cur_level(world, player);
+    }
+}
+
+fn arm_timer(world: &mut World, player: Entity, next: Option<UnixMillis>) {
+    if let Some(ScheduleTimer(old)) = world.get::<ScheduleTimer>(player).copied() {
+        cancel(world, old);
+        world.entity_mut(player).remove::<ScheduleTimer>();
+    }
+    let Some(next) = next else {
+        return;
+    };
+
+    let now = world.resource::<WallClock>().now();
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: Duration::from_millis(next.0.saturating_sub(now.0).max(1)),
+        repeat: Repeat::Once,
+        owner: player,
+        callback: timer_fired,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(id) => {
+            world.entity_mut(player).insert(ScheduleTimer(id));
+        }
+        Err(error) => warn!("tower schedule timer not set: {error}"),
+    }
+}
+
+fn timer_fired(world: &mut World, fired: Fired) {
+    world.entity_mut(fired.owner).remove::<ScheduleTimer>();
+    refresh_and_notify(world, fired.owner);
+}
+
+/// The schedule current at `now`, and the entrance floors.
+pub(crate) fn lookup(
+    tables: &TowerTables,
+    rules: DailyRules,
+    now: UnixMillis,
+) -> (Option<CurrentSchedule<'_>>, Vec<TowerFloorId>) {
+    (
+        schedule::current(tables, rules, now),
+        schedule::entrance(tables),
+    )
+}
+
+/// Re-arms the timer the save does not keep; the refresh itself waits for login.
+pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    let data = world.resource::<GameData>().0.clone();
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    arm_timer(
+        world,
+        player,
+        schedule::next_change(data.tower(), rules, now),
+    );
+}
+
+/// Official `onLogin`.
+pub(crate) fn on_login(world: &mut World, player: Entity) {
+    refresh_and_notify(world, player);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{TowerBriefDataNotify, TowerCurLevelRecordChangeNotify};
+
+    use super::*;
+    use crate::testing::*;
+
+    fn entrance() -> Vec<TowerFloorId> {
+        vec![TowerFloorId(FLOOR_1), TowerFloorId(FLOOR_2)]
+    }
+
+    fn with_floors(schedule: u32) -> TowerRecords {
+        let floors = [FLOOR_1, FLOOR_2, FLOOR_3, FLOOR_4]
+            .map(|floor| {
+                let record = FloorRecord {
+                    levels: BTreeMap::from([(1, StarMask(0b111))]),
+                    star_reward_progress: 3,
+                };
+                (TowerFloorId(floor), record)
+            })
+            .into();
+        TowerRecords {
+            schedule: Some(TowerScheduleId(schedule)),
+            floors,
+            summaries: BTreeMap::from([(TowerScheduleId(schedule), MonthlySummary::default())]),
+            first_interact_done: true,
+        }
+    }
+
+    fn chosen() -> TowerProgress {
+        TowerProgress {
+            floor: Some(TowerFloorId(FLOOR_3)),
+            level_index: 2,
+            state: RunState::TeamsChosen,
+            ..TowerProgress::default()
+        }
+    }
+
+    #[test]
+    fn a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors() {
+        let mut records = with_floors(PREVIOUS_SCHEDULE);
+        let mut run = chosen();
+        let next = Some(TowerScheduleId(SCHEDULE));
+
+        let change = refresh_schedule(&mut records, &mut run, next, &entrance());
+
+        assert_eq!(change, ScheduleChange::Started(TowerScheduleId(SCHEDULE)));
+        let kept: Vec<_> = records.floors.keys().map(|floor| floor.0).collect();
+        assert_eq!(kept, [FLOOR_1, FLOOR_2]);
+        assert_eq!(
+            records.floors[&TowerFloorId(FLOOR_1)].star_reward_progress,
+            3
+        );
+        assert_eq!(records.schedule, next);
+        assert!(
+            records
+                .summaries
+                .contains_key(&TowerScheduleId(PREVIOUS_SCHEDULE))
+        );
+        assert!(records.summaries.contains_key(&TowerScheduleId(SCHEDULE)));
+        assert!(!records.first_interact_done);
+        assert_eq!(run, TowerProgress::default());
+    }
+
+    #[test]
+    fn the_same_schedule_changes_nothing() {
+        let mut records = with_floors(SCHEDULE);
+        let mut run = chosen();
+        let before = records.clone();
+
+        let change = refresh_schedule(
+            &mut records,
+            &mut run,
+            Some(TowerScheduleId(SCHEDULE)),
+            &entrance(),
+        );
+
+        assert_eq!(change, ScheduleChange::Unchanged);
+        assert_eq!(records, before);
+        assert_eq!(run, chosen());
+    }
+
+    #[test]
+    fn a_first_schedule_opens_the_first_entrance_floor() {
+        let mut records = TowerRecords::default();
+        let mut run = TowerProgress::default();
+        let next = Some(TowerScheduleId(SCHEDULE));
+
+        refresh_schedule(&mut records, &mut run, next, &entrance());
+
+        let opened: Vec<_> = records.floors.keys().map(|floor| floor.0).collect();
+        assert_eq!(opened, [FLOOR_1]);
+    }
+
+    #[test]
+    fn an_ended_schedule_clears_its_floors_and_starts_nothing() {
+        let mut records = with_floors(SCHEDULE);
+        let mut run = TowerProgress::default();
+
+        let change = refresh_schedule(&mut records, &mut run, None, &entrance());
+
+        assert_eq!(change, ScheduleChange::Ended(TowerScheduleId(SCHEDULE)));
+        assert_eq!(records.schedule, None);
+        assert_eq!(records.floors.len(), 2);
+        assert_eq!(records.summaries.len(), 1);
+    }
+
+    #[test]
+    fn a_run_inside_a_level_is_left_for_its_settle() {
+        let mut records = with_floors(PREVIOUS_SCHEDULE);
+        let mut run = TowerProgress {
+            state: RunState::InLevel,
+            ..chosen()
+        };
+        let before = run.clone();
+
+        refresh_schedule(
+            &mut records,
+            &mut run,
+            Some(TowerScheduleId(SCHEDULE)),
+            &entrance(),
+        );
+
+        assert_eq!(run, before);
+    }
+
+    #[test]
+    fn summaries_keep_only_the_latest_twelve() {
+        let mut records = TowerRecords::default();
+        for id in 1..=12 {
+            records
+                .summaries
+                .insert(TowerScheduleId(id), MonthlySummary::default());
+        }
+        records.schedule = Some(TowerScheduleId(12));
+
+        let next = Some(TowerScheduleId(13));
+        refresh_schedule(
+            &mut records,
+            &mut TowerProgress::default(),
+            next,
+            &entrance(),
+        );
+
+        assert_eq!(records.summaries.len(), MAX_SUMMARIES);
+        assert_eq!(records.summaries.keys().next(), Some(&TowerScheduleId(2)));
+        assert!(records.summaries.contains_key(&TowerScheduleId(13)));
+    }
+
+    #[test]
+    fn two_missed_rotations_reset_once_at_login() {
+        let mut harness = Harness::new();
+        let mut stale = with_floors(PREVIOUS_SCHEDULE - 1);
+        stale.schedule = Some(TowerScheduleId(0));
+        harness.world.entity_mut(harness.player).insert(stale);
+        harness.world.entity_mut(harness.player).insert(chosen());
+
+        on_login(&mut harness.world, harness.player);
+
+        let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
+        assert_eq!(records.schedule, Some(TowerScheduleId(SCHEDULE)));
+        let summaries: Vec<_> = records.summaries.keys().map(|id| id.0).collect();
+        assert_eq!(summaries, [0, SCHEDULE]);
+        assert_eq!(records.floors.len(), 2);
+        let run = harness.world.get::<TowerProgress>(harness.player).unwrap();
+        assert_eq!(run.state, RunState::Idle);
+        assert_eq!(harness.sent_of::<TowerBriefDataNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_reset_run_is_notified_with_the_brief() {
+        let mut harness = Harness::new();
+        harness
+            .world
+            .entity_mut(harness.player)
+            .insert(with_floors(PREVIOUS_SCHEDULE));
+        harness.world.entity_mut(harness.player).insert(chosen());
+
+        refresh_and_notify(&mut harness.world, harness.player);
+
+        let sent = harness.sent();
+        let run = sent
+            .iter()
+            .cloned()
+            .filter_map(|packet| TowerCurLevelRecordChangeNotify::try_from(packet).ok())
+            .next()
+            .unwrap();
+        assert!(run.cur_level_record.unwrap().is_empty);
+        assert_eq!(sent.len(), 2);
+    }
+
+    #[test]
+    fn the_schedule_timer_refreshes_at_the_close_time() {
+        let mut harness = Harness::new();
+        let schedule = |harness: &Harness| {
+            let records = harness.world.get::<TowerRecords>(harness.player).unwrap();
+            records.schedule
+        };
+        assert_eq!(schedule(&harness), Some(TowerScheduleId(SCHEDULE)));
+
+        harness.advance_to(at("2026-12-16 03:59:59"));
+
+        assert_eq!(schedule(&harness), None);
+        let brief = harness.sent_of::<TowerBriefDataNotify>();
+        assert_eq!(brief.len(), 1);
+        assert_eq!(brief[0].tower_schedule_id, 0);
+    }
+
+    #[test]
+    fn a_closed_tower_keeps_its_saved_schedule() {
+        let mut harness = Harness::new();
+        let mut records = with_floors(PREVIOUS_SCHEDULE);
+        records.schedule = Some(TowerScheduleId(PREVIOUS_SCHEDULE));
+        harness.world.entity_mut(harness.player).insert(records);
+        harness.close_tower();
+
+        let change = refresh(&mut harness.world, harness.player);
+
+        assert_eq!(change, ScheduleChange::Unchanged);
+    }
+}
