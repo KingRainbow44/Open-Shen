@@ -1213,13 +1213,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the target's id skips the action and the other two are not read.
 - Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
   (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
-  `GenerateElemBall` invoke ever arrives. The likeliest cause is on the server: the
-  `EVT_BEING_HIT` echo is re-encoded and loses the `AttackResult` and hit-effect fields the 7.2
-  dump does not name, where official forwards the whole hit. That is fixed on its own branch,
-  `fix/world-combat-forward-raw-invokes` (unknown fields kept, origin-tagged, carried through the
-  gate hop). The other candidate is the `AbilityInvocationFailNotify` every monster init gets
-  while monsters have no `Abilities` (044). Which one stops the client's `onAttackLanded` waits
-  on an in-game run after that branch lands.
+  `GenerateElemBall` invoke ever arrives. Both server-side candidates are fixed on
+  `fix/world-combat-forward-raw-invokes`: the `EVT_BEING_HIT` echo keeps the `AttackResult` and
+  hit-effect fields the 7.2 dump does not name (unknown fields kept, origin-tagged, carried
+  through the gate hop), and 7.2 monsters get `Unique_AbilityCrash` and their config
+  `Abilities` from the `nonHumanoidMoveAbilities` list (044). What remains is the in-game run
+  after that branch lands.
 - Official `generateElemBallHandler` parses the body as `AbilityActionGenerateElemBall` whatever
   the argument, so a 7.2 ball payload sent under `ABILITY_NONE` (as the `AvatarSkillStart` at
   131603 is) would still spawn. Ours reads only the typed payload: a raw body is in the client's
@@ -1812,3 +1811,6 @@ the design above, official is built:
   change, then its `GenerateElemBall` invoke, to two Anemo particles. The skill particle open
   question no longer calls the cause client-side and points at the echo fix's branch; decoding a
   raw ball body is not built, as it needs a client codec in the game server (Open questions).
+- [11-20-2026] (06:22:05) Second review fix: the skill particle open question now credits
+  `fix/world-combat-forward-raw-invokes` with both server-side candidates, the hit echo and the
+  7.2 monster `Abilities`, leaving only the in-game run.
