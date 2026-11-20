@@ -1660,7 +1660,7 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     let fight = dungeon.dungeons.get(DungeonId(6)).unwrap();
     assert_eq!(fight.scene_id, SceneId(20007));
     assert_eq!(fight.involve_type, "INVOLVE_ONLY_SINGLE");
-    assert_eq!(fight.revive_max_count, Some(5));
+    assert_eq!(fight.revive_max_count, 5);
     assert_eq!(fight.settle_shows[0], "SETTLE_SHOW_TIME_COST");
     let dynamic = dungeon.dungeons.iter().filter(|row| row.is_dynamic_level);
     assert_eq!(dynamic.count(), 401);

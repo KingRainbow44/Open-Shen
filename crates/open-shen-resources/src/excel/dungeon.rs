@@ -17,8 +17,8 @@ pub struct DungeonRow {
     pub involve_type: String,
     /// A `DungeonPassExcelConfigData` id; 0 for a dungeon that only a script ends.
     pub pass_cond: u32,
-    /// Absent means unlimited.
-    pub revive_max_count: Option<u32>,
+    /// Shared by the instance's players; absent is 0, no revive (official `getLeftReviveCount`).
+    pub revive_max_count: u32,
     pub revive_interval_time: u32,
     pub is_ban_die_option_revive_after_settle: bool,
     pub settle_countdown_time: u32,
@@ -124,7 +124,7 @@ mod tests {
         assert_eq!(row.key(), DungeonId(6));
         assert_eq!(row.scene_id, SceneId(20007));
         assert_eq!(row.dungeon_type, "DUNGEON_FIGHT");
-        assert_eq!(row.revive_max_count, Some(5));
+        assert_eq!(row.revive_max_count, 5);
         assert_eq!(row.fail_settle_countdown_time, 0);
         assert_eq!(row.statue_cost_id, ItemId(106));
         assert_eq!(row.statue_drop, DropId(3001));
