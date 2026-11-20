@@ -247,6 +247,7 @@ fn dungeon_tables() -> DungeonTables {
         },
         DungeonRow {
             revive_max_count: 3,
+            revive_interval_time: 10,
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
     ];

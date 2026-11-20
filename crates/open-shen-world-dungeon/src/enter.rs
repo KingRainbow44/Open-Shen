@@ -200,6 +200,10 @@ fn enter_one(
         && !instance.players.contains(&uid)
     {
         instance.players.push(uid);
+        // A rejoin starts alive; `used` stays, the revive pool is shared.
+        if let Some(state) = instance.revive.get_mut(&uid) {
+            state.dead_since = None;
+        }
     }
     Ok(())
 }

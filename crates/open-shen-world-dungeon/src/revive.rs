@@ -440,6 +440,28 @@ mod tests {
     }
 
     #[test]
+    fn a_player_who_gave_up_and_came_back_gets_the_die_prompt_again() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], COOP);
+        all_dead(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+        let req = DungeonDieOptionReq {
+            die_option: PlayerDieOption::OPT_CANCEL,
+            ..DungeonDieOptionReq::default()
+        };
+        let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
+        assert_eq!(rsp.retcode, 0);
+        harness.arrive(OWNER);
+        harness.enter(OWNER, COOP);
+
+        all_dead(&mut harness, OWNER);
+
+        assert_eq!(harness.sent::<DungeonPlayerDieNotify>().len(), 2);
+        assert_eq!(revive(&mut harness), Retcode::DUNGEON_REVIVE_FAIL.0);
+    }
+
+    #[test]
     fn replay_restarts_once_the_whole_team_is_down() {
         let mut harness = Harness::new();
         let scene = harness.enter(OWNER, FIGHT);
