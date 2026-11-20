@@ -1515,3 +1515,13 @@ None.
   `EnterDungeon`, `DungeonSettled` to `FinishDungeon` or `FailDungeon` per settled player,
   `WorldReads::cur_dungeon`, and the quest intents `FillCurAvatarEnergy` and
   `ChangeAvatarElement`; `WorldAvatarView` gains the avatar's scene reader.
+- [11-20-2026] (03:14:58) On `feat/game-pathfinding-enter-scene`: `pathfinding.rs` answers the
+  two requests the 7.2 client sends on every scene entry, `PathfindingEnterSceneReq` (2375) with
+  `PathfindingEnterSceneRsp` (2340) and `ToTheMoonEnterSceneReq` (6191) with
+  `ToTheMoonEnterSceneRsp` (6179), both `SUCC`. Official 3.4 answers them from its pathfinding and
+  tothemoon services: retcode 0 once the scene's nav mesh or voxel data is loaded for the player,
+  -1 when it is not; with no nav data here, only the success reply is kept. No unit test: there is
+  no logic beyond the reply. Not built: `QueryPathReq` and `ToTheMoonQueryPathReq`, which official
+  answers from a real path query over that nav data, not trivially. 6949 stays unmapped: official
+  3.4's gate builds `PathfindingPingNotify` and `ToTheMoonPingNotify` itself from each `PingReq`
+  and the client never sends them, and 009 already names 6949 a widget request.

@@ -119,6 +119,13 @@ and info hooks, and the moderation callout.
     particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
+- `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
+  answering `SUCC` with no nav data loaded; `QueryPathReq` and `ToTheMoonQueryPathReq` stay
+  unanswered.
+  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; with debug logging on,
+    the server log has no `no handler for PathfindingEnterSceneReq` or `ToTheMoonEnterSceneReq`
+    line.
+  - [ ] **In-game:** on quest 35106, press V; the quest navigation shows.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a
