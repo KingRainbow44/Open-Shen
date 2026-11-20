@@ -247,8 +247,9 @@ Guest side, on the guest's game (A), `PlayerApplyEnterMpReq { target_uid }` (`on
 1. `judge::guest_can_apply(world, guest, host) -> Result<(), Retcode>`: host is not self
    (`RET_FAIL`); multiplayer open state is open (`RET_MP_OPEN_STATE_FAIL`); the guest is in its own
    big world's main scene, not a dungeon or home (`RET_MP_NOT_IN_MY_WORLD`,
-   `RET_MP_PLAYER_IN_DUNGEON`); the world has no other player (`RET_MP_IN_MP_MODE`); no apply in
-   flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
+   `RET_MP_PLAYER_IN_DUNGEON`); the own world is not in multiplayer mode, so it has no other
+   player and its flag is off (official `isInMpMode` reads the flag, which outlives the last
+   guest; `RET_MP_IN_MP_MODE`); no apply in flight (`RET_MP_OTHER_ENTERING`); the guest does not block the host
    (`RET_MP_PLAYER_IN_BLACKLIST`); not entering a scene (`RET_MP_TARGET_ENTERING_OTHER`).
 2. Insert `Applying { host, since }` on the guest; `runtime::defer` the async apply; respond
    `PlayerApplyEnterMpRsp { retcode: 0, target_uid }`. `Applying` blocks another apply for
@@ -419,7 +420,11 @@ leaver to the rest from world-scene's `leave_world` (official `PlayerWorld::play
 player list, then `SceneTeam::onPlayerLeave`), raises `PlayerLeftWorld { host, uid }`, and sends
 the rest the chat's leave line (`system_hint.type` 2, `CHAT_LEAVE_WORLD`; kick and return alike).
 The world stays in multiplayer mode with the host alone, as official: only the host's own request
-ends it (Leaving and kicking). `SceneTeamUpdateNotify.is_in_mp` follows the players, not the mode
+ends it (Leaving and kicking), and a host alone in it cannot apply elsewhere. The host leaving the
+world for good (extracted: logout, grace expiry, a transfer) turns it single with nothing sent and
+drops a pending quit, since the idle world is reused by the host's next login and official's
+`PlayerWorld` does not outlive its owner; a held host keeps the mode.
+`SceneTeamUpdateNotify.is_in_mp` follows the players, not the mode
 (official `SceneTeam::isInMpMode`: a guest present or the host away), so it is false once the host
 is alone. The host's field stays at its co-op size until then; official widens it on the player
 count change (`PlayerAvatarComp::onWorldPlayerChangeEvent`), which is the team resize this plan
@@ -494,8 +499,9 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
 - `SceneKickPlayerReq { target_uid }` from the host: `judge::can_kick`: caller owns the world,
   target is a present guest, target not entering a scene, target not in a dungeon scene, as the
   official `checkKickPlayer` does. `SceneKickPlayerRsp { retcode, target_uid }`;
-  `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world;
-  `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target; deferred
+  `PlayerQuitFromMpNotify { QUIT_REASON_KICK_BY_HOST }` to the target, then
+  `SceneKickPlayerNotify { kicker_uid, target_uid }` to the world (official `kickAllPlayer`'s
+  order: the quit, then `Scene::kickPlayer`); deferred
   `leave_world(target, Transfer(target's own uid))`.
 - A guest who disconnects is saved at once and held in the host's world for 120 s (031's
   `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
@@ -1022,8 +1028,19 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   two minutes, and A logging in again within that time lands back in B's world.
 - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
   party list shows A, and B's co-op screen shows both players.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+  shows A's join line.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+  1P marker (open question 3 lists what may drive it).
 - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
-  screen returns to the search page.
+  screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+- [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
+  client reconnects and loads into single-player with its full team, and B's co-op screen shows
+  the search page.
+- [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
+  the host-left message, then B reconnects into single-player as above.
+- [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
+  shows the search page, not the co-op player list.
 
 ## References
 
@@ -1357,3 +1374,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   marker is open question 3. New unticked checks on `admit.rs`, `leave.rs` and world-scene's
   `membership.rs`; the `leave.rs` back-to-my-world check is reworded for the world staying
   multiplayer. Tests seen failing first; the relogin test passed at once (existing behaviour).
+- [11-20-2026] (18:12:39) Second review fixes: `guest_can_apply` refuses `RET_MP_IN_MP_MODE` while
+  the own world's flag is on, as official `isInMpMode`, so a host left alone in its multiplayer
+  world cannot apply elsewhere. A kick sends the target's `PlayerQuitFromMpNotify` before the
+  world's `SceneKickPlayerNotify` (official `kickAllPlayer` order). The host leaving its world for
+  good turns it single and drops a pending quit, so its next login does not open in co-op. The
+  in-game check list matches `coop/INDEX.md`, with a new check for the host's quick relogin, and
+  world-scene's `membership.rs` check expects the full party bar only after single mode. Tests
+  seen failing first.
