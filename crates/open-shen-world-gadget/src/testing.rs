@@ -194,6 +194,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::death::GadgetDied>);
         r.on_event(record::<crate::monster::hp_drop::MonsterHpDropped>);
         r.on_event(record::<open_shen_world_combat::CreatureDied>);
+        r.on_event(record::<open_shen_world_ability::AvatarSkillStarted>);
     },
 };
 
@@ -843,6 +844,11 @@ pub(crate) struct Harness {
 impl Harness {
     /// Groups by id, block entry position and script source.
     pub fn new(groups: &[(u32, Vec3, &str)]) -> Self {
+        Self::with_data(groups, pack())
+    }
+
+    /// [`Self::new`] over `data` in place of the small test pack.
+    pub fn with_data(groups: &[(u32, Vec3, &str)], data: ResourcePack) -> Self {
         let cache = ScriptCache::preload(sources(groups));
         let sandbox = SandboxSpec {
             constants: [
@@ -865,7 +871,7 @@ impl Harness {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(data),
             now: START,
         };
         let layout = SceneLayout {

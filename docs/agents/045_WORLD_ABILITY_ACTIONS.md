@@ -1074,7 +1074,9 @@ Unit tests:
 - `actions/elem_ball.rs`: `six_base_energy_makes_two_particles`,
   `twelve_base_energy_makes_four_particles`, `twenty_one_balls_spawn_nothing`,
   `all_energy_items_read_param_index_zero`,
-  `big_world_only_balls_are_not_spawned_in_a_dungeon`, `an_invalid_rotation_spawns_nothing`.
+  `big_world_only_balls_are_not_spawned_in_a_dungeon`, `an_invalid_rotation_spawns_nothing`;
+  on the real pack, `the_logged_7_2_tap_invoke_starts_the_anemo_traveler_skill_on_the_pack` and
+  `the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack`.
 - `actions/skill.rs`: `an_energy_skill_start_clears_energy`,
   `skill_start_deducts_stamina_by_cost_and_ratio`.
 - `actions/values.rs`: `set_override_map_value_is_visible_in_the_sync_state`,
@@ -1209,6 +1211,21 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
   `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
   the target's id skips the action and the other two are not read.
+- Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
+  (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
+  `GenerateElemBall` invoke ever arrives. Both server-side candidates are fixed on
+  `fix/world-combat-forward-raw-invokes`: the `EVT_BEING_HIT` echo keeps the `AttackResult` and
+  hit-effect fields the 7.2 dump does not name (unknown fields kept, origin-tagged, carried
+  through the gate hop), and 7.2 monsters get `Unique_AbilityCrash` and their config
+  `Abilities` from the `nonHumanoidMoveAbilities` list (044). What remains is the in-game run
+  after that branch lands.
+- Official `generateElemBallHandler` parses the body as `AbilityActionGenerateElemBall` whatever
+  the argument, so a 7.2 ball payload sent under `ABILITY_NONE` (as the `AvatarSkillStart` at
+  131603 is) would still spawn. Ours reads only the typed payload: a raw body is in the client's
+  numbering (7.2 puts `pos` at 10, `rot` at 11), and reading it in the game server needs that
+  version's codec, which 001 rules out ("the game server never sees a client version"). Read a
+  raw body through the protocol facade by its `origin`, or leave it unread until a capture shows
+  one? Until answered, it is unread.
 
 ## Progress
 
@@ -1779,3 +1796,21 @@ the design above, official is built:
 - [11-20-2026] (02:31:16) The `AvatarSkillStart` action emits `AvatarSkillStarted { avatar, skill_id }`
   (official `AbilityAvatarSkillStartEvent`), which the game seam routes to the quest `SKILL`
   content of the avatar's owner.
+- [11-20-2026] (03:30:41) Skill particles, Anemo Traveler on a hilichurl: the invoke read as the
+  drop-ball action (`ABILITY_NONE`, `local_id` 131603 on `Avatar_Player_UziExplode`) is
+  `Cooldown_Count`'s `onRemoved` fail-branch `AvatarSkillStart` for skill 10067, the tap
+  cooldown, and runs as built. The balls come from `Avatar_Player_UziExplode_Strike_01`, whose
+  `GenerateElemBall_UziExplode` `onAttackLanded` applies `DropBall_Base_1` or `_2` to the hit
+  monster; their `onAdded` `GenerateElemBall` is what the client would invoke. The client never
+  sent either (Open questions). Test
+  `the_anemo_traveler_skill_sites_match_the_7_2_client_invokes` pins both sites.
+- [11-20-2026] (06:11:40) Skill particle review fixes. The real-pack test now pins `cd_ratio` 1.0
+  at 131603, the fail branch (the success branch is 1.6). Runtime tests on the real pack in
+  `elem_ball.rs` drive the logged invoke (`ABILITY_NONE`, head modifier 22, ability 21) to
+  `AvatarSkillStarted` for 10067, and `DropBall_Base_1` applied to a monster through a modifier
+  change, then its `GenerateElemBall` invoke, to two Anemo particles. The skill particle open
+  question no longer calls the cause client-side and points at the echo fix's branch; decoding a
+  raw ball body is not built, as it needs a client codec in the game server (Open questions).
+- [11-20-2026] (06:22:05) Second review fix: the skill particle open question now credits
+  `fix/world-combat-forward-raw-invokes` with both server-side candidates, the hit echo and the
+  7.2 monster `Abilities`, leaving only the in-game run.

@@ -31,5 +31,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   ability tables, player, scene (weather areas and triggers included), avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
-  personal line counts among them) with the quest accept seed, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 tower rows), skipped
+  personal line counts among them) with the quest accept seed, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 tower rows, the Anemo Traveler skill's invoke
+  sites), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.
