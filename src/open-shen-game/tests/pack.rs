@@ -306,6 +306,36 @@ fn is_name(token: &str) -> bool {
     token.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
 }
 
+/// The `a, b, c` that `tokens` opens with.
+fn name_list<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
+    let mut names = Vec::new();
+    for pair in tokens.chunks(2) {
+        if !is_name(pair[0]) {
+            break;
+        }
+        names.push(pair[0]);
+        if pair.get(1) != Some(&",") {
+            break;
+        }
+    }
+
+    names
+}
+
+/// A plain function name and the parameters; `A.b` and `A:b` declare nothing of `A`.
+fn function_names<'a>(tokens: &[&'a str]) -> Vec<&'a str> {
+    let Some(open) = tokens.iter().position(|token| *token == "(") else {
+        return Vec::new();
+    };
+
+    let mut names = name_list(&tokens[open + 1..]);
+    if open == 1 {
+        names.push(tokens[0]);
+    }
+
+    names
+}
+
 /// Capitalised `Name.member` reads of a name the file never declares or assigns.
 fn undeclared_tables<'a>(tokens: &[&'a str]) -> BTreeSet<&'a str> {
     let mut declared = BTreeSet::new();
@@ -314,12 +344,8 @@ fn undeclared_tables<'a>(tokens: &[&'a str]) -> BTreeSet<&'a str> {
         let before = at.checked_sub(1).map(|before| tokens[before]);
         let next = |offset: usize| tokens.get(at + offset).copied();
         match *token {
-            "local" | "for" | "function" => {
-                let names = tokens[at + 1..]
-                    .iter()
-                    .take_while(|token| is_name(token) || matches!(**token, "," | "(" | "." | ":"));
-                declared.extend(names.filter(|token| is_name(token)));
-            }
+            "local" | "for" => declared.extend(name_list(&tokens[at + 1..])),
+            "function" => declared.extend(function_names(&tokens[at + 1..])),
             name if is_name(name)
                 && next(1) == Some("=")
                 && next(2) != Some("=")
@@ -344,9 +370,10 @@ fn undeclared_tables<'a>(tokens: &[&'a str]) -> BTreeSet<&'a str> {
 fn the_token_sweep_skips_comments_strings_and_declared_names() {
     let source = "local Cfg = { A = 1 } print(Cfg.A, Mine.x) -- Note.x\n\
                   --[==[ Hidden.x ]==] s = \"Str.x\" .. [[Long.x]] t.Field.y = QuestState.UNFINISHED\n\
-                  function f(Param) return Param.x, 1.5 end for Key, V in pairs(t) do V.x() end";
+                  function f(Param) return Param.x, 1.5 end for Key, V in pairs(t) do V.x() end\n\
+                  local x\nMissing.y() for k, v in pairs(Gone.list) do end";
     let tables: Vec<_> = undeclared_tables(&tokens(source)).into_iter().collect();
-    assert_eq!(tables, ["Mine", "QuestState"]);
+    assert_eq!(tables, ["Gone", "Mine", "Missing", "QuestState"]);
 }
 
 #[test]
