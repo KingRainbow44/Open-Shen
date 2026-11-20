@@ -366,7 +366,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
 | `CostStaminaMixin` | 39 | S1 | ability | `change_stamina` per invoke (`is_swim`) |
-| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag` (required); a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
+| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
 | `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
@@ -1851,8 +1851,7 @@ the design above, official is built:
     `healTags` and `healTag`. Resources: `HealHpParams::heal_tag` (`healTag`, 7.2
     `AMAHJLOKEIE`), `PredicateKind::HealTag` (`EKFEGIIACOL`) with `Names` from `healTags` (7.2
     `IGECLMHPMKP`). World-ability: `PredicateCtx::heal_tag: Option<&str>`, set by
-    `SwitchHealToHPDebtsMixin`'s check from the `HealHP` tag or the invoke payload's tag (the
-  invoke half was withdrawn at 11:30:29). Unit
+    `SwitchHealToHPDebtsMixin`'s check from the `HealHP` tag or the invoke payload's tag. Unit
     tests for the parse, the check and both switches; a real-pack test.
   - The four uncertain 7.2 mixins, all client-only, no server code: `HPCorrosionMixin` writes
     `initialValue` into a float of an entity display component on add and -1 on remove;
@@ -1900,3 +1899,9 @@ the design above, official is built:
   `ByHealTag`, the name 018 may rename `EKFEGIIACOL` to (test
   `the_heal_tag_check_also_parses_under_starlights_type_name`). Two Open questions added: the
   overridden area level in the 7.2 damage formula, and the switch invoke's layout and timing.
+- [11-20-2026] (12:05:00) Second review fixes: a switch payload without a tag decodes again with
+  an empty tag (proto3 leaves an empty string off the wire), so a switch with no heal tag check
+  keeps its tagless heals; the 11:30:29 "a payload without a tag no longer decodes" is withdrawn.
+  The invoke half of the 09:12:40 design is withdrawn for switches holding a heal tag check (see
+  11:30:29); `a_switch_invoke_checks_the_tag_its_payload_carries` was replaced by
+  `a_switch_invoke_under_a_heal_tag_check_stays_inert`.
