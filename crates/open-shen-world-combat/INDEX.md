@@ -31,9 +31,10 @@ elemental energy, in-scene stamina, server buffs and satiation.
   gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
   - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
-  - [ ] **In-game:** walk an avatar into deep water and swim until stamina runs out; the gate log
-    shows no repeated 1724 for the avatar.
- `EnergyGain`, `FieldPosition`, `EnergyRatios`
+  - [ ] **In-game:** once drowning kills the whole team, swim an avatar in deep water until stamina
+    runs out; the drown animation plays, the team loads back in at the shore, and the gate log
+    shows no repeated 1724.
+- `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
   `ITEM_USE_ADD_ALL_ENERGY` uses, from the player's current avatar), `clear_energy`,
