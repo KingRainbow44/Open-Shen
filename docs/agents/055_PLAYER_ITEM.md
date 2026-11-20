@@ -103,6 +103,8 @@ pub enum ItemClass {
     Furniture,
     Weapon,
     Reliquary,
+    /// A `useOnGain` material: its ops run when it is granted and it is never stored.
+    UsedOnGain,
 }
 
 /// Item ids 101, 102, 105, 121, 146; `TribeExp` ids are each `TribalReputation.virtualItemId`.
@@ -135,8 +137,9 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 `TribalReputationExcelConfigData.virtualItemId`; Natlan postdates 3.4, so the mapping is
 recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
-them as `None`, reported as unknown (step 2 of `grant`). Until item use exists, a material with
-`useOnGain` classifies as `None` too (agent): the checks refuse it with `FAIL` and `grant`
+them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
+all `ITEM_USE_GAIN_NAME_CARD` or `ITEM_USE_UNLOCK_PROFILE_PICTURE` is `UsedOnGain` (054); one with
+any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
 ### The material map (`stacks.rs`)
@@ -354,11 +357,12 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    is split off and lost (`check_grant` refuses it, `check_cost` fails it, mail carries it whole).
    A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
-3. A material with `useOnGain` is not stored: its core use ops run `count` times (gain avatar,
-   costume, flycloak, weapon skin, trace effect, name card, profile picture, talent material; see
-   item use). Ops only a leaf understands emit `UseOpOnGain { item_id, op, params, count }` and
-   nothing is stored (066 and 074 assume a standalone event of that name; here it is a
-   `PlayerEventKind` variant).
+3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
+   profile picture), the item is reported obtained at the granted count, and `ItemUsed { item,
+   count }` follows with the count capped at the row's `stackLimit`. The other on-gain ops (gain
+   avatar, costume, flycloak, weapon skin, trace effect, talent material) are unbuilt and their
+   materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
+   assume for ops only a leaf understands, is not built either.
 4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
    `addVirtualItem` case 102 calls `PlayerBasicComp::addExp`. Its `ExpOutcome.converted` is
    added inside the same grant with `OVERFLOW_TRANSFORM`, so a transform result never transforms
@@ -1498,3 +1502,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   Tests: `a_name_card_item_unlocks_its_card_on_gain_and_is_not_stored`,
   `a_profile_picture_item_unlocks_its_picture_on_gain`. In-game check recorded unticked on
   `grant.rs` in `src/item/INDEX.md`.
+- [11-19-2026] (22:40:00) Review fixes from 054 (`fix/player-core-profile-pictures`): the
+  `ItemClass` block, `classify` and grant step 3 describe `UsedOnGain` as built, and its grant
+  emits `ItemUsed` with the count capped at `stackLimit`, as official `autoUseItem` sends
+  `UseItemEvent`, so quest triggers and watchers count these uses. Test
+  `a_use_on_gain_item_is_reported_used_up_to_its_stack_limit`, seen failing first.

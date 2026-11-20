@@ -610,7 +610,7 @@ fn apply(
     }
 }
 
-/// Official `autoUseItem`: each op runs once and the item is reported, never stored.
+/// Official `autoUseItem`: ops run once; reported, used up to its stack limit, never stored.
 fn use_on_gain(
     world: &mut World,
     player: Entity,
@@ -619,7 +619,8 @@ fn use_on_gain(
     report: &mut GrantReport,
 ) {
     let data = world.resource::<GameData>().0.clone();
-    let uses = data.item().materials.get(item).map(|row| &row.item_use);
+    let row = data.item().materials.get(item);
+    let uses = row.map(|row| &row.item_use);
     for item_use in uses.into_iter().flatten() {
         match item_use.use_op {
             ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
@@ -633,6 +634,10 @@ fn use_on_gain(
             _ => {}
         }
     }
+
+    let used = row.map_or(count, |row| count.min(row.stack_limit));
+    let event = PlayerEventKind::ItemUsed { item, count: used };
+    emit_player(world, player, event);
 
     report.obtained.push(ObtainedItem {
         item_id: item,
@@ -1612,6 +1617,19 @@ mod tests {
         assert_eq!(count(&harness.world, player, PICTURE_ITEM), 0);
         let profile = harness.world.get::<Profile>(player).unwrap();
         assert!(profile.pictures.contains(&ITEM_PICTURE));
+    }
+
+    #[test]
+    fn a_use_on_gain_item_is_reported_used_up_to_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
+        harness.settle();
+
+        let used = PlayerEventKind::ItemUsed {
+            item: PICTURE_ITEM,
+            count: 1_000,
+        };
+        assert!(harness.events().contains(&used));
     }
 
     #[test]
