@@ -269,18 +269,25 @@ impl MatchService {
     fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
         let config = &self.config;
         let gcg_confirm = Duration::from_millis(config.gcg_team_confirm_ms);
-        let (max_players, team_confirm) = match kind {
-            MatchKind::Dungeon(dungeon) => (self.match_sizes.dungeon(dungeon), gcg_confirm),
-            MatchKind::MpPlay(id) => (self.match_sizes.mp_play(id)?, gcg_confirm),
+        let (min_players, max_players, team_confirm) = match kind {
+            MatchKind::Dungeon(dungeon) => {
+                let max = self.match_sizes.dungeon(dungeon);
+                (max, max, gcg_confirm)
+            }
+            MatchKind::MpPlay(id) => {
+                let max = self.match_sizes.mp_play(id)?;
+                (max, max, gcg_confirm)
+            }
             MatchKind::General(id) => {
                 let team = self.match_sizes.general(id)?;
-                (team.players, team.confirm)
+                (team.min_players, team.max_players, team.confirm)
             }
             MatchKind::Gcg(_) => return None,
         };
 
         Some(PoolRules {
             max_players,
+            min_players,
             guest_confirm: Duration::from_millis(config.guest_confirm_ms),
             rematch_limit: config.rematch_limit,
             slot: Duration::from_millis(config.slot_ms),
@@ -375,9 +382,9 @@ mod tests {
     async fn mp_play_and_general_pools_open_on_their_rows_and_the_card_game_stays_closed() {
         let general = MatchRow {
             id: 103801,
+            min_player_num: 2,
             max_player_num: 4,
             confirm_secs: 10,
-            ..MatchRow::default()
         };
         let mp_play = MpPlayMatchRow {
             id: 1,
@@ -393,7 +400,7 @@ mod tests {
         let service = MatchService::new(multi, MatchConfig::default(), sizes);
 
         let team = service.rules(MatchKind::General(103801)).unwrap();
-        assert_eq!(team.max_players, 4);
+        assert_eq!((team.min_players, team.max_players), (2, 4));
         assert_eq!(team.team_confirm, Duration::from_secs(10));
         let mp_play = service.rules(MatchKind::MpPlay(1)).unwrap();
         assert_eq!(mp_play.max_players, 3);

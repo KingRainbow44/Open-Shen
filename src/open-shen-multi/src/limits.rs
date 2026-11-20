@@ -39,10 +39,11 @@ pub(crate) struct MatchSizes {
     generals: HashMap<u32, GeneralTeam>,
 }
 
-/// Official `GeneralMatchTeam`: full at `players`, confirmed within `confirm`.
+/// Official `GeneralMatchTeam`: formed from `min_players` up to `max_players`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct GeneralTeam {
-    pub(crate) players: u8,
+    pub(crate) min_players: u8,
+    pub(crate) max_players: u8,
     pub(crate) confirm: Duration,
 }
 
@@ -94,8 +95,10 @@ impl GeneralTeam {
             0 => GENERAL_CONFIRM_FALLBACK,
             seconds => Duration::from_secs(u64::from(seconds)),
         };
+        let max_players = players(row.max_player_num);
         Self {
-            players: players(row.max_player_num),
+            min_players: players(row.min_player_num).max(1).min(max_players),
+            max_players,
             confirm,
         }
     }
@@ -295,11 +298,26 @@ mod tests {
         assert_eq!(sizes.mp_play(1), Some(3));
         assert_eq!(sizes.mp_play(2), None);
         let team = GeneralTeam {
-            players: 4,
+            min_players: 2,
+            max_players: 4,
             confirm: Duration::from_secs(10),
         };
         assert_eq!(sizes.general(103801), Some(team));
         assert_eq!(sizes.general(103802), None);
+    }
+
+    #[test]
+    fn a_general_min_below_one_forms_at_one_and_above_the_max_forms_at_the_max() {
+        let row = |id, min_player_num| MatchRow {
+            id,
+            min_player_num,
+            max_player_num: 4,
+            confirm_secs: 10,
+        };
+        let sizes = MatchSizes::read(&match_tables(vec![row(1, 0), row(2, 9)], Vec::new()));
+
+        let min = |id| sizes.general(id).map(|team| team.min_players);
+        assert_eq!((min(1), min(2)), (Some(1), Some(4)));
     }
 
     #[test]
@@ -338,7 +356,8 @@ mod tests {
         assert_eq!(limits.match_sizes.dungeon(chess.unwrap().id), 2);
         assert_eq!(limits.match_sizes.mp_play(1), Some(4));
         let general = GeneralTeam {
-            players: 4,
+            min_players: 2,
+            max_players: 4,
             confirm: Duration::from_secs(10),
         };
         assert_eq!(limits.match_sizes.general(103801), Some(general));
