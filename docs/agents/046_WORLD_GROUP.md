@@ -2168,3 +2168,16 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   so re-adding an extra suite brings its killed monsters back, and `ScriptLib.CreateMonster`,
   `CreateGadget` and tide spawns drop the record of what they recreate. In-game checks on
   `records.rs` and `spawn.rs` in the crate index, unticked.
+- [11-20-2026] (06:59:42) Review fixes on `fix/world-group-dead-record-gate`. An extra suite
+  restored at load now brings back only its triggers, regions and NPCs (`suite::restore_extra`); its
+  monsters come from `persistent_extra` and its gadgets from 048's saved parts, as official
+  `initEntity` creates only the main suite plus the saved live members. Without this, an extra-suite
+  monster killed before an unload, now unrecorded, came back at the next load. A live non-persistent
+  extra-suite gadget is gone after a reload, as official. Tests
+  `an_extra_suite_monster_killed_before_an_unload_stays_dead_at_load`, 048's
+  `an_extra_suite_comes_back_at_load_with_its_saved_gadgets_only` and
+  `refresh_all_monsters_passes_over_a_dead_one_off_to_the_next_dead_monster` (the `MONSTERS`
+  fixture's one-off key corrected to `isOneoff`), each seen failing first. Open divergence: official
+  `Group::delEntity` records every disappearance of a current-suite member, so
+  `RemoveEntityByConfigId` and the other `DeathKind::Removed` paths leave a dead record there; here
+  only kills and 048's `record_left` record.
