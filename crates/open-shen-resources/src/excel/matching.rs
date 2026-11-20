@@ -7,12 +7,11 @@ use crate::table::Row;
 #[serde(rename_all = "camelCase", default)]
 pub struct MatchRow {
     pub id: u32,
-    /// 3.4's `minPlayerNum`; never read, it pins which scrambled count is the max.
-    #[serde(rename = "KPJOLGGKMLH")]
-    pub min_players: u32,
-    /// 3.4's `maxPlayerNum`; 7.2's other scrambled count is never above it.
-    #[serde(rename = "JNFFFEJOJCH")]
-    pub max_players: u32,
+    #[serde(alias = "KPJOLGGKMLH")]
+    pub min_player_num: u32,
+    /// By value, never below the other 7.2 count; AstaPS-Resource names the two the other way.
+    #[serde(alias = "JNFFFEJOJCH")]
+    pub max_player_num: u32,
     #[serde(rename = "confirmTime")]
     pub confirm_secs: u32,
 }
@@ -51,8 +50,17 @@ mod tests {
         let row: MatchRow = serde_json::from_str(json).unwrap();
 
         assert_eq!(row.id, 103801);
-        assert_eq!((row.min_players, row.max_players), (2, 4));
+        assert_eq!((row.min_player_num, row.max_player_num), (2, 4));
         assert_eq!(row.confirm_secs, 10);
+    }
+
+    #[test]
+    fn a_general_match_row_reads_the_3_4_names_once_the_name_map_renames_them() {
+        let json = r#"{"id": 7, "maxPlayerNum": 4, "minPlayerNum": 2}"#;
+
+        let row: MatchRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.min_player_num, row.max_player_num), (2, 4));
     }
 
     #[test]

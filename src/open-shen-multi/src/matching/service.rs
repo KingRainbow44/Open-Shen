@@ -375,7 +375,7 @@ mod tests {
     async fn mp_play_and_general_pools_open_on_their_rows_and_the_card_game_stays_closed() {
         let general = MatchRow {
             id: 103801,
-            max_players: 4,
+            max_player_num: 4,
             confirm_secs: 10,
             ..MatchRow::default()
         };

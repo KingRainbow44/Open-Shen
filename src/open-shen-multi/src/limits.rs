@@ -95,7 +95,7 @@ impl GeneralTeam {
             seconds => Duration::from_secs(u64::from(seconds)),
         };
         Self {
-            players: players(row.max_players),
+            players: players(row.max_player_num),
             confirm,
         }
     }
@@ -282,8 +282,8 @@ mod tests {
     fn match_rows_size_the_mp_play_and_general_pools_and_a_missing_row_closes_them() {
         let general = MatchRow {
             id: 103801,
-            min_players: 2,
-            max_players: 4,
+            min_player_num: 2,
+            max_player_num: 4,
             confirm_secs: 10,
         };
         let mp_play = MpPlayMatchRow {
@@ -306,7 +306,7 @@ mod tests {
     fn a_general_row_without_a_confirm_time_confirms_within_a_minute() {
         let general = MatchRow {
             id: 7,
-            max_players: 2,
+            max_player_num: 2,
             ..MatchRow::default()
         };
         let sizes = MatchSizes::read(&match_tables(vec![general], Vec::new()));
@@ -345,7 +345,7 @@ mod tests {
         let swapped = tables
             .matches
             .iter()
-            .filter(|row| row.min_players > row.max_players);
+            .filter(|row| row.min_player_num > row.max_player_num);
         assert_eq!(swapped.count(), 0);
         let chat_max = values.u32_at("CONST_VALUE_MP_CHAT_PARAM", 1);
         assert_eq!(chat_max, Some(80));
