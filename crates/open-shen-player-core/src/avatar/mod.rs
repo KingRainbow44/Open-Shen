@@ -1,5 +1,6 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
+mod depot;
 mod info;
 mod level;
 mod obtain;
@@ -15,6 +16,7 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
+pub use depot::{DepotPlan, change_element, check_change_element_to};
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
