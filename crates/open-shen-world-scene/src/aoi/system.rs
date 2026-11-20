@@ -436,13 +436,21 @@ pub(crate) fn on_entity_move_room(
         );
         return;
     }
-    let Some(mut sight) = world.get_mut::<SceneSight>(presence.scene) else {
+    move_room(world, entity, notify.dest_room_id);
+}
+
+/// Room scenes only: lists `entity` in `room` and shows or hides it to each viewer.
+pub fn move_room(world: &mut World, entity: Entity, room: u32) {
+    let Some(scene) = world.get::<InScene>(entity).map(|in_scene| in_scene.scene) else {
         return;
     };
-    let Some(_) = sight.move_room(entity, notify.dest_room_id) else {
+    let Some(mut sight) = world.get_mut::<SceneSight>(scene) else {
         return;
     };
-    refresh_entities(world, presence.scene, &[entity], MEET, MISS, None);
+    let Some(_) = sight.move_room(entity, room) else {
+        return;
+    };
+    refresh_entities(world, scene, &[entity], MEET, MISS, None);
 }
 
 #[cfg(test)]

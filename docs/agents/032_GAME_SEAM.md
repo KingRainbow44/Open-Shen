@@ -1515,3 +1515,11 @@ None.
   `EnterDungeon`, `DungeonSettled` to `FinishDungeon` or `FailDungeon` per settled player,
   `WorldReads::cur_dungeon`, and the quest intents `FillCurAvatarEnergy` and
   `ChangeAvatarElement`; `WorldAvatarView` gains the avatar's scene reader.
+- [11-20-2026] (03:22:26) `seam/quest_entity.rs` on `feat/game-quest-entity-requests`: the
+  `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq` handlers (058's "seam
+  handler calling this crate's checks"), registered with player-quest, world-group and
+  world-gadget, spawning through world-gadget's `spawn_npc`, `spawn_monster`, `spawn_gadget` and
+  `spawn_trifle`; a `Leaving` hook removes the entities a player created. Design and tests in 059.
+- [11-20-2026] (05:50:01) `save::hold` calls `seam::destroy_created` when the seam is registered,
+  so a disconnect inside the reconnect grace removes the entities a player created at once, as
+  official `onDisconnect` does. Design in 059.

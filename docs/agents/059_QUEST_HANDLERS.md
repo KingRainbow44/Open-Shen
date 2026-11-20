@@ -1365,3 +1365,84 @@ None.
   execs grant that trial id. Test
   `a_begin_exec_grant_stays_while_its_step_runs_until_a_remove_exec`, seen failing first; the
   relog and 394 in-game checks in `src/INDEX.md` reworded to match.
+- [11-20-2026] (03:14:00) Design, quest entity requests on `feat/game-quest-entity-requests` (the
+  human's in-game finding: 35504's Dvalin's tear never spawns). Seam file
+  `src/open-shen-game/src/seam/quest_entity.rs`, after official 3.4 `QuestHandler` and
+  `PlayerSceneComp::createEntityFromClient`:
+  - `QuestCreateEntityReq`: the response echoes `entity`, `quest_id`, `parent_quest_id` and
+    `is_rewind`; a nonzero `quest_id` replaces the parent with its row's main (0 when unknown,
+    `findParentQuestId`). No scene answers `FAIL`. The target scene is `entity.scene_id`, or the
+    current dungeon when it is 0; a dungeon must be the current scene, a world or room scene must
+    be in the player's own world and loaded (agent: official creates it in the player's personal
+    world). An `npc_id` replaces the player's quest NPC of the same id and parent (agent: respawned
+    rather than moved) and needs no script. Any other kind needs the parent's
+    `Q<main>ShareConfig.lua` to list it under the quest in `rewind_data`, then `quest_data`
+    (`findMonsterConfig`, `findGadgetConfig` with its chest drop, `findItemConfig`), and the parent
+    running (`parent_state` is `None`). A monster spawns at the request's level, a gadget bare with
+    the request's born type (one with a chest drop id answers `FAIL`, not built), an item as one
+    owner-only trifle of count 1 at the exact position under `QUEST_ITEM`, picked through the
+    existing `GadgetInteractReq` path so `OBTAIN_ITEM` counts it. Every created entity carries
+    `QuestEntity { creator }` and leaves when its creator leaves the world (official
+    `addDisconnectDestroyEntity`); nothing is saved, the client asks again with `is_rewind`.
+  - `QuestDestroyEntityReq`: the scene of `scene_id` in the player's own world, else the current
+    one; the entity must carry `QuestEntity` (`getIsClientCreated`); it leaves with `VISION_MISS`.
+    The response echoes `entity_id` and `scene_id` only, as official.
+  - `QuestDestroyNpcReq`: only an NPC the create request made for that NPC id and parent
+    (official `quest_npc_entity_map_`: non-group NPCs only) leaves with `VISION_MISS`; none answers
+    `FAIL`. Group NPCs are never touched, and nothing re-creates the NPC later.
+  - `QuestTransmitReq`: not built; the 7.2 dump has no `QuestTransmitReq` mapping and its point
+    check needs the share config's transmit points (058's quest scripts question).
+  - Tests: unit tests for the parent resolution, the scene resolution, the share config listing
+    (rewind before quest data, gadgets by id and chest drop) and the NPC lookup; a real-pack test
+    in `tests/pack.rs`: 35503's request spawns the tear, picking it grants 100135 and finishes
+    35504, and a destroy NPC request for Paimon with nothing created answers `FAIL`. Spawning,
+    sight and the client's reaction are in-game checks.
+- [11-20-2026] (03:22:26) Built, test-first, as designed above: `seam/quest_entity.rs` with the
+  three handlers and the `Leaving` cleanup; world-gadget's `spawn_trifle` is now public for the
+  item path. Unit tests pin the parent resolution, the scene resolution, the share config listing
+  and the quest NPC lookup; `tests/pack.rs` pins 35503's tear request spawning the tear, its
+  pickup granting 100135 and finishing 35504, its destroy, an unlisted item (201) refused, a
+  created Paimon removed only by its own parent's destroy, and Paimon's destroy with none created
+  answering `FAIL`. Agent picks: the share config check reads `Q<main>ShareConfig.lua` through the
+  world VM per request (058's quest scripts question stays open for the full types); a quest NPC
+  already there is respawned instead of moved; a world or room scene must be the player's own
+  world's and loaded; a gadget with a chest drop id answers `FAIL`. The 7.2 dump maps the create,
+  destroy entity and destroy NPC pairs (8659/3512, 9293/20032, 21951/3635) but not
+  `QuestTransmitReq`, so the transmit request stays unbuilt.
+- [11-20-2026] (03:22:26) Two Paimons in Act I: the server never spawns NPC 1005 (no 7.2 scene
+  group lists it, and a recorded 7.2 session shows the server sending only NPCs 10094 and 1201),
+  and the client sent no `QuestCreateEntityReq` for an NPC. Official 3.4 removes only NPCs made by
+  the create request (`addQuestNpcEntity` skips group NPCs), so the destroy requests for 351 to
+  353 answer `FAIL` here as there; they were unanswered before. Whether the client drops its own
+  Paimon on that answer is the in-game check on `quest_entity.rs`.
+- [11-20-2026] (03:44:41) Review fixes for the quest entity requests, designed then built:
+  - Tear expiry: world-gadget's `spawn_trifle` takes `lifetime: Option<Duration>`; drops and
+    element balls pass `Some(TRIFLE_LIFETIME)`, the quest item path `None`, since official
+    `TrifleComp::start` sets no timer for a gadget without `timer.life_time` (the tear's 70300038
+    has none). Test `a_trifle_without_a_lifetime_outlives_the_default_one`.
+  - Disconnect: official `destroyEntityWhenDisconnect` runs on every disconnect and logout, but a
+    disconnect inside `reconnect_grace` only holds the player here, so `save::hold` calls
+    `destroy_created` too; a relogin finds no tear and the client's rewind asks again. Pack test
+    `leaving_removes_the_tear_its_creator_left_behind`.
+  - Quest NPC fields: `Npc` and `NpcSpawn` gain `parent_quest: MainQuestId` (0 for group NPCs),
+    set from the resolved parent, and `SceneNpcInfo` sends it with `room_id`, read from the room
+    sight (0 outside a room scene). The 7.2 client numbers `SceneNpcInfo` as shared `define.proto`
+    (npc 1, room 2, parent quest 3, block 4); 009's shared check found no difference. Tests on
+    `npc/mod.rs` info and the pack test of a created Paimon.
+  - Room: in a room scene the created entity moves to the request's `room_id` after its spawn
+    through world-scene's `move_room`, the `EntityMoveRoomNotify` path (official sets `room_id` in
+    every param). The call is wiring; `npc/mod.rs`'s room test covers the move and the info.
+  - NPC replace: the new quest NPC spawns first and the old one leaves only after that succeeds,
+    so a failed spawn keeps the old one (official keeps it when its move fails). No test: a
+    failing spawn of a known NPC cannot be staged.
+  - Built test-first. Seen failing first: `a_trifle_without_a_lifetime_outlives_the_default_one`,
+    `a_quest_npc_reports_its_parent_and_the_room_it_stands_in`,
+    `leaving_removes_the_tear_its_creator_left_behind` and the parent assertion in
+    `destroying_a_created_quest_npc_removes_only_that_parents_one`. New unticked in-game checks
+    on `quest_entity.rs`: the tear outlives 10 minutes, a relogin inside the grace shows one tear.
+- [11-20-2026] (05:50:01) Review fix: official `onDisconnect` runs `destroyEntityWhenDisconnect`
+  at once, so `save::hold` now calls `destroy_created` before detaching (guarded on the seam being
+  registered) and the `PlayerPhase::Login` hook is gone; it ran after `attach` and sent the tear's
+  disappear ahead of `PlayerLoginRsp`. The hold call is wiring; the pack test is now
+  `leaving_removes_the_tear_its_creator_left_behind`, seen failing with the `Leaving` hook unset.
+  The relogin in-game check on `quest_entity.rs` stays unticked.

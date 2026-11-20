@@ -1120,3 +1120,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   queued, so a logout inside a running dungeon still saves it, as a failed entry of
   `last_dungeon_settle` that the next login refresh reads (official `onLogin`). A crash save
   inside a dungeon does the same.
+- [11-20-2026] (03:22:26) From 059's quest entity requests (`feat/game-quest-entity-requests`):
+  the seam's `QuestCreateEntityReq` reads the ids under a quest in `rewind_data` and `quest_data`
+  of `Q<main>ShareConfig.lua` through the world VM, as official `findMonsterConfig`,
+  `findGadgetConfig` and `findItemConfig`, and calls `parent_state` for the running parent. It
+  builds no `QuestScripts` types; the quest scripts open question stays open.

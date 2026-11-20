@@ -9,6 +9,7 @@ mod interact;
 mod item;
 mod monster_drop;
 mod quest;
+mod quest_entity;
 mod quest_exec;
 mod revive;
 mod routes;
@@ -17,6 +18,8 @@ mod team;
 mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
+
+pub(crate) use quest_entity::destroy_created;
 
 /// Registered last, so its subscribers run after every same-side subscriber.
 pub const PLUGIN: Plugin = Plugin {
@@ -50,6 +53,9 @@ fn build(r: &mut Registrar) {
         quest_exec::register(r);
         if r.has(open_shen_world_group::PLUGIN.name) {
             quest_exec::register_groups(r);
+            if r.has(open_shen_world_gadget::PLUGIN.name) {
+                quest_entity::register(r);
+            }
         }
     }
     if r.has(open_shen_player_watcher::PLUGIN.name) {

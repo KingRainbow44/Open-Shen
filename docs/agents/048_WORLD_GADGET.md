@@ -2254,3 +2254,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   current avatar is strictly within the range in 3D gets a separate roll seen by them only, the
   same way the owners loop of `drop_for` already does; callers are `Monster::dropDie`,
   `Monster::dropChangeHp`, `Gadget::dropDie` and `ChestComp::interact` (dungeons only).
+- [11-20-2026] (05:46:36) 059's quest entity requests: `spawn_trifle` takes the lifetime as
+  `Option<Duration>`. Drops and element balls pass `Some(TRIFLE_LIFETIME)`; quest items pass
+  `None`, since their gadgets (Dvalin's tear, 70300038) have no timer.

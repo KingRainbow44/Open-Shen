@@ -270,7 +270,8 @@ monster weapons and the monster death pipeline.
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
     Waits on the gallery and time axis script calls the module needs.
-- `src/npc/mod.rs`: `Npc`, `spawn_npc`, the group builder and the `SceneNpcInfo` hook.
+- `src/npc/mod.rs`: `Npc` (its parent quest, 0 for a group NPC), `spawn_npc`, the group builder
+  and the `SceneNpcInfo` hook, which reads the room from the room sight.
   - [ ] **In-game:** walk to a group whose script places an NPC in its `npcs` table; the NPC
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
@@ -348,8 +349,8 @@ monster weapons and the monster death pipeline.
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
   `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
   `spawn_world_drops` (owner-only, official scatter ring), `spawn_trifle` (one trifle of the
-  item's or the default material gadget, `trifle_gadget` content), pickup and the 600 s expiry,
-  both dead then `VISION_DIE`.
+  item's or the default material gadget, `trifle_gadget` content, an optional lifetime), pickup
+  and the 600 s expiry of drops and element balls, both dead then `VISION_DIE`.
   - [ ] **In-game:** open a common Mondstadt chest; its materials, artifacts, weapons and Mora
     fall around it, only adventure and character exp and the `autoPick` materials (Anemo Sigils)
     reach the bag at once, and walking to each drop picks it into the bag.

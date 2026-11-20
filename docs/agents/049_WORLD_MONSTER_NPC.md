@@ -1023,3 +1023,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-20-2026] (02:03:32) Review fix: `MONSTER_PARTS` leaves out a pool tide's monster (046's
   `FromMonsterPool`), as official `Group::toBin` skips a monster with a pool id. Test
   `a_pool_monster_is_not_saved`, seen failing before the fix.
+- [11-20-2026] (05:46:36) 059's quest entity requests: `Npc` and `NpcSpawn` carry
+  `parent_quest: MainQuestId` (0 for group NPCs), and `SceneNpcInfo` sends it as
+  `parent_quest_id`, with `room_id` read from the room sight's placement.

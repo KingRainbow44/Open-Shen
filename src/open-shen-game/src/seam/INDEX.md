@@ -137,6 +137,26 @@ and info hooks, and the moderation callout.
     ticks and the next step starts.
   - [ ] **In-game:** on a quest step that asks to teleport, teleport from the map to any waypoint;
     the step finishes.
+- `quest_entity.rs`: The `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq`
+  handlers, official `createEntityFromClient` and `destroyEntityFromClient`: an NPC becomes the
+  player's quest NPC for its parent (`QuestNpc`); a monster, gadget (no chest drop) or item must be
+  listed under the quest in the parent's `Q<main>ShareConfig.lua` and the parent running, an item
+  landing as one owner-only `QUEST_ITEM` trifle that never expires; a room scene places the
+  entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
+  disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
+  parent, else answers `FAIL`.
+  - [ ] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
+    Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances
+    the quest to the next step.
+  - [ ] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to
+    it; it is still there and picking it up advances the quest.
+  - [ ] **In-game:** on 35504 with the tear lying, drop the connection and log in again within
+    two minutes; exactly one tear stands where Paimon points.
+  - [ ] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends
+    `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows
+    `QuestDestroyNpcRsp` answered with retcode -1 and the server removes no NPC.
+  - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
+    when she stops.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
   only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
