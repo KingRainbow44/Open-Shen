@@ -158,22 +158,28 @@ pub fn set_point_hidden(
 
 /// Official `PlayerSceneComp::lockPoint`; false for a point the scene's config lacks.
 pub fn lock_point(world: &mut World, player: Entity, scene: SceneId, point: PointId) -> bool {
-    if config_point(world, scene, point).is_none() {
-        debug!("point {point} of scene {scene} has no config to lock");
-        return false;
-    }
-    update_points(world, player, scene, |points| {
-        points.points.remove(&point);
-        points.locked_points.insert(point);
-    });
+    lock_points(world, player, scene, &[point])
+}
 
-    let notify = ScenePointUnlockNotify {
+/// Official `PlayerSceneComp::lockPoint`: one notify for the list, none if a point lacks a config.
+pub fn lock_points(world: &mut World, player: Entity, scene: SceneId, points: &[PointId]) -> bool {
+    let mut notify = ScenePointUnlockNotify {
         scene_id: scene.0,
-        locked_point_list: vec![point.0],
         ..ScenePointUnlockNotify::default()
     };
-    send_to_world(world, player, notify);
+    for &point in points {
+        if config_point(world, scene, point).is_none() {
+            debug!("point {point} of scene {scene} has no config to lock");
+            return false;
+        }
+        update_points(world, player, scene, |points| {
+            points.points.remove(&point);
+            points.locked_points.insert(point);
+        });
+        notify.locked_point_list.push(point.0);
+    }
 
+    send_to_world(world, player, notify);
     true
 }
 
@@ -775,19 +781,17 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn lock_point_needs_a_config_point_and_undoes_an_unlock() {
+    fn lock_points_undoes_unlocks_and_announces_the_list_once() {
         let mut harness = Harness::spawned();
         let player = harness.player;
         unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
         harness.world.resource_mut::<Outbox>().take();
 
-        assert!(lock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
-        assert!(lock_point(&mut harness.world, player, TEYVAT, WAYPOINT));
-        assert!(!lock_point(
+        assert!(lock_points(
             &mut harness.world,
             player,
             TEYVAT,
-            PointId(404)
+            &[WAYPOINT, STATUE]
         ));
 
         assert!(!is_point_unlocked(&harness.world, player, TEYVAT, WAYPOINT));
@@ -795,14 +799,28 @@ pub(crate) mod tests {
         assert!(!progress.0[&TEYVAT].points.contains(&WAYPOINT));
         let locked = ScenePointUnlockNotify {
             scene_id: TEYVAT.0,
-            locked_point_list: vec![WAYPOINT.0],
+            locked_point_list: vec![WAYPOINT.0, STATUE.0],
             ..ScenePointUnlockNotify::default()
         };
         let world = Recipient::World { except: None };
-        assert_eq!(
-            point_notifies(&mut harness),
-            [(world.clone(), locked.clone()), (world, locked)]
-        );
+        assert_eq!(point_notifies(&mut harness), [(world, locked)]);
+    }
+
+    #[test]
+    fn lock_points_stops_silently_at_a_point_without_a_config() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        unlock_point(&mut harness.world, player, TEYVAT, WAYPOINT);
+        harness.world.resource_mut::<Outbox>().take();
+
+        let list = [WAYPOINT, PointId(404), STATUE];
+        assert!(!lock_points(&mut harness.world, player, TEYVAT, &list));
+
+        let progress = harness.world.get::<SceneProgress>(player).unwrap();
+        let locked = &progress.0[&TEYVAT].locked_points;
+        assert!(locked.contains(&WAYPOINT));
+        assert!(!locked.contains(&STATUE));
+        assert!(point_notifies(&mut harness).is_empty());
     }
 
     #[test]
