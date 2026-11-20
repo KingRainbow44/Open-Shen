@@ -403,7 +403,9 @@ without any presence push or node subscription.
 
 - `GetPlayerSocialDetailReq { uid }`: own uid answers from `brief(world, player)`, online, with
   `is_mp_mode_available` from player-core's `IsMpModeAvailable` prop; the
-  contact from `ContactProfile`, online and a friend; otherwise `Briefs { Detail }` and
+  contact from `ContactProfile`, online and a friend, at level 60 and world level 8, with the
+  picture of its head avatar (the `ProfilePicture` row unlocked by that avatar, 0 without one);
+  otherwise `Briefs { Detail }` and
   `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
   birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
   `remark_name`, online state, and offline the days offline in `param` as the friend list counts
@@ -523,7 +525,8 @@ Unit tests:
   `a_stored_showcase_is_echoed_and_announced`.
 - `profile.rs`: `the_brief_carries_the_showcase_in_display_order`,
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
-  `the_contacts_detail_comes_from_its_profile`, `an_unknown_uid_has_no_detail`,
+  `the_contacts_detail_comes_from_its_profile`,
+  `the_contacts_picture_is_zero_when_its_avatar_has_none`, `an_unknown_uid_has_no_detail`,
   `days_offline_count_local_midnights_up_to_31`,
   `only_an_offline_friend_brief_carries_its_days_offline`,
   `friends_and_profile_cards_show_the_worn_picture_and_costume`,
@@ -739,3 +742,11 @@ None.
   player-core's `prop(.., PlayerProp::IsMpModeAvailable)` (official `getMpModeAvailabilty() == 0`).
   Test `the_own_detail_carries_the_players_co_op_availability`, seen failing on a `todo!()` stub
   first. In-game check on the `src/profile.rs` entry. Not run in-game.
+- [11-20-2026] (16:50:10) On `fix/world-scene-stale-entities-and-server-card`: the 7.2 client did
+  not open the server contact's profile card, whose detail had no level, world level or picture
+  id while a player's did. The contact's detail now carries level 60, world level 8 and the
+  picture its head avatar unlocks (1 for the default 10000005), read from the pack's
+  `ProfilePictureExcelConfigData`; the crate depends on `open-shen-resources` for the row type.
+  Tests `the_contacts_detail_comes_from_its_profile` (extended) and
+  `the_contacts_picture_is_zero_when_its_avatar_has_none`, seen failing on a `todo!()` stub
+  first. The friend list brief is unchanged. Not run in-game.

@@ -83,7 +83,8 @@ game's chat commands talk through.
 - `src/profile.rs`: `brief` (the `PlayerBrief` the game publishes, `SHOW_AVATAR_DETAILS` stat),
   briefs to `FriendBrief` and `SocialDetail` (`is_mp_mode_available` from the brief's
   `mp_available`, the own detail's from the `IsMpModeAvailable` prop), `GetPlayerSocialDetailReq`
-  (own, the contact's, or multi's brief; `PLAYER_NOT_EXIST`).
+  (own, the contact's at level 60 and world level 8 with its head avatar's picture, or multi's
+  brief; `PLAYER_NOT_EXIST`).
   - [ ] **In-game:** open your own profile card while in a story quest domain; the co-op state
     shows unavailable, and once back in the open world it shows available again.
   - [ ] **In-game:** open the server contact's profile card; it shows the contact's nickname,
