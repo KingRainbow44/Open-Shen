@@ -277,8 +277,9 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
 The 7.2 shift is 27 (human: "The entity ID bitshift is 27 for 7.2"), written as
 `entity_id_shift = 27` and `entity_index_bits = 27` on the `v72` manifest entry. It equals the
 neutral shift (006), so the v72 codecs carry entity ids unchanged; a session on a narrower version
-in the same world gets them shifted by its own codec. `client_entity_mark` stays 0: the 7.2 client's
-own id allocator sets no constant mark, only its peer and a networked bit (048's Open questions).
+in the same world gets them shifted by its own codec. `client_entity_mark` is 0x7E00000, an any-bit
+mask over the peer field: the 7.2 client's own id allocator sets no constant mark, only its peer
+and a networked bit (048's Open questions), and official requires the peer non-zero.
 
 ### Client codes
 

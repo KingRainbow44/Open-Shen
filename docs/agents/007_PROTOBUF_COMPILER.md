@@ -202,6 +202,7 @@ pub fn emit_cargo(result: &Result<Report, CompileError>);
 pub mod lock {
     /// Test helper: compares the checked-in lock with the build's, or rewrites it when
     /// OPEN_SHEN_BLESS_LOCK=1 and nothing breaks the evolution rules. Panics with the violations.
+    /// OPEN_SHEN_UNRESERVE_LOCK=<package>.<Message>.<number> frees one reserved number first.
     pub fn check(lock_path: &Path, generated: &str);
     pub fn compare(old: &str, new: &str) -> Vec<LockViolation>;
 }
@@ -401,18 +402,20 @@ Manifest layout keys, per `[[version]]` (008):
 
 - `entity_id_shift` in `1..=NEUTRAL_SHIFT`.
 - `entity_index_bits` in `1..=entity_id_shift`: the index width that layout leaves the server.
-- `client_entity_mark`: index bits the client sets on ids it allocates itself, below
-  `1 << entity_index_bits`; 0 while the mark is not recovered. The index passes through the
-  conversion as it is, so a neutral id carries its sender's mark: every non-zero mark in the
-  manifest must be equal (`Manifest` error otherwise), and a version with a different mark needs
-  the conversion extended before it is added, as 003 says of the peer layout.
+- `client_entity_mark`: an any-bit mask over the index field the client sets non-zero on ids it
+  allocates itself (its peer; 7.2's is 0x7E00000), below `1 << entity_index_bits`; 0 while the
+  mark is not recovered. The index passes through the conversion as it is, so a neutral id
+  carries its sender's peer: every non-zero mark in the manifest must be equal (`Manifest` error
+  otherwise), and a version with a different mark needs the conversion extended before it is
+  added, as 003 says of the peer layout.
 
 The base part generates two constants from every manifest version, enabled or not, so a game server
 built without version features allocates ids every gate's versions can carry:
 
 - `ENTITY_MAX_INDEX`: the smallest `(1 << entity_index_bits) - 1`, lowered below the lowest set bit
   of a non-zero `ENTITY_CLIENT_MARK`, so a server id never looks client-allocated.
-- `ENTITY_CLIENT_MARK`: the common non-zero `client_entity_mark`, else 0.
+- `ENTITY_CLIENT_MARK`: the common non-zero `client_entity_mark`, else 0. An id whose index sets
+  any of its bits is client-allocated (003's `is_client_allocated`).
 
 ### Naming
 
@@ -748,7 +751,7 @@ pub enum StandaloneRef<'a> {
 
 /// Largest index every manifest version can carry, below the client mark (039 allocates to it).
 pub const ENTITY_MAX_INDEX: u32;
-/// Index bits a client sets on ids it allocates; 0 until recovered (048).
+/// Index bits of which a client sets at least one on ids it allocates; 0 marks nothing (048).
 pub const ENTITY_CLIENT_MARK: u32;
 
 /// 006's type: `raw_entries` and `entity_ids` a version's encoders left out.
@@ -881,6 +884,14 @@ enum ReplyStatus
   as long as `compare` finds nothing, turning every removed field and command into a `reserved`
   line. So an additive change updates the lock in the same commit, and a breaking one cannot be
   blessed.
+- A number reserved for a field that never carried data can be freed (human: "accept; add a
+  sanctioned unreserve command to the schema compiler"):
+  `OPEN_SHEN_UNRESERVE_LOCK=<package>.<Message>.<number> OPEN_SHEN_BLESS_LOCK=1 cargo test -p
+  <crate>` makes `check` drop that number from the message's `reserved` lines in the checked-in
+  lock before comparing, splitting a range around it, so the schema may give it to a new field.
+  A target in another package leaves the lock alone; a message the lock lacks, a number it does
+  not reserve or a malformed target fails the check. A number a removed field wrote is never
+  freed: saved data still carries it under the old type. Retired command ids stay retired.
 - Version numberings are not locked: they follow the client.
 
 ### Diagnostics
@@ -1010,6 +1021,11 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `lock_compare_rejects_reuse_of_a_reserved_number`
 - `lock_compare_rejects_reuse_of_a_retired_command_id`
 - `lock_compare_treats_an_identical_renamed_message_as_a_rename`
+- `unreserve_frees_a_reserved_number_for_a_new_field`
+- `unreserve_splits_a_reserved_range_around_the_number`
+- `unreserve_leaves_a_lock_of_another_package_alone`
+- `unreserve_refuses_a_number_the_message_does_not_reserve`
+- `unreserve_refuses_a_target_without_a_number`
 
 Golden tests in `crates/open-shen-protobuf-fixtures/tests/`, over a synthetic base and two
 versions `v98` (entity id shift 21) and `v99` (shift 27) with shuffled numbers, each in its own

@@ -150,7 +150,7 @@ client = "7.2"
 first_packets = ["GetPlayerTokenReq"]
 entity_id_shift = 27
 entity_index_bits = 27
-client_entity_mark = 0         # not recovered yet (048)
+client_entity_mark = 0x7E00000 # the peer field, 7.2 client allocator (048)
 
 [[version]]
 name = "v70"
@@ -178,7 +178,8 @@ Rules: `name` is `v` plus digits and unique, and its digits are the version's pa
 `first_packets` entry is a base command; the three entity id layout keys are required:
 `entity_id_shift` in `1..=27` (`open_shen_protobuf::entity_id::NEUTRAL_SHIFT`),
 `entity_index_bits` in `1..=entity_id_shift` (the index width, equal to the shift for every layout
-on record) and `client_entity_mark` (the index bits the client sets on ids it allocates itself,
+on record) and `client_entity_mark` (an any-bit mask over the index field the client sets
+non-zero on ids it allocates itself, its peer: an id setting any of its bits is client-allocated;
 below `1 << entity_index_bits`, 0 while not recovered; every non-zero mark must be equal). 007's
 manifest parser enforces them.
 
@@ -186,8 +187,11 @@ Entity id shifts (human: "The entity ID bitshift is 27 for 7.2. This bitshift ch
 versions, so it has to be defined in the protocol"): v72 is 27. v70 is 21, from Starlight
 (kitkat-multiverse)'s 7.0 `World.NextEntityId`. v65 and v66 have no source; they take 21 as the
 nearest known value and are marked unverified in `README.md`, like the rest of those ported
-versions. The 7.2 client mark is recovered from the 7.2 client's own id allocator (048's task) and
-written into the v72 entry by 009 with how it was read.
+versions. The 7.2 client mark is the peer field of the 7.2 client's own id allocator,
+`category << 27 | peer << 21 | 0x100000 | sequence` (048), so v72 records 0x7E00000 (human: "PEER
+NON-ZERO via per-version any-bit mask in 003/008 (7.2: 0x7E00000), as official"). v65, v66 and
+v70 keep 0: no allocator of theirs is on record, and 7.1's puts the peer above a 21-bit index
+(`peer << 26 | category << 21`), where no index mask reaches.
 
 ### Stable command ids and the base lock
 
@@ -240,7 +244,8 @@ share a world, because the gate re-encodes per receiver.
   mark: `0x1F_FFFF` today, from v70's 21 index bits. It covers every manifest version, enabled or
   not, because the game builds without version features and cannot know which versions its gates
   serve; the game puts it into `GameData` as 039's `EntityIdAlloc` `max_index`.
-- `ENTITY_CLIENT_MARK` (007) is the common client mark, for 048's check on a client-chosen id.
+- `ENTITY_CLIENT_MARK` (007) is the common client mark, an any-bit mask, for 048's check on a
+  client-chosen id.
 
 ### Dispatch messages in the base role
 
@@ -361,7 +366,7 @@ All generated except `detect`; exact signatures are in 007_PROTOBUF_COMPILER.
 | `Packet::to_json`, `Message::to_json` | The JSON inspector (006) for traces and the operator console |
 | `StandaloneRef` | `QueryCurrRegionHttpRsp`, for `Version::encode_standalone` |
 | `ENTITY_MAX_INDEX` | Largest index every manifest version can carry, for 039's allocator |
-| `ENTITY_CLIENT_MARK` | Index bits a client sets on ids it allocates (048) |
+| `ENTITY_CLIENT_MARK` | Index bits of which a client sets at least one on ids it allocates (048) |
 | `client_codes`, `ClientCode` | Recovered client enum codes per manifest version (009; 062, 063) |
 | `Version` | One variant per enabled version; `decode`, `encode`, `kind`, `cmd_id`, `origin` |
 | `Version::from_client_version` | Dispatch `version` parameter (`OSRELWin7.2.0`) to a version |
@@ -750,6 +755,7 @@ Integration tests in `tests/versions.rs`:
   hk4e-sources parses it as; a dropped or retyped mapping fails to build)
 - `entity_max_index_fits_every_manifest_version`
 - `v72_entity_id_shift_is_27` (a value the human stated for the 7.2 client)
+- `v72_client_mark_is_the_peer_field` (0x7E00000, the 7.2 client's allocator; 048)
 - `v72_encodes_the_neutral_avatar_one_as_0x0800_0001` (`(Avatar, 1)`, `0x0800_0001`, in a
   `SceneEntityInfo`; must match the 7.2 client)
 - `query_curr_region_http_rsp_encodes_in_every_enabled_version`
