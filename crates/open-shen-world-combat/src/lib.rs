@@ -4,6 +4,7 @@ pub mod buff;
 pub mod config;
 pub mod debt;
 mod drown;
+pub mod element;
 pub mod energy;
 pub mod error;
 pub mod events;
@@ -44,6 +45,9 @@ pub use config::CombatConfig;
 pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
     set_hp_debt_limit, split_heal,
+};
+pub use element::{
+    AuraEntry, ElementAura, ElementReactionTriggered, ReactionReport, ReactionType, record_reaction,
 };
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,

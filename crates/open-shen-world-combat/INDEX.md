@@ -2,7 +2,7 @@
 
 Creature combat state for one world task: fight props summed from `PropSources`, HP with its
 guards, life state with death and revive, client-reported hits, kills, HP debts, fall damage,
-elemental energy, in-scene stamina, server buffs and satiation.
+elemental energy, in-scene stamina, server buffs, satiation and element auras.
 
 ## Notes
 
@@ -32,6 +32,10 @@ elemental energy, in-scene stamina, server buffs and satiation.
   gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
   - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
+- `src/element.rs`: `ElementAura` (one element per applied modifier, by raw modifier id),
+  `ReactionType`, `record_reaction` (official `metaHandleUpdateElementReaction`: a monster's
+  reaction with its trigger found in the monster's scene, code 0 ignored) and
+  `ElementReactionTriggered`.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
