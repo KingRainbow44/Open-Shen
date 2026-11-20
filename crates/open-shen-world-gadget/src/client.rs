@@ -400,6 +400,43 @@ mod tests {
     }
 
     #[test]
+    fn a_hit_from_an_avatars_client_gadget_credits_its_player() {
+        let mut field = field();
+        let mut skill = field.arrow(ARROW);
+        skill.owner_entity_id = field.harness.entity_id(field.avatar).raw();
+        skill.prop_owner_entity_id = skill.owner_entity_id;
+        field.harness.notify(OWNER, skill);
+        field.harness.give_hp(field.monster, 100.0);
+        let ctx = InvokeCtx {
+            uid: OWNER,
+            player: field.harness.player(OWNER),
+            scene: field.scene,
+            peer: PeerId(1),
+        };
+        let attack = AttackResult {
+            attacker_id: ARROW,
+            defense_id: field.harness.entity_id(field.monster).raw(),
+            damage: 30.0,
+            ..AttackResult::default()
+        };
+
+        let verdict = validate_hit(
+            &field.harness.world,
+            &ctx,
+            &attack,
+            &CombatLimits::default(),
+        );
+
+        let HitVerdict::Apply(accepted) = verdict else {
+            panic!("the skill gadget's hit is refused: {verdict:?}");
+        };
+        assert_eq!(
+            (accepted.attacker_uid, accepted.reason),
+            (Some(OWNER), HpReason::SubAvatar)
+        );
+    }
+
+    #[test]
     fn a_hilichurl_arrow_takes_the_avatars_hp() {
         let mut field = field();
         field.harness.notify(OWNER, field.arrow(ARROW));
