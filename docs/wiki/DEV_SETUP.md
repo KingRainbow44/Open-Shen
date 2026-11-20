@@ -52,6 +52,10 @@ To use private keys, keep a folder with the same layout as `resources/keys/` out
 repository and point `crypto.keys_dir` at it. The patch fetches the public halves from sdk when
 the game starts, so it needs no rebuild.
 
+In the dev stack, export `OPEN_SHEN_KEYS` as the absolute path of that folder and add
+`resources/dev-keys-override.yml` with a second `-f`. It mounts the folder in sdk, dispatch and
+gate, which read the keys, and the containers' user (uid 10001) must be able to read it.
+
 ## Running
 
 The all-in-one binary runs every server in one process, on the in-process broker, with SQLite
