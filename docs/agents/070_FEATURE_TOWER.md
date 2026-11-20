@@ -561,3 +561,7 @@ None.
   `reset_stale_run` resets it once out of the level whatever its floor; the entrance floor
   exception is dropped (agent). Settle step 6 makes slice B refresh after a level. The chest
   in-game check now reaches six stars after the 3-star claim, so it catches a wrong progress scale.
+- [11-19-2026] (22:38:47) Client recovery, kept out of 079 (the 7.2 client holds it): the 7.2 cmd
+  ids of `TowerAllDataReq`, `TowerEnterLevelReq`, `TowerSurrenderReq` and
+  `TowerRecordHandbookReq`, and the 7.2 field numbers of the tower response fields v72 lacks
+  (21:02:11 line), for 009 to map.
