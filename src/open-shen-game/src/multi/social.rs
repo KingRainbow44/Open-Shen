@@ -84,7 +84,7 @@ async fn send(
                 ..GetFriendsReq::default()
             };
             let listed = calls
-                .request(at, &multi::SOCIAL_FRIEND_LIST, &request)
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_LIST, &request)
                 .await;
             let rsp = answered(listed, |rsp| rsp.retcode)?;
             Ok(SocialReply::Record(record(rsp)))
@@ -95,7 +95,9 @@ async fn send(
                 to: to.0,
                 ..AskFriendReq::default()
             };
-            let asked = calls.request(at, &multi::SOCIAL_FRIEND_ASK, &request).await;
+            let asked = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_ASK, &request)
+                .await;
             done(answered(asked, |rsp| rsp.retcode))
         }
         SocialRequest::Deal { from, deal } => {
@@ -106,7 +108,7 @@ async fn send(
                 ..DealFriendReq::default()
             };
             let dealt = calls
-                .request(at, &multi::SOCIAL_FRIEND_DEAL, &request)
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_DEAL, &request)
                 .await;
             done(answered(dealt, |rsp| rsp.retcode))
         }
@@ -117,7 +119,7 @@ async fn send(
                 ..DeleteFriendReq::default()
             };
             let deleted = calls
-                .request(at, &multi::SOCIAL_FRIEND_DELETE, &request)
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_DELETE, &request)
                 .await;
             done(answered(deleted, |rsp| rsp.retcode))
         }
@@ -127,7 +129,9 @@ async fn send(
                 other: other.0,
                 ..AddBlacklistReq::default()
             };
-            let blocked = calls.request(at, &multi::SOCIAL_BLOCK_ADD, &request).await;
+            let blocked = calls
+                .request_as(uid, at, &multi::SOCIAL_BLOCK_ADD, &request)
+                .await;
             done(answered(blocked, |rsp| rsp.retcode))
         }
         SocialRequest::Unblock { other } => {
@@ -137,7 +141,7 @@ async fn send(
                 ..RemoveBlacklistReq::default()
             };
             let unblocked = calls
-                .request(at, &multi::SOCIAL_BLOCK_REMOVE, &request)
+                .request_as(uid, at, &multi::SOCIAL_BLOCK_REMOVE, &request)
                 .await;
             done(answered(unblocked, |rsp| rsp.retcode))
         }
@@ -149,7 +153,7 @@ async fn send(
                 ..SetFriendRemarkReq::default()
             };
             let remarked = calls
-                .request(at, &multi::SOCIAL_FRIEND_REMARK, &request)
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_REMARK, &request)
                 .await;
             done(answered(remarked, |rsp| rsp.retcode))
         }
@@ -161,7 +165,9 @@ async fn send(
                 body: Some(chat_body(body)),
                 ..SendPrivateChatReq::default()
             };
-            let sent = calls.request(at, &multi::SOCIAL_CHAT_SEND, &request).await;
+            let sent = calls
+                .request_as(uid, at, &multi::SOCIAL_CHAT_SEND, &request)
+                .await;
             let rsp = answered(sent, |rsp| rsp.retcode)?;
             let at = UnixMillis(rsp.at_ms);
             Ok(SocialReply::ChatSent { seq: rsp.seq, at })
@@ -173,7 +179,9 @@ async fn send(
                 count: *count,
                 ..PullPrivateChatReq::default()
             };
-            let pulled = calls.request(at, &multi::SOCIAL_CHAT_PULL, &request).await;
+            let pulled = calls
+                .request_as(uid, at, &multi::SOCIAL_CHAT_PULL, &request)
+                .await;
             let rsp = answered(pulled, |rsp| rsp.retcode)?;
             Ok(SocialReply::Chat(rsp.messages))
         }
@@ -183,7 +191,7 @@ async fn send(
                 ..PullRecentChatReq::default()
             };
             let recent = calls
-                .request(at, &multi::SOCIAL_CHAT_RECENT, &request)
+                .request_as(uid, at, &multi::SOCIAL_CHAT_RECENT, &request)
                 .await;
             let rsp = answered(recent, |rsp| rsp.retcode)?;
             Ok(SocialReply::Recent(recent_chats(rsp.chats)))
@@ -194,7 +202,9 @@ async fn send(
                 peer: peer.0,
                 ..ReadPrivateChatNotify::default()
             };
-            let read = calls.publish(at, &multi::SOCIAL_CHAT_READ, &notify).await;
+            let read = calls
+                .publish(uid, at, &multi::SOCIAL_CHAT_READ, &notify)
+                .await;
             reached(read)?;
             Ok(SocialReply::Done)
         }
@@ -341,7 +351,7 @@ fn publish_brief(world: &mut World, player: Entity) {
     let sender = calls.clone();
     let publish = async move {
         let topic = &multi::SOCIAL_BRIEF_UPDATE;
-        sender.publish(uid, topic, &notify).await
+        sender.publish(uid, uid, topic, &notify).await
     };
     calls.spawn_then(publish, move |_, sent| {
         let sent = sent.map_err(|error| format!("brief of {uid} not published: {error}"));
