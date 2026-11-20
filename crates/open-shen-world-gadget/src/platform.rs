@@ -1228,7 +1228,8 @@ mod tests {
 
     #[test]
     fn a_half_built_route_travels_to_its_point_then_stays_there() {
-        let route = format!("gadget_id = {PLATFORM}, route_id = {HALF_BUILT_ROUTE}, start_route = false");
+        let route =
+            format!("gadget_id = {PLATFORM}, route_id = {HALF_BUILT_ROUTE}, start_route = false");
         let (mut harness, gadget) = watched(&route);
         start(&mut harness.world, gadget).unwrap();
         assert_eq!(harness.sent::<PlatformStartRouteNotify>().len(), 1);
@@ -1248,7 +1249,8 @@ mod tests {
 
     #[test]
     fn an_empty_route_starts_and_stops_without_moving() {
-        let route = format!("gadget_id = {PLATFORM}, route_id = {EMPTY_ROUTE}, start_route = false");
+        let route =
+            format!("gadget_id = {PLATFORM}, route_id = {EMPTY_ROUTE}, start_route = false");
         let (mut harness, gadget) = watched(&route);
         start(&mut harness.world, gadget).unwrap();
         harness.advance(Duration::from_secs(3));

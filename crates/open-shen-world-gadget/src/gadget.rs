@@ -170,7 +170,8 @@ pub fn spawn_gadget(world: &mut World, spawn: GadgetSpawn) -> Result<Entity, Spa
         .ok_or(SpawnError::UnknownGadget(spawn.gadget_id))?;
     let kind = GadgetType::from_name(&row.gadget_type);
     // Official `Gadget::init` refuses any gadget here; drops and client gadgets still spawn bare.
-    let refused = spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
+    let refused =
+        spawn.script.is_some() && gadget_combat(data.gadget(), row, spawn.level).is_none();
     if refused {
         return Err(SpawnError::NoGadgetCurve(spawn.gadget_id, spawn.level));
     }

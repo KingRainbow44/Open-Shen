@@ -198,12 +198,21 @@ mod tests {
 
         let matched = worktop_select(&cx, &selected(0, "3,133001,5"), &event);
         assert_eq!(matched, Some(Step::Add(1)));
-        assert_eq!(worktop_select(&cx, &selected(1, "3,133001,5"), &event), None);
-        assert_eq!(worktop_select(&cx, &selected(0, "3,133001,6"), &event), None);
+        assert_eq!(
+            worktop_select(&cx, &selected(1, "3,133001,5"), &event),
+            None
+        );
+        assert_eq!(
+            worktop_select(&cx, &selected(0, "3,133001,6"), &event),
+            None
+        );
         let gadget = world(QuestTrigger::GadgetDestroyed {
             gadget_id: GadgetId(1),
         });
-        assert_eq!(worktop_select(&cx, &selected(0, "3,133001,5"), &gadget), None);
+        assert_eq!(
+            worktop_select(&cx, &selected(0, "3,133001,5"), &gadget),
+            None
+        );
     }
 
     #[test]

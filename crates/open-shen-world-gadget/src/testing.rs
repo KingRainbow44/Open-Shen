@@ -13,12 +13,12 @@ use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
     DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetCurveInfo, GadgetCurveRow,
-    GadgetInteractRow, GadgetPropRow, GadgetRow,
-    GadgetTables, GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
-    MaterialRow, MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp,
-    NpcRow, NpcTables, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
+    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
+    PropGrowCurve, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,

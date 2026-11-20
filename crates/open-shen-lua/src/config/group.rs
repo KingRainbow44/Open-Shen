@@ -644,7 +644,9 @@ pools = {
 }
 "#;
         let path = "Scene/3/scene3_monster.pool.lua";
-        let pools = test_vm(&[(path, source)]).load_monster_pools(SceneId(3)).unwrap();
+        let pools = test_vm(&[(path, source)])
+            .load_monster_pools(SceneId(3))
+            .unwrap();
 
         assert_eq!(pools.len(), 1);
         assert_eq!(pools[0].pool_id, 1004);

@@ -209,7 +209,10 @@ impl Vm {
     }
 
     /// `Scene/<scene>/scene<scene>_monster.pool.lua`, the monster pools of pool tides.
-    pub fn load_monster_pools(&mut self, scene: SceneId) -> Result<Vec<MonsterPoolScript>, LuaError> {
+    pub fn load_monster_pools(
+        &mut self,
+        scene: SceneId,
+    ) -> Result<Vec<MonsterPoolScript>, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_monster.pool.lua");
         let result = self
             .run(&path)
