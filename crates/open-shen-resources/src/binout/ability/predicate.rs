@@ -134,6 +134,11 @@ impl PredicateKind {
     ];
 
     pub fn from_type(name: &str) -> Self {
+        // 018's name map may rename the 7.2 `$type` to Starlight's.
+        if name == "ByHealTag" {
+            return Self::HealTag;
+        }
+
         Self::SERVER
             .into_iter()
             .find(|kind| kind.type_name() == name)
@@ -633,6 +638,16 @@ mod tests {
         );
         let bare = one(r#"{ "$type": "EKFEGIIACOL" }"#);
         assert_eq!(bare.params, PredicateParams::Names(Vec::new()));
+    }
+
+    #[test]
+    fn the_heal_tag_check_also_parses_under_starlights_type_name() {
+        let renamed = one(r#"{ "$type": "ByHealTag", "healTags": ["Furina_GoddessStatue"] }"#);
+        assert_eq!(renamed.kind, PredicateKind::HealTag);
+        assert_eq!(
+            renamed.params,
+            PredicateParams::Names(vec!["Furina_GoddessStatue".to_owned()])
+        );
     }
 
     #[test]
