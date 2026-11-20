@@ -190,6 +190,8 @@ pub struct QuestBook {
     pub(crate) global_vars: BTreeMap<u32, i32>,
     /// Official `last_dungeon_settle_map_`: each dungeon's last settle since the login refresh.
     pub(crate) last_dungeon_settle: BTreeMap<DungeonId, DungeonSettle>,
+    /// Official `last_unsettled_dungeon_id`: cleared only by queued triggers, so a logout saves it.
+    pub(crate) unsettled_dungeon: Option<DungeonId>,
 }
 
 impl QuestBook {

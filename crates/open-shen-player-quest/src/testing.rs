@@ -99,6 +99,12 @@ pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
 pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
+/// Accepted only by a GM: finishes on dungeon 1001 finished, fails on dungeon 1002 failed.
+pub(crate) const DUNGEON_QUEST: QuestId = QuestId(91401);
+const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
+/// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
+pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
+const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -348,6 +354,7 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    subs.extend(dungeon_subs(&state, &level));
     subs.extend(task_subs(&state, &level));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
@@ -370,6 +377,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BARGAIN_MAIN, PlayMode::All),
         main_row(TALK_BLOCKED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
+        main_row(DUNGEON_MAIN, PlayMode::All),
+        main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
@@ -827,6 +836,26 @@ fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>)
         ..AvatarSkillRow::default()
     };
     (traveler, vec![common, wind], vec![skill])
+}
+
+fn dungeon_subs(
+    state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>,
+    level: &dyn Fn() -> Vec<QuestCond>,
+) -> Vec<SubQuestRow> {
+    let finished_1001 = content(QuestContentType::FinishDungeon, &[1001, 0]);
+    let mut gm_only = sub(
+        DUNGEON_QUEST,
+        DUNGEON_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    gm_only.finish_cond = vec![finished_1001.clone()];
+    gm_only.fail_cond = vec![content(QuestContentType::FailDungeon, &[1002, 0])];
+    let mut conds = level();
+    conds.extend(state(DUNGEON_QUEST, QuestState::Finished));
+    let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
+    after.finish_cond = vec![finished_1001];
+    vec![gm_only, after]
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

@@ -66,8 +66,17 @@ fn settled_now(cx: &ContentCx, content: &QuestContent, settle: DungeonSettle) ->
 mod tests {
     use open_shen_resources::QuestContentType;
 
+    use open_shen_types::{QuestId, SceneId};
+
     use super::*;
-    use crate::testing::{Harness, MAIN, QUEST, content};
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
+    use crate::state::QuestState;
+    use crate::testing::{
+        DUNGEON_AFTER, DUNGEON_QUEST, Harness, MAIN, QUEST, TestHandlers, content,
+    };
+    use crate::trigger::Entered;
 
     const TEMPLE: DungeonId = DungeonId(1001);
 
@@ -88,6 +97,66 @@ mod tests {
     fn settled(harness: &mut Harness, dungeon: DungeonId, settle: DungeonSettle) {
         let mut book = harness.world.get_mut::<QuestBook>(harness.player).unwrap();
         book.last_dungeon_settle.insert(dungeon, settle);
+    }
+
+    fn accept_by_gm(harness: &mut Harness, quest: QuestId) {
+        harness.push(QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+    }
+
+    #[test]
+    fn a_dungeon_entered_stays_unsettled_until_its_settle_or_another_scene() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let entered = QuestTrigger::EnterDungeon { dungeon_id: TEMPLE };
+        let elsewhere = QuestTrigger::EnterScene {
+            scene_id: SceneId(3),
+            kind: Entered::MyWorld,
+        };
+        let finished = QuestTrigger::FinishDungeon { dungeon_id: TEMPLE };
+        let mut after = |trigger| {
+            crate::trigger(&mut harness.world, player, trigger);
+            harness.book().unsettled_dungeon
+        };
+
+        assert_eq!(after(entered), Some(TEMPLE));
+        assert_eq!(after(finished), None);
+        assert_eq!(after(entered), Some(TEMPLE));
+        assert_eq!(after(elsewhere), None);
+    }
+
+    #[test]
+    fn a_settle_recorded_before_login_finishes_a_live_quest_in_the_login_refresh() {
+        let mut harness = Harness::new();
+        accept_by_gm(&mut harness, DUNGEON_QUEST);
+        settled(&mut harness, TEMPLE, DungeonSettle::Finished);
+
+        harness.login();
+
+        let finished = state(&harness.world, harness.player, DUNGEON_QUEST);
+        assert_eq!(finished, QuestState::Finished);
+        assert!(harness.book().last_dungeon_settle.is_empty());
+    }
+
+    #[test]
+    fn a_quest_started_inside_the_login_refresh_ignores_the_recorded_settle() {
+        let mut harness = Harness::new();
+        harness.handlers(TestHandlers::Refuse);
+        accept_by_gm(&mut harness, DUNGEON_QUEST);
+        harness.push(QuestOp::Finish {
+            quest: DUNGEON_QUEST,
+        });
+        harness.handlers(TestHandlers::Accept);
+        settled(&mut harness, TEMPLE, DungeonSettle::Finished);
+
+        harness.login();
+
+        let after = harness.book().quest(DUNGEON_AFTER).unwrap();
+        assert_eq!(after.state, QuestState::Unfinished);
+        assert_eq!(after.finish_progress, [0]);
     }
 
     #[test]

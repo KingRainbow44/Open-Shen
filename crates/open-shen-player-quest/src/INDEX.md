@@ -169,11 +169,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
-  update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
-  child states recorded, parent fail and cancel that drop the parent, rollback of a rewind step,
-  `settle` (official `checkAndUpdateState`), every state change as a content event, and the
-  `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
-  `start_all` (official `tryStartAllQuest`, at login and on every level-up).
+  update), finish and fail with post quests and the chapter end, remove (its scene range
+  dropped), parent finish with the child states recorded, parent fail and cancel that drop the
+  parent, rollback of a rewind step, `settle` (official `checkAndUpdateState`), every state change
+  as a content event, and the `Login` refresh that refreshes contents, clears the last dungeon
+  settles, accepts entrances and children whose conds hold, and `start_all` (official
+  `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest
@@ -195,8 +196,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all`, `is_queued`, the official `QuestOperator` queue and guard
   with its 2000 op drain cap.
-- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles;
-  quests whose row vanished are dropped, progress counters are fitted to the row.
+- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles (a
+  dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
+  vanished are dropped, progress counters are fitted to the row.
+  - [ ] **In-game:** on a quest step that fails when its domain fails (Act I's temple steps once
+    trial avatars exist), log out inside the domain and log back in; the step fails and rolls
+    back instead of staying stuck.
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
   (`player-quest/daily-tasks`, a task the pack lacks dropped), `RAND_TASKS`
@@ -244,7 +249,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, the world intents it logs, and `run_exec`.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
-  (a dungeon settle recorded first), `lua_notify` (official `onLuaNotifyQuest`'s
+  (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
+  scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s
   content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,

@@ -96,15 +96,32 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         QuestTrigger::LevelTag { .. } => {
             accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
         }
+        QuestTrigger::EnterScene { .. } => set_unsettled(world, player, None),
+        QuestTrigger::EnterDungeon { dungeon_id } => set_unsettled(world, player, Some(dungeon_id)),
         QuestTrigger::FinishDungeon { dungeon_id } => {
+            set_unsettled(world, player, None);
             record_settle(world, player, dungeon_id, DungeonSettle::Finished);
         }
         QuestTrigger::FailDungeon { dungeon_id } => {
+            set_unsettled(world, player, None);
             record_settle(world, player, dungeon_id, DungeonSettle::Failed);
         }
         _ => {}
     }
     update(world, player, ContentEvent::World(trigger));
+}
+
+/// Official toBin's unsettled run; written only on a change, so a save is not redone for nothing.
+fn set_unsettled(world: &mut World, player: Entity, dungeon: Option<DungeonId>) {
+    let unchanged = world
+        .get::<QuestBook>(player)
+        .is_none_or(|book| book.unsettled_dungeon == dungeon);
+    if unchanged {
+        return;
+    }
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.unsettled_dungeon = dungeon;
+    }
 }
 
 /// Official `onFinishDungeon` and `onFailDungeon`: the last settle, kept until the login refresh.

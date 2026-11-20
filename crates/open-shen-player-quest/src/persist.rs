@@ -61,13 +61,23 @@ pub(crate) fn to_bin(book: &QuestBook) -> QuestCompBin {
             .iter()
             .map(|(&key, &value)| (key, value))
             .collect(),
-        last_dungeon_settle: book
-            .last_dungeon_settle
-            .iter()
-            .map(|(dungeon, settle)| (dungeon.0, settle.code()))
-            .collect(),
+        last_dungeon_settle: last_dungeon_settle(book),
         ..Default::default()
     }
+}
+
+/// Official `onLogin` fails `last_unsettled_dungeon_id`; saving it as failed has the same effect.
+fn last_dungeon_settle(book: &QuestBook) -> BTreeMap<u32, u32> {
+    let mut saved: BTreeMap<u32, u32> = book
+        .last_dungeon_settle
+        .iter()
+        .map(|(dungeon, settle)| (dungeon.0, settle.code()))
+        .collect();
+
+    if let Some(dungeon) = book.unsettled_dungeon {
+        saved.insert(dungeon.0, DungeonSettle::Failed.code());
+    }
+    saved
 }
 
 fn quest_to_bin(quest: &SubQuest) -> SubQuestBin {
@@ -227,8 +237,12 @@ fn fit(quest: QuestId, mut progress: Vec<u32>, len: usize) -> Vec<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::state;
+    use crate::gate::Gate;
+    use crate::ops::{AcceptSource, QuestOp};
     use crate::state::Done;
-    use crate::testing::{CHAPTER, MAIN, NEXT, QUEST, test_tables};
+    use crate::testing::{CHAPTER, DUNGEON_QUEST, Harness, MAIN, NEXT, QUEST, test_tables};
+    use crate::trigger::{QuestTrigger, trigger};
 
     fn sample() -> QuestBook {
         let mut book = QuestBook::default();
@@ -284,6 +298,30 @@ mod tests {
         book.last_dungeon_settle
             .insert(DungeonId(1003), DungeonSettle::Failed);
         book
+    }
+
+    #[test]
+    fn a_dungeon_left_unsettled_is_saved_as_failed_and_fails_its_quest_at_login() {
+        let mut harness = Harness::new();
+        harness.push(QuestOp::Accept {
+            quest: DUNGEON_QUEST,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+        let entered = QuestTrigger::EnterDungeon {
+            dungeon_id: DungeonId(1002),
+        };
+        trigger(&mut harness.world, harness.player, entered);
+        harness.settle();
+
+        let bin = to_bin(harness.book());
+        let book = from_bin(bin, &test_tables()).unwrap();
+        harness.world.entity_mut(harness.player).insert(book);
+        harness.login();
+
+        let failed = state(&harness.world, harness.player, DUNGEON_QUEST);
+        assert_eq!(failed, QuestState::Failed);
+        assert!(harness.book().last_dungeon_settle.is_empty());
     }
 
     #[test]
