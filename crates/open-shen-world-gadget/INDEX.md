@@ -285,7 +285,8 @@ monster weapons and the monster death pipeline.
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
-  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
+  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`, one failing official init
+  is kept half built), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
   `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group, run before the stop notify, and stops
   at `reachStop` points. A one
@@ -325,7 +326,8 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
-- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
+- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
+  failed init: reversed,
   reciprocated, leg times by the next point's velocity; `from_point_array`, official
   `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and

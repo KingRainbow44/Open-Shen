@@ -68,6 +68,10 @@ pub(crate) const ALONG_X: u32 = 7;
 pub(crate) const ALONG_Z: u32 = 8;
 /// One way along x from 150 to 190 at 10 m/s: a stop at point 2, a reach event and stop at 4.
 pub(crate) const SEELIE_ROUTE: u32 = 9;
+/// Fails official `PlatformRoute::init` at its still second point, keeping (160, 0, 150) only.
+pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
+/// A route with no points, half built as well.
+pub(crate) const EMPTY_ROUTE: u32 = 11;
 /// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
 pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
@@ -700,6 +704,15 @@ fn routes() -> SceneRoutes {
                 vec![point(150.0, 150.0, 2.0), point(150.0, 170.0, 2.0)],
             ),
             route(SEELIE_ROUTE, seelie),
+            route(
+                HALF_BUILT_ROUTE,
+                vec![
+                    point(160.0, 150.0, 2.0),
+                    point(170.0, 150.0, 0.0),
+                    point(180.0, 150.0, 2.0),
+                ],
+            ),
+            route(EMPTY_ROUTE, Vec::new()),
         ],
     };
     SceneRoutes::from_files(

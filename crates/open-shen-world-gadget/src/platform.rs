@@ -245,6 +245,9 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
 
     let scene = world.get::<SceneRoot>(scene)?.id;
     let route = scene_route(&world.resource::<GameData>().0, scene, platform.route_id)?;
+    if route.half_built {
+        return None;
+    }
     // Official also turns to the point on a `ROT_ROUND` route, a field 017 does not read.
     let at = route.position(platform.start_index)?;
     platform.from = at;
@@ -295,14 +298,18 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     let simulated = simulate(&route, platform, at, now);
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.run = PlatformRun::Stopped;
-    platform.start_scene_ms = now;
-    platform.last_update_ms = now;
-    platform.stop_scene_ms = now;
-    platform.start_index = simulated.index;
-    platform.route_time_ms = simulated.route_time_ms;
-    platform.point_id = simulated.point_id;
+    if !simulated.failed {
+        platform.start_scene_ms = now;
+        platform.last_update_ms = now;
+        platform.stop_scene_ms = now;
+        platform.start_index = simulated.index;
+        platform.route_time_ms = simulated.route_time_ms;
+        platform.point_id = simulated.point_id;
+    }
     let timer = platform.reach_timer.take();
-    move_to(world, gadget, &route, &simulated);
+    if !simulated.failed {
+        move_to(world, gadget, &route, &simulated);
+    }
     if let Some(timer) = timer {
         cancel(world, timer);
     }
@@ -332,8 +339,11 @@ pub fn set_route(world: &mut World, gadget: Entity, route_id: u32) -> Result<(),
     }
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     platform.route_id = route_id;
-    // Official keeps the new id even when `initRouteState` finds no such route.
+    // Official keeps the new id, even a half built route, when `initRouteState` fails.
     let new = route(world, gadget)?;
+    if new.half_built {
+        return Err(GadgetError::UnknownRoute(route_id));
+    }
     let now = scene_time(world, gadget);
     let at = pose(world, gadget);
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
@@ -361,7 +371,9 @@ pub fn set_route_index_to_next(world: &mut World, gadget: Entity) -> Result<(), 
         return Err(GadgetError::Started(gadget));
     }
 
-    platform.start_index = route.next(platform.start_index);
+    platform.start_index = route
+        .next_route_index(platform.start_index)
+        .ok_or(GadgetError::UnknownRoute(platform.route_id))?;
     Ok(())
 }
 
@@ -408,10 +420,7 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
 }
 
 fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32) -> Option<SimRoute> {
-    data.scene()
-        .routes
-        .get(scene, route_id)
-        .and_then(SimRoute::new)
+    data.scene().routes.get(scene, route_id).map(SimRoute::new)
 }
 
 fn start_temp_route(platform: &mut Platform, route: &SimRoute, at: Pose, now: u32) {
@@ -431,6 +440,10 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     let at = pose(world, gadget);
     let mut platform = world.get_mut::<Platform>(gadget).unwrap();
     let simulated = simulate(route, &platform, at, now);
+    if simulated.failed {
+        return simulated;
+    }
+
     platform.last_update_ms = now;
     platform.start_index = simulated.index;
     platform.route_time_ms = simulated.route_time_ms;
@@ -914,7 +927,8 @@ mod tests {
     use super::*;
     use crate::state::revert_to_script;
     use crate::testing::{
-        ALONG_X, ALONG_Z, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, SEELIE_ROUTE, gadget_script,
+        ALONG_X, ALONG_Z, EMPTY_ROUTE, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
+        POINT_ARRAY, SEELIE_ROUTE, gadget_script,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1210,6 +1224,57 @@ mod tests {
         assert_eq!(info.route_id, 0, "official sends no id without a route");
         let started = start(&mut harness.world, gadget);
         assert!(matches!(started, Err(GadgetError::UnknownRoute(99))));
+    }
+
+    #[test]
+    fn a_half_built_route_travels_to_its_point_then_stays_there() {
+        let route = format!("gadget_id = {PLATFORM}, route_id = {HALF_BUILT_ROUTE}, start_route = false");
+        let (mut harness, gadget) = watched(&route);
+        start(&mut harness.world, gadget).unwrap();
+        assert_eq!(harness.sent::<PlatformStartRouteNotify>().len(), 1);
+
+        for _ in 0..2 {
+            harness.advance(Duration::from_secs(10));
+            let route = route_of(&harness, gadget);
+            update_and_check(&mut harness.world, gadget, &route);
+            assert_eq!(pos(&harness, gadget), Vec3::new(160.0, 0.0, 150.0));
+        }
+
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.route_id, HALF_BUILT_ROUTE);
+        stop(&mut harness.world, gadget).unwrap();
+        assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
+    }
+
+    #[test]
+    fn an_empty_route_starts_and_stops_without_moving() {
+        let route = format!("gadget_id = {PLATFORM}, route_id = {EMPTY_ROUTE}, start_route = false");
+        let (mut harness, gadget) = watched(&route);
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(3));
+        stop(&mut harness.world, gadget).unwrap();
+
+        assert_eq!(pos(&harness, gadget), AT);
+        assert_eq!(harness.sent::<PlatformStartRouteNotify>().len(), 1);
+        let stops = harness.sent::<PlatformStopRouteNotify>();
+        assert_eq!(stops.len(), 1);
+        let info = stops[0].1.platform.as_ref().unwrap();
+        assert_eq!((info.route_id, info.stop_scene_time), (EMPTY_ROUTE, 0));
+        assert!(set_route_index_to_next(&mut harness.world, gadget).is_err());
+    }
+
+    #[test]
+    fn a_change_to_a_half_built_route_keeps_it_and_sends_nothing() {
+        let (mut harness, gadget) = watched(&config_platform(false));
+        let changed = set_route(&mut harness.world, gadget, HALF_BUILT_ROUTE);
+        assert!(changed.is_err());
+        assert!(harness.sent::<PlatformChangeRouteNotify>().is_empty());
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.route_id, HALF_BUILT_ROUTE);
+    }
+
+    fn route_of(harness: &Harness, gadget: Entity) -> SimRoute {
+        route(&harness.world, gadget).unwrap()
     }
 
     #[test]

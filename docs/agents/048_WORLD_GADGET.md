@@ -854,10 +854,18 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `(int)(1000 * waitTime)`, each point's `to_next_ms` is `(int)(distance * 1000 / velocity)` of
   the next point (the next index wraps), and `total_ms` sums `wait + to_next` over every point of a
   `Loop` or `Reciprocate` route and over all but the last of a `OneWay` one. A waypoint below
-  `targetVelocity` 1.19e-7 fails official's init; that route, or one with no points, is treated as
-  undefined here (agent: official keeps the half-built route, which never advances, and no 7.1-era
-  platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
-  only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
+  `targetVelocity` 1.19e-7 fails official's init, and so does a route with no points; official
+  keeps that route half built (human, 2026-11-19: "follow official"), and so does `SimRoute`
+  (`half_built`): only the points before the failing one, unreversed and unmirrored, every
+  `to_next_ms` and `total_ms` 0, so a start still travels the temp route to point `start_index`
+  and then stays there. A simulation whose `start_index` is not a point fails (`failed`): an update
+  then writes and moves nothing and arms no timer, and a stop still stops and sends its notify
+  without touching index, times or position. A half built route keeps `route_id` in
+  `platform_info`; `set_route` to one keeps the id and the route but is refused with nothing sent
+  (official `initRouteState` returns -1 there); `last_point` does not move to it; and
+  `set_route_index_to_next` sets 0 (a half built point's `route_index`), or refuses on no next
+  point. A `Config` platform has a route
+  only when the row exists: `route_id` 0 or an undefined id is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
   the script position; a restored platform with a saved route, or a flow disk platform under
   `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
@@ -2215,3 +2223,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `raise_now`, so a reach stop's triggers run before `stop` sends `PlatformStopRouteNotify`. Test
   `a_reach_stop_runs_its_triggers_before_the_stop_notify` (with a `RecordSent` probe in
   `testing.rs`), seen failing first.
+- [11-20-2026] (01:12:40) Human answer (2026-11-19) on a route that fails official init, "follow
+  official (keep it half-built)": `SimRoute::new` always builds, half built on a too slow
+  waypoint or no points; `simulate` reports `failed` on a missing point, which `update` and `stop`
+  honour as official; `set_route`, `last_point` and `set_route_index_to_next` follow official
+  `initRouteState` and `getNextPoint`. Tests
+  `a_half_built_route_travels_to_its_point_then_stays_there`,
+  `an_empty_route_starts_and_stops_without_moving` and
+  `a_change_to_a_half_built_route_keeps_it_and_sends_nothing`, seen failing first, and
+  `a_still_waypoint_leaves_the_route_half_built_with_the_points_before_it`.
