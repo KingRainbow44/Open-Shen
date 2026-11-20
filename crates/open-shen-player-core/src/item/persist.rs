@@ -6,7 +6,7 @@ use open_shen_types::{Guid, ItemId};
 use tracing::{error, warn};
 
 use super::cooldown::ItemCooldowns;
-use super::equipment::{EquipLock, Reliquary, Weapon};
+use super::equipment::{EquipLock, Reliquary, TrialEquip, Weapon};
 use super::stacks::{Currency, CurrencyDebt, ItemHistory, ItemStacks, Stack};
 use crate::proto::{ItemCompBin, ReliquaryBin, StackBin, WeaponBin};
 
@@ -181,7 +181,9 @@ fn debt_from_bin(bins: &BTreeMap<u32, u32>) -> CurrencyDebt {
 }
 
 fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
-    let relic = object.get::<Reliquary>()?;
+    let relic = object
+        .get::<Reliquary>()
+        .filter(|_| !object.contains::<TrialEquip>())?;
     Some(ReliquaryBin {
         guid: guid.0,
         item_id: relic.item_id.0,
@@ -195,7 +197,9 @@ fn reliquary_to_bin(guid: Guid, object: EntityRef) -> Option<ReliquaryBin> {
 }
 
 fn weapon_to_bin(guid: Guid, object: EntityRef) -> Option<WeaponBin> {
-    let weapon = object.get::<Weapon>()?;
+    let weapon = object
+        .get::<Weapon>()
+        .filter(|_| !object.contains::<TrialEquip>())?;
     let locked = object.get::<EquipLock>() == Some(&EquipLock::Locked);
     Some(WeaponBin {
         guid: guid.0,
@@ -216,7 +220,7 @@ mod tests {
 
     use super::*;
     use crate::basic::testing::{AQUILA_FAVONIA, DULL_BLADE, Harness, NOW, RELIC, UID};
-    use crate::item::{EquipInit, count, grant, grant_equipment, item_proto};
+    use crate::item::{EquipInit, TrialGear, count, grant, grant_equipment, item_proto};
 
     const MORA: ItemId = ItemId(202);
 
@@ -305,6 +309,34 @@ mod tests {
             .unwrap();
         assert_eq!(world.get::<EquipLock>(aquila), Some(&EquipLock::Locked));
         assert!(world.get::<EquipSummary>(aquila).is_some());
+    }
+
+    #[test]
+    fn trial_gear_is_not_saved() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let holder = spawn_object(&mut harness.world, player, Guid::new(UID, 7)).unwrap();
+        let weapon = Weapon {
+            item_id: DULL_BLADE,
+            level: 1,
+            exp: 0,
+            promote_level: 0,
+            refinement: 0,
+        };
+        let gear = TrialGear::Weapon(weapon);
+        crate::item::spawn_trial_equip(&mut harness.world, player, holder, gear).unwrap();
+        grant_equipment(
+            &mut harness.world,
+            player,
+            AQUILA_FAVONIA,
+            EquipInit::NEW_WEAPON,
+        );
+        let envelope = harness.snapshot();
+
+        let blob = &envelope.components[ITEMS.tag];
+        let bin = ItemCompBin::decode(&blob.data).unwrap();
+        let saved: Vec<u32> = bin.weapons.iter().map(|weapon| weapon.item_id).collect();
+        assert_eq!(saved, [AQUILA_FAVONIA.0]);
     }
 
     fn relics(harness: &mut Harness) -> Vec<(Guid, Reliquary, EquipLock)> {

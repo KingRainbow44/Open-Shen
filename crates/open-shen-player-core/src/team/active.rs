@@ -25,6 +25,7 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
     out.cur_avatar_team_id = teams.current.0;
     out.backup_avatar_team_order_list = teams.backup_order.iter().map(|id| id.0).collect();
     out.choose_avatar_guid = avatar::choose_avatar(world, player).map_or(0, |guid| guid.0);
+    out.temp_avatar_guid_list = avatar::trial::temp_guid_list(world, player);
 }
 
 /// Every preset with the guids this player's pack shows.
@@ -52,7 +53,7 @@ fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
         .collect()
 }
 
-/// Writes `ActiveTeam` from the selected preset; an equal team is not rewritten.
+/// Official `getAvatarTeamWithTempAvatar`: the preset less stood-in avatars, then the trials.
 pub(crate) fn write_active(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
@@ -62,15 +63,22 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
         .get(&teams.current)
         .cloned()
         .unwrap_or_default();
-    let resolve = |guid: Guid| avatar::by_guid(world, player, guid);
+    let trials = avatar::trial::trial_avatars(world, player);
+    let avatar_id = |avatar: Entity| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+    let stood_in: Vec<_> = trials
+        .iter()
+        .filter_map(|(_, trial)| avatar_id(*trial))
+        .collect();
     let avatars: Vec<Entity> = preset
         .avatars
         .iter()
-        .filter_map(|guid| resolve(*guid))
+        .filter_map(|guid| avatar::by_guid(world, player, *guid))
+        .filter(|avatar| avatar_id(*avatar).is_none_or(|id| !stood_in.contains(&id)))
+        .chain(trials.iter().map(|(_, trial)| *trial))
         .collect();
     let current = preset
         .last_current
-        .and_then(resolve)
+        .and_then(|guid| avatar::by_guid_with_trials(world, player, guid))
         .filter(|avatar| avatars.contains(avatar))
         .or_else(|| avatars.first().copied());
     let active = current.map(|current| ActiveTeam { avatars, current });
@@ -84,6 +92,46 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
         }
         _ => {}
     }
+}
+
+/// Official `delTrialAvatar`'s replacement: a lead in `gone` hands `last_current` to the new lead.
+pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Guid]) {
+    write_active(world, player);
+
+    let Some(teams) = world.get::<Teams>(player) else {
+        return;
+    };
+    let current = teams.current;
+    let led = teams
+        .presets
+        .get(&current)
+        .and_then(|preset| preset.last_current)
+        .is_some_and(|guid| gone.contains(&guid));
+    if !led {
+        return;
+    }
+
+    let lead = world
+        .get::<ActiveTeam>(player)
+        .and_then(|team| world.get::<ObjectGuid>(team.current))
+        .map(|guid| guid.0);
+    if let Some(mut teams) = world.get_mut::<Teams>(player)
+        && let Some(preset) = teams.presets.get_mut(&current)
+    {
+        preset.last_current = lead;
+    }
+}
+
+/// Official `syncCurAvatarTeamToSceneTeam` targeting `guid`: it leads the selected team.
+pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
+    let Some(mut teams) = world.get_mut::<Teams>(player) else {
+        return;
+    };
+    let current = teams.current;
+    if let Some(preset) = teams.presets.get_mut(&current) {
+        preset.last_current = Some(guid);
+    }
+    write_active(world, player);
 }
 
 /// Official `PlayerAvatarComp::init`, with gone, repeated and surplus guids dropped first.

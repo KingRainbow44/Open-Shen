@@ -63,7 +63,8 @@ pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, CurveInfo,
-    InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType,
+    InherentProudSkillOpen, PropGrowCurve, ProudSkillRow, QualityType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 pub use excel::bargain::BargainRow;
 pub use excel::combat::{

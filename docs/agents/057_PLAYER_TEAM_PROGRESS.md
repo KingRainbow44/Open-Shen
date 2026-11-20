@@ -881,3 +881,24 @@ None.
   `ScenePointUnlockNotify` with `locked_point_list`, nothing when a point lacks a config (official
   `PlayerSceneComp::lockPoint(scene, list, is_notify)`); `lock_point` is its one-point form. The
   quest `LOCK_POINT` exec calls it.
+- [11-20-2026] (02:40:00) Trial team design on `feat/player-core-trial-avatars`, official 3.4
+  (`getAvatarTeamWithTempAvatar`, `notifyTempAvatarTeam`, `syncCurAvatarTeamToSceneTeam`),
+  correcting `OverrideSource::Trial` above: official appends the temp (trial) avatars to the
+  selected team instead of pushing an override. `write_active` writes the preset's avatars,
+  minus those sharing an avatar id with a trial avatar, then the trial avatars in guid order;
+  the current avatar is the preset's `last_current` when it is in that list, else the first.
+  Granting sets `last_current` to the trial avatar (official sync with the trial as target);
+  a `last_current` naming a trial avatar is dropped on `Spawned` with the other strays.
+  `fill_avatar_data` fills `temp_avatar_guid_list`; `change_avatar` and the seam's field check
+  find trial avatars too, so the player can switch to one. Presets still take formal avatars
+  only. Not built: `TeamMode`, the co-op team and other overrides, the quest lock team.
+- [11-20-2026] (02:51:05) Trial team built as designed above on `feat/player-core-trial-avatars`:
+  `write_active` appends the trial avatars, `lead_with` makes a granted one current,
+  `fill_avatar_data` fills `temp_avatar_guid_list`, and `change_avatar` with the game seam's
+  field check accept a trial avatar. `TeamMode` stays unbuilt; nothing needs it yet.
+- [11-20-2026] (03:38:02) Trial team review fixes on `feat/player-core-trial-avatars`: `set_up_team`'s
+  `AvatarTeamUpdateNotify` and every `AvatarTeamAllDataNotify` carry
+  `temp_avatar_guid_list` (official `notifyAvatarTeam` and `notifyAvatarTeamAllData`);
+  `set_up_team` finds a trial current avatar and lets it lead a current team it is not listed
+  in (official `setUpAvatarTeam` with `temp_avatar_guid_set_`); a removed leading trial
+  avatar's `last_current` moves to the new lead, the team's first (`write_active_without`).

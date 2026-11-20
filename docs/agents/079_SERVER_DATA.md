@@ -842,3 +842,70 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
   hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
 - **Recorded:** `[11-20-2026]` plan 056, `fix/player-core-answer-batch`.
+
+### Trial avatar loadouts
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`crates/open-shen-player-core/src/avatar/trial.rs`),
+  `059_QUEST_HANDLERS.md` (`crates/open-shen-player-quest/src/exec/trial.rs`).
+- **Missing:** the server columns of `TrialAvatarExcelConfigData`: `trialWeaponParamList`
+  (weapon id, level, promote level), `trialReliquaryList`, `trialTalentList`,
+  `trialInherentProudSkillList`, `trialCoreProudSkillLevel`, `trialAvatarSkillLevel` and the
+  `isTrial*UseTemplate` flags; and `QuestExcelConfigData.trialAvatarList`, the sub quests that
+  keep a trial avatar across a relog. Today the weapon is the avatar row's `initialWeapon` at
+  the trial level, the skill levels, talents and artifacts come from the template of the trial
+  level, and a trial avatar survives a relog while its granting main quest runs.
+- **Why server-side:** the 7.2 client's `TrialAvatarExcelConfigData` carries only
+  `trialAvatarId`, `trialAvatarParamList`, `isDynamicLevel`, `trialSkillDepotId`,
+  `specifiedCostumeId` and four unnamed fields, and its quest data has no `trialAvatarList`; the
+  client gets the loadout in the avatar's `AvatarInfo`.
+- **Packets:** `AvatarAddNotify` (down, 3231), sent when a quest's `GRANT_TRIAL_AVATAR` runs (306
+  to 308 and 394 in the Prologue): `avatar.trial_avatar_info.trial_avatar_id`,
+  `trial_equip_list[]` (`item_id`, `equip.weapon.level`, `promote_level`, `affix_map`;
+  `equip.reliquary.level`, `main_prop_id`, `append_prop_id_list`), `skill_level_map`,
+  `talent_id_list`, `inherent_proud_skill_list`, `core_proud_skill_level`, and the level and
+  promote level in `prop_map` (4001, 1002); `AvatarDataNotify` (down, 20143) at login, whose
+  `avatar_list` still holds the trial avatar or not, and `temp_avatar_guid_list`.
+- **Derivation:** one recording per trial id, at world level 0 (where the dynamic level equals
+  the row's): the weapon id and levels give `trialWeaponParamList`, the artifacts match
+  `TrialReliquaryExcelConfigData` rows by item, level and props (a full match means the template
+  flag, else the row's own list), the talents and proud skills index into the depot's lists.
+  For `trialAvatarList`, relog during each sub quest between the grant and the removal and note
+  whether `AvatarDataNotify` lists the trial avatar.
+- **Recoverable:** full for the loadout; partial for `trialAvatarList` (only the sub quests a
+  recording relogs in).
+- **Recorded:** `[11-20-2026]` plans 056 and 059, `feat/player-core-trial-avatars`.
+- `[11-20-2026]` 059: the keep rule's stand-in is now the granting sub quest still finished in
+  a running main, or still unfinished when its begin exec granted it (20101's 2010102, the one
+  begin exec grant in the 7.2 data) (`TrialAvatarBin.grant_quest`), checked with notifies after
+  every quest op drain (official `afterQuestOpProcessed` calls `checkAndClearInvalidTrialAvatar`)
+  and silently at login (official `checkAndClearInvalidInformalAvatarOnLogin`), not only at
+  login. For
+  `trialAvatarList`, also note when `AvatarDelNotify` (down, unmapped) arrives without a
+  `REMOVE_TRIAL_AVATAR` step: the step that ended is the last one in the list.
+
+### Trial avatar combat force
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`crates/open-shen-player-core/src/avatar/force.rs`,
+  `trial.rs`).
+- **Missing:** how the 7.2 server weighs a trial avatar against a fielded formal avatar of the
+  same id. 3.4 compares `calcAvatarCombatForce` times `calcCombatForceComparisonFactor` of both,
+  with `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios; the 7.2 pack adds
+  `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM_V2` (`1,18,20,15000,12000,20000,10000,25000,45,2`, ten
+  values, order unknown) and sets `CONST_VALUE_QUEST_TRIAL_AVATAR_COMBAT_FORCE_CONVERT_RATIO`
+  to 0.9, which 3.4 defines but never reads. Today the 3.4 formula runs on the 7.2 nine-value
+  row and the ratio and V2 are unused.
+- **Why server-side:** the comparison runs only on the server; the 7.2 client has the two
+  constants' enum names (4718 and 150) and no code that reads them, and no reference server
+  implements either.
+- **Packets:** `AvatarDataNotify` (down, 20143) at login, for the formal avatar's `prop_map`,
+  `fight_prop_map`, `skill_level_map`, `talent_id_list` and
+  `proud_skill_extra_level_map`; `AvatarAddNotify` (down, 3231) or its absence, and
+  `AvatarTeamUpdateNotify` (down, unmapped) `temp_avatar_guid_list`, when a quest's
+  `GRANT_TRIAL_AVATAR` runs with that formal avatar in the party (306 to 308: Amber, Kaeya,
+  Lisa).
+- **Derivation:** repeat the grant with the owned character at different levels, skill levels,
+  constellations and artifacts; each recording gives one side of the threshold where the trial
+  avatar stops being granted. Fit the V2 weights and the 0.9 ratio (likely a multiplier on one
+  side) to the thresholds; several recordings per character.
+- **Recoverable:** partial (thresholds bound the formula, the exact form stays a fit).
+- **Recorded:** `[11-20-2026]` plan 056, `feat/player-core-trial-avatars`.

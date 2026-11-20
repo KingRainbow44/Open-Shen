@@ -13,6 +13,7 @@ message AvatarBin
   field 19 trace_effect_id uint32 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
+  field 4 trials TrialAvatarBin repeated
   field 5 trace_effects uint32 repeated
   field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
@@ -93,6 +94,12 @@ message TeamPresetBin
   field 1 avatars fixed64 repeated
   field 2 name string implicit
   field 3 last_current fixed64 implicit
+message TrialAvatarBin
+  field 1 guid fixed64 implicit
+  field 2 trial_id uint32 implicit
+  field 3 grant_reason uint32 implicit
+  field 4 grant_id uint32 implicit
+  field 5 grant_quest uint32 implicit
 message WeaponBin
   field 1 guid fixed64 implicit
   field 2 item_id uint32 implicit

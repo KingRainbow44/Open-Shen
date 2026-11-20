@@ -210,8 +210,8 @@ and info hooks, and the moderation callout.
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` handlers: official
   `checkIsInSafeStateForChangeTeam` (dungeon, transfer, current avatar alive), then player-core's
   team requests, with avatar life from world-combat. `ChangeAvatarReq` first needs the avatar
-  on the field (official `isMyAvatarInSceneTeam`, so only the co-op share). `ChangeTeamNameReq`
-  goes straight to player-core's `rename`.
+  on the field (official `isMyAvatarInSceneTeam`, so only the co-op share, trial avatars
+  included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
     and confirm; both join the field and the chosen one leads.
   - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,

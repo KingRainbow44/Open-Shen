@@ -60,9 +60,21 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
-  // 2 to 4 and 6 are kept for costumes, wings, trial gear and weapon skins.
+  // 2, 3 and 6 are kept for costumes, wings and weapon skins.
+  repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
   fixed64 choose_avatar_guid = 7;
+}
+
+// Official `TrialAvatar::toBin` keeps only the id and the grant; the rest is rebuilt on load.
+message TrialAvatarBin {
+  fixed64 guid = 1;
+  uint32 trial_id = 2;
+  // Official `TrialAvatarGrantRecord`: reason 1 is a quest, `grant_id` its main quest.
+  uint32 grant_reason = 3;
+  uint32 grant_id = 4;
+  // The granting sub quest, which the keep rule reads in place of the server-only list.
+  uint32 grant_quest = 5;
 }
 
 message AvatarBin {

@@ -9,8 +9,11 @@ The `player-core/teams` part: team presets and the active team written into the 
 
 ---
 
-- `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`),
-  `write_active`, the `Spawned` cleanup of preset guids and the official team fallbacks.
+- `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`, the
+  temp list of trial avatars included), `write_active` (official `getAvatarTeamWithTempAvatar`: the
+  preset less avatars a trial stands in for, then the trial avatars), `write_active_without`
+  (a removed lead's `last_current` moved to the new lead), `lead_with`, the `Spawned`
+  cleanup of preset guids and the official team fallbacks.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
     and the party setup screen shows four teams with the traveler in team one.
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
@@ -20,11 +23,13 @@ The `player-core/teams` part: team presets and the active team written into the 
   preset's `[game.player.teams]`), `TeamRules` (those limits with the 7.2
   `CONST_VALUE_CHANGE_AVATAR_CD` and `CONST_VALUE_TEAMNAME_MAX_LENGTH`), `init_first_team`.
 - `persist.rs`: `TEAMS`, the `player-core/teams` entry, preset names and backup order included.
-- `presets.rs`: The official team requests past the scene checks: `set_up_team`, `choose_team`,
+- `presets.rs`: The official team requests past the scene checks: `set_up_team` (a leading
+  trial avatar may stay current), `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
   `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
-  each change sends `AvatarTeamAllDataNotify` with the current team id).
+  each change sends `AvatarTeamAllDataNotify` with the current team id); the team notifies carry
+  the trial avatars' `temp_avatar_guid_list`.
   - [ ] **In-game:** add custom teams from the team screen until the client stops offering more,
     then remove one; the client stops at 16 custom teams (20 in all), team 20 can be set up and
     chosen, and the removed team is gone after a relog.

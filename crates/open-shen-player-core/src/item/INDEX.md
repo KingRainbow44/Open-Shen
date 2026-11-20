@@ -18,6 +18,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   with its guid and `initialLockState` lock, the artifact spawn with its rolled main and sub stats,
   `EquipSummary` for weapons and artifacts, `write_summaries`, which the avatars' `Spawned` hook
   runs, and `set_lock`, official `setEquipLockState`, whose store change carries the new lock.
+  `TrialEquip` and `spawn_trial_equip`: a trial avatar's gear, its child, so outside the bag.
   - [ ] **In-game:** lock a weapon in the bag, then unlock it; the lock icon shows and clears, and
     after a relog the weapon keeps the last state.
 - `grant.rs`: `grant`, `check_grant`, `check_loose`, `grant_or_mail` (`SendOverflowMail`),
@@ -91,7 +92,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   artifacts (owned, unlocked, not worn, named once; `pay` despawns them), `ItemsLost`; paying resin
   calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
-  history, the cooldowns and the currency debt.
+  history, the cooldowns and the currency debt; trial gear is not saved.
   - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
     log in; the bag shows the same artifact with the same stats.
   - [ ] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same

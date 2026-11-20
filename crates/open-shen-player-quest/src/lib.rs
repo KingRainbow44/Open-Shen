@@ -84,6 +84,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(PERSONAL_LINES);
     registrar.persist(RAND_TASKS);
     registrar.persist(COOP);
+    registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::unlock_finished_pictures);
     registrar.on_player(PlayerPhase::Login, daily::on_login);

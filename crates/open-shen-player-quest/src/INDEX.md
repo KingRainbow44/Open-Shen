@@ -127,6 +127,22 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
   `RANDOM_CLOSED_QUEST_VAR`.
+- `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
+  granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
+  `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials` (official
+  `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
+  a running main, or unfinished when its begin exec granted it), run with notifies after each
+  quest op drain and silently at `Login`.
+  - [ ] **In-game:** on a fresh account, reach the domain of main quest 306; the trial character
+    the quest grants is in the party, and once the quest removes it the party is back to the
+    traveler.
+  - [ ] **In-game:** in Act II's 20101, once the step that brings Diluc into the party starts,
+    log out and back in; Diluc is still in the party, with the same weapon, until the quest
+    removes him.
+  - [ ] **In-game:** in 306's domain with Amber in the party, log out and back in; you return
+    outside with Amber gone from the party, and entering the domain grants her again.
+  - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber
+    has left the party, and entering the domain again grants her again.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
@@ -163,10 +179,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh and picture repair,
-  the daily reset of
-  `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of
-  personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
+- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
+  quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
+  and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
+  `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
@@ -194,8 +210,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push` and `push_all`, `guarded`, `is_queued`, the official `QuestOperator` queue
-  and guard with its 2000 op drain cap.
+  `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
+  `afterQuestOpProcessed`), `guarded`, `is_queued`, the official `QuestOperator` queue and guard
+  with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
@@ -247,7 +264,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
-  and the built content table, the world intents it logs, and `run_exec`.
+  and the built content table, two trial avatar rows and a step whose begin exec grants one, the
+  world intents it logs, and `run_exec`.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s

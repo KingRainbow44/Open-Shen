@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::trial::TrialId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
@@ -41,6 +42,7 @@ use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
     BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
 use open_shen_types::{DropId, GroupId, TalkId};
 
@@ -108,6 +110,11 @@ const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
 /// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
+/// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
+pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
+const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
+/// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
+pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -358,6 +365,7 @@ pub(crate) fn test_tables() -> QuestTables {
     }];
     subs.push(progress);
     subs.extend(dungeon_subs(&state, &level));
+    subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
@@ -382,6 +390,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PROGRESS_MAIN, PlayMode::All),
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
+        main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
@@ -742,6 +751,33 @@ fn test_inference() -> InferenceTables {
     )
 }
 
+pub(crate) const TRIAL: TrialId = TrialId(1);
+pub(crate) const OTHER_TRIAL: TrialId = TrialId(2);
+const TRIAL_WEAPON: ItemId = ItemId(11101);
+
+/// Two level 1 trial avatars on one depot, holding a weapon with no stats.
+fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) {
+    let depot = SkillDepotId(90101);
+    let avatar = |id| AvatarRow {
+        id,
+        skill_depot_id: depot,
+        initial_weapon: TRIAL_WEAPON,
+        ..AvatarRow::default()
+    };
+    let trial = |id: TrialId, avatar: AvatarId| TrialAvatarRow {
+        trial_avatar_id: id.0,
+        trial_avatar_param_list: vec![avatar.0, 1],
+        ..TrialAvatarRow::default()
+    };
+    let (amber, kaeya) = (AvatarId(10000021), AvatarId(10000015));
+    let depot = AvatarSkillDepotRow {
+        id: depot,
+        ..AvatarSkillDepotRow::default()
+    };
+    let trials = vec![trial(TRIAL, amber), trial(OTHER_TRIAL, kaeya)];
+    (vec![avatar(amber), avatar(kaeya)], depot, trials)
+}
+
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let personal_line = OpenStateRow {
@@ -754,22 +790,38 @@ fn test_pack() -> ResourcePack {
         unlock_player_level: 0,
         unlock_main_quest_id: MainQuestId(0),
     };
-    let (traveler, depots, skills) = traveler_rows();
+    let (traveler, mut depots, skills) = traveler_rows();
     let picture = ProfilePictureRow {
         id: MAIN_PICTURE,
         unlock_type: ProfilePictureUnlockType::ByParentQuest,
         unlock_param: MAIN.0,
     };
+    let (mut avatars, depot, trials) = trial_tables();
+    avatars.push(traveler);
+    depots.push(depot);
+    let template = TrialAvatarTemplateRow {
+        trial_avatar_level: 1,
+        ..TrialAvatarTemplateRow::default()
+    };
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
-        avatars: Table::from_rows("avatars", vec![traveler]).unwrap(),
+        avatars: Table::from_rows("avatars", avatars).unwrap(),
         skill_depots: Table::from_rows("depots", depots).unwrap(),
         skills: Table::from_rows("skills", skills).unwrap(),
         profile_pictures: Table::from_rows("pictures", vec![picture]).unwrap(),
+        trials: Table::from_rows("trials", trials).unwrap(),
+        trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
         ..AvatarTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: TRIAL_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     let material = MaterialRow {
         id: MATERIAL,
         item_type: ItemType::Material,
@@ -865,6 +917,29 @@ fn dungeon_subs(
     let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
     after.finish_cond = vec![finished_1001];
     vec![gm_only, after]
+}
+
+fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let trial_exec = |kind| QuestExec {
+        kind: TypeName::Known(kind),
+        params: vec![TRIAL.0.to_string().into()],
+    };
+
+    let mut grant = sub(
+        BEGIN_TRIAL,
+        BEGIN_TRIAL_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    if let Some(accept) = &mut grant.accept {
+        accept.begin_exec = vec![trial_exec(QuestExecType::GrantTrialAvatar)];
+    }
+
+    let finished = state(BEGIN_TRIAL, QuestState::Finished);
+    let mut remove = sub(BEGIN_TRIAL_END, BEGIN_TRIAL_MAIN, 2, finished);
+    remove.finish_exec = vec![trial_exec(QuestExecType::RemoveTrialAvatar)];
+
+    vec![grant, remove]
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

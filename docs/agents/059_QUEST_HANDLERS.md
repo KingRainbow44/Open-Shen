@@ -1289,3 +1289,79 @@ None.
   `refreshAllQuestProgress` under one `QuestOperatorGuard`), so a quest a refresh finish or fail
   accepts starts after the record is cleared and reads 0. Test
   `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, seen failing first.
+- [11-20-2026] (02:40:00) Trial avatar exec design on `feat/player-core-trial-avatars`, official
+  3.4 `PlayerQuestComp::execAction`, in a new `exec/trial.rs`:
+  - `GRANT_TRIAL_AVATAR`: `params[0]` the trial id (missing or bad is a param error), `params[1]`
+    the optional `is_force_grant` flag (read, and moot while the combat force comparison is not
+    built); player-core's `trial::grant` with `TrialGrant::Quest(main)`, a refusal ending the
+    exec as `Refused`.
+  - `REMOVE_TRIAL_AVATAR`: `params[0]` the trial id; 0 is skipped with a `debug!`, as official
+    logs and skips; `trial::remove` with notifies, its result ignored like official's.
+  - Login: a `Login` hook in the same file removes, without notifies, every trial avatar whose
+    granting main is not running (official `checkAndClearInvalidTrialAvatar` keeps one while a
+    quest of its `trialAvatarList` is unfinished; that column is server-only,
+    `079#trial-avatar-loadouts`, so the granting main stands in).
+  - Tests: param errors and refusals, a grant and remove round trip on the exec pair, the login
+    removal; the real-pack `tests/pack.rs` pins 306 to 308 and 394 startable once the opening
+    chain branch is merged. The `_AND_LOCK_TEAM` variants stay unbuilt.
+- [11-20-2026] (02:51:05) Trial avatar execs built as designed above on
+  `feat/player-core-trial-avatars`: `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR` in
+  `exec/trial.rs`, moved from `M5_EXECS_WAITING` to `M5_EXECS`, and `clear_ended_trials` on
+  `Login` after the quest refresh.
+  On this branch's main base, quest-report blocks 306 to 308 and 394 only on `ENTER_DUNGEON` and
+  `FAIL_DUNGEON`, which the opening chain branch builds; 20101 also waits on `INTERACT_GADGET`.
+  The real-pack startable test for 306 to 308 and 394 waits on that branch's `tests/pack.rs`.
+- [11-20-2026] (03:02:27) Main merged into `feat/player-core-trial-avatars` after the opening chain
+  landed: `tests/pack.rs` now pins Prologue Act I startable, the 306 to 308 temples included,
+  394 startable, and 20101 blocked only on `INTERACT_GADGET`.
+- [11-20-2026] (03:34:29) Trial avatar cleanup fix design on `feat/player-core-trial-avatars`,
+  official 3.4: `checkAndClearInvalidTrialAvatar(is_notify = true)` runs from
+  `PlayerQuestComp::afterQuestOpProcessed` at the end of every `QuestOperator::process`, and
+  login uses `PlayerAvatarComp::checkAndClearInvalidInformalAvatarOnLogin` (the avatar component
+  logs in before the quest component), which removes without notifies. The earlier entry named
+  the first as the login call; both are built now:
+  - `exec::clear_ended_trials(world, player, DelNotify)`: `push_all` runs it with `Send` once
+    the outermost drain is idle again; a `Login` hook registered before the quest refresh runs it
+    with `Skip`.
+  - Keep rule: official keeps a quest trial avatar while a quest of its `trialAvatarList` is
+    unfinished (server-only, `079#trial-avatar-loadouts`). The stand-in is now the granting sub
+    quest still `Finished` in a running main: `GRANT_TRIAL_AVATAR` passes `TrialGrant::Quest
+    { main, quest }` with `cx.quest`, saved by player-core. A finish exec grant's step is
+    finished by the drain's end (a begin exec grant: see the 03:56:20 entry); a rollback to or
+    past it (306 to 308's failed domains roll back to 30602, 30702, 30802) re-accepts or
+    removes it, and the trial avatar leaves with notifies, so the next entry grants again. A
+    main that ends takes its trial avatars back in session.
+    One of the 51 7.2 grants (40015's trial 13) is removed only in another main; the stand-in
+    takes it back when 40015 ends.
+  - `GRANT_TRIAL_AVATAR` passes `params[1]` as player-core's `GrantMode` (official
+    `is_force_grant`), now that 056 builds the combat force comparison.
+  - Tests: a finished main takes its trial avatar back at the end of the drain with
+    `AvatarTeamUpdateNotify` and `AvatarDelNotify` and no relog; a rollback to the granting step
+    does the same; the login hook still removes silently.
+- [11-20-2026] (03:38:02) Trial avatar cleanup fix built as designed above on
+  `feat/player-core-trial-avatars`: `push_all` runs `clear_ended_trials` with notifies once
+  the outermost drain is idle, the `Login` hook runs it silently before the quest refresh,
+  and `GRANT_TRIAL_AVATAR` passes its granting step and `params[1]` as `GrantMode`. Tests
+  `a_main_that_ends_takes_its_trial_avatar_back_when_the_drain_ends` and
+  `a_rollback_to_the_granting_step_takes_the_trial_avatar_back`, seen failing first.
+- [11-20-2026] (03:56:20) Trial avatar begin exec fix design on `feat/player-core-trial-avatars`.
+  The 7.2 data grants trial avatars from 51 finish execs in the quest data and one begin exec in
+  the server accept overlay: 20101's 2010102 grants trial 11 when it starts, and 2010151 removes
+  it. The keep rule above held only `Finished` steps, so the drain that started 2010102 took
+  trial 11 straight back.
+  - `is_kept` takes the `TrialAvatar`: its granting step `Finished` in a running main, or
+    `Unfinished` there when the step's accept begin execs hold a `GRANT_TRIAL_AVATAR` of that
+    trial id. A finish exec grant stays `Finished`-only, so the 306 to 308 rollbacks still
+    remove.
+  - 394 removes Venti itself: the accept overlay orders 39401, 39404 (grants 5), 39402, 39403,
+    and 39403's finish exec removes 5. Its in-game check goes; 306's failed domain check already
+    covers the drain-end cleanup, since 30603 rolls back to 30602 with no `REMOVE_TRIAL_AVATAR`.
+  - A relog inside 306's domain fails the domain (unsettled at save), so Amber leaves; the relog
+    check that keeps a trial avatar moves to 20101's trial 11 after 2010102.
+  - Test: a step whose begin exec grants a trial avatar keeps it through the drain and a login,
+    and a later step's `REMOVE_TRIAL_AVATAR` takes it back.
+- [11-20-2026] (05:42:04) Trial avatar begin exec fix built as designed above on
+  `feat/player-core-trial-avatars`: `is_kept` keeps an `Unfinished` granting step whose begin
+  execs grant that trial id. Test
+  `a_begin_exec_grant_stays_while_its_step_runs_until_a_remove_exec`, seen failing first; the
+  relog and 394 in-game checks in `src/INDEX.md` reworded to match.

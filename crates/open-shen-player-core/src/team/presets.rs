@@ -42,8 +42,9 @@ pub fn set_up_team(
     if is_current {
         check_can_take_field(world, player, guids, &alive)?;
     }
-    avatar::by_guid(world, player, current).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
-    if is_current && !guids.contains(&current) {
+    avatar::by_guid_with_trials(world, player, current).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    let is_trial = avatar::trial::by_guid(world, player, current).is_some();
+    if is_current && !is_trial && !guids.contains(&current) {
         return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
     }
     check_change_current(world, player, current, &alive)?;
@@ -56,6 +57,7 @@ pub fn set_up_team(
     });
     let notify = AvatarTeamUpdateNotify {
         avatar_team_map: [(team.0, avatar_team(world, player, &preset))].into(),
+        temp_avatar_guid_list: avatar::trial::temp_guid_list(world, player),
         ..Default::default()
     };
     send_to_player(world, player, notify);
@@ -108,7 +110,7 @@ pub fn change_avatar(
     if guid == Guid(0) {
         return Err(Retcode::FAIL);
     }
-    let target = avatar::by_guid(world, player, guid);
+    let target = avatar::by_guid_with_trials(world, player, guid);
     let on_team = world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| target.is_some_and(|target| team.avatars.contains(&target)));
@@ -223,7 +225,8 @@ fn check_change_current(
     if !alive(current) {
         return Err(Retcode::CUR_AVATAR_NOT_ALIVE);
     }
-    let target = avatar::by_guid(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    let target =
+        avatar::by_guid_with_trials(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if !alive(target) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }
@@ -311,6 +314,7 @@ fn send_all_data(world: &mut World, player: Entity) {
         avatar_team_map: team_map(world, player, teams),
         backup_avatar_team_order_list: teams.backup_order.iter().map(|id| id.0).collect(),
         cur_avatar_team_id: teams.current.0,
+        temp_avatar_guid_list: avatar::trial::temp_guid_list(world, player),
         ..Default::default()
     };
     send_to_player(world, player, notify);
@@ -328,8 +332,9 @@ mod tests {
     use open_shen_types::AvatarId;
 
     use super::*;
+    use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{AddNotify, ObtainOutcome, by_guid, obtain};
-    use crate::basic::testing::{Harness, LUMINE, NOW, OTHER_AVATAR};
+    use crate::basic::testing::{Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL};
     use crate::team::tests::born;
 
     /// The traveler alone in team 1, with two more avatars owned.
@@ -354,6 +359,25 @@ mod tests {
         let ObtainOutcome::Created { guid } = outcome else {
             panic!("no avatar: {outcome:?}");
         };
+        guid
+    }
+
+    fn granted_trial(harness: &mut Harness) -> Guid {
+        let quest = TrialGrant::Quest {
+            main: open_shen_types::MainQuestId(306),
+            quest: open_shen_types::QuestId(30602),
+        };
+        let guid = grant(
+            &mut harness.world,
+            harness.player,
+            TRIAL,
+            quest,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
+        harness.settle();
+        harness.sent();
         guid
     }
 
@@ -404,6 +428,31 @@ mod tests {
         assert_eq!(notify.avatar_team_map.len(), 1);
         let first = &notify.avatar_team_map[&1];
         assert_eq!(first.avatar_guid_list, [traveler.0, other.0]);
+    }
+
+    #[test]
+    fn the_current_team_can_be_set_up_while_a_trial_avatar_leads() {
+        let (mut harness, [traveler, _, lumine]) = party();
+        let trial = granted_trial(&mut harness);
+
+        set_up(&mut harness, 1, &[traveler, lumine], trial).unwrap();
+
+        assert_eq!(current(&harness), trial);
+        let sent = harness.sent();
+        let notify = AvatarTeamUpdateNotify::try_from(sent[0].clone()).unwrap();
+        assert_eq!(notify.temp_avatar_guid_list, [trial.0]);
+    }
+
+    #[test]
+    fn the_all_team_data_notify_lists_the_trial_avatars() {
+        let (mut harness, _) = party();
+        let trial = granted_trial(&mut harness);
+
+        add_backup(&mut harness.world, harness.player).unwrap();
+
+        let sent = harness.sent();
+        let all = AvatarTeamAllDataNotify::try_from(sent.last().unwrap().clone()).unwrap();
+        assert_eq!(all.temp_avatar_guid_list, [trial.0]);
     }
 
     #[test]

@@ -14,8 +14,8 @@ use open_shen_resources::{
     OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow, WeaponPromoteRow,
-    WeaponProp, WeaponRow, WeaponTables,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -26,7 +26,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::TraceEffectId;
+use crate::avatar::{TraceEffectId, TrialId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -128,6 +128,16 @@ pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
 pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
 pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
+/// Made up: `OTHER_AVATAR` at level 25, so promote 1, on the level 20 template.
+pub(crate) const TRIAL: TrialId = TrialId(901);
+/// Made up: Aether at level 5, the born traveler's id.
+pub(crate) const AETHER_TRIAL: TrialId = TrialId(902);
+/// Made up: its avatar id has no avatar row.
+pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
+/// Made up: Lumine at level 5.
+pub(crate) const LUMINE_TRIAL: TrialId = TrialId(904);
+/// Made up: Aether on the chosen traveler's current depot, as 7.2's `trialSkillDepotId` of the id.
+pub(crate) const TRAVELER_DEPOT_TRIAL: TrialId = TrialId(905);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -217,6 +227,9 @@ fn test_pack() -> ResourcePack {
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
         profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
+        trials: Table::from_rows("trials", trial_rows()).unwrap(),
+        trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
+        trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -261,6 +274,52 @@ fn test_pack() -> ResourcePack {
         buffs: Table::default(),
     });
     pack
+}
+
+fn trial_rows() -> Vec<TrialAvatarRow> {
+    let trial = |id: TrialId, avatar: AvatarId, level, is_dynamic_level| TrialAvatarRow {
+        trial_avatar_id: id.0,
+        trial_avatar_param_list: vec![avatar.0, level],
+        is_dynamic_level,
+        trial_skill_depot_id: 0,
+    };
+    let traveler_depot = TrialAvatarRow {
+        trial_skill_depot_id: AETHER.0,
+        ..trial(TRAVELER_DEPOT_TRIAL, AETHER, 5, false)
+    };
+    vec![
+        trial(TRIAL, OTHER_AVATAR, 25, false),
+        trial(AETHER_TRIAL, AETHER, 5, true),
+        trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
+        trial(LUMINE_TRIAL, LUMINE, 5, false),
+        traveler_depot,
+    ]
+}
+
+/// Shaped like 7.2's first two templates, with a talent and a higher skill level at 20.
+fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
+    let low = TrialAvatarTemplateRow {
+        trial_avatar_level: 1,
+        trial_avatar_skill_level: 1,
+        ..TrialAvatarTemplateRow::default()
+    };
+    let high = TrialAvatarTemplateRow {
+        trial_avatar_level: 20,
+        trial_avatar_skill_level: 2,
+        trial_reliquary_list: vec![1],
+        trial_talent_list: vec![1],
+    };
+    vec![low, high]
+}
+
+fn trial_relic_rows() -> Vec<TrialReliquaryRow> {
+    vec![TrialReliquaryRow {
+        id: 1,
+        reliquary_id: RELIC,
+        level: 5,
+        main_prop_id: 90001,
+        append_prop_list: vec![901021],
+    }]
 }
 
 fn reliquary_rows() -> Vec<ReliquaryRow> {
@@ -1004,7 +1063,7 @@ fn exp_overflow_row() -> OverflowTransformRow {
     }
 }
 
-/// The 7.2 store limits and avatar upgrade Mora ratios.
+/// The 7.2 store limits, avatar upgrade Mora ratios and the rest of the rows below.
 fn const_values() -> ConstValues {
     let row = |name: &str, values: &[&str]| ConstValueRow {
         name: name.to_owned(),
@@ -1035,6 +1094,11 @@ fn const_values() -> ConstValues {
             &["104013", "104012", "104011"],
         ),
         row("CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL", &["10"]),
+        row("CONST_VALUE_WORLD_LEVEL_FORMULA", &["-15", "15", "60"]),
+        row(
+            "CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM",
+            &["1,15,25,20000,10000,4000,40,14000,10000"],
+        ),
         row(
             "CONST_VALUE_RARE_GROWTH_PARAM",
             &["5", "225", "104300", "7016", "6"],
@@ -1059,7 +1123,17 @@ impl Harness {
 
     /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
-        let mut harness = Self::empty(now);
+        Self::restored_on(test_pack(), envelope, now, first_login)
+    }
+
+    /// `restored` on another pack, such as the real one.
+    pub fn restored_on(
+        data: ResourcePack,
+        envelope: &SaveEnvelope,
+        now: UnixMillis,
+        first_login: bool,
+    ) -> Self {
+        let mut harness = Self::empty_on(data, now);
         harness.player = harness
             .registry
             .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
@@ -1077,6 +1151,10 @@ impl Harness {
     }
 
     pub fn empty(now: UnixMillis) -> Self {
+        Self::empty_on(test_pack(), now)
+    }
+
+    fn empty_on(data: ResourcePack, now: UnixMillis) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(EVENT_LOG);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1084,7 +1162,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(data),
             now,
         };
         let parts = registry.new_world(&init, &|world| {
