@@ -1093,4 +1093,4 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   a quest step that rolls back to a checkpoint while alive; the player is moved to the
   checkpoint's position at once.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
-  `079#quest-accept-data`, `079#quest-share-configs`, `079#random-tasks-and-encounter-quests`.
+  `079#quest-accept-data`, `079#random-tasks-and-encounter-quests`.

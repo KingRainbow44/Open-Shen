@@ -71,10 +71,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   groups, 1,467 block scripts its scene files list are absent (scene 1 lacks 44 of 47, scene 102
   all 30), 91 excel scenes have no folder at all (87 of them dungeon scenes, e.g. 1164, 2420,
   20155), and 54 dungeons point at one of those. Groups and scenes new in 7.2 do not exist, so
-  their blocks load empty, scenes new in 7.2 have no `begin_pos`, `size`, `born_pos`, `born_rot`
-  or `die_y` (no bounds check, `Born` refused), talk group events have no handler (060: 18 of 41
-  groups shipped, none handles one), and the home scene set is unchecked. With `world_spawns` on,
-  the fan-made `Server/WorldSpawns` fills spawns only: no suites, triggers, regions or variables.
+  their blocks load empty, talk group events have no handler (060: 18 of 41 groups shipped, none
+  handles one), and the home scene set is unchecked. With `world_spawns` on, the fan-made
+  `Server/WorldSpawns` fills spawns only: no suites, triggers, regions or variables. The scene
+  meta file `scene<id>.lua` (bounds, born point, block list) is not here: older clients keep it
+  as their own, so it is client recovery (039, 041).
 - **Why server-side:** official loads these from the server's script folder
   (`loadAllSceneScript` in hk4e-sources); the client ships its own scene data but
   no group Lua.
@@ -96,10 +97,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `config_id`, `gadget_id` or `monster_id`, `block_id`, `pose_id`, `born_type`, `gadget_state`,
   `interact_id`, and `motion_info` pos and rot. Members seen together after one `GroupSuiteNotify`
   form that suite. A group's `region` shapes are only bounded by the player positions at which
-  its entities appeared or its suite changed. The scene meta file's `born_pos` and `born_rot` come
-  from `PlayerEnterSceneNotify.pos` on a fresh entry; `begin_pos` and `size` are bounded by the
-  blocks seen. One recording per group per suite, so a group needs every path through its puzzle
-  played once.
+  its entities appeared or its suite changed. One recording per group per suite, so a group needs
+  every path through its puzzle played once.
 - **Recoverable:** partial. Members, suites, positions and states are full; triggers, conditions,
   actions, regions and variables are guess only, from the order in which the packets above follow
   each player action.
@@ -313,38 +312,38 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Subfield drops
 
 - **Plans:** `048_WORLD_GADGET.md`, `053_SCRIPT_LIB.md` (`DropSubfield` ScriptLib, ore veins).
-- **Missing:** official `DropSubfieldData` and `EntityDropSubfieldData`, which map a gadget's or
-  monster's ability `subfield` to a drop tree. Not bound, so ore veins and trees drop nothing.
-- **Why server-side:** server drop excel; whether the ability `subfield` names are in the 7.2
-  client's ability configs is unknown.
-- **Packets:** `CombatInvocationsNotify` (up, 5791) hitting the ore or tree;
+- **Missing:** official `DropSubfieldData` (subfield name and level to drop id) and
+  `EntityDropSubfieldData`. Not bound, so ore veins and the other `DropSubfield` sources drop
+  nothing. The subfield names are client data: the 7.2 ability configs' `DropSubfield` actions
+  carry them as `subfieldName` (`Ore_Dig`, `ElementBall`, `MoraDrop`, `ElectricRock_Destroy` and
+  others). Trees are not here: they drop through `HitTreeNotify` and the 7.2 client's
+  `TreeDropExcelConfigData` `dropId`, so only [Drop trees](#drop-trees) is missing for them.
+- **Why server-side:** server drop excel; the client names the subfield, never its drop.
+- **Packets:** `CombatInvocationsNotify` (up, 5791) hitting the ore or gadget;
   `SceneEntityAppearNotify` (down, 4469) trifles; `DropHintNotify` (down, 24196) and
   `ItemAddHintNotify` (down, 5662).
-- **Derivation:** per gadget id and hit stage (crack, break), the items and counts give the
-  subfield's drop row as in [Drop trees](#drop-trees). Tens of breaks per ore kind.
-- **Recoverable:** partial; `unknown` for the subfield names, settled by searching the 7.2
-  ability configs for the `subfield` strings official reads.
+- **Derivation:** key each break by the `subfieldName` the entity's ability config fires at that
+  hit stage (crack, break) and the entity's level; the items and counts give that subfield's drop
+  row as in [Drop trees](#drop-trees). Tens of breaks per subfield.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Drop landing and spread constants
 
 - **Plans:** `048_WORLD_GADGET.md`, `049_WORLD_MONSTER_NPC.md` (`open-shen-world-gadget`,
   `Server/DropMaterial.json`, `[game.world.drop]`).
-- **Missing:** the material `autoEnterBag` flag (hidden in 7.2; the overlay's 3,921 `autoPick`
-  rows are a seed, so 6,758 7.2 materials, `308` among them, never go straight to the bag);
-  `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners are the
-  killer or the world owner today); `KillDropSightRange`.
-- **Why server-side:** server code constants and a material flag no 7.2 or 7.1 key matches.
-- **Packets:** `DropHintNotify` (down, 24196) versus a trifle in `SceneEntityAppearNotify`
-  (down, 4469) for the same material; the number of trifles per item line; in co-op, which
-  players' clients receive the trifles and `ItemAddHintNotify` (down, 5662), with each player's
-  position from `SceneEntityMoveNotify` (down, 1647).
-- **Derivation:** a material seen once in `DropHintNotify` sets `autoEnterBag`; the largest
-  trifle count for one split material line gives `MAX_SPLIT_COUNT`; the farthest co-op player
-  still given a share bounds the surround range. One drop per material, a few co-op kills at
-  growing distances.
-- **Recoverable:** full for `autoEnterBag` of every material seen dropping and for
-  `MAX_SPLIT_COUNT`; the ranges partial.
+- **Missing:** `MAX_SPLIT_COUNT` (10 today, agent); the range of `getDropSurroundPlayers` (owners
+  are the killer or the world owner today); `KillDropSightRange`. The material `autoEnterBag`
+  flag is a 7.2 client column under an unlocated name, so it is client recovery (048).
+- **Why server-side:** server code constants.
+- **Packets:** trifles in `SceneEntityAppearNotify` (down, 4469) after a kill or chest, counted
+  per item line; in co-op between two clients the recorder runs, which client receives the
+  trifles and `ItemAddHintNotify` (down, 5662), with each client's avatar position from
+  `SceneEntityMoveNotify` (down, 1647).
+- **Derivation:** the largest trifle count for one split material line gives `MAX_SPLIT_COUNT`;
+  the farthest of the recorder's co-op clients still given a share bounds the surround range.
+  Tens of split drops, a few co-op kills at growing distances.
+- **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Item output limits
@@ -408,15 +407,18 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Strongbox output pools
 
 - **Plans:** `055_PLAYER_ITEM.md`, `068_FEATURE_CRAFT.md` (`open-shen-player-core`).
-- **Missing:** the artifact sets each strongbox recipe can give. The 7.2
-  `ReliquaryDecomposeExcelConfigData` rows name no output pool, so `ReliquaryDecomposeReq`
-  answers `RELIQUARY_DECOMPOSE_PARAM_ERROR`.
-- **Why server-side:** the output set is server data; the client shows only `rewardPreviewId`.
+- **Missing:** the server `drop_id` column of `ReliquaryDecomposeExcelConfig` and its drop tree.
+  The 7.2 `ReliquaryDecomposeExcelConfigData` rows carry no drop id, so `ReliquaryDecomposeReq`
+  answers `RELIQUARY_DECOMPOSE_PARAM_ERROR`. The set each recipe gives is client data: the
+  recipe's `rewardPreviewId` row (40101 to 40140 for the 40 recipes) names the set's preview item.
+- **Why server-side:** official reads only `drop_id` and the tree behind it from its own excel;
+  the client row has no drop column.
 - **Packets:** `ReliquaryDecomposeReq` (up, unmapped) and `ReliquaryDecomposeRsp` (down, 340),
   using a strongbox recipe; `StoreItemChangeNotify` (down, 7608) for the artifacts made.
-- **Derivation:** the `reliquary` item ids made per recipe id give that recipe's set list, and
-  their slots and rarities its spread. Tens of uses per recipe.
-- **Recoverable:** full for set lists; weights partial.
+- **Derivation:** the artifacts made per recipe id, their slots, rarities and main stats, give
+  the spread of the recipe's drop tree as in [Drop trees](#drop-trees). Tens of uses per recipe.
+- **Recoverable:** partial: the drop id stays a guess, and slot and main stat weights are
+  estimates, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Duplicate character conversion
@@ -462,25 +464,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   prerequisites differently when the comb is ambiguous.
 - **Recoverable:** partial: conds and execs with a visible effect; silent execs and comb logic
   stay a guess.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
-
-### Quest share configs
-
-- **Plans:** `058_QUEST_CORE.md` (`open-shen-player-quest` `scripts.rs`, the pack's
-  `Scripts/Quest/Share/`).
-- **Missing:** `Q<id>ShareConfig.lua` for quests after the 7.1-era set: 1,711 of 4,543 main
-  quests have none (e.g. 77900 to 77909), and many of the 2,882 present are empty. They hold the
-  quest's rewind data (position and vars on rollback) and its quest-owned NPCs and gadgets. Not
-  read today; rollback keeps no rewind vars or position.
-- **Why server-side:** official loads them from its quest script folder
-  (`loadParentQuestScriptConfig`).
-- **Packets:** `PlayerEnterSceneNotify` (down, 27748) with `pos` after logging out and back in
-  mid-quest; `QuestUpdateQuestVarNotify` (down, 2181) after that relog; `SceneEntityAppearNotify`
-  (down, 4469) with NPCs and gadgets carrying the quest's `parent_quest_id` or no group.
-- **Derivation:** the relog position per sub quest gives its rewind point, the vars after relog
-  its rewind vars, and the NPC ids and positions that appear only while the quest runs its
-  quest-owned entities. One relog per sub quest that matters.
-- **Recoverable:** partial: rewind points and entities; which vars are rewound stays a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Post-3.4 quest, talk and watcher server types
@@ -760,22 +743,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the `config_id` of an overflow mail, keyed by the action that overflowed (quest, chest,
   activity), forms the reason map. One fresh account; one full-bag recording per reward source.
 - **Recoverable:** full for reasons recorded.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
-
-### Team counter avatars
-
-- **Plans:** `018_RESOURCE_PACK.md`, `044_WORLD_ABILITY_RUNTIME.md`,
-  `057_PLAYER_TEAM_PROGRESS.md` (`TeamCounterAvatars`).
-- **Missing:** the avatars the moon phase and hexenzirkel counters count. The overlay is not
-  seeded, so both counters send 0 and the `Hexenzirkel` ability condition is not built.
-- **Why server-side:** `unknown`; no 7.2 avatar field for either list has been found. A search
-  of the 7.2 avatar excel and ability configs for a moon sign or hexenzirkel tag would settle it.
-- **Packets:** `TeamMoonPhaseChangeNotify` and `TeamHexenzirkelChangeNotify` (down, absent from
-  the protocol crate) after `SetUpAvatarTeamRsp` (down, 4254) or `ChangeAvatarRsp` (down, 23219),
-  swapping one avatar in and out of the team.
-- **Derivation:** the level change when an avatar joins the team says whether that avatar
-  counts. One swap per avatar.
-- **Recoverable:** full once the two notifies are mapped.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### GCG skill configs

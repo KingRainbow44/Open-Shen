@@ -964,5 +964,4 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `079#gadget-and-monster-controllers`, `079#drop-trees`, `079#chest-drop-tags`,
   `079#chest-drop-fields-in-group-scripts`, `079#monster-drop-tags`, `079#artifact-stat-weights`,
   `079#quest-accept-data`, `079#daily-commission-pools`, `079#challenge-settle-and-counting`,
-  `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`, `079#battle-pass-seasons`,
-  `079#team-counter-avatars`.
+  `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.
