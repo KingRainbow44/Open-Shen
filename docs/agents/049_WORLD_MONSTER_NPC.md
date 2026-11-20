@@ -779,7 +779,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   switch on; tests first.
 - [x] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
-- [ ] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
+- [x] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
   `HpRatioChanged` carries cur and max HP.
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
 - [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
@@ -1111,3 +1111,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `Server/EntityDropSubfield.json` (58 rows, format 2.4). Each row's `maxCount` is its number of
   subfield names, so a death that drops two names drops both; Open question 3 stays open. Ore vein
   70520001 drops `Ore_Dig` through subfield 101, drop 21000400 (Iron Chunk).
+- [11-20-2026] (16:24:32) On `feat/world-combat-element-share-cd`: world-combat's `HpRatioChanged`
+  carries `old_hp`, `cur_hp` and `max_hp`, so `hp_drop.rs` computes both percents as official
+  `Monster::onChangeHp` (`(int)(hp * 100 / max)` in f32, old from the change itself) and the drop
+  rate as `dropChangeHp`, with its `max_hp` guard. `LastHpPercent` is removed. Test
+  `a_band_edge_percent_truncates_as_official` (just below 900 of 1000 HP reads 89, where the old
+  ratio with its slack read 90), seen failing first. Not run in-game.

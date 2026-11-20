@@ -1389,3 +1389,16 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   each skill's level proud skill after the inherent ones; step 1.4 points there.
 - [11-20-2026] (15:44:36) 056's level proud skills now count their talents' extra levels, so
   `GrantedTalents[Talent]` carries the raised row's parameters; step 1.4 says so.
+- [11-20-2026] (16:24:32) Meta rows on `feat/world-combat-element-share-cd`, against official 3.4:
+  - Row 20 is built: `meta.rs` calls 043's `record_reaction` with the invoke's entity as target,
+    `trigger_entity_id` and `element_reaction_type` (official `metaHandleUpdateElementReaction`;
+    only a monster's reaction counts). The 7.2 `AbilityMetaTriggerElementReaction` maps only
+    `hit_index` and 6.5 to 7.0 add `trigger_entity_id`, so no client's reaction reaches a consumer
+    until 007 recovers the reaction type. Test `trigger_element_reaction_records_the_reaction`.
+  - Row 11 stays unbuilt, as the 04:25:05 entry says: official stores `killed` in an unread
+    `is_killed_` and never kills, and 7.2 has no `AbilityMetaSetKilledState`.
+  - Row 19 is not built: official `metaHandleUpdateBaseReactionDamage` writes a server dynamic
+    value from `getElementLevelCo` (`ElementCoeffExcelConfigData`, the caster's element level and
+    reaction add hurt props, which `FightProp` lacks) keyed by `reaction_type` and
+    `source_caster_id`, neither mapped in 7.2, and that value is read only under
+    `use_server_dynamic_value` (off).
