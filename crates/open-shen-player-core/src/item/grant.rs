@@ -1681,6 +1681,7 @@ mod tests {
         assert_eq!(count(&harness.world, player, CONSTELLATION), 1);
         let notify = card_notify(&harness.sent());
         assert_eq!(notify.item_id, OTHER_CARD.0);
+        assert_eq!(notify.avatar_id, 0);
         assert!(notify.is_transfer_to_item);
         let transfer = &notify.transfer_item_list[0];
         assert_eq!((transfer.item_id, transfer.count), (CONSTELLATION.0, 1));

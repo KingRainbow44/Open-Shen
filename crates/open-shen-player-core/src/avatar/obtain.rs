@@ -278,7 +278,6 @@ fn convert_duplicate(
         .collect();
     let notify = AddNoGachaAvatarCardNotify {
         item_id: card.map_or(0, |card| card.0),
-        avatar_id: avatar_id.0,
         is_transfer_to_item: !items.is_empty(),
         transfer_item_list,
         reason: reason.0 as u32,
@@ -606,7 +605,7 @@ mod tests {
             .iter()
             .find_map(|packet| AddNoGachaAvatarCardNotify::try_from(packet.clone()).ok())
             .unwrap();
-        assert_eq!(card.avatar_id, OTHER_AVATAR.0);
+        assert_eq!(card.avatar_id, 0);
         assert!(card.is_transfer_to_item);
         assert_eq!(card.reason, ActionReasonType::ADD_AVATAR.0 as u32);
         let transfer = &card.transfer_item_list[0];
