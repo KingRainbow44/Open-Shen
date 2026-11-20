@@ -69,9 +69,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
     z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
     `7902713finished` (the quest moves on).
-  - [ ] **In-game:** start that cutscene and, while it plays, add a loading scene tag to scene 9
-    by an admin command; after the short loading screen the cutscene plays again, and its end
-    still moves the quest on.
+  - [ ] **In-game:** start that cutscene and, while it plays, `tp` to a spot near the worktop in
+    scene 9; after the short loading screen the cutscene plays again, and its end still moves the
+    quest on.
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
   - [ ] **In-game:** change the scene 3 level tag by an admin command, then relog; the scene
     loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).

@@ -1795,3 +1795,5 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_waited_player_jumping_in_the_scene_counts_as_finished` and
   `the_last_waited_player_jumping_in_the_scene_replays_the_cutscene`, seen failing on an empty
   stub first. 059's `isNotInSceneRange` now logs a range with no centre, as its text said.
+- [11-20-2026] (01:41:06) Second review fix on `feat/world-scene-terrain-reload`: the cutscene
+  replay in-game check now uses a same-scene `tp`, since no console command changes a scene tag.
