@@ -195,7 +195,7 @@ async fn send(
                 ..ReadPrivateChatNotify::default()
             };
             let read = calls.publish(at, &multi::SOCIAL_CHAT_READ, &notify).await;
-            read.map_err(failed)?;
+            reached(read)?;
             Ok(SocialReply::Done)
         }
     }
@@ -221,7 +221,7 @@ async fn briefs(calls: &ServerCalls, viewer: Uid, uids: &[Uid]) -> Result<Social
 
 /// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
 fn answered<R>(reply: Result<R, String>, retcode: impl FnOnce(&R) -> i32) -> Result<R, Retcode> {
-    let rsp = reply.map_err(failed)?;
+    let rsp = reached(reply)?;
     match Retcode(retcode(&rsp)) {
         Retcode::SUCC => Ok(rsp),
         refused => Err(refused),
@@ -233,8 +233,16 @@ fn done<R>(answered: Result<R, Retcode>) -> Result<SocialReply, Retcode> {
 }
 
 /// The friend list polls every few seconds, so a multi that is down would storm the log.
+static FAILURES: AtomicU32 = AtomicU32::new(0);
+
+/// A success restarts the failure count, so the next outage logs from its first failure.
+fn reached<R>(reply: Result<R, String>) -> Result<R, Retcode> {
+    let reached = reply.map_err(failed)?;
+    FAILURES.store(0, Ordering::Relaxed);
+    Ok(reached)
+}
+
 fn failed(error: String) -> Retcode {
-    static FAILURES: AtomicU32 = AtomicU32::new(0);
     let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
     if count == 1 || count.is_power_of_two() {
         warn!("social call failed ({count} so far): {error}");
@@ -336,9 +344,8 @@ fn publish_brief(world: &mut World, player: Entity) {
         sender.publish(uid, topic, &notify).await
     };
     calls.spawn_then(publish, move |_, sent| {
-        if let Err(error) = sent {
-            failed(format!("brief of {uid} not published: {error}"));
-        }
+        let sent = sent.map_err(|error| format!("brief of {uid} not published: {error}"));
+        let _ = reached(sent);
     });
 }
 
