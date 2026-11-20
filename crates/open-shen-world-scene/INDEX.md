@@ -105,8 +105,7 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   last, then the field's current avatar follows any `ActiveTeam` change they made),
   `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
   `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
-  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once, and the
-    host's party bar returns to four members once the host is back in single-player.
+  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
   - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
@@ -203,7 +202,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     facing the same way, and the changed terrain shows without a relog.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
-  `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).
+  `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
+  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the

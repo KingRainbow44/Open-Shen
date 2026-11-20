@@ -71,8 +71,9 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
   before the host leaves), `to_single` (the host's single mode: at once when alone, with
   `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else every guest is
-  kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld` and the world
-  chat's leave line; the world stays multiplayer until the host asks or leaves it for good).
+  kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld`, the world
+  chat's leave line, then every field grown back; the world stays multiplayer until the host asks
+  or leaves it for good).
   - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
     screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
   - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
@@ -82,6 +83,8 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     the host-left message, then B reconnects into single-player as above.
   - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
     shows the search page, not the co-op player list.
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+    B's preset members.
   - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into

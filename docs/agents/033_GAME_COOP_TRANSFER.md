@@ -426,9 +426,14 @@ drops a pending quit, since the idle world is reused by the host's next login an
 `PlayerWorld` does not outlive its owner; a held host keeps the mode.
 `SceneTeamUpdateNotify.is_in_mp` follows the players, not the mode
 (official `SceneTeam::isInMpMode`: a guest present or the host away), so it is false once the host
-is alone. The host's field stays at its co-op size until then; official widens it on the player
-count change (`PlayerAvatarComp::onWorldPlayerChangeEvent`), which is the team resize this plan
-has not built.
+is alone. After the chat leave line every remaining player's field grows back (official
+`PlayerAvatarComp::onWorldPlayerChangeEvent`, fired after `notifyLeaveWorldChatChannel`;
+world-scene `team::grow_field`, called by `coop::left` in uid order): a player in multiplayer
+mode (a guest, or the host while the flag is on), not mid-entry and with its current avatar on the
+field keeps its field in order and tops it up from `ActiveTeam` to the new `allowed_avatars`
+(official's own bound of 4 included), then `SceneTeamUpdateNotify` goes to the world. It never
+shrinks a field. Official skips the trial avatars and walks the preset; `ActiveTeam` is the preset
+with its trials, so a trial in the team can be added back too.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -1041,6 +1046,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the host-left message, then B reconnects into single-player as above.
 - [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
   shows the search page, not the co-op player list.
+- [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
+  B's preset members.
 
 ## References
 
@@ -1382,3 +1389,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   in-game check list matches `coop/INDEX.md`, with a new check for the host's quick relogin, and
   world-scene's `membership.rs` check expects the full party bar only after single mode. Tests
   seen failing first.
+- [11-20-2026] (18:20:20) A guest leaving grows every remaining field back, as official
+  `PlayerAvatarComp::onWorldPlayerChangeEvent`: new world-scene `team::grow_field` (the field kept
+  in order, topped up from `ActiveTeam` to the new allowed count, one `SceneTeamUpdateNotify`),
+  called by `coop::left` after the chat leave line. This builds the team resize the earlier
+  entries list as not built. New unticked check on `leave.rs`. Tests seen failing first.
