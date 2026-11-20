@@ -19,6 +19,8 @@ pub struct WorldReads {
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
     /// The group is loaded in a scene the player's group execs reach; yes until installed.
     pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
+    /// Official `SceneScriptConfig::findDummyPointScriptConfig`: a named point's position.
+    pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
 }
 
 impl Default for WorldReads {
@@ -31,6 +33,7 @@ impl Default for WorldReads {
             group_scene: |_, _| None,
             cur_avatar_on_scene: |_, _| true,
             reaches_group: |_, _, _, _| true,
+            dummy_point: |_, _, _| None,
         }
     }
 }

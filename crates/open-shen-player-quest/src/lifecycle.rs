@@ -288,12 +288,21 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(row) = data.quest().subs.get(quest) else {
         return;
     };
-    let ranges = row
+    let contents = row
         .finish_cond
         .iter()
         .chain(&row.fail_cond)
-        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange))
-        .filter_map(scene_range);
+        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange));
+    let mut ranges = Vec::new();
+    for content in contents {
+        match scene_range(world, content) {
+            Some(range) => ranges.push(range),
+            None => warn!(
+                "quest {quest}: no scene range at {:?}, not registered",
+                content.param_str
+            ),
+        }
+    }
     for range in ranges {
         let register = RegisterQuestSceneRange {
             uid,

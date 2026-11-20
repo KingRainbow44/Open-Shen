@@ -62,9 +62,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
-  `param_str` carries), `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`,
-  `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official
-  `isGameTimeTickParamMatch`).
+  `param_str` carries, or the scene dummy point it names), `ENTER_MY_WORLD`,
+  `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
+  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`).
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -124,8 +124,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   hour is midnight).
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point; a talk the main
-  owns counts its finish execs.
+  needs a plugin this build lacks; a talk the main owns counts its finish execs.
 - `giving.rs`: Quest givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `deactivate`, pure `check_offer` (exact, group and vague group), `ItemGivingReq` in official
   order (each item line checked for a repeat, then a zero count), the `ITEM_GIVING_ACTIVED` and
@@ -201,7 +200,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene and group reach reads the seam installs.
+  current avatar on scene, group reach and dummy point reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
