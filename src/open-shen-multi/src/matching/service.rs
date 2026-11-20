@@ -54,6 +54,12 @@ impl MatchService {
         if players.is_empty() {
             return Err(Fail::bad_request("a match unit without players"));
         }
+        let distinct: HashSet<Uid> = players.iter().map(|player| player.uid).collect();
+        if distinct.contains(&Uid(0)) || distinct.len() < players.len() {
+            return Err(Fail::bad_request(
+                "a match unit with a zero or repeated uid",
+            ));
+        }
         let Some(rules) = self.rules(kind) else {
             return Ok(refused(Retcode::MP_MATCH_PLAY_NOT_OPEN));
         };
@@ -299,5 +305,50 @@ fn retcode(error: &MatchError) -> Retcode {
         MatchError::AlreadyQueued(_) => Retcode::MATCH_ALREADY_IN_MATCH,
         MatchError::NoSuchUnit(_) => Retcode::MATCH_NOT_IN_MATCH,
         MatchError::NotConfirming(_) | MatchError::NotHosting(_) => Retcode::FAIL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo};
+    use open_shen_transport::{FailStatus, InProcessBus, ServiceKind};
+
+    use super::*;
+    use crate::mail::fake::broker;
+
+    fn service() -> MatchService {
+        let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
+        MatchService::new(multi, MatchConfig::default())
+    }
+
+    fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
+        let players = uids
+            .iter()
+            .map(|&uid| MatchPlayerInfo {
+                uid,
+                ..MatchPlayerInfo::default()
+            })
+            .collect();
+        AddMatchUnitReq {
+            kind: MatchKindBin::DUNGEON,
+            target_id,
+            players,
+            ..AddMatchUnitReq::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_unit_with_a_repeated_or_zero_uid_is_a_bad_request() {
+        let mut service = service();
+        let game = ServerId::new(4).unwrap();
+
+        for uids in [&[1, 1][..], &[0][..], &[1, 0][..]] {
+            let added = service.add(dungeon(uids, 5101), game);
+            assert!(
+                matches!(&added, Err(fail) if fail.status == FailStatus::BadRequest),
+                "{uids:?}: {added:?}"
+            );
+        }
+        assert!(service.pools.is_empty());
     }
 }
