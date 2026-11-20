@@ -6,7 +6,7 @@ use open_shen_proto::game::{
     AvatarSkillInfo, AvatarType, EntityRendererChangedInfo, PropPair, PropValue, SceneAvatarInfo,
     SceneReliquaryInfo, SceneWeaponInfo, prop_value,
 };
-use open_shen_types::{EntityId, LifeState};
+use open_shen_types::{EntityId, LifeState, SkillDepotId};
 
 use super::{AvatarCore, AvatarDepots, DepotState, Roster, TrialAvatar, props};
 use crate::team;
@@ -94,8 +94,9 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .map(|talent| talent.0)
             .collect(),
         core_proud_skill_level: depot.map_or(0, |depot| depot.talents.len() as u32),
-        skill_map: depot
-            .map(|depot| skill_map(world, depot))
+        skill_map: depots
+            .zip(depot)
+            .map(|(depots, depot)| skill_map(world, depots.current, depot))
             .unwrap_or_default(),
         proud_skill_extra_level_map: depots
             .map(|depots| extra_level_map(world, depots))
@@ -136,10 +137,14 @@ fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
 }
 
 /// Official `SkillComp::toClient` lists a skill only with a charge delta (or a cooldown, world's).
-fn skill_map(world: &World, depot: &DepotState) -> BTreeMap<u32, AvatarSkillInfo> {
+fn skill_map(
+    world: &World,
+    depot_id: SkillDepotId,
+    depot: &DepotState,
+) -> BTreeMap<u32, AvatarSkillInfo> {
     let tables = world.resource::<GameData>().0.avatar();
     let mut map = BTreeMap::new();
-    for (skill, delta) in props::charge_deltas(tables, depot) {
+    for (skill, delta) in props::charge_deltas(tables, depot_id, depot) {
         let Some(row) = tables.skills.get(skill).filter(|_| delta != 0) else {
             continue;
         };

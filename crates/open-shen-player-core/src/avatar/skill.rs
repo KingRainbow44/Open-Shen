@@ -290,7 +290,7 @@ fn send_mixin_notifies(
     };
     let old = extra_by_index(tables, before);
     let new = extra_by_index(tables, &after.talents);
-    let charges = props::charge_deltas(tables, after);
+    let charges = props::charge_deltas(tables, unlocked.depot, after);
     for mixin in tables.open_configs.get(&talent.open_config) {
         match mixin {
             TalentMixin::AddTalentExtraLevel {

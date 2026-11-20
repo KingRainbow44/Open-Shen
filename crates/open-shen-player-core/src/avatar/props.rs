@@ -160,7 +160,11 @@ struct TalentRow<'a> {
 }
 
 /// Official `foreachMyTalent`: talents, inherent proud skills, then each skill's level proud skill.
-fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRow<'a>> {
+fn talent_rows<'a>(
+    tables: &'a AvatarTables,
+    depot_id: SkillDepotId,
+    depot: &DepotState,
+) -> Vec<TalentRow<'a>> {
     let mut rows = Vec::new();
     for talent in depot
         .talents
@@ -184,8 +188,14 @@ fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRo
             add_props: &proud.add_props,
         });
     }
+
+    let extras = tables
+        .skill_depots
+        .get(depot_id)
+        .map(|row| super::extra_levels(row, tables, &depot.talents))
+        .unwrap_or_default();
     for (&skill, &level) in &depot.skill_levels {
-        if let Some(proud) = skill_proud_skill(tables, skill, level) {
+        if let Some(proud) = skill_proud_skill(tables, skill, level, &extras) {
             rows.push(TalentRow {
                 open_config: &proud.open_config,
                 params: &proud.param_list,
@@ -196,12 +206,19 @@ fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRo
     rows
 }
 
-/// Official `SkillDepot::addSkillTalent`; none for a skill with no proud skill group.
-fn skill_proud_skill(tables: &AvatarTables, skill: SkillId, level: u32) -> Option<&ProudSkillRow> {
+/// Official `SkillDepot::addSkillTalent` at `level` plus the group's extra levels.
+fn skill_proud_skill<'a>(
+    tables: &'a AvatarTables,
+    skill: SkillId,
+    level: u32,
+    extras: &BTreeMap<u32, u32>,
+) -> Option<&'a ProudSkillRow> {
     let group = tables.skills.get(skill)?.proud_skill_group_id;
     if group == 0 {
         return None;
     }
+
+    let level = level + extras.get(&group).copied().unwrap_or(0);
     tables
         .proud_skills
         .iter()
@@ -209,9 +226,13 @@ fn skill_proud_skill(tables: &AvatarTables, skill: SkillId, level: u32) -> Optio
 }
 
 /// Official `getProp` and `getTargetAbilitiesFromTalent` over every talent, in order.
-pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources {
+pub fn talent_sources(
+    tables: &AvatarTables,
+    depot_id: SkillDepotId,
+    depot: &DepotState,
+) -> TalentSources {
     let mut sources = TalentSources::default();
-    for row in talent_rows(tables, depot) {
+    for row in talent_rows(tables, depot_id, depot) {
         for prop in row.add_props {
             add(&mut sources.props, prop.prop_type, prop.value);
         }
@@ -232,9 +253,13 @@ pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSource
 }
 
 /// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.
-pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<SkillId, i32> {
+pub fn charge_deltas(
+    tables: &AvatarTables,
+    depot_id: SkillDepotId,
+    depot: &DepotState,
+) -> BTreeMap<SkillId, i32> {
     let mut deltas = BTreeMap::new();
-    for row in talent_rows(tables, depot) {
+    for row in talent_rows(tables, depot_id, depot) {
         for mixin in tables.open_configs.get(row.open_config) {
             if let TalentMixin::ModifySkillPoint {
                 skill_id,
@@ -250,15 +275,14 @@ pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<Skil
 
 /// Writes `PropSources`, `GrantedAbilities` and `GrantedTalents` under `Talent`.
 pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
-    let Some(depot) = world
-        .get::<AvatarDepots>(avatar)
-        .and_then(AvatarDepots::current_state)
-        .cloned()
-    else {
+    let Some(depots) = world.get::<AvatarDepots>(avatar) else {
+        return;
+    };
+    let Some(depot) = depots.current_state() else {
         return;
     };
     let data = world.resource::<GameData>().0.clone();
-    let sources = talent_sources(data.avatar(), &depot);
+    let sources = talent_sources(data.avatar(), depots.current, depot);
 
     let mut entity = world.entity_mut(avatar);
     let mut props = entity.entry::<PropSources>().or_default().into_mut();
@@ -438,7 +462,7 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
     use open_shen_resources::{
         AddProp, AvatarCurveRow, AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow,
-        CurveInfo, MultiTable, PropGrowCurve, Table,
+        AvatarTalentRow, CurveInfo, MultiTable, OpenConfigTable, PropGrowCurve, Table, TalentType,
     };
     use open_shen_types::{Guid, ItemCount, ItemId, SkillId};
 
@@ -673,7 +697,7 @@ mod tests {
             ..DepotState::default()
         };
 
-        let sources = talent_sources(data.avatar(), &depot);
+        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot);
 
         assert_eq!(
             sources.props,
@@ -698,7 +722,7 @@ mod tests {
                 (PASSIVE_ABILITY, vec![2.0]),
             ]
         );
-        let deltas = charge_deltas(data.avatar(), &depot);
+        let deltas = charge_deltas(data.avatar(), SkillDepotId(9003), &depot);
         assert_eq!(
             deltas.into_iter().collect::<Vec<_>>(),
             [(SkillId(90032), 1)]
@@ -719,7 +743,7 @@ mod tests {
             inherent_proud: [ProudSkillId(903_101)].into(),
         };
 
-        let sources = talent_sources(data.avatar(), &depot);
+        let sources = talent_sources(data.avatar(), SkillDepotId(9003), &depot);
 
         let configs: Vec<_> = sources
             .talents
@@ -743,6 +767,62 @@ mod tests {
         ]
         .map(AbilityHash::of);
         assert_eq!(sources.abilities, abilities);
+    }
+
+    #[test]
+    fn a_talent_s_extra_levels_pick_the_raised_level_proud_skill() {
+        let depot = AvatarSkillDepotRow {
+            id: SkillDepotId(9003),
+            skills: vec![SkillId(90031), SkillId(90032)],
+            ..AvatarSkillDepotRow::default()
+        };
+        let skill = AvatarSkillRow {
+            id: SkillId(90032),
+            proud_skill_group_id: 9302,
+            ..AvatarSkillRow::default()
+        };
+        let talent = AvatarTalentRow {
+            talent_id: 902,
+            open_config: "Other_Constellation_3".to_owned(),
+            ..AvatarTalentRow::default()
+        };
+        let proud = |proud_skill_id, level, open_config: &str, param| ProudSkillRow {
+            proud_skill_id,
+            proud_skill_group_id: 9302,
+            level,
+            open_config: open_config.to_owned(),
+            param_list: vec![param],
+            ..ProudSkillRow::default()
+        };
+        let extra = TalentMixin::AddTalentExtraLevel {
+            talent_type: TalentType::AvatarSkill,
+            talent_index: 2,
+            extra_level: 3,
+        };
+        let configs = [("Other_Constellation_3".to_owned(), vec![extra])];
+        let prouds = vec![
+            proud(930_201, 1, "Other_Skill_90032_Level_1", 1.0),
+            proud(930_204, 4, "Other_Skill_90032_Level_4", 4.0),
+        ];
+        let tables = AvatarTables {
+            skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
+            skills: Table::from_rows("skills", vec![skill]).unwrap(),
+            talents: Table::from_rows("talents", vec![talent]).unwrap(),
+            proud_skills: Table::from_rows("prouds", prouds).unwrap(),
+            open_configs: OpenConfigTable::from_files(vec![configs.into_iter().collect()]),
+            ..AvatarTables::default()
+        };
+        let state = DepotState {
+            skill_levels: [(SkillId(90032), 1)].into(),
+            talents: [TalentId(902)].into(),
+            ..DepotState::default()
+        };
+
+        let sources = talent_sources(&tables, SkillDepotId(9003), &state);
+
+        let last = sources.talents.last().unwrap();
+        assert_eq!(last.open_config, "Other_Skill_90032_Level_4");
+        assert_eq!(last.params, [4.0]);
     }
 
     #[test]
