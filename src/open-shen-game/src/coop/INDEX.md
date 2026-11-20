@@ -1,7 +1,7 @@
 # Index of `coop/`
 
 Co-op: applying to and joining another player's world, the transfer target admission, leaving,
-the host's kick, the dissolve, and the home claim matching.
+the host's kick, the dissolve, the home claim matching, and the co-op screen's player search.
 
 ## Notes
 
@@ -55,6 +55,15 @@ the host's kick, the dissolve, and the home claim matching.
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
     two minutes, and A logging in again within that time lands back in B's world.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins.
+- `search.rs`: `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, answered from multi's
+  co-op directory (`mp.status.get`, `mp.status.list`): the target's retcode in official order and
+  the `OnlinePlayerInfo` card built from a listing.
+  - [ ] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
+    searches B's UID; B's card shows with B's name, level, head image and the join button.
+  - [ ] **In-game:** A searches a UID that is offline, then one no account has; each shows the
+    client's player-not-found message.
+  - [ ] **In-game:** with B's co-op setting on anything but "no entry", A refreshes the co-op
+    screen's list of nearby players; B is listed.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, the `Coop` harness (one game or two on

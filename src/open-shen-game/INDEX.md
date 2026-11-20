@@ -33,7 +33,7 @@ The game server: world tasks, login and save, offline operations.
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, the home
-  claim matching, indexed in `src/coop/INDEX.md`.
+  claim matching, the player search, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the co-op service, multi's push
   subscriptions, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds,

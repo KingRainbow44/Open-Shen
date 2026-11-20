@@ -6,6 +6,7 @@ mod home;
 pub(crate) mod judge;
 mod leave;
 mod matchjoin;
+mod search;
 mod service;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -113,6 +114,7 @@ fn build(r: &mut Registrar) {
     apply::register(r);
     leave::register(r);
     home::register(r);
+    search::register(r);
     crate::multi::mp::register(r);
 }
 
