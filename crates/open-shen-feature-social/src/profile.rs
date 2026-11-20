@@ -77,21 +77,13 @@ fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvat
     shown
 }
 
-/// Offline, `param` is the days since the last publish, as official `fillFriendBriefData` sets it.
 pub(crate) fn friend_brief(
     world: &World,
     brief: &PlayerBrief,
     online: bool,
     remark: &str,
 ) -> FriendBrief {
-    let rules = world.get_resource::<DailyRules>().copied();
-    let now = world.resource::<WallClock>().now();
     let last_active = UnixMillis(brief.last_active_ms);
-    let param = if online {
-        0
-    } else {
-        days_offline(last_active, now, rules.unwrap_or_default())
-    };
 
     FriendBrief {
         uid: brief.uid,
@@ -101,7 +93,7 @@ pub(crate) fn friend_brief(
         world_level: brief.world_level,
         signature: brief.signature.clone(),
         online_state: online_state(online),
-        param,
+        param: param(world, brief, online),
         last_active_time: contact::seconds(last_active),
         name_card_id: brief.name_card_id,
         remark_name: remark.to_owned(),
@@ -110,6 +102,18 @@ pub(crate) fn friend_brief(
         is_game_source: true,
         ..FriendBrief::default()
     }
+}
+
+/// Offline, the days since the last publish, as official `getPlayerOnlineStatus` sets `param`.
+fn param(world: &World, brief: &PlayerBrief, online: bool) -> u32 {
+    if online {
+        return 0;
+    }
+
+    let rules = world.get_resource::<DailyRules>().copied();
+    let now = world.resource::<WallClock>().now();
+    let last_active = UnixMillis(brief.last_active_ms);
+    days_offline(last_active, now, rules.unwrap_or_default())
 }
 
 /// Local midnights since `last_active`, capped, as official `getPlayerOnlineStatus` counts them.
@@ -130,7 +134,7 @@ pub(crate) fn bare_brief(uid: Uid) -> FriendBrief {
     }
 }
 
-pub(crate) fn social_detail(entry: &BriefEntry) -> SocialDetail {
+pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
     let brief = &entry.brief;
     let birthday = (brief.birthday_month != 0).then(|| Birthday {
         month: brief.birthday_month,
@@ -146,6 +150,7 @@ pub(crate) fn social_detail(entry: &BriefEntry) -> SocialDetail {
         birthday,
         world_level: brief.world_level,
         online_state: online_state(entry.online),
+        param: param(world, brief, entry.online),
         is_friend: entry.friend,
         name_card_id: brief.name_card_id,
         is_in_blacklist: entry.blocked,
@@ -170,7 +175,7 @@ pub(crate) fn on_get_social_detail(
             online: true,
             ..BriefEntry::default()
         };
-        return respond(world, ctx, Ok(social_detail(&own)));
+        return respond(world, ctx, Ok(social_detail(world, &own)));
     }
     if uid == SERVER_CONTACT_UID {
         let detail = contact_detail(world.resource::<ContactProfile>());
@@ -193,7 +198,7 @@ pub(crate) fn on_detail_brief(
         return;
     };
     let detail = entries.and_then(|entries| {
-        let found = entries.first().map(social_detail);
+        let found = entries.first().map(|entry| social_detail(world, entry));
         found.ok_or(Retcode::PLAYER_NOT_EXIST)
     });
 
@@ -410,6 +415,20 @@ mod tests {
 
         assert_eq!(offline.param, 3);
         assert_eq!(online.param, 0);
+    }
+
+    #[test]
+    fn only_an_offline_players_detail_carries_its_days_offline() {
+        let (world, _) = world_with_player();
+        let mut online = entry(100_000_002, "Aether", true);
+        online.brief.last_active_ms = 1_795_003_200_000 - 2 * 86_400_000;
+        let offline = BriefEntry {
+            online: false,
+            ..online.clone()
+        };
+
+        assert_eq!(social_detail(&world, &offline).param, 2);
+        assert_eq!(social_detail(&world, &online).param, 0);
     }
 
     #[test]
