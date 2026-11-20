@@ -1814,3 +1814,8 @@ the design above, official is built:
 - [11-20-2026] (06:22:05) Second review fix: the skill particle open question now credits
   `fix/world-combat-forward-raw-invokes` with both server-side candidates, the hit echo and the
   7.2 monster `Abilities`, leaving only the in-game run.
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: on the 7.2 client an avatar skill's hit never made
+  the client apply `DropBall_Base_1` to the monster, so no `GenerateElemBall` invoke reached the
+  server. Two server causes are fixed: forwarded invokes lost the client's unknown hit effect
+  fields (007's entry), and 7.2 monsters held no ability instances (044's entry). The particle
+  drop itself is an in-game check on world-scene `src/invoke.rs`, not run.

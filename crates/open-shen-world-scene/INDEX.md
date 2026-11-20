@@ -144,7 +144,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     the new costume on that avatar at once, without a relog.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
-  `group_receivers`.
+  `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
+  - [ ] **In-game:** use the Anemo Traveler's elemental skill on a hilichurl; Anemo particles
+    drop, each adds 3 energy, and the burst becomes usable.
 - `src/kind.rs`: `SceneKind` with its `sight` mode, `SceneLifetime`, the scene kind markers.
 - `src/lib.rs`: Module list and `PLUGIN`.
 - `src/location.rs`: `PlayerLocation`, `SavedPresence`, `QuestSceneRanges`, the 5 s location

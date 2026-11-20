@@ -1135,3 +1135,7 @@ In-game checks:
   `079#gadget-and-monster-controllers`, `079#vision-level-grid-widths-and-ranges`, `079#drop-trees`,
   `079#chest-drop-tags`, `079#chest-drop-fields-in-group-scripts`, `079#scene-point-arrays`,
   `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`.
+- [11-20-2026] (06:12:00) `fix/world-combat-forward-raw-invokes`:
+  `DefaultAbilities.non_humanoid_move_abilities` reads 7.2's `ECKEKIALKKH` through a serde alias,
+  a second rule 3 exception beside `FBFBNKHLFAO` (evidence in 018's row). The alias goes once the
+  7.2 rename table names the key.

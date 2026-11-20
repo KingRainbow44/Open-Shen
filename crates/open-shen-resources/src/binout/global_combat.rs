@@ -21,7 +21,8 @@ pub struct DefaultAbilities {
     /// Spelt as in the client data.
     #[serde(rename = "monterEliteAbilityName")]
     pub monster_elite_ability_name: String,
-    /// `None` when the pack lacks the key, as 7.2 does until the pack's rename table names it.
+    /// 7.2 keys it `ECKEKIALKKH` until the pack's rename table names it; `None` when absent.
+    #[serde(alias = "ECKEKIALKKH")]
     pub non_humanoid_move_abilities: Option<Vec<String>>,
 }
 
@@ -100,6 +101,19 @@ mod tests {
         assert_eq!(reactions.by_attack_tag["BurningDamage"], "Burning");
         assert!(reactions.amplifies("Ice"));
         assert!(!reactions.amplifies("Rock"));
+    }
+
+    #[test]
+    fn the_7_2_non_humanoid_move_key_reads_as_the_named_list() {
+        let file: GlobalCombatFile = serde_json::from_str(
+            r#"{ "defaultAbilities": { "ECKEKIALKKH": ["Unique_AbilityCrash"],
+                 "DGMMHCBBEJK": ["ElementAbility_OverGrow_Mushroom"] } }"#,
+        )
+        .unwrap();
+        assert_eq!(
+            file.default_abilities.non_humanoid_move_abilities,
+            Some(vec!["Unique_AbilityCrash".to_owned()])
+        );
     }
 
     #[test]

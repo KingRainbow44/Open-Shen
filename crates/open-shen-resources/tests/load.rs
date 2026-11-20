@@ -1207,7 +1207,10 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(defaults.level_item_abilities.len(), 3);
     assert_eq!(defaults.level_sbuff_abilities.len(), 57);
     assert_eq!(defaults.monster_elite_ability_name, "MonsterEliteAbility");
-    assert_eq!(defaults.non_humanoid_move_abilities, None);
+    assert_eq!(
+        defaults.non_humanoid_move_abilities.as_deref(),
+        Some(&["Unique_AbilityCrash".to_owned()][..])
+    );
     let hili = &ability.entities["BinOutput/Monster/ConfigMonster_Hili_None_01.json"];
     assert_eq!(hili.abilities.len(), 37);
     assert!(hili.abilities[0].light_weight_remove);

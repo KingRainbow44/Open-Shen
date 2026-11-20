@@ -984,3 +984,7 @@ None.
 - [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`), edited in place in the Co-op
   item: `refresh_mp_props`'s caller, world-gadget's `rescale_monsters`, covers only living group
   monsters in big world scenes (official `PlayerWorld::onPlayerCountChange`), not every monster.
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: the elemental particle path (a hit echoed with its
+  hit effects, `GenerateElemBall`, energy on pickup) depended on forwarded hits keeping the 7.2
+  client's unknown fields, now kept (007's entry). In-game check, not run: the Anemo Traveler's
+  skill on a hilichurl drops Anemo particles that each add 3 energy, and the burst becomes usable.

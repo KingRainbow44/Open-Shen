@@ -13,7 +13,7 @@ use crate::entity_id;
 use crate::error::DecodeError;
 use crate::mask::Mask;
 use crate::unknown::UnknownFields;
-use crate::wire::{MAX_FIELD_NUMBER, WireType, tag, tag_field};
+use crate::wire::{CARRIER_FIELD, MAX_FIELD_NUMBER, WireType, tag, tag_field};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescriptorSet {
@@ -27,6 +27,8 @@ pub struct MessageDescriptor {
     pub name: Cow<'static, str>,
     /// The base `(open_shen.command)` id, its `MessageKind` value; None for any other message.
     pub command: Option<u16>,
+    /// One numbering for base and every version, so its unknown fields pass raw, untagged.
+    pub shared: bool,
     pub fields: Cow<'static, [FieldDescriptor]>,
 }
 
@@ -194,6 +196,11 @@ fn encode_message(
     if n.origin == 0 {
         encode_raw_origin(fields, m, out);
     }
+    match (is_shared(n.set, message), n.origin) {
+        (true, _) => m.unknown_fields.encode(out),
+        (false, 0) => m.unknown_fields.encode_carried(out),
+        (false, origin) => m.unknown_fields.encode_for(origin, out),
+    }
 }
 
 fn slot(m: &DynamicMessage, index: usize) -> Option<&Value> {
@@ -295,6 +302,7 @@ pub fn merge_dynamic(
         m.fields.resize(fields.len(), None);
     }
     let has_payload = fields.iter().any(|field| field.payload.is_some());
+    let shared = is_shared(n.set, message);
     let mut pending = PendingPayloads::default();
     while !r.is_empty() {
         let tag = r.read_tag()?;
@@ -308,6 +316,11 @@ pub fn merge_dynamic(
             pending.origin = Some(origin);
             continue;
         }
+        let is_carrier = n.origin == 0 && !shared && number == CARRIER_FIELD;
+        if is_carrier && wire_type == WireType::LengthDelimited {
+            m.unknown_fields.merge_carried(r)?;
+            continue;
+        }
         let Some(index) = fields.iter().position(|field| field.number == number) else {
             r.read_unknown(tag, &mut m.unknown_fields)?;
             continue;
@@ -319,6 +332,9 @@ pub fn merge_dynamic(
         if !merge_field(n, fields, index, wire_type, &mut m.fields, r)? {
             r.read_unknown(tag, &mut m.unknown_fields)?;
         }
+    }
+    if n.origin != 0 && !shared {
+        m.unknown_fields.set_origin(n.origin);
     }
     keep_last_map_values(fields, &mut m.fields);
     if has_payload {
@@ -401,6 +417,12 @@ fn fields_of(set: &DescriptorSet, message: u32) -> &[FieldDescriptor] {
     set.messages
         .get(message as usize)
         .map_or(&[], |descriptor| &descriptor.fields)
+}
+
+fn is_shared(set: &DescriptorSet, message: u32) -> bool {
+    set.messages
+        .get(message as usize)
+        .is_some_and(|descriptor| descriptor.shared)
 }
 
 #[derive(Clone, Copy)]
@@ -1075,6 +1097,7 @@ mod tests {
         MessageDescriptor {
             name: Cow::Borrowed(name),
             command: None,
+            shared: false,
             fields: Cow::Owned(fields),
         }
     }

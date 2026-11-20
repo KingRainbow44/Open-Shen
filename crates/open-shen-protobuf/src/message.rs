@@ -61,6 +61,7 @@ mod tests {
     static PING_MESSAGES: [MessageDescriptor; 1] = [MessageDescriptor {
         name: Cow::Borrowed("Ping"),
         command: None,
+        shared: false,
         fields: Cow::Borrowed(&PING_FIELDS),
     }];
     static SET: DescriptorSet = DescriptorSet {

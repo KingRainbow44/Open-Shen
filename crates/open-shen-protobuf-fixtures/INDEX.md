@@ -21,7 +21,8 @@ as the real protocol is: a base crate, one crate per version and this facade.
 - `protocol.toml`: Fixture manifest: `v98` (entity id shift 21) and `v99` (shift 27).
 - `tests/golden.rs`: Golden bytes for both numberings, masks, entity ids, tables and errors.
 - `tests/payload.rs`: Typed embedded payloads, the raw payload delivery rule and its drop count.
-- `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message.
+- `tests/reflect.rs`: The reflective encoder against the compiled codecs for every message, and
+  a shared message's unknown fields crossing the reflective base path raw.
 - `tests/remap.rs`: Live field remaps on `v99`, serialised with a mutex.
 - `tests/runtime.rs`: Feature `runtime-schema`: runtime-loaded `v98` and `v99` against zeroed
   compiled sets, refused loads (shape mismatch, empty directory, first packet without a cmd id),

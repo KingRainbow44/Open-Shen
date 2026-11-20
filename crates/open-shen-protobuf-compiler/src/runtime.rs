@@ -429,6 +429,7 @@ impl Appended {
         MessageDescriptor {
             name: Cow::Owned(dotted_name(message.full_name(), message.package_name())),
             command: None,
+            shared: false,
             fields: Cow::Owned(fields),
         }
     }
