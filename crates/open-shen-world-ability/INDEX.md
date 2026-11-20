@@ -68,6 +68,14 @@ authorities read.
     and take hits from a hilichurl; the avatar's HP bar holds while the shield absorbs them.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true`, put up Dehya's E field and
     take hilichurl hits on the active avatar; its HP bar matches the client's after each hit.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a Lloigor or an abyss monster while its
+    `DamageShieldBarMixin` or `FrequencyShieldBarMixin` shield holds; the log says "a 7.2 damage
+    mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a monster while
+    `TeamAbility_StarSuperconductor_Buff_AddHurt` is on the active avatar; the log says "a 7.2
+    damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
