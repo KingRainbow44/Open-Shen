@@ -15,7 +15,7 @@ and carried inside TLS on `tcp:` endpoints.
   - [ ] **In-game:** with gate and game as separate processes (`listen = "tcp:..."`), log in
     fresh and walk for a minute; the avatar spawns and moves, and the gate log shows one TLS
     tunnel to the game.
-  - [ ] **In-game:** log in two clients on two accounts through the same gate to the same game;
+  - [x] **In-game:** log in two clients on two accounts through the same gate to the same game;
     both avatars spawn and the gate log still shows one tunnel.
   - [x] **In-game:** run the all-in-one binary (`listen = "mem"`), log in and walk; the avatar
     spawns and moves.
