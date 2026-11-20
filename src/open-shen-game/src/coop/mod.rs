@@ -3,6 +3,7 @@
 mod admit;
 mod apply;
 mod availability;
+mod chat;
 mod home;
 pub(crate) mod judge;
 mod leave;

@@ -13,10 +13,11 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   transfer login enters: the own world as owner, the host's as guest, else the own world with a
   `JoinPlayerFailNotify` retcode), `host_admits` (rechecks the host, joins a host in a dungeon
   where it left the big world), `rejoin` (a held guest's relogin re-enters its unfinished entry,
-  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (the
-  first guest turns the world multiplayer, tells the others with `WorldDataNotify` and jumps the
-  host in place; each guest is announced to the others with `PlayerPreEnterMpNotify` and
-  `WorldPlayerInfoNotify`).
+  where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (each guest
+  is announced to the others with `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify` and the
+  world chat's enter line, the guest's own copy deferred past its login; then the first guest
+  turns the world multiplayer, tells the others with `WorldDataNotify` and jumps the host in
+  place).
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's
     loading screen clears in B's world next to B, A's client accepts the second
@@ -29,6 +30,10 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     again within two minutes loads into B's world next to B.
   - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
     party list shows A, and B's co-op screen shows both players.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
+    shows A's join line.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+    1P marker (033 open question 3 lists what may drive it).
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
@@ -51,6 +56,8 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     badge.
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
     after leaving the domain it is active again.
+- `chat.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
+  `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`).
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable),
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.

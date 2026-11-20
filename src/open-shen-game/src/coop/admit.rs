@@ -19,9 +19,10 @@ use open_shen_world_scene::world::{
 };
 use tracing::{debug, warn};
 
+use super::chat::{Hint, hint};
 use super::judge::{MAX_WORLD_PLAYERS, host_takes_guests};
 use super::{CoopTimes, PlayerJoinedWorld, Target};
-use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey};
+use crate::runtime::{RuntimeEnv, WorldHandle, WorldKey, defer};
 
 /// Official `setEnterAllowPlayerUid`, plus the arrivals `host_admits` let in.
 #[derive(Resource, Debug, Default)]
@@ -271,7 +272,14 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     };
     let pre_enter = pre_enter(world, guest);
     send(world, others.clone(), pre_enter);
-    notify_world_players(world, others);
+    notify_world_players(world, others.clone());
+
+    let entered = hint(world, guest, Hint::EnterWorld);
+    send(world, others, entered.clone());
+    // Official tells the guest too; deferred, it lands after the guest's `PlayerLoginRsp`.
+    defer(world, move |cx| {
+        send(cx.world, Recipient::Player(guest), entered)
+    });
 
     let host = world.resource::<WorldState>().owner;
     if world.resource::<WorldState>().mode == WorldMode::Single {
@@ -321,6 +329,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{Entity, Registry};
+    use open_shen_proto::game::{MpSettingType, PlayerApplyEnterMpReq};
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{SceneId, Vec3};
     use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
@@ -587,6 +596,7 @@ mod tests {
         let watched = [
             MessageKind::PlayerPreEnterMpNotify,
             MessageKind::WorldPlayerInfoNotify,
+            MessageKind::PlayerChatNotify,
             MessageKind::WorldDataNotify,
             MessageKind::PlayerEnterSceneNotify,
         ];
@@ -617,14 +627,48 @@ mod tests {
         let [
             (pre_to, Packet::PlayerPreEnterMpNotify(pre)),
             (info_to, Packet::WorldPlayerInfoNotify(info)),
+            (chat_to, Packet::PlayerChatNotify(chat)),
         ] = sent.as_slice()
         else {
-            panic!("a second arrival sends only the pre-enter and the player list: {sent:?}");
+            panic!("a second arrival sends the pre-enter, the player list and the chat: {sent:?}");
         };
-        assert_eq!((pre_to, info_to), (&others, &others));
+        assert_eq!((pre_to, info_to, chat_to), (&others, &others, &others));
         assert_eq!((pre.uid, pre.nickname.as_str()), (second.0, "Second"));
         assert_eq!(pre.state, State::START);
         assert_eq!(info.player_uid_list, [HOST.0, GUEST.0, second.0]);
+        assert_eq!(**chat, hint(&world, second, Hint::EnterWorld));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_guest_reads_its_own_enter_line_after_its_login_response() {
+        let mut coop = testing::Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let apply = PlayerApplyEnterMpReq {
+            target_uid: HOST.0,
+            ..PlayerApplyEnterMpReq::default()
+        };
+        coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
+            .await;
+        let (target, blob, version) = coop.transferred(8, GUEST).await;
+
+        let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
+
+        let kinds: Vec<MessageKind> = packets.iter().map(Packet::kind).collect();
+        assert!(kinds.contains(&MessageKind::PlayerLoginRsp));
+        assert!(!kinds.contains(&MessageKind::PlayerChatNotify));
+        let Packet::PlayerChatNotify(line) = coop.next(9, MessageKind::PlayerChatNotify).await
+        else {
+            unreachable!("`next` returns the kind asked for");
+        };
+        let content = line.chat_info.and_then(|info| info.content);
+        let enter = open_shen_proto::game::chat_info::SystemHint {
+            r#type: 1,
+            ..Default::default()
+        };
+        assert_eq!(
+            content,
+            Some(open_shen_proto::game::chat_info::Content::SystemHint(enter))
+        );
+        coop.shutdown().await;
     }
 
     #[test]
