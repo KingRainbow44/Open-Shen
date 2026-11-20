@@ -60,7 +60,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     does not drop. `godmode off @<uid>`; the next hit lowers it.
   - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
     With 61 the reply names the bound and the rank is unchanged.
-  - [ ] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open
+  - [x] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open
     bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
   - [ ] **In-game:** type `prop cur_persist_stamina 2000 @<uid>` on stdin; the stamina wheel
     drops to a fifth of a full 10000 bar and refills from there.
