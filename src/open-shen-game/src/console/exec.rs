@@ -681,6 +681,33 @@ mod tests {
     }
 
     #[test]
+    fn a_gm_stamina_of_zero_on_land_drowns_nobody() {
+        let (mut world, player) = bag_world();
+        world.register_component::<Peer>();
+        world.init_resource::<DieRecords>();
+        let scene = world.spawn_empty().id();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            ..PlayerView::default()
+        };
+        let stamina = Stamina {
+            cur_persist: StaminaValue(5_000),
+            cur_temporary: StaminaValue(0),
+        };
+        world.entity_mut(player).insert((view, stamina));
+        let avatar = team_avatar(&mut world, player, scene, 1, Some(0));
+        world.entity_mut(avatar).insert(CurrentAvatar);
+
+        let emptied = exec(&mut world, player, &set_to("CUR_PERSIST_STAMINA", 0));
+
+        assert_eq!(emptied, reply("set PROP_CUR_PERSIST_STAMINA to 0"));
+        let stamina = world.get::<Stamina>(player).unwrap();
+        assert_eq!(stamina.cur_persist, StaminaValue(0));
+        assert_eq!(world.get::<Life>(avatar).unwrap().state, LifeState::Alive);
+    }
+
+    #[test]
     fn godmode_on_and_off_insert_and_remove_the_marker_on_the_player() {
         let (mut world, player) = world();
         let toggle = |on| {
