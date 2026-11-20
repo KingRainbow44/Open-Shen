@@ -109,7 +109,8 @@ those files.
   `nats_max_payload_matches_the_broker_payload_limit`.
 - Waits for its binary: multi's `main` is empty and admin and the CLI do not exist, so the dev
   stack has no `multi`, `admin` or `cli` service, the image no `/admin-tls` folder, and the three
-  admin tests wait with them.
+  admin tests wait with them. `admin`, like any later server that mounts `hub`, gets an
+  `admin: *hub` line in `dev-hub-override.yml` when it joins `dev-compose.yml`.
 - Waits for `[sdk] pack_path`: sdk refuses the key today, so its pack mount stays out.
 - Left out: `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md`, since `002_ROADMAP`'s M1
   line names only the dev compose and the published image.
@@ -440,9 +441,14 @@ Notes for the file's author:
   server with a bind of `${OPEN_SHEN_HUB_DIR}` and runs them as `10001:${OPEN_SHEN_GID}`, the
   developer's group: the hub and tunnel sockets are mode 0660 (012, 013), so a shared group is
   what lets a `cargo run` process and the containers open each other's sockets, while uid 10001
-  keeps the `data` volume writable. The folder must be group-writable (`chmod 770`). A host game
-  listens on the host path and advertises `unix:/run/open-shen/game-1.sock`, the gate
-  container's view of it; sdk, dispatch and the gate cannot run from the host this way (agent).
+  keeps the `data` volume writable. The folder must be group-writable (`chmod 770`) and
+  persistent (`DEV_SETUP.md` suggests `${XDG_STATE_HOME:-$HOME/.local/state}/open-shen-hub`): the
+  bind sets `create_host_path: false`, so after a reboot a missing folder stops the stack instead
+  of coming back owned by root. A host game listens on the host path and advertises
+  `unix:/run/open-shen/game-1.sock`, the gate container's view of it; sdk, dispatch and the gate
+  cannot run from the host this way (agent). Every server that mounts `hub` takes a `*hub` line,
+  `admin` too once it joins the dev stack. Rootful Docker on Linux only: rootless Docker and
+  Podman remap the ids, and Docker Desktop does not pass the sockets through its VM.
 
 ### Deployment, global stack (`resources/deploy-compose.yml`)
 
@@ -929,6 +935,9 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [x] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
   `compose` job in `ci.yml` with the dummy variables and overrides it needs.
 - [x] Add the `docker compose config -q` step to CI.
+- [ ] Add `docker compose -f <base> -f <override> config -q` steps for the three key overrides
+  and `dev-hub-override.yml` to the `compose` job, with `OPEN_SHEN_KEYS`, `OPEN_SHEN_HUB_DIR` and
+  `OPEN_SHEN_GID` dummies.
 - [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
   push.
 - [x] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
@@ -1091,3 +1100,10 @@ developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
   config -q` with its own base and is refused with another stack's base. Not run: the containers
   themselves and the three new in-game checks. The CI `compose` job does not check the new overrides
   yet (`ci.yml` was outside this change).
+- [11-20-2026] (11:53:04) Review fixes: `dev-hub-override.yml` binds the hub folder with
+  `create_host_path: false`, and `DEV_SETUP.md` suggests a folder under `XDG_STATE_HOME` instead
+  of `/tmp` and says the recipe needs rootful Docker on Linux. `USER_RUNNING.md` gives the key
+  lines for `src/docker-compose.yml` by hand. A `*hub` line for `admin` is noted, and the CI
+  check for the four overrides is a task. Gate with `OPEN_SHEN_TEST_PACK` set: fmt, clippy and
+  `cargo test --workspace` (6330 passed) passed; the hub override passes `config -q` with the bind
+  in long form. In-game checks not run.
