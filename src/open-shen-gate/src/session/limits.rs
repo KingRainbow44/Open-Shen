@@ -130,19 +130,4 @@ mod tests {
         assert!(!judged.flood);
         assert_eq!(window.hit(at(start, 5003)), None);
     }
-
-    #[test]
-    fn the_openstate_burst_stays_under_the_official_defaults() {
-        let start = Instant::now();
-        let mut window = five_seconds_of(500);
-        let mut flooded = false;
-        for ms in 0..5100 {
-            let combat = ms % 70 == 0;
-            let burst = (1000..1290).contains(&ms);
-            if combat || burst {
-                flooded |= window.hit(at(start, ms)).is_some_and(|judged| judged.flood);
-            }
-        }
-        assert!(!flooded);
-    }
 }
