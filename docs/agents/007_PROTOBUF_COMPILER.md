@@ -415,7 +415,10 @@ built without version features allocates ids every gate's versions can carry:
 - `ENTITY_MAX_INDEX`: the smallest `(1 << entity_index_bits) - 1`, lowered below the lowest set bit
   of a non-zero `ENTITY_CLIENT_MARK`, so a server id never looks client-allocated.
 - `ENTITY_CLIENT_MARK`: the common non-zero `client_entity_mark`, else 0. An id whose index sets
-  any of its bits is client-allocated (003's `is_client_allocated`).
+  any of its bits is client-allocated (003's `is_client_allocated`). It is one mask for every
+  sender, because the game never learns a session's protocol version: while any manifest mark is
+  non-zero, a zero-mark version's client ids set none of its bits and are refused (048), so such
+  a version needs its allocator recovered before its client gadgets work.
 
 ### Naming
 
@@ -888,9 +891,12 @@ enum ReplyStatus
   sanctioned unreserve command to the schema compiler"):
   `OPEN_SHEN_UNRESERVE_LOCK=<package>.<Message>.<number> OPEN_SHEN_BLESS_LOCK=1 cargo test -p
   <crate>` makes `check` drop that number from the message's `reserved` lines in the checked-in
-  lock before comparing, splitting a range around it, so the schema may give it to a new field.
-  A target in another package leaves the lock alone; a message the lock lacks, a number it does
-  not reserve or a malformed target fails the check. A number a removed field wrote is never
+  lock before comparing, splitting every range that holds it (bless can leave overlapping ranges),
+  so the schema may give it to a new field. `-p <crate>` is required: several crates can share a
+  package (`open_shen.proto` and `open_shen.common` each have a fixture lock beside the real one),
+  so a workspace-wide run fails in the sibling lock or frees the number in both. A target in
+  another package leaves the lock alone; a message the lock lacks, a number it does not reserve
+  or a malformed target fails the check. A number a removed field wrote is never
   freed: saved data still carries it under the old type. Retired command ids stay retired.
 - Version numberings are not locked: they follow the client.
 
@@ -1023,6 +1029,7 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `lock_compare_treats_an_identical_renamed_message_as_a_rename`
 - `unreserve_frees_a_reserved_number_for_a_new_field`
 - `unreserve_splits_a_reserved_range_around_the_number`
+- `unreserve_splits_every_range_holding_the_number`
 - `unreserve_leaves_a_lock_of_another_package_alone`
 - `unreserve_refuses_a_number_the_message_does_not_reserve`
 - `unreserve_refuses_a_message_the_lock_lacks`
@@ -1355,3 +1362,9 @@ Numbering is kept so the references above and in the progress notes stay valid.
   reserved number before comparing, as the Schema lock files section says. Six `unreserve_*` tests,
   each seen failing on `todo!()` first. Agent pick: an environment variable beside
   `OPEN_SHEN_BLESS_LOCK` rather than a binary, since `check` is the only writer of a lock.
+- [11-20-2026] (13:49:12) Review fixes: `unreserve` splits every reserved range holding the number, since bless
+  keeps overlapping ranges (`unreserve_splits_every_range_holding_the_number`, seen failing first).
+  The Schema lock files section and the unreserve panics say `-p <crate>` is required, as
+  `open_shen.proto` and `open_shen.common` each have a fixture lock too; the earlier claim that a
+  package-qualified target keeps a workspace-wide run out of other crates' locks was wrong.
+  `ENTITY_CLIENT_MARK` states that zero-mark versions' client ids are refused.

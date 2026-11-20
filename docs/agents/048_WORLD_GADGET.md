@@ -1101,7 +1101,9 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    `open_shen_proto::ENTITY_CLIENT_MARK` is non-zero, an id failing
    `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`: official
    requires a non-zero peer, and the 7.2 mask 0x7E00000 is the peer field (Open questions); with
-   a zero mask any free `Gadget` id is accepted.
+   a zero mask any free `Gadget` id is accepted. The mask is the common one, not the sender's
+   version mark (the game does not know a session's protocol version), so with v72's set a v65,
+   v66 or v70 client's gadget ids carry no mark bit and are refused (008).
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it). `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a
    `ByOwner` gadget gets `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a
@@ -2289,3 +2291,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `ENTITY_CLIENT_MARK`, seen failing while the mark was 0;
   `an_id_must_carry_the_client_mark_once_one_is_recovered` now checks a peer 2 id. In-game check for
   a guest's client gadget added to the crate's `INDEX.md`, unticked.
+- [11-20-2026] (13:49:12) Review fix: step 2 states that the check uses the common `ENTITY_CLIENT_MARK`, so
+  v65/v66/v70 clients' gadgets are refused while v72's mark is set; a per-sender check needs the
+  session's protocol version carried from the gate (follow-up).

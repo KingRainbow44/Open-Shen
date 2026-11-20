@@ -191,7 +191,11 @@ versions. The 7.2 client mark is the peer field of the 7.2 client's own id alloc
 `category << 27 | peer << 21 | 0x100000 | sequence` (048), so v72 records 0x7E00000 (human: "PEER
 NON-ZERO via per-version any-bit mask in 003/008 (7.2: 0x7E00000), as official"). v65, v66 and
 v70 keep 0: no allocator of theirs is on record, and 7.1's puts the peer above a 21-bit index
-(`peer << 26 | category << 21`), where no index mask reaches.
+(`peer << 26 | category << 21`), where no index mask reaches. 048 checks the common
+`ENTITY_CLIENT_MARK`, not the sender's version mark, because the gate does not tell the game a
+session's protocol version; so while v72's mark is set, a v65, v66 or v70 client's own gadget ids
+are refused, and those versions need their allocator recovered (or the version carried to the
+game) before their client gadgets work.
 
 ### Stable command ids and the base lock
 
@@ -245,7 +249,7 @@ share a world, because the gate re-encodes per receiver.
   not, because the game builds without version features and cannot know which versions its gates
   serve; the game puts it into `GameData` as 039's `EntityIdAlloc` `max_index`.
 - `ENTITY_CLIENT_MARK` (007) is the common client mark, an any-bit mask, for 048's check on a
-  client-chosen id.
+  client-chosen id. Every sender is held to it, zero-mark versions included.
 
 ### Dispatch messages in the base role
 
@@ -1089,3 +1093,6 @@ In-game checks:
   as an any-bit mask (human answer, 2026-11-20; 003, 048). `ENTITY_MAX_INDEX` stays 0x1FFFFF, below
   the mask's lowest bit. Test `v72_client_mark_is_the_peer_field` in `tests/versions.rs`, seen
   failing with the mark at 0. v65, v66 and v70 keep 0: no allocator of theirs is on record.
+- [11-20-2026] (13:49:12) Review fix: the v65/v66/v70 paragraph and `ENTITY_CLIENT_MARK` say those versions' client
+  gadget ids are refused while v72's mark is set, since 048 checks the common mark; carrying the
+  session's protocol version to the game is a follow-up.
