@@ -44,6 +44,7 @@ pub fn set_world_mp_mode(world: &mut World, host: Uid) {
     }
     if state.mode == WorldMode::Single {
         to_multi(world, host);
+        crate::seam::refresh_facts(world);
     }
 }
 

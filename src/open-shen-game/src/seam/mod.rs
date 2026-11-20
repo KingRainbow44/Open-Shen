@@ -4,6 +4,7 @@ pub mod audit;
 mod avatar;
 mod dungeon;
 mod equip;
+mod facts;
 mod intents;
 mod interact;
 mod item;
@@ -20,6 +21,7 @@ mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
+pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 
 /// Registered last, so its subscribers run after every same-side subscriber.
@@ -32,6 +34,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);
     r.add(open_shen_player_core::PLUGIN);
+    facts::register(r);
     routes::register(r);
     intents::register(r);
     crate::multi::mail::register(r);
@@ -79,7 +82,72 @@ fn build(r: &mut Registrar) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::*;
+    use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_proto::MessageKind;
+    use open_shen_types::SceneId;
+    use open_shen_world_scene::events::EnteredScene;
+    use open_shen_world_scene::kind::SceneKind;
+
     use super::*;
+    use crate::coop::testing::{self, HOST};
+    use crate::runtime::testing::LEVEL;
+
+    /// The scene a world-side subscriber saw in `WorldFacts` when `EnteredScene` reached it.
+    #[derive(Resource)]
+    struct SeenScene(SceneId);
+
+    fn see_scene(world: &mut World, event: &EnteredScene) {
+        let player = world.resource::<PlayerIndex>().get(event.uid).unwrap();
+        let seen = WorldFacts::of(world, player).scene_id;
+        world.insert_resource(SeenScene(seen));
+    }
+
+    const WORLD_SIDE: Plugin = Plugin {
+        name: "world-side-probe",
+        api: 1,
+        build: |r| {
+            r.add(open_shen_world_scene::PLUGIN);
+            r.on_event(see_scene);
+        },
+    };
+
+    #[test]
+    fn crossings_for_missing_plugins_are_skipped() {
+        let core = crate::GameBuilder::new().assemble().unwrap().registry;
+        let stock = crate::GameBuilder::stock().assemble().unwrap().registry;
+        for kind in [
+            MessageKind::PlayerEnterDungeonReq,
+            MessageKind::GadgetInteractReq,
+        ] {
+            assert!(core.handler(kind).is_none(), "{kind:?} without its plugin");
+            assert!(stock.handler(kind).is_some(), "{kind:?} with its plugin");
+        }
+    }
+
+    #[test]
+    fn seam_subscribers_run_after_same_side_subscribers() {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
+        registrar.add(WORLD_SIDE);
+        registrar.add(PLUGIN);
+        registrar.persist(LEVEL);
+        let registry = std::sync::Arc::new(registrar.finish().unwrap());
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let entered = EnteredScene {
+            uid: HOST,
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+            owner_uid: HOST,
+        };
+        emit(&mut world, entered);
+        testing::emitted::<EnteredScene>(&mut world, &registry);
+
+        assert_eq!(world.resource::<SeenScene>().0, SceneId::default());
+        assert_eq!(WorldFacts::of(&world, host).scene_id, SceneId(3));
+    }
 
     #[test]
     fn the_stock_registry_registers_the_seam_last() {

@@ -10,6 +10,8 @@ pub struct WorldFacts {
     pub in_own_world: bool,
     pub is_host: bool,
     pub in_dungeon: bool,
+    /// The world's own mp flag: a home world, or a big world its owner turned multiplayer.
+    pub world_mp: bool,
 }
 
 /// Alone and at home, so a player with no facts written yet acts single-player.
@@ -21,6 +23,7 @@ impl Default for WorldFacts {
             in_own_world: true,
             is_host: true,
             in_dungeon: false,
+            world_mp: false,
         }
     }
 }
@@ -30,9 +33,9 @@ impl WorldFacts {
         world.get::<Self>(player).copied().unwrap_or_default()
     }
 
-    /// The official `isInMpMode`: another player here, or a visit to someone else's world.
+    /// The official `isInMpMode`: a multiplayer or home world, another player, or a visit.
     pub fn in_mp(&self) -> bool {
-        self.players > 1 || !self.in_own_world
+        self.world_mp || self.players > 1 || !self.in_own_world
     }
 }
 

@@ -420,10 +420,11 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   big world (else `warn!` and nothing, the official "not in my player world" log); when the world
   is single, 039's `set_mode(world, WorldMode::Multi)` then 041's `jump_in_place(world, host)`
   (`PlayerWorld::setIsInMpMode`, `PlayerSceneComp::jumpInplace`), its result handled as on a
-  first arrival (Joining); a world already in multiplayer is left as it is. The first matched
-  guest's arrival then finds the world in multiplayer and does not jump the host again. The
-  matched host is not sent anywhere: the domain is entered through 050's candidate team, as for
-  any co-op world.
+  first arrival (Joining), then the seam's `facts::refresh` so `WorldFacts.world_mp` follows the
+  new mode (no event carries it); a world already in multiplayer is left as it is. The first
+  matched guest's arrival then finds the world in multiplayer and does not jump the host again.
+  The matched host is not sent anywhere: the domain is entered through 050's candidate team, as
+  for any co-op world.
 - `PreApproveGuests` comes once per agreed guest, with `until = now + 360 s` (the slot multi
   holds for that guest, 037), and is executed on the host's world by `pre_approve`, which writes
   the `AllowedGuests` entry until `until` instead of `enter_ttl`; a refusal is logged at `warn!`

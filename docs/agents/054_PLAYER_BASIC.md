@@ -831,8 +831,9 @@ pub struct TickPivot { pub client_secs: f64, pub unix_secs: f64, pub total_tick_
 - Player time is the 020 `PausableClock` on the player. `PlayerSetPauseReq` answers success
   whatever the world, as the official `onPlayerSetPauseReq` does; the request is kept in a runtime
   `PauseRequest` and the clock follows it only out of co-op (official `PlayerBasicComp::isPaused`:
-  never paused in `isInMpMode`, which is `WorldFacts.players > 1` or not `in_own_world`). A react
-  system on `Changed<WorldFacts>` reapplies it, so a second player arriving resumes a paused clock.
+  never paused in `isInMpMode`, which is 057's `in_mp()`: `world_mp`, more than one player, or
+  not `in_own_world`). A react system on `Changed<WorldFacts>` reapplies it, so a second player
+  arriving resumes a paused clock.
   The seam writes `WorldFacts` with `players: 1` when co-op ends and never removes it. Official
   `isPaused` also reads paused for a player who is not connected; that branch is left out (agent),
   as `WorldFacts` carries no connected fact.
