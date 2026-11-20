@@ -70,7 +70,7 @@ fn on_apply(
         target_uid: req.target_uid,
         ..PlayerApplyEnterMpRsp::default()
     };
-    if let Err(retcode) = guest_can_apply(world, ctx.player, Some(host), InFlight::Refused) {
+    if let Err(retcode) = guest_can_apply(world, ctx.player, host, InFlight::Refused) {
         return rsp(retcode);
     }
 
@@ -108,22 +108,19 @@ fn applying_ended(world: &mut World, fired: Fired) {
     }
 }
 
-/// Official answers `checkMpModeAvailability` alone; the applicant checks follow when it passes.
+/// Official answers `checkMpModeAvailability` alone, so a host with guests still reads 0.
 fn on_availability(
     world: &mut World,
     ctx: &HandlerCtx,
     _: GetPlayerMpModeAvailabilityReq,
 ) -> GetPlayerMpModeAvailabilityRsp {
-    let refusal = match mp_mode_available(world, ctx.player) {
-        Err(refusal) => refusal,
-        Ok(()) => {
-            let checked = guest_can_apply(world, ctx.player, None, InFlight::Ignored);
-            MpRefusal {
-                retcode: checked.err().unwrap_or(Retcode::SUCC),
-                params: Vec::new(),
-            }
-        }
-    };
+    let refusal = mp_mode_available(world, ctx.player)
+        .err()
+        .unwrap_or(MpRefusal {
+            retcode: Retcode::SUCC,
+            params: Vec::new(),
+        });
+
     GetPlayerMpModeAvailabilityRsp {
         mp_ret: refusal.retcode.0,
         param_list: refusal.params,
@@ -321,7 +318,7 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         ..PlayerApplyEnterMpResultNotify::default()
     };
     if notify.is_agreed
-        && let Err(retcode) = guest_can_apply(cx.world, player, Some(host), InFlight::Ignored)
+        && let Err(retcode) = guest_can_apply(cx.world, player, host, InFlight::Ignored)
     {
         debug!("{guest} may no longer join {host} ({retcode:?}), refused");
         notify.is_agreed = false;
@@ -801,25 +798,41 @@ mod tests {
         coop.shutdown().await;
     }
 
+    fn probed(world: &mut World, player: Entity) -> (Retcode, Vec<u32>) {
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let rsp = on_availability(world, &ctx, GetPlayerMpModeAvailabilityReq::default());
+        (Retcode(rsp.mp_ret), rsp.param_list)
+    }
+
     #[test]
     fn the_availability_probe_answers_the_refusal_with_its_params() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         testing::into_dungeon(&mut world, host, DungeonKind::Plot);
-        let ctx = HandlerCtx {
-            uid: HOST,
-            player: host,
-            client_seq: open_shen_types::ClientSeq(1),
-            sent_ms: None,
-        };
-        let rsp = on_availability(&mut world, &ctx, GetPlayerMpModeAvailabilityReq::default());
-        assert_eq!(rsp.mp_ret, Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT.0);
-        assert_eq!(rsp.param_list, [1]);
+        let refusal = (Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT, vec![1]);
+        assert_eq!(probed(&mut world, host), refusal);
+    }
+
+    #[test]
+    fn the_availability_probe_ignores_the_applicant_checks() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert_eq!(probed(&mut world, host), (Retcode::SUCC, Vec::new()));
+
+        testing::into_dungeon(&mut world, host, DungeonKind::Fight);
+        assert_eq!(probed(&mut world, host), (Retcode::SUCC, Vec::new()));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_availability_probe_answers_the_guest_checks() {
+    async fn the_availability_probe_is_answered_over_the_wire() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
         let probe = GetPlayerMpModeAvailabilityReq::default().into();
         let last = MessageKind::GetPlayerMpModeAvailabilityRsp;

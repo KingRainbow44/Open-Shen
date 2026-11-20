@@ -43,18 +43,17 @@ pub(crate) enum Back {
     Stay,
 }
 
-/// The applicant's side, in official `onPlayerApplyEnterMpReq` order; `host` is `None` for a probe.
+/// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
 pub(crate) fn guest_can_apply(
     world: &World,
     guest: Entity,
-    host: Option<Uid>,
+    host: Uid,
     in_flight: InFlight,
 ) -> Result<(), Retcode> {
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
-    let uid = world.get::<PlayerUid>(guest).map(|uid| uid.0);
-    if host.is_some() && host == uid {
+    if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
     mp_mode_available(world, guest).map_err(|refusal| refusal.retcode)?;
@@ -251,7 +250,7 @@ mod tests {
     }
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
-        guest_can_apply(world, player, Some(host), InFlight::Refused)
+        guest_can_apply(world, player, host, InFlight::Refused)
     }
 
     #[test]
@@ -382,7 +381,7 @@ mod tests {
         };
         world.entity_mut(host).insert(applying);
         assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OTHER_ENTERING));
-        let ignored = guest_can_apply(&world, host, Some(GUEST), InFlight::Ignored);
+        let ignored = guest_can_apply(&world, host, GUEST, InFlight::Ignored);
         assert_eq!(ignored, Ok(()));
     }
 
