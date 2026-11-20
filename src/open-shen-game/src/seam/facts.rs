@@ -4,7 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
 use open_shen_types::Uid;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneTeamChanged};
+use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneInitFinished, SceneTeamChanged};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::on_field;
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -17,6 +17,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(on_entered_scene);
     r.on_event(on_left_scene);
     r.on_event(on_scene_team_changed);
+    r.on_event(on_scene_init_finished);
     r.on_event(on_player_joined_world);
     r.on_event(on_player_left_world);
 }
@@ -34,6 +35,11 @@ fn on_left_scene(world: &mut World, _: &LeftScene) {
 }
 
 fn on_scene_team_changed(world: &mut World, _: &SceneTeamChanged) {
+    refresh(world);
+}
+
+/// A same-scene entry raises no `EnteredScene`, yet `join_scene` may shrink the field.
+fn on_scene_init_finished(world: &mut World, _: &SceneInitFinished) {
     refresh(world);
 }
 
@@ -363,6 +369,24 @@ mod tests {
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
         (registry, world, host)
+    }
+
+    fn fielded(world: &World) -> &[Entity] {
+        &world.resource::<FieldAvatars>().0
+    }
+
+    #[test]
+    fn a_same_scene_entry_updates_the_field_on_scene_init_finished() {
+        let (registry, mut world, host) = settled_host();
+        let avatar = field(&mut world, host, 0);
+        let finished = SceneInitFinished {
+            uid: HOST,
+            scene_id: SceneId(3),
+        };
+        emit(&mut world, finished);
+        testing::emitted::<SceneInitFinished>(&mut world, &registry);
+
+        assert!(fielded(&world).contains(&avatar));
     }
 
     #[test]
