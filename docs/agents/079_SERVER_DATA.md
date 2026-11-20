@@ -353,6 +353,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   row as in [Drop trees](#drop-trees). Tens of breaks per subfield.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` 049: bound now. The server reads `Server/DropSubfield.json` (`id`, `maxLevel`,
+  `dropId`) and `Server/EntityDropSubfield.json` (`entityType`, `entityId`, `maxCount`,
+  `subfields` of `name` and `dropSubfieldId`), both optional and absent from the 7.2.0 pack. The
+  7.2 ore veins reach them through their `SubfieldDrop_*` controller's `OnDie`. A recording also
+  gives `maxCount`: the breaks or hits after which an entity stops dropping. Still missing: the
+  per-player `dailyMaxCount` (the day's drops before one player stops getting any).
 
 ### Drop landing and spread constants
 
