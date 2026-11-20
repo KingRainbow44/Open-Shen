@@ -535,6 +535,26 @@ mod tests {
     }
 
     #[test]
+    fn a_new_avatar_joins_a_current_team_of_exactly_three() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let aether = born_aether(&mut harness);
+        let reason = ActionReasonType::ADD_AVATAR;
+        let ObtainOutcome::Created { guid: lumine } =
+            obtain(&mut harness.world, player, LUMINE, reason, AddNotify::Skip)
+        else {
+            panic!("not created");
+        };
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = vec![aether, lumine, aether];
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        assert!(add_notify(&harness.sent()).is_in_team);
+    }
+
+    #[test]
     fn a_new_avatar_stays_out_of_a_current_team_of_four() {
         let mut harness = Harness::spawned();
         let player = harness.player;
