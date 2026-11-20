@@ -8,6 +8,7 @@ use std::path::Path;
 use crate::ir::{FieldType, Label, Role, Schema};
 
 const BLESS_ENV: &str = "OPEN_SHEN_BLESS_LOCK";
+const UNRESERVE_ENV: &str = "OPEN_SHEN_UNRESERVE_LOCK";
 
 /// One break of the evolution rules between a checked-in lock and a build's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +108,11 @@ impl fmt::Display for LockViolation {
 
 /// Test helper: panics with the violations, or when the file is stale and blessing is off.
 pub fn check(lock_path: &Path, generated: &str) {
-    let old = fs::read_to_string(lock_path).unwrap_or_default();
+    let on_disk = fs::read_to_string(lock_path).unwrap_or_default();
+    let old = match std::env::var(UNRESERVE_ENV) {
+        Ok(target) => unreserve(&on_disk, &target),
+        Err(_) => on_disk.clone(),
+    };
     let violations = compare(&old, generated);
     if !violations.is_empty() {
         let list: Vec<String> = violations.iter().map(ToString::to_string).collect();
@@ -118,7 +123,7 @@ pub fn check(lock_path: &Path, generated: &str) {
         );
     }
     let blessed = bless(&old, generated);
-    if blessed == old {
+    if blessed == on_disk {
         return;
     }
     if std::env::var(BLESS_ENV).is_ok_and(|value| value == "1") {
@@ -232,6 +237,46 @@ fn oneof_moved(old: &MessageLock, new: &MessageLock, number: u32) -> bool {
         .keys()
         .filter(|other| **other != number && new.fields.contains_key(other))
         .any(|other| shares(old, *other) != shares(new, *other))
+}
+
+/// Frees `<package>.<Message>.<number>` in `old`; never free a number a removed field wrote.
+pub(crate) fn unreserve(old: &str, target: &str) -> String {
+    let parsed = target
+        .rsplit_once('.')
+        .and_then(|(name, number)| Some((name, number.parse::<u32>().ok()?)));
+    let Some((name, number)) = parsed else {
+        panic!("{UNRESERVE_ENV} `{target}` is not <package>.<Message>.<number>");
+    };
+
+    let mut lock = Lock::parse(old);
+    let package = format!("{}.", lock.package);
+    let Some(message_name) = name.strip_prefix(&package) else {
+        return old.to_owned();
+    };
+    let Some(message) = lock.messages.get_mut(message_name) else {
+        panic!(
+            "{UNRESERVE_ENV}: the {} lock has no message {message_name}",
+            lock.package
+        );
+    };
+    let Some(at) = message
+        .reserved
+        .iter()
+        .position(|(start, end)| (*start..=*end).contains(&number))
+    else {
+        panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}");
+    };
+
+    let (start, end) = message.reserved.remove(at);
+    if start < number {
+        message.reserved.push((start, number - 1));
+    }
+    if number < end {
+        message.reserved.push((number + 1, end));
+    }
+    message.reserved.sort_unstable();
+
+    lock.render()
 }
 
 /// The lock `check` wants on disk: `new`, keeping every reserved line and retired command of `old`.
@@ -746,6 +791,69 @@ mod tests {
                 LockViolation::OneofChanged { .. }
             ]
         ));
+    }
+
+    fn with_point_line(line: &str) -> String {
+        lock(&OLD.replace(
+            "  field 1 x float implicit\n",
+            &format!("  field 1 x float implicit\n{line}"),
+        ))
+    }
+
+    #[test]
+    fn unreserve_frees_a_reserved_number_for_a_new_field() {
+        let old = with_point_line("  reserved 2\n");
+        let new = with_point_line("  field 2 y float implicit\n");
+        assert_eq!(
+            compare(&old, &new),
+            [LockViolation::ReservedReused {
+                message: "Point".to_owned(),
+                number: 2
+            }]
+        );
+
+        let freed = unreserve(&old, "open_shen.proto.Point.2");
+        assert_eq!(freed, lock(OLD));
+        assert_eq!(compare(&freed, &new), []);
+        assert_eq!(bless(&freed, &new), new);
+    }
+
+    #[test]
+    fn unreserve_splits_a_reserved_range_around_the_number() {
+        let old = with_point_line("  reserved 4-6\n");
+        assert_eq!(
+            unreserve(&old, "open_shen.proto.Point.5"),
+            with_point_line("  reserved 4\n  reserved 6\n")
+        );
+        assert_eq!(
+            unreserve(&old, "open_shen.proto.Point.4"),
+            with_point_line("  reserved 5-6\n")
+        );
+    }
+
+    #[test]
+    fn unreserve_leaves_a_lock_of_another_package_alone() {
+        let old = with_point_line("  reserved 2\n");
+        assert_eq!(unreserve(&old, "open_shen.world_group.Point.2"), old);
+        assert_eq!(unreserve("", "open_shen.proto.Point.2"), "");
+    }
+
+    #[test]
+    #[should_panic(expected = "does not reserve 2")]
+    fn unreserve_refuses_a_number_the_message_does_not_reserve() {
+        unreserve(&lock(OLD), "open_shen.proto.Point.2");
+    }
+
+    #[test]
+    #[should_panic(expected = "has no message Vector")]
+    fn unreserve_refuses_a_message_the_lock_lacks() {
+        unreserve(&lock(OLD), "open_shen.proto.Vector.2");
+    }
+
+    #[test]
+    #[should_panic(expected = "is not <package>.<Message>.<number>")]
+    fn unreserve_refuses_a_target_without_a_number() {
+        unreserve(&lock(OLD), "open_shen.proto.Point");
     }
 
     #[test]
