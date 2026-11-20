@@ -14,7 +14,9 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   `JoinPlayerFailNotify` retcode), `host_admits` (rechecks the host, joins a host in a dungeon
   where it left the big world), `rejoin` (a held guest's relogin re-enters its unfinished entry,
   where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (the
-  first guest turns the world multiplayer and jumps the host in place).
+  first guest turns the world multiplayer, tells the others with `WorldDataNotify` and jumps the
+  host in place; each guest is announced to the others with `PlayerPreEnterMpNotify` and
+  `WorldPlayerInfoNotify`).
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's
     loading screen clears in B's world next to B, A's client accepts the second
@@ -25,14 +27,16 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     shows the join failure and A loads into A's own world.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
+  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
+    party list shows A, and B's co-op screen shows both players.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
   `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
   host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
   transfer).
-  - [x] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
     request popup, B accepts, and A loads into B's world next to B.
-  - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
+  - [ ] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
   - [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
@@ -56,8 +60,11 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
-  before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).
-  - [x] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
+  before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest, told to
+  the world with `WorldDataNotify`).
+  - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
+    screen returns to the search page.
+  - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
     A's own world.
@@ -86,5 +93,6 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
-- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the `Coop` harness (one game or two on
-  one bus, a fake `player.locate`, the gate's side of a transfer).
+- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
+  (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
+  the gate's side of a transfer).

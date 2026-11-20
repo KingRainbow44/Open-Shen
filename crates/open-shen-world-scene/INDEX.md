@@ -238,4 +238,4 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     weather area 3084 turns to area 3048's mist within a load cell past the line and back on
     walking north, with no reload (no script or quest exec toggles either area).
 - `src/world.rs`: `WorldState`, `WorldMode`, `OwnedWorld`, `OwnedScene`, `WorldRoot`,
-  `set_mode`.
+  `set_mode`, the `WorldDataNotify` prop keys, `notify_mp_mode` and `notify_world_players`.

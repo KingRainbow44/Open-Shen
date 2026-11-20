@@ -9,7 +9,7 @@ use open_shen_proto::game::{
     SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
+use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 
 use super::judge::{Back, can_back, can_kick};
 use super::{PlayerLeftWorld, Target, send_now};
@@ -123,8 +123,12 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         .iter()
         .filter(|(present, _)| *present != key.owner)
         .count();
-    if guests == 0 && world.contains_resource::<WorldState>() {
+    let multi = world
+        .get_resource::<WorldState>()
+        .is_some_and(|state| state.mode == WorldMode::Multi);
+    if guests == 0 && multi {
         set_mode(world, WorldMode::Single);
+        notify_mp_mode(world, Recipient::World { except: None });
     }
 }
 
@@ -176,6 +180,28 @@ mod tests {
         let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
         let expected = [GUEST, Uid(30002)].map(|uid| PlayerLeftWorld { host: HOST, uid });
         assert_eq!(left_world, expected);
+    }
+
+    #[test]
+    fn the_last_guest_leaving_tells_the_host_the_world_is_single() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        for uid in [GUEST, Uid(30002)] {
+            testing::player(&mut world, &registry, uid, SceneKind::BigWorld);
+        }
+        set_mode(&mut world, WorldMode::Multi);
+
+        let mut flags = Vec::new();
+        for uid in [GUEST, Uid(30002)] {
+            registry.extract_player(&mut world, uid).unwrap();
+            testing::sent(&mut world);
+            left(&mut world, KEY, uid);
+            flags.push(testing::mp_flags(&testing::sent(&mut world)));
+        }
+
+        let everyone = Recipient::World { except: None };
+        assert_eq!(flags, [vec![], vec![(everyone, Some(0))]]);
     }
 
     #[test]

@@ -3,15 +3,20 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::{
-    Entity, PlayerIndex, PlayerUid, Resource, WallClock, World, WorldKind, WorldRole, emit,
+    Entity, PlayerCard, PlayerIndex, PlayerUid, Recipient, Resource, WallClock, World, WorldKind,
+    WorldRole, emit, send,
 };
+use open_shen_proto::game::PlayerPreEnterMpNotify;
+use open_shen_proto::game::player_pre_enter_mp_notify::State;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::enter::{
     Arrival, Destination, Entering, ScenePresence, TransferDest, TransferReason, jump_in_place,
 };
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
-use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
+use open_shen_world_scene::world::{
+    WorldMode, WorldState, notify_mp_mode, notify_world_players, set_mode,
+};
 use tracing::{debug, warn};
 
 use super::judge::{MAX_WORLD_PLAYERS, host_takes_guests};
@@ -259,16 +264,43 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     if let Some(mut allowed) = world.get_resource_mut::<AllowedGuests>() {
         allowed.arriving.remove(&guest);
     }
+
     let host = world.resource::<WorldState>().owner;
     if world.resource::<WorldState>().mode == WorldMode::Single {
-        to_multi(world, host);
+        to_multi(world, host, Some(guest));
     }
+
+    // Not to the guest: it is not attached yet, and its own burst carries the same facts.
+    let others = Recipient::World {
+        except: Some(guest),
+    };
+    let pre_enter = pre_enter(world, guest);
+    send(world, others.clone(), pre_enter);
+    notify_world_players(world, others);
+
     emit(world, PlayerJoinedWorld { host, uid: guest });
 }
 
-/// Official `setIsInMpMode` then `jumpInplace`; the jump is skipped while the host is entering.
-pub(crate) fn to_multi(world: &mut World, host: Uid) {
+/// Official `playerPreEnter`'s; no `TIMEOUT` here, as admission and entry share one login.
+fn pre_enter(world: &World, guest: Uid) -> PlayerPreEnterMpNotify {
+    let nickname = world
+        .resource::<PlayerIndex>()
+        .get(guest)
+        .and_then(|player| world.get::<PlayerCard>(player))
+        .map(|card| card.0.nickname.clone())
+        .unwrap_or_default();
+    PlayerPreEnterMpNotify {
+        uid: guest.0,
+        nickname,
+        state: State::START,
+        ..PlayerPreEnterMpNotify::default()
+    }
+}
+
+/// Official `setIsInMpMode` then `jumpInplace` (skipped mid-entry); `arriving` isn't told.
+pub(crate) fn to_multi(world: &mut World, host: Uid, arriving: Option<Uid>) {
     set_mode(world, WorldMode::Multi);
+    notify_mp_mode(world, Recipient::World { except: arriving });
     let Some(player) = world.resource::<PlayerIndex>().get(host) else {
         return;
     };
@@ -289,6 +321,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{Entity, Registry};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{SceneId, Vec3};
     use open_shen_world_scene::enter::{LeavingWorld, set_return_location};
     use open_shen_world_scene::kind::SceneKind;
@@ -535,6 +568,63 @@ mod tests {
         arrived(&mut world, GUEST);
         assert_eq!(world.resource::<WorldState>().mode, WorldMode::Multi);
         assert_eq!(testing::host_entering(&world), None);
+    }
+
+    #[test]
+    fn the_first_guest_tells_the_others_the_mode_before_the_host_jumps() {
+        let (registry, mut world, _) = host_world();
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        testing::sent(&mut world);
+
+        arrived(&mut world, GUEST);
+
+        let sent = testing::sent(&mut world);
+        let others = Recipient::World {
+            except: Some(GUEST),
+        };
+        assert_eq!(testing::mp_flags(&sent), [(others, Some(1))]);
+
+        let watched = [
+            MessageKind::WorldDataNotify,
+            MessageKind::PlayerEnterSceneNotify,
+            MessageKind::PlayerPreEnterMpNotify,
+            MessageKind::WorldPlayerInfoNotify,
+        ];
+        let order: Vec<MessageKind> = sent
+            .iter()
+            .map(|(_, packet)| packet.kind())
+            .filter(|kind| watched.contains(kind))
+            .collect();
+        assert_eq!(order, watched);
+    }
+
+    #[test]
+    fn every_arrival_tells_the_others_who_is_entering_and_who_is_here() {
+        let (registry, mut world, _) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let second = Uid(30002);
+        let player = testing::player(&mut world, &registry, second, SceneKind::BigWorld);
+        world.get_mut::<PlayerCard>(player).unwrap().0.nickname = "Second".into();
+        testing::sent(&mut world);
+
+        arrived(&mut world, second);
+
+        let sent = testing::sent(&mut world);
+        let others = Recipient::World {
+            except: Some(second),
+        };
+        let [
+            (pre_to, Packet::PlayerPreEnterMpNotify(pre)),
+            (info_to, Packet::WorldPlayerInfoNotify(info)),
+        ] = sent.as_slice()
+        else {
+            panic!("a second arrival sends only the pre-enter and the player list: {sent:?}");
+        };
+        assert_eq!((pre_to, info_to), (&others, &others));
+        assert_eq!((pre.uid, pre.nickname.as_str()), (second.0, "Second"));
+        assert_eq!(pre.state, State::START);
+        assert_eq!(info.player_uid_list, [HOST.0, GUEST.0, second.0]);
     }
 
     #[test]
