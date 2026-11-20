@@ -1125,3 +1125,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   of `Q<main>ShareConfig.lua` through the world VM, as official `findMonsterConfig`,
   `findGadgetConfig` and `findItemConfig`, and calls `parent_state` for the running parent. It
   builds no `QuestScripts` types; the quest scripts open question stays open.
+- [11-20-2026] (06:22:36) From 055 and 056 (`feat/player-core-gain-avatar-on-use`): player-core runs
+  `ITEM_USE_GAIN_AVATAR` on gain, so an avatar card granted as a step's gain item or a main's
+  reward adds the avatar and puts it in a current team of three or fewer. 307's and 308's
+  rewards (the 7.2 client's reward rows) now grant Kaeya and Lisa. 35402's gain item 1021 (Amber)
+  comes from AstaPS-Resource's restoration, not official data; once the quest accept overlay
+  carries it, finishing 35402 adds Amber as slot 2 for 35404's switch tutorial.

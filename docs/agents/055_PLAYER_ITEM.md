@@ -138,7 +138,8 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
-all `ITEM_USE_GAIN_NAME_CARD` or `ITEM_USE_UNLOCK_PROFILE_PICTURE` is `UsedOnGain` (054); one with
+all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE` or `ITEM_USE_GAIN_AVATAR` is
+`UsedOnGain` (054, 056); one with
 any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
@@ -358,9 +359,10 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
-   profile picture), the item is reported obtained at the granted count, and `ItemUsed { item,
-   count }` follows with the count capped at the row's `stackLimit`. The other on-gain ops (gain
-   avatar, costume, flycloak, weapon skin, trace effect, talent material) are unbuilt and their
+   profile picture, avatar card through 056's `gain_from_card` with the grant's reason), the
+   item is reported obtained at the granted count, and `ItemUsed { item, count }` follows with
+   the count capped at the row's `stackLimit`. The other on-gain ops (costume, flycloak, weapon
+   skin, trace effect, talent material) are unbuilt and their
    materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
    assume for ops only a leaf understands, is not built either.
 4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
@@ -1513,3 +1515,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   emits `ItemUsed` with the count capped at `stackLimit`, as official `autoUseItem` sends
   `UseItemEvent`, so quest triggers and watchers count these uses. Test
   `a_use_on_gain_item_is_reported_used_up_to_its_stack_limit`, seen failing first.
+- [11-20-2026] (06:22:36) Built on `feat/player-core-gain-avatar-on-use`: `ITEM_USE_GAIN_AVATAR` joins
+  `ON_GAIN_OPS` (017's `ItemUseOp` gains `GainAvatar`), so an avatar card classifies as
+  `UsedOnGain` and `grant` hands it to 056's `gain_from_card` with the grant's reason; the card is
+  reported obtained and never stored. Main quest rewards reach it through `grant` (307's 1015
+  Kaeya, 308's 1006 Lisa). Tests, each seen failing first:
+  `a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing`,
+  `a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card`,
+  `a_card_with_an_initial_level_raises_the_new_avatar_to_it`, and the real-pack
+  `the_act_one_avatar_cards_classify_and_name_their_avatars`.
