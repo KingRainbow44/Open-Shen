@@ -654,6 +654,10 @@ fn clean_bin(world: &mut World, group: Entity) {
         records.clean_for_refresh(ChestRecords::Clear);
         records.trigger_counts.clear();
     }
+    // Official drops `trigger_map_`, so no extra suite's triggers survive the switch.
+    if let Some(mut state) = world.get_mut::<SuiteState>(group) {
+        state.extra.clear();
+    }
 
     let cleaned = world.resource::<GroupLoadHooks>().cleaned.clone();
     for hook in cleaned {

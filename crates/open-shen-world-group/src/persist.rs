@@ -666,6 +666,44 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_
         assert!(harness.member(group, MemberKind::Monster, 3).is_some());
     }
 
+    const EXTRA_WAVE: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+triggers = {
+    { config_id = 11, name = "wave", event = EventType.EVENT_ANY_MONSTER_DIE, source = "", action = "" },
+}
+init_config = { suite = 1 }
+suites = {
+    { monsters = { 1 }, rand_weight = 100 },
+    { monsters = { 2 }, triggers = { "wave" }, rand_weight = 100 },
+    { rand_weight = 100 },
+}
+"#;
+
+    #[test]
+    fn a_load_onto_another_suite_drops_the_extra_suites() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_WAVE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        harness.world.get_mut::<SuiteState>(group).unwrap().target = 3;
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert_eq!(state.main, 3);
+        assert!(state.extra.is_empty());
+        let table = harness.world.get::<TriggerTable>(group).unwrap();
+        assert!(table.slot("wave").is_none());
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
+    }
+
     #[test]
     fn unloading_a_changed_group_marks_its_block_dirty() {
         let (mut harness, scene) = harness();
