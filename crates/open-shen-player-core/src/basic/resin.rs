@@ -154,7 +154,7 @@ fn recover(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
-    // Official `onRefresh` and `onLogin`: a closed state regens nothing and drops the deadline.
+    // Official `onRefresh` drops the deadline while closed; `onLogin` keeps it, we drop it too.
     if !is_open(world, player, OPEN_STATE_RESIN) {
         if record.next_add_at.is_some() {
             let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
