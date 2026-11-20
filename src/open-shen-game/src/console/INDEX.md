@@ -44,7 +44,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through `change_stamina` and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player.
-  - [ ] **In-game:** type `godmode on @<uid>` on stdin and stand in a hilichurl camp; the HP bar
+  - [x] **In-game:** type `godmode on @<uid>` on stdin and stand in a hilichurl camp; the HP bar
     does not drop. `godmode off @<uid>`; the next hit lowers it.
   - [ ] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
     With 61 the reply names the bound and the rank is unchanged.
@@ -56,7 +56,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `gave 1000 x 202` and the Mora count in the open bag rises by 1000 without a relog.
   - [x] **In-game:** type `tp 2000 250 -1000 3 @<uid>` on stdin; the loading screen runs and
     the avatar stands at that spot in Teyvat.
-  - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
+  - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
     at the avatar.
 - `frontend.rs`: `run_line` (line grammar, `@uid`, remembered target, local then remote lookup,
   permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
