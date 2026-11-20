@@ -214,13 +214,18 @@ monster weapons and the monster death pipeline.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's or gadget's script level plus world-group's `GroupRecords::revise_level`, through
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
-  sets `is_ignore_world_level_revise` or the group is in a dungeon scene.
+  sets `is_ignore_world_level_revise` or the group is in a dungeon scene. `mp_scale`, the
+  world's player count for co-op scaling, and `rescale_monsters`, official
+  `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
+  through world-combat's `refresh_mp_props`.
   - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
     more hits.
   - [ ] **In-game:** on a fresh account at adventure rank 12 to 15 and world level 0, take the
     first day's commissions and go to commission 10106 (group 133002318); its slimes show level
     11 (script level 1 plus the band's revise level 10), not 1.
+  - [ ] **In-game:** in co-op, damage a hilichurl, then a guest joins; the hilichurl's HP bar
+    shows the rescaled maximum.
 - `src/monster/mod.rs`: `Monster` (with the script's `drop`), `MonsterKind` (official 3.4 codes), `MonsterWeapon`,
   `spawn_monster` with its weapons, world-combat's `init_monster_props` and world-ability's
   `init_monster_abilities`, `affix_list`, the

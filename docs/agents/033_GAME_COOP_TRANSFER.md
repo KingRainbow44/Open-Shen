@@ -947,3 +947,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   dissolve test still pins the guest's quit before the host's close, since the saver sends
   different aggregates concurrently and dbgate sees the two saves in either order. In-game check
   added unticked: a guest killed on the loading screen relogs into the host's world. Not run.
+- [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`): `PlayerJoinedWorld` and
+  `PlayerLeftWorld` have a second game-side subscriber besides the one calling 071's
+  `on_member_joined`/`on_member_left`: the seam's `routes::register_gadget`, registered with the
+  world-gadget plugin, calls world-gadget's `rescale_monsters` on both.

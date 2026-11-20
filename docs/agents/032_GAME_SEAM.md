@@ -93,7 +93,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   events `ChestOpened`, `Gathered`, `GadgetStateChanged`, `GadgetDied`, `WorktopSelected`,
   `GadgetInteracted`.
 - 049 world-gadget monsters: events `MonsterDied`, `MonsterHpDropped`, `MonsterCaptured`,
-  `BossKilledByHate`.
+  `BossKilledByHate`; `rescale_monsters(world)`.
 - 050 world-dungeon: `EnterPlan`, `check_enter`, `enter`, `quit(world, player, QuitReason)`,
   `entry::dungeons_at`, `relax_time`, `statue::{plan, apply, StatuePlan}`, `tower::{enter_level,
   surrender, TowerLevelPlan}`, events `DungeonStarted`, `DungeonSettled { scene, dungeon_id,
@@ -332,7 +332,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
 - `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::match_facts` (071's `MatchFacts`:
   `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
-  `on_member_left(world, host, uid)`.
+  `on_member_left(world, host, uid)`. A separate route in `seam/routes.rs`, registered only with
+  the world-gadget plugin, calls its `rescale_monsters` (049) on both.
 - `CityLevelChanged`, `ReputationRequestChanged`, `AranaraStateChanged` (069): the `QuestFacts`
   writers of `city_levels`, `reputation_requests` and `aranara_states`.
 - `ActivityCondChanged { uid, activity_id, cond_id, state }` (062): `QuestFacts.activity_conds`;
@@ -1490,3 +1491,6 @@ None.
   `set_weather_area` is removed, so no executor will call it. Weather areas are per scene
   (`open_weather_area`, `close_weather_area`); 045's `ChangeEnviroWeather` needs a climate setter
   on the scene's weather area (039, not built).
+- [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`), edited in place: the 049
+  dependency line adds `rescale_monsters`, and the `PlayerJoinedWorld`/`PlayerLeftWorld` route
+  names the second subscriber, `routes::register_gadget`, gated on world-gadget.
