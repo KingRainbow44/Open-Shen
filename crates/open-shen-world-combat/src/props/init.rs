@@ -86,7 +86,7 @@ pub fn saved_view(world: &World, avatar: Entity) -> Option<(FightProps, LifeStat
 
 fn apply_saved(props: &mut FightProps, saved: SavedCombat) {
     let hp = if saved.life == LifeState::Dead {
-        0.0
+        saved.cur_hp.clamp(0.0, props.max_hp())
     } else if saved.cur_hp <= 0.0 {
         props.max_hp()
     } else {
@@ -736,7 +736,7 @@ mod tests {
     }
 
     #[test]
-    fn an_avatar_saved_dead_stays_dead() {
+    fn an_avatar_saved_dead_stays_dead_with_its_saved_hp() {
         let (mut scene, avatar, mut schedule) = avatar_world();
         scene.world.entity_mut(avatar).insert(SavedCombat {
             cur_hp: 500.0,
@@ -746,7 +746,10 @@ mod tests {
 
         schedule.run(&mut scene.world);
 
-        assert_eq!(scene.world.get::<FightProps>(avatar).unwrap().cur_hp(), 0.0);
+        assert_eq!(
+            scene.world.get::<FightProps>(avatar).unwrap().cur_hp(),
+            500.0
+        );
         let life = scene.world.get::<Life>(avatar).unwrap();
         assert_eq!(life.state, LifeState::Dead);
     }

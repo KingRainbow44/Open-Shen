@@ -519,8 +519,8 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
 ```
 
 - Avatar: the saved `AvatarCombatState` (below) restores `cur_hp`, energy and life after the first
-  recalc: `cur_hp = min(saved, max_hp)`; an avatar saved dead stays dead; an avatar with no saved
-  HP starts full.
+  recalc: `cur_hp = min(saved, max_hp)`; an avatar saved dead stays dead with its saved HP (a
+  drowned one keeps HP, as official `Avatar::fromBin`); an avatar with no saved HP starts full.
 - Monster: `PropSource::Base` gets `BASE_HP`, `BASE_ATTACK`, `BASE_DEFENSE` from
   `monster_base_props(level)` plus the monster row's flat props (critical, element resistances,
   `*_SUB_HURT`) (agent: field list in the row struct added to 017 by this plan). HP starts full.
@@ -722,8 +722,9 @@ Unit tests:
   `dashing_in_a_monsters_alert_costs_the_alert_rate`, `a_dash_start_costs_the_slot_of_the_alert`.
 - `props/init.rs`: `a_monster_at_level_90_gets_curve_scaled_base_props`,
   `an_unknown_monster_fails_init`, `a_saved_hp_above_the_new_max_is_clamped`,
-  `an_avatar_saved_dead_stays_dead`, `adjusted_level_follows_the_official_formula`
-  (values computed by hand from the 7.2 world level rows in the task),
+  `an_avatar_saved_dead_stays_dead_with_its_saved_hp`,
+  `adjusted_level_follows_the_official_formula` (values computed by hand from the 7.2 world level
+  rows in the task),
   `a_non_positive_adjusted_level_falls_back_to_the_base_level`,
   `a_two_player_monster_gets_the_first_mp_percent_column`,
   `refresh_mp_props_rescales_and_keeps_the_hp_ratio`,
@@ -988,3 +989,6 @@ None.
   hit effects, `GenerateElemBall`, energy on pickup) depended on forwarded hits keeping the 7.2
   client's unknown fields, now kept (007's entry). In-game check, not run: the Anemo Traveler's
   skill on a hilichurl drops Anemo particles that each add 3 energy, and the burst becomes usable.
+- [11-20-2026] (12:20:30) From 043's stamina drown: an avatar saved dead keeps its saved HP,
+  clamped to max, as official `Avatar::fromBin`, so a drowned team that relogs gets the no-hurt
+  revive; the test is now `an_avatar_saved_dead_stays_dead_with_its_saved_hp`. Not run in-game.

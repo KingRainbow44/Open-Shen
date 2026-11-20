@@ -50,7 +50,23 @@ pub fn set_life_state(
     to: LifeState,
     info: DieInfo,
 ) -> Result<(), CombatError> {
-    change_life(world, entity, to, to, info)
+    change_life(world, entity, to, to, info, DeadHp::Zeroed)
+}
+
+/// Official `changeLifeState` alone, as `allAvatarDie` calls it: dead with the HP left as it is.
+pub(crate) fn set_dead_keeping_hp(
+    world: &mut World,
+    entity: Entity,
+    info: DieInfo,
+) -> Result<(), CombatError> {
+    change_life(
+        world,
+        entity,
+        LifeState::Dead,
+        LifeState::Dead,
+        info,
+        DeadHp::Kept,
+    )
 }
 
 /// HP first, then `Alive`; the notify says `LIFE_REVIVE` while `Life` stores `Alive`.
@@ -82,7 +98,14 @@ pub fn revive(
         LifeState::Alive,
         LifeState::Revive,
         DieInfo::default(),
+        DeadHp::Kept,
     )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum DeadHp {
+    Zeroed,
+    Kept,
 }
 
 fn change_life(
@@ -91,6 +114,7 @@ fn change_life(
     to: LifeState,
     shown: LifeState,
     info: DieInfo,
+    dead_hp: DeadHp,
 ) -> Result<(), CombatError> {
     let Some(life) = world.get::<Life>(entity).copied() else {
         return Err(CombatError::NotACreature(entity));
@@ -108,7 +132,7 @@ fn change_life(
         die_type,
     });
     let hp_left = world.get::<FightProps>(entity).map(FightProps::cur_hp);
-    if to == LifeState::Dead && hp_left.is_some_and(|hp| hp > 0.0) {
+    if to == LifeState::Dead && dead_hp == DeadHp::Zeroed && hp_left.is_some_and(|hp| hp > 0.0) {
         write_hp(world, entity, 0.0, None);
     }
 
