@@ -93,7 +93,7 @@ async fn run(cli: &Cli) -> Result<Reply, Failure> {
             let request = v1::RunCommandRequest {
                 region,
                 target_uid: uid.unwrap_or_default(),
-                line: line.join(" "),
+                line: args::command_line(line),
             };
             Reply::Op(client.run_command(request).await?.into_inner())
         }

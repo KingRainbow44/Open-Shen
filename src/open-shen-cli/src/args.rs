@@ -215,6 +215,24 @@ pub fn check_endpoint(endpoint: &str) -> Result<(), String> {
     ))
 }
 
+/// The words as one line the game's console splits back into the same words.
+pub fn command_line(words: &[String]) -> String {
+    let quoted: Vec<String> = words.iter().map(|word| quote(word)).collect();
+    quoted.join(" ")
+}
+
+/// Trailing backslashes stay outside the quotes: one before the closing quote escapes it.
+fn quote(word: &str) -> String {
+    let grouped = word.contains(|c: char| c.is_ascii_whitespace() || c == '"');
+    if !word.is_empty() && !grouped {
+        return word.to_owned();
+    }
+
+    let body = word.trim_end_matches('\\');
+    let trailing = &word[body.len()..];
+    format!("\"{}\"{trailing}", body.replace('"', "\\\""))
+}
+
 fn is_loopback(host: &str) -> bool {
     let host = host.trim_start_matches('[').trim_end_matches(']');
     host == "localhost" || host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
@@ -335,6 +353,27 @@ mod tests {
         for endpoint in allowed {
             assert_eq!(check_endpoint(endpoint), Ok(()), "{endpoint}");
         }
+    }
+
+    #[test]
+    fn run_words_survive_the_games_line_grammar() {
+        let words = [
+            "announce",
+            "60",
+            "Maintenance soon",
+            "",
+            r#"say "hi""#,
+            r"a b\",
+        ];
+        let words = words.map(str::to_owned);
+
+        // Keep in sync with the game's `a_cli_run_line_splits_back_into_its_words`.
+        let line = r#"announce 60 "Maintenance soon" "" "say \"hi\"" "a b"\"#;
+        assert_eq!(command_line(&words), line);
+        assert_eq!(
+            command_line(&["give".to_owned(), "202".to_owned()]),
+            "give 202"
+        );
     }
 
     #[test]
