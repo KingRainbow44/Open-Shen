@@ -1095,6 +1095,16 @@ impl SceneTables {
         })
     }
 
+    /// Official `getLevelTagSeriesGroupPair`: the series id and the index of `tag`'s subgroup.
+    pub fn level_tag_subgroup(&self, tag: u32) -> Option<(u32, usize)> {
+        let row = self.level_tag_series(tag)?;
+        let index = row
+            .level_tag_group_list
+            .iter()
+            .position(|group| group.level_tag_id_list.contains(&tag))?;
+        Some((row.id, index))
+    }
+
     /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
     pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
         self.triggers

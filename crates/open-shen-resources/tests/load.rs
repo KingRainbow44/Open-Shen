@@ -605,6 +605,8 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     assert_eq!(series.initial_level_tag_id_list, [5]);
     assert_eq!(series.level_tag_group_list[0].level_tag_id_list, [5, 6]);
     assert!(scene.level_tag_series(7).is_none());
+    assert_eq!(scene.level_tag_subgroup(6), Some((1, 0)));
+    assert_eq!(scene.level_tag_subgroup(7), None);
     let fired = scene.trigger_id(SceneId(3), GroupId(133001002), "ENTER_REGION_11");
     assert_eq!(fired, Some(8));
     let other_scene = scene.trigger_id(SceneId(5), GroupId(133001001), "ENTER_REGION_11");
@@ -1723,6 +1725,7 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(series.initial_level_tag_id_list, [14]);
     assert_eq!(series.level_tag_group_list.len(), 3);
     assert_eq!(series.level_tag_group_list[0].level_tag_id_list.len(), 10);
+    assert_eq!(scene.level_tag_subgroup(39), Some((12, 0)));
     let cooldowns = scene.level_tag_groups.iter().map(|row| row.change_cd_s);
     assert_eq!(cooldowns.filter(|&cd| cd == 3).count(), 12);
     assert_eq!(scene.weathers.len(), 1961);

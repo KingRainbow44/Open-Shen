@@ -608,7 +608,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   member tags are distinct and all have a `LevelTagExcelConfigData` row. The 7.2 client keeps
   the 563 `LEVEL_TAG_SWITCH_IN_CD` retcode; its excel reader carries no key names, so shape is
   all the client can confirm. `SceneTables::level_tag_series(tag)` is the row whose subgroups
-  list `tag` (official `getLevelTagSeriesId`), a scan of 31 rows.
+  list `tag` (official `getLevelTagSeriesId`), a scan of 31 rows, and
+  `SceneTables::level_tag_subgroup(tag)` that row's id with the index of the subgroup listing
+  `tag` (official `getLevelTagSeriesGroupPair`, which numbers the non-empty subgroups from 1; only
+  equality is ever read, so the raw index serves).
 - `EnvironmentZones` (`Scripts/Scene/<N>/scene<N>_environment.json`, optional like the weather
   areas; 7.1-era files for scenes 3, 4 and 9, `079#scene-environment-zones`) in
   `environment_zone.rs`, `SceneTables::environment_zones` by scene: each zone's `area_id`
