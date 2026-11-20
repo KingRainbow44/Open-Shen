@@ -6,7 +6,9 @@ use open_shen_proto::game::{
     ActionReasonType, AdjustWorldLevelReq, AdjustWorldLevelRsp, PropChangeReason, Retcode,
     TakePlayerLevelRewardReq, TakePlayerLevelRewardRsp,
 };
-use open_shen_resources::{ConstValues, LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
+use open_shen_resources::{
+    ConstValues, LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table, reward,
+};
 use open_shen_types::{ItemCount, ItemId, MainQuestId, RewardId, UnixMillis};
 use tracing::warn;
 
@@ -394,15 +396,15 @@ pub fn take_level_reward(
     if reward_id.0 == 0 {
         return Err(Retcode::FAIL);
     }
-    let reward = data.drops().rewards.get(reward_id).ok_or(Retcode::FAIL)?;
+    let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
     let reason = ActionReason::new(ActionReasonType::PLAYER_UPGRADE_REWARD);
-    check_grant(world, player, &reward.reward_item_list, reason)?;
+    check_grant(world, player, &items, reason)?;
 
     let mut entity = world.entity_mut(player);
     let mut taken = entity.entry::<LevelRewardsTaken>().or_default().into_mut();
     taken.0.insert(level);
 
-    grant(world, player, &reward.reward_item_list, reason);
+    grant(world, player, &items, reason);
     Ok(reward_id)
 }
 
@@ -1179,6 +1181,16 @@ mod tests {
             assert_eq!(refused, Err(Retcode::FAIL), "level {level}");
         }
         assert!(taken(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_reward_whose_merged_lines_pass_u32_fails_and_grants_nothing() {
+        let mut harness = harness_at(5);
+        let player = harness.player;
+        let refused = take_level_reward(&mut harness.world, player, 5);
+        assert_eq!(refused, Err(Retcode::FAIL));
+        assert!(taken(&harness).is_empty());
+        assert_eq!(count(&harness.world, player, FINE_ORE), 0);
     }
 
     #[test]

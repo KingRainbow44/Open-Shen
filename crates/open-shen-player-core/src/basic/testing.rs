@@ -181,6 +181,9 @@ pub(crate) const OVER_CAP_REWARD: RewardId = RewardId(200_003);
 
 /// Level 4's reward id, which no reward row carries.
 pub(crate) const MISSING_REWARD: RewardId = RewardId(200_004);
+
+/// Level 5's reward: two lines of one ore whose sum passes `u32::MAX`.
+pub(crate) const OVERFLOW_REWARD: RewardId = RewardId(200_005);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
 pub(crate) const VIRTUAL_CHAIR: ItemId = ItemId(900_202);
 
@@ -1043,6 +1046,7 @@ fn player_level_rows() -> Vec<PlayerLevelRow> {
         2 => LEVEL_2_REWARD,
         3 => OVER_CAP_REWARD,
         4 => MISSING_REWARD,
+        5 => OVERFLOW_REWARD,
         _ => RewardId(0),
     };
     (1..=60)
@@ -1066,6 +1070,10 @@ fn reward_rows() -> Vec<RewardRow> {
         RewardRow {
             reward_id: OVER_CAP_REWARD,
             reward_item_list: vec![line(ItemId(106), 2_001)],
+        },
+        RewardRow {
+            reward_id: OVERFLOW_REWARD,
+            reward_item_list: vec![line(FINE_ORE, u32::MAX), line(FINE_ORE, 1)],
         },
     ]
 }
