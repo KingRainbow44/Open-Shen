@@ -571,9 +571,9 @@ fields, handled in order 1st to 6th), `ClientAbilityInitBeginNotify`,
    official server sends HP notifies from dispatch before its batch flush; pushing the forwards
    first keeps one rule for every effect and only reorders server-owned state notifies).
 3. Per entry, in order: resolve `entity_id` in the sender's scene, falling back to `DieRecords`.
-   Official's fixed scene entity id `0x13800001` (`SCENE_ENTITY_ID`, the client hard-codes it
-   and the official `Scene::findEntity` answers it) resolves to the scene root; no notify
-   carries it except a modifier's `parent_ability_entity_id`.
+   The client's fixed scene entity id (`SCENE_ENTITY_ID`; 7.2 `0x98100001`, 3.4 `0x13800001`;
+   the client hard-codes it and official `Scene::findEntity` answers it) resolves to the scene
+   root; no notify carries it except a modifier's `parent_ability_entity_id`.
 4. If found and `is_ignore_auth` or `can_handle(sender, creature)`: `dispatch_entry`.
    `can_handle` is official `canHandleAbilityInvoke`: true for the scene, weather and team
    entities, else `controls` (an avatar's owner, otherwise its `Authority` peer); the mp level
@@ -1378,3 +1378,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [11-20-2026] (11:40:00) Dropped the open question on monsters waiting for the
   `nonHumanoidMoveAbilities` key: 7.2's `ECKEKIALKKH` is now read as that list, so 7.2 monsters get
   their `Abilities` and the hash-0 fail notify no longer fires for them.
+- [11-20-2026] (11:45:00) `SCENE_ENTITY_ID` is the 7.2 client's `0x98100001`, not 3.4's
+  `0x13800001`, which reads as a monster at the neutral shift of 27. With the old value every
+  modifier parented by the scene (the food server buffs, avatar init level modifiers) was stored
+  without its parent, so Sweet Madame's two `HealHP` invokes failed on instance 66.
