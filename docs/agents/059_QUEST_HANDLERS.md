@@ -1326,11 +1326,11 @@ None.
   - Keep rule: official keeps a quest trial avatar while a quest of its `trialAvatarList` is
     unfinished (server-only, `079#trial-avatar-loadouts`). The stand-in is now the granting sub
     quest still `Finished` in a running main: `GRANT_TRIAL_AVATAR` passes `TrialGrant::Quest
-    { main, quest }` with `cx.quest`, saved by player-core. Every 7.2 grant is a finish exec, so
-    the step is finished by the drain's end; a rollback to or past it (306 to 308's failed
-    domains roll back to 30602, 30702, 30802) re-accepts or removes it, and the trial avatar
-    leaves with notifies, so the next entry grants again. A main that ends (394 grants Venti
-    and its removal sits in an earlier sub quest id) takes its trial avatars back in session.
+    { main, quest }` with `cx.quest`, saved by player-core. A finish exec grant's step is
+    finished by the drain's end (a begin exec grant: see the 03:56:20 entry); a rollback to or
+    past it (306 to 308's failed domains roll back to 30602, 30702, 30802) re-accepts or
+    removes it, and the trial avatar leaves with notifies, so the next entry grants again. A
+    main that ends takes its trial avatars back in session.
     One of the 51 7.2 grants (40015's trial 13) is removed only in another main; the stand-in
     takes it back when 40015 ends.
   - `GRANT_TRIAL_AVATAR` passes `params[1]` as player-core's `GrantMode` (official
@@ -1344,3 +1344,19 @@ None.
   and `GRANT_TRIAL_AVATAR` passes its granting step and `params[1]` as `GrantMode`. Tests
   `a_main_that_ends_takes_its_trial_avatar_back_when_the_drain_ends` and
   `a_rollback_to_the_granting_step_takes_the_trial_avatar_back`, seen failing first.
+- [11-20-2026] (03:56:20) Trial avatar begin exec fix design on `feat/player-core-trial-avatars`.
+  The 7.2 data grants trial avatars from 51 finish execs in the quest data and one begin exec in
+  the server accept overlay: 20101's 2010102 grants trial 11 when it starts, and 2010151 removes
+  it. The keep rule above held only `Finished` steps, so the drain that started 2010102 took
+  trial 11 straight back.
+  - `is_kept` takes the `TrialAvatar`: its granting step `Finished` in a running main, or
+    `Unfinished` there when the step's accept begin execs hold a `GRANT_TRIAL_AVATAR` of that
+    trial id. A finish exec grant stays `Finished`-only, so the 306 to 308 rollbacks still
+    remove.
+  - 394 removes Venti itself: the accept overlay orders 39401, 39404 (grants 5), 39402, 39403,
+    and 39403's finish exec removes 5. Its in-game check goes; 306's failed domain check already
+    covers the drain-end cleanup, since 30603 rolls back to 30602 with no `REMOVE_TRIAL_AVATAR`.
+  - A relog inside 306's domain fails the domain (unsettled at save), so Amber leaves; the relog
+    check that keeps a trial avatar moves to 20101's trial 11 after 2010102.
+  - Test: a step whose begin exec grants a trial avatar keeps it through the drain and a login,
+    and a later step's `REMOVE_TRIAL_AVATAR` takes it back.
