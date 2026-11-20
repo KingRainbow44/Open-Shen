@@ -110,6 +110,11 @@ const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
 /// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
+/// Accepted only by a GM: its begin exec grants `TRIAL`, as 20101's 2010102 grants trial 11.
+pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
+const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
+/// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
+pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -360,6 +365,7 @@ pub(crate) fn test_tables() -> QuestTables {
     }];
     subs.push(progress);
     subs.extend(dungeon_subs(&state, &level));
+    subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
@@ -384,6 +390,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PROGRESS_MAIN, PlayMode::All),
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
+        main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
@@ -910,6 +917,29 @@ fn dungeon_subs(
     let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
     after.finish_cond = vec![finished_1001];
     vec![gm_only, after]
+}
+
+fn begin_trial_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let trial_exec = |kind| QuestExec {
+        kind: TypeName::Known(kind),
+        params: vec![TRIAL.0.to_string().into()],
+    };
+
+    let mut grant = sub(
+        BEGIN_TRIAL,
+        BEGIN_TRIAL_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    if let Some(accept) = &mut grant.accept {
+        accept.begin_exec = vec![trial_exec(QuestExecType::GrantTrialAvatar)];
+    }
+
+    let finished = state(BEGIN_TRIAL, QuestState::Finished);
+    let mut remove = sub(BEGIN_TRIAL_END, BEGIN_TRIAL_MAIN, 2, finished);
+    remove.finish_exec = vec![trial_exec(QuestExecType::RemoveTrialAvatar)];
+
+    vec![grant, remove]
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.

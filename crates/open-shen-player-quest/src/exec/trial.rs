@@ -4,13 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::trial::{
     self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId,
 };
-use open_shen_resources::QuestExec;
-use open_shen_types::Retcode;
+use open_shen_resources::{QuestExec, QuestExecType};
+use open_shen_types::{QuestId, Retcode};
 use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
-use crate::api;
 use crate::state::{ParentQuestState, QuestState};
+use crate::{api, tables};
 
 /// Official `GRANT_TRIAL_AVATAR`; `params[1]`, `is_force_grant`, may be left out.
 pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -48,8 +48,9 @@ pub(super) fn remove_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
 pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelNotify) {
     let mut ended: Vec<TrialGrant> = trial::trial_avatars(world, player)
         .into_iter()
-        .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).map(|trial| trial.grant))
-        .filter(|grant| !is_kept(world, player, *grant))
+        .filter_map(|(_, avatar)| world.get::<TrialAvatar>(avatar).copied())
+        .filter(|trial| !is_kept(world, player, *trial))
+        .map(|trial| trial.grant)
         .collect();
     ended.dedup();
     for grant in ended {
@@ -62,11 +63,33 @@ pub(crate) fn clear_ended_trials_on_login(world: &mut World, player: Entity) {
     clear_ended_trials(world, player, DelNotify::Skip);
 }
 
-/// Stands in for the server-only `trialAvatarList`: the granting step finished, its main running.
-fn is_kept(world: &World, player: Entity, grant: TrialGrant) -> bool {
-    let TrialGrant::Quest { main, quest } = grant;
-    api::parent_state(world, player, main) == Some(ParentQuestState::None)
-        && api::state(world, player, quest) == QuestState::Finished
+/// Stands in for the server-only `trialAvatarList`: the step's grant has run, its main runs.
+fn is_kept(world: &World, player: Entity, trial: TrialAvatar) -> bool {
+    let TrialGrant::Quest { main, quest } = trial.grant;
+    if api::parent_state(world, player, main) != Some(ParentQuestState::None) {
+        return false;
+    }
+
+    match api::state(world, player, quest) {
+        QuestState::Finished => true,
+        QuestState::Unfinished => begins_with_grant(world, quest, trial.trial_id),
+        _ => false,
+    }
+}
+
+fn begins_with_grant(world: &World, quest: QuestId, trial_id: TrialId) -> bool {
+    let data = tables(world);
+    let begin = data
+        .quest()
+        .subs
+        .get(quest)
+        .and_then(|row| row.accept.as_ref())
+        .map_or(&[][..], |accept| &accept.begin_exec);
+
+    begin.iter().any(|exec| {
+        exec.kind.known() == Some(QuestExecType::GrantTrialAvatar)
+            && ExecParams::of(exec).u32(0).ok() == Some(trial_id.0)
+    })
 }
 
 #[cfg(test)]
@@ -77,9 +100,11 @@ mod tests {
 
     use super::*;
     use crate::gate::Gate;
+    use crate::handler::Handlers;
     use crate::ops::{AcceptSource, QuestOp};
     use crate::testing::{
-        Harness, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN, TRIAL, kinds, run_exec,
+        BEGIN_TRIAL, BEGIN_TRIAL_END, Harness, MAIN, NEXT, OTHER_TRIAL, QUEST, REWIND, REWIND_MAIN,
+        TRIAL, kinds, run_exec,
     };
 
     fn trials(harness: &Harness) -> Vec<TrialAvatar> {
@@ -188,6 +213,32 @@ mod tests {
         assert!(trials(&harness).is_empty());
         let sent = kinds(&harness.sent());
         assert!(sent.contains(&MessageKind::AvatarTeamUpdateNotify));
+        assert!(sent.contains(&MessageKind::AvatarDelNotify));
+    }
+
+    #[test]
+    fn a_begin_exec_grant_stays_while_its_step_runs_until_a_remove_exec() {
+        let mut harness = Harness::new();
+        harness.world.resource_mut::<Handlers>().execs = super::super::EXECS;
+        harness.push(QuestOp::Accept {
+            quest: BEGIN_TRIAL,
+            source: AcceptSource::Gm,
+            gate: Gate::Honour,
+        });
+
+        let started = trials(&harness).len();
+        harness.login();
+        let relogged = trials(&harness).len();
+        harness.push(QuestOp::Finish { quest: BEGIN_TRIAL });
+        let finished = trials(&harness).len();
+        harness.sent();
+        harness.push(QuestOp::Finish {
+            quest: BEGIN_TRIAL_END,
+        });
+
+        assert_eq!((started, relogged, finished), (1, 1, 1));
+        assert!(trials(&harness).is_empty());
+        let sent = kinds(&harness.sent());
         assert!(sent.contains(&MessageKind::AvatarDelNotify));
     }
 
