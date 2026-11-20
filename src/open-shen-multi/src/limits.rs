@@ -24,16 +24,16 @@ pub struct MissingConst {
 pub(crate) struct Limits {
     pub(crate) mail: MailCaps,
     pub(crate) social: SocialLimits,
-    pub(crate) dungeon_players: DungeonPlayers,
+    pub(crate) match_sizes: MatchSizes,
 }
 
-/// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
+/// The match pools' sizes, each official `initMaxPlayers` read from the pack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct DungeonPlayers {
+pub(crate) struct MatchSizes {
     chess: HashSet<DungeonId>,
 }
 
-impl DungeonPlayers {
+impl MatchSizes {
     pub(crate) fn read<'a>(dungeons: impl IntoIterator<Item = &'a DungeonRow>) -> Self {
         let chess = dungeons
             .into_iter()
@@ -43,7 +43,8 @@ impl DungeonPlayers {
         Self { chess }
     }
 
-    pub(crate) fn max(&self, dungeon: DungeonId) -> u8 {
+    /// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
+    pub(crate) fn dungeon(&self, dungeon: DungeonId) -> u8 {
         if self.chess.contains(&dungeon) { 2 } else { 4 }
     }
 }
@@ -83,7 +84,7 @@ impl Limits {
         Ok(Self {
             mail,
             social,
-            dungeon_players: DungeonPlayers::read(dungeons),
+            match_sizes: MatchSizes::read(dungeons),
         })
     }
 }
@@ -187,11 +188,11 @@ mod tests {
             ..DungeonRow::default()
         };
         let rows = [row(5101, "DUNGEON_CHESS"), row(5102, "DUNGEON_FIGHT")];
-        let players = DungeonPlayers::read(&rows);
+        let players = MatchSizes::read(&rows);
 
-        assert_eq!(players.max(DungeonId(5101)), 2);
-        assert_eq!(players.max(DungeonId(5102)), 4);
-        assert_eq!(players.max(DungeonId(9999)), 4);
+        assert_eq!(players.dungeon(DungeonId(5101)), 2);
+        assert_eq!(players.dungeon(DungeonId(5102)), 4);
+        assert_eq!(players.dungeon(DungeonId(9999)), 4);
     }
 
     #[test]
@@ -213,7 +214,7 @@ mod tests {
         let chess = dungeons
             .iter()
             .find(|row| row.dungeon_type == "DUNGEON_CHESS");
-        assert_eq!(limits.dungeon_players.max(chess.unwrap().id), 2);
+        assert_eq!(limits.match_sizes.dungeon(chess.unwrap().id), 2);
         let chat_max = values.u32_at("CONST_VALUE_MP_CHAT_PARAM", 1);
         assert_eq!(chat_max, Some(80));
         assert_eq!(open_shen_common::CHAT_TEXT_MAX_CHARS, 80);

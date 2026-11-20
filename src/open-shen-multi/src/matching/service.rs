@@ -16,29 +16,25 @@ use super::bin::{Clock, notifies};
 use super::pool::{MatchEffect, MatchError, Pool, RemoveReason};
 use super::unit::{GcgUnit, MatchKind, MatchPlayer, MatchUnit, PoolRules};
 use crate::config::MatchConfig;
-use crate::limits::DungeonPlayers;
+use crate::limits::MatchSizes;
 use crate::service::Fail;
 
 /// The pools of every match kind and the game each queued player is on.
 pub(super) struct MatchService {
     broker: Broker,
     config: MatchConfig,
-    dungeon_players: DungeonPlayers,
+    match_sizes: MatchSizes,
     pools: BTreeMap<MatchKind, Pool>,
     games: HashMap<Uid, ServerId>,
     rng: StdRng,
 }
 
 impl MatchService {
-    pub(super) fn new(
-        broker: Broker,
-        config: MatchConfig,
-        dungeon_players: DungeonPlayers,
-    ) -> Self {
+    pub(super) fn new(broker: Broker, config: MatchConfig, match_sizes: MatchSizes) -> Self {
         Self {
             broker,
             config,
-            dungeon_players,
+            match_sizes,
             pools: BTreeMap::new(),
             games: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
@@ -277,7 +273,7 @@ impl MatchService {
 
         let config = &self.config;
         Some(PoolRules {
-            max_players: self.dungeon_players.max(dungeon),
+            max_players: self.match_sizes.dungeon(dungeon),
             guest_confirm: Duration::from_millis(config.guest_confirm_ms),
             rematch_limit: config.rematch_limit,
             slot: Duration::from_millis(config.slot_ms),
@@ -325,7 +321,7 @@ mod tests {
 
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
-        MatchService::new(multi, MatchConfig::default(), DungeonPlayers::default())
+        MatchService::new(multi, MatchConfig::default(), MatchSizes::default())
     }
 
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
@@ -352,7 +348,7 @@ mod tests {
             dungeon_type: "DUNGEON_CHESS".to_owned(),
             ..DungeonRow::default()
         };
-        let players = DungeonPlayers::read([&chess]);
+        let players = MatchSizes::read([&chess]);
         let service = MatchService::new(multi, MatchConfig::default(), players);
 
         let max = |id| {
