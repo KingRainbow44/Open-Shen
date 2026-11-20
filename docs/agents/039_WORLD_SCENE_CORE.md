@@ -104,8 +104,8 @@ crates/open-shen-world-scene/
   src/events.rs       every event this crate emits (039, 040, 041)
   src/kind.rs         SceneKind, kind markers, SceneLifetime
   src/world.rs        WorldState, WorldMode, OwnedWorld, OwnedScene, WorldRoot
-  src/scene.rs        SceneRoot, SceneStamp, SceneIndex, SceneLayout(s), get_or_spawn_scene,
-                      players_in_scene
+  src/scene.rs        SceneRoot, SceneStamp, SceneIndex, SceneLayout(s), SceneDummyPoints,
+                      get_or_spawn_scene, players_in_scene
   src/ids.rs          EntityIdAlloc, InScene, EntityIndex, entity_by_id, AreaId, WeatherAreaId,
                       SceneTagId, LevelTagId
   src/entity.rs       Transform, Motion, BornPos, ConfigRef, PlayerOwned, EntityKind, SpawnSpec,
@@ -120,7 +120,8 @@ crates/open-shen-world-scene/
   src/weather.rs      PlayerWeather, WeatherAreas, open and close, weather_area_at, climate_at,
                       lock_weather, weather notify
   src/time.rs         scene clocks, GameClock, ChangeGameTimeReq, game-hour timer
-  src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag
+  src/tags.rs         active_scene_tags, set_scene_tag, change_level_tag, terrain reload
+  src/cutscene.rs     CutSceneWait, play_cut_scene, CutSceneFinishNotify, the wait timer
   src/persist.rs      PRESENCE and OWNED_WORLD entries
   src/aoi/            040
   src/enter/ src/team/ src/players.rs   041
@@ -288,6 +289,14 @@ impl SceneLayout {
     pub fn contains(&self, pos: Vec3) -> bool;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DummyPoint { pub pos: Vec3, pub rot: Vec3 }
+
+/// Official `SceneScriptConfig::dummy_point_config_map` of every scene, inserted by the game.
+#[derive(Resource, Clone, Default)]
+pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
+
+pub fn dummy_point(world: &World, scene_id: SceneId, name: &str) -> Option<DummyPoint>;
 pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity>;
 pub fn get_or_spawn_scene(world: &mut World, scene_id: SceneId) -> Result<Entity, SceneError>;
 pub fn despawn_scene(world: &mut World, scene: Entity);
@@ -308,6 +317,13 @@ pub fn players_in_scene(world: &World, scene: Entity) -> Vec<Uid>;   // 030's fl
   despawned by 041 when their last player leaves.
 - `players_in_scene` returns uids of players whose `ScenePresence.scene` (041) is the scene,
   sorted by peer id. A world holds at most four players, so it is a linear query.
+- `SceneDummyPoints` is official `loadAllDummyPointsScript`: at pack load the game runs
+  `Scene/<s>/scene<s>_dummy_points.lua` through 019 for every scene with a meta script and reads
+  its `dummy_points` table, point name to `pos` and `rot`. A scene without the file has no points;
+  a file that fails to run, or an entry missing `pos` or `rot`, refuses the start (official
+  `loadDummyPointScriptConfig` returns -1 and the config load fails). Readers: 041's `DummyPoint`
+  destination and 059's named scene ranges (through the game's `WorldReads`). The 7.2 pack holds
+  180 files, every one beside a meta script.
 
 ### Entity ids (`ids.rs`)
 
@@ -1044,6 +1060,48 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
   ops, `LevelTagDataNotify` with every active level tag, ascending, goes to world players (official
   `broadcastLevelTagData`), and `LevelTagChanged { scene_id, removed,
   added, load_groups }` carries `loadDynamicGroupList` to 046.
+- Terrain reload (official `processSceneTag`, then `notifyClientReloadTerrain`): a scene whose ops
+  in one call name a tag whose row has `isSkipLoading` false (a `Reload` undo included) reloads
+  after the ops are recorded and before its `SceneDataNotify`. Every player in that scene starts
+  041's `begin_transfer` to `TransferDest::Pos` at its own `PlayerLocation` `pos` and `rot`, with
+  `TransferReason::ReloadTerrain` (same scene, so `ENTER_GOTO`); a refusal (already entering) is
+  logged, as official ignores `jumpToScene`'s result. Official applies an op whether or not it
+  changes the tag, so adding an active loading tag reloads too. Official's `SceneTagOpParam`
+  positions (activity callers only) are not built; no caller here passes one.
+
+### Cutscenes (`cutscene.rs`)
+
+```rust
+/// Official `SceneMiscComp`'s waiting cutscene, on the scene entity while it plays.
+#[derive(Component, Clone, Debug)]
+pub struct CutSceneWait { pub cutscene_id: u32, pub group_id: GroupId, pub waiting: BTreeSet<Uid>,
+                          timer: TimerId }
+pub struct CutScene { pub group_id: GroupId, pub cutscene_id: u32, pub wait: Duration,
+                      pub extra_param_list: Vec<CutSceneExtraParam> }
+pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
+    -> Result<(), SceneError>;
+```
+
+- `play_cut_scene` (official `SceneMiscComp::playCutScene`, 053's `PlayCutScene*`) refuses while
+  the scene has a `CutSceneWait` (`CutSceneWaiting`), whatever the new cutscene's wait. Else it
+  sends `CutSceneBeginNotify { cutscene_id, is_wait_others, extra_param_list }` to the scene,
+  `is_wait_others` when `wait` is non-zero. With no wait nothing is kept. With a wait the scene
+  gets a `CutSceneWait` holding every uid in it, and a once timer of `wait` on the scene clock.
+- `CutSceneFinishNotify` (official `onCutSceneFinishNotify`) from a player whose current scene
+  waits on that cutscene drops the player from `waiting`; another cutscene id or a player not
+  waited on is ignored with a debug line (official -1, nothing sent). A player leaving the scene
+  counts as finished (official `onPlayerLeave`), from `leave_scene`.
+- The last finish ends the wait as `CutSceneOutcome::Finished`, the timer as `TimedOut` (official
+  `playCutSceneEnd`): the wait and its timer go, `CutSceneEndNotify { cutscene_id, retcode }`
+  (0, or -1 on the timer) goes to the scene's players, and `CutSceneEnded { scene, group_id,
+  cutscene_id, outcome }` is emitted. 053's core script crate raises `EVENT_CUTSCENE_END` on
+  that group, loading it if registered (official `Scene::findGroup`): `param1` the cutscene id,
+  `param2` 1 when finished and 0 on the timer, `source_name` the cutscene id (the 7.2 scripts
+  filter `source = "790271301"` and test `evt.param2 == 1`).
+- Not built: official `onPlayerEnter`, which replays the cutscene for a player entering while
+  still waited on (alone) or counts them finished. Here `leave_scene` already counts a leaving
+  player finished, so only a player re-entering without leaving could hit it; the timer still
+  ends such a wait.
 
 ### Fixed-rate work
 
@@ -1117,6 +1175,8 @@ Events emitted (defined in `events.rs`, mechanism 1; 032 routes the ones that cr
 - `LeftQuestSceneRange { uid, quest: QuestId }` (059 through 032).
 - `SpeedKick { uid }`: 032 kicks the player (only with `kick` enabled, once per player).
 - `WorldFullKick { uid }`: 032 kicks a player spawned into a world with no free peer.
+- `CutSceneEnded { scene: Entity, group_id, cutscene_id, outcome: CutSceneOutcome }`: 053's
+  core script crate raises `EVENT_CUTSCENE_END` on the group.
 - 041 adds `EnteredScene`, `LeftScene`, `SceneInitFinished`, `SceneEnterDone`,
   `TransferFinished`, `CrossWorldTransfer`, `TransPointUnlocked`, `AvatarSwitched`,
   `SceneTeamChanged`.
@@ -1135,7 +1195,8 @@ through a 032 route: 054's `PauseChanged` to `set_paused`. Cached fact (mechanis
 
 Handled: `CombatInvocationsNotify` (notify, forwards rebuilt per recipient group),
 `EnterWorldAreaReq` to `EnterWorldAreaRsp`, `ChangeGameTimeReq` to `ChangeGameTimeRsp`,
-`GetScenePointReq` to `GetScenePointRsp`, `GetSceneAreaReq` to `GetSceneAreaRsp`. Not handled:
+`GetScenePointReq` to `GetScenePointRsp`, `GetSceneAreaReq` to `GetSceneAreaRsp`,
+`CutSceneFinishNotify` (notify). Not handled:
 `SceneEntitiesMovesReq` and `SceneEntityMoveReq`, which official 3.4 defines but never handles.
 
 Sent: `SceneEntityAppearNotify`, `SceneEntityDisappearNotify` (from spawn and despawn, one per call
@@ -1143,7 +1204,8 @@ and viewer, 040), `EntityAuthorityChangeNotify`, `ForceDragAvatarNotify`,
 `WorldPlayerLocationNotify`, `ScenePlayerLocationNotify`, `SceneAreaWeatherNotify`,
 `PlayerGameTimeNotify`, `SceneTimeNotify`, `SceneDataNotify`, `PlayerWorldSceneInfoListNotify`,
 `SceneForceUnlockNotify`, `SceneForceLockNotify`, `LevelTagDataNotify`, `AvatarChangeCostumeNotify`,
-`AvatarChangeTraceEffectNotify`.
+`AvatarChangeTraceEffectNotify`, `CutSceneBeginNotify`, `CutSceneEndNotify`, and 041's
+`PlayerEnterSceneNotify` for a terrain reload.
 
 Orderings: an entity's appear notify precedes any later packet about it pushed in the same input,
 and its disappear notify follows every earlier one. Forwarded invocations go out after every
@@ -1156,10 +1218,14 @@ notify the invocation packet caused (they are pushed last).
 - Scene meta Lua `Scripts/Scene/<s>/scene<s>.lua`: `begin_pos`, `size`, `born_pos`, `born_rot`,
   `die_y`, through 019. Only the 7.1-era set exists; scenes new in 7.2 have no layout and run
   without bounds checks.
+- Scene dummy points `Scripts/Scene/<s>/scene<s>_dummy_points.lua` (present, 180 scenes, the same
+  7.1-era set): `dummy_points`, a table of point name to `pos` and `rot`, through 019. Every
+  one of the 237 named `LEAVE_SCENE_RANGE` centres of the 7.2 quests is found in it.
 - `BinOutput/Scene/Point` (present; hashed file names in 7.2, normalised by 018): `$type`, `pos`,
   `rot`, `tranPos`, `tranRot`, `tranSceneId`, used by 041.
 - `WorldAreaConfigData` (present): `id`, `sceneID`, `areaType`, `areaID1`, `areaID2`.
-- `SceneTagConfigData` (present): `id`, `sceneId`, `isDefaultValid`, `cond`.
+- `SceneTagConfigData` (present): `id`, `sceneId`, `isDefaultValid`, `cond`, `isSkipLoading`
+  (absent on 331 of the 1,236 7.2 rows, which reload the terrain).
 - `LevelTagExcelConfigData` (present): `id`, `sceneId`, `addSceneTagIdList`,
   `removeSceneTagIdList`, `loadDynamicGroupList`. `LevelTagGroupsExcelConfigData` is present with
   obfuscated fields: blocked until 018 names them.
@@ -1180,7 +1246,8 @@ Unit tests:
 - `scene.rs`: `get_or_spawn_scene_returns_the_same_entity_for_one_scene_id`,
   `a_home_scene_cannot_spawn_in_a_big_world`,
   `despawning_a_scene_keeps_avatars_but_removes_monsters`, `spawned_entities_carry_their_kind`,
-  `layout_contains_its_edges_and_ignores_height`, `players_in_scene_lists_only_that_scene_by_peer`.
+  `layout_contains_its_edges_and_ignores_height`, `players_in_scene_lists_only_that_scene_by_peer`,
+  `a_dummy_point_is_found_only_in_its_own_scene`.
 - `ids.rs`: `allocated_ids_carry_their_category`, `the_counter_wraps_to_one_after_the_max_index`,
   `two_scenes_count_their_ids_independently`,
   `a_wrapped_counter_skips_indexes_still_in_use`, `replacing_in_scene_moves_the_index_entry`,
@@ -1279,7 +1346,14 @@ Unit tests:
   `a_tag_of_another_scene_is_refused`, `a_reload_op_restores_the_default`,
   `setting_a_scene_tag_notifies_the_scene_and_the_world`,
   `changing_the_level_tag_undoes_the_previous_tags_scene_tags`,
-  `an_active_level_tag_is_refused`.
+  `an_active_level_tag_is_refused`, `a_loading_tag_jumps_each_scene_player_in_place`,
+  `a_skip_loading_tag_reloads_nothing`, `a_player_already_entering_is_not_reloaded`.
+- `cutscene.rs`: `a_cutscene_without_a_wait_is_sent_and_keeps_nothing`,
+  `a_waiting_cutscene_ends_when_every_player_finishes`,
+  `the_timer_ends_a_waiting_cutscene_as_failed`,
+  `another_cutscene_is_refused_while_one_waits`,
+  `a_finish_for_another_cutscene_or_player_is_ignored`,
+  `a_player_leaving_the_scene_counts_as_finished`.
 - `persist.rs`: `owned_world_round_trips_through_its_part`,
   `moving_does_not_dirty_owned_world_but_is_saved`, `presence_round_trips_the_resume_flag`,
   `schema_matches_the_lock_file`.
@@ -1308,6 +1382,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - `tags.rs`:
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
+  - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
+    `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
+    facing the same way, and the changed terrain shows without a relog.
+- `cutscene.rs`:
+  - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
+    z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
+    `7902713finished` (the quest moves on).
 - `area.rs`:
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
@@ -1378,15 +1459,14 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   quest range executors, the `SpeedKick` route) and to 057 (scene locks and forces are read here,
   so 057 stops sending `PlayerWorldSceneInfoListNotify`).
 - [x] Record the in-game items in `INDEX.md`; full gate from `rust.md`.
+- [x] Terrain reload after a loading scene tag op: tests, then `loads_terrain` and
+  `reload_terrain` in `tags.rs`.
+- [x] `SceneDummyPoints` and `dummy_point` in `scene.rs`, the game's load through 019, and 041's
+  `DummyPoint` destination.
+- [x] `cutscene.rs`: tests, then `play_cut_scene`, the finish handler, the leave hook and the
+  timer end; 053's binding and `EVENT_CUTSCENE_END` route.
 
 ## Open questions
-
-- Official `Scene::processSceneTag` calls `notifyClientReloadTerrain` after a tag change when a
-  changed tag's row has `isSkipLoading` false (017 reads it as `SceneTagRow::is_skip_loading`);
-  `set_scene_tag` reloads nothing, so such a tag (the Marana tags 1101 to 1106 of scene 3, say)
-  shows only on the next scene entry. Official's reload is a `jumpToScene` of each scene player
-  to their own position with `ENTER_REASON_RELOAD_TERRAIN`. Recommended: after the ops apply,
-  start 041's same-scene `begin_transfer` with `TransferReason::ReloadTerrain` for each player.
 
 - `change_level_tag` removes every other active level tag of the scene and undoes each removed
   tag's `removeSceneTagIdList`. Official `changeToTargetLevelTag` removes only the active tag of
@@ -1688,3 +1768,19 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which
   `findRoomPositionInWorld` reads. The 7.2 scene point binouts carry those points (scene 3 has 71
   with `tranSceneId` set, point 1035 to room 1087), so room weather can be built from them.
+- [11-20-2026] (01:58:03) On `feat/world-scene-terrain-reload`, from the human's answers of
+  2026-11-19: terrain reload "Now" (removed from Open questions), dummy points built, and the
+  `PlayCutScene` wait designed here. Built: `set_scene_tag` and `change_level_tag` jump each
+  player of a scene whose ops name a loading tag to its own `PlayerLocation` with
+  `TransferReason::ReloadTerrain`, before the `SceneDataNotify` (official `processSceneTag`;
+  test fixtures now mark every tag `isSkipLoading` but `LOADING_TAG`). `SceneDummyPoints`, filled
+  by the game from `scene<s>_dummy_points.lua` (019's new `load_dummy_points`; a broken file
+  refuses the start), resolves 041's `DummyPoint` and 059's named scene ranges. `cutscene.rs`
+  holds the wait (official `SceneMiscComp`). Agent picks: a `Reload` undo op counts as an op
+  for the reload (official's level tag path has no undo, see the level tag question); official
+  `onPlayerEnter` replay not built (Cutscenes). Tests, each seen failing on a `todo!()` stub
+  first: `a_loading_tag_jumps_each_scene_player_in_place`, `a_skip_loading_tag_reloads_nothing`,
+  `a_player_already_entering_is_not_reloaded`, `a_dummy_point_is_found_only_in_its_own_scene`,
+  041's `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`, and
+  the six `cutscene.rs` tests. Item 2 of the answers (`SetWeatherAreaState` per scene) was
+  already on main from `feat/world-scene-weather-areas`; nothing changed for it.
