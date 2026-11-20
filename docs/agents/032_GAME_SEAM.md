@@ -606,10 +606,10 @@ world through `WorldReads`, mechanism 8, so the `QuestFacts` rows below are not 
 - `WorldFacts` and `FieldAvatars` (057): `facts::refresh` on `Spawned`, `EnteredScene`,
   `LeftScene`, `SceneTeamChanged`, `SceneInitFinished` (041), 033's `PlayerJoinedWorld` and
   `PlayerLeftWorld`, and a direct call after 033's `set_world_mp_mode` turns the world multi (no
-  event carries that change), rewriting every player of the world and writing only what changed. `players` is the world's
-  `PlayerIndex` count, `in_own_world` and `is_host` that the world owner is this player (every
-  scene's `SceneRoot.owner` is the world owner), `scene_id` and `in_dungeon` from
-  `ScenePresence`, kept from the last scene while a player is between scenes. `FieldAvatars` is
+  event carries that change), rewriting every player of the world and writing only what changed.
+  `players` is the world's `PlayerIndex` count, `in_own_world` and `is_host` that the world owner
+  is this player (every scene's `SceneRoot.owner` is the world owner), `scene_id` and `in_dungeon`
+  from `ScenePresence`, kept from the last scene while a player is between scenes. `FieldAvatars` is
   every player's `on_field` avatars in slot order, players by uid. `world_mp` is the world's own
   flag, official `HomeWorld::isInMpMode` (always) and `PlayerWorld::isInMpMode` (the mode): a home
   world, or a `WorldMode::Multi` world. `in_mp()` is official `PlayerMpComp::isInMpMode`:
@@ -1626,3 +1626,8 @@ None.
   the field updates `FieldAvatars`. Unit tested: both new `world_mp` cases on a bare world, and
   the `SceneTeamChanged`, `LeftScene`, `SceneInitFinished` and `set_world_mp_mode` paths through
   the registry. The skipped-crossing `debug!` listing is dropped from the design (agent pick).
+- [11-20-2026] (16:55:34) Second review fixes on `feat/game-seam-world-facts`: the guest-leaving
+  test now puts the world in multi first and asserts `world_mp` clears after the last guest
+  leaves. The seam index swaps the resonance check (nothing reads `FieldAvatars` until 057's
+  resonance rebuild) for a matched-host and a home-owner clock check. 054 and 033 now describe
+  `in_mp()` with `world_mp` and the refresh after `set_world_mp_mode`.
