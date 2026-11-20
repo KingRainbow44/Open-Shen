@@ -14,6 +14,7 @@ use crate::events::LifeStateChanged;
 use crate::hp::{HpReason, write_hp};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
+use crate::revive::ReviveAfterDie;
 
 /// `die_type` is how the creature last died; `PlayerDieType::None` while it never has.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,7 +83,11 @@ pub fn revive(
         LifeState::Alive,
         LifeState::Revive,
         DieInfo::default(),
-    )
+    )?;
+    // Left in place, a pending ability revive would revive the next death on the spot.
+    world.entity_mut(entity).remove::<ReviveAfterDie>();
+
+    Ok(())
 }
 
 fn change_life(
@@ -313,6 +318,28 @@ mod tests {
         );
         let [(_, revived)] = scene.sent::<LifeStateChangeNotify>().try_into().unwrap();
         assert_eq!(revived.life_state, LifeState::Revive.code());
+    }
+
+    #[test]
+    fn a_revive_spends_a_pending_ability_revive() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 1000.0)]));
+        dead(&mut scene, avatar);
+        let pending = ReviveAfterDie {
+            hp: 300.0,
+            source: None,
+        };
+        scene.world.entity_mut(avatar).insert(pending);
+
+        revive(
+            &mut scene.world,
+            avatar,
+            ReviveHp::Ratio(1.0),
+            HpReason::AddRevive,
+        )
+        .unwrap();
+
+        assert!(scene.world.get::<ReviveAfterDie>(avatar).is_none());
     }
 
     #[test]
