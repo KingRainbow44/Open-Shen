@@ -10,7 +10,9 @@ use open_shen_ecs::prelude::{
     Repeat, SaveEnvelope, SchemaVersion, TimerId, TimerSpec, WallClock, World, changed_on_root,
     schedule,
 };
-use open_shen_player_core::item::{self, ActionReason, Currency, check_grant, grant};
+use open_shen_player_core::item::{
+    self, ActionReason, ChargeBackError, Currency, check_grant, grant,
+};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::dbgate;
@@ -708,6 +710,10 @@ pub(crate) fn charge_back(
             charge.currency
         )));
     };
+    if currency.debt_prop().is_none() {
+        let error = ChargeBackError::NoDebt(currency);
+        return Err(OfflineOpRejected(error.to_string()));
+    }
     // Official `subCoinNegativeOp` skips a zero amount, so no prop notify goes out.
     if charge.amount == 0 {
         return Ok(());
@@ -1052,6 +1058,8 @@ pub(crate) mod tests {
             let rejected = charge_back(&mut world, player, &charge_back_of(item, 5));
             assert!(rejected.is_err(), "{item}");
         }
+        let nothing = charge_back_of(Currency::Resin.item_id().0, 0);
+        assert!(charge_back(&mut world, player, &nothing).is_err());
         assert!(world.get::<CurrencyDebt>(player).is_none());
     }
 
