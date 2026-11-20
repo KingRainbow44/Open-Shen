@@ -331,9 +331,9 @@ monster weapons and the monster death pipeline.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
-  failed init: reversed,
-  reciprocated, leg times by the next point's velocity; `from_point_array`, official
-  `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
+  failed init: reversed, reciprocated, leg times by the next point's velocity;
+  `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
+  pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
