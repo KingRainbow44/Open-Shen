@@ -3,6 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestContent;
 use open_shen_types::{SceneId, Vec3};
+use tracing::warn;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
@@ -124,7 +125,13 @@ pub(super) fn leave_scene_range(
 
 /// Official `isNotInSceneRange`: another scene is outside, no scene or a transfer is neither.
 pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
-    let range = scene_range(cx.world, content)?;
+    let Some(range) = scene_range(cx.world, content) else {
+        warn!(
+            "quest {}: no scene range at {:?}, read as unmet",
+            cx.quest, content.param_str
+        );
+        return None;
+    };
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
     let outside = scene_id != range.scene_id || pos.distance(range.center) > range.radius;
     outside.then_some(1)
