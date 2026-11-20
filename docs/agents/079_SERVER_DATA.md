@@ -552,8 +552,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `018_RESOURCE_PACK.md`, `047_WORLD_GROUP_CHALLENGE.md` (`open-shen-world-group`).
 - **Missing:** whether and how the server reads `isSuccessWhenNotSettled` (parsed, unused, so
-  `SURVIVE_IN_TIME` fails at its deadline) and `isSettleWhenAllRelatedPlayerExitSightAsChild`
-  (no 7.2 name, read false). In-game, an exploding-barrel challenge counted 1/4 with no barrel
+  `SURVIVE_IN_TIME` fails at its deadline; absent in 3.4). The exit-sight settle rule is official
+  3.4 code and its column a 7.2 client column, so it is client recovery (047, 018). In-game, an exploding-barrel challenge counted 1/4 with no barrel
   exploded; the count most likely comes from the group or gadget controller Lua the pack lacks
   ([Gadget and monster controllers](#gadget-and-monster-controllers)), which a recording would
   confirm.
@@ -566,9 +566,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   what was counted.
 - **Derivation:** the event immediately before each `ChallengeDataNotify` names what the
   challenge counts; a survive challenge left to run out shows what `isSuccessWhenNotSettled`
-  does; leaving sight with the group as a child challenge shows the exit rule. One run per
-  challenge type, plus one per settle rule.
-- **Recoverable:** full for the settle rules; per-group counting partial.
+  does. One run per challenge type, plus one for the settle rule.
+- **Recoverable:** full for the settle rule; per-group counting partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Lua key server messages
@@ -632,22 +631,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the array. One run per array.
 - **Recoverable:** `unknown`; partial if server-side: only arrays a platform runs. Settled by
   searching the 7.2 client assets for `BinOutput/Scene/PointArray` jsons.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
-
-### Room positions in world
-
-- **Plans:** `039_WORLD_SCENE_CORE.md` (`open-shen-world-scene`).
-- **Missing:** official `JsonConfigMgr::findRoomPositionInWorld`: where each room scene sits in
-  its world scene. No table exists, so a player in a room has no weather area.
-- **Why server-side:** `unknown`; a server json config with no 7.2 client file found yet.
-- **Packets:** `PlayerEnterSceneNotify` (down, 27748) with `pos`, `prev_pos` and
-  `prev_scene_id`, walking from a world scene into a room and back; `SceneAreaWeatherNotify` (down,
-  25995) inside the room, whose weather follows the world position.
-- **Derivation:** the world position the player leaves from and returns to for each room gives
-  its position in the world. One entry and exit per room.
-- **Recoverable:** `unknown`; partial if server-side: only the doorway the room is entered from
-  is seen, so the room's exact point in the world stays a guess. Settled by searching the 7.2
-  scene and room configs for a room-to-world offset.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Activity schedules and conditions
