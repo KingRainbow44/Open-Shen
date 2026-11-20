@@ -826,6 +826,13 @@ mod tests {
         sdk.serve(&route, queue(ServiceKind::Sdk)).await.unwrap()
     }
 
+    /// Accepts every audit row, so a test that ignores them never waits out the timeout.
+    async fn answered_audits(bus: &InProcessBus) -> UnboundedReceiver<AppendAuditReq> {
+        let sdk = broker(bus, ServiceKind::Sdk, 1);
+        let pick = |sdk: &Broker| sdk.route(&sdk::AUDIT_APPEND);
+        fake(sdk, pick, |_| AppendAuditRsp::default()).await
+    }
+
     /// Answers `account.get` with an account holding `permissions`, or none for `None`.
     async fn accounts(
         bus: &InProcessBus,
@@ -905,7 +912,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
         let mut game = game(&bus, 2).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
         let run = tokio::spawn(async move { router.run(give()).await });
@@ -929,7 +936,7 @@ mod tests {
         for presence in [PlayerPresence::OFFLINE, PlayerPresence::SAVE_WAIT] {
             let bus = InProcessBus::new();
             let _node = node(&bus, vec![located(presence, 2)]).await;
-            let _audits = audits(&bus).await;
+            let _audits = answered_audits(&bus).await;
             let teleport = request(admin_op::Op::Teleport(TeleportOp::default()));
 
             let ran = router(&bus).run(teleport).await;
@@ -942,7 +949,7 @@ mod tests {
     async fn an_unknown_uid_is_player_offline() {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus).run(give()).await;
 
@@ -958,7 +965,7 @@ mod tests {
         ];
         let _node = node(&bus, replies).await;
         let (mut first, mut second) = (game(&bus, 2).await, game(&bus, 3).await);
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
         let run = tokio::spawn(async move { router.run(give()).await });
@@ -973,7 +980,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
         let mut game = game(&bus, 2).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
         let run = tokio::spawn(async move { router.run(give()).await });
@@ -988,7 +995,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
         let mut game = game(&bus, 2).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
         let run = tokio::spawn(async move { router.run(give()).await });
@@ -1004,7 +1011,7 @@ mod tests {
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
         let mut asked = command_servers(&bus, vec![1, 2]).await;
         let mut game = game(&bus, 2).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
         let run = tokio::spawn(async move { router.run(custom("rain")).await });
@@ -1028,7 +1035,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::ONLINE, 2)]).await;
         let _asked = command_servers(&bus, vec![1, 3]).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus).run(custom("rain")).await;
 
@@ -1039,7 +1046,7 @@ mod tests {
     #[tokio::test]
     async fn an_op_without_a_target_or_a_variant_is_a_bad_argument() {
         let bus = InProcessBus::new();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let untargeted = AdminRequest {
             target: None,
             ..give()
@@ -1058,7 +1065,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn no_responders_is_unavailable() {
         let bus = InProcessBus::new();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus).run(give()).await;
 
@@ -1074,7 +1081,7 @@ mod tests {
         };
         let node = broker(&bus, ServiceKind::Node, 1);
         let mut kicks = fake(node, |node| node.route(&node::PLAYER_KICK), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run(request(admin_op::Op::Kick(KickOp::default())))
@@ -1097,7 +1104,7 @@ mod tests {
         };
         let node = broker(&bus, ServiceKind::Node, 1);
         let _kicks = fake(node, |node| node.route(&node::PLAYER_KICK), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run(request(admin_op::Op::Kick(KickOp::default())))
@@ -1121,7 +1128,7 @@ mod tests {
         };
         let node = broker(&bus, ServiceKind::Node, 1);
         let _counts = fake(node, |node| node.route(&node::PLAYER_COUNT), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let count = AdminRequest {
             target: None,
             ..request(admin_op::Op::OnlineCount(OnlineCountOp::default()))
@@ -1141,7 +1148,7 @@ mod tests {
         let game = broker(&bus, ServiceKind::Game, 1);
         let topic = game.topic(&game::SERVER_ANNOUNCE);
         let mut announces = game.subscribe(&topic, Delivery::Fanout).await.unwrap();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let announce = AdminRequest {
             target: None,
             ..request(admin_op::Op::Announce(AnnounceOp {
@@ -1171,7 +1178,7 @@ mod tests {
         let owner = PartitionMap::new(2.try_into().unwrap()).of_uid(UID);
         let pick = move |multi: &Broker| multi.route_part(&multi::MAIL_SEND, owner.0);
         let mut mails = fake(multi, pick, answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let mail = request(admin_op::Op::SendMail(SendMailOp {
             title: "Hi".to_owned(),
             content: "Welcome".to_owned(),
@@ -1220,7 +1227,7 @@ mod tests {
             answer,
         )
         .await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run(request(admin_op::Op::SendMail(SendMailOp::default())))
@@ -1263,7 +1270,7 @@ mod tests {
         let mut asked = command_servers(&bus, vec![3, 2]).await;
         let mut second = runner(&bus, 2).await;
         let _third = runner(&bus, 3).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run_command(&token(), None, run_line("rain 30", Uid(0)))
@@ -1286,7 +1293,7 @@ mod tests {
         let _asked = command_servers(&bus, vec![2, 3]).await;
         let _second = runner(&bus, 2).await;
         let _third = runner(&bus, 3).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run_command(&token(), None, run_line("rain 30", UID))
@@ -1299,7 +1306,7 @@ mod tests {
     async fn run_command_for_a_command_no_game_registered_is_unknown_command() {
         let bus = InProcessBus::new();
         let _asked = command_servers(&bus, Vec::new()).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run_command(&token(), None, run_line("rain 30", Uid(0)))
@@ -1311,7 +1318,7 @@ mod tests {
     #[tokio::test]
     async fn an_empty_command_line_is_a_bad_argument() {
         let bus = InProcessBus::new();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let ran = router(&bus)
             .run_command(&token(), None, run_line("  ", Uid(0)))
@@ -1329,7 +1336,7 @@ mod tests {
         };
         let sdk = broker(&bus, ServiceKind::Sdk, 1);
         let mut creates = fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_CREATE), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let create = CreateAccountReq {
             username: "alice".to_owned(),
             password: "hunter22".to_owned(),
@@ -1355,7 +1362,7 @@ mod tests {
         };
         let sdk = broker(&bus, ServiceKind::Sdk, 1);
         let _creates = fake(sdk, |sdk| sdk.route(&sdk::ACCOUNT_CREATE), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let created = router(&bus)
             .create_account(&token(), &set("*"), CreateAccountReq::default())
@@ -1370,7 +1377,7 @@ mod tests {
     #[tokio::test]
     async fn create_account_is_refused_when_the_caller_does_not_cover_the_permissions() {
         let bus = InProcessBus::new();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let create = CreateAccountReq {
             username: "alice".to_owned(),
             permissions: "*".to_owned(),
@@ -1389,7 +1396,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _accounts = accounts(&bus, Some("command.give")).await;
         let mut writes = permission_writes(&bus).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let change = SetPermissionsReq {
             account_id: 7,
             permissions: "command.tp, command.give".to_owned(),
@@ -1413,7 +1420,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _accounts = accounts(&bus, Some("")).await;
         let mut writes = permission_writes(&bus).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let change = SetPermissionsReq {
             account_id: 7,
             permissions: "command.*".to_owned(),
@@ -1436,7 +1443,7 @@ mod tests {
         let bus = InProcessBus::new();
         let _accounts = accounts(&bus, Some("*")).await;
         let mut writes = permission_writes(&bus).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let change = SetPermissionsReq {
             account_id: 7,
             ..SetPermissionsReq::default()
@@ -1454,7 +1461,7 @@ mod tests {
     async fn set_permissions_of_an_unknown_account_is_not_found() {
         let bus = InProcessBus::new();
         let _accounts = accounts(&bus, None).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let change = SetPermissionsReq {
             account_id: 7,
             ..SetPermissionsReq::default()
@@ -1471,7 +1478,7 @@ mod tests {
     async fn get_account_reads_sdk_and_an_unknown_one_is_not_found() {
         let bus = InProcessBus::new();
         let mut gets = accounts(&bus, Some("command.give")).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let by_name = GetAccountReq {
             key: Some(get_account_req::Key::Username("alice".to_owned())),
             ..GetAccountReq::default()
@@ -1484,7 +1491,7 @@ mod tests {
 
         let bus = InProcessBus::new();
         let _gets = accounts(&bus, None).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let missing = router(&bus).get_account(&token(), by_name).await;
         assert_eq!(
             missing,
@@ -1505,7 +1512,7 @@ mod tests {
         };
         let dbgate = broker_in(&bus, "east", ServiceKind::Dbgate, 1);
         let mut finds = fake(dbgate, |dbgate| dbgate.route(&dbgate::PLAYER_FIND), answer).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let by_nickname = FindPlayerReq {
             by: Some(find_player_req::By::Nickname("Trav".to_owned())),
             limit: 5,
@@ -1525,7 +1532,7 @@ mod tests {
     async fn player_status_returns_each_location() {
         let bus = InProcessBus::new();
         let _node = node(&bus, vec![located(PlayerPresence::SAVE_WAIT, 2)]).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let status = router(&bus).player_status(&token(), None, vec![UID]).await;
 
@@ -1538,7 +1545,7 @@ mod tests {
     #[tokio::test]
     async fn player_status_without_uids_is_a_bad_argument() {
         let bus = InProcessBus::new();
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
 
         let status = router(&bus).player_status(&token(), None, Vec::new()).await;
 
@@ -1552,7 +1559,7 @@ mod tests {
     async fn list_servers_passes_the_kind() {
         let bus = InProcessBus::new();
         let mut lists = multi_servers(&bus, 1).await;
-        let _audits = audits(&bus).await;
+        let _audits = answered_audits(&bus).await;
         let multi = u32::from(ServiceKind::Multi as u8);
 
         let servers = router(&bus).list_servers(&token(), None, multi).await;
