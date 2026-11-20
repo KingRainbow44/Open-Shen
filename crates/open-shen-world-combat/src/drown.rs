@@ -1,15 +1,20 @@
 //! `SceneEntityDrownReq`: a monster the client saw drown dies.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{Retcode, SceneEntityDrownReq, SceneEntityDrownRsp};
+use open_shen_proto::game::{Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, VisionType};
 use open_shen_types::{EntityCategory, EntityId};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::entity::{EntityKind, VisionContext, despawn_entities};
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
 
-use crate::hp::HpReason;
+use crate::hp::{Blocked, HpOutcome, HpReason};
 use crate::kill::{KillHooks, kill};
+
+const DIE: VisionContext = VisionContext {
+    kind: VisionType::DIE,
+    param: 0,
+};
 
 /// Official `onSceneEntityDrownReq`; the client resends it until a drowning monster dies.
 pub(crate) fn on_drown(
@@ -44,7 +49,11 @@ fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
         return Retcode::SUCC;
     }
 
-    kill(world, entity, HpReason::SubDrawn, None);
+    let outcome = kill(world, entity, HpReason::SubDrawn, None);
+    // Official removes it with `VISION_DIE`; one with HP leaves through the death pipeline.
+    if outcome == HpOutcome::Unchanged(Blocked::NotACreature) {
+        despawn_entities(world, &[entity], DIE);
+    }
 
     Retcode::SUCC
 }
@@ -67,6 +76,7 @@ mod tests {
     use super::*;
     use crate::kill::{CreatureDied, KillHooks};
     use crate::life::Life;
+    use crate::props::FightProps;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
@@ -130,6 +140,18 @@ mod tests {
 
         assert!(scene.kinds().is_empty());
         assert!(scene.events::<CreatureDied>().is_empty());
+    }
+
+    #[test]
+    fn a_monster_without_hp_leaves_the_scene() {
+        let mut scene = Scene::new();
+        let monster = monster(&mut scene);
+        let id = scene.entity_id(monster);
+        scene.world.entity_mut(monster).remove::<FightProps>();
+
+        assert_eq!(drown(&mut scene, id), Retcode::SUCC.0);
+
+        assert!(scene.world.get_entity(monster).is_err());
     }
 
     #[test]

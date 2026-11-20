@@ -27,8 +27,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
     the debt bar fills, then drains, and HP does not rise until the debt is paid.
 - `src/drown.rs`: The `SceneEntityDrownReq` handler, official `onSceneEntityDrownReq`: a monster
-  `kill`ed under `SubDrawn` (die type `DRAWN`), bosses (`KillHooks::monster_is_boss`), avatars and
-  gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
+  `kill`ed under `SubDrawn` (die type `DRAWN`), one without HP despawned with `DIE`, bosses
+  (`KillHooks::monster_is_boss`), avatars and gadgets left alone, an id outside the player's scene
+  `ENTITY_NOT_EXIST`.
   - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
   - [ ] **In-game:** once drowning kills the whole team, swim an avatar in deep water until stamina
