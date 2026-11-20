@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     TrialAvatarInfo,
 };
 use open_shen_resources::{ResourcePack, TrialAvatarRow};
-use open_shen_types::{AvatarId, Guid, MainQuestId, SkillDepotId};
+use open_shen_types::{AvatarId, Guid, MainQuestId, QuestId, SkillDepotId};
 use tracing::{debug, warn};
 
 use super::force::{FORCE_PARAM, ForceParams, weighted_force};
@@ -28,7 +28,8 @@ pub struct TrialId(pub u32);
 /// Official `TrialAvatarGrantRecord`; activity grants are not built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrialGrant {
-    Quest(MainQuestId),
+    /// `quest` is the granting sub quest, which the wire record leaves out.
+    Quest { main: MainQuestId, quest: QuestId },
 }
 
 impl TrialGrant {
@@ -38,14 +39,23 @@ impl TrialGrant {
     /// `(grant_reason, from_parent_quest_id)`, as on the wire and in the save.
     pub const fn record(self) -> (u32, u32) {
         match self {
-            Self::Quest(main) => (Self::BY_QUEST, main.0),
+            Self::Quest { main, .. } => (Self::BY_QUEST, main.0),
         }
     }
 
-    pub const fn from_record(reason: u32, id: u32) -> Option<Self> {
+    pub const fn from_record(reason: u32, id: u32, quest: QuestId) -> Option<Self> {
         match reason {
-            Self::BY_QUEST => Some(Self::Quest(MainQuestId(id))),
+            Self::BY_QUEST => Some(Self::Quest {
+                main: MainQuestId(id),
+                quest,
+            }),
             _ => None,
+        }
+    }
+
+    pub const fn quest(self) -> QuestId {
+        match self {
+            Self::Quest { quest, .. } => quest,
         }
     }
 }
@@ -525,19 +535,20 @@ mod tests {
     use open_shen_resources::{Area, ResourcesConfig};
 
     const MAIN: MainQuestId = MainQuestId(306);
-    const OTHER_MAIN: MainQuestId = MainQuestId(307);
+    const GRANT: TrialGrant = TrialGrant::Quest {
+        main: MAIN,
+        quest: QuestId(30602),
+    };
+    const OTHER_GRANT: TrialGrant = TrialGrant::Quest {
+        main: MainQuestId(307),
+        quest: QuestId(30702),
+    };
 
     fn granted(harness: &mut Harness) -> (Guid, Entity) {
         let player = harness.player;
-        let guid = grant(
-            &mut harness.world,
-            player,
-            TRIAL,
-            TrialGrant::Quest(MAIN),
-            GrantMode::Compare,
-        )
-        .unwrap()
-        .unwrap();
+        let guid = grant(&mut harness.world, player, TRIAL, GRANT, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
         harness.settle();
         (guid, by_guid(&harness.world, player, guid).unwrap())
     }
@@ -568,15 +579,9 @@ mod tests {
         let traveler = born(&mut harness);
         let player = harness.player;
 
-        let guid = grant(
-            &mut harness.world,
-            player,
-            TRIAL,
-            TrialGrant::Quest(MAIN),
-            GrantMode::Compare,
-        )
-        .unwrap()
-        .unwrap();
+        let guid = grant(&mut harness.world, player, TRIAL, GRANT, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
         let sent = harness.sent();
         harness.settle();
 
@@ -685,7 +690,7 @@ mod tests {
         granted(&mut harness);
         harness.sent();
         let player = harness.player;
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let again = grant(&mut harness.world, player, TRIAL, quest, GrantMode::Compare);
         let unknown = grant(
@@ -715,7 +720,7 @@ mod tests {
         let mut harness = Harness::spawned();
         let traveler = born(&mut harness);
         let player = harness.player;
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let guid = grant(
             &mut harness.world,
@@ -751,7 +756,7 @@ mod tests {
         let traveler = born(&mut harness);
         level_up(&mut harness, traveler, 20);
         let player = harness.player;
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let kept = grant(
             &mut harness.world,
@@ -780,7 +785,7 @@ mod tests {
         let traveler = born(&mut harness);
         level_up(&mut harness, traveler, 20);
         let player = harness.player;
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let guid = grant(
             &mut harness.world,
@@ -811,7 +816,7 @@ mod tests {
             panic!("no avatar: {outcome:?}");
         };
         level_up(&mut harness, formal, 20);
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let granted = grant(
             &mut harness.world,
@@ -912,8 +917,8 @@ mod tests {
         let mut harness = Harness::spawned();
         born(&mut harness);
         let player = harness.player;
-        let first = TrialGrant::Quest(MAIN);
-        let other = TrialGrant::Quest(OTHER_MAIN);
+        let first = GRANT;
+        let other = OTHER_GRANT;
         grant(&mut harness.world, player, TRIAL, first, GrantMode::Compare)
             .unwrap()
             .unwrap();
@@ -958,7 +963,7 @@ mod tests {
         let formal = crate::avatar::by_guid(&harness.world, player, traveler).unwrap();
         let mut depots = harness.world.get_mut::<AvatarDepots>(formal).unwrap();
         depots.current = AETHER_WIND_DEPOT;
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let guid = grant(
             &mut harness.world,
@@ -981,7 +986,7 @@ mod tests {
         born(&mut harness);
         let player = harness.player;
         set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 1);
-        let quest = TrialGrant::Quest(MAIN);
+        let quest = GRANT;
 
         let guid = grant(
             &mut harness.world,
@@ -1025,7 +1030,7 @@ mod tests {
         let player = restored.player;
         let avatar = by_guid(world, player, guid).unwrap();
         let trial = world.get::<TrialAvatar>(avatar).unwrap();
-        assert_eq!(trial.grant, TrialGrant::Quest(MAIN));
+        assert_eq!(trial.grant, GRANT);
         assert_eq!(world.get::<AvatarCore>(avatar).unwrap().level, 25);
         let rebuilt = world.get::<Equipment>(avatar).unwrap().weapon.unwrap();
         assert_ne!(world.get::<ObjectGuid>(rebuilt).unwrap().0, weapon);
@@ -1047,7 +1052,7 @@ mod tests {
         let (guid, avatar) = granted(&mut harness);
         let missing = TrialAvatar {
             trial_id: TrialId(42),
-            grant: TrialGrant::Quest(MAIN),
+            grant: GRANT,
         };
         harness.world.entity_mut(avatar).insert(missing);
         let envelope = harness.snapshot();
@@ -1098,7 +1103,7 @@ mod tests {
         ];
 
         for (trial, avatar_id) in trials {
-            let quest = TrialGrant::Quest(MAIN);
+            let quest = GRANT;
             let guid = grant(
                 &mut harness.world,
                 player,

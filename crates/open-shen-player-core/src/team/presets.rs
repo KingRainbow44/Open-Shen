@@ -363,7 +363,10 @@ mod tests {
     }
 
     fn granted_trial(harness: &mut Harness) -> Guid {
-        let quest = TrialGrant::Quest(open_shen_types::MainQuestId(306));
+        let quest = TrialGrant::Quest {
+            main: open_shen_types::MainQuestId(306),
+            quest: open_shen_types::QuestId(30602),
+        };
         let guid = grant(
             &mut harness.world,
             harness.player,

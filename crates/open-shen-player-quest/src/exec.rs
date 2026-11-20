@@ -19,7 +19,7 @@ use crate::handler::{Handlers, Needs, Provenance};
 use crate::{bargain, coop, daily, giving};
 
 pub(crate) use quest::change_global_var;
-pub(crate) use trial::clear_ended_trials;
+pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
 pub(crate) use world::request_game_time;
 
 pub struct ExecCx<'w> {

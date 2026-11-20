@@ -99,6 +99,7 @@ message TrialAvatarBin
   field 2 trial_id uint32 implicit
   field 3 grant_reason uint32 implicit
   field 4 grant_id uint32 implicit
+  field 5 grant_quest uint32 implicit
 message WeaponBin
   field 1 guid fixed64 implicit
   field 2 item_id uint32 implicit

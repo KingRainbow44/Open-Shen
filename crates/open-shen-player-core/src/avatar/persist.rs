@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, UnixMillis};
+use open_shen_types::{AvatarId, Guid, QuestId, SkillDepotId, SkillId, UnixMillis};
 use tracing::warn;
 
 use super::{
@@ -113,7 +113,8 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
 
 /// The rest of the trial avatar is rebuilt from its rows on `Spawned`.
 fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
-    let Some(grant) = TrialGrant::from_record(bin.grant_reason, bin.grant_id) else {
+    let quest = QuestId(bin.grant_quest);
+    let Some(grant) = TrialGrant::from_record(bin.grant_reason, bin.grant_id, quest) else {
         warn!(
             "trial avatar {} has grant reason {}, which is not built; dropped",
             bin.guid, bin.grant_reason
@@ -137,6 +138,7 @@ fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
         trial_id: trial.trial_id.0,
         grant_reason,
         grant_id,
+        grant_quest: trial.grant.quest().0,
         ..Default::default()
     })
 }

@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::DelNotify;
 use open_shen_types::{MainQuestId, QuestId};
 use tracing::error;
 
@@ -101,6 +102,14 @@ pub(crate) fn push(world: &mut World, player: Entity, op: QuestOp) {
 /// Official `QuestOperatorGuard`: every op is queued before the first one runs.
 pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator<Item = QuestOp>) {
     push_with(world, player, ops, crate::lifecycle::run);
+
+    // Official `afterQuestOpProcessed`, once the outermost drain has ended.
+    let idle = world
+        .get::<QuestOps>(player)
+        .is_some_and(|ops| ops.draining == Draining::Idle);
+    if idle {
+        crate::exec::clear_ended_trials(world, player, DelNotify::Send);
+    }
 }
 
 /// Official `QuestOperatorGuard` held over `body`: the ops it pushes run once it returns.

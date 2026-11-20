@@ -73,6 +73,8 @@ message TrialAvatarBin {
   // Official `TrialAvatarGrantRecord`: reason 1 is a quest, `grant_id` its main quest.
   uint32 grant_reason = 3;
   uint32 grant_id = 4;
+  // The granting sub quest, which the keep rule reads in place of the server-only list.
+  uint32 grant_quest = 5;
 }
 
 message AvatarBin {
