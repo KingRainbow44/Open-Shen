@@ -140,7 +140,7 @@ impl<'a> ArgReader<'a> {
         if is_decimal(word) {
             return number(what, word);
         }
-        lookup(what, kind, names, word)
+        lookup(what, kind, names, word, |id| id.to_string())
     }
 
     /// A sub quest id, or a main quest title as its first sub quest; `finish` refuses a title.
@@ -151,7 +151,11 @@ impl<'a> ArgReader<'a> {
             return number(what, word);
         }
 
-        let main = lookup(what, NameKind::Quest, names, word)?;
+        let shown = |main| match names.quests.subs_of(MainQuestId(main)).first() {
+            Some(first) => first.to_string(),
+            None => format!("main {main}"),
+        };
+        let main = lookup(what, NameKind::Quest, names, word, shown)?;
         let subs = names.quests.subs_of(MainQuestId(main));
         let Some(first) = subs.first() else {
             return Err(ArgError::UnknownName {
@@ -209,11 +213,13 @@ fn is_decimal(word: &str) -> bool {
     word.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// `shown` turns a candidate's id into the text that resolves it when typed back.
 fn lookup(
     what: &'static str,
     kind: NameKind,
     names: &Names<'_>,
     word: &str,
+    shown: impl Fn(u32) -> String,
 ) -> Result<u32, ArgError> {
     match names.index.lookup(kind, names.lang, word) {
         NameMatch::One(id) => Ok(id),
@@ -222,7 +228,7 @@ fn lookup(
             candidates: fits
                 .iter()
                 .take(MAX_CANDIDATES)
-                .map(|(id, name)| format!("{name} ({id})"))
+                .map(|(id, name)| format!("{name} ({})", shown(*id)))
                 .collect(),
         }),
         NameMatch::None => Err(ArgError::UnknownName {
@@ -275,6 +281,8 @@ mod tests {
             row(NameKind::Item, 205, "Mora Epsilon"),
             row(NameKind::Item, 206, "Mora Zeta"),
             row(NameKind::Quest, 351, "Bound for Mondstadt"),
+            row(NameKind::Quest, 352, "Twin Roads"),
+            row(NameKind::Quest, 353, "Twin Roads"),
             row(NameKind::Quest, 354, "Road Without Steps"),
         ];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
@@ -562,6 +570,16 @@ mod tests {
             Err(ArgError::UnknownName {
                 what: "quest_id",
                 name: "hilichurl".to_owned()
+            })
+        );
+        assert_eq!(
+            quest("\"twin roads\"", QuestAction::ACCEPT),
+            Err(ArgError::AmbiguousName {
+                name: "twin roads".to_owned(),
+                candidates: vec![
+                    "Twin Roads (main 352)".to_owned(),
+                    "Twin Roads (35301)".to_owned()
+                ]
             })
         );
     }
