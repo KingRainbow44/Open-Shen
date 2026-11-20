@@ -793,17 +793,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
-### Unobservable server constants
+### Interact distance check
 
-- **Plans:** `030_GAME_RUNTIME.md`, `032_GAME_SEAM.md`, `044_WORLD_ABILITY_RUNTIME.md`,
-  `048_WORLD_GADGET.md`.
-- **Missing:** the interact anti-cheat log throttle (`InteractLogLimit`, 60 s, limit 1, agent);
-  the meaning of `CONST_VALUE_DISTANCE_CHECK` (const 145) element order, which no 7.2 client code
-  reads; `ElementDefine.SUFFIX_REACTION_DAMAGE` (rule not built); the names of the first two
-  audit aux rows.
-- **Why server-side:** server config and binary strings; none reaches the client.
-- **Packets:** none carries them. A rejected interact (`GadgetInteractRsp`, down, 20297, with a
-  distance retcode) at a measured distance bounds the distance check, nothing more.
-- **Derivation:** none beyond the distance bound.
-- **Recoverable:** guess only.
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `interact::InteractDistance`).
+- **Missing:** which element of `CONST_VALUE_DISTANCE_CHECK` (const 145, 7.2 value `[50, 900]`)
+  official reads as its hard interact distance. Today the first element is taken as `reject_m`
+  (50 m, refused with `DISTANCE_LONG`) and the second as the reject log interval in seconds,
+  read from the magnitudes (agent).
+- **Why server-side:** official reads the row in server code; no read of const 145 was found in
+  the 7.2 client.
+- **Packets:** `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297) with its
+  `retcode`, interacting at stepped distances from a gadget whose interact trigger is wide enough
+  (the 7.2 client offers interaction only inside it, 50 m at most); `CombatInvocationsNotify` (up,
+  5791) for the avatar's position and `SceneEntityAppearNotify` (down, 4469) for the gadget's.
+- **Derivation:** the last accepted and the first `DISTANCE_LONG` distance bound the reject
+  distance, which names the element that holds it. About ten attempts.
+- **Recoverable:** partial: the reject distance, when a trigger reaches it; the log interval
+  never shows in a packet and stays a guess.
+
 - **Recorded:** `[11-19-2026]` plan 079 sweep.

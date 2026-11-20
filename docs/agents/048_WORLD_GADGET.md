@@ -2113,4 +2113,4 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `079#gadget-and-monster-controllers`, `079#drop-trees`, `079#chest-drop-tags`,
   `079#chest-drop-fields-in-group-scripts`, `079#boss-and-blossom-chests`, `079#subfield-drops`,
   `079#drop-landing-and-spread-constants`, `079#gather-respawn-and-gather-point-lists`,
-  `079#gear-start-and-stop-values`, `079#unobservable-server-constants`.
+  `079#gear-start-and-stop-values`, `079#interact-distance-check`.
