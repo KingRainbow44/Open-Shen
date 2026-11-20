@@ -387,12 +387,31 @@ host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
 
 On the host's world, the first guest's arrival does what the official `PlayerWorld::playerEnter`
 does when the player count passes one and the world is not yet in multiplayer mode: 039's
-`set_mode(world, WorldMode::Multi)`, then 041's `jump_in_place(world, host)`, which re-enters the
+`set_mode(world, WorldMode::Multi)`, then `WorldDataNotify` with prop 2 (`IS_IN_MP_MODE`) alone
+(official `PlayerWorld::setIsInMpMode` -> `World::notifyWorldPropData`), then 041's
+`jump_in_place(world, host)`, which re-enters the
 host into its current scene in place with reason `HostFromSingleToMp` unless the host is
 mid-entry (`jumpInplace` runs only in enter state none or post). `Ok(None)` is that skip and
 needs nothing more; an `Err` (the host has no scene) is logged at `warn!` and the join goes on.
-Every arrival raises `PlayerJoinedWorld { host, uid }`; a guest leaving raises
-`PlayerLeftWorld { host, uid }`, and the last one out calls `set_mode(world, WorldMode::Single)`.
+The host's jump is a same-scene entry, whose burst carries no world rows (041, as official, which
+enters no world on it), so without this notify the 7.2 host's client never leaves single-player.
+Every arrival then sends `PlayerPreEnterMpNotify { uid, nickname, STATE_START }` (official
+`World::playerPreEnter`) and `WorldPlayerInfoNotify` (official `World::notifyAllPlayerInfo` from
+`playerEnter`, the 041 `on_join_world` send), in that order, and raises
+`PlayerJoinedWorld { host, uid }`. All three notifies go to every world player but the arriving
+guest (`Recipient::World { except }`; `None` for `SetWorldMpMode`, which has no guest): the guest
+reads the same facts in its own login burst, and anything sent from `arrived` would reach it
+ahead of its `PlayerLoginRsp`. Official sends the start at the guest's pre-enter, seconds before
+its world enter; ours admits and enters the guest in one login, so both go out together and
+official's `STATE_TIMEOUT` for a slot nobody took has no window to fire in.
+
+A guest leaving gets 041's `WorldPlayerInfoNotify` to the rest from world-scene's `leave_world`,
+raises `PlayerLeftWorld { host, uid }`, and the last one out calls
+`set_mode(world, WorldMode::Single)` then sends `WorldDataNotify` with the flag at 0 to the
+world. Official instead keeps the world in multiplayer until the host's
+`ChangeWorldToSingleModeReq` (`internalQuitMpMode`, which also sends the host
+`PlayerQuitFromMpNotify { HOST_NO_OTHER_PLAYER }` and `ClientReconnectNotify { QUIT_MP }`); ours
+switches at once, as before, and only adds the notify.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -841,11 +860,14 @@ Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 `PlayerApplyEnterMpResultRsp`, `PlayerApplyEnterMpResultNotify`, `PlayerQuitFromMpNotify`,
 `SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `TryEnterHomeRsp`,
 `PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
-`PlayerQuitFromHomeNotify` (back to own world, kick); `JoinPlayerFailNotify` and
-`JoinHomeWorldFailNotify` through 031.
+`PlayerQuitFromHomeNotify` (back to own world, kick), `WorldDataNotify` (the multiplayer flag
+on a mode switch), `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify` (each guest's arrival, to
+the players already there); `JoinPlayerFailNotify` and `JoinHomeWorldFailNotify` through 031.
 
-Orderings: on the host, the first guest's arrival sets multiplayer mode before the host's
-in-place re-entry starts; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
+Orderings: on the host, the first guest's arrival sets multiplayer mode and sends its
+`WorldDataNotify` before the host's in-place re-entry starts, and each arrival's
+`PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify` follow that re-entry's
+`PlayerEnterSceneNotify`; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
 friend's `TryEnterHomeRsp` after the home's verdict; on a refusal on the visitor's game,
 `TryEnterHomeRsp` before the `EnterHomeFailed` that 075 answers; the result notify
 before the transfer starts; `PlayerQuitFromMpNotify` before the source server's session transfer,
@@ -912,7 +934,11 @@ Unit tests:
   `a_guest_after_set_world_mp_mode_does_not_jump_the_host_again`,
   `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
   `the_host_is_not_jumped_while_entering_a_scene`,
-  `the_last_guest_leaving_switches_the_world_to_single`.
+  `the_last_guest_leaving_switches_the_world_to_single`,
+  `the_first_guest_tells_the_others_the_mode_before_the_host_jumps`,
+  `every_arrival_tells_the_others_who_is_entering_and_who_is_here`,
+  `set_world_mp_mode_tells_the_whole_world_the_mode`,
+  `the_last_guest_leaving_tells_the_host_the_world_is_single`.
 - `tests/transfer.rs` (two game servers in one process, in-process broker and tunnels, a fake gate
   driving `TunnelEvent::Transfer`): `a_guest_moves_across_servers_and_keeps_its_items`,
   `a_guest_moves_within_one_server_through_the_same_steps`,
@@ -955,6 +981,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   into the domain until B opens the candidate team at the entrance.
 - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
   two minutes, and A logging in again within that time lands back in B's world.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
+  party list shows A, and B's co-op screen shows both players.
+- [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
+  screen returns to the search page.
 
 ## References
 
@@ -1253,3 +1283,14 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   keeps. `apply.rs` now answers the request `JoinPlayerSceneRsp` with retcode 0 and does nothing
   else, so the full join check should show it decoded and no second transfer; an unticked check
   on `apply.rs` records it.
+- [11-20-2026] (17:05:54) Two 7.2 clients showed the host's client never entering co-op: its
+  jump in place is a same-scene entry, whose burst has no world rows, so only the guest ever got
+  `WorldDataNotify` and `WorldPlayerInfoNotify`. As official `setIsInMpMode` and
+  `playerEnter`, the switch to multiplayer now sends the flag before the host's jump, each
+  arrival sends `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify`, all to every world player
+  but the arriving guest, and the switch back to single sends the flag at 0 (Joining). The join
+  and back-to-my-world checks are unticked again, with new host-side checks on `admit.rs` and
+  `leave.rs`. Not built: `WorldPlayerRTTNotify` (official sends it every second from the
+  world timer; no player's round trip is tracked), the enter and leave world chat channel
+  notifies, and official's `ChangeWorldToSingleModeReq` exit, which ours replaces by switching
+  when the last guest leaves.
