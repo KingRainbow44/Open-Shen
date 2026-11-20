@@ -105,7 +105,7 @@ files in M6. M1 builds `resources/Dockerfile`, `Dockerfile.dockerignore`,
 those files.
 
 - Waits for M6: `deploy-compose.yml`, `region-compose.yml`, `nats.conf` (transport has no NATS
-  backend yet), `keys-override.yml`, `registration-override.yml`, both env examples, and
+  backend yet), the key overrides, `registration-override.yml`, both env examples, and
   `nats_max_payload_matches_the_broker_payload_limit`.
 - Waits for its binary: multi's `main` is empty and admin and the CLI do not exist, so the dev
   stack has no `multi`, `admin` or `cli` service, the image no `/admin-tls` folder, and the three
@@ -141,7 +141,10 @@ resources/
   region-compose.yml          one region: node, dbgate, game, gate, multi, admin, region Postgres
   open-shen.compose.toml      the config every container mounts (`[resources] path = "/pack"`);
                               env sets the rest
-  keys-override.yml           optional: mounts private keys at /keys and points keys_dir there
+  dev-keys-override.yml       optional, one per stack: mounts private keys at /keys in the
+  deploy-keys-override.yml    stack's sdk, dispatch and gates and points keys_dir there
+  region-keys-override.yml
+  dev-hub-override.yml        optional: the dev hub folder bound from the host, for cargo run
   registration-override.yml   optional: opens registration with the Turnstile secret file
   Caddyfile                   path routing and TLS for the HTTP origin
   nats.conf                   max_payload 10MB, monitoring port, token auth
@@ -219,9 +222,9 @@ ENV OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml \
 | `/etc/open-shen/open-shen.toml` | `resources/open-shen.compose.toml`, read-only | bind |
 | `/pack` | the resource pack, read-only | bind of `${OPEN_SHEN_PACK}`, an absolute path to the folder holding `pack.toml` (required) |
 | `/usr/share/open-shen/keys` | the committed community set, the default `keys_dir` | in the image |
-| `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from `keys-override.yml` |
+| `/keys` | private keys in 004's layout, optional | bind of `${OPEN_SHEN_KEYS}` from the stack's `*-keys-override.yml` |
 | `/data` | SQLite files | named volume `data` |
-| `/run/open-shen` | `hub.sock` and the game's tunnel `game-1.sock` (dev only) | named volume `hub` |
+| `/run/open-shen` | `hub.sock` and the game's tunnel `game-1.sock` (dev only) | named volume `hub`, or a bind of `${OPEN_SHEN_HUB_DIR}` from `dev-hub-override.yml` |
 | `/run/secrets/hub_secret` | the hub's shared secret, only when the hub is on TCP | Compose secret from `${HUB_SECRET_FILE}` |
 | `/run/secrets/turnstile_secret` | sdk's Turnstile secret, only with registration open | Compose secret from `${TURNSTILE_SECRET_FILE}` in `registration-override.yml` |
 | `/admin-tls` | the admin server's `cert.pem` and `key.pem`; read-only in `cli` | named volume `admin-tls` |
@@ -433,6 +436,13 @@ Notes for the file's author:
   reaches `https://localhost:22400` after `docker compose cp admin:/admin-tls/cert.pem .`.
 - Registration stays closed in dev (no Turnstile keys needed); to try the page, add
   `registration-override.yml` with Cloudflare's published test keys, the secret written to a file.
+- `dev-hub-override.yml` (human: a bind-mounted hub folder) replaces the `hub` volume on every
+  server with a bind of `${OPEN_SHEN_HUB_DIR}` and runs them as `10001:${OPEN_SHEN_GID}`, the
+  developer's group: the hub and tunnel sockets are mode 0660 (012, 013), so a shared group is
+  what lets a `cargo run` process and the containers open each other's sockets, while uid 10001
+  keeps the `data` volume writable. The folder must be group-writable (`chmod 770`). A host game
+  listens on the host path and advertises `unix:/run/open-shen/game-1.sock`, the gate
+  container's view of it; sdk, dispatch and the gate cannot run from the host this way (agent).
 
 ### Deployment, global stack (`resources/deploy-compose.yml`)
 
@@ -616,26 +626,28 @@ volumes: { region-pg: {}, admin-tls: {} }
 - Several hosts: each region project runs where its players are and sets `NATS_URL` to the global
   NATS, which then must be published with TLS; that is a wiki section, not a compose file.
 
-### Private keys (`resources/keys-override.yml`)
+### Private keys (`resources/*-keys-override.yml`)
 
 The image's committed set is what the stock patch expects; it also fetches the server's public
-keys from sdk at start (024, 077), so a private set works with the same patch. An operator who
-wants one adds this file to any of the compose commands (`-f deploy-compose.yml -f
-keys-override.yml`):
+keys from sdk at start (024, 077), so a private set works with the same patch. sdk, dispatch and
+gate are the servers that read keys (004). Compose refuses an override that names a service its
+base file lacks, so there is one override per stack (human): `dev-keys-override.yml` (sdk,
+dispatch, gate), `deploy-keys-override.yml` (sdk, dispatch) and `region-keys-override.yml`
+(`gate-1`). An operator adds the stack's file to every command on that project (`-f
+deploy-compose.yml -f deploy-keys-override.yml`):
 
 ```yaml
 x-keys: &keys
-  volumes: ["${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the private key folder}:/keys:ro"]
+  volumes: ["${OPEN_SHEN_KEYS:?set OPEN_SHEN_KEYS to the absolute path of the private key folder}:/keys:ro"]
   environment: { OPEN_SHEN__CRYPTO__KEYS_DIR: /keys }
 services:
   sdk: *keys
   dispatch: *keys
-  gate-1: *keys
 ```
 
-Compose merges these into the base services (volumes append, environment overrides). sdk, dispatch
-and gate are the servers that read keys (004); the file lists the services of the stack it is
-used with, so there is one per compose file in practice (agent).
+Compose merges these into the base services (volumes append, environment overrides). A gate
+copied into a region (`gate-2`) needs its own line in `region-keys-override.yml`. The all-in-one
+(`src/docker-compose.yml`) has no override; its single service takes the same two lines by hand.
 
 ### Open registration (`resources/registration-override.yml`)
 
@@ -767,8 +779,10 @@ one region (dev or deploy)            several regions (deploy)
 5. Running: the all-in-one with `cargo run -p open-shen --bin open-shen -- --config
    resources/open-shen.example.toml`; or, from the repository root, `export
    OPEN_SHEN_PACK=$PWD/pack/7.2` and `docker compose -f resources/dev-compose.yml up --build`.
-6. Running one server from `cargo run` against the dev compose hub (mount path of `hub.sock`,
-   `OPEN_SHEN__BROKER__HUB__ADDRESS`), for debugging one server in a split setup.
+6. Running one server from `cargo run` against the dev compose hub: the stack started with
+   `dev-hub-override.yml`, `OPEN_SHEN_HUB_DIR` and `OPEN_SHEN_GID`, the container stopped, the
+   host process on `OPEN_SHEN__BROKER__HUB__ADDRESS=unix:$OPEN_SHEN_HUB_DIR/hub.sock` with its
+   container paths overridden, for debugging one server in a split setup.
 7. Connecting the 7.2 client: point the patched client at `http://127.0.0.1:8080`; `RUST_LOG`
    recipes for login problems.
 8. Where to read next: `AGENTS.md`, `docs/agents/`.
@@ -780,8 +794,8 @@ one region (dev or deploy)            several regions (deploy)
 2. Host requirements and the ports to open (the ports table), UDP for gates in particular.
 3. Configuration: one TOML file, `OPEN_SHEN__SECTION__KEY` overrides, quoting numeric strings,
    secrets through environment variables only.
-4. Keys and the patched client: the image carries the community set; `keys-override.yml` mounts
-   a private set.
+4. Keys and the patched client: the image carries the community set; each stack's
+   `*-keys-override.yml` mounts a private set.
 5. Accounts: `sdk.auto_create`, the registration page and its Turnstile keys, creating the first
    administrator with the admin CLI (`docker compose run --rm cli account create ...`), permission
    sets with `-` denials, the grant guard.
@@ -879,6 +893,13 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   resources/dev-compose.yml run --rm cli account create tester` with a password on stdin, then
   log in with it; the avatar spawns, which proves the CLI reached admin over TLS with the
   generated certificate.
+- [ ] **In-game:** (`dev-keys-override.yml`) with a private key set exported as `OPEN_SHEN_KEYS`,
+  the dev stack with this override; the stock patch logs in and the avatar spawns.
+- [ ] **In-game:** (`deploy-keys-override.yml`, `region-keys-override.yml`) the same with the
+  global stack and one region, each with its key override.
+- [ ] **In-game:** (`dev-hub-override.yml`) the dev stack with this override, the game container
+  stopped and `open-shen-game` run from `cargo run` as `DEV_SETUP.md` gives it; log in, the
+  avatar spawns and the host game's log shows the player.
 - [ ] **In-game:** (`image.yml`) push a `v0.0.1-test`-style tag on a fork, then run
   `deploy-compose.yml` and `region-compose.yml` with `OPEN_SHEN_IMAGE` set to the published tag;
   login works with no local build.
@@ -900,7 +921,8 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 - [x] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
   size in progress notes.
 - [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
-  `region.env.example`, `keys-override.yml`, `registration-override.yml`.
+  `region.env.example`, the three key overrides, `dev-hub-override.yml`,
+  `registration-override.yml`.
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
@@ -921,19 +943,14 @@ Answered: 2. `013_TRANSPORT_TUNNEL` resolves host names (human): `region-compose
 dial, over TLS with the pin. The game's `listen` stays an IP and port (`tcp:0.0.0.0:22301`),
 since a name is never bound.
 
-Open: 3. `keys-override.yml` as sketched names `sdk`, `dispatch` and `gate-1` in one file, but
-Compose refuses an override that names a service its base file lacks ("service "gate-1" has
-neither an image nor a build context specified"), and no single compose file has all three.
-Options: one override per stack (`keys-override.yml` for `deploy-compose.yml` and
-`dev-compose.yml`, a second for `region-compose.yml`, recommended), or the key mount in the base
-files behind a defaulted variable. Not built until answered.
+Answered: 3. One override per stack (human): `keys-override.yml` as sketched named `sdk`,
+`dispatch` and `gate-1` in one file, which Compose refuses ("service "gate-1" has neither an image
+nor a build context specified"), so each stack gets its own `*-keys-override.yml` (Private keys).
 
-Open: 4. `DEV_SETUP.md` outline item 6 (one server from `cargo run` against the dev hub): the
-hub socket lives in a named volume under Docker's root-only folder, and the files in it belong to
-uid 10001, so a host process needs root, which then leaves root-owned files (SQLite journals,
-sockets) the containers cannot open. Options: a bind-mounted hub folder in a dev override, the
-hub on `tcp:` with a secret file for that recipe, or dropping the item. The guide leaves the
-section out until answered.
+Answered: 4. A bind-mounted hub folder dev override (human): the hub socket lived in a named
+volume under Docker's root-only folder, owned by uid 10001, so a host process needed root.
+`dev-hub-override.yml` binds `${OPEN_SHEN_HUB_DIR}` in its place and runs the servers in the
+developer's group (Development), and `DEV_SETUP.md` gains outline item 6.
 
 ## Progress
 
@@ -1065,3 +1082,12 @@ section out until answered.
   volume and `cert.pem`, and item 8's `cli maintenance` and `cli audit list`. Gate with
   `OPEN_SHEN_TEST_PACK` set: fmt, clippy and `cargo test --workspace` (5398 passed) passed;
   every compose file and the override pass `docker compose config -q`. In-game checks not run.
+- [11-20-2026] (11:33:26) Open questions 3 and 4 answered (human) and built:
+  `dev-keys-override.yml`, `deploy-keys-override.yml` and `region-keys-override.yml` mount
+  `OPEN_SHEN_KEYS` at `/keys` in each stack's sdk, dispatch and gates; `dev-hub-override.yml` binds
+  `OPEN_SHEN_HUB_DIR` in place of the `hub` volume and runs the dev servers as
+  `10001:${OPEN_SHEN_GID}`, since the sockets are 0660. `USER_RUNNING.md` gives the key overrides
+  and `DEV_SETUP.md` gains item 6. Each override passes `docker compose -f <base> -f <override>
+  config -q` with its own base and is refused with another stack's base. Not run: the containers
+  themselves and the three new in-game checks. The CI `compose` job does not check the new overrides
+  yet (`ci.yml` was outside this change).
