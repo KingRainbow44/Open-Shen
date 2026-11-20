@@ -2293,3 +2293,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   is marked unconfirmed (009). New tests seen failing first:
   `an_initial_tag_is_already_active_and_records_no_cooldown`; the entity 0 test was seen failing
   with the avatar lookup broken on purpose, since the code it covers already existed.
+- [11-20-2026] (17:55:00) Design on `feat/player-quest-watcher-tooling`: `GetHostQuestState` also
+  answers in a dungeon scene whose `DungeonScene` def is `Involve::OnlySingle` (official
+  `DungeonScene::getInvolveType`), reading the scene owner as in a player scene; any other
+  dungeon stays -1. The `Dungeon` case of
+  `get_host_quest_state_reads_the_owner_in_a_player_scene_only` becomes a single-player dungeon
+  answering and a multiplayer one refused.

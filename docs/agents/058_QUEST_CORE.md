@@ -1195,3 +1195,10 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `ParentQuest.time_var_map` in the parent quest notifies, and the 11-19 "needs the v72 mapping"
   reasons for time vars no longer apply. `notify.rs` does not fill `time_var_map` yet; time vars
   stay unbuilt.
+- [11-20-2026] (17:55:00) Design on `feat/player-quest-watcher-tooling`: `report_live(pack,
+  plugins, &QuestExecFailures)` is `report` with `failed_execs: Some(failures.snapshot())`;
+  `QuestReport.failed_execs` is `None` offline. `render_text` adds one line per failed pair,
+  `main 351: exec QUEST_EXEC_SET_QUEST_VAR failed 2 times`; `render_json` adds `failed_execs` as
+  `[{"main", "exec", "count"}]` only when present. Test (`report.rs`):
+  `a_live_report_carries_the_failed_exec_counts`. The console's `quest-report --live` needs 034's
+  `SpecKind::Local`, which does not exist yet, so it stays open with the admin op.

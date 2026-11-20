@@ -1673,3 +1673,12 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     70061 x2, test main 800). `ITEM_NUM_LESS`: 1 use (test main 800).
   - `PRESENT_AT_SPECIFIC_SCENE` cond (132): 2 uses, both talk begin conds.
   - The 75024 in-game check now starts from 7502401, since 7502411 is only accepted after 7502410.
+- [11-20-2026] (17:55:00) Design on `feat/player-quest-watcher-tooling`, official 3.4
+  `onLuaNotifyQuest` and `checkCond`: `trigger::lua_notify` parses the key as a `u32` (official
+  `strToNum`; a key such as `Q1000303` leaves the param 0), holds it on the player as the runtime
+  component `cond::LuaNotifyParam` while it pushes the content update and runs the
+  `LUA_NOTIFY` accept checks, then drops it (official `setLuaNotifyQuestParam(0)`). The cond
+  (`cond.rs`, `Official`) holds when `params[0]` equals the held param, 0 when none is held;
+  no params is false. Tests: `cond.rs` `lua_notify_cond_matches_the_raised_key`; `trigger.rs`
+  `a_lua_notify_accepts_quests_waiting_on_its_number_only_while_raised`. The catalog counts are
+  refreshed by running `quest-report` over the 7.2 pack once the branch builds.

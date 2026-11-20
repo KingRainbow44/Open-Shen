@@ -1017,3 +1017,35 @@ None.
   (AstaPS's 3 is wrong): the client adds the ids at 4 and removes the ids at 12. The design text
   and the 1026 in-game check now say so, the check split into a mid-session and a relog case; the
   11-19-2026 follow-up about the empty 7.2 notify is closed.
+- [11-20-2026] (17:55:00) Design on `feat/player-quest-watcher-tooling`:
+  - `COMBAT_CONFIG_COMMON` ability grant (`client.rs`), official `processAbilityGroupOnAddWatcher`
+    and `processAbilityGroupOnDelWatcher`: the grant's two fields (an ability group name and an
+    avatar feature tag) are `params[1]` and `params[2]`, recovered from the 7.2 data since the
+    official parser is not decompiled (agent pick): of 509 rows, 10 fill `params[1]`, each an
+    `AbilityGroup` name but `Watcher_Avatar_NyxState` (3 rows, which official skips as an unknown
+    group), and only 3 of those carry a number in `params[2]`, `1055`, a
+    `FeatureTagExcelConfigData` tag held by 26 tag groups; `params[0]` is the level ability the
+    client watches. An empty `params[1]` grants nothing, as official. Every live
+    watcher of the type with a group is granted while it is in `Watchers.active` (official adds on
+    `addWatcher` and removes on `delWatcher`, finished or not); `refresh_ability_groups` writes
+    `GrantedAbilities` under `AbilitySource::Watcher` on each formal and trial avatar of the
+    player, the group's target abilities in data order, filtered by the avatar's feature tags
+    when a tag is given. It runs when such a watcher enters or leaves `active` and on
+    `AvatarObtained`; official applies it to the field team (`foreachMyAvatarInSceneTeam`),
+    which needs no team hook here since world-ability grants only avatars in a scene. Tests:
+    `a_combat_watcher_grants_its_ability_group_while_live`,
+    `a_feature_tag_limits_the_grant_to_avatars_holding_it`,
+    `an_empty_group_param_grants_nothing`.
+  - `GetPushTipsRewardReq` (`push_tips.rs`), official `takePushTipsReward`: the response echoes
+    the request's list; each id needs a row (else `NOT_FOUND_CONFIG` 5), a state (else
+    `PUSH_TIPS_NOT_FOUND` 1505, added to `Retcode`) and must not be `Finish` (else `FAIL`), or
+    nothing changes; the non-zero reward ids are expanded with `reward::items` (an unknown one is
+    `FAIL`) and checked together with `check_grant` under `PUSH_TIPS_REWARD`; then every listed tip
+    is `Finish` (a `PushTipsChanged` each), the items are granted and one `PushTipsChangeNotify`
+    lists the request's tips. Tests: `taking_a_reward_finishes_the_tips_and_grants_once`,
+    `one_bad_tip_refuses_the_whole_batch`.
+  - `watcher-report --pack <dir> [--json]` in the game binary (`watcher_report.rs` beside
+    `quest_report.rs`): loads `Area::Watcher`, prints `report.rs`'s `render_text` (a summary line,
+    then one line per trigger type: rows and `Official`, `Recovered` or `unsupported`) or
+    `render_json`; exits 2 on bad arguments, 1 on a pack load failure. Tests: `report.rs`
+    `the_text_report_counts_rows_that_never_progress`, the binary's argument parse.
