@@ -6,12 +6,13 @@ use open_shen_resources::{ActionParams, ConfigAction, SubfieldEntityType};
 use open_shen_types::{DropId, Uid};
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_combat::CreatureLevel;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
 
 use crate::error::SubfieldError;
 use crate::gadget::Gadget;
 use crate::monster::Monster;
-use crate::monster::death::drop_owners;
 use crate::trifle::{DropOrigin, drop_origin};
 
 /// One subfield drop, rolled once for each owner by the seam.
@@ -20,7 +21,7 @@ pub struct SubfieldDropped {
     /// `owner` is the first of `owners`; the seam lands a copy for each.
     pub origin: DropOrigin,
     pub drop: DropId,
-    /// A monster's engaged players, else the world owner: the surround range is unrecovered.
+    /// The entity's scene players: the surround range is unrecovered.
     pub owners: Vec<Uid>,
 }
 
@@ -46,10 +47,16 @@ pub fn drop_subfield(world: &mut World, entity: Entity, name: &str) -> Result<()
         return Err(SubfieldError::MaxCount(kind, id, row.max_count));
     }
 
-    let owners = match kind {
-        SubfieldEntityType::Monster => drop_owners(world, entity, None),
-        SubfieldEntityType::Gadget => vec![world.resource::<WorldOwner>().uid],
-    };
+    let scene = world
+        .get::<InScene>(entity)
+        .ok_or(SubfieldError::NotInScene(entity))?
+        .scene;
+    // Official `getDropSurroundPlayers` has a range we never recovered; the scene is its superset.
+    let owners = players_in_scene(world, scene);
+    if owners.is_empty() {
+        return Ok(());
+    }
+
     let reason = ActionReasonType::SUBFIELD_DROP;
     let origin =
         drop_origin(world, entity, owners[0], reason).ok_or(SubfieldError::NotInScene(entity))?;
@@ -113,10 +120,11 @@ mod tests {
     use open_shen_types::Vec3;
     use open_shen_world_ability::InstancedAbilityId;
     use open_shen_world_combat::CreatureLevel;
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
-    use crate::testing::{HILI, Harness, ORE_VEIN, OWNER, PLAIN, pack};
+    use crate::testing::{GUEST, HILI, Harness, ORE_VEIN, OWNER, PLAIN, pack};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
     const GADGET: SubfieldEntityType = SubfieldEntityType::Gadget;
@@ -271,6 +279,45 @@ mod tests {
             harness.world.get::<SubfieldDropCount>(ore),
             Some(&SubfieldDropCount(2))
         );
+    }
+
+    #[test]
+    fn every_player_in_the_scene_gets_a_gadget_or_monster_drop() {
+        let Camp {
+            mut harness,
+            ore,
+            hilichurl,
+            ..
+        } = camp();
+        harness.add_guest();
+        let scene = harness.big_world();
+        harness.enter(GUEST, scene, AT);
+
+        assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
+        assert_eq!(
+            drop_subfield(&mut harness.world, hilichurl, "MoraDrop"),
+            Ok(())
+        );
+
+        let owners: Vec<Vec<Uid>> = dropped(&mut harness)
+            .into_iter()
+            .map(|drop| drop.owners)
+            .collect();
+        assert_eq!(owners, [[OWNER, GUEST], [OWNER, GUEST]]);
+    }
+
+    #[test]
+    fn a_scene_without_players_drops_and_counts_nothing() {
+        let Camp {
+            mut harness, ore, ..
+        } = camp();
+        let player = harness.player(OWNER);
+        harness.world.entity_mut(player).remove::<ScenePresence>();
+
+        assert_eq!(drop_subfield(&mut harness.world, ore, "Ore_Dig"), Ok(()));
+
+        assert_eq!(harness.world.get::<SubfieldDropCount>(ore), None);
+        assert!(harness.events::<SubfieldDropped>().is_empty());
     }
 
     fn run_action(harness: &mut Harness, target: Entity, name: &str) {

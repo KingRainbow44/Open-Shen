@@ -168,8 +168,11 @@ mod tests {
 
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::Retcode;
+    use open_shen_types::SceneId;
     use open_shen_world_gadget::{Gear, SubfieldDropCount, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::kind::SceneKind;
 
     use crate::controller::execute_gadget_lua;
     use crate::testing::controller_harness;
@@ -211,6 +214,13 @@ mod tests {
         let (mut harness, group) = controller_harness(
             "Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))",
         );
+        let player = harness.player();
+        let presence = ScenePresence {
+            scene: harness.scene(),
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        harness.world.entity_mut(player).insert(presence);
         let plain = harness.gadget(group, 1).unwrap();
 
         execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
