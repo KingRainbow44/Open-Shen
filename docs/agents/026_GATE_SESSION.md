@@ -458,7 +458,7 @@ For each `SessionInput::Client(message)`, in order:
    a flood, reports it to the game (`PacketFreqencyExceedNotify`, which the game only logs) and
    sends the client a `ServerLogNotify`, and keeps the session; it also keeps the old start, so
    the next frame opens a fresh window. The gate `warn!`s and keeps the session; with
-   `close_on_packet_flood` (stricter than official, off) it closes with
+   `close_on_packet_flood` (stricter than official, off; Open questions) it closes with
    `CloseReason::PacketFreqTooHigh`. Not built: the `ServerLogNotify`, and official's per-cmd
    limits from its `CmdFrequencyConfig` table
    (079#gate-per-command-frequency-limits).
@@ -1052,6 +1052,13 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
    works with no config. Alternative: `advertise_host: Option<IpAddr>`, unset meaning the bound
    address, a wildcard bind with no `advertise_host` refused at load; one rule for every
    advertised address, at the price of a required key whenever the gate binds a wildcard.
+2. Should a client packet flood close the session by default? 001's standing principle 3 puts
+   rate limits of Open Shen's own infrastructure on by default; official only logs a flood and
+   keeps the session, so a close is stricter than official, which principle 3 puts off by
+   default. Recommendation: keep `close_on_packet_flood` off. The 7.2 client legitimately sends
+   a burst of about 484 `GetWidgetQuickSlotListReq` after a bulk open state change (Progress), so
+   a close punishes a real client, and the `warn!` and the peak metric still expose a flood.
+   Alternative: on by default, with a `packets_per_window` raised above the measured burst.
 
 ## Progress
 
