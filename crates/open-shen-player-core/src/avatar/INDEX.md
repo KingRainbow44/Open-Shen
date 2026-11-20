@@ -14,6 +14,9 @@ the avatar save part and the avatar login notifies.
   element, its state opened, the base, talent and depot sources rebuilt,
   `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
   zeroes the energy first); the 7.2 unlocked depot list is not built.
+- `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
+  `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
+  `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint`, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of
@@ -102,10 +105,12 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
-- `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant`, `TrialAvatar`, `DelNotify`,
-  `trial_avatars`, `grant` (official `setUpTrialAvatarInTeam` without the lock team or the
-  combat force compare: `AvatarAddNotify`, the temp team's `AvatarTeamUpdateNotify`, then it
-  leads), `remove` and `remove_by_grant` (off the team at once, despawned with its gear and
+- `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant` (main and granting sub quest),
+  `TrialAvatar`, `GrantMode`, `DelNotify`, `trial_avatars`, `grant` (official
+  `setUpTrialAvatarInTeam` without the lock team: a fielded formal avatar of the id that the
+  trial does not outweigh stays and nothing is sent, else `AvatarAddNotify`, the temp team's
+  `AvatarTeamUpdateNotify`, then it leads), `remove` and `remove_by_grant` (off the team at
+  once, a removed lead handing `last_current` to the new one, despawned with its gear and
   `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
   trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the
   avatar's initial weapon, and the `Spawned` rebuild of saved trial avatars.
@@ -115,3 +120,5 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
   - [ ] **In-game:** with a trial character in the party, switch to the traveler and back with
     the number keys; both switches go through.
+  - [ ] **In-game:** own Amber, level her well past 20 and put her in the party, then reach
+    306's domain; your own Amber stays in the party and no trial Amber is added.

@@ -896,3 +896,9 @@ None.
   `write_active` appends the trial avatars, `lead_with` makes a granted one current,
   `fill_avatar_data` fills `temp_avatar_guid_list`, and `change_avatar` with the game seam's
   field check accept a trial avatar. `TeamMode` stays unbuilt; nothing needs it yet.
+- [11-20-2026] (03:38:02) Trial team review fixes on `feat/player-core-trial-avatars`: `set_up_team`'s
+  `AvatarTeamUpdateNotify` and every `AvatarTeamAllDataNotify` carry
+  `temp_avatar_guid_list` (official `notifyAvatarTeam` and `notifyAvatarTeamAllData`);
+  `set_up_team` finds a trial current avatar and lets it lead a current team it is not listed
+  in (official `setUpAvatarTeam` with `temp_avatar_guid_set_`); a removed leading trial
+  avatar's `last_current` moves to the new lead, the team's first (`write_active_without`).

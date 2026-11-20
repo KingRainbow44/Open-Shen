@@ -1555,3 +1555,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - Tests: `force.rs` pins the 7.2 row parse, the force sum and the factor table; `trial.rs`
     keeps a stronger fielded formal avatar, grants over it with `Force`, grants when the formal
     one is off the field, and moves `last_current` off a removed lead.
+- [11-20-2026] (03:38:02) Trial review fixes built as designed above on `feat/player-core-trial-avatars`,
+  each new test seen failing first: `force.rs` with the official 3.4 formulas on the 7.2
+  `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM` row (the 7.2 V2 row and convert ratio are
+  `079#trial-avatar-combat-force`), `grant` with `GrantMode` returning `Ok(None)` when the
+  formal avatar stays, the removed lead's `last_current` moved to the new lead, the granting
+  sub quest saved as `TrialAvatarBin.grant_quest` (5), and the team notifies with
+  `temp_avatar_guid_list`. Not built: the living-first pick and revive of the replacement lead
+  (official `LIFE_ALIVE` find and `setLifeAlive`, world-combat's life state), the revive of a
+  dead formal avatar that stays.

@@ -1338,3 +1338,9 @@ None.
   - Tests: a finished main takes its trial avatar back at the end of the drain with
     `AvatarTeamUpdateNotify` and `AvatarDelNotify` and no relog; a rollback to the granting step
     does the same; the login hook still removes silently.
+- [11-20-2026] (03:38:02) Trial avatar cleanup fix built as designed above on
+  `feat/player-core-trial-avatars`: `push_all` runs `clear_ended_trials` with notifies once
+  the outermost drain is idle, the `Login` hook runs it silently before the quest refresh,
+  and `GRANT_TRIAL_AVATAR` passes its granting step and `params[1]` as `GrantMode`. Tests
+  `a_main_that_ends_takes_its_trial_avatar_back_when_the_drain_ends` and
+  `a_rollback_to_the_granting_step_takes_the_trial_avatar_back`, seen failing first.

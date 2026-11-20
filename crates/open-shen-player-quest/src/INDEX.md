@@ -127,14 +127,19 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
   `RANDOM_CLOSED_QUEST_VAR`.
-- `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent quest, a
-  refusal ending the exec) and `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials`, the
-  `Login` removal of trial avatars whose granting main quest is no longer running.
+- `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
+  granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
+  `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials` (official
+  `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
+  a running main), run with notifies after each quest op drain and silently at `Login`.
   - [ ] **In-game:** on a fresh account, reach the domain of main quest 306; the trial character
     the quest grants is in the party, and once the quest removes it the party is back to the
     traveler.
   - [ ] **In-game:** with a trial character in the party, log out mid-quest and back in; it is
     still in the party, with the same weapon.
+  - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber
+    has left the party, and entering the domain again grants her again.
+  - [ ] **In-game:** finish main quest 394; Venti leaves the party without a relog.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
@@ -171,8 +176,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, picture repair and
-  trial cleanup, the daily reset of `today_finish_count` and the daily task refresh, the level up
+- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
+  quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
@@ -202,8 +207,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push` and `push_all`, `guarded`, `is_queued`, the official `QuestOperator` queue
-  and guard with its 2000 op drain cap.
+  `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
+  `afterQuestOpProcessed`), `guarded`, `is_queued`, the official `QuestOperator` queue and guard
+  with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
