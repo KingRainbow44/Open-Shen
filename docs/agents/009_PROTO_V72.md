@@ -175,8 +175,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
-     fields for the trace effect, the weapon skin, the extra level tier and the effective max
-     level. Names and fields from the dump. The owned trace effect list is base's existing
+     fields for the trace effect, the weapon skin and the extra level state. Names and fields
+     from the dump; which `AvatarInfo` field holds the extra level state is open question 3,
+     since batch 4 found 29 is an avatar special state bitmask, not the extra level tier. The owned trace effect list is base's existing
      `AvatarDataNotify.owned_trails_list`, which v72 maps at 14.
    - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
    - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
@@ -605,6 +606,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
+3. Which `AvatarInfo` field carries the extra level state that the `AvatarExtraLevelUpgradeReq`
+   handler (056) must update? 29 is an avatar special state bitmask, the value 6735 and 28743
+   carry, not AstaPS's extra level tier; 30 is stored on the avatar with no reader recovered.
+   Agent recommendation: capture an `AvatarInfo` before and after a level break past 90 and
+   diff it. 056's extra level handler waits on this.
 
 ## Progress
 
@@ -1027,8 +1033,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - `DailyTaskFilterCityReq` 4468 (`city_id` 14; 060).
   - `WatcherChangeNotify` 682: `new_watcher_list` 4, `removed_watcher_list` 12 (AstaPS has 3; 061).
   - `TakeCompoundOutputReq.is_claim_all` 10 (068).
-  - `SceneEntityDrownRsp` 21549 (`entity_id` 10, `retcode` 4; 043), by elimination: the only
-    unread 7.2 command with exactly those fields; the 6.7 client never read it either.
+  - `SceneEntityDrownRsp` 21549 (`entity_id` 10, `retcode` 4; 043), picked by elimination, not
+    read from a client reader: of the six 7.2 commands holding only an entity id and a retcode,
+    3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+    The 6.7 client never read the response either.
   - Not recovered: `StopReminderNotify` (4838 is a candidate by elimination only),
     `SetLimitOptimizationNotify` (no 7.2 command carries a lone `is_active`),
     `AvatarChangeElementTypeRsp` (one of 21521, 7958, 24165 and 34656, retcode-only responses the
@@ -1041,3 +1049,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   merges field 5 with the default frame const into its frame set and builds its picture set from
   14, so 5 is the head frame list. v72 now maps the list to 14; `names.toml` and the in-game check
   match.
+- [11-20-2026] (11:54:52) Review fixes on `fix/proto-v72-batch-4`: the `SceneEntityDrownRsp` 21549
+  line above and its v72 in-game check name the six candidates it was picked from by elimination;
+  043 says the client has no reader for it, so it cannot end the 1724 resends. The Base gaps 056
+  "extra level tier" premise is disproved for `AvatarInfo` 29 (a special state bitmask); which
+  field carries the extra level state is open question 3. The `WatcherChangeNotify` check names
+  quest 35725 and row 1026; 054, 061, the player-watcher index and `on_filter_city`'s doc
+  comment match the batch 4 mappings.
