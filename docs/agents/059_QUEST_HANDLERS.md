@@ -1339,3 +1339,28 @@ None.
   the create request (`addQuestNpcEntity` skips group NPCs), so the destroy requests for 351 to
   353 answer `FAIL` here as there; they were unanswered before. Whether the client drops its own
   Paimon on that answer is the in-game check on `quest_entity.rs`.
+- [11-20-2026] (03:44:41) Review fixes for the quest entity requests, designed then built:
+  - Tear expiry: world-gadget's `spawn_trifle` takes `lifetime: Option<Duration>`; drops and
+    element balls pass `Some(TRIFLE_LIFETIME)`, the quest item path `None`, since official
+    `TrifleComp::start` sets no timer for a gadget without `timer.life_time` (the tear's 70300038
+    has none). Test `a_trifle_without_a_lifetime_outlives_the_default_one`.
+  - Disconnect: official `destroyEntityWhenDisconnect` runs on every disconnect and logout, but a
+    disconnect inside `reconnect_grace` only holds the player here, so `destroy_created` also runs
+    on `PlayerPhase::Login`; a relogin finds no tear and the client's rewind asks again. Pack test
+    `a_login_removes_the_tear_its_creator_left_behind`.
+  - Quest NPC fields: `Npc` and `NpcSpawn` gain `parent_quest: MainQuestId` (0 for group NPCs),
+    set from the resolved parent, and `SceneNpcInfo` sends it with `room_id`, read from the room
+    sight (0 outside a room scene). The 7.2 client numbers `SceneNpcInfo` as shared `define.proto`
+    (npc 1, room 2, parent quest 3, block 4); 009's shared check found no difference. Tests on
+    `npc/mod.rs` info and the pack test of a created Paimon.
+  - Room: in a room scene the created entity moves to the request's `room_id` after its spawn
+    through world-scene's `move_room`, the `EntityMoveRoomNotify` path (official sets `room_id` in
+    every param). The call is wiring; `npc/mod.rs`'s room test covers the move and the info.
+  - NPC replace: the new quest NPC spawns first and the old one leaves only after that succeeds,
+    so a failed spawn keeps the old one (official keeps it when its move fails). No test: a
+    failing spawn of a known NPC cannot be staged.
+  - Built test-first. Seen failing first: `a_trifle_without_a_lifetime_outlives_the_default_one`,
+    `a_quest_npc_reports_its_parent_and_the_room_it_stands_in`,
+    `a_login_removes_the_tear_its_creator_left_behind` and the parent assertion in
+    `destroying_a_created_quest_npc_removes_only_that_parents_one`. New unticked in-game checks
+    on `quest_entity.rs`: the tear outlives 10 minutes, a relogin inside the grace shows one tear.

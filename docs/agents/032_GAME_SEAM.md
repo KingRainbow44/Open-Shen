@@ -1519,4 +1519,5 @@ None.
   `QuestCreateEntityReq`, `QuestDestroyEntityReq` and `QuestDestroyNpcReq` handlers (058's "seam
   handler calling this crate's checks"), registered with player-quest, world-group and
   world-gadget, spawning through world-gadget's `spawn_npc`, `spawn_monster`, `spawn_gadget` and
-  `spawn_trifle`; a `Leaving` hook removes the entities a player created. Design and tests in 059.
+  `spawn_trifle`; `Login` and `Leaving` hooks remove the entities a player created. Design and
+  tests in 059.
