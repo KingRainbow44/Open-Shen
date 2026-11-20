@@ -36,6 +36,13 @@ pub struct Boosted {
     pub queues: Vec<CompoundQueueData>,
 }
 
+/// What the claim all took, and one retcode per ready compound it could not take.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CompoundTakeAll {
+    pub taken: Vec<ItemCount>,
+    pub failed: Vec<Retcode>,
+}
+
 pub(crate) fn now_secs(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
@@ -139,6 +146,7 @@ pub fn take(
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let data = world.resource::<GameData>().0.clone();
+    let compounds = &data.craft().compounds;
     let ids: BTreeSet<u32> = if group_id != 0 {
         let ids: BTreeSet<u32> = group_ids(&data, group_id).collect();
         if ids.is_empty() {
@@ -148,32 +156,13 @@ pub fn take(
     } else {
         BTreeSet::from([compound_id])
     };
-
-    take_ids(world, player, &data, &ids)
-}
-
-/// The 7.2 claim all: `take` over every queued compound, all or nothing.
-pub fn take_all(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode> {
-    let data = world.resource::<GameData>().0.clone();
-    let ids: BTreeSet<u32> = world
-        .get::<CompoundQueues>(player)
-        .map(|queues| queues.queues.keys().copied().collect())
-        .unwrap_or_default();
-
-    take_ids(world, player, &data, &ids)
-}
-
-/// Official rolls a random row only as the lone id; claim all would drain one for nothing.
-fn take_ids(
-    world: &mut World,
-    player: Entity,
-    data: &ResourcePack,
-    ids: &BTreeSet<u32>,
-) -> Result<Vec<ItemCount>, Retcode> {
-    let compounds = &data.craft().compounds;
-    if ids.len() == 1 && ids.iter().any(|&id| compounds.get(id).is_none()) {
-        return Err(Retcode::FAIL);
-    }
+    let random = match ids.iter().next() {
+        Some(&only) if ids.len() == 1 => {
+            let row = compounds.get(only).ok_or(Retcode::FAIL)?;
+            row.compound_type == CompoundType::RandomCook
+        }
+        _ => false,
+    };
 
     let now = now_secs(world);
     let queues = world
@@ -182,16 +171,16 @@ fn take_ids(
         .unwrap_or_default();
     let mut finished = BTreeMap::new();
     let mut output = BTreeMap::new();
-    let mut drops = Vec::new();
-    for &id in ids {
+    let mut drop_roll = None;
+    for &id in &ids {
         let count = queues.queues.get(&id).map_or(0, |queue| ready(queue, now));
         if count == 0 {
             continue;
         }
         finished.insert(id, count);
         let row = compounds.get(id).ok_or(Retcode::FAIL)?;
-        if row.compound_type == CompoundType::RandomCook {
-            drops.push((row.drop_id, count));
+        if random {
+            drop_roll = Some((row.drop_id, count));
             continue;
         }
         for line in &row.output_vec {
@@ -203,22 +192,22 @@ fn take_ids(
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
-    for &(drop_id, _) in &drops {
-        check_drop_room(world, player, data, drop_id)?;
-    }
-    item::check_grant(world, player, &roll::lines(&output), reason())?;
-
-    let level = basic::level(world, player);
-    for (drop_id, count) in drops {
-        let mut rng = world.resource_mut::<WorldRng>();
-        let rolled = drop::roll(data, drop_id, count, level, &mut |bound| rng.below(bound))
-            .map_err(|error| {
-                warn!("compound drop not rolled: {error}");
-                Retcode::FAIL
-            })?;
-        for line in rolled {
-            roll::add(&mut output, line.item, line.count);
+    let granted = match drop_roll {
+        Some((drop_id, count)) => {
+            check_drop_room(world, player, &data, drop_id)?;
+            let level = basic::level(world, player);
+            let mut rng = world.resource_mut::<WorldRng>();
+            drop::roll(&data, drop_id, count, level, &mut |bound| rng.below(bound)).map_err(
+                |error| {
+                    warn!("compound drop not rolled: {error}");
+                    Retcode::FAIL
+                },
+            )?
         }
+        None => roll::lines(&output),
+    };
+    if drop_roll.is_none() {
+        item::check_grant(world, player, &granted, reason())?;
     }
 
     let mut queues = world
@@ -229,10 +218,45 @@ fn take_ids(
             queue.drain(..count as usize);
         }
     }
-    let granted = roll::lines(&output);
     item::grant(world, player, &granted, reason());
 
     Ok(granted)
+}
+
+/// The 7.2 claim all (not in 3.4): `take` on each ready compound in id order; the rest wait.
+pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Retcode> {
+    let now = now_secs(world);
+    let ready_ids: Vec<u32> = world
+        .get::<CompoundQueues>(player)
+        .map(|queues| {
+            let finished = queues
+                .queues
+                .iter()
+                .filter(|(_, queue)| ready(queue, now) > 0);
+            finished.map(|(&id, _)| id).collect()
+        })
+        .unwrap_or_default();
+    if ready_ids.is_empty() {
+        return Err(Retcode::COMPOUND_NOT_FINISH);
+    }
+
+    let mut taken = BTreeMap::new();
+    let mut failed = Vec::new();
+    for id in ready_ids {
+        match take(world, player, 0, id) {
+            Ok(lines) => {
+                for line in lines {
+                    roll::add(&mut taken, line.item, line.count);
+                }
+            }
+            Err(retcode) => failed.push(retcode),
+        }
+    }
+
+    Ok(CompoundTakeAll {
+        taken: roll::lines(&taken),
+        failed,
+    })
 }
 
 /// Official `onPlayerCompoundMaterialBoostReq`.
@@ -468,11 +492,17 @@ pub(crate) fn on_take_compound_output(
     let taken = if req.is_claim_all {
         take_all(world, ctx.player)
     } else {
-        take(world, ctx.player, req.compound_group_id, req.compound_id)
+        take(world, ctx.player, req.compound_group_id, req.compound_id).map(|taken| {
+            CompoundTakeAll {
+                taken,
+                failed: Vec::new(),
+            }
+        })
     };
     match taken {
-        Ok(taken) => TakeCompoundOutputRsp {
-            item_list: item_params(&taken),
+        Ok(all) => TakeCompoundOutputRsp {
+            item_list: item_params(&all.taken),
+            retcode_list: all.failed.iter().map(|retcode| retcode.0).collect(),
             ..TakeCompoundOutputRsp::default()
         },
         Err(retcode) => TakeCompoundOutputRsp {
@@ -503,6 +533,7 @@ pub(crate) fn on_compound_boost(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::{BagLimits, Limit};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -663,9 +694,10 @@ mod tests {
         .unwrap();
         harness.advance_secs(u64::from(COMPOUND_SECS));
 
-        let taken = take_all(&mut harness.world, harness.player).unwrap();
+        let all = take_all(&mut harness.world, harness.player).unwrap();
 
-        assert_eq!(taken, [line(PROCESSED, 2)]);
+        assert_eq!(all.taken, [line(PROCESSED, 2)]);
+        assert!(all.failed.is_empty());
         assert_eq!(harness.count(PROCESSED), 2);
         let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
         assert_eq!(queues.queues[&COMPOUND].len(), 1);
@@ -705,6 +737,55 @@ mod tests {
         assert_eq!(harness.count(DROPPED_DISH), 1);
         let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
         assert!(queues.queues.values().all(VecDeque::is_empty));
+    }
+
+    #[test]
+    fn claiming_all_takes_the_rest_when_one_compound_is_refused() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.give(DROPPED_DISH, 9999);
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let all = take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(all.taken, [line(PROCESSED, 1)]);
+        assert_eq!(all.failed, [Retcode::ITEM_EXCEED_LIMIT]);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert!(queues.queues[&COMPOUND].is_empty());
+        assert_eq!(queues.queues[&RANDOM_COMPOUND].len(), 1);
+    }
+
+    #[test]
+    fn a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.give(DROPPED_DISH, 1);
+        let limits = BagLimits {
+            material_kinds: Limit { soft: 1, hard: 10 },
+            ..BagLimits::default()
+        };
+        harness.world.insert_resource(limits);
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let taken = take(&mut harness.world, harness.player, 0, RANDOM_COMPOUND);
+
+        assert_eq!(taken, Ok(vec![line(DROPPED_DISH, 1)]));
+        assert_eq!(harness.count(DROPPED_DISH), 2);
     }
 
     #[test]

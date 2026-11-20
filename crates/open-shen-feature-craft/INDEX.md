@@ -25,6 +25,9 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
     pot shows one ready and one waiting, not the reverse.
   - [ ] **In-game:** at a cooking pot, finish two batches of different processed items (say raw
     meat and fowl) and press claim all; both outputs enter the bag in one response.
+  - [ ] **In-game:** finish a batch of raw meat and one of fowl at the cooking pot, give yourself
+    raw meat up to its stack limit and press claim all; the fowl enters the bag, the raw meat
+    stays ready in the pot and the client shows one bag-full message.
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
   answers `FAIL`.
