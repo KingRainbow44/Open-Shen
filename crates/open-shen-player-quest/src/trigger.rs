@@ -55,6 +55,10 @@ pub enum QuestTrigger {
     GadgetDestroyed {
         gadget_id: GadgetId,
     },
+    /// Official `QuestGadgetComp::interact`, to the interacting player.
+    InteractGadget {
+        gadget_id: GadgetId,
+    },
     /// The level tag a change made active.
     LevelTag {
         level_tag: u32,

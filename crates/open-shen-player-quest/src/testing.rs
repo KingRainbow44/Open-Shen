@@ -35,8 +35,8 @@ use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
-    NotifyGroupLua, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag,
-    SetWeatherArea, UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
+    NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime,
+    SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -1061,6 +1061,7 @@ const TEST_PLUGIN: Plugin = Plugin {
             unlocked.push(event.id);
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
+        registrar.on_intent(log_intent::<RefreshGroupMonster>);
         registrar.on_intent(log_intent::<NotifyGroupLua>);
         registrar.on_intent(log_intent::<SetSceneTag>);
         registrar.on_intent(log_intent::<ChangeLevelTag>);

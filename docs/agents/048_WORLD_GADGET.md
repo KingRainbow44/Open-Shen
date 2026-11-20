@@ -2257,3 +2257,14 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-20-2026] (05:46:36) 059's quest entity requests: `spawn_trifle` takes the lifetime as
   `Option<Duration>`. Drops and element balls pass `Some(TRIFLE_LIFETIME)`; quest items pass
   `None`, since their gadgets (Dvalin's tear, 70300038) have no timer.
+- [11-20-2026] (03:34:45) `QuestGadgetComp` design on `feat/player-quest-interact-and-refresh`,
+  each official 3.4: `spawn_gadget` gives a gadget of excel type `QuestGadget` the `QuestGadget`
+  marker unless it has an interact row (official adds `GadgetInteractComp` first, which holds the
+  interact slot); `plan` takes it after the env animal, kind `QuestGadget`
+  (`INTERACT_TYPE_QUEST_GADGET`), no check, effect `QuestGadget` on `Finish`; `apply` kills it
+  (`LifeStateChangeNotify` dead, `VISION_DIE`) and `GadgetInteracted` carries kind `QuestGadget`,
+  which the seam turns into 059's `INTERACT_GADGET`. Test
+  `a_quest_gadget_dies_when_used_and_reports_its_interaction`.
+- [11-20-2026] (03:47:34) `QuestGadgetComp` built as designed above; the used gadget also
+  leaves its group through `record_left` (official `Group::delEntity`), as the env animal's
+  death does. Test seen failing on a `todo!()` stub first.

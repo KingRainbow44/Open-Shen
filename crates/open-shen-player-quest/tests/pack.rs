@@ -4,8 +4,8 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::set_born_data;
 use open_shen_player_quest::state::{QuestBook, QuestState};
-use open_shen_player_quest::{BlockReason, HandlerKind, PLUGIN, Startability, startability};
-use open_shen_resources::{Area, QuestContentType, ResourcePack, ResourcesConfig};
+use open_shen_player_quest::{PLUGIN, Startability, startability};
+use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 use open_shen_types::{AvatarId, MainQuestId, QuestId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
@@ -93,16 +93,24 @@ fn prologue_act_one_is_startable_trial_avatar_temples_included() {
 }
 
 #[test]
-fn the_later_trial_avatar_mains_wait_only_on_other_handlers() {
+fn the_later_trial_avatar_mains_are_startable() {
     let Some(data) = real_pack() else {
         return;
     };
-    let gadget = BlockReason::Unsupported(HandlerKind::Content(QuestContentType::InteractGadget));
 
-    let found = LATER_TRIALS.map(|main| startability(data.quest(), MainQuestId(main), &[]));
+    for main in LATER_TRIALS {
+        let found = startability(data.quest(), MainQuestId(main), &[]);
+        assert_eq!(found, Startability::Startable, "main {main}");
+    }
+}
 
-    assert_eq!(
-        found,
-        [Startability::Startable, Startability::Blocked(vec![gadget])]
-    );
+#[test]
+fn main_388_is_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = startability(data.quest(), MainQuestId(388), &[]);
+
+    assert_eq!(found, Startability::Startable);
 }

@@ -2119,3 +2119,28 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   takes only the declared name list after `local`, `for` and `function`, so a later read is no
   longer masked. Each test seen failing first. `GadgetState.chestOpened` stays unbound: a
   script typo official does not bind either.
+- [11-20-2026] (03:34:45) `refresh_all_monsters` design on
+  `feat/player-quest-interact-and-refresh`, for 059's `REFRESH_GROUP_MONSTER`, each official 3.4
+  `Group::refreshAllMonsterInGroup`: `api::refresh_all_monsters(world, group) -> Result<(),
+  GroupError>` refuses a group with no current suite (`NoSuchSuite`), then (1) sets every living
+  monster member to full HP through world-combat's `set_hp_ratio` (`setCurHpFull`, notified);
+  (2) `refreshDeletedMonster`: walks the dead monster records by config id, skips one-off deaths
+  and respawns only the first other one, dropping its record when it spawns (official leaves
+  the loop after one); (3) spawns each script monster outside the current suite that has no live
+  member, through `spawn_by_config` (a dead one-off is refused and logged, as `createMonster`).
+  Nothing is killed or removed. Official also marks each spawned monster for removal when its
+  owner disconnects (`addDisconnectDestroyEntity`); nothing here has that list, so it is not
+  built. Tests: `refresh_all_monsters_spawns_the_monsters_outside_the_suite`,
+  `refresh_all_monsters_respawns_only_the_first_dead_monster`,
+  `refresh_all_monsters_fills_the_living_monsters_hp`.
+- [11-20-2026] (03:47:34) `refresh_all_monsters` built as designed above; its three tests seen
+  failing on a `todo!()` stub first. The owner disconnect removal stays unbuilt.
+- [11-20-2026] (05:48:12) `refresh_all_monsters` review fixes: step (2) takes the first dead
+  record among the current suite's monsters only (official `addDeletedEntityRecord` records only
+  `isInitConfigId` deaths, ours record every death), and every monster the refresh spawns drops
+  its dead record (official `createMonster` calls `removeDeletedEntityRecord`). Tests
+  `refresh_all_monsters_respawns_a_dead_suite_monster_over_a_dead_outside_one` and
+  `refresh_all_monsters_clears_the_dead_record_of_a_monster_it_brings_back`, each seen failing
+  first. Not changed here: `on_member_died` and `record_left` still record deaths outside the
+  current suite (plan 049's recorded choice), and `spawn_by_config` still keeps the record for
+  `ScriptLib.CreateMonster` and `CreateGadget`.

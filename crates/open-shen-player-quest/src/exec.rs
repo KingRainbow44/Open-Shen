@@ -154,6 +154,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::ChangeAvatarElemet,
         player::change_avatar_elemet,
     ),
+    official(
+        QuestExecType::RefreshGroupMonster,
+        world::refresh_group_monster,
+    ),
     official(QuestExecType::SetIsFlyable, player::set_is_flyable),
     official(
         QuestExecType::SetIsWeatherLocked,

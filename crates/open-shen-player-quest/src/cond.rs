@@ -145,7 +145,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 39] = [
+    const M5_CONTENTS: [QuestContentType; 40] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -185,13 +185,13 @@ mod tests {
         QuestContentType::DestroyGadget,
         QuestContentType::Skill,
         QuestContentType::WorktopSelect,
+        QuestContentType::InteractGadget,
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 8] = [
+    const M5_CONTENTS_WAITING: [QuestContentType; 7] = [
         QuestContentType::TimeVarGtEq,
         QuestContentType::TimeVarPassDay,
-        QuestContentType::InteractGadget,
         QuestContentType::LeaveSceneRangeAndRoom,
         QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::OpenChestWithGadgetId,
@@ -245,7 +245,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 36] = [
+    const M5_EXECS: [QuestExecType; 37] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -282,13 +282,13 @@ mod tests {
         QuestExecType::ChangeAvatarElemet,
         QuestExecType::GrantTrialAvatar,
         QuestExecType::RemoveTrialAvatar,
+        QuestExecType::RefreshGroupMonster,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 25] = [
+    const M5_EXECS_WAITING: [QuestExecType; 24] = [
         QuestExecType::UnlockForce,
         QuestExecType::LockForce,
-        QuestExecType::RefreshGroupMonster,
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
         QuestExecType::LockAvatarTeam,

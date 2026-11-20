@@ -244,7 +244,7 @@ const fn reward_reason(kind: InteractKind) -> ActionReasonType {
     match kind {
         InteractKind::OpenChest => ActionReasonType::OPEN_CHEST,
         InteractKind::Gather => ActionReasonType::GATHER,
-        InteractKind::None => ActionReasonType::GADGET_INTERACT,
+        InteractKind::None | InteractKind::QuestGadget => ActionReasonType::GADGET_INTERACT,
         InteractKind::EnvAnimal => ActionReasonType::MONSTER_ENV_ANIMAL,
         InteractKind::GadgetEnvAnimal => ActionReasonType::GADGET_ENV_ANIMAL,
         InteractKind::PickItem => ActionReasonType::TRIFLE,

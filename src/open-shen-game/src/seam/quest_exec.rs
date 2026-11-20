@@ -5,14 +5,17 @@ use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
     AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
-    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupSuite, RegisterDailyTaskGroups,
-    SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
+    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
+    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    UnregisterDailyTaskGroups,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
 use open_shen_world_combat::{EnergyGain, add_energy, zero_energy};
-use open_shen_world_group::api::{find_group, notify_lua};
+use open_shen_world_group::api::{
+    find_group, find_or_load_group, notify_lua, refresh_all_monsters,
+};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{register_daily_task_groups, unregister_daily_task_groups};
 use open_shen_world_group::event::GroupTarget;
@@ -43,6 +46,7 @@ pub(super) fn register(r: &mut Registrar) {
 
 pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(refresh_group_suite);
+    r.on_intent(refresh_group_monster);
     r.on_intent(notify_group_lua);
     r.on_intent(register_daily_groups);
     r.on_intent(unregister_daily_groups);
@@ -133,6 +137,27 @@ fn refresh_group_suite(world: &mut World, intent: RefreshGroupSuite) {
     };
 
     if let Err(error) = refresh(world, group, request) {
+        warn!("{intent:?} refused: {error}");
+    }
+}
+
+/// Official `execRefreshGroupMonster`: the player's current scene, whoever owns it.
+fn refresh_group_monster(world: &mut World, intent: RefreshGroupMonster) {
+    let scene = world
+        .resource::<PlayerIndex>()
+        .get(intent.uid)
+        .and_then(|player| world.get::<ScenePresence>(player))
+        .and_then(|presence| scene_entity(world, presence.scene_id));
+    let Some(scene) = scene else {
+        debug!("{intent:?} with the player in no scene, ignored");
+        return;
+    };
+    let Some(group) = find_or_load_group(world, scene, intent.group_id) else {
+        warn!("{intent:?} names no group of the player's scene, ignored");
+        return;
+    };
+
+    if let Err(error) = refresh_all_monsters(world, group) {
         warn!("{intent:?} refused: {error}");
     }
 }

@@ -63,6 +63,7 @@ pub(crate) const NEARBY_POINT: u32 = 2036;
 pub(crate) const NEARBY_PLANT: GadgetId = GadgetId(70520028);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
 pub(crate) const PLATFORM: GadgetId = GadgetId(70310006);
+pub(crate) const QUEST_HARP: GadgetId = GadgetId(70700016);
 /// Scene 3's point array 900: points 1, 2 and 3 along x, point 3 a reach event.
 pub(crate) const POINT_ARRAY: u32 = 900;
 /// Scene routes 7 and 8: one way from (150, 0, 150), 20 m along x and z at 2 m/s.
@@ -288,6 +289,7 @@ fn gadget_tables() -> GadgetTables {
         gadget_row(NEARBY_PLANT, "GatherObject", "VISION_LEVEL_NEARBY"),
         gadget_row(WORKTOP, "Worktop", ""),
         gadget_row(PLATFORM, "Platform", ""),
+        gadget_row(QUEST_HARP, "QuestGadget", ""),
         gadget_row(MONSTER_WEAPON, "MonsterEquip", ""),
         gadget_row(BUTTERFLY, "EnvAnimal", ""),
         gadget_row(ROWLESS_BUTTERFLY, "EnvAnimal", ""),

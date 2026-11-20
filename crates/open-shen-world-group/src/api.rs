@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_types::{ConfigId, GroupId};
+use open_shen_world_combat::set_hp_ratio;
 use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
 
@@ -16,6 +17,7 @@ use crate::load::{
 use crate::persist::DeadGroups;
 use crate::records::GroupRecords;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
+use crate::suite::{SuiteState, suite_script};
 
 pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
     world
@@ -81,6 +83,90 @@ pub fn spawn_by_config(
     }
     .ok_or(no_config)?;
     spawn_member(world, scene, group, group_id, level, vision_type, source)
+}
+
+/// Official `Group::refreshAllMonsterInGroup`, quest exec `REFRESH_GROUP_MONSTER`; kills nothing.
+pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
+    let held = world
+        .get::<Group>(group)
+        .ok_or(GroupError::NotAGroup(group))?;
+    let script = held.script.clone();
+    let suite = world.get::<SuiteState>(group).map_or(0, |state| state.main);
+    let in_suite = suite_script(&script, suite)
+        .map(|suite| suite.monsters.clone())
+        .ok_or(GroupError::NoSuchSuite {
+            group: script.id,
+            suite,
+        })?;
+
+    fill_monsters_hp(world, group);
+    respawn_first_dead_monster(world, group, &in_suite);
+
+    for monster in &script.monsters {
+        let config = monster.config_id;
+        let alive = member(world, group, MemberKind::Monster, config).is_some();
+        if in_suite.contains(&config) || alive {
+            continue;
+        }
+        if let Err(error) = create_monster(world, group, config) {
+            warn!(
+                "group {} monster refresh skipped {config}: {error}",
+                script.id
+            );
+        }
+    }
+
+    Ok(())
+}
+
+/// Official `refreshMonsterHp`: `setCurHpFull` on every monster member, notified.
+fn fill_monsters_hp(world: &mut World, group: Entity) {
+    let monsters: Vec<Entity> = world
+        .get::<GroupMembers>(group)
+        .map(|members| {
+            members
+                .of_kind(MemberKind::Monster)
+                .map(|(_, entity)| entity)
+                .collect()
+        })
+        .unwrap_or_default();
+    for monster in monsters {
+        set_hp_ratio(world, monster, 1.0);
+    }
+}
+
+/// Official `refreshDeletedMonster` leaves its loop after one respawn, so only the first returns.
+fn respawn_first_dead_monster(world: &mut World, group: Entity, in_suite: &[ConfigId]) {
+    let Some(records) = world.get::<GroupRecords>(group) else {
+        return;
+    };
+    // Official records only current-suite deaths; ours keep every death, so filter here.
+    let first = records
+        .dead
+        .iter()
+        .find(|key| {
+            key.0 == MemberKind::Monster
+                && in_suite.contains(&key.1)
+                && !records.oneoff_dead.contains_key(key)
+        })
+        .copied();
+    let Some((_, config)) = first else {
+        return;
+    };
+
+    if let Err(error) = create_monster(world, group, config) {
+        warn!("dead monster {config} not respawned: {error}");
+    }
+}
+
+/// Official `Group::createMonster`, which always drops the monster's dead record.
+fn create_monster(world: &mut World, group: Entity, config: ConfigId) -> Result<(), GroupError> {
+    spawn_by_config(world, group, MemberKind::Monster, config)?;
+    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
+        records.dead.remove(&(MemberKind::Monster, config));
+    }
+
+    Ok(())
 }
 
 /// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`.
@@ -220,6 +306,7 @@ pub fn find_or_load_group(world: &mut World, scene: Entity, group: GroupId) -> O
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
+    use open_shen_world_combat::{FightProps, HpChange, HpReason, Life, change_hp};
     use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
@@ -322,6 +409,123 @@ end
             let ten = find_or_load_group(&mut harness.world, scene, GroupId(10));
             assert_eq!(ten.is_some(), found);
         }
+    }
+
+    const MONSTERS: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, is_oneoff = true },
+    { config_id = 4, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1, 2, 3 }, rand_weight = 100 } }
+"#;
+
+    fn monsters_alive(harness: &Harness, group: Entity) -> Vec<u32> {
+        (1..=4)
+            .filter(|config| {
+                harness
+                    .member(group, MemberKind::Monster, *config)
+                    .is_some()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn refresh_all_monsters_spawns_the_monsters_outside_the_suite() {
+        let (mut harness, scene) = harness(&[(7, POS, MONSTERS)], &[]);
+        let group = harness.load(scene, 7);
+        assert_eq!(monsters_alive(&harness, group), [1, 2, 3]);
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn refresh_all_monsters_respawns_only_the_first_dead_monster() {
+        let (mut harness, scene) = harness(&[(7, POS, MONSTERS)], &[]);
+        let group = harness.load(scene, 7);
+        for config in [3, 2, 1] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [1, 4]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let dead: Vec<_> = records.dead.iter().map(|(_, config)| config.0).collect();
+        assert_eq!(dead, [2, 3]);
+    }
+
+    const OUTSIDE_FIRST: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 2 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn refresh_all_monsters_respawns_a_dead_suite_monster_over_a_dead_outside_one() {
+        let (mut harness, scene) = harness(&[(7, POS, OUTSIDE_FIRST)], &[]);
+        let group = harness.load(scene, 7);
+        spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1)).unwrap();
+        harness.settle();
+        for config in [1, 2] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [1, 2]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
+    }
+
+    #[test]
+    fn refresh_all_monsters_clears_the_dead_record_of_a_monster_it_brings_back() {
+        let (mut harness, scene) = harness(&[(7, POS, MONSTERS)], &[]);
+        let group = harness.load(scene, 7);
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+        for config in [4, 1] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [1, 2, 3, 4]);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
+    }
+
+    #[test]
+    fn refresh_all_monsters_fills_the_living_monsters_hp() {
+        let (mut harness, scene) = harness(&[(7, POS, MONSTERS)], &[]);
+        let group = harness.load(scene, 7);
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.give_hp(monster, 100.0);
+        harness.world.entity_mut(monster).insert(Life::ALIVE);
+        change_hp(
+            &mut harness.world,
+            monster,
+            HpChange::new(-60.0, HpReason::SubGm),
+        );
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+
+        let props = harness.world.get::<FightProps>(monster).unwrap();
+        assert_eq!(props.cur_hp(), 100.0);
     }
 
     #[test]

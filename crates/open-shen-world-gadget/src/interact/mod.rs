@@ -19,7 +19,7 @@ pub(crate) use check::{visible as visible_gadget, within_reach};
 
 use crate::chest::{self, Chest};
 use crate::env_animal::EnvAnimal;
-use crate::gadget::{Gadget, Interactable};
+use crate::gadget::{Gadget, Interactable, QuestGadget, leave_dead, record_left};
 use crate::gather::{self, Gather};
 use crate::monster::{Monster, env_animal};
 use crate::state::set_state;
@@ -51,6 +51,7 @@ pub enum InteractKind {
     EnvAnimal,
     GadgetEnvAnimal,
     PickItem,
+    QuestGadget,
 }
 
 impl InteractKind {
@@ -61,6 +62,7 @@ impl InteractKind {
             Self::OpenChest => InteractType::OPEN_CHEST,
             Self::GadgetEnvAnimal => InteractType::ENV_ANIMAL,
             Self::PickItem => InteractType::PICK_ITEM,
+            Self::QuestGadget => InteractType::QUEST_GADGET,
         }
     }
 }
@@ -104,6 +106,7 @@ pub enum InteractEffect {
     Gather,
     Capture,
     PickUp,
+    QuestGadget,
 }
 
 #[derive(Debug)]
@@ -200,6 +203,8 @@ pub fn plan(
             plan.reward = crate::env_animal::reward(&data, held.gadget_id)?;
         }
         plan.effect = InteractEffect::Capture;
+    } else if world.get::<QuestGadget>(gadget).is_some() {
+        plan.effect = InteractEffect::QuestGadget;
     } else if held.interact_id.is_none() {
         return Err(Retcode::GADGET_INTERACT_COND_NOT_MEET);
     }
@@ -312,6 +317,10 @@ pub fn apply(world: &mut World, plan: InteractPlan) -> InteractApplied {
         }
         InteractEffect::Capture => env_animal::capture(world, gadget),
         InteractEffect::PickUp => trifle::pick_up(world, gadget),
+        InteractEffect::QuestGadget => {
+            record_left(world, gadget);
+            leave_dead(world, gadget);
+        }
     }
     let env_animal = matches!(
         plan.kind,
@@ -337,6 +346,8 @@ pub(crate) fn kind_of(world: &World, gadget: Entity) -> InteractKind {
         InteractKind::Gather
     } else if world.get::<EnvAnimal>(gadget).is_some() {
         InteractKind::GadgetEnvAnimal
+    } else if world.get::<QuestGadget>(gadget).is_some() {
+        InteractKind::QuestGadget
     } else {
         InteractKind::None
     }
@@ -353,7 +364,7 @@ mod tests {
     use super::*;
     use crate::consts::GadgetState;
     use crate::state::gadget_state;
-    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN};
+    use crate::testing::{CHEST, GEAR, Harness, OWNER, PLAIN, QUEST_HARP};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -369,9 +380,11 @@ mod tests {
                   level = 1, chest_drop_id = 1000100 }},\n\
                {{ config_id = 5, gadget_id = {CHEST}, pos = {{ x = 150, y = 0, z = 150 }}, \
                   level = 1, is_enable_interact = false }},\n\
+               {{ config_id = 6, gadget_id = {QUEST_HARP}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
              }}\n\
              init_config = {{ suite = 1 }}\n\
-             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5 }}, rand_weight = 100 }} }}\n"
+             suites = {{ {{ gadgets = {{ 1, 2, 3, 4, 5, 6 }}, rand_weight = 100 }} }}\n"
         )
     }
 
@@ -495,6 +508,25 @@ mod tests {
         let interacted = fixture.harness.events::<GadgetInteracted>();
         assert_eq!(interacted.len(), 1);
         assert_eq!(interacted[0].config_id, ConfigId(2));
+    }
+
+    #[test]
+    fn a_quest_gadget_dies_when_used_and_reports_its_interaction() {
+        let mut fixture = fixture();
+        let started = fixture.plan(6, InteractOp::Start).unwrap();
+        let used = fixture.plan(6, InteractOp::Finish).unwrap();
+        assert_eq!(started.effect, InteractEffect::None);
+        assert_eq!(used.kind, InteractKind::QuestGadget);
+        assert_eq!(used.kind.code(), InteractType::QUEST_GADGET);
+
+        apply(&mut fixture.harness.world, used);
+        fixture.harness.settle();
+
+        assert!(fixture.harness.gadget(fixture.group, 6).is_none());
+        let interacted = fixture.harness.events::<GadgetInteracted>();
+        assert_eq!(interacted.len(), 1);
+        assert_eq!(interacted[0].gadget_id, QUEST_HARP);
+        assert_eq!(interacted[0].kind, InteractKind::QuestGadget);
     }
 
     #[test]
