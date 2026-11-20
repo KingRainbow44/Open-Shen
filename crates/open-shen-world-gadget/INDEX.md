@@ -108,7 +108,7 @@ monster weapons and the monster death pipeline.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
-  - [ ] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
+  - [x] **In-game:** spawn a butterfly with the console `spawn gadget 70590006` (no 7.2 group
     places one) and catch it within 2 s; it vanishes and item 100072 is in the bag. The console
     spawns on the avatar, so the escape clock starts at the first pass and it flies off 2 to 3 s
     after the spawn.
