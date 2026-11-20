@@ -150,7 +150,8 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 - First login: presets 1 to `default_teams` exist, team 1 holds the born traveler and is current.
   Backup ids start at `default_teams + 1` and are listed in `backup_order`. `default_teams` 4 and
   `max_teams` 20 (the 7.x limit, human answer; official 3.4 holds 10), set in
-  `[game.player.teams]`.
+  `[game.player.teams]`: the preset inserts it as `TeamLimits`, which `init_world` lays over the
+  7.2 constants in `TeamRules`. Config load refuses `default_teams` 0 and a `max_teams` below it.
 - `check_setup` rules: the team exists (`CAN_NOT_FIND_TEAM`); 1 to `team_size` guids
   (`FAIL`; base has no count retcode); no duplicates (`DUPLICATE_AVATAR`); each a formal avatar
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
@@ -633,7 +634,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   loading screen.
 - [ ] **In-game:** rename a team; the new name shows on the party setup screen after a relog.
 - [ ] **In-game:** add custom teams from the team screen until the client stops offering more, then
-  remove one; the count stops at 20, and the removed team is gone after a relog.
+  remove one; the count stops at 20, team 20 can be set up and chosen, and the removed team is
+  gone after a relog.
 - [ ] **In-game:** put two Pyro avatars in the team; the resonance icon shows Fervent Flames and
   attack rises on the attributes page.
 - [ ] **In-game:** walk to a locked teleport waypoint and activate it; the unlock animation plays,
@@ -855,3 +857,13 @@ None.
   limit is 20 teams in all (7.x), not official 3.4's 10; `TeamRules.max_teams` defaults to 20, so
   backup ids run 5 to 20. The 04:57:06 correction's 10-team limit is replaced. Test
   `backups_take_the_lowest_free_id_up_to_twenty_teams`; no new in-game check.
+- [11-20-2026] (01:35:37) Review fix on `fix/player-core-answer-batch`: `[game.player.teams]` is
+  read. Design: player-core gains `TeamLimits { default_teams, max_teams }` (4 and 20); the
+  game's `WorldPreset` inserts it from the section, and `init_world` builds `TeamRules` from the
+  7.2 constants with those two limits laid over them; `load_config` refuses `default_teams` 0 and
+  `max_teams` below `default_teams`. Tests
+  `a_world_takes_the_pack_constants_under_the_preset_team_limits`,
+  `a_preset_world_carries_the_team_limits` and
+  `the_team_section_refuses_no_formal_team_and_fewer_teams_than_formal`, seen failing on
+  `todo!()`. The 20-team in-game check is now recorded on `presets.rs` in `src/team/INDEX.md`, and
+  a `max_teams = 10` check on `preset.rs` in the game's index.
