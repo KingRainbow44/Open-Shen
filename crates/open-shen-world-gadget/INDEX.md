@@ -82,7 +82,8 @@ monster weapons and the monster death pipeline.
     disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
     when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
-  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
+  phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
   own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
@@ -94,6 +95,9 @@ monster weapons and the monster death pipeline.
     becomes usable once the bar is full.
   - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
+  - [ ] **In-game:** as Kachina in Natlan, drill a glowing phlogiston rock pile
+    (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`) with her skill until it breaks; two
+    red phlogiston balls (item 2030) drop where it stood and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
