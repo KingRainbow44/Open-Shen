@@ -12,7 +12,9 @@ pub use anchor::{LoadAnchor, set_anchor};
 pub use batch::{ViewChangeFn, ViewHooks};
 pub use cell::{Cell, CellRect, cell_of};
 pub use sight::{Eye, Placement, SceneSight, SightMode, Slot};
-pub use system::{AoiStats, activate_view, reset_view, set_visibility, update_sight, viewers_of};
+pub use system::{
+    AoiStats, activate_view, move_room, reset_view, set_visibility, update_sight, viewers_of,
+};
 pub use view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 pub use vision::{ActiveParentQuests, AoiError, Visibility, VisionLevel, VisionSpec, VisionTable};
 
