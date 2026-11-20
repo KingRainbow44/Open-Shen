@@ -134,7 +134,7 @@ impl PredicateKind {
     ];
 
     pub fn from_type(name: &str) -> Self {
-        // 018's name map may rename the 7.2 `$type` to Starlight's.
+        // A renamed pack may carry Starlight's name for the 7.2 `$type`.
         if name == "ByHealTag" {
             return Self::HealTag;
         }
