@@ -1351,6 +1351,7 @@ fn the_anemo_traveler_skill_sites_match_the_7_2_client_invokes() {
         panic!("{:?}", tap.params);
     };
     assert_eq!(start.skill_id, 10_067);
+    assert_eq!(start.cd_ratio, DynamicFloat::Const(1.0));
 
     let strike = configs.get("Avatar_Player_UziExplode_Strike_01").unwrap();
     let drop_ball = LocalId::ModifierAction {
