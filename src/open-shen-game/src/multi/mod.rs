@@ -1,8 +1,10 @@
-//! The game's side of multi: `ServerCalls`, multi's pushes and the mail glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes, the mail and social glue.
 
 pub(crate) mod mail;
 pub(crate) mod mailbox;
 pub(crate) mod push;
+#[cfg(feature = "feature-social")]
+pub(crate) mod social;
 
 use std::future::Future;
 
@@ -82,6 +84,23 @@ impl ServerCalls {
             .request(&route, request, &Context::for_player(owner))
             .await;
         reply.map_err(|error| error.to_string())
+    }
+
+    /// `message` on `topic` of the partition that owns `owner`, as that player's context.
+    #[cfg(feature = "feature-social")]
+    pub(crate) async fn publish<M: Message>(
+        &self,
+        owner: Uid,
+        topic: &open_shen_transport::PartitionTopic<M>,
+        message: &M,
+    ) -> Result<(), String> {
+        let partition = partition_of(&self.broker, owner).await?;
+        let route = self.broker.topic_part(topic, partition.0);
+        let sent = self
+            .broker
+            .publish(&route, message, &Context::for_player(owner))
+            .await;
+        sent.map_err(|error| error.to_string())
     }
 }
 
