@@ -9,6 +9,8 @@ in `src/`.
 
 ---
 
+- `open-shen-admin-api/`: The admin server's gRPC schema, `open_shen.admin.v1`, with its prost
+  and tonic code; shared by the admin server and the CLI only.
 - `open-shen-bootstrap/`: Process plumbing every server binary shares: TOML config with
   environment overlay, logging, metrics, signal shutdown, HTTP serving.
 - `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to

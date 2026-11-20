@@ -1,0 +1,14 @@
+[package]
+name = "open-shen-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap = { workspace = true }
+open-shen-admin-api = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt"] }
+tonic = { workspace = true, features = ["channel", "tls-native-roots", "tls-ring"] }

@@ -419,6 +419,7 @@ pub enum StoreError {
 pub struct Slots<K, T> {
     map: std::sync::Mutex<HashMap<K, Arc<tokio::sync::Mutex<Slot<T>>>>>,
     idle: Duration,                 // config cache_idle_ms, default 10 min
+    service: MultiService,          // labels the slot metrics (agent)
 }
 pub struct Slot<T> { pub state: Option<Versioned<T>>, pub touched: Instant }
 
@@ -445,7 +446,7 @@ error retcode. A failed load leaves the slot empty, so the next call retries.
 ### Pushing to a player
 
 ```rust
-pub struct Pusher { broker: Broker }
+pub struct Pusher { broker: Broker, service: MultiService }   // service labels the push metrics
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pushed { Delivered(ServerId), Offline }
@@ -1192,8 +1193,27 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
   layout over 256 KiB is refused with `FAIL` (agent).
 - `lookup`: an unparsable or unknown code answers `HOME_BLUEPRINT_NOT_EXIST`; otherwise the record.
   Whether a friend may copy it is 075's check, from the owner uid in the record.
-- `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`.
+- `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`, and so
+  is an unparsable one, which no record can have (agent).
 - No cache (lookups are rare); every call goes to dbgate.
+- `publish` draws at most 8 keys; eight taken keys answer `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`
+  (9812), so a full or broken index never loops (agent). The 256 KiB cap is on `arrangement`.
+- A `publish` whose save fails with anything but `Stale` deletes its key, best effort, before
+  answering the failure: a lost reply may have stored a record whose code nobody was told. With
+  several dbgate instances the delete can overtake the lost save, so the record can still be left
+  (agent).
+- Official 3.4 (agent): the index lives in multiserver's activity service, in Redis. A search for
+  a missing or not-copyable code gets an empty brief list from multiserver, which the game sends
+  the client as `HOME_BLUEPRINT_SHARE_CODE_INVALID` (9802); searching one's own code is 9801, and
+  only the detail and update paths answer 9803. So 075 maps `Lookup`'s `HOME_BLUEPRINT_NOT_EXIST`
+  to 9802 on `HomeSearchBlueprintRsp`. Its share code is the decimal
+  `(blueprint_guid_idx << 32) | uid`, the per-player index bumped by the game, so 10 to 20 digits
+  and unique by construction; 9812 is the game's answer once word-filter regenerations pass
+  `HomeBlueprintGenShareCodeRetryTimes`, not a key collision. Multi's ten-digit random `u32` code
+  and its 8-draw 9812 are deliberate departures: the official code needs per-player game state
+  multi does not hold. Before `Lookup`, 075 answers 9802 only for a code that does not parse as
+  multi's ten-digit `ShareCode`; official's zero-`guid_idx` check must not be ported, since every
+  multi code has a zero high dword.
 
 ### Subjects
 
@@ -1374,6 +1394,32 @@ requests and failures per subject, in-flight requests, cached slots, slot loads 
 stale saves, claims settled by the retry task and uids waiting in it, offline appends and their
 retries, pushes delivered and dropped, the calendar revision. 037 adds its pool and room gauges.
 
+Built in `metrics.rs` on the `metrics` recorder the bootstrap installs (agent picks):
+
+```
+open_shen_multi_requests_total{service,partition}          every request or topic message
+open_shen_multi_request_failures_total{service,partition}  failed statuses, busy refusals included
+open_shen_multi_inflight_requests{service,partition}
+open_shen_multi_cached_slots{service}                      slot entries, every cache of the service
+open_shen_multi_slot_loads_total{service}
+open_shen_multi_slot_evictions_total{service}
+open_shen_multi_stale_saves_total{service}                 by the blob kind's service
+open_shen_multi_mail_retry_settled_total                   uids whose claims all settled
+open_shen_multi_mail_retry_waiting_uids                    after each retry round
+open_shen_multi_offline_appends_total{service,partition}   mail claims and `offline_op.add`
+open_shen_multi_offline_append_retries_total{service,partition}  resends after a timeout
+open_shen_multi_pushes_delivered_total{service}
+open_shen_multi_pushes_dropped_total{service}              locate refused or failed, publish failed
+open_shen_multi_calendar_revision
+```
+
+- Per subject: requests received come from multi's own `broker_received_total` (by operation);
+  failures per subject only from the caller's `broker_request_failures_total{reason="remote"}`,
+  since the broker counts failures on the requesting side. Multi's failure counter stops at
+  service and partition (agent).
+- Slot, push and stale save metrics carry no partition: one service instance, its caches and its
+  `Pusher` serve every partition of the process. A player found offline is not a dropped push.
+
 ## Persistence
 
 `multi_blob` (above), migration `0003_multi_blob.sql` for SQLite and Postgres. Blob payloads, all
@@ -1520,7 +1566,15 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `muipserver/src/handler/request_handler.api.hpp` (`RequestHandler::sendMail`: one uid per call,
   `effective_time`, `expire_time`, `ticket`);
   `multiserver/src/handler/offline_msg_handler.cpp`, `offline_op_handler.cpp` (two queues merged
-  here); `multiserver/src/handler/activity_handler.cpp`.
+  here); `multiserver/src/handler/activity_handler.cpp` (also the blueprint index:
+  `onServerHomeSaveBlueprintDataReq`, `onServerHomeDeleteBlueprintDataReq`,
+  `onServerHomeGetBlueprintDetailDataReq`, `onServerHomeGetBlueprintBriefDataReq`: an empty list
+  for a missing code).
+- hk4e-sources: `hk4e_common/src/redis_op_home.cpp` (the blueprint records in Redis);
+  `gameserver/src/home/home_blueprint/home_blueprint_comp.cpp` (`onSearchBlueprintReq`: 9802 for
+  a bad code, 9801 for one's own; `onServerHomeGetBlueprintBriefDataRsp`: 9802 for an empty or
+  not-copyable list); `gameserver/src/player/home/player_home_comp.cpp` (`getNextBlueprintGuid`,
+  `handleCreateBlueprintReq`: the share code and its 9812).
 - hk4e-sources: `hk4e_proto/src/server_only/cmd_mail.server.pb.cc`, `cmd_social.server.pb.cc`,
   `cmd_offline_op.server.pb.cc`, `bin_common.server.pb.cc` (`MailBin`, `OfflineMsgBin`,
   `OfflineOpBin`), `enum.server.pb.cc` (`MailUpdateOpType`).
@@ -1579,6 +1633,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `BlueprintCall` in the multi glue (032 lists it).
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
   `push.social` is subscribed and decoded, its delivery comes with 066's feature-social hook.
+- [x] `metrics.rs` on the bootstrap registry.
+- [x] `blueprint/index.rs` tests, then `blueprint/service.rs`.
+  - [ ] The game executor of 075's `BlueprintCall` in the multi glue (032 lists it); waits on
+    075's `BlueprintCall`, which is not built.
+- [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
@@ -1770,6 +1829,24 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   the mail pushes flowing (the drop is a `debug!` line, so the `push.social` subscription itself
   stays an in-game matter for 066); the push-only badge check now waits on 035's mail command, as
   the overflow path refetches the mailbox itself; the runtime `testing.rs` index entry is rewrapped.
+- [11-19-2026] (20:00:30) Metrics and the blueprint index built: `catalogue::multi::BLUEPRINT_*`,
+  `Retcode::{HOME_BLUEPRINT_NOT_EXIST, HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL}` (9803 and 9812, from
+  the client's enum), `blueprint/` (`ShareCode`, publish, lookup, delete over
+  `BlobKind::Blueprint`) served by `run` on partition 0, and `metrics.rs` with the names under
+  Metrics; `Slots::new` and `Pusher::new` take the service for their labels. Agent picks are
+  listed under the Blueprint and Metrics designs. Not built: the game executor of 075's
+  `BlueprintCall` (075 has not built it; the game's `multi/` glue exists), so nothing calls the
+  index outside tests yet; a partition label on slot, push and stale save metrics and a service
+  label on offline appends (see Metrics). The blueprint tests were seen failing on `todo!()`
+  first; the metrics wiring computes nothing and has no unit test. One in-game check added,
+  unrun.
+- [11-19-2026] (20:19:32) Metrics and blueprint review fixes: a push whose locate node refuses
+  counts as dropped (social's multi-uid locate still reads it as nobody online); a blueprint
+  publish whose save fails with anything but `Stale` deletes its key, best effort; offline
+  appends carry service and partition. The Blueprint design now records official 3.4's index,
+  share code shape, 9812 and 9802 with their References, and Metrics says per-subject failures
+  are counted on the caller's broker only. The lost-reply publish test was seen failing first;
+  the metric changes compute nothing and have no unit test. No in-game check added.
 - [11-19-2026] (20:48:01) 066 built the social part of the game glue: `multi/social.rs` executes
   066's `SocialCall` (pair calls to the lower uid's partition, `brief.get` in chunks of 100,
   `chat.read` published), publishes the brief on `social.brief.update` through the new
@@ -1780,3 +1857,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   shape-picks sentence no longer says no `publish` exists, and `SocialCache` holds asker uids, not
   a pending ask count. `brief.update` now drops a brief older (by `last_active_ms`) than the
   stored one; the game publishes at most once per react pass, each publish stamped past the last.
+- [11-19-2026] (22:40:00) Second metrics and blueprint review fixes: the official note now says a
+  search for a missing code reaches the client as 9802 (075 maps `HOME_BLUEPRINT_NOT_EXIST` to
+  it) and that the zero-`guid_idx` check must not be ported; the publish cleanup is recorded as
+  best effort, since with several dbgate instances the delete can overtake the lost save.
