@@ -75,7 +75,10 @@ fn lua_call(
         return Ok(None);
     }
     let Some((scene, source_id)) = scene_and_id(world, ctx.entity) else {
-        debug!("{}: lua call {} off any scene", ctx.entity, config.func_name);
+        debug!(
+            "{}: lua call {} off any scene",
+            ctx.entity, config.func_name
+        );
         return Ok(None);
     };
 
@@ -139,7 +142,10 @@ mod tests {
     use crate::testing::OWNER;
 
     fn site(params: LuaCallParams) -> Site {
-        action(ActionKind::ServerLuaCall, ActionParams::Lua(Box::new(params)))
+        action(
+            ActionKind::ServerLuaCall,
+            ActionParams::Lua(Box::new(params)),
+        )
     }
 
     fn call(params: LuaCallParams) -> ConfigAction {
@@ -206,7 +212,12 @@ mod tests {
         stage.invoke_unsettled(entity, id, on_added(1), target, AbilityData::default());
         let mut react = Schedule::new(ReactSchedule);
         let world = &mut stage.harness.world;
-        settle(world, registry.routes(), &mut react, SettleLimits::default());
+        settle(
+            world,
+            registry.routes(),
+            &mut react,
+            SettleLimits::default(),
+        );
 
         world.remove_resource::<Requested>().unwrap().0
     }
