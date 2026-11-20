@@ -2,6 +2,7 @@
 
 mod activity;
 mod blobs;
+mod blueprint;
 mod config;
 mod mail;
 mod offline;
@@ -114,6 +115,9 @@ async fn serve(
     offline::start(broker, config, &offline, &mut tasks).await?;
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
         activity::start(broker, config, &mut tasks).await?;
+    }
+    if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
+        blueprint::start(broker, config, &mut tasks).await?;
     }
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
