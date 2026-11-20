@@ -927,9 +927,12 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
   the task's removal) is not built.
 
 Not bound: `ActiveGadgetItemGiving` (060's gadget givings, with their saved group, config and
-take-back materials, are not built), `NotifyQuestWorktopSelection` (official checks the gadget's
-`WorktopComp`, which is world-gadget's and outside this crate's dependencies; no 7.2 script calls
-it and no 7.2 quest uses `WORKTOP_SELECT`).
+take-back materials, are not built). `NotifyQuestWorktopSelection` is bound in
+script-world-gadget instead (human, 2026-11-19), which reaches world-gadget's `Worktop`: official
+`ScriptLib::NotifyQuestWorktopSelection(group_id, config_id)` is -1 without the context's player
+(`findOnlinePlayer(context.uid)`), a gadget at the config id (group 0 the own group) or its
+`WorktopComp`, else 0 after 059's `QuestTrigger::WorktopSelect` with the frame scene and the raw
+`group_id` to that player. No 7.2 script calls it and no 7.2 quest uses `WORKTOP_SELECT`.
 
 Tests (`quest.rs`, through Lua on a world from the real plugins):
 `get_quest_state_reads_the_avatar_player_and_0_without_an_avatar`,

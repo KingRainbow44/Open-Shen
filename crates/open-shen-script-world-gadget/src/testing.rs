@@ -31,7 +31,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, get_or_spawn_scene_of_kind};
 
-const OWNER: Uid = Uid(1);
+pub(crate) const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const GROUP_POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);

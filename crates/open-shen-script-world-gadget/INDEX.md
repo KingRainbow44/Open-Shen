@@ -32,7 +32,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`),
   `CreateGadgetWithGlobalValue` and `CreateGadgetByParamTable` (server global values seeded
   before the appear through world-group's `spawn_member_with_values`; every table key required,
-  at most 100 values).
+  at most 100 values), `NotifyQuestWorktopSelection` (the context player and a worktop gadget,
+  then player-quest's `WORKTOP_SELECT` trigger).
   - [ ] **In-game:** walk into sandworm region 293002 of group 133307293 (scene 3, near x -1462,
     y 60, z 5149), outside region 293003, and stay until the alert fills; `SandwormToolkit.lua`
     calls `CreateGadgetByParamTable` with `SGV_Attack_Times`, and move sandworm 293001 surfaces

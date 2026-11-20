@@ -167,6 +167,7 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
     official(QuestContentType::EnterMyWorld, scene::enter_my_world, None),
     official(QuestContentType::DestroyGadget, group::destroy_gadget, None),
     official(QuestContentType::NickName, player::nick_name, None),
+    official(QuestContentType::WorktopSelect, group::worktop_select, None),
     official(QuestContentType::EnterRoom, scene::enter_room, None),
     official(
         QuestContentType::GameTimeTick,

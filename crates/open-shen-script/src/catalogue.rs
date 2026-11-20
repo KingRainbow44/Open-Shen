@@ -426,7 +426,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "MoveAvatarByPointArrayWithTemplate" Player CORE Official M5 Zero;
     "MovePlayerToPos" Player CORE Official M5 Zero;
     "NotifyAllPlayerPerformOperation" Player CORE Official M2 Zero;
-    "NotifyQuestWorktopSelection" Quest QUEST Official M5 Zero;
+    "NotifyQuestWorktopSelection" Quest GADGET Official M5 Zero;
     "PauseAutoMonsterTide" Monster GADGET Official M3 Zero;
     "PauseAutoPoolMonsterTide" Monster GADGET Official M7 Zero;
     "PauseChallenge" Challenge CORE Official M2 Zero;
