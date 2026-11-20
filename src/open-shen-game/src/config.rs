@@ -53,6 +53,8 @@ pub struct GameSections {
     #[serde(default)]
     pub daily: DailySection,
     #[serde(default)]
+    pub dungeon: DungeonSection,
+    #[serde(default)]
     pub player: PlayerSection,
     #[serde(default)]
     pub shop: ShopSection,
@@ -82,6 +84,14 @@ pub struct WorldSection {
     pub drop: DropSection,
     pub gather: GatherSection,
     pub interact_log: InteractLogSection,
+}
+
+/// World-dungeon's switches, both stricter than official.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DungeonSection {
+    pub single_only_in_co_op: bool,
+    pub forbid_restart: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

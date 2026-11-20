@@ -15,7 +15,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   buff, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon level and furniture tables, the monster, env animal
-  gather, npc and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon and
+  gather, npc, dungeon, dungeon pass and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon and
   weather areas,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,

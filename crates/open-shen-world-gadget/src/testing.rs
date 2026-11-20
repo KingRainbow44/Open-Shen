@@ -603,6 +603,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", vec![kills])
             .unwrap(),
+        ..DungeonTables::default()
     });
     pack
 }

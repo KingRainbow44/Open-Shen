@@ -2,6 +2,7 @@
 
 pub mod audit;
 mod avatar;
+mod dungeon;
 mod equip;
 mod intents;
 mod interact;
@@ -36,6 +37,9 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_world_dungeon::PLUGIN.name) {
+        dungeon::register(r);
+    }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
@@ -79,6 +83,7 @@ mod tests {
             "world-ability",
             "world-group",
             "world-gadget",
+            "world-dungeon",
             "script",
             #[cfg(feature = "script-world-ability")]
             "script-world-ability",

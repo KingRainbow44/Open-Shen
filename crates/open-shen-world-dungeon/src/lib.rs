@@ -1,0 +1,64 @@
+//! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
+
+pub mod config;
+pub mod def;
+pub mod enter;
+pub mod error;
+pub mod events;
+mod handlers;
+pub mod instance;
+pub mod pass;
+pub mod points;
+pub mod revive;
+pub mod settle;
+
+#[cfg(test)]
+mod testing;
+
+use open_shen_ecs::prelude::*;
+use open_shen_world_scene::info::InfoHooks;
+
+pub use config::DungeonConfig;
+pub use def::DungeonDef;
+pub use enter::{
+    EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
+};
+pub use error::DungeonError;
+pub use events::{DungeonLeft, DungeonStarted};
+pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
+pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
+pub use revive::{
+    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
+};
+pub use settle::{
+    DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
+};
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "world-dungeon",
+    api: 1,
+    build,
+};
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_world_gadget::PLUGIN);
+    r.init_world(init);
+    r.on_event(instance::on_challenge_finished);
+    r.on_event(instance::on_group_monsters_cleared);
+    r.on_event(instance::on_left_scene);
+    r.on_event(instance::on_monster_died);
+    r.on_event(instance::on_transfer_finished);
+    r.on_request(handlers::on_die_option);
+    r.on_request(handlers::on_quit);
+    r.on_request(handlers::on_restart);
+    r.on_request(points::on_slip_revive_point_activate);
+    r.on_request(points::on_way_point_activate);
+}
+
+fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<DungeonConfig>();
+    world
+        .resource_mut::<InfoHooks>()
+        .despawning
+        .push(instance::on_scene_despawning);
+}

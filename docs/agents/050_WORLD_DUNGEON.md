@@ -66,7 +66,7 @@ the seam).
 - 046 and 047 world-group: `raise(world, GroupEvent { kind: EventType::DungeonSettle, target:
   GroupTarget::Scene(scene), evt })` with `param1` = 1 on success, 0 on failure, and the same
   shape for `DungeonRewardGet`, `DungeonAllAvatarDie`, `DungeonAvatarSlipDie`, `DungeonRevive`;
-  `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, `unload_group`, `group_cleared`;
+  `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, `reset_instance_groups`, `group_cleared`;
   events `ChallengeFinished { scene_id, group_id, index, challenge_id: ChallengeId, result, .. }`,
   `GroupMonstersCleared { scene_id, group_id, .. }`; `finish_scene_challenges(world, scene,
   result, FinishReason::DungeonSettled)`, `SceneDungeonType` on a scene (047, asked by this plan;
@@ -132,12 +132,13 @@ pub struct DungeonDef {
 }
 
 pub struct SettleCountdowns { pub success: Duration, pub fail: Duration, pub quit: Duration }
-pub struct ReviveRule { pub max: Option<u32>, pub interval: Duration, pub ban_after_settle: bool }
+pub struct ReviveRule { pub max: u32, pub interval: Duration, pub ban_after_settle: bool }
 pub struct StatueDef { pub cost_item: ItemId, pub cost_count: u32, pub drop: DropId }
 ```
 
 037 reads the same row's `type` from the pack for matchmaking (`DUNGEON_CHESS` caps a match at 2),
-as the candidate team's `player_limit` below does. Absent `reviveMaxCount` means unlimited. The
+as the candidate team's `player_limit` below does. `reviveMaxCount` is one pool shared by every
+player of the instance, and an absent value is 0 revives (official `getLeftReviveCount`). The
 countdowns are the row's `settleCountdownTime`, `failSettleCountdownTime` and
 `quitSettleCountdownTime`, read as the official `DungeonScene::settle` reads them (close time =
 settle time + the countdown for the result); the 7.2 export drops zero values, so an absent field
@@ -154,10 +155,10 @@ official `DungeonCondition` family.
 pub enum PassCond {
     InTime { seconds: u32 },
     FinishQuest { quest: QuestId },
-    FinishChallenge { challenge_id: ChallengeId },
+    FinishChallenge { index: ChallengeIndex },   // official matches the challenge index
     EndMultistagePlay { group: GroupId },
     KillGroupMonster { group: GroupId },
-    KillMonster { monster: MonsterId },
+    KillMonster { monster: MonsterId, count: u32 },
     KillMonsterCount { count: u32 },
     KillTypeMonster { monster_type: u32, count: u32 },
     Unknown(String),
@@ -167,7 +168,7 @@ pub struct PassRule { pub logic: PassLogic, pub conds: Vec<PassCond> }   // empt
 
 pub enum PassInput {
     QuestFinished(QuestId),
-    ChallengeFinished { challenge_id: ChallengeId, result: ChallengeResult },
+    ChallengeFinished { index: ChallengeIndex, result: ChallengeResult },
     MultistageEnded(GroupId),
     GroupMonstersCleared(GroupId),
     MonsterKilled { monster: MonsterId, monster_type: u32 },
@@ -188,11 +189,13 @@ Rules (agent where the official source is not explicit):
 
 - A rule with no conditions never passes; the dungeon ends only by script (`CauseDungeonSuccess`
   or `CauseDungeonFail`), which is how 1,204 of 2,426 rows work.
-- `InTime` counts as met while the time has not run out; `Elapsed` past it returns
-  `Failed(TimeOut)` whatever the logic. This matches `DungeonCondInTime::onTimer` failing the
-  dungeon rather than satisfying it.
-- `ChallengeFinished { result: Fail }` for a `FinishChallenge` condition under `And` fails with
-  `FailReason::Challenge`; under `Or` it leaves the condition unmet.
+- `InTime` counts as met while the time has not run out; `Elapsed` past it turns it unmet.
+  The result is official `checkDungeonResult`, checked only when a condition changes: `And`
+  passes with every condition met and fails with any unmet `InTime`, `Or` passes with any met and
+  fails only with all unmet (`Failed(TimeOut)`).
+- `ChallengeFinished { result: Fail }` leaves a `FinishChallenge` condition unmet (official
+  `DungeonCondFinishChallenge::onChallengeFinish` only meets on success); the dungeon fails by
+  its script or its time.
 - `Unknown` never becomes met and logs `warn!` once per dungeon id; under `Or` the others still
   pass it.
 - `apply` after `Passed` or `Failed` returns the same state and changes nothing.
@@ -230,23 +233,29 @@ State machine:
 ```
 Created  --first player finished entering (EnteredScene)--> Running   emit DungeonStarted
 Running  --PassTracker Passed or CauseDungeonSuccess-------> Settled(Success)
-Running  --Failed, CauseDungeonFail, all players out of revives, last player quit--> Settled(Fail)
+Running  --Failed, CauseDungeonFail, a lone player giving up-----> Settled(Fail)
+Running  --a lone player quitting or logging out----------------> Settled(Cancel)
 Settled  --countdown timer (success, fail or quit length)-> Closing  quit every player
 Running | Settled --restart---------------------------------> Created (reset in place)
 any      --no players left (LeftScene)---------------------> destroy: drop groups, despawn scene
 ```
 
-`reset` (restart): unload every group of the scene (046 `unload_group`, `SceneClosed`), replace
-`DungeonScene` with a fresh one built from the same `EnterPlan`, load the groups again
-(`load_instance_groups`, with the stored seeds for a persistent dungeon, else empty), and move
-every player of the instance through a same-scene transfer (`TransferDest::Dungeon`,
-`DungeonEnter`). The scene entity stays, so 039's one-entity rule holds.
+`reset` (restart): 046's `reset_instance_groups` empties the scene's seeds, unloads every group
+without a save (will-unload Lua runs) so the reload around the players loads it fresh, and drops
+the scene's dead groups (official keeps the dead set on the scene, and a restart is a new
+scene); quest-held dynamic group registrations stay, as official re-applies them to a new scene.
+`create` runs the same call, so dead groups never reach a later instance. Then `DungeonScene` is
+replaced with a fresh one from the same entry point, and every player of the instance moves
+through a same-scene transfer (`TransferDest::Dungeon`, `DungeonEnter`). The scene entity stays,
+so 039's one-entity rule holds. A persistent dungeon (slice B) will load its stored seeds instead.
 
 - `Settled` is entered once; `settle()` checks the phase first, so a script failing a dungeon
   while the pass condition completes in the same settle settles once (Grasscutter guards the same
   re-entry with its `ended` flag).
-- A player who quits while `Running` in a single-player instance settles it as
-  `Fail(Quit)` first (official `trySettleCurDungeonBeforeTransfer`), so records see the attempt.
+- A lone player who quits or logs out while `Running` settles it as `Cancel` first (official
+  `handlePlayerQuitDungeon(PLAYER_EXIT, 3)`, `trySettleCurDungeonBeforeTransfer` and
+  `DungeonScene::playerLeave` all settle `DUNGEON_RESULT_CANCEL`); only the all-dead prompt's give
+  up (`handlePlayerQuitDungeon(DIE_OPTION, 2)`) settles `Fail(Quit)`.
 - Destroying an instance with `Persistent` saves its groups first (below).
 
 ### Entering, quitting, restarting (`enter.rs`)
@@ -279,8 +288,9 @@ pub enum RestartReason { DieRetry, DailyRestart }   // base DungeonRestartReason
 creating), insert `DungeonScene` and 047's `SceneDungeonType` (the row's `type`, for the challenge
 rules of `DUNGEON_EFFIGY` and `DUNGEON_CHAR_AMUSEMENT`), insert the scene's `SpawnLevelOverride`
 when the dungeon fixes monster levels (049 reads it for monsters, 048 for client gadgets whose
-config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), load its groups (046
-`load_instance_groups`, from persistent seeds when the dungeon is persistent, else empty seeds),
+config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), start its groups
+over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_instance_groups` with
+the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
 (its current scene position, or the entry point's `tranPos` when given, then also
 `set_return_location` so a logout returns there), then
@@ -288,24 +298,34 @@ config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), l
 quest-gated entry) is the seam's check; `PlayerEnterDungeonReq` is a 032 transaction whose world
 check is `check_enter`.
 
-Co-op: a dungeon with `Involve::OnlySingle` cannot be entered while the world has more than one
-player (`RETCODE_DUNGEON_CANNOT_ENTER_PLOT_IN_MP` for plot dungeons, else
-`RETCODE_DUNGEON_ENTER_FAIL`). A `SingleMultiple` dungeon in co-op is entered through the world's
-candidate team (below): the leader's `PlayerEnterDungeonReq` takes every member in.
+Co-op, as official `PlayerDungeonComp::enterDungeon`: `DUNGEON_PLOT` and `DUNGEON_DREAMLAND`
+dungeons are refused by type while the world has more than one player
+(`RETCODE_DUNGEON_CANNOT_ENTER_PLOT_IN_MP`); the plan's first player must be the world owner
+(`isInMyPlayerWorld`, `RETCODE_MP_IN_MP_MODE`); a plan of several players needs `isCanMulEnter`
+(`SingleMultiple`), else `RETCODE_FAIL`; one player may enter any involve type
+(`isCanSingleEnter`). Refusing `OnlySingle` to a host with guests is stricter than official and
+sits behind `[game.dungeon] single_only_in_co_op`, off by default (`DungeonConfig`). An existing
+instance takes a new entry only while `Created` or `Running`. A `SingleMultiple` dungeon in co-op
+is entered through the world's candidate team (below): the leader's `PlayerEnterDungeonReq` takes
+every member in.
 
 `quit`: `clear_team_override`, transfer to `ReturnPoint` with `TransferDest::Pos` (or
 `TransferDest::Born { scene_id: 3 }` when absent, with a `warn!`) and `DungeonQuit`, remove
-`ReturnPoint`, emit `DungeonLeft`. `restart` refuses with
-`RETCODE_DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE` or the forbid flag as the official checks do, then
-runs `reset` on the instance (same entry point and team); group state of the run is dropped,
-which is how scripts reset.
+`ReturnPoint`, emit `DungeonLeft`. `restart` refuses as official `handlePlayerReplayDungeon` and
+`checkRestartDungeon` do: a replay (`DieRetry`) in an `isSpecialReplayDungeon` type
+`RETCODE_FAIL`, a replay of a multi-player instance with revives left
+`RETCODE_DUNGEON_REPLAY_HAS_REVIVE_COUNT` (1115), a replay before every player's team is dead
+`RETCODE_DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE`. The row's `forbiddenRestart`, which the 3.4 server
+never reads, refuses a daily restart only with `[game.dungeon] forbid_restart` (off by default).
+Every member must be free to transfer before anything resets. Then it runs `reset` on the instance
+(same entry point and team); group state of the run is dropped, which is how scripts reset.
 
 Logging out inside a dungeon: nothing here. 041 never resumes a dungeon: the next login's
 `Resume` goes to `SavedPresence.prev_*`, which `join_scene` wrote on the way in (or
 `set_return_location` from an entry point), so the player starts at the entrance (official
 `quit_scene_id`). Dungeons are not resumed after a logout, as the official server: the logout
 leaves the instance like a quit, so a single-player instance still `Running` settles as
-`Fail(Quit)` first and the attempt counts as failed.
+`Cancel` first.
 
 ### Revive (`revive.rs`)
 
@@ -318,20 +338,26 @@ pub fn die_option(world: &mut World, player: Entity, option: DieOption) -> Resul
 pub enum DieOption { Revive, Replay, Cancel }   // PlayerDieOption 3, 1, 2
 ```
 
-- `AllAvatarsDead` in a `Running` instance: record `dead_since`, raise
-  `GroupEvent::DungeonAllAvatarDie` (89 trigger uses in the 7.1 scripts), send
-  `DungeonPlayerDieNotify { revive_count: left, wait_time: interval, dungeon_id, die_type,
-  murderer_entity_id }` to the player. When every player in the instance is dead with no revives
-  left, settle `Fail(AllDead)`. A fall into a slip zone raises `DungeonAvatarSlipDie` and
-  respawns at the newest slip revive point instead.
-- `Revive`: refused with `RETCODE_DUNGEON_REVIVE_EXCEED_MAX_COUNT` when none left, or
+- `AllAvatarsDead` in a `Running` instance (a repeat while `dead_since` is set is ignored; a
+  player joining the instance again starts with it cleared, `used` kept):
+  record `dead_since`, raise `GroupEvent::DungeonAllAvatarDie` (89 trigger uses in the 7.1
+  scripts), send `DungeonPlayerDieNotify { revive_count, wait_time, dungeon_id, die_type,
+  murderer_entity_id }` to the player, where `revive_count` is the revives used by every player
+  (official `getAllPlayerReviveCount`) and `wait_time` is `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME`
+  (30 in 7.2, and when the row is missing); `DungeonDieOptionRsp.revive_count` is the same count.
+  Nothing settles on an all-dead team (official `onAllAvatarDie` only records and notifies): the
+  run ends by replay, give up, script or time. A fall into a slip zone raises
+  `DungeonAvatarSlipDie` and respawns at the newest slip revive point instead.
+- `Revive`: refused with `RETCODE_DUNGEON_REVIVE_EXCEED_MAX_COUNT` when none left,
+  `RETCODE_FAIL` unless the player's team is all dead (official `isAllAvatarDead`), a transfer
+  refusal before anything is spent, or
   `RETCODE_DUNGEON_REVIVE_FAIL` inside the interval; otherwise `used += 1`, revive every avatar of
   that player with `revive(world, avatar, ReviveHp::Ratio(p), HpReason::AddRevive)` where `p` is
   the official `PlayerDungeonComp::getReviveHpPercent` over 100: 100 in a trial avatar activity
   dungeon, else `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (35 in 7.2; the official 3.4 value when the
   row is missing), then transfer to the newest activated way point or the scene
   born point (`DungeonReviveOnWaypoint`), raise `DungeonRevive`.
-- `Replay` is `restart(DieRetry)`; `Cancel` is `quit(Client)`.
+- `Replay` is `restart(DieRetry)`; `Cancel` is `quit(DieOption)`, a give up.
 
 A dungeon sets no 041 `ReviveOverride`: its revives are the die option above, and the official
 `findRebornPositionRotation` has no dungeon branch. The `BeforeLastValid` slot belongs to the
@@ -392,14 +418,16 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome);
 `settle` order, each step pushing its own packets (matches 032's worked example):
 
 1. Phase guard; set `Settled(outcome)`; cancel the time limit timer.
-2. Revive every dead avatar in the instance (official `reviveAllDeathPlayer`).
+2. On success only, revive every dead avatar in the instance (official `settle` calls
+   `reviveAllDeathPlayer` in the success branch).
 3. `finish_scene_challenges(world, scene, result, FinishReason::DungeonSettled)`: 047 sends
    `DungeonChallengeFinishNotify`.
-4. `raise(world, GroupEvent { kind: EventType::DungeonSettle, target: GroupTarget::Scene(scene),
-   evt })` with `param1` the success flag: Lua triggers run in this settle, before step 5's
-   subscribers, because 046 queues `GroupDispatch` signals FIFO before step 5's emit (020).
-5. Build `PlayerSettle` per player (element counts from the dungeon team, settle shows from the
+4. Build `PlayerSettle` per player (element counts from the dungeon team, settle shows from the
    instance counters) and `emit(DungeonSettled)`.
+5. `raise(world, GroupEvent { kind: EventType::DungeonSettle, target: GroupTarget::Scene(scene),
+   evt })` with `param1` the success flag. Official `DungeonScene::settle` runs `playerSettle`
+   (records and `DungeonSettleNotify`) for each player before `broadcastGroupLuaEvent`, so the
+   emit goes first and 046's queued `GroupDispatch` runs after step 4's subscribers (020 FIFO).
 6. Schedule the countdown timer (`Clock::Wall`, success, fail or quit length) whose callback
    moves to `Closing` and quits every player with `CountdownElapsed`.
 7. `pass_jump` set and success: after the countdown, enter the jump dungeon instead of quitting.
@@ -675,8 +703,9 @@ Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 
 Orderings:
 
-- Settle: `DungeonChallengeFinishNotify`, Lua side effects, quest and watcher updates, then the
-  seam's reward and `DungeonSettleNotify` (032, the official order).
+- Settle: `DungeonChallengeFinishNotify`, quest and watcher updates, the seam's reward and
+  `DungeonSettleNotify` (032), then the Lua side effects of `EVENT_DUNGEON_SETTLE` (official
+  `settle`).
 - Revive: life state and HP notifies from world-combat, the transfer notifies, then
   `DungeonDieOptionRsp`.
 - Way point: `DungeonWayPointNotify` before `DungeonWayPointActivateRsp`.
@@ -694,7 +723,7 @@ Orderings:
 | `TowerBuffExcelConfigData` | tower buffs | present |
 | `RewardPreviewExcelConfigData` | statue previews | present |
 | drop overlay | statue drops | fan-made overlay (018) |
-| `ConstValueExcelConfigData` | `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (revive), `CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC` (invite expiry) | present, 35 and 10 |
+| `ConstValueExcelConfigData` | `CONST_VALUE_HURT_REVIVE_HP_PERCENT` (revive), `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME` (die prompt wait), `CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC` (invite expiry) | present, 35, 30 and 10 |
 | `SceneExcelConfigData.subtype` | `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` marks persistent dungeons | present, 30 scenes |
 
 Dungeon group scripts are the 7.1-era Lua set (018); dungeons whose common modules are stubs will
@@ -707,25 +736,37 @@ Unit tests:
 - `pass.rs`: `a_single_finish_challenge_condition_passes_on_success`,
   `and_logic_needs_every_condition`, `or_logic_passes_on_the_first_met_condition`,
   `an_expired_in_time_condition_fails_the_dungeon`,
-  `in_time_counts_as_met_until_it_expires`, `a_failed_challenge_fails_an_and_rule`,
+  `in_time_counts_as_met_until_it_expires`, `a_failed_challenge_leaves_its_condition_unmet`,
   `kill_monster_count_passes_at_the_exact_count`,
   `kill_type_monster_counts_only_its_monster_type`, `a_rule_without_conditions_never_passes`,
   `apply_after_a_final_state_changes_nothing`, `unmet_lists_the_indices_of_unmet_conditions`.
-- `def.rs`: `absent_revive_count_means_unlimited`, `an_absent_countdown_is_zero`,
+- `def.rs`: `an_absent_revive_count_allows_no_revive`, `an_absent_countdown_is_zero`,
   `an_unknown_dungeon_type_resolves_to_other`.
 - `instance.rs` (world tests with stub scenes): `settle_runs_once_when_pass_and_fail_race`,
   `the_last_player_leaving_destroys_the_instance`,
-  `quitting_a_running_single_player_instance_settles_it_as_failed`,
-  `logging_out_of_a_running_single_player_instance_settles_it_as_failed`,
-  `a_second_entry_joins_the_running_instance`,
-  `restart_resets_in_place_and_keeps_the_scene_entity`.
+  `quitting_a_running_single_player_instance_settles_it_as_cancelled`,
+  `logging_out_of_a_running_single_player_instance_settles_it_as_cancelled`,
+  `a_two_player_plan_shares_one_instance`,
+  `restart_resets_in_place_and_keeps_the_scene_entity`, `restart_starts_the_groups_over`,
+  `an_arrival_into_a_closing_instance_is_sent_back_out`.
 - `enter.rs`: `an_entry_point_with_tran_pos_sets_the_return_location`,
-  `enter_puts_the_dungeon_type_on_the_scene`.
-- `settle.rs`: `settle_raises_the_lua_event_before_emitting_dungeon_settled`,
-  `settled_players_keep_entry_order`, `element_counts_come_from_the_dungeon_team`.
+  `only_a_plot_dungeon_is_refused_to_the_host_in_co_op`,
+  `the_co_op_switch_refuses_a_single_player_dungeon`, `a_guest_cannot_enter_from_the_host_world`,
+  `a_single_player_dungeon_takes_no_second_player`, `a_settled_instance_takes_no_new_entry`,
+  `replay_is_refused_while_a_co_op_run_has_revives_left`,
+  `forbidden_restart_is_refused_only_with_the_switch`,
+  `a_restart_with_a_member_in_transfer_changes_nothing`;
+  `enter_puts_the_dungeon_type_on_the_scene` waits on 047's `SceneDungeonType`.
+- `def.rs`: `special_replay_dungeons_follow_the_official_list`.
+- `settle.rs`: `settle_emits_dungeon_settled_before_raising_the_lua_event`,
+  `settled_players_keep_entry_order`, `element_counts_come_from_the_team`.
 - `revive.rs`: `revive_is_refused_inside_the_interval`, `revive_is_refused_when_none_are_left`,
-  `everyone_dead_without_revives_fails_the_dungeon`,
-  `revive_restores_the_hurt_revive_percent`, `a_trial_avatar_dungeon_revives_at_full_hp`.
+  `everyone_dead_without_revives_leaves_the_dungeon_running`,
+  `revive_restores_the_hurt_revive_percent_at_the_newest_way_point`,
+  `a_trial_avatar_dungeon_revives_at_full_hp`,
+  `the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time`,
+  `a_repeated_all_dead_report_is_ignored`, `revive_is_refused_once_the_team_lives_again`,
+  `a_refused_transfer_spends_no_revive`, `giving_up_fails_the_dungeon_and_quits`.
 - `candidate.rs`: `two_players_get_two_slots_each`, `three_players_give_the_leader_two_slots`,
   `only_the_host_in_mp_can_create_a_team`, `a_chess_dungeon_limits_the_team_to_two`,
   `an_invite_to_a_full_team_is_refused`, `an_expired_invite_reply_is_a_timeout`,
@@ -822,13 +863,13 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 
 ## Tasks
 
-- [ ] Crate skeleton, `PLUGIN` depending on world-gadget; add to `crates/INDEX.md`.
-- [ ] `pass.rs`: tests red, then `PassTracker` (milestone 7, pure, can start any time).
-- [ ] `def.rs` with its row structs in 017's `excel/dungeon.rs`; resolve tests.
-- [ ] `instance.rs` and `enter.rs` against stub scene functions; enter, quit, reset, destroy
+- [x] Crate skeleton, `PLUGIN` depending on world-gadget; add to `crates/INDEX.md`.
+- [x] `pass.rs`: tests red, then `PassTracker` (milestone 7, pure, can start any time).
+- [x] `def.rs` with its row structs in 017's `excel/dungeon.rs`; resolve tests.
+- [x] `instance.rs` and `enter.rs` against stub scene functions; enter, quit, reset, destroy
   tests.
-- [ ] `settle.rs` with ordering tests, `DungeonSettled`; seam route stub in 032.
-- [ ] `revive.rs`, `points.rs` and their handlers.
+- [x] `settle.rs` with ordering tests, `DungeonSettled`; seam route stub in 032.
+- [x] `revive.rs`, `points.rs` and their handlers.
 - [ ] `statue.rs` plan and apply; wire into 048's interact plan and 032's transaction.
 - [ ] `persistent.rs` entries and round-trip tests.
 - [ ] `tower.rs` star logic tests, then `enter_level` (after 070 defines its plan source).
@@ -852,3 +893,70 @@ None.
   in a dungeon scene. A dungeon whose `DungeonExcelConfigData` row sets `isDynamicLevel` must
   instead adjust its monsters by the scene's created world level (official
   `DungeonScene::getGroupInitWorldLevel` returning `getCreatedWorldLevel`); this plan builds that.
+- [11-19-2026] (20:49:45) Slice A built (`crates/open-shen-world-dungeon`): `pass.rs`, `def.rs`
+  with 017's `DungeonRow` and `DungeonPassRow` (and the `DungeonWayPoint` and
+  `DungeonSlipRevivePoint` point kinds), `instance.rs`, `enter.rs`, `settle.rs`, `revive.rs`,
+  `points.rs`, `handlers.rs`, `events.rs`; the game registers the plugin, its seam answers
+  `PlayerEnterDungeonReq` with world checks only, sends a reward-less `DungeonSettleNotify` from
+  `DungeonSettled`, and hands a dungeon all-dead team to `on_all_dead`. The `isDynamicLevel` entry
+  above is done: `create` puts world-gadget's new `DungeonWorldLevel` (the owner's world level at
+  creation) on the scene and `group_spawn_level` uses it. Against main:
+  - 039 has `get_or_spawn_scene_of_kind`, and despawns an empty dungeon scene itself
+    (`WhileOccupied`), so destroy is 039's; the instance hooks `InfoHooks::despawning` to settle
+    a run still `Running` as `Fail(Quit)`, which is also the logout case.
+  - 041 has no `TeamOverride`, `set_team_override` or `clear_team_override`: `EnterPlan` has no
+    team and `DungeonTeam` is not built. `EnteredScene` skips same-scene entries, so the instance
+    starts on `TransferFinished`. `join_scene` overwrites `prev_*` after `set_return_location`, so
+    the return location is written on the `DungeonEnter` `TransferFinished`.
+  - 043 has no `AllAvatarsDead`; the seam's all-dead branch of `AvatarDieAnimationEndReq` calls
+    `on_all_dead` with `LastDeath`.
+  - 047 has no `finish_scene_challenges`, `FinishReason::DungeonSettled`, `SceneDungeonType` or
+    `challenge_timing`: settle step 3 is skipped and the `SceneDungeonType` task stays open.
+  - 049 has no `SpawnLevelOverride`; nothing is inserted for it.
+  - The protocol has no `SettleShowType`: `def.rs` keeps its own `SettleShow`, and the notify
+    leaves `settle_show` empty.
+  - Official over the plan: `reviveMaxCount` is one shared pool and absent is 0; a failed
+    challenge leaves its condition unmet; `KillMonster` reads its count param; the result is
+    checked only when a condition changes; the fallen are revived only on success.
+  - Agent picks: the settle revive and every dungeon revive use the hurt revive percent (100 in
+    a trial avatar dungeon); only the world owner restarts; `DieRetry` needs every instance
+    player's field team dead; a quit with no `ReturnPoint` goes to scene 3's born point; `reset`
+    unloads the groups as `Replaced` and wipes the seeds from an event queued behind the unloads.
+  - Not built in slice A: `DungeonDataNotify`, `DungeonReviseLevelNotify`,
+    `DungeonShowReminderNotify`, `DungeonInterruptChallengeReq`, `pass_jump`, `relax_time`, the
+    quest route into `pass_input`, the slip-zone revive (`DungeonAvatarSlipDie`), the open chest
+    count, `ban_after_settle`, the co-op restart invite, and the player-side enter checks (057).
+- [11-19-2026] (21:37:48) Review fixes on slice A; official 3.4 over this plan where they differ,
+  the Design above corrected in place:
+  - `reset` and `create` call 046's new `reset_instance_groups`: a restart no longer reloads the
+    run's saved state for groups near the players, and the scene's dead groups recover. Dynamic
+    group registrations stay (quest-held; official re-applies them to a new scene). This replaces
+    the earlier pick of unloading as `Replaced` and wiping the seeds from a queued event.
+  - Quitting or logging out of a running lone instance settles `Cancel`; only the die prompt's
+    give up (`QuitReason::DieOption`) settles `Fail(Quit)`. The all-dead team no longer settles
+    `Fail(AllDead)`. `settle` emits `DungeonSettled` before `EVENT_DUNGEON_SETTLE`.
+  - The die notify and `DungeonDieOptionRsp` carry the revives used; the notify's wait is
+    `CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME`. A repeated all-dead report is ignored; a revive needs
+    the whole team dead and a free transfer before it spends anything.
+  - `check_enter` follows official `enterDungeon` (owner only, plot and dreamland by type,
+    `isCanMulEnter` for a team, no entry into a settled or closing run); an arrival into a
+    closing run is quit. Replay refuses special replay types and a multi-player run with revives
+    left (1115, new `DUNGEON_REPLAY_HAS_REVIVE_COUNT`); a restart checks every member's transfer
+    first. Agent: `multi_player` on `DungeonScene` (a plan of more than one player) stands for
+    official `isMpDungeonMode` until the candidate team sets the allowed count.
+  - Stricter than official, off by default in `[game.dungeon]` (`DungeonConfig`):
+    `single_only_in_co_op` and `forbid_restart`.
+  - The seam executes player-core's `EnterDungeon` intent through `enter` (nothing pushes it yet).
+  - Left as is: a logout settles from 039's despawning hook after 046's hook has dropped the
+    groups, so its `EVENT_DUNGEON_SETTLE` reaches no group (a client quit's does); 046 queues the
+    event, so ordering the hooks would not change it.
+  - Not built, owned by 053's binding stage: `CauseDungeonSuccess` and `CauseDungeonFail` in
+    `open-shen-script-world-dungeon` (official: -1 outside a dungeon scene, 0 otherwise, `settle`
+    with success or fail unless already settled). Until then the 1,204 rows without pass
+    conditions settle only by give up or quit.
+- [11-19-2026] (22:20:52) Second review fixes on slice A: a player joining a running instance
+  again starts with `dead_since` cleared (`used` kept, the pool is shared), so a later team wipe
+  sends the die prompt again; `multi_player` counts the players the creating `enter` actually
+  joined, not the plan. 046 now lists `reset_instance_groups`. Tests
+  `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again` and
+  `a_run_only_one_player_joined_is_single_player`, each seen failing first.

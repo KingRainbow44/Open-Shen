@@ -29,6 +29,7 @@ admin = ["dep:open-shen-admin"]
 
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
+world-dungeon = ["world-gadget", "open-shen-game/world-dungeon"]
 world-ability = ["game", "open-shen-game/world-ability"]
 player-quest = ["game", "open-shen-game/player-quest"]
 feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]

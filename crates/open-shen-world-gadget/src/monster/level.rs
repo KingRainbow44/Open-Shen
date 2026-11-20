@@ -9,19 +9,32 @@ use open_shen_world_scene::kind::SceneKind;
 
 use super::Monster;
 
+/// On a dynamic level dungeon's scene: the world level it was created at, which its groups use.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DungeonWorldLevel(pub u32);
+
 /// Script plus group revise level, lifted by the owner's world level unless opted out or dungeon.
 pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
     let base_level = base_level.saturating_add(group_revise_level(world, group));
+    let Some(held) = world.get::<Group>(group) else {
+        return adjust(world, owner_world_level(world), base_level);
+    };
     // Official `DungeonScene::getGroupInitWorldLevel` is 0 unless the dungeon is dynamic level.
-    let ignored = world.get::<Group>(group).is_some_and(|group| {
-        group.entry.is_ignore_world_level_revise || group.scene_kind == SceneKind::Dungeon
-    });
-    if ignored {
+    let dungeon_level = world
+        .get::<DungeonWorldLevel>(held.key.scene)
+        .map(|level| level.0);
+    let in_dungeon = held.scene_kind == SceneKind::Dungeon;
+    if held.entry.is_ignore_world_level_revise || (in_dungeon && dungeon_level.is_none()) {
         return base_level;
     }
 
+    let world_level = dungeon_level.unwrap_or_else(|| owner_world_level(world));
+    adjust(world, world_level, base_level)
+}
+
+fn adjust(world: &World, world_level: u32, base_level: u32) -> u32 {
     let data = &world.resource::<GameData>().0;
-    adjust_monster_level(data, owner_world_level(world), base_level)
+    adjust_monster_level(data, world_level, base_level)
 }
 
 /// Official `getFinalReviseLevel` without the activity growth rows, which nothing loads yet.
@@ -133,6 +146,19 @@ mod tests {
 
         let monster = harness.monster(group, 1).unwrap();
         assert_eq!(harness.world.get::<Monster>(monster).unwrap().level, 30);
+    }
+
+    #[test]
+    fn a_dynamic_level_dungeon_group_monster_spawns_at_its_created_world_level() {
+        let mut harness = at_world_level(8);
+        let dungeon = SceneKind::Dungeon;
+        let scene = get_or_spawn_scene_of_kind(&mut harness.world, BIG_WORLD, dungeon).unwrap();
+        harness.world.entity_mut(scene).insert(DungeonWorldLevel(1));
+
+        let group = harness.load(scene, 7);
+
+        let monster = harness.monster(group, 1).unwrap();
+        assert_eq!(harness.world.get::<Monster>(monster).unwrap().level, 33);
     }
 
     #[test]

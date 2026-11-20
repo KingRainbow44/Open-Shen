@@ -4,12 +4,13 @@ use open_shen_ecs::persist::snapshot;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{BlockId, ConfigId, GroupId, SceneId, UnixMillis};
+use open_shen_world_scene::scene::SceneRoot;
 use tracing::debug;
 
 use crate::api::spawn_by_config;
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, GroupMembers, MemberKind};
-use crate::load::{UnregisterCleared, keeps_seeds};
+use crate::load::{UnloadReason, UnregisterCleared, keeps_seeds, unload_group};
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
 use crate::suite::{SuiteState, suite_script};
@@ -164,6 +165,30 @@ pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, G
 /// The seeds take the place of the block store for that scene's groups.
 pub fn load_instance_groups(world: &mut World, scene: Entity, seeds: &GroupSeeds) {
     world.entity_mut(scene).insert(InstanceSeeds(seeds.clone()));
+}
+
+/// Starts an instance over: groups unload unsaved and reload fresh, its dead groups recover.
+pub fn reset_instance_groups(world: &mut World, scene: Entity) {
+    world.entity_mut(scene).insert(InstanceSeeds::default());
+    forget_dead_groups(world, scene);
+    for (_, group) in world.resource::<GroupIndex>().of_scene(scene) {
+        world.entity_mut(group).insert(UnregisterCleared);
+        unload_group(world, group, UnloadReason::Replaced);
+    }
+}
+
+/// Official keeps the dead set on the scene, so a new dungeon scene starts without one.
+fn forget_dead_groups(world: &mut World, scene: Entity) {
+    let Some(scene_id) = world.get::<SceneRoot>(scene).map(|root| root.id) else {
+        return;
+    };
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(owner) else {
+        return;
+    };
+    if let Some(mut dead) = world.get_mut::<DeadGroups>(player) {
+        dead.0.remove(&scene_id);
+    }
 }
 
 fn group_state_changed(cx: &DirtyCx) -> bool {
@@ -399,7 +424,7 @@ mod tests {
     use open_shen_world_scene::scene::despawn_scene;
 
     use super::*;
-    use crate::api::set_group_dead;
+    use crate::api::{is_group_dead, set_group_dead};
     use crate::load::{UnloadReason, unload_group};
     use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
     use crate::variable::{set_variable, variable};
@@ -658,6 +683,42 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         harness.world.entity_mut(group).insert(UnregisterCleared);
         let seeds = snapshot_groups(&mut harness.world, dungeon).unwrap();
         assert!(!seeds.0.contains_key(&GroupId(7)));
+    }
+
+    #[test]
+    fn a_reset_reloads_a_wanted_instance_group_without_its_state() {
+        let (mut harness, _) = harness();
+        let dungeon = harness.dungeon();
+        load_instance_groups(&mut harness.world, dungeon, &GroupSeeds::default());
+        harness.enter(OWNER, dungeon, Vec3::new(150.0, 0.0, 150.0));
+        harness.tick();
+        let group = harness.group(dungeon, 7).unwrap();
+        set_variable(&mut harness.world, group, "x", 3).unwrap();
+
+        reset_instance_groups(&mut harness.world, dungeon);
+        harness.settle();
+
+        let reloaded = harness.group(dungeon, 7).unwrap();
+        assert_ne!(reloaded, group);
+        assert_eq!(variable(&harness.world, reloaded, "x"), Some(0));
+    }
+
+    #[test]
+    fn a_reset_recovers_only_the_groups_dead_in_its_scene() {
+        let (mut harness, scene) = harness();
+        let dungeon = harness.dungeon();
+        load_instance_groups(&mut harness.world, dungeon, &GroupSeeds::default());
+        harness.load(dungeon, 7);
+        harness.load(scene, 7);
+        set_group_dead(&mut harness.world, dungeon, GroupId(7));
+        set_group_dead(&mut harness.world, scene, GroupId(7));
+        harness.settle();
+
+        reset_instance_groups(&mut harness.world, dungeon);
+        harness.settle();
+
+        assert!(!is_group_dead(&harness.world, dungeon, GroupId(7)));
+        assert!(is_group_dead(&harness.world, scene, GroupId(7)));
     }
 
     #[test]
