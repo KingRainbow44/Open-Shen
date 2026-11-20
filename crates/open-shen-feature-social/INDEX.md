@@ -20,7 +20,8 @@ game's chat commands talk through.
   `on_social_reply` and `on_social_push`, which the game calls.
 - `src/chat.rs`: `PrivateChatReq` (the contact's lines stay here: echo, `PrivateChatRsp`, then
   `ContactMessage`; a player's go to multi, echoed with multi's sequence before the response;
-  local friend and text checks), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
+  local friend checks and common's `check_chat_text`, the official 80 characters with no control
+  character or emoji), `PullPrivateChatReq`, `PullRecentChatReq` (the contact's last
   line first, then each conversation's), `ReadPrivateChatReq`, the chat push, and the emoji
   collection requests answered empty.
   - [ ] **In-game:** open the server contact's chat twice; the gate trace shows one
@@ -33,6 +34,11 @@ game's chat commands talk through.
     reply says `gave 10 x 104003` and ten of item 104003 reach the bag without a relog.
   - [ ] **In-game:** send the server contact a sticker; the client shows the send failed and no
     command runs.
+  - [ ] **In-game:** type a line of 81 characters to the server contact; the client's field stops
+    at 80, or the send shows the client's too-long message. A line of exactly 80 is answered. If
+    the client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
+  - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard;
+    the send fails with the client's unsupported-content message and no command runs.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, with two friends A
     and B online, chat both ways with text and a sticker; each line appears once on each side, and
     after a relog the history pulls back in order.
