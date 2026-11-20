@@ -123,6 +123,9 @@ const GAIN_MAIN: MainQuestId = MainQuestId(918);
 /// Accepted while standing in scene 20299; only the built conds accept it.
 pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
 const PRESENT_MAIN: MainQuestId = MainQuestId(919);
+/// Accepted while a group script raises the key `42`.
+pub(crate) const LUA_QUEST: QuestId = QuestId(92001);
+const LUA_MAIN: MainQuestId = MainQuestId(920);
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -376,6 +379,8 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(sub(HISTORY_QUEST, HISTORY_MAIN, 1, history));
     let present = vec![cond(QuestCondType::PresentAtSpecificScene, &[20299, 0])];
     subs.push(sub(PRESENT_QUEST, PRESENT_MAIN, 1, present));
+    let lua = vec![cond(QuestCondType::LuaNotify, &[42])];
+    subs.push(sub(LUA_QUEST, LUA_MAIN, 1, lua));
     let mut progress = sub(PROGRESS_QUEST, PROGRESS_MAIN, 1, level());
     progress.finish_cond = vec![QuestContent {
         count: 2,
@@ -427,6 +432,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
         main_row(PRESENT_MAIN, PlayMode::All),
+        main_row(LUA_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),

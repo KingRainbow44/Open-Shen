@@ -19,6 +19,10 @@ pub struct CondCx<'w> {
     pub main: MainQuestId,
 }
 
+/// Runtime only, held while a group script's `AddQuestProgress` key runs its accept checks.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LuaNotifyParam(pub(crate) u32);
+
 pub struct CondHandler {
     pub kind: QuestCondType,
     pub needs: Needs,
@@ -86,6 +90,7 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::MainCoopEnterSavePoint,
         coop::main_coop_enter_save_point,
     ),
+    official(QuestCondType::LuaNotify, lua_notify),
     official(QuestCondType::TimeVarGtEq, time_var::time_var_gt_eq_cond),
     official(
         QuestCondType::TimeVarPassDay,
@@ -105,6 +110,15 @@ pub(crate) static CONDS: &[CondHandler] = &[
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
     Handlers::BUILT.cond(kind)
+}
+
+/// Official `checkCond`: 0 while no notify runs, so a `[0]` cond holds outside one too.
+fn lua_notify(cx: &CondCx, cond: &QuestCond) -> bool {
+    let raised = cx
+        .world
+        .get::<LuaNotifyParam>(cx.player)
+        .map_or(0, |param| param.0);
+    cond.params.first() == Some(&i64::from(raised))
 }
 
 /// `LogicType` over the conds; an unknown or unsupported kind is false.
@@ -131,8 +145,9 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 18] = [
+    const M5_CONDS: [QuestCondType; 19] = [
         QuestCondType::CompleteTalk,
+        QuestCondType::LuaNotify,
         QuestCondType::StateEqual,
         QuestCondType::StateNotEqual,
         QuestCondType::PackHaveItem,
@@ -153,8 +168,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
-    const M5_CONDS_WAITING: [QuestCondType; 6] = [
-        QuestCondType::LuaNotify,
+    const M5_CONDS_WAITING: [QuestCondType; 5] = [
         QuestCondType::CurClimate,
         QuestCondType::PlayerEnterRegion,
         QuestCondType::AvatarCanChangeElement,
@@ -460,6 +474,34 @@ mod tests {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");
         }
+    }
+
+    #[test]
+    fn lua_notify_cond_matches_the_raised_key() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let waiting = |params: &[i64]| QuestCond {
+            kind: TypeName::Known(QuestCondType::LuaNotify),
+            params: params.to_vec(),
+            ..QuestCond::default()
+        };
+        let holds = |world: &World, params: &[i64]| {
+            let cx = CondCx {
+                world,
+                player,
+                main: MainQuestId(1),
+            };
+            lua_notify(&cx, &waiting(params))
+        };
+
+        assert!(!holds(&world, &[42]));
+        assert!(holds(&world, &[0]));
+
+        world.entity_mut(player).insert(LuaNotifyParam(42));
+        assert!(holds(&world, &[42]));
+        assert!(!holds(&world, &[41]));
+        assert!(!holds(&world, &[0]));
+        assert!(!holds(&world, &[]));
     }
 
     #[test]
