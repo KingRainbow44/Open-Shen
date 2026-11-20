@@ -8,7 +8,7 @@ use open_shen_proto::game::{
     SetPlayerHeadImageRsp, SetPlayerNameReq, SetPlayerNameRsp, SetPlayerSignatureReq,
     SetPlayerSignatureRsp, UnlockNameCardNotify,
 };
-use open_shen_resources::ConstValues;
+use open_shen_resources::{ConstValues, ProfilePictureUnlockType};
 use open_shen_types::{AvatarId, ItemId};
 
 use super::audit::{self, AuditKind};
@@ -228,10 +228,41 @@ pub(crate) fn grant_default_name_card(world: &mut World, player: Entity) {
     rebuild_shared(world, player);
 }
 
-pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId) {
-    if let Some(mut profile) = world.get_mut::<Profile>(player) {
-        profile.pictures.insert(picture);
+/// Every picture row of `kind` whose `unlockParam` is `param`; silent, no 7.2 notify is mapped.
+pub fn unlock_pictures(
+    world: &mut World,
+    player: Entity,
+    kind: ProfilePictureUnlockType,
+    param: u32,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    for row in data.avatar().profile_pictures.iter() {
+        if row.unlock_type == kind && row.unlock_param == param {
+            unlock_picture(world, player, ProfilePictureId(row.id));
+        }
     }
+}
+
+/// Repairs a save from before pictures were unlocked: the default ones and each owned avatar's.
+pub(crate) fn backfill_pictures(world: &mut World, player: Entity) {
+    unlock_pictures(world, player, ProfilePictureUnlockType::ByDefault, 0);
+    let by_avatar = ProfilePictureUnlockType::ByAvatar;
+    for avatar_id in crate::avatar::ids(world, player) {
+        unlock_pictures(world, player, by_avatar, avatar_id.0);
+    }
+    rebuild_shared(world, player);
+}
+
+/// An unlocked picture is left alone, so the save is not marked changed.
+pub fn unlock_picture(world: &mut World, player: Entity, picture: ProfilePictureId) {
+    let Some(profile) = world.get::<Profile>(player) else {
+        return;
+    };
+    if profile.pictures.contains(&picture) {
+        return;
+    }
+    let mut profile = world.get_mut::<Profile>(player).expect("read above");
+    profile.pictures.insert(picture);
 }
 
 /// Sets an audited text, rebuilds the card and tells the client.
@@ -281,6 +312,7 @@ pub(crate) fn rebuild_shared(world: &mut World, player: Entity) {
         return;
     };
     default_head_image(world, player);
+    default_picture(world, player);
     let level = props::level(world, player);
     let world_level = props::prop(world, player, PlayerProp::WorldLevel).max(0) as u32;
     let mp_setting = props::prop(world, player, PlayerProp::MpSettingType) as i32;
@@ -325,6 +357,35 @@ fn default_head_image(world: &mut World, player: Entity) {
     let mut profile = world.get_mut::<Profile>(player).expect("checked above");
     profile.head_image.avatar_id = avatar_id;
     profile.head_image.costume_id = 0;
+}
+
+/// An unset picture wears the head avatar's once unlocked; 3.4 has no picture to follow.
+fn default_picture(world: &mut World, player: Entity) {
+    let Some(profile) = world.get::<Profile>(player) else {
+        return;
+    };
+    let head = profile.head_image;
+    if head.picture != ProfilePictureId(0) || head.avatar_id == AvatarId(0) {
+        return;
+    }
+
+    let Some(picture) = avatar_picture(world, player, head.avatar_id) else {
+        return;
+    };
+    let mut profile = world.get_mut::<Profile>(player).expect("read above");
+    profile.head_image.picture = picture;
+}
+
+fn avatar_picture(world: &World, player: Entity, avatar_id: AvatarId) -> Option<ProfilePictureId> {
+    let profile = world.get::<Profile>(player)?;
+    let data = &world.resource::<GameData>().0;
+    data.avatar()
+        .profile_pictures
+        .iter()
+        .filter(|row| row.unlock_type == ProfilePictureUnlockType::ByAvatar)
+        .filter(|row| row.unlock_param == avatar_id.0)
+        .map(|row| ProfilePictureId(row.id))
+        .find(|picture| profile.pictures.contains(picture))
 }
 
 /// Bridges watch these with `Changed`, so an equal value is not written back.
@@ -448,14 +509,18 @@ fn on_set_head_image(
     }
 }
 
-/// Official: a formal avatar of the roster; avatars wear no costume until the wardrobe exists.
+/// Official: a formal avatar of the roster, wearing its picture; no costume until the wardrobe.
 fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Result<(), Retcode> {
     if crate::avatar::by_id(world, player, avatar_id).is_none() {
         return Err(Retcode::CAN_NOT_FIND_AVATAR);
     }
+    let picture = avatar_picture(world, player, avatar_id).unwrap_or_default();
     let mut profile = world.get_mut::<Profile>(player).ok_or(Retcode::FAIL)?;
-    profile.head_image.avatar_id = avatar_id;
-    profile.head_image.costume_id = 0;
+    profile.head_image = HeadImage {
+        avatar_id,
+        costume_id: 0,
+        picture,
+    };
     rebuild_shared(world, player);
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
@@ -488,13 +553,16 @@ fn on_get_all_name_cards(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::Birthday as BirthdayMessage;
+    use open_shen_proto::game::{ActionReasonType, Birthday as BirthdayMessage};
     use open_shen_resources::ConstValueRow;
 
     use super::*;
+    use crate::avatar::{self, AddNotify};
     use crate::basic::audit::AuditRules;
     use crate::basic::born::set_born_data;
-    use crate::basic::testing::{AETHER, Harness};
+    use crate::basic::testing::{
+        AETHER, AETHER_PICTURE, DEFAULT_PICTURE, Harness, OTHER_AVATAR, OTHER_PICTURE,
+    };
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
         BirthdayMessage {
@@ -758,5 +826,57 @@ mod tests {
             field: ProfileField::HeadImage,
         };
         assert!(harness.events().contains(&changed));
+    }
+
+    fn obtain_other(harness: &mut Harness) {
+        let player = harness.player;
+        let (reason, notify) = (ActionReasonType::ADD_AVATAR, AddNotify::Skip);
+        avatar::obtain(&mut harness.world, player, OTHER_AVATAR, reason, notify);
+    }
+
+    #[test]
+    fn obtaining_an_avatar_unlocks_its_picture() {
+        let mut harness = Harness::spawned();
+        obtain_other(&mut harness);
+
+        let profile = harness.world.get::<Profile>(harness.player).unwrap();
+        assert_eq!(profile.pictures, BTreeSet::from([OTHER_PICTURE]));
+    }
+
+    #[test]
+    fn login_backfills_the_default_pictures_and_each_owned_avatars() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        obtain_other(&mut harness);
+        let mut profile = harness.world.get_mut::<Profile>(player).unwrap();
+        profile.pictures.clear();
+        profile.head_image.picture = ProfilePictureId(0);
+        harness.sent();
+
+        harness.login();
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        let backfilled = BTreeSet::from([AETHER_PICTURE, DEFAULT_PICTURE, OTHER_PICTURE]);
+        assert_eq!(profile.pictures, backfilled);
+        assert_eq!(profile.head_image.picture, AETHER_PICTURE);
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        let worn = card.profile_picture.as_ref().unwrap();
+        assert_eq!(worn.picture_id, AETHER_PICTURE.0);
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_head_image_wears_the_chosen_avatars_picture() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        obtain_other(&mut harness);
+
+        let set = set_head_image(&mut harness, OTHER_AVATAR);
+        assert_eq!(set.retcode, Retcode::SUCC.0);
+        assert_eq!(set.profile_picture.unwrap().picture_id, OTHER_PICTURE.0);
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        let worn = card.profile_picture.as_ref().unwrap();
+        assert_eq!(worn.picture_id, OTHER_PICTURE.0);
     }
 }

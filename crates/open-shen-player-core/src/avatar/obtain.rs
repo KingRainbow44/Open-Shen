@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, AddNoGachaAvatarCardNotify, AddNoGachaAvatarCardTransferItem, AvatarAddNotify,
 };
-use open_shen_resources::{AvatarTables, QualityType, ResourcePack};
+use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, ResourcePack};
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
 use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
+use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{EquipInit, grant, grant_equipment};
 
@@ -98,6 +99,8 @@ pub fn obtain(
     let mut player_entity = world.entity_mut(player);
     let mut roster = player_entity.entry::<Roster>().or_default().into_mut();
     roster.0.insert(avatar_id, avatar);
+    let by_avatar = ProfilePictureUnlockType::ByAvatar;
+    profile::unlock_pictures(world, player, by_avatar, avatar_id.0);
     if notify == AddNotify::Send {
         send_add_notify(world, player, avatar);
     }

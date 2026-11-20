@@ -87,6 +87,13 @@ pub fn count(world: &World, player: Entity) -> usize {
         .map_or(0, |roster| roster.0.len())
 }
 
+pub fn ids(world: &World, player: Entity) -> Vec<AvatarId> {
+    world
+        .get::<Roster>(player)
+        .map(|roster| roster.0.keys().copied().collect())
+        .unwrap_or_default()
+}
+
 /// Unlocked constellations of the current depot.
 pub fn talent_count(world: &World, avatar: Entity) -> u32 {
     world

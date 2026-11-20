@@ -11,9 +11,10 @@ use open_shen_resources::{
     EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
     ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable,
     OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow,
-    PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack, SpecialFurnitureType, Table,
-    TalentMixin, TalentType, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ProfilePictureRow, ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType,
+    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -125,6 +126,13 @@ pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
     10750, 11725, 12725, 13775, 14875,
 ];
+/// The 7.2 travelers' pictures, unlocked by their avatar ids.
+pub(crate) const AETHER_PICTURE: ProfilePictureId = ProfilePictureId(1);
+pub(crate) const LUMINE_PICTURE: ProfilePictureId = ProfilePictureId(2);
+/// Made up, unlocked by `OTHER_AVATAR`.
+pub(crate) const OTHER_PICTURE: ProfilePictureId = ProfilePictureId(990_001);
+/// The 7.2 `PROFILE_PICTURE_UNLOCK_BY_DEFAULT` picture with an icon.
+pub(crate) const DEFAULT_PICTURE: ProfilePictureId = ProfilePictureId(900_003);
 /// The 7.2 picture of `PICTURE_ITEM`.
 pub(crate) const ITEM_PICTURE: ProfilePictureId = ProfilePictureId(99_999);
 /// The 7.2 item that unlocks `ITEM_PICTURE` on gain.
@@ -200,6 +208,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -350,6 +359,27 @@ fn affix_rows() -> Vec<ReliquaryAffixRow> {
         affix(901021, 2, FightProp::Hp, 209.13),
         affix(901031, 3, FightProp::HpPercent, 0.0408),
         affix(901051, 5, FightProp::Attack, 13.62),
+    ]
+}
+
+fn profile_picture_rows() -> Vec<ProfilePictureRow> {
+    let picture = |id: ProfilePictureId, unlock_type, unlock_param| ProfilePictureRow {
+        id: id.0,
+        unlock_type,
+        unlock_param,
+    };
+    let by_avatar =
+        |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+    vec![
+        by_avatar(AETHER_PICTURE, AETHER),
+        by_avatar(LUMINE_PICTURE, LUMINE),
+        by_avatar(OTHER_PICTURE, OTHER_AVATAR),
+        picture(DEFAULT_PICTURE, ProfilePictureUnlockType::ByDefault, 0),
+        picture(
+            ITEM_PICTURE,
+            ProfilePictureUnlockType::ByItem,
+            PICTURE_ITEM.0,
+        ),
     ]
 }
 
