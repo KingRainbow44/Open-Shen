@@ -1284,3 +1284,8 @@ None.
   refresh finishing a quest from a recorded settle, a quest started inside that refresh ignoring
   it, the unsettled save failing its quest at login, and the real-pack test now runs the born
   step. Act I stays partial: 306 to 308 wait on trial avatars.
+- [11-20-2026] (02:50:18) Second review fixes on `feat/player-quest-opening-chain`, after merging
+  main: the login refresh holds the op queue across `refresh_all` and the settle clear (official
+  `refreshAllQuestProgress` under one `QuestOperatorGuard`), so a quest a refresh finish or fail
+  accepts starts after the record is cleared and reads 0. Test
+  `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, seen failing first.
