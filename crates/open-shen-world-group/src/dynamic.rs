@@ -12,7 +12,7 @@ use crate::load::{
 use crate::scripts::SceneScripts;
 use open_shen_world_scene::scene::scene_entity;
 
-/// Runtime only, as official: quest state registers again on `PlayerPhase::Spawned` (058).
+/// Runtime only, as official: only the quest begin execs a login rollback reruns register again.
 #[derive(Resource, Debug, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
 
