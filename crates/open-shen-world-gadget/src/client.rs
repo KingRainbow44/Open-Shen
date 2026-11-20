@@ -5,11 +5,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
-use open_shen_proto::Command;
 use open_shen_proto::game::{
     EvtCreateGadgetNotify, EvtDestroyGadgetNotify, EvtLocalGadgetOwnerLeaveSceneNotify,
     ForwardType, GadgetBornType, Vector, VisionType,
 };
+use open_shen_proto::{Command, ENTITY_CLIENT_MARK};
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{CreatureDied, Life};
@@ -66,6 +66,10 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         refuse(ctx.uid, &notify, "names no gadget");
         return;
     };
+    if !carries_client_mark(notify.entity_id, ENTITY_CLIENT_MARK) {
+        refuse(ctx.uid, &notify, "has no client mark");
+        return;
+    }
 
     let transform = Transform {
         pos: vec3(notify.init_pos.as_ref()),
@@ -227,6 +231,11 @@ fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionL
         GadgetType::from_name(&row.gadget_type),
         vision_level(world, &row.vision_level),
     ))
+}
+
+/// Official refuses an id without the client's mark; while none is recovered (0) any id passes.
+fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
+    mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
 
 fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
@@ -504,6 +513,18 @@ mod tests {
             (&gone[0].0, gone[0].1.entity_list.as_slice()),
             (&Recipient::Player(GUEST), &[ARROW][..])
         );
+    }
+
+    #[test]
+    fn an_id_must_carry_the_client_mark_once_one_is_recovered() {
+        let marked = EntityId::new(EntityCategory::Gadget, 0x30_0444)
+            .unwrap()
+            .raw();
+        let unmarked = EntityId::new(EntityCategory::Gadget, 0x444).unwrap().raw();
+
+        assert!(carries_client_mark(unmarked, 0));
+        assert!(carries_client_mark(marked, 0x30_0000));
+        assert!(!carries_client_mark(unmarked, 0x30_0000));
     }
 
     #[test]
