@@ -66,8 +66,9 @@ game's chat commands talk through.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, log a friend out,
     then open the list the next day; the friend shows offline for one day (`param`).
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, friend B logs in
-    alone in their own world; A's friend list offers to join B's world. B enters a domain and
-    relogs there; A's list no longer offers it.
+    alone in their own world; A's friend list offers to join B's world. B joins C's world; A's
+    list still offers it (official). B enters a story quest domain; A reopens the list and it no
+    longer offers it, then offers it again once B is back in the open world.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq` and
     `DeleteFriendReq`, A deletes friend B; B's list drops A without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, set a friend

@@ -42,12 +42,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `[resources]` as `resources`.
 - `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
-  cap `[multi.social]` sets left unread; `MissingConst`; the real-pack test of the 7.2 caps and
-  the chat length.
+  cap `[multi.social]` sets left unread; `MissingConst`; `DungeonPlayers` (2 for a
+  `DUNGEON_CHESS` match, else 4); the real-pack test of the 7.2 caps, the chess size and the chat
+  length.
   - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
     200 as its cap next to the count.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
-  area read into `Limits` on a blocking thread, the mail, social
+  and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, node presence with the `services` and `partitions` endpoints) and
   `MultiError`.
@@ -64,7 +65,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
-  limits, the item caps (20 for admin and global mails as official muip, 50 for game mails), the
+  limits, the item caps (20 for admin and global sends as official muip, 50 for game mails and a
+  stored global reloaded), the
   mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates,
   the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
@@ -98,8 +100,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general and
   card game) with their confirm, dismissal and AI seat; `MatchEffect`, `RemoveReason`,
   `MatchError`.
-- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, the other kinds
-  refused until their table data or duel host exists; a pool left idle dropped after each pass),
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, sized by
+  `DungeonPlayers`, the other kinds refused until their table data or duel host exists; a pool
+  left idle dropped after each pass),
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
@@ -108,6 +111,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     host opens the domain team at the entrance, and all three enter together.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription. In
     the same setup, C declines; C's matching stops and the host keeps matching.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS` domain; only one guest
+    is offered to the host, and the third player waits for another match.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and

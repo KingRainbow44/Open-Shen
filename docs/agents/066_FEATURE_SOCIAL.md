@@ -239,11 +239,20 @@ costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind b
 reach other players yet.
 
 `PlayerBrief.mp_available` (field 16, human answer: an additive field) is official
-`fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from 033's
-availability probe (`coop::judge::guest_can_apply` with no host, as `GetPlayerMpModeAvailabilityReq`
-answers), true when it passes. Official also counts `MP_IS_BLOCK` (1226) as available; the probe
-never answers it. Official publishes no brief when availability alone changes
-(`refreshMpModeAvailability` only sets the prop), so neither does this.
+`fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from
+`coop::judge::mp_mode_available`, official 3.4 `Player::checkMpModeAvailability` as far as built.
+Official asks each player component and none of them looks at the world's player count, whose
+world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
+guest in another world and a player with no scene yet (login) are all available, so it is not the
+applicant check `guest_can_apply`. Built: `PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or
+`DUNGEON_DREAMLAND` dungeon. Not built, so never refusing yet: the `IsMpOpen` const switch, its
+banned co-op dungeon list and its check of the destination dungeon, `PlayerSceneComp`'s started
+gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene, `PlayerMpComp`'s MP block (official
+counts `MP_IS_BLOCK`, 1226, as available anyway), `PlayerQuestComp`'s co-op blocking quests,
+`PlayerAvatarComp`'s locked team and `PlayerActivityComp`'s running activity plays. Official
+refreshes it on the events that can move it; here a scene change (a changed `ScenePresence`)
+whose availability differs from the last published one (`LastPublished.mp_available`) marks the
+brief for the pass's publish, so entering or leaving a plot dungeon reaches the friend list.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -602,7 +611,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
   players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
 - [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
-  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach 033's probe, so the own
+  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, so the own
   detail answers it unset until the game hands it over.
 
 ## Open questions
@@ -684,3 +693,9 @@ None.
   characters (`CONST_VALUE_MP_CHAT_PARAM` slot 1), no control character or emoji; multi runs
   the same check. Friend, ask and blacklist caps come from the pack (036). New tests were seen
   failing first; four in-game checks added, unrun.
+- [11-20-2026] (01:52:14) Fix review, against official 3.4: `mp_available` is
+  `coop::judge::mp_mode_available`, official `checkMpModeAvailability` as far as built (a plot or
+  dreamland dungeon refuses), no longer the applicant check `guest_can_apply`, which refused a host
+  with guests, a guest in another world and every login brief (published before the scene exists).
+  A scene change that moves it republishes the brief. Tests rewritten to the official meaning and
+  seen failing first; the friend list in-game check is reworded, unrun.

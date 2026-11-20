@@ -80,7 +80,8 @@ index of layouts 075 publishes (below).
 - `022_SERVER_FACADE`: config loading; `pub async fn run(config, broker, shutdown)` entry shape.
 - `003_TYPES`: `Uid`, `ItemId`, `UnixMillis`, `Retcode`.
 - `017_RESOURCES_TABLES`: `Area::Item`, whose `ConstValues` carry `CONST_VALUE_MAIL_MAX_NUM`;
-  the `Server/ActivitySchedule` overlay rows (062), the only source of pack calendar entries.
+  `Area::Dungeon`, whose `DungeonRow.dungeon_type` gives 037's match sizes; the
+  `Server/ActivitySchedule` overlay rows (062), the only source of pack calendar entries.
 - `075_FEATURE_HOME`: `BlueprintCall::{Publish, Lookup, Delete}`, `LookupPurpose`,
   `on_blueprint_reply`, the layout as `HomeSceneArrangementInfo` bytes.
 - `029_DBGATE`: subjects `R.dbgate.offline_op.append` (`AppendOfflineOpReq { uid, kind, payload,
@@ -584,7 +585,8 @@ Rules (agent unless cited):
   muip `sendMail` limits. Over 20 attachments on an admin or global mail is
   `MAIL_ITEM_NUM_EXCEED`, as official `addRedisMailByMuip` answers 1303 past 20 (human answer);
   a game mail keeps the agent cap of 50, since official `addRedisMailByGame` checks none.
-  Template arguments have
+  `send_global` checks the admin cap; a stored global mail is reloaded under the old 50, so one
+  sent before the cap dropped to 20 is still delivered. Template arguments have
   no official limit and only meet the byte budget above.
 
 Send (`R.multi.mail.send`), from the game's `SendMail` and `SendOverflowMail` executors (065)
@@ -1397,12 +1399,13 @@ friend_caps_at_ask = false  # official checks friend caps at accept only
 
 Mail caps are read from `ConstValueExcelConfigData` (`CONST_VALUE_MAIL_MAX_NUM`), which 017 loads
 as `ConstValues` in `Area::Item`, so multi reads the game's `[resources]` and `run` loads
-`Area::Item` alone on a blocking thread, after the twin and partition count checks; the social
-caps come from the same table (above). `MailExcelConfigData` is not one of 017's tables, so
+`Area::Item` and `Area::Dungeon` on a blocking thread, after the twin and partition count checks;
+the social caps come from the same table (above), and the dungeon rows give 037's match sizes
+(`DungeonPlayers`, 2 for `DUNGEON_CHESS`). `MailExcelConfigData` is not one of 017's tables, so
 template `expireDays` is still not read. Services take their caps as arguments
 (`MailService::new(broker, config, caps)`, `SocialService::new(broker, config, limits)`), so their
-tests pass caps directly. Not loaded yet, though the human answer names them: the match rules
-(037's dungeon sub types, `MatchNewRuleExcelConfigData`, `MpPlayMatchExcelConfigData`; no 017
+tests pass caps directly. Not loaded yet, though the human answer names them: the rest of the match
+rules (037's dungeon sub types, `MatchNewRuleExcelConfigData`, `MpPlayMatchExcelConfigData`; no 017
 table and unconfirmed field names) and the `Server/ActivitySchedule` overlay (no reader in
 `open-shen-resources`).
 
@@ -1904,3 +1907,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   already expired at its window's end. The compose files mount the pack in multi. Not built:
   the match rules and the activity schedule overlay (no tables to load). New tests were seen
   failing first; three in-game checks added, unrun.
+- [11-20-2026] (01:52:14) Fix review: a stored global mail loads under the old 50-item cap
+  (`send_global` keeps the admin 20), so one stored before the cap dropped is still delivered;
+  multi also loads `Area::Dungeon` for 037's `DUNGEON_CHESS` match cap; `R.dbgate.player.exists`
+  is in 011's catalogue and the removed `chat_text_max_bytes` in the changelog. New tests were
+  seen failing first.

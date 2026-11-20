@@ -466,8 +466,9 @@ Agent picks from the build:
   already holds.
 - Team pools fill in uid order; a dismissed team's remaining members keep their place and
   `begin`. A unit in a confirming team that is removed or expires dismisses the team.
-- The service accepts dungeon units only, at the cap of 4 and without the new player rule:
-  multi loads no pack yet (036's open task), so `DUNGEON_CHESS`'s cap of 2, the
+- The service accepts dungeon units only, without the new player rule, at the cap official
+  `DungeonMatchUnit::initMaxPlayers` gives: 2 for a `DUNGEON_CHESS` dungeon, else 4, from the
+  `Area::Dungeon` rows multi loads beside `Area::Item` (`DungeonPlayers`). The
   `MatchNewRuleExcelConfigData` rows, `MpPlayMatchExcelConfigData.maxPlayers` and the general
   player counts are not known to it; mp play, general and card game units are answered
   `MP_MATCH_PLAY_NOT_OPEN` (the card game also waits on the duel creation below). The pure pool
@@ -773,6 +774,8 @@ Unit tests:
 - `an_agreed_guests_slot_expires_after_360_s`
 - `a_host_finishes_when_its_world_reaches_the_cap`
 - `a_chess_dungeon_caps_at_two`
+- `a_chess_dungeon_matches_two_players_and_any_other_four` (`DungeonPlayers` from dungeon rows)
+- `a_chess_dungeons_pool_takes_two_players`
 - `a_host_times_out_after_an_hour_without_guests`
 - `an_unsynced_unit_is_removed_after_20_s`
 - `the_new_player_rule_keeps_the_last_slot_for_an_experienced_player` (golden cases from
@@ -941,3 +944,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `MpPlayMatchExcelConfigData`, the general counts) are still not loaded: no 017 table reads
   them and the new rule fields are unconfirmed (Tests above), so the pools keep the dungeon-only
   rules.
+- [11-20-2026] (01:52:14) Fix review of 036's answer batch: multi loads `Area::Dungeon` too, and a
+  `DUNGEON_CHESS` dungeon's pool takes 2 players (`DungeonPlayers`, official `initMaxPlayers`),
+  asserted against the 7.2 pack; the sub type and the other match tables stay unloaded. New tests
+  were seen failing first.
