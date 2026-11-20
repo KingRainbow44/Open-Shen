@@ -22,7 +22,7 @@ use open_shen_world_scene::enter::{
 };
 use tracing::{debug, warn};
 
-use super::born::AwaitingBornData;
+use super::born::{AwaitingBornData, auto_born};
 use super::driver::LoginError;
 use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
@@ -240,7 +240,7 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     Ok(())
 }
 
-/// A player with no avatar gets the born screen instead; the burst and entry wait for its answer.
+/// A player with no avatar gets the born screen, or with `AutoBorn` is born here and enters.
 fn enter_or_await_born(
     cx: &mut WorldCx<'_>,
     input: &LoginInput,
@@ -252,7 +252,8 @@ fn enter_or_await_born(
         .registry
         .plugins()
         .contains(&open_shen_player_core::PLUGIN.name);
-    if with_player_core && avatar::count(cx.world, player) == 0 {
+    let unborn = with_player_core && avatar::count(cx.world, player) == 0;
+    if unborn && !auto_born(cx.world, player, uid) {
         cx.world.entity_mut(player).insert(AwaitingBornData);
         let notify = DoSetPlayerBornDataNotify::default();
         cx.world
