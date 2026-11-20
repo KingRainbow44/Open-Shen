@@ -5,7 +5,8 @@ use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop}
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
-use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish};
+use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish, state};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
@@ -341,6 +342,10 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
         }
 
         QuestAction::FINISH => {
+            // An ended step stays in the book until its main ends, and a finish of it is a no-op.
+            if state(world, player, quest) != QuestState::Unfinished {
+                return Err(refused(QuestError::NotLive(quest)));
+            }
             force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
             Ok(vec![format!("finished quest {quest}")])
         }
@@ -402,7 +407,6 @@ mod tests {
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
-    use open_shen_player_quest::state::QuestState;
     use open_shen_resources::{
         AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
         QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
@@ -820,13 +824,22 @@ mod tests {
         let mut quests = QuestWorld::new();
 
         let refused = quests.run(QuestAction::FINISH, NEXT, false);
+        let unstarted = quests.state(NEXT);
         let unset = quests.run(QuestAction::NONE, FIRST, false);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        quests.run(QuestAction::FINISH, FIRST, false).unwrap();
+        let again = quests.run(QuestAction::FINISH, FIRST, false);
 
-        let not_live = ExecError::QuestRefused("quest 90102 is not live".to_owned());
-        assert_eq!(refused, Err(not_live));
+        let not_live = |quest| {
+            Err(ExecError::QuestRefused(format!(
+                "quest {quest} is not live"
+            )))
+        };
+        assert_eq!(refused, not_live(NEXT));
+        assert_eq!(unstarted, QuestState::None);
         let unset_text = "quest refused: the action is neither accept nor finish";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
-        assert_eq!(quests.state(NEXT), QuestState::None);
+        assert_eq!(again, not_live(FIRST));
     }
 
     /// An avatar of `player` with 1000 max HP, alive and full, on the field at `slot` if any.
