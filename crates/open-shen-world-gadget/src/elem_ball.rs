@@ -112,16 +112,25 @@ fn vec3(vector: Option<&Vector>) -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::seam::Avatar;
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_proto::game::{AbilityActionGenerateElemBall, Vector};
-    use open_shen_resources::{
-        ActionKind, ConfigTypeName, DropElemBallType, DynamicFloat, ElemBallParams, ItemUse,
-        ItemUseOp,
+    use open_shen_proto::game::{
+        AbilityActionGenerateElemBall, AbilityAppliedAbility, AbilityInvocationsNotify,
+        AbilityInvokeArgument, AbilityInvokeEntry, AbilityInvokeEntryHead, AbilityMetaAddAbility,
+        AbilityMetaModifierChange, AbilityString, ForwardType, ModifierAction, Vector, VisionType,
+        ability_string,
     };
-    use open_shen_types::{ItemId, Uid, Vec3};
-    use open_shen_world_ability::InstancedAbilityId;
+    use open_shen_resources::{
+        ActionKind, Area, ConfigTypeName, DropElemBallType, DynamicFloat, ElemBallParams, ItemUse,
+        ItemUseOp, LocalId, ResourcePack, ResourcesConfig,
+    };
+    use open_shen_types::{AvatarId, EntityCategory, ItemId, SkillId, Uid, Vec3};
+    use open_shen_world_ability::{AvatarSkillStarted, InstancedAbilityId};
     use open_shen_world_scene::aoi::Visibility;
-    use open_shen_world_scene::entity::Transform;
+    use open_shen_world_scene::authority::AuthorityRule;
+    use open_shen_world_scene::entity::{
+        SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities,
+    };
     use open_shen_world_scene::kind::SceneBigWorld;
 
     use super::*;
@@ -340,5 +349,205 @@ mod tests {
         fixture.generate(&lost, &payload(Vec3::ZERO));
 
         assert!(fixture.particles().is_empty());
+    }
+
+    const TRAVELER: AvatarId = AvatarId(10_000_007);
+    const ANEMO_PARTICLE: ItemId = ItemId(2021);
+
+    /// The harness over the real pack's tables; None while `OPEN_SHEN_TEST_PACK` is unset.
+    fn real_harness() -> Option<Harness> {
+        let Some(path) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return None;
+        };
+
+        let areas = [
+            Area::Avatar,
+            Area::Weapon,
+            Area::Item,
+            Area::Scene,
+            Area::Monster,
+            Area::Gadget,
+            Area::Npc,
+            Area::Ability,
+            Area::Drop,
+            Area::Dungeon,
+        ];
+        let data = ResourcePack::load(&ResourcesConfig { path: path.into() }, &areas).unwrap();
+
+        Some(Harness::with_data(&[], data))
+    }
+
+    fn entry(
+        entity_id: u32,
+        head: AbilityInvokeEntryHead,
+        data: AbilityData,
+    ) -> AbilityInvokeEntry {
+        AbilityInvokeEntry {
+            entity_id,
+            head: Some(head),
+            ability_data: data,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..AbilityInvokeEntry::default()
+        }
+    }
+
+    fn add_ability(entity_id: u32, name: &str, id: u32) -> AbilityInvokeEntry {
+        let ability = AbilityAppliedAbility {
+            ability_name: Some(AbilityString {
+                r#type: Some(ability_string::Type::Str(name.to_owned())),
+                ..AbilityString::default()
+            }),
+            instanced_ability_id: id,
+            ..AbilityAppliedAbility::default()
+        };
+        let added = AbilityMetaAddAbility {
+            ability: Some(ability),
+            ..AbilityMetaAddAbility::default()
+        };
+        let head = AbilityInvokeEntryHead::default();
+        entry(
+            entity_id,
+            head,
+            AbilityData::AbilityMetaAddNewAbility(added),
+        )
+    }
+
+    fn add_modifier(entity_id: u32, head: AbilityInvokeEntryHead) -> AbilityInvokeEntry {
+        let change = AbilityMetaModifierChange {
+            action: ModifierAction::ADDED,
+            modifier_local_id: head.modifier_config_local_id,
+            ..AbilityMetaModifierChange::default()
+        };
+        entry(
+            entity_id,
+            head,
+            AbilityData::AbilityMetaModifierChange(change),
+        )
+    }
+
+    fn invoke(harness: &mut Harness, invokes: Vec<AbilityInvokeEntry>) {
+        let notify = AbilityInvocationsNotify {
+            invokes,
+            ..AbilityInvocationsNotify::default()
+        };
+        harness.notify(OWNER, notify);
+    }
+
+    #[test]
+    fn the_logged_7_2_tap_invoke_starts_the_anemo_traveler_skill_on_the_pack() {
+        let Some(mut harness) = real_harness() else {
+            return;
+        };
+
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+        harness.world.entity_mut(avatar).insert(Avatar {
+            avatar_id: TRAVELER,
+        });
+        let id = harness.entity_id(avatar).raw();
+
+        let cooldown = AbilityInvokeEntryHead {
+            modifier_config_local_id: 2,
+            instanced_modifier_id: 22,
+            instanced_ability_id: 21,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let logged = AbilityInvokeEntryHead {
+            local_id: 131_603,
+            ..cooldown.clone()
+        };
+        let none = AbilityData::Raw {
+            argument: AbilityInvokeArgument::ABILITY_NONE,
+            origin: 0,
+            bytes: Vec::new(),
+        };
+
+        invoke(
+            &mut harness,
+            vec![
+                add_ability(id, "Avatar_Player_UziExplode", 21),
+                add_modifier(id, cooldown),
+                entry(id, logged, none),
+            ],
+        );
+
+        let started = AvatarSkillStarted {
+            avatar,
+            skill_id: SkillId(10_067),
+        };
+        assert_eq!(harness.events::<AvatarSkillStarted>(), [started]);
+    }
+
+    #[test]
+    fn the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack() {
+        let Some(mut harness) = real_harness() else {
+            return;
+        };
+
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, AT);
+
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Monster,
+            transform: Transform {
+                pos: AT,
+                rot: Vec3::ZERO,
+            },
+            visibility: Visibility::Always,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        let meet = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        let monster = spawn_entities(&mut harness.world, vec![(None, spec)], meet).unwrap()[0];
+        let (avatar_id, monster_id) = (
+            harness.entity_id(avatar).raw(),
+            harness.entity_id(monster).raw(),
+        );
+
+        let drop_ball = AbilityInvokeEntryHead {
+            target_id: avatar_id,
+            instanced_ability_id: 30,
+            instanced_modifier_id: 5,
+            modifier_config_local_id: 0,
+            ..AbilityInvokeEntryHead::default()
+        };
+        let generate = AbilityInvokeEntryHead {
+            instanced_modifier_id: 5,
+            local_id: LocalId::ModifierAction {
+                modifier: 0,
+                config: 0,
+                action: 1,
+            }
+            .encode(),
+            ..AbilityInvokeEntryHead::default()
+        };
+
+        invoke(
+            &mut harness,
+            vec![
+                add_ability(avatar_id, "Avatar_Player_UziExplode_Strike_01", 30),
+                add_modifier(monster_id, drop_ball),
+                entry(monster_id, generate, payload(Vec3::ZERO)),
+            ],
+        );
+
+        let world = &mut harness.world;
+        let mut query = world.query::<(&Trifle, &Visibility)>();
+        let owners: Vec<_> = query
+            .iter(world)
+            .filter(|(trifle, _)| trifle.item.item == ANEMO_PARTICLE)
+            .map(|(_, visibility)| *visibility)
+            .collect();
+        assert_eq!(owners.len(), 2, "{owners:?}");
+        assert!(
+            owners
+                .iter()
+                .all(|seen| matches!(seen, Visibility::OwnerOnly { uid, .. } if *uid == OWNER))
+        );
     }
 }

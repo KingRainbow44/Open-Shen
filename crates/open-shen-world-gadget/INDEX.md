@@ -84,7 +84,9 @@ monster weapons and the monster death pipeline.
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
   `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
-  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`.
+  own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
+  tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
+  and `DropBall_Base_1` applied to a monster to two Anemo particles.
   - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
     fly to the avatar, picking them fills the burst bar, and the burst can then be used.
   - [ ] **In-game:** solo, use the Anemo Traveler's skill (tap) on a hilichurl; Anemo particles
@@ -345,7 +347,8 @@ monster weapons and the monster death pipeline.
   `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
-- `src/testing.rs`: Test harness: a world from the real plugins, a small pack, Lua probes.
+- `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
+  `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),
   `Landing`, `split_drops` (one line per weapon or artifact piece), `bag_items`, `Trifle`,
   `drop_origin` (a living monster gives `MONSTER_HIT`, a dead one `MONSTER_DIE`),
