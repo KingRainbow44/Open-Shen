@@ -44,8 +44,7 @@ pub(super) fn heal_hp(
         debug!("{target}: heal of {amount} skipped at full HP without debt");
         return Ok(());
     }
-    // 7.2 hides `HealHP`'s heal tag, so every switch sees an empty one.
-    if avatar && switch_heal(world, target, amount, "") {
+    if avatar && switch_heal(world, target, amount, &params.heal_tag) {
         return Ok(());
     }
     let heal_paying = world.resource::<HpDebtHooks>().heal_paying;

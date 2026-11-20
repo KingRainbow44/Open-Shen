@@ -955,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn clorindes_7_2_heal_switch_reads_its_ratio_and_an_unnamed_tag_check() {
+    fn clorindes_7_2_heal_switch_reads_its_ratio_and_its_heal_tag_check() {
         let sites = sites(
             r#"{ "modifiers": { "UNIQUE_Clorinde_ElementalArt_LifeTimeHandler": {
                    "modifierMixins": [{ "$type": "SwitchHealToHPDebtsMixin", "CNJHPKGJDFF": 2.0,
@@ -978,7 +978,8 @@ mod tests {
         let PredicateParams::Nested(children) = &not.params else {
             panic!("{:?}", not.params);
         };
-        assert_eq!(children[0].kind, PredicateKind::Other);
-        assert_eq!(children[0].type_name.0.as_ref(), "EKFEGIIACOL");
+        assert_eq!(children[0].kind, PredicateKind::HealTag);
+        let own = vec!["Clorinde_ElementalArt_Heal".to_owned()];
+        assert_eq!(children[0].params, PredicateParams::Names(own));
     }
 }

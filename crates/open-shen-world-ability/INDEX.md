@@ -22,7 +22,13 @@ authorities read.
   `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
-  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
+  player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
+  player location).
+  - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at
+    constellation 6, use her burst while its constellation 6 cooldown is ready, standing within
+    40 m of the guest; the guest's avatar returns to the field, and one standing farther away
+    stays down.
   - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a
     weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it;
     particles drop, and the passive does not proc again until its 12 s cooldown ends.
@@ -54,7 +60,9 @@ authorities read.
   damage mixin holds an unread key or predicate (`ByHitBoxType`,
   `ByTargetForwardAndSelfPosition`), an attacker holds `ModifyDamageCountMixin`, the defender
   holds a shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
-  rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack).
+  rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack), or the
+  attacker's or defender's team entity holds `AreaLevelOverrideMixin` (walked as official
+  `AbilityGlobalSubShieldMixin` walks it).
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
     ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
@@ -76,14 +84,20 @@ authorities read.
     `open_shen_world_combat=debug`, hit a monster while
     `TeamAbility_StarSuperconductor_Buff_AddHurt` is on the active avatar; the log says "a 7.2
     damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team
+    ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not
+    modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
+    `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
+    `teamAbilityGroupList`.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
-  `switch_heal` `HealHP` asks first (`debt.rs`; inert while its predicates hold a kind the server
-  cannot read, as 7.2's unnamed heal tag check).
+  `switch_heal` `HealHP` asks first with its heal tag (`debt.rs`; inert while its predicates hold
+  a kind the server cannot read, and its invoke ignored under a heal tag check).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
   - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
@@ -91,8 +105,8 @@ authorities read.
   - [ ] **In-game:** in co-op, the host fights a monster with an elite shield, then the guest
     joins; the guest sees the shield, full until S4 and `ShieldAbsorbed` track the host's hits.
   - [ ] **In-game:** on the 7.2 pack, heal Clorinde from another avatar while her skill is up;
-    the heal lands as HP (the switch stays inert). Once 018 names the heal tag check, the heal
-    becomes Bond of Life instead, and the bond is still there after a relog.
+    the heal becomes Bond of Life instead of HP, while her own skill's heal still lands as HP,
+    and the bond is still there after a relog.
   - [ ] **In-game:** once 018 names `maxHpDebtRatio` and `hpDebtTags` (7.2 hides both), with an
     avatar whose ability holds `LimitHpDebtsByTagMixin`, stack Bond of Life past the limit; the
     bond stops at the cap while the modifier lasts.
@@ -114,7 +128,8 @@ authorities read.
 - `src/exec/predicates.rs`: The 16 Stage 1 predicates as official checks them (`run_predicates`,
   `PredicateCtx`, official target resolution), the S4 hit predicates on `PredicateCtx::hit`
   (`ByAttackTags`, `ByAttackType`, `ByHitElement`, `ByElementReactionType`; false without a
-  hit), `FeatureTags` and `GadgetEntityType`.
+  hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
+  `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
   `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
   order; talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
