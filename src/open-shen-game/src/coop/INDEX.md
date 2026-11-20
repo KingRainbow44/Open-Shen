@@ -34,6 +34,13 @@ the host's kick, the dissolve, and the home claim matching.
   - [ ] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
   - [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
+- `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
+  login burst send at `RANK_MP`, the refresh on a scene change and on quest state changes, sent
+  only when it flips.
+  - [ ] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red
+    badge.
+  - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
+    after leaving the domain it is active again.
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable),
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.

@@ -2,6 +2,7 @@
 
 mod admit;
 mod apply;
+mod availability;
 mod home;
 pub(crate) mod judge;
 mod leave;
@@ -111,6 +112,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);
     r.add(open_shen_player_core::PLUGIN);
     apply::register(r);
+    availability::register(r);
     leave::register(r);
     home::register(r);
 }
