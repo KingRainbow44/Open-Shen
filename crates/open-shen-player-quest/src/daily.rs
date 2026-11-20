@@ -764,7 +764,7 @@ pub(crate) fn set_var(
     Ok(())
 }
 
-/// Official `onDailyTaskFilterCityReq`; not registered yet, so no client reaches it.
+/// Official `onDailyTaskFilterCityReq`: the city is echoed whatever the retcode.
 pub fn on_filter_city(
     world: &mut World,
     ctx: &HandlerCtx,
@@ -1435,6 +1435,27 @@ mod tests {
         let mut open = refreshed();
         let player = open.player;
         assert_eq!(filter_city(&mut open.world, player, 1), Ok(()));
+        assert_eq!(tasks(&open).filter_city, 1);
+    }
+
+    #[test]
+    fn the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal() {
+        let mut open = refreshed();
+        let ctx = open.ctx();
+        let request = |city_id| wire::DailyTaskFilterCityReq {
+            city_id,
+            ..Default::default()
+        };
+
+        let set = on_filter_city(&mut open.world, &ctx, request(1));
+        let missing = on_filter_city(&mut open.world, &ctx, request(9));
+
+        assert_eq!((set.retcode, set.city_id), (Retcode::SUCC.0, 1));
+        assert_eq!(tasks(&open).filter_city, 1);
+        assert_eq!(
+            (missing.retcode, missing.city_id),
+            (Retcode::NOT_FOUND_CONFIG.0, 9)
+        );
         assert_eq!(tasks(&open).filter_city, 1);
     }
 

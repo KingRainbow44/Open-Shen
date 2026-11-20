@@ -36,6 +36,13 @@ pub struct Boosted {
     pub queues: Vec<CompoundQueueData>,
 }
 
+/// What the claim all took, and one retcode per ready compound it could not take.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct CompoundTakeAll {
+    pub taken: Vec<ItemCount>,
+    pub failed: Vec<Retcode>,
+}
+
 pub(crate) fn now_secs(world: &World) -> u32 {
     u32::try_from(world.resource::<WallClock>().now().0 / 1000).unwrap_or(u32::MAX)
 }
@@ -214,6 +221,42 @@ pub fn take(
     item::grant(world, player, &granted, reason());
 
     Ok(granted)
+}
+
+/// The 7.2 claim all (not in 3.4): `take` on each ready compound in id order; the rest wait.
+pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Retcode> {
+    let now = now_secs(world);
+    let ready_ids: Vec<u32> = world
+        .get::<CompoundQueues>(player)
+        .map(|queues| {
+            let finished = queues
+                .queues
+                .iter()
+                .filter(|(_, queue)| ready(queue, now) > 0);
+            finished.map(|(&id, _)| id).collect()
+        })
+        .unwrap_or_default();
+    if ready_ids.is_empty() {
+        return Err(Retcode::COMPOUND_NOT_FINISH);
+    }
+
+    let mut taken = BTreeMap::new();
+    let mut failed = Vec::new();
+    for id in ready_ids {
+        match take(world, player, 0, id) {
+            Ok(lines) => {
+                for line in lines {
+                    roll::add(&mut taken, line.item, line.count);
+                }
+            }
+            Err(retcode) => failed.push(retcode),
+        }
+    }
+
+    Ok(CompoundTakeAll {
+        taken: roll::lines(&taken),
+        failed,
+    })
 }
 
 /// Official `onPlayerCompoundMaterialBoostReq`.
@@ -446,9 +489,20 @@ pub(crate) fn on_take_compound_output(
     ctx: &HandlerCtx,
     req: TakeCompoundOutputReq,
 ) -> TakeCompoundOutputRsp {
-    match take(world, ctx.player, req.compound_group_id, req.compound_id) {
-        Ok(taken) => TakeCompoundOutputRsp {
-            item_list: item_params(&taken),
+    let taken = if req.is_claim_all {
+        take_all(world, ctx.player)
+    } else {
+        take(world, ctx.player, req.compound_group_id, req.compound_id).map(|taken| {
+            CompoundTakeAll {
+                taken,
+                failed: Vec::new(),
+            }
+        })
+    };
+    match taken {
+        Ok(all) => TakeCompoundOutputRsp {
+            item_list: item_params(&all.taken),
+            retcode_list: all.failed.iter().map(|retcode| retcode.0).collect(),
             ..TakeCompoundOutputRsp::default()
         },
         Err(retcode) => TakeCompoundOutputRsp {
@@ -479,6 +533,7 @@ pub(crate) fn on_compound_boost(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::item::{BagLimits, Limit};
     use open_shen_types::UnixMillis;
 
     use super::*;
@@ -548,16 +603,16 @@ mod tests {
         assert_eq!(result, Err(Retcode::RECIPE_LOCKED));
     }
 
-    fn unlock_random(harness: &mut Harness) {
+    fn unlock(harness: &mut Harness, compound_id: u32) {
         let mut entity = harness.world.entity_mut(harness.player);
         let mut queues = entity.entry::<CompoundQueues>().or_default().into_mut();
-        queues.unlocked.insert(RANDOM_COMPOUND);
+        queues.unlocked.insert(compound_id);
     }
 
     #[test]
     fn a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit() {
         let mut harness = Harness::new();
-        unlock_random(&mut harness);
+        unlock(&mut harness, RANDOM_COMPOUND);
         harness.give(RICE, 10);
         harness.give(DROPPED_DISH, 9999);
 
@@ -574,7 +629,7 @@ mod tests {
     #[test]
     fn taking_a_random_compound_into_a_full_bag_keeps_the_queue() {
         let mut harness = Harness::new();
-        unlock_random(&mut harness);
+        unlock(&mut harness, RANDOM_COMPOUND);
         harness.give(RICE, 10);
         enqueue(
             &mut harness.world,
@@ -623,6 +678,114 @@ mod tests {
         let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
         assert_eq!(queues.queues[&COMPOUND].len(), 1);
         assert!(queues.queues[&OTHER_COMPOUND].is_empty());
+    }
+
+    #[test]
+    fn claiming_all_takes_every_finished_output_and_leaves_unfinished_items() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, LOCKED_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 2)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(LOCKED_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let all = take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(all.taken, [line(PROCESSED, 2)]);
+        assert!(all.failed.is_empty());
+        assert_eq!(harness.count(PROCESSED), 2);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert_eq!(queues.queues[&COMPOUND].len(), 1);
+        assert!(queues.queues[&LOCKED_COMPOUND].is_empty());
+    }
+
+    #[test]
+    fn claiming_all_with_nothing_finished_fails_with_not_finish() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+
+        let result = take_all(&mut harness.world, harness.player);
+
+        assert_eq!(result, Err(Retcode::COMPOUND_NOT_FINISH));
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert_eq!(queues.queues[&COMPOUND].len(), 1);
+    }
+
+    #[test]
+    fn claiming_all_rolls_a_ready_random_compound_beside_the_others() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(harness.count(PROCESSED), 1);
+        assert_eq!(harness.count(DROPPED_DISH), 1);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert!(queues.queues.values().all(VecDeque::is_empty));
+    }
+
+    #[test]
+    fn claiming_all_takes_the_rest_when_one_compound_is_refused() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.give(DROPPED_DISH, 9999);
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let all = take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(all.taken, [line(PROCESSED, 1)]);
+        assert_eq!(all.failed, [Retcode::ITEM_EXCEED_LIMIT]);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert!(queues.queues[&COMPOUND].is_empty());
+        assert_eq!(queues.queues[&RANDOM_COMPOUND].len(), 1);
+    }
+
+    #[test]
+    fn a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.give(DROPPED_DISH, 1);
+        let limits = BagLimits {
+            material_kinds: Limit { soft: 1, hard: 10 },
+            ..BagLimits::default()
+        };
+        harness.world.insert_resource(limits);
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let taken = take(&mut harness.world, harness.player, 0, RANDOM_COMPOUND);
+
+        assert_eq!(taken, Ok(vec![line(DROPPED_DISH, 1)]));
+        assert_eq!(harness.count(DROPPED_DISH), 2);
     }
 
     #[test]

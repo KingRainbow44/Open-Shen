@@ -499,7 +499,10 @@ In-game checks, on the module entries in `crates/open-shen-player-quest/src/INDE
 
 ## Open questions
 
-None.
+1. `SaveCoopDialogReq` and `Rsp` have no base command id and no 7.2 mapping: 009's batch 4 found
+   no request in the 7.2 client's coop module carrying a main coop id and a dialog id. Is the
+   request gone from 7.2, or sent from another module? Its handler is not built until a 7.2
+   command is recovered (009 open question 4).
 
 ## Progress
 
@@ -824,3 +827,9 @@ None.
   client: `DailyTaskFilterCityReq` is 4468 (`city_id` 14) and became base command 1740.
   `SaveCoopDialogReq` and `Rsp` are not recovered: the coop module sends no request carrying a main
   coop id and a dialog id.
+- [11-20-2026] (12:12:35) `daily::on_filter_city` is registered (official `onDailyTaskFilterCityReq`
+  checked again: the response echoes the city whatever the retcode, a repeat is 0, an unknown city
+  5, a city whose open quest is unfinished 1333, no notify). Test
+  `the_filter_city_rsp_echoes_the_requested_city_on_success_and_refusal`, seen failing on a
+  `todo!()` handler first; the in-game check is on the `daily.rs` index entry. `SaveCoopDialogReq`
+  is not built: no 7.2 command was recovered, so it is open question 1.

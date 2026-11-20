@@ -108,7 +108,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `DAILY_TASK_START` accepts), `on_event` with `DailyEvent` (owner's own world, the task's
   groups, the finish type's match), progress, the host and guest reward with the daily cap, the
   1800 s delayed unregister flushed at `Leaving`, the score reward, vars with their conds and
-  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and its unregistered handler, and the
+  quest and talk execs, `NOTIFY_DAILY_TASK`, `filter_city` and `DailyTaskFilterCityReq`, and the
   burst.
   - [ ] **In-game:** on an account that finished Mondstadt's commission quest, log in after the
     daily reset; the first refresh's four commissions show in the handbook and on the map.
@@ -118,6 +118,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     is granted once and a second claim is refused.
   - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
     empty and the menu does not hang.
+  - [ ] **In-game:** with two cities' commissions open, pick a city in the commission screen's
+    filter, close the screen and reopen it; the filter still shows that city.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
   common pool is not run live as 7.2 rows have no weights.
