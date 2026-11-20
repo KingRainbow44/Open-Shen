@@ -62,7 +62,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** start the client fresh and log in with a fresh account; the name card page
     marks the default name card as current and lists it as unlocked.
-  - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
+  - [x] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
   - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
     page shows the traveler's picture.
