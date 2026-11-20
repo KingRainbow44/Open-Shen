@@ -10,7 +10,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 ---
 
 - `src/config.rs`: `[gate]` (`GateConfig`, `zero_fresh_transfer_fields` off by default),
-  `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`),
+  `[gate.kcp]` (`KcpSection`, mapped onto `KcpConfig`), `[gate.limits]` (`LimitsConfig`, official
+  500 frames per 5000 ms, `close_on_packet_flood` off by default),
   `max_message_bytes`, `kcp_endpoint` (the advertised `kcp` address, port 0 refused) and
   `load_config` with its checks; `heartbeat_interval` from `[broker] heartbeat_interval_ms`.
 - `src/lib.rs`: `run` (keys, region pad, UDP bind, udp task, the tunnel connector, router, node
@@ -140,18 +141,23 @@ detection, the per-version decode and encode, limits and the operator protocol c
     saw them.
   - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each
     press logs one `undecodable client packet` line with the same `cmd_id`.
-  - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-    compressed and chunked frame counters stay at 0, and the peak packet rate the gate logs at
-    `debug!` stays under `packets_per_window`.
+  - [ ] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes;
+    the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs
+    no `over the rate limit` line.
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no
     frame is dropped as undecodable and no rate-limit close happens.
+  - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run
+    `openstate all` on an account in the opening quests; the gate logs an `over the rate limit,
+    kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line
+    ends in `closing` and the client shows a disconnect (record which prompt).
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace
     lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the
     login burst is under half of the KCP limit.
   - [ ] **In-game:** log in and stay idle for two minutes with `log_packets` on; every `PingReq`
     after the login is forwarded, each `PingRsp` comes from the game, none from the gate, and
     the session stays up.
-- `src/session/limits.rs`: `RateWindow`, the sliding per-session frame count.
+- `src/session/limits.rs`: `RateWindow` and `Judged`, official's per-session receive count: a
+  window from its first frame, judged by the first frame past its end, the limit pro-rated.
 - `src/session/mod.rs`: `SessionInput` (client, tunnel, transport close, kick, account kick),
   `DriverCmd`, `Flush`, `GateShared`, `SessionCore` and `SessionTask`, the per-session loop with
   the token deadline, routing's step in flight and deadline, a flush after every arm, the first

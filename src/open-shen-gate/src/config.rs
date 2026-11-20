@@ -54,9 +54,11 @@ pub struct KcpSection {
 #[serde(default, deny_unknown_fields)]
 pub struct LimitsConfig {
     pub max_head_bytes: usize,
-    /// Client frames, union entries included.
+    /// Client frames, a union counted once, judged per window and pro-rated to its length.
     pub packets_per_window: u32,
     pub window_ms: u64,
+    /// Stricter than official, which logs a flood and keeps the session.
+    pub close_on_packet_flood: bool,
     pub max_union_entries: usize,
     /// Consecutive.
     pub bad_frames_before_close: u32,
@@ -106,8 +108,9 @@ impl Default for LimitsConfig {
     fn default() -> Self {
         Self {
             max_head_bytes: 1024,
-            packets_per_window: 300,
-            window_ms: 1000,
+            packets_per_window: 500,
+            window_ms: 5000,
+            close_on_packet_flood: false,
             max_union_entries: 512,
             bad_frames_before_close: 8,
             token_deadline_ms: 30_000,
@@ -243,7 +246,7 @@ fn validate(config: &GateConfig) -> Result<(), (&'static str, String)> {
     if config.limits.packets_per_window == 0 {
         return Err((
             "limits",
-            "packets_per_window of 0 closes every session".into(),
+            "packets_per_window of 0 floods every window".into(),
         ));
     }
     Ok(())
@@ -300,8 +303,9 @@ mod tests {
         assert_eq!(config.advertise_port, None);
         assert_eq!(config.max_sessions, 10_000);
         assert_eq!(config.limits.max_head_bytes, 1024);
-        assert_eq!(config.limits.packets_per_window, 300);
-        assert_eq!(config.limits.window_ms, 1000);
+        assert_eq!(config.limits.packets_per_window, 500);
+        assert_eq!(config.limits.window_ms, 5000);
+        assert!(!config.limits.close_on_packet_flood);
         assert_eq!(config.limits.max_union_entries, 512);
         assert_eq!(config.limits.bad_frames_before_close, 8);
         assert_eq!(config.limits.token_deadline_ms, 30_000);

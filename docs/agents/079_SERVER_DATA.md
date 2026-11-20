@@ -947,3 +947,22 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown; settled by checking the 7.2 client assets for the scene nav meshes.
   If they are absent, guess only (a mesh fitted to recorded corners).
 - **Recorded:** `[11-20-2026]` plan 032, `feat/game-pathfinding-enter-scene`.
+
+### Gate per-command frequency limits
+
+- **Plans:** `026_GATE_SESSION.md` (`open-shen-gate`, `session/inbound.rs`).
+- **Missing:** official's `CmdFrequencyConfig` rows: per client command, a `frequency_limit` that
+  only logs, a `discard_packet_freq_limit` that drops the packet and a `disconnect_freq_limit`
+  that closes the session, each in packets a second, judged per `check_interval` window. The gate
+  has only the whole-session count today, so no single command is ever dropped or closed on.
+- **Why server-side:** official loads the table from its server database
+  (`DbCmdFrequencyConfigMgr` in hk4e-sources); the client never sees it.
+- **Packets:** none carries the limits. The only signal is the server's reaction to a client that
+  sends one command faster and faster: the session closing (`ServerDisconnectClientNotify`, down,
+  or the KCP close) or its requests going unanswered.
+- **Derivation:** per command, the lowest rate at which requests start going unanswered gives the
+  discard limit and the lowest rate that closes the session gives the disconnect limit; the log
+  limit leaves no trace. Takes a client that can replay one request at a chosen rate.
+- **Recoverable:** guess only, and against a live official server, which this project does not
+  probe.
+- **Recorded:** `[11-20-2026]` `fix/gate-openstate-burst`.

@@ -264,8 +264,9 @@ evict_oldest_pending = false      # true: at a session cap, a connect evicts the
 
 [gate.limits]                     # one KCP message is capped by [gate.kcp], below
 max_head_bytes = 1024             # PacketHead
-packets_per_window = 300          # client frames, union entries included
-window_ms = 1000
+packets_per_window = 500          # client frames, unions counted once; official max_count
+window_ms = 5000                  # official check_interval
+close_on_packet_flood = false     # true closes a flooding session (stricter than official)
 max_union_entries = 512
 bad_frames_before_close = 8       # consecutive
 token_deadline_ms = 30000         # connect -> GetPlayerTokenReq
@@ -299,9 +300,9 @@ pub fn max_message_bytes(kcp: &KcpSection) -> usize;
 ```
 
 `load_config` also refuses `receive_window` under 2 (no room for a message), a `send_window` of
-0 (no segment ever sent), `window_ms` of 0 (the rate limit off), `packets_per_window` or
-`token_deadline_ms` of 0 (every session closed), `max_head_bytes` of 0 (every client frame
-dropped) and `bad_frames_before_close` of 0.
+0 (no segment ever sent), `window_ms` of 0 (the rate limit off), `packets_per_window` of 0
+(every window a flood), `token_deadline_ms` of 0 (every session closed), `max_head_bytes` of 0
+(every client frame dropped) and `bad_frames_before_close` of 0.
 
 `Default` gives the values in the TOML above, so an empty `[gate]` section is valid (022);
 `LimitsConfig` and `KcpSection` take the same attributes. `KcpSection` holds one field per
@@ -325,11 +326,12 @@ included, is dropped until a pending session sends its first segment or idles ou
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
-or seed exists in `[gate]`. Limit defaults are agent picks with no
-official values found except the knob names (`Root.PacketConf check_interval, max_count,
-max_size`). They stay at these values (300 client frames per second) until the in-game checks
-have measured real peaks, and are then tightened from those peaks; the peak rate is logged and
-exported for that purpose.
+or seed exists in `[gate]`. `packets_per_window` and `window_ms` are official
+`Root.PacketConf` `max_count` and `check_interval` defaults (500 per 5000 ms, hk4e-sources
+`config.cpp`). The other limits are agent picks; they stay at these values until the in-game
+checks have measured real peaks, and are then tightened from the peak body sizes the gate logs.
+The peak frame rate is logged and exported to show how close real traffic comes to the official
+limit.
 
 ### Frame codec (`frame.rs`)
 
@@ -447,11 +449,20 @@ For each `SessionInput::Client(message)`, in order:
 
 1. `message.len() > max_message_bytes(&kcp)`: drop, throttled `warn!` (the official gate logs
    "Packet is too large" and keeps the session).
-2. Rate: `RateWindow::hit(now)`; over `packets_per_window` within `window_ms` closes the session
-   with `CloseReason::PacketFreqTooHigh` (official `checkRecvPacketFreqLimit` disconnects too).
-3. `cipher.open`. A `FrameError` drops the frame with throttled `debug!`;
+2. `cipher.open`. A `FrameError` drops the frame with throttled `debug!`;
    `bad_frames_before_close` in a row closes with `CloseReason::ServerKick` (agent).
-4. `PacketHead::decode(head)`; failure drops the frame like step 3.
+3. `PacketHead::decode(head)`; failure drops the frame like step 2.
+4. Rate: `RateWindow::hit(now)` counts the frame, as official `checkRecvPacketFreqLimit` counts
+   each packet `createPacket` parsed. A window opens on its first frame and is judged when a frame
+   lands more than `window_ms` after its start, that frame included: more than
+   `packets_per_window * elapsed / window_ms` is a flood, and the count restarts. Official logs
+   a flood, reports it to the game (`PacketFreqencyExceedNotify`, which the game only logs) and
+   sends the client a `ServerLogNotify`, and keeps the session; it also keeps the old start, so
+   the next frame opens a fresh window. The gate `warn!`s and keeps the session; with
+   `close_on_packet_flood` (stricter than official, off; Open questions) it closes with
+   `CloseReason::PacketFreqTooHigh`. Not built: the `ServerLogNotify`, and official's per-cmd
+   limits from its `CmdFrequencyConfig` table
+   (079#gate-per-command-frequency-limits).
 5. `head.decompressed_len > 0` or `head.total_chunks_count > 1`: compressed or chunked (below).
    Drop, count, throttled `warn!` naming the cmd id. `head.flags != 0`: `trace!` the value.
 6. No version yet: version detection (below). It consumes the frame.
@@ -469,7 +480,7 @@ For each `SessionInput::Client(message)`, in order:
    - anything else, `PingReq` included: `Forward(packet, client_seq)`; the session task passes it
      to `routing.on_client_packet` (027).
 
-Step 2 counts each union entry as one more hit, so a union cannot bypass the rate limit (agent).
+Step 4 counts a union once, as official does: its gate never splits one.
 
 ### Version detection (`detect.rs`)
 
@@ -703,7 +714,7 @@ belongs in the protocol repository (009's overrides).
 | Datagram | 005: handshake, conv, token, peer, connect budget, table size | dropped in KCP |
 | KCP message in | `max_message_bytes(&kcp)` | frame dropped |
 | KCP message out | `max_message_bytes(&kcp)` | close `ServerKick`, `error!` |
-| Rate | `packets_per_window` per `window_ms`, union entries counted | close `PacketFreqTooHigh` |
+| Rate | `packets_per_window` per `window_ms` window, judged at its end, unions counted once | `warn!`; with `close_on_packet_flood`, close `PacketFreqTooHigh` |
 | Frame | magics, lengths, `max_head_bytes` | dropped; repeated: close `ServerKick` |
 | First frame | must be `GetPlayerTokenReq` of an enabled version | close `LoginUnfinished` |
 | Deadlines | `token_deadline_ms`, `login_deadline_ms` (027 arms it) | close `LoginUnfinished` |
@@ -728,7 +739,7 @@ under 022's rules (`open_shen_gate_*`). Labels are bounded: no session id, uid, 
 | `open_shen_gate_raw_invoke_dropped_total` | counter | version, argument | `Raw` invoke entries left out for a receiver on another version; `argument` is the enum name, `unknown` for a value the base enum lacks |
 | `open_shen_gate_kcp_rejections_total` | counter | reason | 005's 11 `Rejection` kinds (`check_code` and `push_too_long` among them), set from `KcpServer::rejections()` once a second with `Counter::absolute` |
 | `open_shen_gate_session_closes_total` | counter | reason | every `KcpEvent::Closed`: a local close by its `CloseReason` in snake case (`server_kick`), the client's own as `peer`, and `idle`, `dead_link`, `wait_snd_max`, `evicted` for 005's other causes |
-| `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one `window_ms`, for tuning the rate limit |
+| `open_shen_gate_peak_frames_per_window` | gauge | none | highest per-session count in one judged window, for tuning the rate limit |
 | `open_shen_gate_largest_body_bytes` | gauge | none | largest encoded outbound body |
 
 ### Session task loop (`session/mod.rs`)
@@ -896,8 +907,9 @@ Unit tests:
   `the_load_watch_follows_inserts_and_lease_drops`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
   `oversized_message_is_dropped_and_the_session_stays`,
-  `rate_over_the_window_closes_with_packet_freq_too_high`,
-  `union_entries_count_towards_the_rate`, `eight_bad_frames_in_a_row_close_the_session`,
+  `a_flood_keeps_the_session_by_default`,
+  `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`,
+  `a_frame_that_does_not_open_is_not_counted`, `eight_bad_frames_in_a_row_close_the_session`,
   `compressed_frame_is_dropped_and_counted`, `chunked_frame_is_dropped_and_counted`,
   `every_ping_is_forwarded`, `union_is_split_in_list_order`,
   `nested_union_entry_is_dropped`, `union_over_the_entry_limit_is_dropped`,
@@ -919,7 +931,11 @@ Unit tests:
   `read_commands_applies_each_line_until_the_end_of_input`,
   `a_remap_request_maps_to_a_remap_command`,
   `broker_requests_for_an_unknown_version_are_answered_fail`.
-- `limits.rs`: `rate_window_slides`, `rate_window_resets_after_idle`.
+- `limits.rs`: `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`,
+  `the_frame_past_the_end_judges_the_window_it_closes`,
+  `the_limit_is_pro_rated_to_how_long_the_window_ran`,
+  `a_window_under_the_limit_restarts_at_the_judging_frame`,
+  `after_a_flood_the_next_frame_judges_a_fresh_window_from_the_old_start`.
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
 - `udp.rs` (loopback socket, real KCP from 005, scripted client):
   `messages_of_one_session_reach_the_session_task_in_order`,
@@ -939,8 +955,8 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   message appears both ways with its direction, union entries marked, in the order the client
   saw them.
 - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-  compressed and chunked frame counters stay at 0, and the peak packet rate the gate logs at
-  `debug!` stays under `packets_per_window`.
+  compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit`
+  line.
 - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame
   is dropped as undecodable and no rate-limit close happens.
 - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines
@@ -1037,6 +1053,13 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
    works with no config. Alternative: `advertise_host: Option<IpAddr>`, unset meaning the bound
    address, a wildcard bind with no `advertise_host` refused at load; one rule for every
    advertised address, at the price of a required key whenever the gate binds a wildcard.
+2. Should a client packet flood close the session by default? 001's standing principle 3 puts
+   rate limits of Open Shen's own infrastructure on by default; official only logs a flood and
+   keeps the session, so a close is stricter than official, which principle 3 puts off by
+   default. Recommendation: keep `close_on_packet_flood` off. The 7.2 client legitimately sends
+   a burst of about 484 `GetWidgetQuickSlotListReq` after a bulk open state change (Progress), so
+   a close punishes a real client, and the `warn!` and the peak metric still expose a flood.
+   Alternative: on by default, with a `packets_per_window` raised above the measured burst.
 
 ## Progress
 
@@ -1111,3 +1134,33 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   `src/proto_ops.rs` in the gate's `INDEX.md` for `proto.remap` and `proto.load_schema`.
 - [11-18-2026] (20:05:05) From 011's branch: the session span also carries `trace`, the login's
   trace id from 027's `Routing`, set when the span is built.
+- [11-20-2026] (07:09:30) `fix/gate-openstate-burst`: the rate limit follows official
+  `checkRecvPacketFreqLimit` (design step 4): 500 frames per 5000 ms by default (official
+  `max_count` and `check_interval`), counted once a frame opens with a decodable head, a union
+  once, a window judged by the first frame past its end with the limit pro-rated. The earlier
+  design's claim that official disconnects was wrong: official logs, reports to the game and keeps
+  the session, so a flood now `warn!`s and keeps it, and `close_on_packet_flood` (off) restores
+  the close. Prompted by 034's `openstate all`: the 7.2 client answered it with a burst of empty
+  `GetWidgetQuickSlotListReq` (6949, mapped by 009 in the same change), which the old 300 a second
+  sliding count closed on after 227 of them (287 in an earlier run), so the log never showed the
+  whole burst. Tests seen failing on `todo!()` stubs first:
+  `limits.rs`'s six window tests and `inbound.rs`'s `a_flood_keeps_the_session_by_default`,
+  `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`
+  and `a_frame_that_does_not_open_is_not_counted`. Not built: official's `ServerLogNotify` to the
+  client on a flood, and its per-cmd limits (079#gate-per-command-frequency-limits). The burst
+  check is the unticked `openstate all` item in `src/open-shen-game/src/console/INDEX.md`.
+- [11-20-2026] (07:25:28) `fix/gate-openstate-burst` review fixes: measured against the 7.2 client
+  on this branch, `openstate all` on a fresh account in the opening quests drew 484
+  `GetWidgetQuickSlotListReq` (none in a union) within 234 ms, and the gate logged `519 frames
+  inside 5.110716755s, over the rate limit, kept (1 so far)` and kept the session, so the burst
+  alone nearly fills official's 500 per 5 s. The console `openstate all` check now expects the
+  session kept, at most one `kept` line; the peak checks expect no `over the rate limit` line
+  instead of a peak under `packets_per_window`, since a judged window can run past `window_ms`.
+  `limits.rs` drops `the_openstate_burst_stays_under_the_official_defaults`, which modelled a
+  guessed burst. The default of `close_on_packet_flood` is Open question 2.
+- [11-20-2026] (07:33:33) `fix/gate-openstate-burst` second review fixes: the console
+  `openstate all` check allows no `over the rate limit` line, since 519 frames in 5.11 s cleared
+  the pro-rated 511 by only 8 and a burst split across two windows floods neither. It and the
+  gate's rate checks run on a freshly started gate, as the warn is throttled per process (1st,
+  2nd, 4th and so on). The limits paragraph gives the peak frame rate its real purpose, and the
+  branch's first Progress stamps are local time.
