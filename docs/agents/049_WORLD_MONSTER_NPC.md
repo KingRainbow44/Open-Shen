@@ -1026,3 +1026,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-20-2026] (05:46:36) 059's quest entity requests: `Npc` and `NpcSpawn` carry
   `parent_quest: MainQuestId` (0 for group NPCs), and `SceneNpcInfo` sends it as
   `parent_quest_id`, with `room_id` read from the room sight's placement.
+- [11-20-2026] (06:45:52) Official gate adopted on `fix/world-group-dead-record-gate`: the dead
+  record of a kill, of `capture` and of 048's `record_left` now goes through world-group's
+  `record_deleted` (official `addDeletedEntityRecord` with `isInitConfigId`), so only a member of
+  the group's current suite stays dead. This replaces the 11-18-2026 (22:03:19) "any script
+  member" choice and the matching text under Apply; a caught env animal outside the current suite
+  is back when its group loads again.

@@ -2144,3 +2144,27 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Not changed here: `on_member_died` and `record_left` still record deaths outside the
   current suite (plan 049's recorded choice), and `spawn_by_config` still keeps the record for
   `ScriptLib.CreateMonster` and `CreateGadget`.
+- [11-20-2026] (06:35:46) Dead record design on `fix/world-group-dead-record-gate`, each official
+  3.4 `Group`: `records::record_deleted(world, from)` (official `addDeletedEntityRecord`) puts a
+  monster or gadget in `GroupRecords::dead` only when `isInitConfigId` holds: the script has a
+  non-zero `init_config.suite` and the group's current suite (`SuiteState::main`, a flow group's
+  disk number indexing `script.suites` as official) lists the config. `on_member_died` (kills)
+  and 048's `gadget::record_left` (removals) both go through it. One-off records stay ungated,
+  as official `onGroupMonsterDieEvent` and `onGroupGadgetDieEvent` record any script one-off.
+  The group clear still reads the living monsters, not the records (official
+  `getMonsterCount`), so a `kill_extra_suite` death clears the group unrecorded. Every
+  successful spawn in `spawn.rs`'s shared `build` drops the member's dead record (official
+  `createMonster` and `createGadget` call `removeDeletedEntityRecord`), which covers
+  `spawn_by_config` and `spawn_member_with_values`, and `refresh_all_monsters` loses its own
+  helper and its current-suite filter on the dead records (official `refreshDeletedMonster` has
+  none). Tests: `a_monster_killed_by_kill_extra_suite_is_not_recorded_and_still_clears_the_group`
+  (was `..._is_recorded_and_clears_the_group`),
+  `a_oneoff_killed_outside_the_current_suite_keeps_only_its_oneoff_record`,
+  `a_spawn_drops_the_members_dead_record` (both spawn paths),
+  `a_gadget_leaving_outside_the_current_suite_is_not_recorded` (world-gadget).
+- [11-20-2026] (06:45:52) Dead record gate built as designed above; the four tests seen failing
+  first. This supersedes the 05:48:12 entry's "not changed here" list and the recording rule
+  under "Deaths and records": a death or removal outside the current suite leaves no dead record,
+  so re-adding an extra suite brings its killed monsters back, and `ScriptLib.CreateMonster`,
+  `CreateGadget` and tide spawns drop the record of what they recreate. In-game checks on
+  `records.rs` and `spawn.rs` in the crate index, unticked.
