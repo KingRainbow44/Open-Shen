@@ -10,7 +10,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 ---
 
 - `args.rs`: `tokenize` (quotes and `\"`), `ArgReader` (numbers, ranges, finite floats, flags,
-  ids or pack names through `Names`), `ArgError`.
+  ids or pack names through `Names`, a sub quest id or a main quest title through `quest`),
+  `ArgError`.
 - `chat.rs`: The chat frontend (feature `feature-social`): `ContactMessage`'s executor, one
   ordered worker per player and login with its `TargetMemory` (a line or answer from an ended
   login is dropped, a `Login` hook ends the old worker), the player's own permissions and text map, `split_reply` (500-character
@@ -29,7 +30,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
-  `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
+  `quest`, `heal`, `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
   as one `OpenStateChangeNotify`.
   - [ ] **In-game:** on a freshly started gate and an account still in the opening quests, run
     `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
@@ -41,10 +42,20 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [ ] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
     rises by ten. Send `give Mystic 1`; the reply lists the candidates and nothing is granted.
 - `exec.rs`: `exec`, one `AdminOp` on a player entity (grant, transfer, monster and gadget
-  spawn, prop, godmode, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
+  spawn, prop, godmode, quest, heal, custom), `ExecError` and its `AdminError` mapping. `prop` sets every prop:
   a currency by granting or paying the difference, a debt through `CurrencyDebt`, persist stamina
   through `change_stamina` and temporary stamina as given. `godmode` inserts or removes
-  world-combat's `GmInvincible` on the player.
+  world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
+  skipped with `--force`) or `force_finish`, refused for a step that is not running. `heal` revives and refills every field avatar of
+  the player through world-combat's `revive` and `heal` under `AddGm`.
+  - [ ] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
+    says `healed <n> avatars` and every team member's HP bar is full again.
+  - [ ] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its
+    portrait is no longer greyed out and switching to it shows a full HP bar.
+  - [ ] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>`
+    on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
+  - [ ] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the
+    reply says it finished and the quest log moves on to the next step.
   - [x] **In-game:** type `godmode on @<uid>` on stdin and stand in a hilichurl camp; the HP bar
     does not drop. `godmode off @<uid>`; the next hit lowers it.
   - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
@@ -60,7 +71,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin; three hilichurls appear
     at the avatar.
 - `frontend.rs`: `run_line` (line grammar, `@uid`, remembered target, local then remote lookup,
-  permission check with `.others`, parse), `required`, `render`, `LineInput`, `LineResult`.
+  permission check with `.others`, parse, then a flag's own node), `required`, `render`, `LineInput`, `LineResult`.
 - `handle.rs`: `ConsoleHandle` (also `RuntimeEnv.console`, so a world reaches it), `LineCall`,
   `Executed`, `TargetChange`, and `Console`, the one path every frontend awaits (refusal audit
   rows, the node table refresh, at most every 5 s for unknown names, ops routed on `RuntimeEnv.audits`, so shutdown drains one past

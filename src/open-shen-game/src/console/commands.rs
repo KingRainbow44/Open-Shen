@@ -5,7 +5,8 @@ use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
-    AdminOp, GodmodeOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    AdminOp, GodmodeOp, GrantItemsOp, HealOp, QuestAction, QuestOp, SetPropOp, SpawnKind, SpawnOp,
+    TeleportOp, admin_op,
 };
 use open_shen_types::{ItemCount, ItemId};
 
@@ -83,6 +84,24 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.godmode"),
             target: TargetRule::Online,
             kind: SpecKind::Op(godmode),
+        },
+        CommandSpec {
+            name: "quest",
+            aliases: &["q"],
+            usage: "quest accept|finish <quest_id> [--force]",
+            summary: "accept or finish a quest; --force accepts past the quest gate",
+            node: Some("command.quest"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(quest),
+        },
+        CommandSpec {
+            name: "heal",
+            aliases: &["h"],
+            usage: "heal",
+            summary: "revive the field team and refill its HP",
+            node: Some("command.heal"),
+            target: TargetRule::Online,
+            kind: SpecKind::Op(heal),
         },
         CommandSpec {
             name: "openstate",
@@ -210,6 +229,29 @@ fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError>
     })))
 }
 
+/// `--force` skips the startability gate, so it means nothing to `finish`.
+fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
+    let force = args.flag("force");
+    let action = match args.word("accept or finish")? {
+        "accept" => QuestAction::ACCEPT,
+        "finish" if force => return Err(ArgError::TrailingArgs("--force".to_owned())),
+        "finish" => QuestAction::FINISH,
+        other => return Err(ArgError::UnknownChoice(other.to_owned())),
+    };
+    let quest_id = args.quest(action, names)?;
+
+    Ok(op(admin_op::Op::Quest(QuestOp {
+        action,
+        quest_id,
+        force,
+        ..QuestOp::default()
+    })))
+}
+
+fn heal(_: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError> {
+    Ok(op(admin_op::Op::Heal(HealOp::default())))
+}
+
 fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
     match word.get(..prefix.len()) {
         Some(head) if head.eq_ignore_ascii_case(prefix) => &word[prefix.len()..],
@@ -221,7 +263,7 @@ fn strip_prefix_ignoring_case<'a>(word: &'a str, prefix: &str) -> &'a str {
 mod tests {
     use std::collections::BTreeMap;
 
-    use open_shen_resources::{Lang, NameIndex, NameRow};
+    use open_shen_resources::{Lang, NameIndex, NameRow, QuestTables};
 
     use super::*;
 
@@ -241,10 +283,11 @@ mod tests {
     }
 
     fn parse(parser: super::super::OpParser, line: &str) -> Result<admin_op::Op, ArgError> {
-        let index = index();
+        let (index, quests) = (index(), QuestTables::default());
         let names = Names {
             index: &index,
             lang: Lang::En,
+            quests: &quests,
         };
         let words = super::super::args::tokenize(line).unwrap();
         let mut args = ArgReader::new(&words);
@@ -395,6 +438,45 @@ mod tests {
         assert_eq!(
             parse(godmode, "on off"),
             Err(ArgError::TrailingArgs("off".to_owned()))
+        );
+    }
+
+    #[test]
+    fn quest_parses_accept_and_finish_with_force_for_accept_only() {
+        let quest_op = |action, quest_id, force| {
+            admin_op::Op::Quest(QuestOp {
+                action,
+                quest_id,
+                force,
+                ..QuestOp::default()
+            })
+        };
+        let accept = |force| quest_op(QuestAction::ACCEPT, 35501, force);
+        assert_eq!(parse(quest, "accept 35501"), Ok(accept(false)));
+        assert_eq!(parse(quest, "accept 35501 --force"), Ok(accept(true)));
+        assert_eq!(parse(quest, "--force accept 35501"), Ok(accept(true)));
+        assert_eq!(
+            parse(quest, "finish 35104"),
+            Ok(quest_op(QuestAction::FINISH, 35104, false))
+        );
+        assert_eq!(
+            parse(quest, "finish 35104 --force"),
+            Err(ArgError::TrailingArgs("--force".to_owned()))
+        );
+        assert_eq!(
+            parse(quest, "abandon 35104"),
+            Err(ArgError::UnknownChoice("abandon".to_owned()))
+        );
+        assert_eq!(parse(quest, ""), Err(ArgError::Missing("accept or finish")));
+        assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
+    }
+
+    #[test]
+    fn heal_takes_no_arguments() {
+        assert_eq!(parse(heal, ""), Ok(admin_op::Op::Heal(HealOp::default())));
+        assert_eq!(
+            parse(heal, "all"),
+            Err(ArgError::TrailingArgs("all".to_owned()))
         );
     }
 

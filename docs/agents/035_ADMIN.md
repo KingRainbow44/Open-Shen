@@ -219,7 +219,7 @@ enum SpawnKind { SPAWN_KIND_NONE = 0; SPAWN_KIND_MONSTER = 1; SPAWN_KIND_GADGET 
 message SpawnOp { SpawnKind kind = 1; uint32 id = 2; uint32 count = 3; uint32 level = 4; }
 message SetPropOp { string prop = 1; int64 value = 2; }
 enum QuestAction { QUEST_ACTION_NONE = 0; QUEST_ACTION_ACCEPT = 1; QUEST_ACTION_FINISH = 2; }
-// force: accept past the accept conds (058's Gate::Skip)
+// force: accept past the startability gate (058's Gate::Skip)
 message QuestOp { QuestAction action = 1; uint32 quest_id = 2; bool force = 3; }
 // main_id 0: every main quest
 message QuestReportOp { bool json = 1; uint32 main_id = 2; }
@@ -1310,3 +1310,11 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   draws its own `request_id` and resends once under it on a timeout or `Unavailable`. Tests now
   cover a grant queued after a second `NotHere` and multi's `PLAYER_NOT_EXIST` and
   `OFFLINE_OP_FULL_LENGTH` answers.
+- [11-20-2026] (07:31:51) On `feat/game-console-quest-heal`, for 034's `quest` and `heal`:
+  `QuestOp` (with `QuestAction`, `AdminOp.quest = 5`) and `HealOp` (`AdminOp.heal = 6`) added to
+  `admin.proto` with their `schema.lock` lines; `op_node` maps them to `command.quest` and
+  `command.heal`, the router audits them as `quest` and `heal`, and the new
+  `nodes::flag_node(op) -> Option<&'static str>` names `command.quest.force` for a forced accept,
+  which `required_nodes` adds. `force` skips 058's startability gate (`Gate::Skip`), not the
+  accept conds, so the proto snippet above now says so. Left for this plan's tasks: the
+  `convert.rs` mappings, `RunOpRequest` 14 and 15 and the CLI commands for both ops.

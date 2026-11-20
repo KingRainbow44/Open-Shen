@@ -5,21 +5,27 @@ use open_shen_player_core::basic::props::{self, PlayerProp, PropOwner, set_prop}
 use open_shen_player_core::item::{
     ActionReason, Cost, Currency, check_cost, check_grant, count, grant, pay, set_debt,
 };
+use open_shen_player_quest::state::QuestState;
+use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish, state};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
 use open_shen_transport::admin::{
-    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, SetPropOp, SpawnKind, SpawnOp,
-    TeleportOp, admin_op,
+    AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, QuestAction, QuestOp, SetPropOp,
+    SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
-use open_shen_types::{GadgetId, ItemCount, MonsterId, Retcode, SceneId, Vec3};
-use open_shen_world_combat::{GmInvincible, StaminaReason, change_stamina, set_temporary_stamina};
+use open_shen_types::{GadgetId, ItemCount, LifeState, MonsterId, QuestId, Retcode, SceneId, Vec3};
+use open_shen_world_combat::{
+    GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_stamina, heal,
+    revive, set_temporary_stamina,
+};
 use open_shen_world_gadget::{
     GadgetSpawn, Interactable, Monster, MonsterSpawn, SpawnError, spawn_gadget, spawn_monster,
 };
 use open_shen_world_scene::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use open_shen_world_scene::entity::{VisionContext, despawn_entities};
 use open_shen_world_scene::location::PlayerLocation;
+use open_shen_world_scene::team::on_field;
 
 use super::Commands;
 use super::commands::{MONSTER_LEVEL, SPAWN_COUNT};
@@ -42,6 +48,8 @@ pub enum ExecError {
     UnknownProp(String),
     #[error("op does not run on a game server")]
     WrongServer,
+    #[error("quest refused: {0}")]
+    QuestRefused(String),
     /// `spawned` came before the failure and were despawned; `error` names the cause.
     #[error("spawn {} of {count} failed, none kept: {error}", .spawned + 1)]
     Spawn {
@@ -60,6 +68,8 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
+        Some(admin_op::Op::Quest(op)) => quest(world, player, op),
+        Some(admin_op::Op::Heal(_)) => heal_team(world, player),
         Some(
             admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
@@ -319,6 +329,50 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
+/// Official GM `QUEST ACCEPT` and `QUEST FINISH`: a finish runs the normal finish path.
+fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
+    let quest = QuestId(op.quest_id);
+    let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
+
+    match op.action {
+        QuestAction::ACCEPT => {
+            let gate = if op.force { Gate::Skip } else { Gate::Honour };
+            force_accept(world, player, quest, gate).map_err(refused)?;
+            Ok(vec![format!("accepted quest {quest}")])
+        }
+
+        QuestAction::FINISH => {
+            // An ended step stays in the book until its main ends, and a finish of it is a no-op.
+            if state(world, player, quest) != QuestState::Unfinished {
+                return Err(refused(QuestError::NotLive(quest)));
+            }
+            force_finish(world, player, quest).map_err(|_| refused(QuestError::NotLive(quest)))?;
+            Ok(vec![format!("finished quest {quest}")])
+        }
+
+        _ => Err(ExecError::QuestRefused(
+            "the action is neither accept nor finish".to_owned(),
+        )),
+    }
+}
+
+/// Official GM `REVIVE`: every field avatar of the player alive, then refilled under `ADD_GM`.
+fn heal_team(world: &mut World, player: Entity) -> Result<Vec<String>, ExecError> {
+    let team = on_field(world, player);
+    for &avatar in &team {
+        let dead = world
+            .get::<Life>(avatar)
+            .is_some_and(|life| life.state == LifeState::Dead);
+        if dead {
+            revive(world, avatar, ReviveHp::Ratio(1.0), HpReason::AddGm)
+                .map_err(|error| ExecError::Custom(error.to_string()))?;
+        }
+        heal(world, avatar, HealAmount::MaxHpRatio(1.0), HpReason::AddGm);
+    }
+
+    Ok(vec![format!("healed {} avatars", team.len())])
+}
+
 /// By canonical name only: on this game the name may be another command's alias.
 fn custom(world: &mut World, player: Entity, op: &CustomOp) -> Result<Vec<String>, ExecError> {
     let registry = world
@@ -345,13 +399,31 @@ impl From<ExecError> for AdminError {
 mod tests {
     use std::sync::Arc;
 
+    use open_shen_ecs::persist::WorldRole;
     use open_shen_ecs::prelude::{
-        GameData, Outbox, PlayerIndex, SignalQueue, Stamina, StaminaValue, WallClock, spawn_player,
+        GameData, Outbox, PlayerIndex, PropMap, PropSource, PropSources, Registrar, Registry,
+        SaveEnvelope, Schedule, SettleLimits, SignalQueue, Stamina, StaminaValue, WallClock,
+        WorldInit, WorldKind, settle, spawn_object, spawn_player,
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
-    use open_shen_types::{ItemId, Uid, UnixMillis};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::ChangeHpReason;
+    use open_shen_resources::{
+        AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
+        QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
+        Table, TypeName, WeaponTables,
+    };
+    use open_shen_transport::admin::HealOp;
+    use open_shen_types::{
+        EntityCategory, EntityId, FightProp, Guid, ItemId, MainQuestId, Uid, UnixMillis,
+    };
     use open_shen_world_combat::StaminaRecovery;
+    use open_shen_world_combat::{DieInfo, FightProps, refresh, set_hp_ratio, set_life_state};
+    use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::peer::Peer;
+    use open_shen_world_scene::team::OnField;
 
     use super::*;
     use crate::console::{CommandRegistry, CommandSpec, SpecKind, TargetRule};
@@ -589,6 +661,275 @@ mod tests {
         assert_eq!(off, reply("godmode off"));
         assert_eq!(again, reply("godmode off"));
         assert!(world.get::<GmInvincible>(player).is_none());
+    }
+
+    const QUEST_UID: Uid = Uid(10001);
+    const FIRST: QuestId = QuestId(90101);
+    const NEXT: QuestId = QuestId(90102);
+    /// Main 902's only step finishes on a content type no build knows, so the gate blocks it.
+    const BLOCKED: QuestId = QuestId(90201);
+
+    fn sub_quest(id: QuestId, main: u32, order: u32, conds: Vec<QuestCond>) -> SubQuestRow {
+        SubQuestRow {
+            id,
+            main: MainQuestId(main),
+            order,
+            accept: Some(AcceptData {
+                cond_comb: LogicType::None,
+                conds,
+                begin_exec: Vec::new(),
+                source: OverlaySource::Curated,
+            }),
+            finish_cond: vec![QuestContent {
+                kind: TypeName::Known(QuestContentType::FinishPlot),
+                ..QuestContent::default()
+            }],
+            ..SubQuestRow::default()
+        }
+    }
+
+    /// Main 901 in two steps, the second accepted once the first is finished; main 902 blocked.
+    fn quest_pack() -> ResourcePack {
+        let after_first = QuestCond {
+            kind: TypeName::Known(QuestCondType::StateEqual),
+            params: vec![i64::from(FIRST.0), 3],
+            ..QuestCond::default()
+        };
+        let unknown = QuestContent {
+            kind: TypeName::Unknown("QUEST_CONTENT_FROM_A_LATER_CLIENT".into()),
+            ..QuestContent::default()
+        };
+        let blocked = SubQuestRow {
+            finish_cond: vec![unknown],
+            ..sub_quest(BLOCKED, 902, 1, Vec::new())
+        };
+        let subs = vec![
+            sub_quest(FIRST, 901, 1, Vec::new()),
+            sub_quest(NEXT, 901, 2, vec![after_first]),
+            blocked,
+        ];
+        let main = |id| MainQuestRow {
+            id: MainQuestId(id),
+            ..MainQuestRow::default()
+        };
+        let quests = QuestTables::new(
+            Table::from_rows("mains", vec![main(901), main(902)]).unwrap(),
+            Table::from_rows("subs", subs).unwrap(),
+            Table::default(),
+            Table::default(),
+        );
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables::default());
+        pack.set_weapon(WeaponTables::default());
+        pack.set_item(ItemTables::default());
+        pack.set_quest(quests);
+        pack
+    }
+
+    /// The quest plugin's own world, settled after each op as a world task settles a request.
+    struct QuestWorld {
+        registry: Arc<Registry>,
+        world: World,
+        react: Schedule,
+        player: Entity,
+    }
+
+    impl QuestWorld {
+        fn new() -> Self {
+            let mut registrar = Registrar::new();
+            registrar.add(open_shen_player_quest::PLUGIN);
+            let registry = Arc::new(registrar.finish().unwrap());
+            let init = WorldInit {
+                owner: QUEST_UID,
+                kind: WorldKind::Big,
+                seed: 1,
+                data: Arc::new(quest_pack()),
+                now: UnixMillis(1_795_003_200_000),
+            };
+            let parts = registry.new_world(&init, &|_| {});
+            let mut world = parts.world;
+            let envelope = SaveEnvelope::default();
+            let player = registry
+                .restore_player(&mut world, QUEST_UID, &envelope, WorldRole::Owner)
+                .unwrap();
+
+            Self {
+                registry,
+                world,
+                react: parts.react,
+                player,
+            }
+        }
+
+        fn run(&mut self, action: QuestAction, quest: QuestId, force: bool) -> Ran {
+            let op = op(admin_op::Op::Quest(QuestOp {
+                action,
+                quest_id: quest.0,
+                force,
+                ..QuestOp::default()
+            }));
+            let ran = exec(&mut self.world, self.player, &op);
+
+            let routes = self.registry.routes();
+            settle(
+                &mut self.world,
+                routes,
+                &mut self.react,
+                SettleLimits::default(),
+            );
+
+            ran
+        }
+
+        fn state(&self, quest: QuestId) -> QuestState {
+            open_shen_player_quest::state(&self.world, self.player, quest)
+        }
+    }
+
+    type Ran = Result<Vec<String>, ExecError>;
+
+    #[test]
+    fn a_quest_op_accepts_and_finishes_into_the_quest_book() {
+        let mut quests = QuestWorld::new();
+
+        let accepted = quests.run(QuestAction::ACCEPT, FIRST, false);
+        let running = quests.state(FIRST);
+        let finished = quests.run(QuestAction::FINISH, FIRST, false);
+
+        assert_eq!(accepted, reply("accepted quest 90101"));
+        assert_eq!(running, QuestState::Unfinished);
+        assert_eq!(finished, reply("finished quest 90101"));
+        assert_eq!(quests.state(FIRST), QuestState::Finished);
+        assert_eq!(quests.state(NEXT), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn a_blocked_main_is_accepted_only_when_forced() {
+        let mut quests = QuestWorld::new();
+
+        let refused = quests.run(QuestAction::ACCEPT, BLOCKED, false);
+        let unstarted = quests.state(BLOCKED);
+        let forced = quests.run(QuestAction::ACCEPT, BLOCKED, true);
+
+        let Err(ExecError::QuestRefused(reason)) = refused else {
+            panic!("not refused: {refused:?}");
+        };
+        assert!(reason.starts_with("main quest 902 is blocked"), "{reason}");
+        assert!(
+            reason.contains("QUEST_CONTENT_FROM_A_LATER_CLIENT"),
+            "{reason}"
+        );
+        assert_eq!(unstarted, QuestState::None);
+        assert_eq!(forced, reply("accepted quest 90201"));
+        assert_eq!(quests.state(BLOCKED), QuestState::Unfinished);
+    }
+
+    #[test]
+    fn finishing_a_quest_that_is_not_running_is_refused() {
+        let mut quests = QuestWorld::new();
+
+        let refused = quests.run(QuestAction::FINISH, NEXT, false);
+        let unstarted = quests.state(NEXT);
+        let unset = quests.run(QuestAction::NONE, FIRST, false);
+        quests.run(QuestAction::ACCEPT, FIRST, false).unwrap();
+        quests.run(QuestAction::FINISH, FIRST, false).unwrap();
+        let again = quests.run(QuestAction::FINISH, FIRST, false);
+
+        let not_live = |quest| {
+            Err(ExecError::QuestRefused(format!(
+                "quest {quest} is not live"
+            )))
+        };
+        assert_eq!(refused, not_live(NEXT));
+        assert_eq!(unstarted, QuestState::None);
+        let unset_text = "quest refused: the action is neither accept nor finish";
+        assert_eq!(unset.unwrap_err().to_string(), unset_text);
+        assert_eq!(again, not_live(FIRST));
+    }
+
+    /// An avatar of `player` with 1000 max HP, alive and full, in the player's view of `scene`.
+    fn team_avatar(
+        world: &mut World,
+        player: Entity,
+        scene: Entity,
+        seq: u32,
+        slot: Option<u8>,
+    ) -> Entity {
+        let uid = world.get::<PlayerUid>(player).unwrap().0;
+        let avatar = spawn_object(world, player, Guid::new(uid, seq)).unwrap();
+        world.entity_mut(avatar).insert(PropSources::default());
+
+        let mut sources = world.get_mut::<PropSources>(avatar).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
+        world.entity_mut(avatar).insert((props, Life::ALIVE));
+        set_hp_ratio(world, avatar, 1.0);
+
+        let id = EntityId::new(EntityCategory::Avatar, seq).unwrap();
+        world.entity_mut(avatar).insert(InScene { scene, id });
+        let mut view = world.get_mut::<PlayerView>(player).unwrap();
+        view.visible.insert(avatar, id);
+
+        if let Some(slot) = slot {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
+            world.entity_mut(avatar).insert(OnField { slot, weapon_id });
+        }
+        avatar
+    }
+
+    fn hp(world: &World, avatar: Entity) -> (f32, LifeState) {
+        let props = world.get::<FightProps>(avatar).unwrap();
+        (props.cur_hp(), world.get::<Life>(avatar).unwrap().state)
+    }
+
+    #[test]
+    fn heal_restores_every_team_avatar() {
+        let (mut world, player) = bag_world();
+        world.register_component::<Peer>();
+        let scene = world.spawn_empty().id();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            ..PlayerView::default()
+        };
+        world.entity_mut(player).insert(view);
+        let hurt = team_avatar(&mut world, player, scene, 1, Some(0));
+        let dead = team_avatar(&mut world, player, scene, 2, Some(1));
+        let benched = team_avatar(&mut world, player, scene, 3, None);
+        set_hp_ratio(&mut world, hurt, 0.25);
+        set_hp_ratio(&mut world, benched, 0.25);
+        set_life_state(&mut world, dead, LifeState::Dead, DieInfo::default()).unwrap();
+        world.resource_mut::<Outbox>().take();
+
+        let healed = exec(
+            &mut world,
+            player,
+            &op(admin_op::Op::Heal(HealOp::default())),
+        );
+
+        assert_eq!(healed, reply("healed 2 avatars"));
+        assert_eq!(hp(&world, hurt), (1000.0, LifeState::Alive));
+        assert_eq!(hp(&world, dead), (1000.0, LifeState::Alive));
+        assert_eq!(hp(&world, benched), (250.0, LifeState::Alive));
+
+        let mut gm_heals = Vec::new();
+        let mut revived = Vec::new();
+        for sent in world.resource_mut::<Outbox>().take() {
+            match sent.packet {
+                Packet::EntityFightPropChangeReasonNotify(notify) => {
+                    assert_eq!(notify.change_hp_reason, ChangeHpReason::ADD_GM);
+                    gm_heals.push(notify.entity_id);
+                }
+                Packet::LifeStateChangeNotify(notify) => revived.push(notify.entity_id),
+                _ => {}
+            }
+        }
+        let id = |seq| EntityId::new(EntityCategory::Avatar, seq).unwrap().raw();
+        gm_heals.sort_unstable();
+        assert_eq!(gm_heals, [id(1), id(2)]);
+        assert_eq!(revived, [id(2)]);
     }
 
     #[test]

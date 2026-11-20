@@ -624,6 +624,8 @@ pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
         Some(admin_op::Op::Teleport(_)) => "teleport",
         Some(admin_op::Op::Spawn(_)) => "spawn",
         Some(admin_op::Op::SetProp(_)) => "set_prop",
+        Some(admin_op::Op::Quest(_)) => "quest",
+        Some(admin_op::Op::Heal(_)) => "heal",
         Some(admin_op::Op::Kick(_)) => "kick",
         Some(admin_op::Op::OnlineCount(_)) => "online_count",
         Some(admin_op::Op::Announce(_)) => "announce",

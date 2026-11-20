@@ -9,10 +9,11 @@ use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, CustomOp,
-    GodmodeOp, GrantItemsOp, KickOp, OnlineCountOp, RunCommandReq, RunCommandRsp, SendMailOp,
-    ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op, caller_info,
+    GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction, QuestOp, RunCommandReq,
+    RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    caller_info,
 };
-pub use nodes::{AdminNode, check_grant, op_node, required_nodes};
+pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
 pub use router::{AdminRouter, op_name};
 
 use crate::identity::{Region, ServerId};
