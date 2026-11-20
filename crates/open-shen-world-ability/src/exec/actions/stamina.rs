@@ -4,6 +4,7 @@ use open_shen_ecs::seam::Avatar;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_world_combat::{self as combat, StaminaReason, change_stamina};
+use tracing::debug;
 
 use crate::exec::{ExecCtx, ExecError, eval};
 
@@ -32,10 +33,14 @@ pub(super) fn deduct_stamina(
     let Some(points) = positive_value(world, ctx, action)? else {
         return Ok(());
     };
-    let is_swim = matches!(
-        ctx.payload,
-        AbilityData::AbilityActionDeductStamina(payload) if payload.is_swim
-    );
+    let is_swim = match ctx.payload {
+        AbilityData::AbilityActionDeductStamina(payload) => payload.is_swim,
+        AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
+            debug!("{}: stamina deduction payload did not decode", ctx.entity);
+            return Ok(());
+        }
+        _ => false,
+    };
 
     change_avatar_stamina(world, ctx.target, -points, is_swim);
 
@@ -79,6 +84,8 @@ fn player_delta(world: &World, avatar: Entity, points: f32) -> Option<(Entity, i
 #[cfg(test)]
 pub(crate) mod testing {
     use open_shen_ecs::seam::{Stamina, StaminaValue};
+    use open_shen_proto::game::AbilityInvokeArgument;
+    use open_shen_proto::game::ability_invoke_entry::AbilityData;
     use open_shen_types::{LifeState, PlayerDieType};
     use open_shen_world_combat::{Life, set_limit};
 
@@ -107,6 +114,15 @@ pub(crate) mod testing {
     pub(crate) fn drowned(stage: &Stage) -> bool {
         let life = stage.harness.world.get::<Life>(stage.avatar).unwrap();
         life.state == LifeState::Dead && life.die_type == PlayerDieType::Drawn
+    }
+
+    /// A payload that failed to decode as its message.
+    pub(crate) fn undecoded() -> AbilityData {
+        AbilityData::Raw {
+            argument: AbilityInvokeArgument(0),
+            origin: 0,
+            bytes: vec![0xff],
+        }
     }
 
     pub(crate) fn stamina(stage: &mut Stage) -> u32 {
@@ -193,6 +209,22 @@ mod tests {
 
         assert_eq!(stamina(&mut stage), 0);
         assert!(!drowned(&stage));
+    }
+
+    #[test]
+    fn a_deduction_whose_payload_did_not_decode_is_refused() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        full_stamina(&mut stage);
+        let avatar = stage.avatar;
+        let site = action(
+            ActionKind::DeductStamina,
+            ActionParams::Value(DynamicFloat::Const(10.0)),
+        );
+        let id = stage.ability(avatar, vec![(on_added(1), site)], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, undecoded());
+
+        assert_eq!(stamina(&mut stage), 24_000);
     }
 
     #[test]

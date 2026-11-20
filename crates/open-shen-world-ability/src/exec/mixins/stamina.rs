@@ -37,10 +37,15 @@ pub(super) fn cost_stamina(
     let kind = &mixin.type_name;
     let ratio = eval(world, ctx, kind, &params.cost_stamina_ratio);
     let delta = eval(world, ctx, kind, &params.cost_stamina_delta);
-    let is_swim = matches!(
-        ctx.payload,
-        AbilityData::AbilityMixinCostStamina(payload) if payload.is_swim
-    );
+    let is_swim = match ctx.payload {
+        AbilityData::AbilityMixinCostStamina(payload) => payload.is_swim,
+        AbilityData::Raw { bytes, .. } if !bytes.is_empty() => {
+            debug!("{avatar}: stamina cost payload did not decode");
+            return Ok(());
+        }
+        _ => false,
+    };
+
     change_avatar_stamina(world, avatar, -((ratio * max + delta) * INTERVAL), is_swim);
     Ok(())
 }
@@ -52,7 +57,9 @@ mod tests {
     use open_shen_types::FightProp;
 
     use super::*;
-    use crate::exec::actions::stamina::testing::{alive, drowned, full_stamina, stamina};
+    use crate::exec::actions::stamina::testing::{
+        alive, drowned, full_stamina, stamina, undecoded,
+    };
     use crate::exec::testing::{Stage, mixin};
 
     const SITE: LocalId = LocalId::AbilityMixin {
@@ -112,5 +119,17 @@ mod tests {
 
         assert_eq!(stamina(&mut stage), 0);
         assert!(!drowned(&stage));
+    }
+
+    #[test]
+    fn a_cost_whose_payload_did_not_decode_is_refused() {
+        let mut stage = Stage::new(&[(FightProp::BaseHp, 100.0)]);
+        full_stamina(&mut stage);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, vec![(SITE, cost(0.1, 2.0))], &[]);
+
+        stage.invoke(avatar, id, SITE, None, undecoded());
+
+        assert_eq!(stamina(&mut stage), 24_000);
     }
 }
