@@ -53,8 +53,7 @@ fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
         .collect()
 }
 
-/// Official `getAvatarTeamWithTempAvatar`: the selected preset, its avatars a trial avatar
-/// stands in for left out, then the trial avatars; an equal team is not rewritten.
+/// Official `getAvatarTeamWithTempAvatar`: the preset less stood-in avatars, then the trials.
 pub(crate) fn write_active(world: &mut World, player: Entity) {
     let Some(teams) = world.get::<Teams>(player) else {
         return;
