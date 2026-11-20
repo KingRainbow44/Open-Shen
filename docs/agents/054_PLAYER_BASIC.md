@@ -220,11 +220,12 @@ holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, e
 the picture kept. The modern request carries only `profile_picture_id` (Starlight-Protocol V70:
 command 1163, field 4; the 7.2 client: command 22526, field 3), which base
 `SetPlayerHeadImageReq` holds as field 2 beside the 3.4 `avatar_id`; the handler reads only
-`avatar_id` today, so a 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR` until the picture
-path (official `setProfilePicture`) is built. The special pictures the profile picture page lists
-come from `GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and
-27386, list at 5), which nothing answers yet. Any profile change rebuilds `PlayerCard` and emits
-`PlayerEventKind::ProfileChanged`.
+`avatar_id` today, so a 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR` until a picture id
+path is built. That path has no 3.4 counterpart: official `setProfilePicture` is the avatar and
+costume path already built, and the request shape comes from Starlight-Protocol V70 and the 7.2
+client. The special pictures the profile picture page lists come from `GetProfilePictureDataRsp`
+(base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at 5), which nothing answers
+yet. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is

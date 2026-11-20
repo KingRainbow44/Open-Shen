@@ -942,3 +942,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Rejected: v65 already reads `SetPlayerHeadImageReq.profile_picture_id` at 12, since the
     compiler strips the `_` marker of `_profile_picture_id`.
   - Gap summary: 1186 of 1735 base commands have a 7.2 cmd id; 1144 base fields absent.
+- [11-20-2026] (01:26:10) Second review fixes, no mapping changed: the tower end screen check now
+  clears floor 9 chamber 3 with the floor finished, since official sends `continue_state` 2 and
+  `next_floor_id` only then (a cleared chamber that leaves the floor open sends 1 and no floor id);
+  054's head image doc comment and index entry name the 22526 `profile_picture_id` the handler
+  ignores, and its design no longer cites official `setProfilePicture` for the picture id path.
