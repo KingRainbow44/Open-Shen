@@ -106,7 +106,6 @@ pub(crate) struct SocialService {
     chats: Slots<ChatKey, Conversation>,
     limits: SocialLimits,
     chat_history: usize,
-    chat_text_max_bytes: usize,
     partitions: PartitionMap,
 }
 
@@ -128,7 +127,6 @@ impl SocialService {
                 friend_caps_at_ask: social.friend_caps_at_ask,
             },
             chat_history: social.chat_history,
-            chat_text_max_bytes: social.chat_text_max_bytes,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
@@ -434,9 +432,12 @@ impl SocialService {
         let body = match request.body {
             Some(send_private_chat_req::Body::Text(text)) => ChatBody::Text(text),
             Some(send_private_chat_req::Body::Icon(icon)) => ChatBody::Icon(icon),
-            None => return Ok(chat_refused(ChatError::Empty)),
+            None => {
+                let empty = ChatError::Text(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+                return Ok(chat_refused(empty));
+            }
         };
-        if let Err(refused) = chat::check_body(&body, self.chat_text_max_bytes) {
+        if let Err(refused) = chat::check_body(&body) {
             return Ok(chat_refused(refused));
         }
 

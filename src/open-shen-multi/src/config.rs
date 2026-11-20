@@ -70,7 +70,6 @@ pub struct SocialConfig {
     pub max_blacklist: usize,
     /// Messages kept per conversation, the official `appendPrivateChat` trim.
     pub chat_history: usize,
-    pub chat_text_max_bytes: usize,
     /// Also refuse an ask on either side's friend cap; official 3.4 checks it only at accept.
     pub friend_caps_at_ask: bool,
 }
@@ -82,7 +81,6 @@ impl Default for SocialConfig {
             max_asks: 50,
             max_blacklist: 50,
             chat_history: 100,
-            chat_text_max_bytes: 500,
             friend_caps_at_ask: false,
         }
     }
@@ -150,10 +148,6 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
         ("social.max_asks", config.social.max_asks == 0),
         ("social.max_blacklist", config.social.max_blacklist == 0),
         ("social.chat_history", config.social.chat_history == 0),
-        (
-            "social.chat_text_max_bytes",
-            config.social.chat_text_max_bytes == 0,
-        ),
         (
             "match.guest_confirm_ms",
             config.r#match.guest_confirm_ms == 0,
@@ -297,20 +291,12 @@ mod tests {
         let social = load("").unwrap().social;
         let caps = (social.max_friends, social.max_asks, social.max_blacklist);
         assert_eq!(caps, (45, 50, 50));
-        assert_eq!(
-            (social.chat_history, social.chat_text_max_bytes),
-            (100, 500)
-        );
+        assert_eq!(social.chat_history, 100);
         assert!(!social.friend_caps_at_ask);
+        assert!(load("[multi.social]\nchat_text_max_bytes = 500").is_err());
         let set = load("[multi.social]\nmax_friends = 60").unwrap();
         assert_eq!(set.social.max_friends, 60);
-        let keys = [
-            "max_friends",
-            "max_asks",
-            "max_blacklist",
-            "chat_history",
-            "chat_text_max_bytes",
-        ];
+        let keys = ["max_friends", "max_asks", "max_blacklist", "chat_history"];
         for key in keys {
             let zero = load(&format!("[multi.social]\n{key} = 0"));
             assert_eq!(rejected_key(zero), format!("social.{key}"));

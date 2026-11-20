@@ -36,7 +36,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps, chat history and text limit, `friend_caps_at_ask`) and `[multi.match]`
+  blacklist caps, chat history, `friend_caps_at_ask`) and `[multi.match]`
   (`MatchConfig`: the official match timings), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
   - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
@@ -133,7 +133,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   grouped by owning partition.
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
-  the text checks with their retcodes.
+  common's `check_chat_text` again with its retcodes.
 - `src/social/mod.rs`: `start`: serves the social subjects and topics of each served partition
   and runs the slot sweep.
 - `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
