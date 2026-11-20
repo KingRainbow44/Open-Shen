@@ -24,7 +24,13 @@ authorities read.
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
   `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
-  player location).
+  player location), `AddServerBuff` on an avatar target through world-combat's
+  `add_avatar_buff` (`buff.rs`), `ChangeTag` into the target's `EntityTags`, with an
+  `EntityTagChangeNotify` to its whole scene on every change and the tags in `SceneEntityInfo`'s
+  `tag_list` (`tag.rs`).
+  - [ ] **In-game:** use Columbina's elemental burst, then have a co-op guest join while its
+    field is up; the field plays on both clients and the server log has no
+    `AbilityInvocationFailNotify` or unimplemented line for `ChangeTag`.
   - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at
     constellation 6, use her burst while its constellation 6 cooldown is ready, standing within
     40 m of the guest; the guest's avatar returns to the field, and one standing farther away
@@ -90,8 +96,12 @@ authorities read.
     modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
     `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
     `teamAbilityGroupList`.
+- `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
+  `AbilityLuaCall` intent (the call type, the source or, under `isTarget`, the target as `src`,
+  the params evaluated only under a non-zero `paramNum`, none past 3) for the script side to run.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
-  (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
+  (`attach_ability`, `attach_modifier`), `owner_killed` (official `onKill` on every mixin of a
+  dying creature, for the death path to call), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),
   `CostStaminaMixin` (`stamina.rs`), `DebugMixin`, `ReviveElemEnergyMixin` (`energy.rs`), the
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
