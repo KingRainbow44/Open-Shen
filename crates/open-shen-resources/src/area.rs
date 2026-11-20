@@ -1017,7 +1017,7 @@ impl SceneTables {
         let world_area_shapes = world_area_shapes(&mut load);
         let point_arrays = point_arrays(&mut load);
         let routes = routes(&mut load);
-        let weather_areas = weather_areas(&mut load);
+        let weather_areas = scene_files(&mut load, WEATHER_AREA_SUFFIX);
         load.finish(Self {
             scenes,
             points,
@@ -1100,35 +1100,36 @@ fn world_area_shapes(load: &mut AreaLoad) -> HashMap<SceneId, WorldAreaShapes> {
     shapes
 }
 
-fn weather_areas(load: &mut AreaLoad) -> HashMap<SceneId, WeatherAreaShapes> {
-    let mut areas = HashMap::new();
+/// Every `Scripts/Scene/**/scene<N><suffix>` file by scene; none without `Scripts/Scene`.
+fn scene_files<T: DeserializeOwned>(load: &mut AreaLoad, suffix: &str) -> HashMap<SceneId, T> {
+    let mut files = HashMap::new();
     if !load.pack.exists(SCENE_SCRIPTS_DIR) {
-        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no weather areas");
-        return areas;
+        debug!("{SCENE_SCRIPTS_DIR}: not in the pack, no scene<N>{suffix} files");
+        return files;
     }
 
     let names = load
         .pack
-        .list(SCENE_SCRIPTS_DIR, WEATHER_AREA_SUFFIX, Depth::All)
+        .list(SCENE_SCRIPTS_DIR, suffix, Depth::All)
         .unwrap_or_else(|error| {
             load.errors.push(error);
             Vec::new()
         });
     for name in names {
         let file = name.rsplit('/').next().unwrap_or(&name);
-        let Some(scene) = scene_of_file(file, WEATHER_AREA_SUFFIX) else {
-            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{WEATHER_AREA_SUFFIX}, skipped");
+        let Some(scene) = scene_of_file(file, suffix) else {
+            warn!("{SCENE_SCRIPTS_DIR}/{name}: not scene<N>{suffix}, skipped");
             continue;
         };
         match read_json(load.pack, &format!("{SCENE_SCRIPTS_DIR}/{name}")) {
-            Ok(shapes) => {
-                areas.insert(scene, shapes);
+            Ok(parsed) => {
+                files.insert(scene, parsed);
             }
             Err(error) => load.errors.push(error),
         }
     }
 
-    areas
+    files
 }
 
 fn point_arrays(load: &mut AreaLoad) -> ScenePointArrays {
