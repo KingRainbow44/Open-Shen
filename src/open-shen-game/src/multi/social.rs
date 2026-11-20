@@ -3,6 +3,7 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
     With, World,
@@ -30,9 +31,13 @@ use super::{ServerCalls, calls};
 /// Multi's cap on the uids of one `brief.get`.
 const BRIEFS_PER_CALL: usize = 100;
 
-/// Runtime only: the brief changed this settle and goes out once after it.
+/// Runtime only: the brief changed and goes out at the end of this react pass.
 #[derive(Component)]
 struct BriefChanged;
+
+/// Runtime only: the `last_active_ms` this session last published.
+#[derive(Component)]
+struct LastPublished(u64);
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
@@ -383,7 +388,7 @@ fn mark_changed(world: &mut World, player: Entity) {
     }
 }
 
-/// Once per settle, so a level-up and its new world level go out in one brief.
+/// Once per react pass, so a level-up and its new world level go out in one brief.
 fn publish_changed_briefs(world: &mut World) {
     let mut changed = world.query_filtered::<Entity, With<BriefChanged>>();
     let players: Vec<Entity> = changed.iter(world).collect();
@@ -401,9 +406,13 @@ fn publish_brief(world: &mut World, player: Entity) {
     let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
         return;
     };
+
+    let mut brief = profile::brief(world, player);
+    stamp(world, player, &mut brief);
+
     let notify = UpdatePlayerBriefNotify {
         uid: uid.0,
-        brief: Some(profile::brief(world, player)),
+        brief: Some(brief),
         ..UpdatePlayerBriefNotify::default()
     };
 
@@ -418,9 +427,18 @@ fn publish_brief(world: &mut World, player: Entity) {
     });
 }
 
+/// Strictly after the last publish, so multi orders two publishes made in one tick.
+fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
+    let last = world.get::<LastPublished>(player).map_or(0, |last| last.0);
+    brief.last_active_ms = brief.last_active_ms.max(last + 1);
+    world
+        .entity_mut(player)
+        .insert(LastPublished(brief.last_active_ms));
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_common::proto::{ChatMessageBin, PlayerBrief};
+    use open_shen_common::proto::ChatMessageBin;
     use open_shen_transport::proto::{ChatReceived, FriendAdded};
 
     use super::*;
@@ -440,6 +458,29 @@ mod tests {
         assert_eq!(log.note(start + WARN_EVERY), Some(2));
         assert_eq!(log.note(start + WARN_EVERY + second), None);
         assert_eq!(log.note(start + 5 * WARN_EVERY), Some(1));
+    }
+
+    #[test]
+    fn publishes_in_one_tick_are_stamped_strictly_later() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let tick = PlayerBrief {
+            last_active_ms: 1_000,
+            ..PlayerBrief::default()
+        };
+        let (mut first, mut second) = (tick.clone(), tick);
+        let mut later = PlayerBrief {
+            last_active_ms: 5_000,
+            ..PlayerBrief::default()
+        };
+
+        stamp(&mut world, player, &mut first);
+        stamp(&mut world, player, &mut second);
+        stamp(&mut world, player, &mut later);
+
+        assert_eq!(first.last_active_ms, 1_000);
+        assert_eq!(second.last_active_ms, 1_001);
+        assert_eq!(later.last_active_ms, 5_000);
     }
 
     #[test]
