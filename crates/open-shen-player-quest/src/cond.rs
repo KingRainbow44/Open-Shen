@@ -229,6 +229,8 @@ mod tests {
         QuestContentType::PresentAtSpecificScene,
     ];
 
+    const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
+
     const TALK_EXECS: [QuestExecType; 4] = [
         QuestExecType::ActiveItemGiving,
         QuestExecType::StartBargain,
@@ -401,7 +403,7 @@ mod tests {
         }
         assert_eq!(
             EXECS.len(),
-            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len()
+            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len() + RECOVERED_EXECS.len()
         );
     }
 
@@ -431,6 +433,10 @@ mod tests {
 
         for kind in RECOVERED_CONTENTS {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, recovered, "{kind:?}");
+        }
+        for kind in RECOVERED_EXECS {
+            let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");
         }
     }

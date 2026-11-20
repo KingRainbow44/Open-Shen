@@ -88,6 +88,11 @@ impl<'a> ExecParams<'a> {
         self.split(index, separators, false)
     }
 
+    /// `list` of signed numbers.
+    pub fn signed_list(&self, index: usize, separators: &[char]) -> Result<Vec<i32>, ExecError> {
+        self.split(index, separators, false)
+    }
+
     /// Official `splitToList` with `auto_trim`, which only the group execs pass.
     pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.split(index, separators, true)
@@ -98,7 +103,12 @@ impl<'a> ExecParams<'a> {
         ExecError::BadParam { index, raw, want }
     }
 
-    fn split(&self, index: usize, separators: &[char], trim: bool) -> Result<Vec<u32>, ExecError> {
+    fn split<T: TryFrom<i64>>(
+        &self,
+        index: usize,
+        separators: &[char],
+        trim: bool,
+    ) -> Result<Vec<T>, ExecError> {
         self.raw(index)?
             .split(separators)
             .map(|piece| if trim { piece.trim() } else { piece })
@@ -141,6 +151,18 @@ const fn official(
         kind,
         needs: Needs::Core,
         provenance: Provenance::Official,
+        run,
+    }
+}
+
+const fn recovered(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
         run,
     }
 }
@@ -270,6 +292,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::OptionalRevivalTeam,
         world::optional_revival_team,
     ),
+    recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
 ];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
