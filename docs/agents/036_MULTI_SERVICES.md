@@ -1864,3 +1864,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`,
   `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.
+- [11-19-2026] (22:37:11) From 022: the all-in-one now starts multi in its `Services` stage with
+  `load_config` and `run` as they are; nothing in this crate changed.

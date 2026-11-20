@@ -909,9 +909,11 @@ Behaviour (agent where not named by the human):
 
 1. Same bootstrap steps 1 to 5 as a single server, then every planned server's `load_config`.
    The planned servers are exactly those whose section is in the file (human); the example file
-   lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate and
-   game; multi and admin once they have a library). A file naming none of them is bad config,
-   exit 2, rather than a process that waits for a signal with nothing running. One recorder
+   lists the section of every server this build can start (sdk, dispatch, gate, node, dbgate,
+   multi and game; admin once it is wired in). A file naming none of them is bad config,
+   exit 2, rather than a process that waits for a signal with nothing running. So is a
+   `[multi]` listing no `services`: multi's own `run` refuses it, but only after `Registry`
+   and `Storage` have started. One recorder
    serves the whole process with `process = "all-in-one"`, and every server's metric names
    already carry the server.
 2. Forced settings, each logged at `warn!` when the file says otherwise: the broker is one
@@ -1393,3 +1395,19 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (16:40:18) From 012: `init_logging` puts `async_nats=warn` ahead of `RUST_LOG` or
   `config.level`, since async-nats logs every event at `info`, one line per dropped message; a
   directive naming `async_nats` overrides it, and a filter already at `warn` or quieter gets no cap.
+- [11-19-2026] (22:37:11) Human request from the in-game session: the all-in-one starts multi in the
+  `Services` stage, after dbgate and before the game, from `open_shen_multi::load_config` (its
+  `[multi]` and `[broker]`; `[resources]` waits on 036's `Area::Item` task) and
+  `open_shen_multi::run`, its ping gating `World` within the 5 s wait. The example file gains
+  `[multi]` with every service, as the compose file has it, so
+  `the_example_config_loads_with_every_servers_load_config` covers multi's loader;
+  `plan_servers_starts_only_servers_whose_section_is_present` now expects multi in `Services` and
+  was seen failing first. Not built: admin in the all-in-one (its tokens and TLS rule need their own
+  example section and decision, 035). In-game check recorded unticked in `src/open-shen/INDEX.md`.
+- [11-19-2026] (22:59:00) Review fixes for multi in the all-in-one: a `[multi]` listing no
+  `services` is now bad config, exit 2, before anything starts (`load_multi`, test
+  `a_multi_section_listing_no_service_is_bad_config`, seen failing first), and `CHANGELOG.md`
+  records multi in the `Services` stage and that exit.
+- [11-19-2026] (23:05:43) Known gap: a `[multi]` whose `serve` omits partition 0 while listing only
+  region-wide services passes the config check, then multi's `run` ends with `NoServices` (exit 1,
+  not 2).

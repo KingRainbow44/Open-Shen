@@ -957,3 +957,8 @@ None.
   (`godmode_on_and_off_insert_and_remove_the_marker_on_the_player`); 042's
   `gm_invincible_blocks_avatar_damage_for_every_reason` covers the block. Tests seen failing on
   `todo!()` stubs first. The in-game check is recorded unticked in `console/INDEX.md`.
+- [11-19-2026] (22:37:11) Human request from the in-game session: `openstate all` sent one change
+  notify per row (about 700 in 7.2) and the client's frame burst in reply tripped gate's
+  `packets_per_window`, closing the session (cause in 054's Progress); it now calls
+  054's `open_state::set_many`, one `OpenStateChangeNotify` holding every changed state. The console
+  check in `console/INDEX.md` now also expects the session to stay open; unticked.
