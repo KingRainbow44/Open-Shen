@@ -93,6 +93,8 @@ mod tests {
             "feature-mail",
             #[cfg(feature = "feature-social")]
             "feature-social",
+            #[cfg(feature = "feature-tower")]
+            "feature-tower",
             "game-login",
             "game-coop",
             "game-seam",
