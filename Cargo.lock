@@ -2341,9 +2341,14 @@ name = "open-shen-feature-social"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-common",
  "open-shen-ecs",
+ "open-shen-player-core",
  "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
  "open-shen-types",
+ "tracing",
 ]
 
 [[package]]

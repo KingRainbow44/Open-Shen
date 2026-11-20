@@ -1,40 +1,127 @@
-//! Private chat: lines to the server contact and its pulled history.
+//! Private chat: lines to the server contact stay here, lines to players go through multi.
 
+use open_shen_common::proto::{ChatMessageBin, chat_message_bin};
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::private_chat_req::Content;
 use open_shen_proto::game::{
-    ChatInfo, PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp,
-    PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp,
+    ChatInfo, GetChatEmojiCollectionReq, GetChatEmojiCollectionRsp, PrivateChatNotify,
+    PrivateChatReq, PrivateChatRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq,
+    PullRecentChatRsp, ReadPrivateChatReq, ReadPrivateChatRsp, SetChatEmojiCollectionReq,
+    SetChatEmojiCollectionRsp, chat_info,
 };
-use open_shen_types::Retcode;
+use open_shen_types::{Retcode, Uid, UnixMillis};
+use tracing::debug;
 
+use crate::cache;
+use crate::call::{self, ChatBody, RecentChat, SocialCall, SocialReply, SocialRequest};
 use crate::contact::{self, ContactChat, ContactMessage, SERVER_CONTACT_UID};
 
 /// The official multi caps `pull_num` at 100.
 const MAX_PULL: u32 = 100;
 /// Agent cap; the official `MpChatTextMaxLen` slot in the const table is not recovered.
-const TEXT_MAX_CHARS: usize = 500;
+const CONTACT_TEXT_MAX_CHARS: usize = 500;
+/// Multi's `chat_text_max_bytes`, checked here first so a long line costs no call.
+const TEXT_MAX_BYTES: usize = 500;
 
 /// Echo, response, then the line for the game's console, so its answer follows both.
 pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateChatReq) {
-    if req.target_uid != SERVER_CONTACT_UID.0 {
+    let to = Uid(req.target_uid);
+    if to == SERVER_CONTACT_UID {
+        return to_contact(world, ctx, req.content);
+    }
+    if cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&to)) {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
     }
-    let Some(Content::Text(text)) = req.content else {
+
+    let body = match req.content {
+        Some(Content::Text(text)) => match trimmed(&text, |text| text.len() > TEXT_MAX_BYTES) {
+            Ok(text) => ChatBody::Text(text.to_owned()),
+            Err(retcode) => return respond(world, ctx, retcode),
+        },
+        Some(Content::Icon(icon)) => ChatBody::Icon(icon),
+        None => return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE),
+    };
+    call::call(world, ctx, SocialRequest::SendChat { to, body });
+}
+
+fn to_contact(world: &mut World, ctx: &HandlerCtx, content: Option<Content>) {
+    let Some(Content::Text(text)) = content else {
         return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED);
     };
+    let too_long = |text: &str| text.chars().count() > CONTACT_TEXT_MAX_CHARS;
+    let text = match trimmed(&text, too_long) {
+        Ok(text) => text.to_owned(),
+        Err(retcode) => return respond(world, ctx, retcode),
+    };
+
+    contact::record(world, ctx.player, ctx.uid, SERVER_CONTACT_UID, &text);
+    respond(world, ctx, Retcode::SUCC);
+    request(world, ContactMessage { uid: ctx.uid, text });
+}
+
+/// Trimmed as official 3.4's `onPrivateChatReq` does before its checks.
+fn trimmed(text: &str, too_long: impl Fn(&str) -> bool) -> Result<&str, Retcode> {
     let text = text.trim();
     if text.is_empty() {
-        return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
+        return Err(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
     }
-    if text.chars().count() > TEXT_MAX_CHARS {
-        return respond(world, ctx, Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
+    if too_long(text) {
+        return Err(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG);
     }
 
-    contact::record(world, ctx.player, ctx.uid, SERVER_CONTACT_UID, text);
-    respond(world, ctx, Retcode::SUCC);
-    let text = text.to_owned();
-    request(world, ContactMessage { uid: ctx.uid, text });
+    Ok(text)
+}
+
+/// The stored line reaches the sender before the response, as official `internalSendPrivateChat`.
+pub(crate) fn on_sent(
+    world: &mut World,
+    player: Entity,
+    ctx: Option<HandlerCtx>,
+    to: Uid,
+    body: ChatBody,
+    reply: Result<SocialReply, Retcode>,
+) {
+    let sent = call::expect(reply, |reply| match reply {
+        SocialReply::ChatSent { seq, at } => Some((seq, at)),
+        _ => None,
+    });
+    let retcode = match sent {
+        Ok((sequence, at)) => {
+            let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+                return;
+            };
+            let line = ChatInfo {
+                uid: uid.0,
+                to_uid: to.0,
+                sequence,
+                time: contact::seconds(at),
+                content: Some(content(body)),
+                ..ChatInfo::default()
+            };
+            notify(world, uid, line);
+            Retcode::SUCC
+        }
+        Err(retcode) => retcode,
+    };
+
+    if let Some(ctx) = ctx {
+        respond(world, &ctx, retcode);
+    }
+}
+
+pub(crate) fn on_chat_push(world: &mut World, player: Entity, message: &ChatMessageBin) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    notify(world, uid, chat_line(message, uid, Uid(message.from)));
+}
+
+fn notify(world: &mut World, uid: Uid, line: ChatInfo) {
+    let notify = PrivateChatNotify {
+        chat_info: Some(line),
+        ..PrivateChatNotify::default()
+    };
+    send(world, Recipient::Player(uid), notify);
 }
 
 fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
@@ -45,36 +132,121 @@ fn respond(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-/// The official multi takes the last `pull_num` lines and ignores `from_sequence`.
-pub(crate) fn on_pull_private_chat(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    req: PullPrivateChatReq,
-) -> PullPrivateChatRsp {
-    if req.target_uid != SERVER_CONTACT_UID.0 {
-        return PullPrivateChatRsp {
-            retcode: Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND.0,
-            ..PullPrivateChatRsp::default()
-        };
+/// The last `pull_num` lines, oldest first; the official multi ignores `from_sequence`.
+pub(crate) fn on_pull_private_chat(world: &mut World, ctx: &HandlerCtx, req: PullPrivateChatReq) {
+    let count = req.pull_num.min(MAX_PULL);
+    let peer = Uid(req.target_uid);
+    if peer == SERVER_CONTACT_UID {
+        let lines = contact_lines(world, ctx.player, count as usize);
+        return respond_pull(world, ctx, Ok(lines));
     }
 
-    let count = req.pull_num.min(MAX_PULL) as usize;
-    PullPrivateChatRsp {
-        chat_info: contact_lines(world, ctx.player, count),
-        ..PullPrivateChatRsp::default()
-    }
+    call::call(world, ctx, SocialRequest::PullChat { peer, count });
+}
+
+pub(crate) fn on_pulled(
+    world: &mut World,
+    player: Entity,
+    ctx: Option<HandlerCtx>,
+    peer: Uid,
+    reply: Result<SocialReply, Retcode>,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    let pulled = call::expect(reply, |reply| match reply {
+        SocialReply::Chat(messages) => Some(messages),
+        _ => None,
+    });
+    let lines = pulled.map(|messages| {
+        let line = |message: &ChatMessageBin| {
+            chat_line(message, peer_of(message, uid, peer), Uid(message.from))
+        };
+        messages.iter().map(line).collect()
+    });
+
+    respond_pull(world, &ctx, lines);
+}
+
+fn respond_pull(world: &mut World, ctx: &HandlerCtx, lines: Result<Vec<ChatInfo>, Retcode>) {
+    let rsp = match lines {
+        Ok(chat_info) => PullPrivateChatRsp {
+            chat_info,
+            ..PullPrivateChatRsp::default()
+        },
+        Err(retcode) => PullPrivateChatRsp {
+            retcode: retcode.0,
+            ..PullPrivateChatRsp::default()
+        },
+    };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
+}
+
+/// Multi takes no count: it answers each conversation's last line.
+pub(crate) fn on_pull_recent_chat(world: &mut World, ctx: &HandlerCtx, _: PullRecentChatReq) {
+    call::call(world, ctx, SocialRequest::PullRecent);
+}
+
+/// The contact's last line first; without multi it stands alone, so the console still works.
+pub(crate) fn on_recent(
+    world: &mut World,
+    player: Entity,
+    ctx: Option<HandlerCtx>,
+    reply: Result<SocialReply, Retcode>,
+) {
+    let Some(ctx) = ctx else {
+        return;
+    };
+    let recent = call::expect(reply, |reply| match reply {
+        SocialReply::Recent(chats) => Some(chats),
+        _ => None,
+    });
+    let chats = recent.unwrap_or_else(|retcode| {
+        debug!("recent chats failed with retcode {}", retcode.0);
+        Vec::new()
+    });
+
+    let mut chat_info = contact_lines(world, player, 1);
+    chat_info.extend(chats.iter().map(|chat| recent_line(chat, ctx.uid)));
+    let rsp = PullRecentChatRsp {
+        chat_info,
+        ..PullRecentChatRsp::default()
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+fn recent_line(chat: &RecentChat, viewer: Uid) -> ChatInfo {
+    let from = Uid(chat.last.from);
+    let to = if from == viewer { chat.peer } else { viewer };
+    let mut line = chat_line(&chat.last, to, from);
+    line.is_read = chat.unread == 0;
+    line
 }
 
 /// AstaPS notes the client resends it each time the chat shows until it is answered.
 pub(crate) fn on_read_private_chat(
-    _: &mut World,
-    _: &HandlerCtx,
+    world: &mut World,
+    ctx: &HandlerCtx,
     req: ReadPrivateChatReq,
 ) -> ReadPrivateChatRsp {
-    let retcode = if req.target_uid == SERVER_CONTACT_UID.0 {
+    let peer = Uid(req.target_uid);
+    let not_friend =
+        cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&peer));
+    let retcode = if peer == SERVER_CONTACT_UID {
         Retcode::SUCC
-    } else {
+    } else if not_friend {
         Retcode::PRIVATE_CHAT_READ_NOT_FRIEND
+    } else {
+        let call = SocialCall {
+            uid: ctx.uid,
+            ctx: None,
+            request: SocialRequest::ReadChat { peer },
+        };
+        request(world, call);
+        Retcode::SUCC
     };
 
     ReadPrivateChatRsp {
@@ -83,15 +255,21 @@ pub(crate) fn on_read_private_chat(
     }
 }
 
-pub(crate) fn on_pull_recent_chat(
-    world: &mut World,
-    ctx: &HandlerCtx,
-    _: PullRecentChatReq,
-) -> PullRecentChatRsp {
-    PullRecentChatRsp {
-        chat_info: contact_lines(world, ctx.player, 1),
-        ..PullRecentChatRsp::default()
-    }
+pub(crate) fn on_get_emoji_collection(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: GetChatEmojiCollectionReq,
+) -> GetChatEmojiCollectionRsp {
+    GetChatEmojiCollectionRsp::default()
+}
+
+/// Accepted and not stored: emoji collections are not planned.
+pub(crate) fn on_set_emoji_collection(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: SetChatEmojiCollectionReq,
+) -> SetChatEmojiCollectionRsp {
+    SetChatEmojiCollectionRsp::default()
 }
 
 fn contact_lines(world: &World, player: Entity, count: usize) -> Vec<ChatInfo> {
@@ -101,36 +279,49 @@ fn contact_lines(world: &World, player: Entity, count: usize) -> Vec<ChatInfo> {
         .unwrap_or_default()
 }
 
+/// A pulled line was sent by one side of the pair, so it went to the other.
+fn peer_of(message: &ChatMessageBin, viewer: Uid, peer: Uid) -> Uid {
+    if Uid(message.from) == viewer {
+        peer
+    } else {
+        viewer
+    }
+}
+
+fn chat_line(message: &ChatMessageBin, to: Uid, from: Uid) -> ChatInfo {
+    let content = match &message.body {
+        Some(chat_message_bin::Body::Text(text)) => Some(chat_info::Content::Text(text.clone())),
+        Some(chat_message_bin::Body::Icon(icon)) => Some(chat_info::Content::Icon(*icon)),
+        None => None,
+    };
+    ChatInfo {
+        uid: from.0,
+        to_uid: to.0,
+        sequence: message.seq,
+        time: contact::seconds(UnixMillis(message.at_ms)),
+        content,
+        ..ChatInfo::default()
+    }
+}
+
+fn content(body: ChatBody) -> chat_info::Content {
+    match body {
+        ChatBody::Text(text) => chat_info::Content::Text(text),
+        ChatBody::Icon(icon) => chat_info::Content::Icon(icon),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::PrivateChatNotify;
     use open_shen_proto::{Command, MessageKind, Packet};
-    use open_shen_types::{ClientSeq, Uid};
+    use open_shen_types::ClientSeq;
 
     use super::*;
+    use crate::call::{SocialPush, on_social_push, on_social_reply};
     use crate::contact::tests::{UID, text, world_with_player};
+    use crate::testing::{calls, calls_and_messages, ctx, only, only_of, packets, ready};
 
-    #[derive(Resource, Default)]
-    struct Pushed(Vec<ContactMessage>);
-
-    const CAPTURE: Plugin = Plugin {
-        name: "test-capture",
-        api: 1,
-        build: |r| {
-            r.on_intent::<ContactMessage>(|world, message| {
-                world.get_resource_or_init::<Pushed>().0.push(message);
-            });
-        },
-    };
-
-    fn ctx(player: Entity) -> HandlerCtx {
-        HandlerCtx {
-            uid: UID,
-            player,
-            client_seq: ClientSeq(7),
-            sent_ms: None,
-        }
-    }
+    const FRIEND: Uid = Uid(100_000_002);
 
     fn say(target: Uid, content: Content) -> PrivateChatReq {
         PrivateChatReq {
@@ -141,12 +332,7 @@ mod tests {
     }
 
     fn pushed(world: &mut World) -> Vec<ContactMessage> {
-        let mut registrar = Registrar::new();
-        registrar.add(CAPTURE);
-        let registry = registrar.finish().unwrap();
-        let limits = SettleLimits::default();
-        settle(world, registry.routes(), &mut Schedule::default(), limits);
-        world.remove_resource::<Pushed>().unwrap_or_default().0
+        calls_and_messages(world).1
     }
 
     /// Each packet sent, in order: its kind, the response's seq, a line's text or a retcode.
@@ -178,8 +364,18 @@ mod tests {
         (PrivateChatNotify::KIND, None, text.to_owned())
     }
 
+    fn message(seq: u32, from: Uid, text: &str) -> ChatMessageBin {
+        ChatMessageBin {
+            seq,
+            from: from.0,
+            at_ms: 1_795_003_260_000,
+            body: Some(chat_message_bin::Body::Text(text.to_owned())),
+            ..ChatMessageBin::default()
+        }
+    }
+
     #[test]
-    fn a_chat_to_the_contact_is_echoed_answered_then_pushed() {
+    fn a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call() {
         let (mut world, player) = world_with_player();
         let line = say(SERVER_CONTACT_UID, Content::Text("help".to_owned()));
 
@@ -190,7 +386,8 @@ mod tests {
             uid: UID,
             text: "help".to_owned(),
         };
-        assert_eq!(pushed(&mut world), [message]);
+        let (calls, messages) = calls_and_messages(&mut world);
+        assert_eq!((calls.len(), messages), (0, vec![message]));
         let history = world.get::<ContactChat>(player).unwrap().last(1);
         assert_eq!(
             (history[0].uid, history[0].to_uid),
@@ -248,30 +445,98 @@ mod tests {
     }
 
     #[test]
-    fn reading_the_contacts_chat_succeeds_and_another_uid_is_not_a_friend() {
+    fn reading_the_contacts_chat_succeeds_and_a_non_friend_is_refused() {
         let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
         let read = |target: Uid| ReadPrivateChatReq {
             target_uid: target.0,
             ..ReadPrivateChatReq::default()
         };
 
         let contact = on_read_private_chat(&mut world, &ctx(player), read(SERVER_CONTACT_UID));
-        let other = on_read_private_chat(&mut world, &ctx(player), read(Uid(100_000_002)));
+        let stranger = on_read_private_chat(&mut world, &ctx(player), read(Uid(100_000_009)));
+        let friend = on_read_private_chat(&mut world, &ctx(player), read(FRIEND));
 
         assert_eq!(contact.retcode, Retcode::SUCC.0);
-        assert_eq!(other.retcode, Retcode::PRIVATE_CHAT_READ_NOT_FRIEND.0);
+        assert_eq!(stranger.retcode, Retcode::PRIVATE_CHAT_READ_NOT_FRIEND.0);
+        assert_eq!(friend.retcode, Retcode::SUCC.0);
+        let [call] = calls(&mut world).try_into().unwrap();
+        assert_eq!(call.request, SocialRequest::ReadChat { peer: FRIEND });
+        assert!(call.ctx.is_none());
     }
 
     #[test]
-    fn a_chat_to_another_uid_is_not_a_friend() {
+    fn chat_to_a_non_friend_is_refused_locally() {
         let (mut world, player) = world_with_player();
-        let line = say(Uid(100_000_002), Content::Text("hi".to_owned()));
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let line = say(Uid(100_000_009), Content::Text("hi".to_owned()));
 
         on_private_chat(&mut world, &ctx(player), line);
 
         let refused = rsp(Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
         assert_eq!(sent(&mut world), [refused]);
-        assert!(pushed(&mut world).is_empty());
+        assert!(calls(&mut world).is_empty());
+    }
+
+    #[test]
+    fn chat_text_over_500_bytes_is_too_long() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+
+        let too_long = say(FRIEND, Content::Text("é".repeat(251)));
+        on_private_chat(&mut world, &ctx(player), too_long);
+        let longest = say(FRIEND, Content::Text(format!(" {} ", "é".repeat(250))));
+        on_private_chat(&mut world, &ctx(player), longest);
+
+        assert_eq!(
+            sent(&mut world),
+            [rsp(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG)]
+        );
+        let [call] = calls(&mut world).try_into().unwrap();
+        let body = ChatBody::Text("é".repeat(250));
+        assert_eq!(call.request, SocialRequest::SendChat { to: FRIEND, body });
+    }
+
+    #[test]
+    fn a_sent_line_is_echoed_before_the_response() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        on_private_chat(&mut world, &ctx(player), say(FRIEND, Content::Icon(5)));
+        let [call] = calls(&mut world).try_into().unwrap();
+
+        let reply = SocialReply::ChatSent {
+            seq: 4,
+            at: UnixMillis(1_795_003_260_000),
+        };
+        on_social_reply(&mut world, player, call.ctx, call.request, Ok(reply));
+
+        let sent = packets(&mut world);
+        let [Packet::PrivateChatNotify(echo), Packet::PrivateChatRsp(rsp)] = sent.as_slice() else {
+            panic!("echo then response expected, got {sent:?}");
+        };
+        let line = echo.chat_info.as_ref().unwrap();
+        assert_eq!((line.uid, line.to_uid, line.sequence), (UID.0, FRIEND.0, 4));
+        assert_eq!(line.time, 1_795_003_260);
+        assert_eq!(line.content, Some(chat_info::Content::Icon(5)));
+        assert_eq!(rsp.retcode, 0);
+    }
+
+    #[test]
+    fn a_pushed_line_reaches_the_recipient() {
+        let (mut world, player) = world_with_player();
+
+        on_social_push(
+            &mut world,
+            player,
+            SocialPush::Chat(message(9, FRIEND, "yo")),
+        );
+
+        let [(to, line)] = crate::contact::tests::sent_lines(&mut world)
+            .try_into()
+            .unwrap();
+        assert_eq!(to, Recipient::Player(UID));
+        assert_eq!((line.uid, line.to_uid, line.sequence), (FRIEND.0, UID.0, 9));
+        assert_eq!(text(&line), "yo");
     }
 
     #[test]
@@ -295,11 +560,12 @@ mod tests {
     }
 
     #[test]
-    fn pulling_the_contact_returns_its_last_lines() {
+    fn pulling_the_contact_returns_its_last_lines_and_a_player_goes_to_multi() {
         let (mut world, player) = world_with_player();
         for n in 1..=5 {
             contact::reply(&mut world, player, &n.to_string());
         }
+        world.resource_mut::<Outbox>().take();
         let pull = |target: Uid, pull_num| PullPrivateChatReq {
             target_uid: target.0,
             pull_num,
@@ -307,26 +573,92 @@ mod tests {
             ..PullPrivateChatReq::default()
         };
 
-        let rsp = on_pull_private_chat(&mut world, &ctx(player), pull(SERVER_CONTACT_UID, 3));
-        let other = on_pull_private_chat(&mut world, &ctx(player), pull(Uid(100_000_002), 3));
+        on_pull_private_chat(&mut world, &ctx(player), pull(SERVER_CONTACT_UID, 3));
+        let contact = packets(&mut world);
+        on_pull_private_chat(&mut world, &ctx(player), pull(FRIEND, 500));
+        let [call] = calls(&mut world).try_into().unwrap();
+        let pulled = vec![message(1, UID, "hi"), message(2, FRIEND, "hey")];
+        on_social_reply(
+            &mut world,
+            player,
+            call.ctx,
+            call.request.clone(),
+            Ok(SocialReply::Chat(pulled)),
+        );
 
+        let Packet::PullPrivateChatRsp(rsp) = only_of(contact) else {
+            panic!("a pull response expected");
+        };
         let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
         assert_eq!((rsp.retcode, texts), (Retcode::SUCC.0, vec!["3", "4", "5"]));
-        let not_friend = Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND.0;
-        assert_eq!((other.retcode, other.chat_info.len()), (not_friend, 0));
+        assert_eq!(
+            call.request,
+            SocialRequest::PullChat {
+                peer: FRIEND,
+                count: 100
+            }
+        );
+        let Packet::PullPrivateChatRsp(rsp) = only(&mut world) else {
+            panic!("a pull response expected");
+        };
+        let pairs: Vec<_> = rsp
+            .chat_info
+            .iter()
+            .map(|line| (line.uid, line.to_uid))
+            .collect();
+        assert_eq!(pairs, [(UID.0, FRIEND.0), (FRIEND.0, UID.0)]);
     }
 
     #[test]
-    fn the_recent_list_carries_the_contacts_last_line() {
+    fn the_recent_list_holds_the_contact_then_each_conversation() {
         let (mut world, player) = world_with_player();
-        let empty = on_pull_recent_chat(&mut world, &ctx(player), PullRecentChatReq::default());
         contact::reply(&mut world, player, "first");
         contact::reply(&mut world, player, "second");
+        world.resource_mut::<Outbox>().take();
 
-        let recent = on_pull_recent_chat(&mut world, &ctx(player), PullRecentChatReq::default());
+        on_pull_recent_chat(&mut world, &ctx(player), PullRecentChatReq::default());
+        let [call] = calls(&mut world).try_into().unwrap();
+        let recent = RecentChat {
+            peer: FRIEND,
+            last: message(3, UID, "bye"),
+            unread: 0,
+        };
+        let reply = Ok(SocialReply::Recent(vec![recent]));
+        on_social_reply(&mut world, player, call.ctx, call.request.clone(), reply);
 
-        assert!(empty.chat_info.is_empty());
-        let texts: Vec<_> = recent.chat_info.iter().map(text).collect();
-        assert_eq!(texts, ["second"]);
+        assert_eq!(call.request, SocialRequest::PullRecent);
+        let Packet::PullRecentChatRsp(rsp) = only(&mut world) else {
+            panic!("a recent list expected");
+        };
+        let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
+        assert_eq!(texts, ["second", "bye"]);
+        let line = &rsp.chat_info[1];
+        assert_eq!(
+            (line.uid, line.to_uid, line.is_read),
+            (UID.0, FRIEND.0, true)
+        );
+    }
+
+    #[test]
+    fn the_recent_list_without_multi_carries_the_contacts_last_line() {
+        let (mut world, player) = world_with_player();
+        contact::reply(&mut world, player, "only");
+        world.resource_mut::<Outbox>().take();
+
+        on_pull_recent_chat(&mut world, &ctx(player), PullRecentChatReq::default());
+        let [call] = calls(&mut world).try_into().unwrap();
+        on_social_reply(
+            &mut world,
+            player,
+            call.ctx,
+            call.request,
+            Err(Retcode::SVR_ERROR),
+        );
+
+        let Packet::PullRecentChatRsp(rsp) = only(&mut world) else {
+            panic!("a recent list expected");
+        };
+        let texts: Vec<_> = rsp.chat_info.iter().map(text).collect();
+        assert_eq!((rsp.retcode, texts), (0, vec!["only"]));
     }
 }

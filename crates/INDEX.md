@@ -22,8 +22,8 @@ in `src/`.
   forge points, combine and conversion.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
-- `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
-  chat to it and its history.
+- `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the
+  showcase and private chat through multi, and the server contact in every friend list.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.
