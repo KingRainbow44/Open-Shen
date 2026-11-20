@@ -1,0 +1,617 @@
+//! A big world and one dungeon scene from the real plugins, players entering through the handshake.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{Table, Value};
+use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
+    PostEnterSceneReq, PostEnterSceneRsp, SceneAvatarInfo, SceneInitFinishReq, SceneInitFinishRsp,
+};
+use open_shen_resources::{
+    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, DropTables, DungeonPassCond,
+    DungeonPassRow, DungeonRow, DungeonTables, GadgetTables, ItemTables, MonsterTables, NpcTables,
+    ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponTables,
+};
+use open_shen_types::{
+    AvatarId, DungeonId, ElementType, FightProp, GroupId, Guid, LifeState, PointId, QuestId,
+    SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
+use open_shen_world_group::group::GroupOrigin;
+use open_shen_world_group::load::{GroupLoadConfig, load_group};
+use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
+use open_shen_world_group::{ScriptInputs, VmInstallers};
+use open_shen_world_scene::aoi::{VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::enter::{
+    Arrival, Entering, LoginEnter, LoginEnterKind, TransferDest, TransferReason, begin_arrival,
+    begin_login_enter,
+};
+use open_shen_world_scene::scene::{SceneLayout, SceneLayouts, scene_entity};
+
+pub(crate) const OWNER: Uid = Uid(1);
+pub(crate) const GUEST: Uid = Uid(2);
+pub(crate) const BIG_WORLD: SceneId = SceneId(3);
+pub(crate) const DUNGEON_SCENE: SceneId = SceneId(20007);
+pub(crate) const QUEST: QuestId = QuestId(99902);
+/// Single player, passed by `QUEST`, five revives ten seconds apart, 20 s fail countdown.
+pub(crate) const FIGHT: DungeonId = DungeonId(6);
+/// Co-op, passed by `QUEST`, no revive, success countdown 10 s.
+pub(crate) const DAILY: DungeonId = DungeonId(7);
+/// A plot dungeon with a 60 s `InTime` beside `QUEST`.
+pub(crate) const PLOT: DungeonId = DungeonId(8);
+/// A dynamic level trial avatar dungeon passed by `QUEST`, one revive.
+pub(crate) const TRIAL: DungeonId = DungeonId(9);
+/// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
+pub(crate) const ENTRANCE: PointId = PointId(10);
+pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
+pub(crate) const WAY_POINT: PointId = PointId(1);
+pub(crate) const SLIP_POINT: PointId = PointId(2);
+pub(crate) const FIRE_DEPOT: SkillDepotId = SkillDepotId(301);
+pub(crate) const ICE_DEPOT: SkillDepotId = SkillDepotId(302);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+pub(crate) const AVATAR_HP: f32 = 1000.0;
+
+/// Group 7 of the dungeon scene records `settle <param1>` on `EVENT_DUNGEON_SETTLE`.
+const SETTLE_GROUP: &str = r#"
+triggers = {
+    { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "settle" }, rand_weight = 100 } }
+function action_settle(context, evt) Record(context, "settle " .. evt.param1) end
+"#;
+
+const DUNGEON_SCRIPT: &str = "
+scene_config = {
+    begin_pos = { x = 0.0, z = 0.0 },
+    size = { x = 1000.0, z = 1000.0 },
+    vision_anchor = { x = 0.0, z = 0.0 }
+}
+blocks = { 1 }
+block_rects = { { min = { x = 0.0, z = 0.0 }, max = { x = 1000.0, z = 1000.0 } } }
+";
+
+/// Probe lines and recorded event names, interleaved in delivery order.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct Sequence(pub Vec<String>);
+
+#[derive(Resource)]
+pub(crate) struct Recorded<E: Send + Sync + 'static>(pub Vec<E>);
+
+fn record<E: Event + Clone>(world: &mut World, event: &E) {
+    if !world.contains_resource::<Recorded<E>>() {
+        world.insert_resource(Recorded::<E>(Vec::new()));
+    }
+    world.resource_mut::<Recorded<E>>().0.push(event.clone());
+
+    let name = std::any::type_name::<E>()
+        .rsplit("::")
+        .next()
+        .unwrap_or_default();
+    world.resource_mut::<Sequence>().0.push(name.to_owned());
+}
+
+const TEST_PLUGIN: Plugin = Plugin {
+    name: "test-world-dungeon",
+    api: 1,
+    build: |r| {
+        r.add(crate::PLUGIN);
+        r.on_event(record::<crate::DungeonSettled>);
+        r.on_event(record::<crate::DungeonStarted>);
+        r.on_event(record::<crate::DungeonLeft>);
+    },
+};
+
+fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
+    let record = vm
+        .lua()
+        .create_function(|_, (context, tag): (Table, String)| {
+            let group: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                world
+                    .resource_mut::<Sequence>()
+                    .0
+                    .push(format!("{group} {tag}"));
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("Record", Value::Function(record))
+}
+
+fn vision_table() -> VisionTable {
+    let spec = |grid_width_m, range_m| VisionSpec {
+        grid_width_m,
+        range_m,
+    };
+    VisionTable::from_rows(&[
+        (VisionLevel::Normal, spec(100, 250)),
+        (VisionLevel::LittleRemote, spec(250, 500)),
+        (VisionLevel::Remote, spec(500, 1000)),
+        (VisionLevel::Super, spec(1000, 4000)),
+        (VisionLevel::Nearby, spec(20, 40)),
+        (VisionLevel::SuperNearby, spec(10, 20)),
+    ])
+    .unwrap()
+}
+
+fn point(kind: ScenePointKind, tran_pos: Vec3) -> ScenePoint {
+    ScenePoint {
+        kind,
+        tran_pos,
+        tran_rot: Vec3::new(0.0, 90.0, 0.0),
+        ..ScenePoint::default()
+    }
+}
+
+fn scene_tables() -> SceneTables {
+    let scenes = vec![
+        SceneRow {
+            id: BIG_WORLD,
+            scene_type: SceneType::World,
+            ..SceneRow::default()
+        },
+        SceneRow {
+            id: DUNGEON_SCENE,
+            scene_type: SceneType::Dungeon,
+            ..SceneRow::default()
+        },
+    ];
+    let entrance = point(ScenePointKind::DungeonEntry, ENTRANCE_TRAN_POS);
+    let world_points = ScenePoints {
+        points: [(ENTRANCE, entrance)].into(),
+    };
+    let dungeon_points = ScenePoints {
+        points: [
+            (
+                WAY_POINT,
+                point(ScenePointKind::DungeonWayPoint, Vec3::new(40.0, 0.0, 40.0)),
+            ),
+            (
+                SLIP_POINT,
+                point(ScenePointKind::DungeonSlipRevivePoint, Vec3::ZERO),
+            ),
+        ]
+        .into(),
+    };
+    SceneTables {
+        scenes: ResourceTable::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        points: [(BIG_WORLD, world_points), (DUNGEON_SCENE, dungeon_points)].into(),
+        ..SceneTables::default()
+    }
+}
+
+fn dungeon(id: DungeonId, dungeon_type: &str, involve_type: &str) -> DungeonRow {
+    DungeonRow {
+        id,
+        scene_id: DUNGEON_SCENE,
+        dungeon_type: dungeon_type.to_owned(),
+        involve_type: involve_type.to_owned(),
+        pass_cond: 1,
+        settle_countdown_time: 10,
+        fail_settle_countdown_time: 20,
+        quit_settle_countdown_time: 3,
+        settle_shows: vec!["SETTLE_SHOW_TIME_COST".into(), "SETTLE_SHOW_NONE".into()],
+        ..DungeonRow::default()
+    }
+}
+
+fn dungeon_tables() -> DungeonTables {
+    let cond = |cond_type: &str, param: u32| DungeonPassCond {
+        cond_type: cond_type.to_owned(),
+        param: vec![param, 0, 0],
+    };
+    let quest = || cond("DUNGEON_COND_FINISH_QUEST", QUEST.0);
+    let passes = vec![
+        DungeonPassRow {
+            id: 1,
+            conds: vec![quest()],
+            ..DungeonPassRow::default()
+        },
+        DungeonPassRow {
+            id: 2,
+            logic_type: "LOGIC_AND".to_owned(),
+            conds: vec![quest(), cond("DUNGEON_COND_IN_TIME", 60)],
+        },
+    ];
+    let dungeons = vec![
+        DungeonRow {
+            revive_max_count: 5,
+            revive_interval_time: 10,
+            ..dungeon(FIGHT, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
+        },
+        dungeon(DAILY, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE"),
+        DungeonRow {
+            pass_cond: 2,
+            ..dungeon(PLOT, "DUNGEON_PLOT", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            play_type: "DUNGEON_PLAY_TYPE_TRIAL_AVATAR".to_owned(),
+            revive_max_count: 1,
+            is_dynamic_level: true,
+            ..dungeon(TRIAL, "DUNGEON_ACTIVITY", "INVOLVE_ONLY_SINGLE")
+        },
+    ];
+    DungeonTables {
+        dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),
+        passes: ResourceTable::from_rows("DungeonPassExcelConfigData.json", passes).unwrap(),
+        ..DungeonTables::default()
+    }
+}
+
+fn avatar_tables() -> AvatarTables {
+    let depot = |id, energy_skill| AvatarSkillDepotRow {
+        id,
+        energy_skill,
+        ..AvatarSkillDepotRow::default()
+    };
+    let skill = |id, cost_elem_type| AvatarSkillRow {
+        id,
+        cost_elem_type,
+        ..AvatarSkillRow::default()
+    };
+    let depots = vec![
+        depot(FIRE_DEPOT, SkillId(10301)),
+        depot(ICE_DEPOT, SkillId(10302)),
+    ];
+    let skills = vec![
+        skill(SkillId(10301), ElementType::Fire),
+        skill(SkillId(10302), ElementType::Ice),
+    ];
+    AvatarTables {
+        skill_depots: ResourceTable::from_rows("AvatarSkillDepotExcelConfigData.json", depots)
+            .unwrap(),
+        skills: ResourceTable::from_rows("AvatarSkillExcelConfigData.json", skills).unwrap(),
+        ..AvatarTables::default()
+    }
+}
+
+fn pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(avatar_tables());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_item(ItemTables::default());
+    pack.set_scene(scene_tables());
+    pack.set_gadget(GadgetTables::default());
+    pack.set_monster(MonsterTables::default());
+    pack.set_npc(NpcTables::default());
+    pack.set_drops(DropTables::default());
+    pack.set_dungeon(dungeon_tables());
+    pack
+}
+
+fn sources() -> Vec<(String, Vec<u8>)> {
+    let scene = DUNGEON_SCENE.0;
+    let files = [
+        (
+            format!("Scene/{scene}/scene{scene}.lua"),
+            DUNGEON_SCRIPT.to_owned(),
+        ),
+        (
+            format!("Scene/{scene}/scene{scene}_block1.lua"),
+            "groups = { { id = 7, pos = { x = 10, y = 0, z = 10 } } }".to_owned(),
+        ),
+        (
+            format!("Scene/{scene}/scene{scene}_group7.lua"),
+            SETTLE_GROUP.to_owned(),
+        ),
+        (
+            "Scene/groups_replacement.lua".to_owned(),
+            "replacements = {}".to_owned(),
+        ),
+    ];
+    files
+        .into_iter()
+        .map(|(path, source)| (path, source.into_bytes()))
+        .collect()
+}
+
+fn layout(size: f32) -> SceneLayout {
+    SceneLayout {
+        begin: Vec2::new(0.0, 0.0),
+        size: Vec2::new(size, size),
+        born_pos: Vec3::new(10.0, 0.0, 10.0),
+        born_rot: Vec3::ZERO,
+        die_y: -500.0,
+    }
+}
+
+pub(crate) struct Harness {
+    pub world: World,
+    registry: Arc<Registry>,
+    react: Schedule,
+    unread: Vec<Outbound>,
+}
+
+impl Harness {
+    /// The owner logged in at scene 3's born point with a fire and an ice avatar.
+    pub fn new() -> Self {
+        let cache = ScriptCache::preload(sources());
+        let sandbox = SandboxSpec {
+            constants: [
+                open_shen_world_group::consts::SANDBOX_TABLES,
+                open_shen_world_gadget::SANDBOX_TABLES,
+            ]
+            .concat(),
+        };
+        let mut startup = Vm::new(cache.clone(), &sandbox, VmLimits::default()).unwrap();
+        let config = GroupLoadConfig::default();
+        let scripts = load_scene_scripts(
+            &mut startup,
+            &[DUNGEON_SCENE],
+            &MemberLevels::default(),
+            &vision_table(),
+            &config,
+        );
+        let inputs = ScriptInputs {
+            cache,
+            limits: VmLimits::default(),
+        };
+        let mut registrar = Registrar::new();
+        registrar.add(TEST_PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(pack()),
+            now: START,
+        };
+        let layouts = [(BIG_WORLD, layout(2000.0)), (DUNGEON_SCENE, layout(1000.0))];
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(vision_table());
+            world.insert_resource(inputs.clone());
+            world.insert_resource(scripts.clone());
+            world.insert_resource(config);
+            world.insert_resource(VmInstallers(vec![install_probes]));
+            world.insert_resource(Sequence::default());
+            world.insert_resource(SceneLayouts(Arc::new(layouts.into())));
+        });
+        let mut harness = Self {
+            world: parts.world,
+            registry,
+            react: parts.react,
+            unread: Vec::new(),
+        };
+        harness.restore(OWNER, WorldRole::Owner);
+        harness.give_team(OWNER);
+        let player = harness.player(OWNER);
+        let login = LoginEnter {
+            kind: LoginEnterKind::Fresh,
+        };
+        begin_login_enter(&mut harness.world, player, login).unwrap();
+        harness.arrive(OWNER);
+        harness
+    }
+
+    fn restore(&mut self, uid: Uid, role: WorldRole) {
+        self.registry
+            .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
+            .unwrap();
+    }
+
+    /// The guest joined at scene 3's born point.
+    pub fn add_guest(&mut self) -> Entity {
+        self.restore(GUEST, WorldRole::Guest);
+        self.give_team(GUEST);
+        let player = self.player(GUEST);
+        let arrival = Arrival {
+            dest: TransferDest::Born {
+                scene_id: BIG_WORLD,
+            },
+            reason: TransferReason::TeamJoin,
+        };
+        begin_arrival(&mut self.world, player, arrival).unwrap();
+        self.arrive(GUEST);
+        player
+    }
+
+    /// A fire and an ice avatar at full HP, the fire one current.
+    fn give_team(&mut self, uid: Uid) {
+        let player = self.player(uid);
+        let avatars: Vec<Entity> = [(1, FIRE_DEPOT), (2, ICE_DEPOT)]
+            .into_iter()
+            .map(|(n, depot)| self.avatar(uid, n, depot))
+            .collect();
+        self.world.entity_mut(player).insert(ActiveTeam {
+            current: avatars[0],
+            avatars,
+        });
+    }
+
+    fn avatar(&mut self, uid: Uid, n: u32, depot: SkillDepotId) -> Entity {
+        let player = self.player(uid);
+        let guid = Guid::new(uid, n);
+        let avatar = spawn_object(&mut self.world, player, guid).unwrap();
+        let info = SceneAvatarInfo {
+            uid: uid.0,
+            avatar_id: 10000000 + n,
+            guid: guid.0,
+            skill_depot_id: depot.0,
+            ..SceneAvatarInfo::default()
+        };
+        let mut entry = self.world.entity_mut(avatar);
+        let mut props = FightProps::default();
+        {
+            let mut sources = entry.entry::<PropSources>().or_default().into_mut();
+            let base = PropMap(vec![(FightProp::BaseHp, AVATAR_HP)]);
+            PropSources::set(&mut sources, PropSource::Base, base);
+            refresh(&mut props, &sources);
+        }
+        entry.insert((
+            Avatar {
+                avatar_id: AvatarId(10000000 + n),
+            },
+            AvatarSceneInfo(info),
+            props,
+            Life::ALIVE,
+            HpGuards::default(),
+        ));
+        avatar
+    }
+
+    pub fn player(&self, uid: Uid) -> Entity {
+        self.world.resource::<PlayerIndex>().get(uid).unwrap()
+    }
+
+    pub fn dungeon_scene(&self) -> Option<Entity> {
+        scene_entity(&self.world, DUNGEON_SCENE)
+    }
+
+    pub fn instance(&self) -> &crate::DungeonScene {
+        let scene = self.dungeon_scene().unwrap();
+        self.world.get::<crate::DungeonScene>(scene).unwrap()
+    }
+
+    pub fn entering(&self, uid: Uid) -> Option<Entering> {
+        self.world.get::<Entering>(self.player(uid)).copied()
+    }
+
+    /// Runs the four handshake requests of the transfer in progress.
+    pub fn arrive(&mut self, uid: Uid) {
+        let token = self.entering(uid).expect("a transfer in progress").token.0;
+        let ready = EnterSceneReadyReq {
+            enter_scene_token: token,
+            ..EnterSceneReadyReq::default()
+        };
+        let ready: EnterSceneReadyRsp = self.request(uid, ready);
+        assert_eq!(ready.retcode, 0);
+        let init = SceneInitFinishReq {
+            enter_scene_token: token,
+            ..SceneInitFinishReq::default()
+        };
+        let init: SceneInitFinishRsp = self.request(uid, init);
+        assert_eq!(init.retcode, 0);
+        let done = EnterSceneDoneReq {
+            enter_scene_token: token,
+            ..EnterSceneDoneReq::default()
+        };
+        let done: EnterSceneDoneRsp = self.request(uid, done);
+        assert_eq!(done.retcode, 0);
+        let post = PostEnterSceneReq {
+            enter_scene_token: token,
+            ..PostEnterSceneReq::default()
+        };
+        let post: PostEnterSceneRsp = self.request(uid, post);
+        assert_eq!(post.retcode, 0);
+    }
+
+    /// `uid` enters `dungeon` alone and arrives.
+    pub fn enter(&mut self, uid: Uid, dungeon: DungeonId) -> Entity {
+        let plan = crate::EnterPlan {
+            dungeon_id: dungeon,
+            entry_point: Some((BIG_WORLD, ENTRANCE)),
+            players: vec![self.player(uid)],
+        };
+        let scene = crate::enter(&mut self.world, plan).unwrap();
+        self.settle();
+        self.arrive(uid);
+        scene
+    }
+
+    /// Runs the registered request handler as `uid` sent it, settles, and decodes the response.
+    pub fn request<Q: Command, P: Command>(&mut self, uid: Uid, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid,
+            player: self.player(uid),
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let packet = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    pub fn load_settle_group(&mut self) -> Entity {
+        let scene = self.dungeon_scene().unwrap();
+        if let Some(group) = open_shen_world_group::find_group(&self.world, scene, GroupId(7)) {
+            return group;
+        }
+        let group = load_group(&mut self.world, scene, GroupId(7), GroupOrigin::Block).unwrap();
+        self.settle();
+        group
+    }
+
+    /// Every field avatar of `uid` dead, as the last hit leaves them.
+    pub fn kill_team(&mut self, uid: Uid) {
+        let player = self.player(uid);
+        for avatar in open_shen_world_scene::team::on_field(&self.world, player) {
+            set_life_state(&mut self.world, avatar, LifeState::Dead, DieInfo::default()).unwrap();
+        }
+        self.settle();
+    }
+
+    pub fn hp(&self, avatar: Entity) -> f32 {
+        self.world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    pub fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+
+    /// Moves the wall clock a second at a time, firing every due timer and settling after each.
+    pub fn advance(&mut self, by: Duration) {
+        let step = Duration::from_secs(1);
+        let mut left = by;
+        while !left.is_zero() {
+            let now = self
+                .world
+                .resource::<WallClock>()
+                .now()
+                .saturating_add(left.min(step));
+            left = left.saturating_sub(step);
+            self.world.resource_mut::<WallClock>().set(now);
+            advance_clocks(&mut self.world);
+            let registry = self.registry.clone();
+            let react = &mut self.react;
+            fire_due(&mut self.world, &mut |world| {
+                settle(world, registry.routes(), react, SettleLimits::default());
+            });
+        }
+    }
+
+    pub fn events<E: Event + Clone>(&self) -> Vec<E> {
+        self.world
+            .get_resource::<Recorded<E>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn sequence(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.world.resource_mut::<Sequence>().0)
+    }
+
+    pub fn sent<M: Command>(&mut self) -> Vec<(Recipient, M)> {
+        let pushed = self.world.resource_mut::<Outbox>().take();
+        self.unread.extend(pushed);
+        let (wanted, rest) = std::mem::take(&mut self.unread)
+            .into_iter()
+            .partition(|entry| entry.packet.kind() == M::KIND);
+        self.unread = rest;
+        wanted
+            .into_iter()
+            .map(|entry: Outbound| {
+                let message = M::try_from(entry.packet).unwrap_or_else(|_| unreachable!());
+                (entry.to, message)
+            })
+            .collect()
+    }
+}

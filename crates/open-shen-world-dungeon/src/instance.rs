@@ -1,0 +1,503 @@
+//! One instance per dungeon scene of a world, kept on the scene entity: create, start, reset.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{PointId, SceneId, Uid};
+use open_shen_world_gadget::DungeonWorldLevel;
+use open_shen_world_gadget::MonsterDied;
+use open_shen_world_group::challenge::ChallengeFinished;
+use open_shen_world_group::event::GroupMonstersCleared;
+use open_shen_world_group::group::GroupIndex;
+use open_shen_world_group::load::{UnloadReason, unload_group};
+use open_shen_world_group::{GroupSeeds, load_instance_groups};
+use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
+use open_shen_world_scene::events::{LeftScene, TransferFinished};
+use open_shen_world_scene::scene::scene_entity;
+use tracing::{debug, warn};
+
+use crate::def::DungeonDef;
+use crate::enter::ReturnPoint;
+use crate::events::DungeonStarted;
+use crate::pass::{PassInput, PassState, PassTracker};
+use crate::points::notify_way_points;
+use crate::revive::{ReviveState, revive_dead_avatars};
+use crate::settle::{DungeonOutcome, FailReason, settle};
+
+/// On the dungeon's scene entity; one per dungeon scene per world.
+#[derive(Component, Clone, Debug)]
+pub struct DungeonScene {
+    pub def: DungeonDef,
+    pub creator: Uid,
+    pub phase: DungeonPhase,
+    /// The scene clock when the instance started running.
+    pub started_ms: Option<u64>,
+    pub pass: PassTracker,
+    pub revive: BTreeMap<Uid, ReviveState>,
+    /// Entry order; a player drops out on quitting or leaving the scene.
+    pub players: Vec<Uid>,
+    /// Where `quit` returns to, kept for a restart.
+    pub entry_point: Option<(SceneId, PointId)>,
+    /// Activation order, the last is the newest.
+    pub way_points: Vec<PointId>,
+    pub slip_points: Vec<PointId>,
+    pub kills: u32,
+    pub timers: InstanceTimers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DungeonPhase {
+    Created,
+    Running,
+    Settled(DungeonOutcome),
+    Closing,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct InstanceTimers {
+    pub time_limit: Option<TimerId>,
+    pub countdown: Option<TimerId>,
+}
+
+impl DungeonScene {
+    pub fn new(def: DungeonDef, creator: Uid, entry_point: Option<(SceneId, PointId)>) -> Self {
+        Self {
+            pass: PassTracker::new(def.pass.clone()),
+            def,
+            creator,
+            phase: DungeonPhase::Created,
+            started_ms: None,
+            revive: BTreeMap::new(),
+            players: Vec::new(),
+            entry_point,
+            way_points: Vec::new(),
+            slip_points: Vec::new(),
+            kills: 0,
+            timers: InstanceTimers::default(),
+        }
+    }
+}
+
+/// Queued behind the group unloads a reset starts, so their saves land before the wipe.
+#[derive(Debug)]
+pub(crate) struct InstanceReset(pub Entity);
+
+impl Event for InstanceReset {}
+
+/// The dungeon scene the player stands in, when it holds an instance.
+pub fn dungeon_of(world: &World, player: Entity) -> Option<Entity> {
+    let scene = world.get::<ScenePresence>(player)?.scene;
+    world.get::<DungeonScene>(scene).map(|_| scene)
+}
+
+pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
+    world
+        .get::<PausableClock>(scene)
+        .map_or(0, PausableClock::now_ms)
+}
+
+/// Fresh group state, and a dynamic level dungeon's groups at the world level it was made at.
+pub(crate) fn create(
+    world: &mut World,
+    scene: Entity,
+    def: DungeonDef,
+    creator: Uid,
+    entry_point: Option<(SceneId, PointId)>,
+) {
+    if def.dynamic_level {
+        let level = owner_world_level(world);
+        world.entity_mut(scene).insert(DungeonWorldLevel(level));
+    }
+    debug!("dungeon {} created by {creator}", def.id);
+    world
+        .entity_mut(scene)
+        .insert(DungeonScene::new(def, creator, entry_point));
+    load_instance_groups(world, scene, &GroupSeeds::default());
+}
+
+/// Official `getCreatedWorldLevel`: the world's level, which is its owner's.
+fn owner_world_level(world: &World) -> u32 {
+    let owner = world.resource::<WorldOwner>().uid;
+    world
+        .resource::<PlayerIndex>()
+        .get(owner)
+        .and_then(|player| world.get::<WorldLevel>(player))
+        .map_or(0, |level| level.0)
+}
+
+/// Restart in place: the groups go and come back empty, the instance starts over as created.
+pub(crate) fn reset(world: &mut World, scene: Entity) {
+    let Some(old) = world.get::<DungeonScene>(scene).cloned() else {
+        return;
+    };
+    for timer in [old.timers.time_limit, old.timers.countdown]
+        .into_iter()
+        .flatten()
+    {
+        cancel(world, timer);
+    }
+    for uid in &old.players {
+        if let Some(player) = world.resource::<PlayerIndex>().get(*uid) {
+            revive_dead_avatars(world, player);
+        }
+    }
+
+    let groups = world.resource::<GroupIndex>().of_scene(scene);
+    for (_, group) in groups {
+        unload_group(world, group, UnloadReason::Replaced);
+    }
+    emit(world, InstanceReset(scene));
+
+    let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
+    fresh.players = old.players;
+    debug!("dungeon {} reset in place", fresh.def.id);
+    world.entity_mut(scene).insert(fresh);
+}
+
+pub(crate) fn on_instance_reset(world: &mut World, reset: &InstanceReset) {
+    if world.get_entity(reset.0).is_ok() {
+        load_instance_groups(world, reset.0, &GroupSeeds::default());
+    }
+}
+
+/// The first arrival starts the instance; every arrival gets the activated way points.
+pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
+    let Some(scene) = scene_entity(world, finished.scene_id) else {
+        return;
+    };
+    let Some(instance) = world.get::<DungeonScene>(scene) else {
+        return;
+    };
+    if instance.phase == DungeonPhase::Created {
+        start(world, scene);
+    }
+    if finished.reason == TransferReason::DungeonEnter {
+        keep_return_location(world, finished.uid);
+    }
+    notify_way_points(world, scene, finished.uid);
+}
+
+/// After the join, which wrote `prev_*` from where the player stood, so a logout uses the entrance.
+fn keep_return_location(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Some(back) = world.get::<ReturnPoint>(player).copied() {
+        set_return_location(world, player, back.scene_id, back.pos, back.rot);
+    }
+}
+
+fn start(world: &mut World, scene: Entity) {
+    let now = scene_ms(world, scene);
+    let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
+        return;
+    };
+    instance.phase = DungeonPhase::Running;
+    instance.started_ms = Some(now);
+    let limit = instance.pass.time_limit();
+    let started = DungeonStarted {
+        scene,
+        dungeon_id: instance.def.id,
+        players: instance.players.clone(),
+    };
+
+    if let Some(seconds) = limit {
+        // Official `onTimer` fails it once the elapsed seconds pass the limit, so one later.
+        let spec = TimerSpec {
+            clock: Clock::Game(scene),
+            delay: Duration::from_secs(u64::from(seconds) + 1),
+            repeat: Repeat::Once,
+            owner: scene,
+            callback: on_time_limit,
+            payload: u64::from(seconds) + 1,
+        };
+        match schedule(world, spec) {
+            Ok(timer) => {
+                if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+                    instance.timers.time_limit = Some(timer);
+                }
+            }
+            Err(error) => warn!("dungeon time limit not scheduled, it never runs out: {error}"),
+        }
+    }
+    debug!("dungeon {} started", started.dungeon_id);
+    emit(world, started);
+}
+
+fn on_time_limit(world: &mut World, fired: Fired) {
+    let seconds = u32::try_from(fired.payload).unwrap_or(u32::MAX);
+    apply_input(world, fired.owner, &PassInput::Elapsed { seconds });
+}
+
+/// Feeds a running instance's pass rule and settles it on a final state.
+pub(crate) fn apply_input(world: &mut World, scene: Entity, input: &PassInput) {
+    let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
+        return;
+    };
+    if instance.phase != DungeonPhase::Running {
+        return;
+    }
+    match instance.pass.apply(input) {
+        PassState::Pending => {}
+        PassState::Passed => settle(world, scene, DungeonOutcome::Success),
+        PassState::Failed(reason) => settle(world, scene, DungeonOutcome::Fail(reason)),
+    }
+}
+
+/// The seam's way in for inputs this crate cannot see, a finished quest among them.
+pub fn pass_input(world: &mut World, player: Entity, input: PassInput) {
+    if let Some(scene) = dungeon_of(world, player) {
+        apply_input(world, scene, &input);
+    }
+}
+
+pub(crate) fn on_monster_died(world: &mut World, died: &MonsterDied) {
+    let Some(mut instance) = world.get_mut::<DungeonScene>(died.scene) else {
+        return;
+    };
+    if instance.phase == DungeonPhase::Running {
+        instance.kills += 1;
+    }
+    let input = PassInput::MonsterKilled {
+        monster: died.monster_id,
+        monster_type: died.kind.code(),
+    };
+    apply_input(world, died.scene, &input);
+}
+
+pub(crate) fn on_group_monsters_cleared(world: &mut World, cleared: &GroupMonstersCleared) {
+    if let Some(scene) = scene_entity(world, cleared.scene_id) {
+        let input = PassInput::GroupMonstersCleared(cleared.group_id);
+        apply_input(world, scene, &input);
+    }
+}
+
+pub(crate) fn on_challenge_finished(world: &mut World, finished: &ChallengeFinished) {
+    if let Some(scene) = scene_entity(world, finished.scene_id) {
+        let input = PassInput::ChallengeFinished {
+            index: finished.index,
+            result: finished.result,
+        };
+        apply_input(world, scene, &input);
+    }
+}
+
+/// A logout or a move away without `quit`; the scene itself goes with its last player.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let Some(scene) = scene_entity(world, left.scene_id) else {
+        return;
+    };
+    if let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.players.retain(|uid| *uid != left.uid);
+    }
+}
+
+/// 039's despawning hook: a run nobody finished counts as failed by quitting.
+pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
+    let running = world
+        .get::<DungeonScene>(scene)
+        .is_some_and(|instance| instance.phase == DungeonPhase::Running);
+    if running {
+        settle(world, scene, DungeonOutcome::Fail(FailReason::Quit));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
+    use crate::events::DungeonLeft;
+    use crate::settle::DungeonSettled;
+    use crate::testing::*;
+
+    fn pass(harness: &mut Harness, uid: Uid) {
+        let player = harness.player(uid);
+        pass_input(&mut harness.world, player, PassInput::QuestFinished(QUEST));
+        harness.settle();
+    }
+
+    fn outcomes(harness: &Harness) -> Vec<DungeonOutcome> {
+        let settled = harness.events::<DungeonSettled>();
+        settled
+            .iter()
+            .map(|settled| settled.result.outcome)
+            .collect()
+    }
+
+    #[test]
+    fn the_first_arrival_starts_the_instance() {
+        let mut harness = Harness::new();
+        let plan = EnterPlan {
+            dungeon_id: FIGHT,
+            entry_point: None,
+            players: vec![harness.player(OWNER)],
+        };
+
+        enter(&mut harness.world, plan).unwrap();
+        harness.settle();
+        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        harness.arrive(OWNER);
+
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 1);
+    }
+
+    #[test]
+    fn a_kill_or_quest_input_that_passes_settles_with_success() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+
+        pass(&mut harness, OWNER);
+
+        assert_eq!(outcomes(&harness), [DungeonOutcome::Success]);
+        let settled = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, settled);
+    }
+
+    #[test]
+    fn settle_runs_once_when_pass_and_fail_race() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, FIGHT);
+
+        pass(&mut harness, OWNER);
+        settle(
+            &mut harness.world,
+            scene,
+            DungeonOutcome::Fail(FailReason::Script),
+        );
+        harness.settle();
+
+        assert_eq!(outcomes(&harness), [DungeonOutcome::Success]);
+    }
+
+    #[test]
+    fn the_last_player_leaving_destroys_the_instance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        assert_eq!(harness.dungeon_scene(), None);
+    }
+
+    #[test]
+    fn quitting_a_running_single_player_instance_settles_it_as_failed() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+
+        let failed = DungeonOutcome::Fail(FailReason::Quit);
+        assert_eq!(outcomes(&harness), [failed]);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!((left[0].uid, left[0].reason), (OWNER, QuitReason::Client));
+    }
+
+    #[test]
+    fn logging_out_of_a_running_single_player_instance_settles_it_as_failed() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        let player = harness.player(OWNER);
+
+        open_shen_world_scene::enter::leave_world(&mut harness.world, player);
+        harness.settle();
+
+        let failed = DungeonOutcome::Fail(FailReason::Quit);
+        assert_eq!(outcomes(&harness), [failed]);
+        assert_eq!(harness.events::<DungeonSettled>()[0].players[0].uid, OWNER);
+        assert_eq!(harness.dungeon_scene(), None);
+    }
+
+    #[test]
+    fn a_second_entry_joins_the_running_instance() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let scene = harness.enter(OWNER, DAILY);
+
+        let joined = harness.enter(GUEST, DAILY);
+
+        assert_eq!(joined, scene);
+        assert_eq!(harness.instance().players, [OWNER, GUEST]);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 1);
+    }
+
+    #[test]
+    fn restart_resets_in_place_and_keeps_the_scene_entity() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, DAILY);
+        pass(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+
+        let restarted = restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+        assert_eq!(harness.instance().phase, DungeonPhase::Created);
+        harness.arrive(OWNER);
+
+        assert_eq!(restarted, scene);
+        assert_eq!(harness.dungeon_scene(), Some(scene));
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert_eq!(harness.events::<DungeonStarted>().len(), 2);
+    }
+
+    #[test]
+    fn a_daily_restart_before_success_is_refused() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, DAILY);
+        let player = harness.player(OWNER);
+
+        let refused = restart(&mut harness.world, player, RestartReason::DailyRestart);
+
+        assert!(refused.is_err());
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn an_expired_time_limit_fails_the_dungeon() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, PLOT);
+
+        harness.advance(Duration::from_secs(60));
+        assert!(outcomes(&harness).is_empty());
+        harness.advance(Duration::from_secs(2));
+
+        let timed_out = DungeonOutcome::Fail(FailReason::TimeOut);
+        assert_eq!(outcomes(&harness), [timed_out]);
+    }
+
+    #[test]
+    fn the_settle_countdown_sends_everyone_back_to_the_entrance() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        pass(&mut harness, OWNER);
+
+        harness.advance(Duration::from_secs(9));
+        assert!(harness.entering(OWNER).is_none());
+        harness.advance(Duration::from_secs(1));
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        assert_eq!(entering.dest.pos, ENTRANCE_TRAN_POS);
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
+        let left = harness.events::<DungeonLeft>();
+        assert_eq!(left[0].reason, QuitReason::CountdownElapsed);
+    }
+
+    #[test]
+    fn a_dynamic_level_dungeon_keeps_the_world_level_it_was_created_at() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        harness.world.entity_mut(player).insert(WorldLevel(5));
+
+        let scene = harness.enter(OWNER, TRIAL);
+
+        let level = harness.world.get::<DungeonWorldLevel>(scene).copied();
+        assert_eq!(level, Some(DungeonWorldLevel(5)));
+    }
+}
