@@ -1,10 +1,12 @@
-//! The monster and gadget spawn level, as official `Group::getAdjustedLevel`.
+//! The monster and gadget spawn level and the co-op scale of monster props.
 
 use open_shen_ecs::prelude::*;
-use open_shen_world_combat::adjust_monster_level;
-use open_shen_world_group::group::Group;
+use open_shen_world_combat::{MpScale, adjust_monster_level, refresh_mp_props};
+use open_shen_world_group::group::{FromGroup, Group};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::kind::SceneKind;
+
+use super::Monster;
 
 /// Script plus group revise level, lifted by the owner's world level unless opted out or dungeon.
 pub(crate) fn group_spawn_level(world: &World, group: Entity, base_level: u32) -> u32 {
@@ -38,14 +40,43 @@ fn owner_world_level(world: &World) -> u32 {
         .map_or(0, |level| level.0)
 }
 
+/// The world's player count, held guests included, as monsters spawn and rescale with it.
+pub(crate) fn mp_scale(world: &World) -> MpScale {
+    let players = world.resource::<PlayerIndex>().len().clamp(1, 4);
+    MpScale {
+        players: players as u8,
+    }
+}
+
+/// Official `PlayerWorld::onPlayerCountChange`: only group monsters in big world scenes rescale.
+pub fn rescale_monsters(world: &mut World) {
+    let mp = mp_scale(world);
+    let mut members = world.query_filtered::<(Entity, &FromGroup), With<Monster>>();
+    let monsters: Vec<Entity> = members
+        .iter(world)
+        .filter(|(_, from)| in_big_world(world, from.group))
+        .map(|(monster, _)| monster)
+        .collect();
+
+    for monster in monsters {
+        refresh_mp_props(world, monster, mp);
+    }
+}
+
+fn in_big_world(world: &World, group: Entity) -> bool {
+    world
+        .get::<Group>(group)
+        .is_some_and(|group| group.scene_kind == SceneKind::BigWorld)
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_types::Vec3;
+    use open_shen_world_combat::{FightProps, HpChange, HpReason, change_hp};
     use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 
     use super::*;
-    use crate::monster::Monster;
-    use crate::testing::{BIG_WORLD, Harness, OWNER, SLIME};
+    use crate::testing::{BIG_WORLD, Harness, MP_HILI, OWNER, SLIME};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -139,5 +170,45 @@ mod tests {
         held.entry.is_ignore_world_level_revise = true;
 
         assert_eq!(group_spawn_level(&harness.world, group, 1), 1);
+    }
+
+    fn mp_hili_camp() -> String {
+        format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {MP_HILI}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, rand_weight = 100 }} }}\n"
+        )
+    }
+
+    /// The monster's max HP and current HP after it lost half its HP and a guest arrived.
+    fn hp_after_a_guest_joins(kind: SceneKind) -> (f32, f32) {
+        let mut harness = Harness::new(&[(7, AT, mp_hili_camp().as_str())]);
+        let scene = get_or_spawn_scene_of_kind(&mut harness.world, BIG_WORLD, kind).unwrap();
+        let group = harness.load(scene, 7);
+        let monster = harness.monster(group, 1).unwrap();
+        let props = harness.world.get::<FightProps>(monster).unwrap();
+        assert_eq!(props.max_hp(), 100.0);
+        change_hp(
+            &mut harness.world,
+            monster,
+            HpChange::new(-50.0, HpReason::SubAvatar),
+        );
+
+        harness.add_guest();
+        rescale_monsters(&mut harness.world);
+
+        let props = harness.world.get::<FightProps>(monster).unwrap();
+        (props.max_hp(), props.cur_hp())
+    }
+
+    #[test]
+    fn a_player_count_change_rescales_monsters_in_the_scene() {
+        assert_eq!(hp_after_a_guest_joins(SceneKind::BigWorld), (150.0, 75.0));
+    }
+
+    #[test]
+    fn a_player_count_change_leaves_dungeon_monsters_alone() {
+        assert_eq!(hp_after_a_guest_joins(SceneKind::Dungeon), (100.0, 50.0));
     }
 }
