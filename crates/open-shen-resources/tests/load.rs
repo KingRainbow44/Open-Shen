@@ -11,8 +11,8 @@ use open_shen_resources::{
     NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
     PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
     QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, TalentMixin, TalentType, Token,
-    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
+    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -469,6 +469,14 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         (at_level_90.drop_id, at_level_90.drop_count),
         (DropId(9000100), 2)
     );
+    let subfields = &resources.drops().subfields;
+    let ore = subfields
+        .entity(SubfieldEntityType::Gadget, 70520001)
+        .unwrap();
+    assert_eq!(ore.max_count, 1);
+    let ore_dig = ore.subfield("Ore_Dig").unwrap();
+    assert_eq!(subfields.drop_id(ore_dig, 40), Some(DropId(9000000)));
+    assert_eq!(subfields.drop_id(ore_dig, 41), Some(DropId(9000100)));
 }
 
 fn assert_fixture_avatar_rows(resources: &ResourcePack) {
@@ -834,6 +842,8 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
             ("Server/DropSubTable.json", None),
             ("Server/ChestDrop.json", None),
             ("Server/MonsterDropTag.json", None),
+            ("Server/DropSubfield.json", None),
+            ("Server/EntityDropSubfield.json", None),
         ],
     );
 
@@ -843,6 +853,7 @@ fn a_pack_without_the_drop_overlays_loads_them_empty() {
     assert!(resources.drops().chest_drops.is_empty());
     assert!(resources.drops().chest_drop_fixes.is_empty());
     assert!(resources.drops().monster_drop_tags.is_empty());
+    assert!(resources.drops().subfields.is_empty());
 }
 
 #[test]

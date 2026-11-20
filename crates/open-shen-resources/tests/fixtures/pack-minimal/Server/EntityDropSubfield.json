@@ -1,0 +1,4 @@
+[
+  { "entityType": "Gadget", "entityId": 70520001, "maxCount": 1,
+    "subfields": [{ "name": "Ore_Dig", "dropSubfieldId": 101 }] }
+]

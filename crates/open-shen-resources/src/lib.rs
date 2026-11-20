@@ -147,6 +147,10 @@ pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::subfield::{
+    DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
+    SubfieldEntry,
+};
 pub use server::tower_override::TowerScheduleOverride;
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};

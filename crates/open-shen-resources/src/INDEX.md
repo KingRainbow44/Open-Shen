@@ -237,6 +237,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
   weighted twice, fails the load.
+- `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
+  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
+  `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
+  `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by

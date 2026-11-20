@@ -60,6 +60,7 @@ use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
+use crate::server::subfield::SubfieldDrops;
 use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
@@ -209,6 +210,8 @@ const DROP_SUB_OVERLAY: &str = "Server/DropSubTable.json";
 const CHEST_DROP_OVERLAY: &str = "Server/ChestDrop.json";
 const CHEST_DROP_FIX_OVERLAY: &str = "Server/ChestDropFix.json";
 const MONSTER_DROP_TAG_OVERLAY: &str = "Server/MonsterDropTag.json";
+const DROP_SUBFIELD_OVERLAY: &str = "Server/DropSubfield.json";
+const ENTITY_SUBFIELD_OVERLAY: &str = "Server/EntityDropSubfield.json";
 const DROP_MATERIAL_OVERLAY: &str = "Server/DropMaterial.json";
 const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
@@ -288,6 +291,7 @@ pub struct DropTables {
     pub chest_drop_fixes: ChestDropFixes,
     /// Monster drop tags, official `findMonsterDropConfig`; empty when the pack has none.
     pub monster_drop_tags: ChestDrops,
+    pub subfields: SubfieldDrops,
 }
 
 #[derive(Debug, Default)]
@@ -726,6 +730,15 @@ impl DropTables {
                 load.errors.push(error);
                 ChestDrops::default()
             });
+        let subfields = read_rows(pack, DROP_SUBFIELD_OVERLAY, Presence::Optional)
+            .and_then(|drops| {
+                let entities = read_rows(pack, ENTITY_SUBFIELD_OVERLAY, Presence::Optional)?;
+                SubfieldDrops::from_rows(ENTITY_SUBFIELD_OVERLAY, drops, entities)
+            })
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                SubfieldDrops::default()
+            });
         let rewards = load.read_table(REWARD_EXCEL);
         load.finish(Self {
             drops,
@@ -733,6 +746,7 @@ impl DropTables {
             chest_drops,
             chest_drop_fixes,
             monster_drop_tags,
+            subfields,
         })
     }
 
@@ -743,6 +757,7 @@ impl DropTables {
             self.chest_drops.len(),
             self.chest_drop_fixes.len(),
             self.monster_drop_tags.len(),
+            self.subfields.len(),
         ]
     }
 }
