@@ -34,6 +34,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
+    r.on_event(fns::on_cut_scene_ended);
 }
 
 fn init(world: &mut World, _: &WorldInit) {

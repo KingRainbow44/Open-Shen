@@ -63,6 +63,21 @@ impl SceneLayout {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DummyPoint {
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
+/// Official `SceneScriptConfig::dummy_point_config_map` of every scene, filled by the game.
+#[derive(Resource, Clone, Default)]
+pub struct SceneDummyPoints(pub Arc<HashMap<SceneId, HashMap<Arc<str>, DummyPoint>>>);
+
+pub fn dummy_point(world: &World, scene_id: SceneId, name: &str) -> Option<DummyPoint> {
+    let points = world.get_resource::<SceneDummyPoints>()?;
+    points.0.get(&scene_id)?.get(name).copied()
+}
+
 pub fn scene_entity(world: &World, scene_id: SceneId) -> Option<Entity> {
     world.resource::<SceneIndex>().0.get(&scene_id).copied()
 }
@@ -267,6 +282,20 @@ mod tests {
         assert!(layout.contains(Vec3::new(0.0, -9000.0, 0.0)));
         assert!(!layout.contains(Vec3::new(100.5, 0.0, 0.0)));
         assert!(!layout.contains(Vec3::new(0.0, 0.0, -50.5)));
+    }
+
+    #[test]
+    fn a_dummy_point_is_found_only_in_its_own_scene() {
+        let harness = testing::harness();
+        let world = &harness.world;
+
+        let found = dummy_point(world, SceneId(3), testing::DUMMY_POINT);
+        assert_eq!(found, Some(testing::dummy_point()));
+        assert_eq!(
+            dummy_point(world, testing::DUNGEON, testing::DUMMY_POINT),
+            None
+        );
+        assert_eq!(dummy_point(world, SceneId(3), "Q10101BookRoute9"), None);
     }
 
     #[test]

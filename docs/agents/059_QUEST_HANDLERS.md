@@ -430,8 +430,12 @@ Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius,
 such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre, which 210 uses follow with
 a rotation that is ignored (`[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]`);
 registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`). A
-`param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses) registers no
-range until a dummy point table exists. Group effects are remembered
+`param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses, the only form
+official 3.4 reads) is that point's `pos` in the content's scene, found through `WorldReads`'
+`dummy_point`, which the game seam installs over 039's `SceneDummyPoints` (official
+`SceneRange::getPosFromConfig`, the name untrimmed). A name the scene lacks registers no range and
+`isNotInSceneRange` reads it as unmet, both logged (official `addQuestSceneRange fail`). The gate
+lets both forms through. Group effects are remembered
 in `QuestBook` only for dynamic groups, which 046 drops on unload and 058 re-pushes on `Spawned`.
 
 Intents run after the quest notify that caused them, in the same settle, so their appear notifies
@@ -929,7 +933,9 @@ Unit tests, each in the file of the handler group:
   `lock_avatar_team_is_released_when_the_parent_ends`.
 - `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
   `add_quest_progress_adds_its_count_to_the_matching_id`; `gate.rs`:
-  `a_leave_scene_range_on_a_named_point_blocks_as_unsupported`.
+  `a_leave_scene_range_on_a_named_point_is_startable`; `content/scene.rs`:
+  `a_named_scene_range_centres_on_the_scenes_dummy_point`.
+- `seam/quest.rs` in the game crate: `the_dummy_point_read_finds_the_scenes_named_point`.
 - `seam/quest_exec.rs` in the game crate:
   `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`,
   `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`.
@@ -1182,3 +1188,12 @@ None.
   drives nothing here, as official. Test
   `worktop_select_matches_param_0_and_the_scene_group_config_string`, seen failing on a `todo!()`
   stub. The table row above is corrected (official carries no option).
+- [11-20-2026] (01:58:03) On `feat/world-scene-terrain-reload`, from the human's answer of
+  2026-11-19 (build 039's dummy point table, ungate the named ranges): `scene_range` takes the
+  world and reads a named `param_str` through `WorldReads::dummy_point`, which the game seam
+  installs over 039's `SceneDummyPoints` (official `SceneRange::getPosFromConfig`); a range with
+  no centre is logged and not registered. The gate no longer blocks the 237 named uses; all 237
+  names are found in the 7.2 pack's dummy point files. Tests
+  `a_named_scene_range_centres_on_the_scenes_dummy_point`,
+  `a_leave_scene_range_on_a_named_point_is_startable` and the seam's
+  `the_dummy_point_read_finds_the_scenes_named_point`, seen failing on a `todo!()` stub first.

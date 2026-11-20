@@ -7,10 +7,11 @@ use open_shen_types::{SceneId, SceneType};
 use tracing::debug;
 
 use crate::area::world_scene_info_list;
-use crate::enter::ScenePresence;
+use crate::enter::{ScenePresence, TransferDest, TransferReason, begin_transfer};
 use crate::error::SceneError;
 use crate::events::{LevelTagChanged, SceneTagChanged};
 use crate::ids::{LevelTagId, SceneTagId};
+use crate::location::PlayerLocation;
 use crate::scene::{players_in_scene, scene_entity};
 use crate::world::{WorldState, owned_world, owned_world_mut};
 
@@ -253,6 +254,9 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
         let Some(scene) = scene_entity(world, *scene_id) else {
             continue;
         };
+        if loads_terrain(world, *scene_id, ops) {
+            reload_terrain(world, scene);
+        }
         let notify = SceneDataNotify {
             scene_tag_id_list: active_scene_tags(world, *scene_id)
                 .into_iter()
@@ -280,12 +284,53 @@ fn apply_scene_tag_ops(world: &mut World, ops: &[(SceneId, SceneTagOp)]) {
     }
 }
 
+/// Official `processSceneTag`: one op on a tag without `isSkipLoading` reloads the scene.
+fn loads_terrain(world: &World, scene_id: SceneId, ops: &[(SceneId, SceneTagOp)]) -> bool {
+    let tags = &world.resource::<GameData>().0.scene().scene_tags;
+    ops.iter()
+        .filter(|(scene, _)| *scene == scene_id)
+        .filter_map(|(_, op)| tags.get(op.tag.0))
+        .any(|row| !row.is_skip_loading)
+}
+
+/// Official `notifyClientReloadTerrain`: each player jumps to where it stands.
+fn reload_terrain(world: &mut World, scene: Entity) {
+    for uid in players_in_scene(world, scene) {
+        let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        let Some(presence) = world.get::<ScenePresence>(player).copied() else {
+            continue;
+        };
+
+        let location = world
+            .get::<PlayerLocation>(player)
+            .copied()
+            .unwrap_or_default();
+        let dest = TransferDest::Pos {
+            scene_id: presence.scene_id,
+            pos: location.pos,
+            rot: Some(location.rot),
+        };
+        if let Err(retcode) = begin_transfer(world, player, dest, TransferReason::ReloadTerrain) {
+            debug!(
+                "{uid} keeps the old terrain of {}: {retcode:?}",
+                presence.scene_id
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::PlayerWorldSceneInfoListNotify;
-    use open_shen_types::GroupId;
+    use open_shen_proto::Command;
+    use open_shen_proto::game::{
+        EnterType, PlayerEnterSceneNotify, PlayerWorldSceneInfoListNotify,
+    };
+    use open_shen_types::{GroupId, Uid, Vec3};
 
     use super::*;
+    use crate::enter::Entering;
     use crate::kind::SceneKind;
     use crate::scene::despawn_scene;
     use crate::testing;
@@ -485,6 +530,78 @@ mod tests {
                 load_groups: vec![GroupId(133_003_001)],
             })
         );
+    }
+
+    #[test]
+    fn a_loading_tag_jumps_each_scene_player_in_place() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        let scene = harness.big_world();
+        harness.join(guest, scene);
+        let guest_at = PlayerLocation {
+            pos: Vec3::new(5.0, 6.0, 7.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+            ..PlayerLocation::default()
+        };
+        harness.world.entity_mut(guest).insert(guest_at);
+        let owner_at = *harness.world.get::<PlayerLocation>(owner).unwrap();
+        harness.clear_sent();
+
+        let added = op(testing::LOADING_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        for (player, at) in [(owner, owner_at), (guest, guest_at)] {
+            let entering = harness.world.get::<Entering>(player).unwrap();
+            assert_eq!(entering.reason, TransferReason::ReloadTerrain);
+            assert_eq!(entering.enter_type, EnterType::ENTER_GOTO);
+            let dest = entering.dest;
+            assert_eq!(
+                (dest.scene_id, dest.pos, dest.rot),
+                (SceneId(3), at.pos, at.rot)
+            );
+        }
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let kinds: Vec<_> = sent.iter().map(|out| out.packet.kind()).collect();
+        let last_enter = kinds
+            .iter()
+            .rposition(|kind| *kind == PlayerEnterSceneNotify::KIND);
+        let data = kinds.iter().position(|kind| *kind == SceneDataNotify::KIND);
+        assert!(last_enter.unwrap() < data.unwrap(), "{kinds:?}");
+    }
+
+    #[test]
+    fn a_skip_loading_tag_reloads_nothing() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        harness.clear_sent();
+
+        let added = op(testing::OPTIONAL_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        assert!(harness.world.get::<Entering>(owner).is_none());
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_player_already_entering_is_not_reloaded() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let point = crate::enter::TransferDest::Point {
+            scene_id: SceneId(3),
+            point_id: testing::WAYPOINT,
+        };
+        crate::enter::begin_transfer(&mut harness.world, owner, point, TransferReason::TransPoint)
+            .unwrap();
+        harness.clear_sent();
+
+        let added = op(testing::LOADING_TAG.0, TagOp::Add);
+        set_scene_tag(&mut harness.world, SceneId(3), added).unwrap();
+
+        let entering = harness.world.get::<Entering>(owner).unwrap();
+        assert_eq!(entering.reason, TransferReason::TransPoint);
+        assert!(harness.sent::<PlayerEnterSceneNotify>().is_empty());
+        assert_eq!(harness.sent::<SceneDataNotify>().len(), 1);
     }
 
     #[test]

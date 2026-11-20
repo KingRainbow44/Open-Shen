@@ -23,6 +23,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{
     PlayerLocation, QuestSceneRange, register_quest_scene_range, unregister_quest_scene_range,
 };
+use open_shen_world_scene::scene::dummy_point;
 use open_shen_world_scene::time::game_minutes;
 use open_shen_world_scene::world::owned_world;
 
@@ -53,7 +54,12 @@ fn world_reads() -> WorldReads {
         group_scene,
         cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
         reaches_group: super::quest_exec::reaches_group,
+        dummy_point: dummy_point_pos,
     }
+}
+
+fn dummy_point_pos(world: &World, scene_id: SceneId, name: &str) -> Option<Vec3> {
+    dummy_point(world, scene_id, name).map(|point| point.pos)
 }
 
 /// Every scene's scripts are loaded at startup, so this answers for unloaded groups too.
@@ -271,7 +277,10 @@ fn unregister_scene_range(world: &mut World, intent: UnregisterQuestSceneRange) 
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_resources::{Table, TriggerRow};
+    use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints};
 
     use super::*;
 
@@ -289,6 +298,24 @@ mod tests {
             panic!("not an enter trigger");
         };
         kind
+    }
+
+    #[test]
+    fn the_dummy_point_read_finds_the_scenes_named_point() {
+        let mut world = World::new();
+        let point = DummyPoint {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        let points = [(Arc::from("Q10101BookRoute2"), point)].into();
+        world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
+        let read = world_reads().dummy_point;
+
+        assert_eq!(
+            read(&world, SceneId(3), "Q10101BookRoute2"),
+            Some(point.pos)
+        );
+        assert_eq!(read(&world, SceneId(5), "Q10101BookRoute2"), None);
     }
 
     #[test]

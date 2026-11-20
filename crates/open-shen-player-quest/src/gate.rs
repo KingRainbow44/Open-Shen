@@ -4,8 +4,7 @@ use std::collections::BTreeSet;
 
 use open_shen_resources::TalkExecType;
 use open_shen_resources::{
-    QuestCondType, QuestContent, QuestContentType, QuestExecType, QuestTables, SubQuestRow,
-    TypeName,
+    QuestCondType, QuestContentType, QuestExecType, QuestTables, SubQuestRow, TypeName,
 };
 use open_shen_types::{MainQuestId, QuestId};
 
@@ -128,21 +127,6 @@ fn check_row(
             reasons.insert(reason);
         }
     });
-    if row
-        .finish_cond
-        .iter()
-        .chain(&row.fail_cond)
-        .any(names_a_dummy_point)
-    {
-        let range = HandlerKind::Content(QuestContentType::LeaveSceneRange);
-        reasons.insert(BlockReason::Unsupported(range));
-    }
-}
-
-/// A `LEAVE_SCENE_RANGE` centred on a named scene point, which needs a dummy point table.
-fn names_a_dummy_point(content: &QuestContent) -> bool {
-    let range = TypeName::Known(QuestContentType::LeaveSceneRange);
-    content.kind == range && !content.param_str.trim_start().starts_with('[')
 }
 
 /// Each type the row's accept conds, contents and execs name; `Err` holds an unparsed name.
@@ -299,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn a_leave_scene_range_on_a_named_point_blocks_as_unsupported() {
+    fn a_leave_scene_range_on_a_named_point_is_startable() {
         let range = |param_str: &str| QuestContent {
             kind: TypeName::Known(QuestContentType::LeaveSceneRange),
             params: vec![3, 420],
@@ -320,11 +304,9 @@ mod tests {
             ..TEST_HANDLERS
         };
 
-        let unsupported =
-            BlockReason::Unsupported(HandlerKind::Content(QuestContentType::LeaveSceneRange));
         assert_eq!(
             startability_with(&tables(vec![named]), MAIN, &[], &handlers),
-            Startability::Blocked(vec![unsupported])
+            Startability::Startable
         );
         assert_eq!(
             startability_with(&tables(vec![placed]), MAIN, &[], &handlers),

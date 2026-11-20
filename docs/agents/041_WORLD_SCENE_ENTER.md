@@ -253,8 +253,8 @@ pub enum OwnWorld { Yes, No }
   `rot`; a `PersonalSceneJumpPoint` with `tran_scene_id` goes to that scene. No entry:
   `NOT_FOUND_CONFIG`.
 - `Born`: the scene layout's `born_pos` and `born_rot`; no layout: `NOT_FOUND_CONFIG`.
-- `DummyPoint`: the named entry of the scene's dummy point table. No local source or 017 row has
-  that table yet, so it is blocked on data and resolves to `NOT_FOUND_CONFIG` until 017 adds it.
+- `DummyPoint`: the named entry of the scene's dummy point table (039's `SceneDummyPoints`, from
+  `scene<s>_dummy_points.lua`), at its `pos` and `rot`. No such entry: `NOT_FOUND_CONFIG`.
 - `Dungeon`: the one scene entity of that scene id in this world (039), at `at` or the layout's
   born position.
 - `Resume` (own world only): `SavedPresence.cur_scene` (none: `WorldState.main_scene`). A dungeon
@@ -795,7 +795,7 @@ Unit tests:
   `a_personal_scene_jump_point_goes_to_its_target_scene`,
   `resume_from_a_dungeon_returns_to_the_previous_big_world_point`,
   `resume_outside_the_layout_falls_back_to_born`, `a_home_scene_from_a_big_world_is_other_world`,
-  `a_dummy_point_without_its_table_is_not_found_config`,
+  `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`,
   `an_unknown_scene_is_invalid_scene_id`, `enter_type_is_goto_in_the_same_scene`,
   `enter_type_is_dungeon_when_entering_a_dungeon`, `enter_type_is_other_for_a_guest_arrival`,
   `reason_codes_match_the_enter_reason_values`.
@@ -1085,3 +1085,7 @@ None.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the scene meta
   file `scene<id>.lua` (`begin_pos`, `size`, `born_pos`, `born_rot`, `die_y`) for scenes new in 7.2,
   as in 039's line; recovered by extracting it from the 7.2 client's Lua assets.
+- [11-20-2026] (01:58:03) On `feat/world-scene-terrain-reload`: `DummyPoint` resolves through
+  039's `SceneDummyPoints` (the 7.2 pack's `scene<s>_dummy_points.lua`); test
+  `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`, seen
+  failing first. 060's `TRANS_SCENE_DUMMY_POINT` still waits on its own ungating.

@@ -839,8 +839,8 @@ Per class, how a binding reaches the state and why (001 section 5):
 - **Stateless client notifies** (`ShowReminder*`, `BeginCameraSceneLook*`,
   `ShowClientTutorial`, `ShowClientGuide`, `sendShowCommonTipsToClient`,
   `sendCloseCommonTipsToClient`): sent by this crate through `Outbox` (`fns/client.rs`) to the
-  frame's scene players or the named uid; no world state changes. `PlayCutScene*` goes the same
-  way from `fns/scene.rs` (see "M5 scene calls in the core").
+  frame's scene players or the named uid; no world state changes. `PlayCutScene*` is not one of
+  them: a waiting cutscene keeps state in 039's `cutscene.rs` (see "M5 scene calls in the core").
 
 Which bindings a server has is which binding crates 022's `script-<provider>` features compile
 in; the stock build turns on all of them (`all-scripts`).
@@ -1357,7 +1357,7 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
 
 | Name | Lua arguments | Calls | Returns |
 |---|---|---|---|
-| `AddSceneTag`, `DelSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `set_scene_tag` with `Add` or `Remove` for the owner's world; no terrain reload (below) | 0; -1 with no owner or a scene 039's `scene_tags_reachable` refuses; a tag of another scene is skipped and still 0 (official `processSceneTag` only logs it) |
+| `AddSceneTag`, `DelSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `set_scene_tag` with `Add` or `Remove` for the owner's world, which reloads the terrain for a loading tag (below) | 0; -1 with no owner or a scene 039's `scene_tags_reachable` refuses; a tag of another scene is skipped and still 0 (official `processSceneTag` only logs it) |
 | `CheckSceneTag` | `(scene_id, scene_tag_id)`, scene 0 the frame's | 039's `active_scene_tags` | true; false as `AddSceneTag`'s -1 or for an inactive tag |
 | `GetLevelTagNameById` | `(level_tag_id)` | `LevelTagRow::level_tag_name` (017) | the name, "" for no row |
 | `GetCurrentGroupWeather` | `()` | 039's `climate_at` at the frame group's block `pos`, in the Normal mesh cell `WeatherCells` gives (official `findWeatherByPosition`) | the climate code, 0 in no open area or off the mesh, -1 with no group |
@@ -1366,7 +1366,7 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
 | `LockCurScenePoint` | `(point_id)` | 057's `lock_point`, only for a trans point of type `PORTAL` (official `findScenePoint<SceneTransPoint>`, `type == 2`) | 0, -1 for any other point |
 | `UnfreezeGroupLimit` | `(point_id)` | 057's `unfreeze_group_limit` for the owner | 0, -1 with no owner or no point config |
 | `TransPlayerToPos`, `MovePlayerToPos` | `{uid_list, pos, radius, rot, is_skip_ui, scene_id}` | 041's `begin_transfer` with `TransferDest::Pos` for each listed player standing in the frame's scene | 0; -1 as below |
-| `PlayCutScene` | `(cutscene_id, wait_time)` | `CutSceneBeginNotify { cutscene_id }` to the frame's scene | 0, -1 with no group or a `wait_time` |
+| `PlayCutScene` | `(cutscene_id, wait_time)` | world-scene `play_cut_scene` on the frame's scene and group: `CutSceneBeginNotify`, and a wait of `wait_time` seconds when non-zero | 0, -1 with no group or while the scene waits on a cutscene |
 | `PlayCutSceneWithParam` | `(cutscene_id, wait_time, {{double, ...}, ...})` | the same notify with one `CutSceneExtraParam` per inner list | 0, -1 as `PlayCutScene` or for an empty or malformed list |
 
 - Scene tags: official `PlayerSceneComp::addSceneTag` acts on the owner's current scene when it
@@ -1378,9 +1378,8 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   owner is in it, and 039 drops them when the dungeon despawns and never saves them, as official
   keeps them on the `DungeonScene` instance.
 - Official `Scene::processSceneTag` also calls `notifyClientReloadTerrain` when a changed tag's
-  row has `isSkipLoading` false (017 now reads it); no plan designs that reload (039 Open
-  questions), so such a tag, like the Marana tags 1101 to 1106 of scene 3, changes the terrain
-  only on the next scene entry.
+  row has `isSkipLoading` false; 039's `set_scene_tag` does the same (its terrain reload), so a
+  tag like the Marana tags 1101 to 1106 of scene 3 jumps each scene player in place.
 - `TransPlayerToPos` (`MovePlayerToPos` calls it): `uid_list` (1 to 4 uids) and `pos` are
   required, -1 otherwise; `radius` (0 or absent reads 1), `rot` (absent reads zero) and
   `is_skip_ui` are optional, each read on its own. The four positions `pos` plus `radius` on x,
@@ -1395,17 +1394,18 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   `TransferReason` for official `ENTER_REASON_LUA_SKIP_UI`) when `is_skip_ui`; a refused
   transfer is logged and the call still returns 0, as official ignores `jumpToScene`'s result.
 - `PlayCutScene` with a non-zero `wait_time` (official `SceneMiscComp::playCutScene`) keeps the
-  scene waiting for every player's `CutSceneFinishNotify` or the timer, then raises
-  `EVENT_CUTSCENE_END`; no plan designs that wait, so a waiting cutscene is -1 and logged
-  (agent: 3 calls in the 7.2 pack, Open questions). Without a wait, official sends the notify
-  and keeps no state.
+  scene waiting for every player's `CutSceneFinishNotify` or the timer (039's `cutscene.rs`).
+  This crate's plugin turns 039's `CutSceneEnded` into `EVENT_CUTSCENE_END` on the group, loaded
+  first if registered (official `playCutSceneEnd`, `Scene::findGroup`): `param1` the cutscene id,
+  `param2` 1 for every player finished or 0 for the timer, `source_name` the cutscene id.
+  Without a wait, official sends the notify and keeps no state, though a waiting one still
+  refuses it.
 - Not built here: `ChangeToTargetLevelTag`, `ChangeToTargetLevelTagWithParamTable`,
   `GetCurrentLevelTagVec` and `IsLevelTagChangeInCD` read official's level tag series, change
   cooldown and initial tags from `LevelTagGroupsExcelConfigData`, which 017 does not load
   (039: blocked until 018 names the 7.2 keys); `MoveAvatarByPointArray` and
   `MoveAvatarByPointArrayWithTemplate` wait on 041's `move_avatar_by_point_array`, designed and
-  not built. See Unbuilt names. The terrain reload after an `AddSceneTag` or `DelSceneTag` of a
-  tag without `isSkipLoading` is not built either (above).
+  not built. See Unbuilt names.
 - Scene points of a transient dungeon (`UnlockScenePoint` in group 220116001 of dungeon scene
   20116, say) are kept by 057 for the session but never saved; official keeps them on the
   dungeon instance (`unlock_info_`), so a later run in the same login still sees them (057
@@ -1414,7 +1414,8 @@ frame's `owner_uid` while that player is in this world; a missing owner is -1 (f
   (a transient dungeon the owner is not in included),
   `get_level_tag_name_by_id_reads_the_row_and_is_empty_without_one`,
   `the_current_group_weather_is_the_climate_at_the_group_position`,
-  `a_cutscene_goes_to_the_scene_and_a_waiting_one_is_refused`,
+  `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits`,
+  `a_waiting_cutscene_raises_cutscene_end_on_its_group`,
   `play_cut_scene_with_param_carries_each_list_and_refuses_a_bad_one`; `fns/points.rs`
   `point_calls_act_for_the_owner_on_the_frames_scene`,
   `lock_cur_scene_point_locks_only_a_portal`; `fns/player.rs`
@@ -1745,6 +1746,16 @@ unless a binding crate is named; they exercise 046 and 048 too):
   designs that wait (046 lists `CUTSCENE_END` under 039 to 041, which build none). Built: -1 and
   a log line for a waiting cutscene (agent). Design the wait in world-scene, or send the notify
   and answer 0 without the end event?
+- `SendServerMessageByLuaKey`: bind it with an empty key map, so every call is official's -1 for
+  an unknown key, or leave it unbound until a lua key source exists (the 7.2
+  `ReminderExcelConfigData` has no lua key column)? Built: nothing (agent).
+- `GetGadgetAbilityUIntValue` and `GetTeamAbilityUIntValue` read official
+  `getDynamicValue<unsigned int>`, a `safeAnyCast<unsigned int>` of the stored `std::any`, whose
+  body is not recovered; official stores a uint only from a client entry typed `UINT`, while 044
+  keeps floats only, as 7.2 drops `value_type`. Read 0, cast the float, or wait for the cast's
+  body? Neither name is called by the 7.1-era scripts. Built: nothing (agent).
+  `ReminderExcelConfigData` has no lua key column)? Built: bound with an empty map, always -1
+  (agent).
 - `ChangeToTargetLevelTag`: bind it now over 039's `change_level_tag` without the script call's
   change cooldown (official passes `is_check_cd`, 563 `LEVEL_TAG_CHANGE_IN_CD`), or wait for 017
   to load `LevelTagGroupsExcelConfigData`? Its 7.2 keys are obfuscated, though by shape
@@ -2147,3 +2158,11 @@ unless a binding crate is named; they exercise 046 and 048 too):
   pools 36002 and 36048), so the earlier "no 7.2 call sets either" was wrong for `fill_time`. The
   binding now starts an official timer tide (046's `PoolFill::OnTimer`) and refuses `fill_time`
   with a `fill_count` of 0; only `point_array_id` stays -1. The test above gained both cases.
+- [11-20-2026] (01:58:03) On `feat/world-scene-terrain-reload`, answered 2026-11-19 ("design
+  the wait in world-scene ... and bind it", removed from Open questions): `PlayCutScene` and
+  `PlayCutSceneWithParam` call 039's `play_cut_scene` with the frame's group and `wait_time`
+  seconds, -1 while the scene waits on any cutscene; the plugin routes 039's `CutSceneEnded` to
+  `EVENT_CUTSCENE_END` on the group through `find_or_load_group`. `AddSceneTag` and `DelSceneTag`
+  now reload the terrain through 039. Tests
+  `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits` and
+  `a_waiting_cutscene_raises_cutscene_end_on_its_group`, seen failing on a `todo!()` stub first.

@@ -41,6 +41,8 @@ pub enum SceneError {
     WeatherAreaOpen(WeatherAreaId),
     #[error("weather area {0:?} is not open")]
     WeatherAreaNotOpen(WeatherAreaId),
+    #[error("the scene still waits on cutscene {0}")]
+    CutSceneWaiting(u32),
 }
 
 impl SceneError {

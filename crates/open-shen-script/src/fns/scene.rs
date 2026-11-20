@@ -1,9 +1,17 @@
+use std::time::Duration;
+
 use open_shen_ecs::prelude::*;
+use open_shen_lua::ScriptEvent;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
+use open_shen_proto::game::CutSceneExtraParam;
 use open_shen_types::{SceneId, Uid, Vec2};
+use open_shen_world_group::api::{find_or_load_group, notify_lua};
+use open_shen_world_group::consts::EventType;
+use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::Group;
+use open_shen_world_scene::cutscene::{self, CutScene, CutSceneOutcome};
+use open_shen_world_scene::events::CutSceneEnded;
 use open_shen_world_scene::ids::{SceneTagId, WeatherAreaId};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene};
@@ -185,7 +193,7 @@ fn play_cut_scene_with_param(
     cut_scene(cx, cutscene_id, wait_time, params)
 }
 
-/// Official `SceneMiscComp::playCutScene`; waiting on the players' finish is not built.
+/// Official `SceneMiscComp::playCutScene`, `wait_time` in seconds; 039 keeps the wait.
 fn cut_scene(
     cx: &mut ScriptCx,
     cutscene_id: u32,
@@ -193,12 +201,6 @@ fn cut_scene(
     params: Vec<Vec<f64>>,
 ) -> Result<i64, ScriptError> {
     cx.group()?;
-    if wait_time != 0 {
-        return Err(ScriptError::BadArgument {
-            name: "wait_time",
-            message: format!("cutscene {cutscene_id} would wait {wait_time} s, not built"),
-        });
-    }
 
     let extra_param_list = params
         .into_iter()
@@ -207,18 +209,45 @@ fn cut_scene(
             ..CutSceneExtraParam::default()
         })
         .collect();
-    let notify = CutSceneBeginNotify {
+    let played = CutScene {
+        group_id: cx.frame.group_id,
         cutscene_id,
+        wait: Duration::from_secs(u64::from(wait_time)),
         extra_param_list,
-        ..CutSceneBeginNotify::default()
     };
-    let to = Recipient::Scene {
-        scene: cx.frame.scene,
-        except: None,
-    };
-    send(cx.world, to, notify);
+
+    cutscene::play_cut_scene(cx.world, cx.frame.scene, played).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "cutscene_id",
+            message: error.to_string(),
+        }
+    })?;
 
     Ok(0)
+}
+
+/// Official `playCutSceneEnd`: `EVENT_CUTSCENE_END` on the group, which `findGroup` may load.
+pub(crate) fn on_cut_scene_ended(world: &mut World, ended: &CutSceneEnded) {
+    let Some(group) = find_or_load_group(world, ended.scene, ended.group_id) else {
+        debug!(
+            "cutscene {} ended with group {} gone",
+            ended.cutscene_id, ended.group_id
+        );
+        return;
+    };
+    let finished = match ended.outcome {
+        CutSceneOutcome::Finished => 1,
+        CutSceneOutcome::TimedOut => 0,
+    };
+    let event = ScriptEvent {
+        event_type: i64::from(EventType::CutsceneEnd.code()),
+        param1: i64::from(ended.cutscene_id),
+        param2: finished,
+        source_name: ended.cutscene_id.to_string(),
+        ..ScriptEvent::default()
+    };
+
+    notify_lua(world, GroupTarget::Group(group), event);
 }
 
 pub(super) fn frame_scene_id(cx: &ScriptCx) -> Result<SceneId, ScriptError> {
@@ -368,11 +397,15 @@ fn get_server_time(cx: &mut ScriptCx, (): ()) -> Result<i64, ScriptError> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_ecs::prelude::*;
     use open_shen_lua::ScriptEvent;
     use open_shen_player_core::basic::daily::DailyRules;
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{GroupId, UnixMillis};
     use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::cutscene::CutSceneOutcome;
+    use open_shen_world_scene::events::CutSceneEnded;
     use open_shen_world_scene::ids::WeatherAreaId;
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::scene::SceneRoot;
@@ -380,8 +413,8 @@ mod tests {
     use open_shen_world_scene::weather::PlayerWeather;
     use open_shen_world_scene::world::owned_world;
 
-    use open_shen_proto::Packet;
     use open_shen_proto::game::{CutSceneBeginNotify, CutSceneExtraParam};
+    use open_shen_proto::{Command, Packet};
     use open_shen_resources::{
         AreaPolygon, LevelTagRow, Row, SceneRow, SceneTables, SceneTagRow, Table as ResourceTable,
         WeatherAreaShape, WeatherAreaShapes, WeatherRow,
@@ -635,19 +668,71 @@ mod tests {
     }
 
     #[test]
-    fn a_cutscene_goes_to_the_scene_and_a_waiting_one_is_refused() {
+    fn a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits() {
         let (harness, log, sent) = run_over(
             scene_tables(),
             "Record(context, ScriptLib.PlayCutScene(context, 9, 0))\n\
-             Record(context, ScriptLib.PlayCutScene(context, 200201, 60))",
+             Record(context, ScriptLib.PlayCutScene(context, 200201, 60))\n\
+             Record(context, ScriptLib.PlayCutScene(context, 9, 0))",
         );
 
-        assert_eq!(log, ["7 0", "7 -1"]);
+        assert_eq!(log, ["7 0", "7 0", "7 -1"]);
         let scene = Recipient::Scene {
             scene: harness.scene,
             except: None,
         };
-        assert_eq!(sent, [(scene, cutscene(9, Vec::new()))]);
+        let waiting = CutSceneBeginNotify {
+            cutscene_id: 200201,
+            is_wait_others: true,
+            ..CutSceneBeginNotify::default()
+        };
+        let sent: Vec<_> = sent
+            .into_iter()
+            .filter(|(_, packet)| packet.kind() == CutSceneBeginNotify::KIND)
+            .collect();
+        assert_eq!(
+            sent,
+            [
+                (scene.clone(), cutscene(9, Vec::new())),
+                (scene, waiting.into())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_waiting_cutscene_raises_cutscene_end_on_its_group() {
+        let script = group_script(
+            &[],
+            &[
+                ("EVENT_LUA_NOTIFY", "action_call"),
+                ("EVENT_CUTSCENE_END", "action_end"),
+            ],
+            "function action_call(context, evt)\n\
+               Record(context, ScriptLib.PlayCutScene(context, 200201, 60))\n\
+             end\n\
+             function action_end(context, evt)\n\
+               Record(context, evt.param1 .. ' ' .. evt.param2 .. ' ' .. evt.source_name)\n\
+             end",
+        );
+        let mut harness = Harness::new(&[(7, &script)]);
+        let group = harness.load(7);
+        harness.enter_owner();
+
+        harness.notify(group);
+        harness.advance(Duration::from_secs(59));
+        assert_eq!(harness.log(), ["7 0"]);
+        harness.advance(Duration::from_secs(1));
+        assert_eq!(harness.log(), ["7 200201 0 200201"]);
+
+        let ended = CutSceneEnded {
+            scene: harness.scene,
+            group_id: GroupId(7),
+            cutscene_id: 9,
+            outcome: CutSceneOutcome::Finished,
+        };
+        emit(&mut harness.world, ended);
+        harness.settle();
+        assert_eq!(harness.log(), ["7 9 1 9"]);
     }
 
     #[test]

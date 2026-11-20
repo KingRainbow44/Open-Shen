@@ -74,7 +74,8 @@ The game server: world tasks, login and save, offline operations.
   player-core's `TeamLimits` and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
-  `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
+  `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
+  start), the process's one `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

@@ -121,8 +121,8 @@ and info hooks, and the moderation callout.
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group, the current avatar on scene, a group in reach), `EnteredScene`,
-  `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
+  scripts hold a group, the current avatar on scene, a group in reach, a scene dummy point's
+  position), `EnteredScene`, `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
   `GadgetStateChanged`, `GroupMonstersCleared`,
