@@ -47,8 +47,8 @@ cannot be recovered gets no handler and blocks every main quest that uses it
   crate may not name; they become `QuestSuite` and `QuestLuaEvent` here and the executor
   translates (agent; 032 to reconcile).
 - 054_PLAYER_BASIC: `PlayerEvent`, `PlayerEventKind`, `set_prop`, `PlayerProp::{IsFlyable,
-  IsTransferable, IsGameTimeLocked}`, `open_state::set`, intents `AddAvatarEnergy`,
-  `ReviveAvatar`, `TransferPlayer`.
+  IsTransferable, IsGameTimeLocked}`, `open_state::set`, intent `AddAvatarEnergy`. The revive and
+  the talk exec's transfer use this crate's `ReviveTeam` and `TransferToScenePoint` instead.
 - 039_WORLD_SCENE_CORE: the game clock and its lock, reached through this crate's `SetGameTime`
   and `LockGameTime` intents; `LeftQuestSceneRange { uid, quest }` from the range executor.
 - 055_PLAYER_ITEM: `item::count`, `ItemHistory`, `Cost`, `check_cost`, `pay`, `ActionReason`.
@@ -860,7 +860,7 @@ state of the crates they call.
   `ItemsObtained`, `ItemsLost`, `ItemUsed`, `LevelUp`, `OpenStateChanged`, `AreaUnlocked`,
   `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); world state
   read through `WorldReads` (mechanism 8).
-- Pushed: the intents above; 054 `AddAvatarEnergy`, `ReviveAvatar`, `TransferPlayer`.
+- Pushed: the intents above, `ReviveTeam` and 060's `TransferToScenePoint`; 054 `AddAvatarEnergy`.
 - Published: nothing beyond 058's events.
 
 ## Packets
@@ -1627,3 +1627,9 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   060's `TRANS_SCENE_DUMMY_POINT`, `quest-report` on the 7.2 pack: mains blocked by an unsupported
   type 837 -> 796, startable mains 99 -> 102 (2012, 2017 and 2020, each blocked only by
   `UNLOCK_AVATAR_TEAM` before; none of them locks the team).
+- [11-20-2026] (08:40:05) Slice B part 2 review fixes: world-combat's `revive` now clears a pending
+  `ReviveAfterDie`, so a team revive before the die animation ends no longer leaves an unearned
+  in-place revive for the next death (test `a_revive_spends_a_pending_ability_revive`, seen
+  failing first). `ReviveTeam` acts on the field avatars in whatever world the player is in, as
+  official `foreachMyAvatarInSceneTeam`; only the talk exec's transfer is limited to the own
+  world. The 054 intent names this plan listed are replaced by the ones pushed; 032 lists both.

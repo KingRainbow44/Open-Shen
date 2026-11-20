@@ -39,9 +39,9 @@ hangout story mode.
 - 058_QUEST_CORE: `QuestBook`, `push`, `QuestOp`, `AcceptSource`, `accept`, `quest_var`,
   `set_global_var`, `QuestTables`, `QuestScripts`, `QuestError`.
 - 059_QUEST_HANDLERS: `InternalTrigger`, `apply_update`, `refresh`, `RefreshKey`, `Raised`,
-  `eval_conds`, `ExecParams`, `NotifyGroupLua`, `QuestLuaEvent`.
-- 054_PLAYER_BASIC: `PlayerEvent` (`LevelUp`, `DailyRefresh`), `DailyRules`,
-  `player_core::intent::TransferPlayer`, `TransferDest` (with `DummyPoint { scene_id, name }`).
+  `eval_conds`, `ExecParams`, `NotifyGroupLua`, `QuestLuaEvent`, `TransferToScenePoint`,
+  `ScenePoint`.
+- 054_PLAYER_BASIC: `PlayerEvent` (`LevelUp`, `DailyRefresh`), `DailyRules`.
 - 055_PLAYER_ITEM: `check_cost`, `pay`, `grant`, `GrantReport`, `ItemStacks::count`,
   `ActionReason::{ITEM_GIVING, GIVING_TAKE_BACK, BARGAIN_DEDUCT, DAILY_TASK_HOST,
   DAILY_TASK_GUEST, DAILY_TASK_SCORE, DAILY_TASK_EXCHANGE_LEGENDARY_KEY, UNLOCK_PERSON_LINE,
@@ -382,7 +382,7 @@ with `warn!`. The messages are entered in the crate's own `proto/schema.lock` (0
 - Intents (new, executed by 032 unless noted): `SetGadgetState` (048),
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups { uid, task_id }` (046's
   `register_daily_task_groups`, `unregister_daily_task_groups`), `SpawnRandTask` (blocked, no
-  executor in 046), and 054's `TransferPlayer`.
+  executor in 046), and `TransferToScenePoint` (the talk exec's transfer, in 059's `intent.rs`).
 
 ## Packets
 
@@ -799,11 +799,13 @@ None.
     the place, with the rotation when given); an unreadable one fails the talk.
   - Pushes `TransferToScenePoint { uid, scene_id, point }` with `ScenePoint::Named` or
     `ScenePoint::Placed { pos, rot }`. Agent pick: an intent of this crate rather than the table's
-    player-core `TransferPlayer`, which has no executor or talk reason. The seam runs it only in
-    the player's own world (official `findScene` looks in the own world), through world-scene's
-    `begin_transfer` with a new `TransferReason::TalkExec` (`ENTER_REASON_TALK_EXEC_TRANSFER`),
-    a dummy point name as `TransferDest::DummyPoint`; a refused transfer is logged, not a talk
-    failure (official fails the talk when `jumpToScene` does, which the intent runs after).
+    player-core `TransferPlayer`, which has no executor or talk reason. Outside the player's own
+    world the talk fails (official `findScene` looks in the own world; `WorldReads::own_world`),
+    and a placed point in a scene the pack lacks fails it too (official `findSceneScriptConfig`).
+    The seam runs it through world-scene's `begin_transfer` with a new
+    `TransferReason::TalkExec` (`ENTER_REASON_TALK_EXEC_TRANSFER`), a dummy point name as
+    `TransferDest::DummyPoint`; a transfer `begin_transfer` refuses is logged, not a talk failure
+    (official fails the talk when `jumpToScene` does, which the intent runs after).
   - Tests: `trans_scene_dummy_point_moves_to_a_named_point_or_a_placed_one` and
     `trans_scene_dummy_point_fails_on_a_missing_param_or_an_unknown_name` in `talk.rs`. The seam
     executor is wiring; in-game: 10003's talk moves the player to the point it names.
@@ -813,3 +815,8 @@ None.
   (`placed_point`), world-scene's `TransferReason::TalkExec`, and the seam executor in
   `seam/quest_exec.rs`. Contract note for 041: `TransferReason::TalkExec` enters with
   `ENTER_REASON_TALK_EXEC_TRANSFER` and the default `VISION_TRANSPORT`.
+- [11-20-2026] (08:40:05) Review fixes: `TRANS_SCENE_DUMMY_POINT` fails the talk outside the
+  player's own world (new read `WorldReads::own_world`, the seam keeps its own check) and on a
+  placed point whose scene the pack lacks; test
+  `trans_scene_dummy_point_fails_on_an_unknown_placed_scene_or_outside_the_own_world`, seen
+  failing first. The 054 `TransferPlayer` dependency is replaced by `TransferToScenePoint`.

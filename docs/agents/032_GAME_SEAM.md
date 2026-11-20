@@ -427,6 +427,11 @@ Each item: intent, who pushes it, what the executor calls.
   player, id, state)`.
 - `OpenBored` (059): blocked; no world plan has a bored play entry point (051 defines none).
 - `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups` (060): world-group's daily task groups.
+- `ReviveTeam { uid, refill: TeamRefill }` (059): quest; world-combat `revive` of each dead
+  `on_field` avatar at the hurt revive percent, then `set_hp_ratio` and `add_energy` as the refill
+  says, in whatever world the player is in.
+- `TransferToScenePoint { uid, scene_id, point: ScenePoint }` (060): the quest talk exec;
+  `enter::begin_transfer` to `DummyPoint` or `Pos` with `TransferReason::TalkExec`, own world only.
 - `SetGadgetState { uid, group_id, config_id, state }` (060): `find_group`, `member`, then 048's
   `set_state`.
 - `SpawnRandTask` (060): blocked; no world-side random task spawn exists until 046 adds one.
@@ -1555,3 +1560,7 @@ None.
   which official 3.4 lacks and so answers -1. Unit tested: one case per branch. The monster
   pathing check now looks for an unanswered unknown cmd 6111 instead of `ToTheMoonQueryPathReq`
   by name.
+- [11-20-2026] (08:40:05) New on `feat/player-quest-slice-b-part-2`: the quest intents
+  `ReviveTeam` (059) and `TransferToScenePoint` (060) in the intent list, and
+  `WorldReads::own_world` (the seam's `quest_exec::own_world`), which fails the talk exec outside
+  the player's own world.
