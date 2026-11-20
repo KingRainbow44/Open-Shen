@@ -1209,3 +1209,26 @@ None.
   wiring stays the seam's in-game check. The dungeon revive already notifies through `revive`, as
   official `revivePlayer`. Not built: `clearAllModifier` on the revived avatars (044). Not run
   in-game.
+- [11-20-2026] (10:46:40) Design for `SceneEntityDrownReq` on `feat/world-combat-entity-drown`,
+  from official 3.4 `SceneHandler::onSceneEntityDrownReq`: no current scene answers `FAIL`, an id
+  not in the player's current scene `ENTITY_NOT_EXIST`, anything but a monster (avatar, gadget)
+  `SUCC` with nothing done, a boss `SUCC` with nothing done (official `logAbnormalDie`), any other
+  monster `SUCC` after `kill` under `SubDrawn` (a dead one is left alone, limbo can hold it). The
+  `Rsp` carries only `retcode`, as official. `drown.rs` registers the request; the boss test is a
+  new `KillHooks::monster_is_boss`, which the seam fills from world-gadget's `Monster`. The
+  despawn with `VISION_DIE` is world-gadget's death pipeline on `CreatureDied`, so the handler
+  never despawns. Tests: the monster dies with `DRAWN`, a second request kills nothing, an id of
+  another scene is refused, avatars, gadgets and bosses are left alone, no scene fails. In-game:
+  a monster drowned in deep water dies and the gate stops logging 1724.
+- [11-20-2026] (10:50:56) `SceneEntityDrownReq` built as designed above: `drown.rs`, the
+  `KillHooks::monster_is_boss` field, and the seam's fill in `revive.rs`. Tests
+  `a_drowned_monster_dies_with_the_drown_die_type`,
+  `a_second_request_for_a_dead_monster_kills_nothing`,
+  `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`,
+  `a_boss_is_left_alone` and `a_player_outside_any_scene_fails`, seen failing on a `todo!()` first.
+  The captured 7.2 request (009's golden test, entity id `0x1000_0601` at the 7.2 shift of 27)
+  names a monster, so killing it is what ends the resends. `SceneEntityDrownRsp` has no 7.2 cmd
+  id, so the gate drops the answer for a 7.2 client until 009 maps it. Not built: official's
+  `VISION_DIE` for a monster found already dead (world-gadget's death pipeline despawns it on
+  `CreatureDied`), and the avatar's drowning, official `Avatar::changeStamina` calling
+  `allAvatarDie(PLAYER_DIE_DRAWN)` when a swimming avatar's stamina reaches zero. Not run in-game.
