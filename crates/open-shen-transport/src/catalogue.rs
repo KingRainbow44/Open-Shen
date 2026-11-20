@@ -139,16 +139,18 @@ pub mod multi {
     use crate::identity::ServiceKind;
     use crate::proto::{
         AddBlacklistReq, AddBlacklistRsp, AddOfflineOpReq, AddOfflineOpRsp, AskFriendReq,
-        AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq,
-        DeleteFriendRsp, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp,
-        GetMailsReq, GetMailsRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify,
-        PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp,
-        PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
-        ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq,
-        RemoveCalendarEntriesRsp, RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq,
-        SendGlobalMailRsp, SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp,
-        SetCalendarEntriesReq, SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp,
-        UpdateMailsReq, UpdateMailsRsp, UpdatePlayerBriefNotify,
+        AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, DealFriendReq, DealFriendRsp,
+        DeleteBlueprintReq, DeleteBlueprintRsp, DeleteFriendReq, DeleteFriendRsp, GetFriendsReq,
+        GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp, GetMailsReq, GetMailsRsp,
+        GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify, LookupBlueprintReq,
+        LookupBlueprintRsp, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
+        PeerEditRsp, PublishBlueprintReq, PublishBlueprintRsp, PullPrivateChatReq,
+        PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp, ReadPrivateChatNotify,
+        RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq, RemoveCalendarEntriesRsp,
+        RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
+        SendMailReq, SendMailRsp, SendPrivateChatReq, SendPrivateChatRsp, SetCalendarEntriesReq,
+        SetCalendarEntriesRsp, SetFriendRemarkReq, SetFriendRemarkRsp, UpdateMailsReq,
+        UpdateMailsRsp, UpdatePlayerBriefNotify,
     };
     use crate::typed::{PartitionRpc, PartitionTopic, Topic};
 
@@ -227,6 +229,15 @@ pub mod multi {
         RemoveCalendarEntriesReq,
         RemoveCalendarEntriesRsp,
     > = PartitionRpc::new(MULTI, "activity.calendar.remove");
+    /// Partition 0 only.
+    pub const BLUEPRINT_PUBLISH: PartitionRpc<PublishBlueprintReq, PublishBlueprintRsp> =
+        PartitionRpc::new(MULTI, "blueprint.publish");
+    /// Partition 0 only.
+    pub const BLUEPRINT_LOOKUP: PartitionRpc<LookupBlueprintReq, LookupBlueprintRsp> =
+        PartitionRpc::new(MULTI, "blueprint.lookup");
+    /// Partition 0 only.
+    pub const BLUEPRINT_DELETE: PartitionRpc<DeleteBlueprintReq, DeleteBlueprintRsp> =
+        PartitionRpc::new(MULTI, "blueprint.delete");
 }
 
 pub mod node {
@@ -406,6 +417,9 @@ mod tests {
             ACTIVITY_GLOBAL_GET.to(dev, 0).unwrap().subject,
             ACTIVITY_CALENDAR_SET.to(dev, 0).unwrap().subject,
             ACTIVITY_CALENDAR_REMOVE.to(dev, 0).unwrap().subject,
+            BLUEPRINT_PUBLISH.to(dev, 0).unwrap().subject,
+            BLUEPRINT_LOOKUP.to(dev, 0).unwrap().subject,
+            BLUEPRINT_DELETE.to(dev, 0).unwrap().subject,
         ]
     }
 
@@ -579,6 +593,9 @@ mod tests {
             "dev.multi.p0.activity.global.get",
             "dev.multi.p0.activity.calendar.set",
             "dev.multi.p0.activity.calendar.remove",
+            "dev.multi.p0.blueprint.publish",
+            "dev.multi.p0.blueprint.lookup",
+            "dev.multi.p0.blueprint.delete",
         ];
         assert_eq!(subjects, table);
     }
