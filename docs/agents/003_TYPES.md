@@ -155,12 +155,15 @@ changes between client versions (human). So logic never sees a client layout:
   receiver's layout would name another entity there, so it is left out and counted (007). The
   generated decoder fails a message with `DecodeError::InvalidEntityId` only when the wire
   category exceeds 31.
-- A client marks the ids it allocates itself with index bits, the version's `client_entity_mark`
-  (008). The index passes the gate's conversion unchanged, so the neutral id keeps the mark, and
-  every non-zero mark in the manifest is equal. `is_client_allocated` tests for it given
-  `open_shen_proto::ENTITY_CLIENT_MARK`; while no mark is recovered (0) nothing counts as
-  client-allocated. 3.4 marks them with bits above its 24-bit layout (`entity_id >> 29`); the 7.2
-  mark is recovered from the 7.2 client (048).
+- A client marks the ids it allocates itself with a non-zero peer field in the index. The
+  version's `client_entity_mark` (008) is an any-bit mask over that field: an id is
+  client-allocated when its index sets at least one mask bit (human: "PEER NON-ZERO via per-version
+  any-bit mask in 003/008 (7.2: 0x7E00000), as official"). The index passes the gate's conversion
+  unchanged, so the neutral id keeps the peer, and every non-zero mask in the manifest is equal.
+  `is_client_allocated` tests for it given `open_shen_proto::ENTITY_CLIENT_MARK`; with a zero mask
+  nothing counts as client-allocated. 3.4 puts its peer above its 24-bit layout
+  (`entity_id >> 29`); the 7.2 client allocates `category << 27 | peer << 21 | 0x100000 | sequence`
+  (048), so its mask is 0x7E00000, the six peer bits.
 - Lua holds the neutral value as an integer (019, 053): `i64::from(id)` and `EntityId::try_from`
   round-trip it, so the per-version layout exists only in the gate's serializer.
 
@@ -209,7 +212,7 @@ impl EntityId {
     pub const fn to_wire(self, shift: u32) -> Option<u32>;
     /// The inverse; None when the category exceeds 31 or the index exceeds MAX_INDEX.
     pub const fn from_wire(wire: u32, shift: u32) -> Option<Self>;
-    /// `mark != 0 && index & mark == mark`; `mark` is the protocol's `ENTITY_CLIENT_MARK`.
+    /// `index & mark != 0`; `mark` is the protocol's `ENTITY_CLIENT_MARK`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool;
 }
 
@@ -546,7 +549,8 @@ Unit tests:
   `to_wire_matches_the_golden_values_at_shift_27_and_21`,
   `to_wire_refuses_an_index_the_layout_cannot_hold`,
   `from_wire_inverts_to_wire_for_every_category`, `from_wire_refuses_a_category_above_31`,
-  `client_allocated_needs_every_mark_bit_in_the_index`, `mark_zero_marks_nothing`,
+  `client_allocated_needs_any_mark_bit_in_the_index`,
+  `every_7_2_peer_is_client_allocated_and_no_server_index_is`, `mark_zero_marks_nothing`,
   `entity_id_round_trips_through_i64`, `i64_outside_u32_is_refused`.
 - `math.rs`: `vec3_distance_matches_the_euclidean_formula`, `vec3_xz_drops_the_height`,
   `vec3_deserializes_missing_axes_as_zero`.
@@ -654,3 +658,9 @@ None.
   `feat/protobuf-compiler-runtime-schema`: `every_known_retcode_matches_the_protocol_enum` checks
   each `Retcode::KNOWN` name and number against `open_shen_proto::game::Retcode` (dev-dependency
   without version features), 039's scene retcodes included. Seen failing with `FAIL` set to -2.
+- [11-20-2026] (13:24:34) Human answer (2026-11-20), "PEER NON-ZERO via per-version any-bit mask in
+  003/008 (7.2: 0x7E00000), as official", built on `feat/proto-client-mark-any-bit`:
+  `is_client_allocated` is `index & mark != 0`. Tests
+  `client_allocated_needs_any_mark_bit_in_the_index` and
+  `every_7_2_peer_is_client_allocated_and_no_server_index_is` (peers 1 to 63, networked or not,
+  under `Gadget` and the client's category 20), both seen failing against the all-bits rule.

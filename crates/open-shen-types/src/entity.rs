@@ -116,9 +116,9 @@ impl EntityId {
         ))
     }
 
-    /// `mark != 0 && index & mark == mark`; `mark` is the protocol's `ENTITY_CLIENT_MARK`.
+    /// `index & mark != 0`; `mark` is the protocol's `ENTITY_CLIENT_MARK`, an any-bit mask.
     pub const fn is_client_allocated(self, mark: u32) -> bool {
-        mark != 0 && self.index() & mark == mark
+        self.index() & mark != 0
     }
 }
 
@@ -276,12 +276,34 @@ mod tests {
     }
 
     #[test]
-    fn client_allocated_needs_every_mark_bit_in_the_index() {
+    fn client_allocated_needs_any_mark_bit_in_the_index() {
         let mark = 0b1100;
         assert!(avatar(0b1100).is_client_allocated(mark));
-        assert!(avatar(0b1101).is_client_allocated(mark));
-        assert!(!avatar(0b0100).is_client_allocated(mark));
+        assert!(avatar(0b0100).is_client_allocated(mark));
+        assert!(avatar(0b1001).is_client_allocated(mark));
+        assert!(!avatar(0b0011).is_client_allocated(mark));
         assert!(!EntityId::from_raw(0b1100 << 27 | 1).is_client_allocated(mark << 27));
+    }
+
+    #[test]
+    fn every_7_2_peer_is_client_allocated_and_no_server_index_is() {
+        let peer_field = 0x7E0_0000;
+        for peer in 1..=63 {
+            for category in [EntityCategory::Gadget.code() as u32, 20] {
+                let networked = category << 27 | peer << 21 | 0x10_0000 | 0x444;
+                let local = networked & !0x10_0000;
+                for wire in [networked, local] {
+                    let id = EntityId::from_wire(wire, 27).unwrap();
+                    assert!(id.is_client_allocated(peer_field), "{wire:#x}");
+                }
+            }
+        }
+
+        let peerless = EntityId::from_wire(4 << 27 | 0x10_0444, 27).unwrap();
+        assert!(!peerless.is_client_allocated(peer_field));
+        for index in [1, 0x10_0000, (1 << 21) - 1] {
+            assert!(!avatar(index).is_client_allocated(peer_field), "{index:#x}");
+        }
     }
 
     #[test]

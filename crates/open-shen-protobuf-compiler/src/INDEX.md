@@ -33,7 +33,8 @@ The compiler's modules: the schema front end, one emitter per generated part, an
   per-part pipelines; base's `SHARED_FILES`.
 - `load.rs`: Reads proto directories, the in-memory resolver serving `open_shen/options.proto`
   and `open_shen/common.proto`, version and internal import rules.
-- `lock.rs`: Schema lock rendering, `compare` against the evolution rules, blessing, `check`.
+- `lock.rs`: Schema lock rendering, `compare` against the evolution rules, blessing, `check`,
+  `unreserve` behind `OPEN_SHEN_UNRESERVE_LOCK`.
 - `manifest.rs`: `protocol.toml` and `client_codes.toml` types and validation, entity id limits.
 - `mask.rs`: The `(open_shen.mask)` expression parser.
 - `names.rs`: Marker stripping, Rust identifiers and keywords, enum prefix stripping, codec names.

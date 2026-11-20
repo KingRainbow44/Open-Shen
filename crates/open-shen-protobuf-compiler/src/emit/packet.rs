@@ -269,7 +269,9 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
         "pub const ENTITY_MAX_INDEX: u32 = {:#x};",
         extras.entity_max_index
     ));
-    w.line("/// Index bits a client sets on ids it allocates; 0 until recovered.");
+    w.line(
+        "/// Index bits of which a client sets at least one on ids it allocates; 0 marks nothing.",
+    );
     w.line(format!(
         "pub const ENTITY_CLIENT_MARK: u32 = {:#x};",
         extras.entity_client_mark

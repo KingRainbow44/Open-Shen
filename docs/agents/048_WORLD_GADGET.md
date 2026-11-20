@@ -72,7 +72,7 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
 - `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
 - `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
 - `003_TYPES`: `EntityId::is_client_allocated(mark)`, given `open_shen_proto::ENTITY_CLIENT_MARK`
-  (008), the common client mark of the manifest.
+  (008), the common client mark of the manifest, an any-bit mask over the client's peer field.
 
 ## Design
 
@@ -1099,8 +1099,11 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    Open questions), which 039 reads as `CLIENT_ID_BIT` (bit 31) over `Gadget` 4, and counts the
    index as taken under every category with or without that bit. When
    `open_shen_proto::ENTITY_CLIENT_MARK` is non-zero, an id failing
-   `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`; while it is
-   0 (no 7.2 mark chosen, Open questions) any free `Gadget` id is accepted.
+   `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`: official
+   requires a non-zero peer, and the 7.2 mask 0x7E00000 is the peer field (Open questions); with
+   a zero mask any free `Gadget` id is accepted. The mask is the common one, not the sender's
+   version mark (the game does not know a session's protocol version), so with v72's set a v65,
+   v66 or v70 client's gadget ids carry no mark bit and are refused (008).
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it). `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a
    `ByOwner` gadget gets `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a
@@ -1467,7 +1470,8 @@ Unit tests:
   `a_destroy_for_a_gadget_already_gone_is_still_forwarded`,
   `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
   `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
-  `an_id_must_carry_the_client_mark_once_one_is_recovered`. 039's entity tests add
+  `an_id_must_carry_the_client_mark_once_one_is_recovered`,
+  `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`. 039's entity tests add
   `a_7_2_client_id_spawns_under_the_id_the_client_gave` and
   `a_7_2_client_id_holds_its_index_under_every_category`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
@@ -1662,9 +1666,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `interact/check.rs` and `InteractLogRecord`, with their tests.
 - [x] Recover from the 7.2 client the gadget state values of `GearAction1` to `Action03` (client
   analysis of its gadget state enum; the values already in `consts.rs` match).
-- [ ] Recover from the 7.2 client the client-allocated entity id mark (handed to 009 for the v72
-  manifest's `client_entity_mark`); record how it was obtained. The allocator is recovered and
-  holds no constant mark (Open questions).
+- [x] Recover from the 7.2 client the client-allocated entity id mark (handed to 009 for the v72
+  manifest's `client_entity_mark`); record how it was obtained. The allocator holds no constant
+  mark, so the manifest records the peer field as an any-bit mask, 0x7E00000 (Open questions).
 - [ ] Confirm which `CONST_VALUE_DISTANCE_CHECK` element official 3.4 reads as its default check
   distance and which as its log interval (`getDefaultCheckDistance`,
   `getCheckDistanceAnticheatLogInterval`, inlined in the 3.4 binary data); until then the first
@@ -1760,6 +1764,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (b) per-version "any bit set" semantics in 003 and 008, 7.2's mask 0x7E00000, matching official;
   (c) the networked bit 0x100000, the same for every peer but inside 039's allocatable indexes
   (`ENTITY_MAX_INDEX` 0x1FFFFF), so a server id could carry it. Agent's pick: (b).
+  Human answer (11-20-2026): "PEER NON-ZERO via per-version any-bit mask in 003/008 (7.2:
+  0x7E00000), as official". Built as (b) on `feat/proto-client-mark-any-bit`.
 
 ## Progress
 
@@ -2278,3 +2284,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   picked extra-suite point no longer regrows alone after a reload while its unpicked neighbours
   stay gone. This replaces "in the active suites" under Respawn above. Test
   `a_picked_extra_suite_point_stays_gone_after_a_reload`, seen failing first.
+- [11-20-2026] (13:24:34) Human answer (2026-11-20) on the client id mark, option (b), built on
+  `feat/proto-client-mark-any-bit`: v72's `client_entity_mark` is 0x7E00000 and 003's
+  `is_client_allocated` tests any bit, so `on_create` refuses a client gadget id whose peer is 0, as
+  official. Test `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does` against the real
+  `ENTITY_CLIENT_MARK`, seen failing while the mark was 0;
+  `an_id_must_carry_the_client_mark_once_one_is_recovered` now checks a peer 2 id. In-game check for
+  a guest's client gadget added to the crate's `INDEX.md`, unticked.
+- [11-20-2026] (13:49:12) Review fix: step 2 states that the check uses the common `ENTITY_CLIENT_MARK`, so
+  v65/v66/v70 clients' gadgets are refused while v72's mark is set; a per-sender check needs the
+  session's protocol version carried from the gate (follow-up).

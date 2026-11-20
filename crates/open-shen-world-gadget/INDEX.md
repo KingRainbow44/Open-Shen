@@ -66,6 +66,8 @@ monster weapons and the monster death pipeline.
     sees the gadget and it vanishes when it expires.
   - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
+  - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
+    fly, and the server log has no `has no client mark, dropped` warning.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.

@@ -2220,3 +2220,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   driver or co-op reuses starts the next login with no registrations, as official's per-login
   `reg_groups_map_`; that login's `clear_unregistered_dynamic_saves` then clears what nobody
   registered again.
+- [11-20-2026] (13:24:34) Human answer (2026-11-19) on the hand-edited `reserved 12` of
+  `GroupStateCompBin`'s lock, "accept; add a sanctioned unreserve command to the schema compiler":
+  the lock stays as edited, and the next such change runs
+  `OPEN_SHEN_UNRESERVE_LOCK=open_shen.world_group.<Message>.<number> OPEN_SHEN_BLESS_LOCK=1 cargo
+  test -p open-shen-world-group` (007's Schema lock files).
