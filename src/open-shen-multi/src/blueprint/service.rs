@@ -76,7 +76,7 @@ impl BlueprintService {
         ))
     }
 
-    /// A lost reply may have stored a record nobody holds the code to; `Stale` is another's.
+    /// Best effort: another dbgate may still land the lost save after this delete.
     async fn forget_unsaved(&self, code: ShareCode, error: &StoreError) {
         if matches!(error, StoreError::Stale { .. }) {
             return;
