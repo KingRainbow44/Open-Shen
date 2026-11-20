@@ -87,6 +87,8 @@ monster weapons and the monster death pipeline.
   own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`.
   - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
     fly to the avatar, picking them fills the burst bar, and the burst can then be used.
+  - [ ] **In-game:** solo, use the Anemo Traveler's skill (tap) on a hilichurl; Anemo particles
+    drop, each one picked up adds 3 energy to the Traveler, and the burst becomes usable.
   - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,

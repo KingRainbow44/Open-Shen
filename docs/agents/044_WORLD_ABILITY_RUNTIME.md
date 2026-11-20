@@ -535,12 +535,14 @@ Talent `ModifyAbility` reaches `eval` through the server map grant step 3 seeds,
 under `use_server_override_map`, and otherwise through the client's `ReInitOverrideMap` values, as
 official, not by adjusting the specials (Starlight (kitkat-multiverse), 7.0, adjusts the
 fallback). A client write to a key starting `SGV_` is ignored (the official
-`isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` sends
+`isServerGlobalValueKey`); a non-finite value is dropped and a 7.2 entry without a float
+(proto3 omits 0) is 0. `set_server_global_value` sends
 `ServerGlobalValueChangeNotify { entity_id, key_hash, value }` to the viewers.
 that parses as a number is a key hash. Last before 0 comes the ability's `abilitySpecials` entry,
 as adjusted by talent `ModifyAbility` (delta, ratio) (Starlight (kitkat-multiverse), 7.0). A
 client write to a key starting `SGV_` is ignored (the official
-`isServerGlobalValueKey`); a non-finite value is dropped. `set_server_global_value` refuses a
+`isServerGlobalValueKey`); a non-finite value is dropped and a 7.2 entry without a float
+(proto3 omits 0) is 0. `set_server_global_value` refuses a
 key without that prefix and sends `ServerGlobalValueChangeNotify { entity_id, key_hash, value }`
 to every player in the entity's scene. `seed_server_global_values` is official's create param
 `server_global_value_map` (`setServerGlobalValue` with no notify before the entity enters the
@@ -994,6 +996,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   behaviour, where each modifier's state is popped so invincible, lock HP, `NoHeal` and `Limbo`
   all clear on leave, or deliberately clear only invincible slot 1 and lock HP slot 0, which
   leaves `NoHeal` and `Limbo` held? Until answered: official, as built.
+- A monster or moving gadget whose `Abilities` wait on the `nonHumanoidMoveAbilities` key still
+  gets its init invokes, and each modifier change answers `AbilityInvocationFailNotify` ("no
+  ability config with hash AbilityHash(0)"). Mark such an entity `unseen_adds`, so those are
+  `Unseen` and logged only, or keep the fail notify? Until answered: kept.
 
 ## Progress
 
@@ -1337,3 +1343,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   modifier's state, as `clear_abilities` does, is therefore already official, and the 04:25:05
   line's "official clears only the invincible and lock HP slots" was a misreading. Clearing only
   slots 1 and 0 would leave a `NoHeal` lock that official releases.
+- [11-20-2026] (03:30:41) A 7.2 `AbilityScalarValueEntry` has only `key` and a plain
+  `float_value`, so a zero goes unsent; `float_of` now reads a missing value as 0, as official
+  reads the field's default, for global values, override params, the reinit map and added
+  ability overrides. Test `an_omitted_float_value_is_stored_as_zero`. Monster init modifier
+  changes failing on `AbilityHash(0)`: official `metaHandlerModifierChange` also tries the head's
+  `instanced_ability_id` first and the name second, as built; they fail because 7.2 monsters have
+  no `Abilities` (E25 above), so nothing changed (Open questions).

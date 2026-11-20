@@ -1209,6 +1209,17 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
   `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
   the target's id skips the action and the other two are not read.
+- Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
+  (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
+  `GenerateElemBall` invoke ever arrives. Unchecked against the client: the `EVT_BEING_HIT` echo
+  the server re-encodes loses the `AttackResult` fields the 7.2 dump does not name, and every
+  monster init gets an `AbilityInvocationFailNotify` while monsters have no `Abilities` (044).
+  Which, if either, keeps the client's `onAttackLanded` from running? Until answered, nothing is
+  changed on either path.
+- A 7.2 action invoke can carry `ABILITY_NONE` (the `AvatarSkillStart` at 131603 does). Official
+  `generateElemBallHandler` parses the body whatever the argument; ours reads only a typed
+  `AbilityActionGenerateElemBall`. Does the 7.2 client send the ball payload under
+  `ABILITY_NONE`? Until a capture shows one, a raw body is not decoded.
 
 ## Progress
 
@@ -1779,3 +1790,11 @@ the design above, official is built:
 - [11-20-2026] (02:31:16) The `AvatarSkillStart` action emits `AvatarSkillStarted { avatar, skill_id }`
   (official `AbilityAvatarSkillStartEvent`), which the game seam routes to the quest `SKILL`
   content of the avatar's owner.
+- [11-20-2026] (03:30:41) Skill particles, Anemo Traveler on a hilichurl: the invoke read as the
+  drop-ball action (`ABILITY_NONE`, `local_id` 131603 on `Avatar_Player_UziExplode`) is
+  `Cooldown_Count`'s `onRemoved` fail-branch `AvatarSkillStart` for skill 10067, the tap
+  cooldown, and runs as built. The balls come from `Avatar_Player_UziExplode_Strike_01`, whose
+  `GenerateElemBall_UziExplode` `onAttackLanded` applies `DropBall_Base_1` or `_2` to the hit
+  monster; their `onAdded` `GenerateElemBall` is what the client would invoke. The client never
+  sent either (Open questions). Test
+  `the_anemo_traveler_skill_sites_match_the_7_2_client_invokes` pins both sites.
