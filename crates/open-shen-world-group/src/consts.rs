@@ -345,7 +345,7 @@ pub const SEAL_BATTLE_TYPE: ConstTable = ConstTable {
     members: &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
 };
 
-/// Official 3.4 binds seven of `proto::MultistagePlayType`'s ten codes.
+/// Official 3.4 binds seven of `proto::MultistagePlayType`'s eleven codes.
 pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
     name: "MultistagePlayType",
     members: &[

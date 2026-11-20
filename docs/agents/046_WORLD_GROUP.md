@@ -139,7 +139,7 @@ pub const VISION_LEVEL_TYPE: ConstTable;
 pub const QUEST_STATE: ConstTable;     // NONE 0, UNSTARTED 1, UNFINISHED 2, FINISHED 3, FAILED 4
 pub const ELEMENT_TYPE: ConstTable;    // None 0 .. Ice 5, Wind 7, Rock 8; official binds no 6
 pub const SEAL_BATTLE_TYPE: ConstTable;                // KEEP_ALIVE 0, KILL_MONSTER 1, ..
-pub const MULTISTAGE_PLAY_TYPE: ConstTable;            // seven of proto's ten, ..
+pub const MULTISTAGE_PLAY_TYPE: ConstTable;            // seven of proto's eleven, ..
 pub const MULTISTAGE: ConstTable;                      // data::MultistageStageType, 13 names
 pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable;  // NONE 0 .. TREASURE 5
 pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable;     // NONE and NO_DEGRADE both 1, as official
