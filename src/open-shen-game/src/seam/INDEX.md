@@ -174,7 +174,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
-  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
+  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to an active group (a
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
   set, and the daily task groups registered and unregistered through world-group's dynamic

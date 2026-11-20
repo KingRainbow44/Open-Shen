@@ -1572,3 +1572,6 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     neither main is startable yet (no accept data among other blocks).
   - quest-report on the 7.2 pack: mains blocked by an unsupported type 823 -> 837 (1845 before
     the slice), startable mains 99 (66 before).
+- [11-20-2026] (07:55:34) Second review fixes: `REFRESH_GROUP_SUITE`, `NOTIFY_GROUP_LUA` and the
+  talk group check look up an active group only, and 046 drops a leaving player's dynamic
+  registrations so a world reused for their next login starts with none (test seen failing first).

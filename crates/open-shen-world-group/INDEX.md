@@ -32,7 +32,9 @@ and the save parts.
   valid and unsaved until it leaves range, official `setGroupUnregisterCleared`), the daily task
   group calls (`Unload::Now`); the first registration's revise level goes to a load with no save.
   `clear_unregistered_dynamic_saves` (official `afterPlayerLogin`) drops the block save of every
-  `dynamic_load` group no registration holds.
+  `dynamic_load` group no registration holds. `drop_registrations` (`PlayerPhase::Leaving`) takes
+  the leaving player off every registration and keeps the saves, so a world reused for their next
+  login starts with none, as official's per-login map does.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.

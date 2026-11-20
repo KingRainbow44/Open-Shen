@@ -2173,3 +2173,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     official `getSceneIdByGroupId`. The game seam queues it at the owner's login, not a relogin
     (official `is_after_player_login_`), behind the registrations the quest rollbacks pushed.
     Official runs it per scene of the player world; this runs once over every scene's saves.
+- [11-20-2026] (07:55:34) `drop_registrations` on `PlayerPhase::Leaving` takes the leaving player
+  off every `DynamicGroups` entry and drops the empty ones, saves kept, so a world the login
+  driver or co-op reuses starts the next login with no registrations, as official's per-login
+  `reg_groups_map_`; that login's `clear_unregistered_dynamic_saves` then clears what nobody
+  registered again.
