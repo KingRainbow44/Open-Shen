@@ -102,6 +102,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
 
     LineResult::Route(AdminRequest {
         caller: input.caller,
+        region: None,
         target,
         op,
     })

@@ -11,8 +11,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
 
 - `build.rs`: `InternalBuild` over `proto/`, package `open_shen.transport`.
 - `proto/admin.proto`: Admin operations: `CallerInfo`, `AdminOp` (grant, teleport, spawn, set
-  prop, custom, godmode so far), `AdminErrorCode`, `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`,
-  `ServerAnnounce`.
+  prop, kick, online count, announce, mail, custom, godmode so far), `AdminErrorCode`,
+  `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
   offline ops and their dead-letter list, find, import, bans and deletes, wish history, multi's
   `MultiBlob` records.
@@ -44,8 +44,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `TunnelHelloOk`) and session control bodies (`TunnelSessionOpen`; its trace rides the
   frame's `TRACE_ID` flag, field 7 reserved).
 - `src/admin/`: `Caller`, `AdminRequest`, `AdminOutcome`, `AdminError` and its reply codes
-  (`mod.rs`); `AdminRouter::run` (locate, the `NotHere` retry, the names-only check for a custom
-  op, one audit row per op) and `AdminRouter::audit` (`router.rs`).
+  (`mod.rs`); `op_node`, `required_nodes`, `AdminNode` and the `check_grant` guard (`nodes.rs`);
+  `AdminRouter` (`router.rs`): `run` (locate, the `NotHere` retry, the names-only check for a
+  custom op, kick and count through node, the announce topic, mail and an offline grant's
+  `offline_op.add` through the uid's multi partition, a named region), `run_command`, the account calls behind the grant guard,
+  `find_players`, `player_status`, `list_servers`, one audit row per call, and `audit`.
 - `src/broker.rs`: `Broker` (connect, `in_process`, publish, request, subscribe, serve,
   `serve_ping`, close), the `Backend` enum, `RawSubscription` (a NATS subscriber or a channel);
   broker-level behaviour tests on the in-process backend.

@@ -47,8 +47,15 @@ message AdminOp
   field 2 teleport TeleportOp implicit oneof op
   field 3 spawn SpawnOp implicit oneof op
   field 4 set_prop SetPropOp implicit oneof op
+  field 7 kick KickOp implicit oneof op
+  field 8 online_count OnlineCountOp implicit oneof op
+  field 9 announce AnnounceOp implicit oneof op
+  field 10 send_mail SendMailOp implicit oneof op
   field 11 custom CustomOp implicit oneof op
   field 14 godmode GodmodeOp implicit oneof op
+message AnnounceOp
+  field 1 text string implicit
+  field 2 seconds uint32 implicit
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
@@ -332,6 +339,7 @@ message IssueAuthkeyRsp
   field 1 retcode int32 implicit
   field 2 authkey string implicit
   field 3 expires_at_ms uint64 implicit
+message KickOp
 message KickPlayerNotify
   field 1 uid uint32 implicit
   field 2 reason uint32 implicit
@@ -505,6 +513,7 @@ message OfflineOpData
 message OfflineOpNotify
   field 1 uid uint32 implicit
   field 2 seq uint64 implicit
+message OnlineCountOp
 message OnlineCountReq
 message OnlineCountRsp
   field 1 retcode int32 implicit
@@ -673,6 +682,7 @@ message RunCommandRsp
   field 2 error AdminErrorCode implicit
   field 3 message string implicit
   field 4 output string repeated
+  field 5 game_retcode int32 implicit
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated
@@ -713,6 +723,12 @@ message SendGlobalMailRsp
   field 2 id uint32 implicit
 message SendMail
   field 1 mail open_shen.common.MailBody implicit
+message SendMailOp
+  field 1 title string implicit
+  field 2 content string implicit
+  field 3 sender string implicit
+  field 4 items open_shen.common.ItemCount repeated
+  field 5 expire_days uint32 implicit
 message SendMailReq
   field 1 to_uid uint32 implicit
   field 2 mail open_shen.common.MailBody implicit
@@ -893,6 +909,9 @@ enum AdminErrorCode
   value 5 ADMIN_ERROR_CODE_BAD_ARGUMENT
   value 6 ADMIN_ERROR_CODE_PERMISSION_DENIED
   value 7 ADMIN_ERROR_CODE_PLAYER_OFFLINE
+  value 8 ADMIN_ERROR_CODE_NOT_FOUND
+  value 9 ADMIN_ERROR_CODE_UNAVAILABLE
+  value 10 ADMIN_ERROR_CODE_TIMEOUT
 enum AppendResult
   value 0 APPEND_RESULT_NONE
   value 1 APPEND_RESULT_APPENDED
