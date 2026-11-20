@@ -267,7 +267,7 @@ and info hooks, and the moderation callout.
   included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
     and confirm; both join the field and the chosen one leads.
-  - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,
+  - [x] **In-game:** switch a party member with the number keys; the avatar on the field changes,
     and a second press within a second is refused.
   - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
     takes the field, and the choice survives a relog.
