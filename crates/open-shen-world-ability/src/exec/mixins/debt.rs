@@ -134,7 +134,7 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     }
     // A client heal is never negative, and NaN would poison the debt prop.
     let amount = amount.filter(|amount| amount.is_finite() && *amount >= 0.0)?;
-    Some((amount, tag?))
+    Some((amount, tag.unwrap_or_default()))
 }
 
 /// `HealHP` on `avatar`: true when any held switch turned `amount` into debt, so nothing heals.
@@ -447,7 +447,7 @@ mod tests {
         assert_eq!(decode_switch(&negative), None);
         let mut high_field = vec![0x80, 0x01, 0x05, 0x0D];
         high_field.extend_from_slice(&5.0f32.to_le_bytes());
-        assert_eq!(decode_switch(&high_field), None);
+        assert_eq!(decode_switch(&high_field), Some((5.0, String::new())));
         high_field.extend_from_slice(&[0x12, 1, b'T']);
         assert_eq!(decode_switch(&high_field), Some((5.0, "T".to_owned())));
 
