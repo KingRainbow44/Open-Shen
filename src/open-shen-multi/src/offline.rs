@@ -17,6 +17,7 @@ use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::config::MultiConfig;
+use crate::metrics;
 use crate::push::Pusher;
 use crate::service::{Fail, MultiService, serve_rpc};
 
@@ -47,7 +48,7 @@ pub(crate) struct OfflineService {
 impl OfflineService {
     pub(crate) fn new(broker: Broker, config: &MultiConfig) -> Self {
         Self {
-            pusher: Pusher::new(broker.clone()),
+            pusher: Pusher::new(broker.clone(), MultiService::Offline),
             broker,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
@@ -80,6 +81,7 @@ impl OfflineService {
         // One short try, so the answer lands inside the caller's own request timeout.
         let reply = send(
             &self.broker,
+            (MultiService::Offline, partition),
             uid,
             request_id,
             &op,
@@ -189,12 +191,13 @@ fn unsettled(reason: String) -> Fail {
 /// Appends `op` to `uid`'s offline queue, retrying a timeout up to `tries` times, 1 s apart.
 pub(crate) async fn append(
     broker: &Broker,
+    tag: metrics::Tag,
     uid: Uid,
     request: OfflineOpRequestId,
     op: &OfflineOp,
     tries: u32,
 ) -> Appended {
-    match send(broker, uid, request, op, tries, None).await {
+    match send(broker, tag, uid, request, op, tries, None).await {
         Err(error) => judge_failure(&error),
         Ok(reply) if Retcode(reply.retcode) != Retcode::SUCC => {
             Appended::Unsettled(format!("dbgate answered retcode {}", reply.retcode))
@@ -206,6 +209,7 @@ pub(crate) async fn append(
 /// dbgate's answer to the append, every timeout but the last resent under the same request id.
 async fn send(
     broker: &Broker,
+    tag: metrics::Tag,
     uid: Uid,
     request: OfflineOpRequestId,
     op: &OfflineOp,
@@ -220,7 +224,8 @@ async fn send(
         ..AppendOfflineOpReq::default()
     };
     let route = broker.route(&dbgate::OFFLINE_OP_APPEND);
-    let mut left = tries.max(1);
+    let tries = tries.max(1);
+    let mut left = tries;
     loop {
         let context = Context::default();
         let reply = match timeout {
@@ -234,7 +239,10 @@ async fn send(
         left -= 1;
         match reply {
             Err(BrokerError::Timeout { .. }) if left > 0 => tokio::time::sleep(RETRY_PAUSE).await,
-            reply => return reply,
+            reply => {
+                metrics::offline_append(tag, tries - left - 1);
+                return reply;
+            }
         }
     }
 }

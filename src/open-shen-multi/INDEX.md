@@ -25,6 +25,15 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     events list, and once the entry is removed it is gone.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
+- `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
+  256 KiB layout cap.
+- `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup` and
+  `blueprint.delete` on partition 0.
+- `src/blueprint/service.rs`: `BlueprintService`: publish (a random free key, redrawn when taken,
+  deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`) and
+  owner-only delete over `BlobKind::Blueprint`, no cache.
+  - [ ] **In-game:** once the game glue sends blueprint calls, publish a home blueprint on
+    account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`) and `[multi.social]` (`SocialConfig`: friend, ask and
   blacklist caps, chat history and text limit, `friend_caps_at_ask`), `load_config` and its checks; `[broker]
@@ -33,7 +42,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
     (`200, 50, 50, 30, 50, 10`) it matches.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail, social
-  and offline services, the calendar on partition 0, node presence with the `services` and
+  and offline services, the calendar and blueprint index on partition 0, node presence with the `services` and
   `partitions` endpoints) and `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
@@ -67,6 +76,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
     login, and an account created afterwards does not.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
+- `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and
+  partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
+  service and partition, pushes and the calendar revision.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
@@ -79,7 +91,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
-  player is online on; saving and pending players count as offline.
+  player is online on; saving and pending players count as offline, a refused locate as a drop.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
   `serve_rpc` (a partition subject served under the in-flight cap) and `serve_topic` (a

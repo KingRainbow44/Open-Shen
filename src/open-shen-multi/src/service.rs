@@ -15,6 +15,7 @@ use tracing::{debug, warn};
 
 use crate::MultiError;
 use crate::blobs::StoreError;
+use crate::metrics::{self, InFlight};
 
 const ALIVE_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -133,27 +134,34 @@ where
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut requests = broker.serve(&route, delivery).await?;
     let limit = Arc::clone(limit);
+    let tag = (service, partition);
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
         while let Some(request) = requests.next().await {
+            metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).try_acquire_owned() else {
+                metrics::request_failed(tag);
                 if let Err(error) = request.fail(FailStatus::Unavailable, "too busy").await {
                     debug!("busy reply failed: {error}");
                 }
                 continue;
             };
 
+            let counted = InFlight::start(tag);
             let (message, sender, _, responder) = request.into_parts();
             let handle = handle.clone();
             inflight.spawn(async move {
                 let answered = match handle(message, sender).await {
                     Ok(reply) => responder.reply(&reply).await,
-                    Err(fail) => responder.fail(fail.status, &fail.reason).await,
+                    Err(fail) => {
+                        metrics::request_failed(tag);
+                        responder.fail(fail.status, &fail.reason).await
+                    }
                 };
                 if let Err(error) = answered {
                     debug!("reply failed: {error}");
                 }
-                drop(permit);
+                drop((permit, counted));
             });
             while inflight.try_join_next().is_some() {}
         }
@@ -182,19 +190,23 @@ where
     let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
     let mut messages = broker.subscribe(&route, delivery).await?;
     let limit = Arc::clone(limit);
+    let tag = (service, partition);
     tasks.spawn(async move {
         let mut inflight = JoinSet::new();
         while let Some(delivered) = messages.next().await {
+            metrics::request(tag);
             let Ok(permit) = Arc::clone(&limit).acquire_owned().await else {
                 break;
             };
 
+            let counted = InFlight::start(tag);
             let handle = handle.clone();
             inflight.spawn(async move {
                 if let Err(fail) = handle(delivered.message).await {
+                    metrics::request_failed(tag);
                     warn!("{} message dropped: {}", service.label(), fail.reason);
                 }
-                drop(permit);
+                drop((permit, counted));
             });
             while inflight.try_join_next().is_some() {}
         }

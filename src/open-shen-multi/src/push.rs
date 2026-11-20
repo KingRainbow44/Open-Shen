@@ -7,6 +7,9 @@ use open_shen_transport::{Broker, BrokerError, Context, InstanceTopic, ServerId}
 use open_shen_types::{Retcode, Uid};
 use tracing::warn;
 
+use crate::metrics;
+use crate::service::MultiService;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pushed {
     Delivered(ServerId),
@@ -17,15 +20,22 @@ pub enum Pushed {
 #[derive(Clone)]
 pub struct Pusher {
     broker: Broker,
+    service: MultiService,
 }
 
 impl Pusher {
-    pub fn new(broker: Broker) -> Self {
-        Self { broker }
+    /// `service` labels the push metrics.
+    pub fn new(broker: Broker, service: MultiService) -> Self {
+        Self { broker, service }
     }
 
     /// One `R.node.player.locate` for every uid; `SaveWait` and `Pending` count as offline.
     pub async fn locate(&self, uids: &[Uid]) -> Result<HashMap<Uid, ServerId>, BrokerError> {
+        Ok(self.located(uids).await?.unwrap_or_default())
+    }
+
+    /// `None` when node refused the locate.
+    async fn located(&self, uids: &[Uid]) -> Result<Option<HashMap<Uid, ServerId>>, BrokerError> {
         let request = LocatePlayersReq {
             uids: uids.iter().map(|uid| uid.0).collect(),
             ..LocatePlayersReq::default()
@@ -40,7 +50,7 @@ impl Pusher {
                 "node answered locate with retcode {}; pushing to nobody",
                 reply.retcode
             );
-            return Ok(HashMap::new());
+            return Ok(None);
         }
 
         let mut online = HashMap::new();
@@ -51,7 +61,7 @@ impl Pusher {
             }
         }
 
-        Ok(online)
+        Ok(Some(online))
     }
 
     pub async fn push<M: Message>(
@@ -60,7 +70,25 @@ impl Pusher {
         uid: Uid,
         message: &M,
     ) -> Result<Pushed, BrokerError> {
-        let online = self.locate(&[uid]).await?;
+        let pushed = self.locate_and_publish(topic, uid, message).await;
+        match pushed {
+            Ok(Pushed::Delivered(_)) => metrics::push_delivered(self.service),
+            Ok(Pushed::Offline) => {}
+            Err(_) => metrics::push_dropped(self.service),
+        }
+        pushed
+    }
+
+    async fn locate_and_publish<M: Message>(
+        &self,
+        topic: &InstanceTopic<M>,
+        uid: Uid,
+        message: &M,
+    ) -> Result<Pushed, BrokerError> {
+        let Some(online) = self.located(&[uid]).await? else {
+            metrics::push_dropped(self.service);
+            return Ok(Pushed::Offline);
+        };
         let Some(&game) = online.get(&uid) else {
             return Ok(Pushed::Offline);
         };
@@ -150,7 +178,7 @@ mod tests {
         let (bus, mut tasks) = (InProcessBus::new(), JoinSet::new());
         fake_node(&bus, &mut tasks).await;
         let mut inbox = game_inbox(&bus, 4).await;
-        let pusher = Pusher::new(broker(&bus, ServiceKind::Multi, 1));
+        let pusher = Pusher::new(broker(&bus, ServiceKind::Multi, 1), MultiService::Offline);
 
         let pushed = pusher
             .push(&game::PUSH_OFFLINE_OP, Uid(1), &notify(1))
@@ -168,7 +196,7 @@ mod tests {
         let (bus, mut tasks) = (InProcessBus::new(), JoinSet::new());
         fake_node(&bus, &mut tasks).await;
         let (mut four, mut five) = (game_inbox(&bus, 4).await, game_inbox(&bus, 5).await);
-        let pusher = Pusher::new(broker(&bus, ServiceKind::Multi, 1));
+        let pusher = Pusher::new(broker(&bus, ServiceKind::Multi, 1), MultiService::Offline);
 
         for uid in [2, 3, 4] {
             let pushed = pusher

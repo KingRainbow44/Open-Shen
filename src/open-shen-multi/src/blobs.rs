@@ -7,6 +7,9 @@ use open_shen_transport::proto::{
 use open_shen_transport::{Broker, BrokerError, Context};
 use open_shen_types::Retcode;
 
+use crate::metrics;
+use crate::service::MultiService;
+
 /// Refused before sending; a mailbox at the 1000-mail cap is about 300 KiB.
 const MAX_BLOB: usize = 1024 * 1024;
 
@@ -23,6 +26,18 @@ pub enum BlobKind {
     ActivityData = 7, // owner the activity id, key the schedule id
     Blueprint = 8,    // owner 0, key the share code's number
     GcgRoom = 9,      // owner the partition, key the duel id
+}
+
+impl BlobKind {
+    const fn service(self) -> MultiService {
+        match self {
+            Self::Mailbox | Self::GlobalMail => MultiService::Mail,
+            Self::Social | Self::Brief | Self::Chat => MultiService::Social,
+            Self::Calendar | Self::ActivityData => MultiService::Activity,
+            Self::Blueprint => MultiService::Blueprint,
+            Self::GcgRoom => MultiService::Gcg,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -162,12 +177,15 @@ impl BlobStore {
                 versioned.version = next;
                 Ok(())
             }
-            (Retcode::SUCC, SaveResult::STALE) => Err(StoreError::Stale {
-                kind,
-                owner,
-                key,
-                stored: reply.stored_data_version,
-            }),
+            (Retcode::SUCC, SaveResult::STALE) => {
+                metrics::stale_save(kind.service());
+                Err(StoreError::Stale {
+                    kind,
+                    owner,
+                    key,
+                    stored: reply.stored_data_version,
+                })
+            }
             (retcode, result) => Err(StoreError::Refused {
                 kind,
                 owner,
