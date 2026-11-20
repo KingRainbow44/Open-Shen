@@ -235,6 +235,16 @@ mod tests {
     }
 
     #[test]
+    fn drop_subfield_refuses_an_empty_name_even_with_nobody_in_the_scene() {
+        let (mut harness, group) = controller_harness("");
+        let plain = harness.gadget(group, 1).unwrap();
+
+        execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
+        assert_eq!(harness.log(), ["-1", "-1", "0", "0"]);
+        assert_eq!(harness.world.get::<SubfieldDropCount>(plain), None);
+    }
+
+    #[test]
     fn gear_values_set_and_read_back_and_a_gadget_without_a_gear_reads_zero() {
         let (mut harness, group) = controller_harness("");
         let gear = harness.gadget(group, 2).unwrap();
