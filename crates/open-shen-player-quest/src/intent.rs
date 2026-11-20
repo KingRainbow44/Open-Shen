@@ -226,3 +226,21 @@ pub struct ChangeAvatarElement {
 }
 
 impl Intent for ChangeAvatarElement {}
+
+/// Official `OPTIONAL_REVIVAL_TEAM`: the player's dead field avatars revive, then all refill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReviveTeam {
+    pub uid: Uid,
+    pub refill: TeamRefill,
+}
+
+impl Intent for ReviveTeam {}
+
+/// The exec's revival type: 1 is `Hp`, 2 `Energy`, 3 both, any other only revives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamRefill {
+    Nothing,
+    Hp,
+    Energy,
+    HpAndEnergy,
+}

@@ -9,7 +9,8 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
     AreaState, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite, NotifyGroupLua,
     QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
-    RegisterDynamicGroup, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDynamicGroup,
+    RegisterDynamicGroup, ReviveTeam, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, TeamRefill,
+    UnregisterDynamicGroup,
 };
 use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
@@ -279,6 +280,28 @@ pub(super) fn add_cur_avatar_energy(cx: &mut ExecCx, _: &QuestExec) -> Result<()
     Ok(())
 }
 
+/// Official `foreachMyAvatarInSceneTeam` over the field avatars; `params[0]` picks the refill.
+pub(super) fn optional_revival_team(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let refill = match ExecParams::of(exec).u32(0)? {
+        1 => TeamRefill::Hp,
+        2 => TeamRefill::Energy,
+        3 => TeamRefill::HpAndEnergy,
+        other => {
+            debug!("quest {}: revival type {other} only revives", cx.quest.0);
+            TeamRefill::Nothing
+        }
+    };
+
+    request(
+        cx.world,
+        ReviveTeam {
+            uid: cx.uid,
+            refill,
+        },
+    );
+    Ok(())
+}
+
 pub(super) fn set_game_time(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     request_game_time(cx.world, cx.uid, ExecParams::of(exec))
 }
@@ -534,6 +557,37 @@ mod tests {
         assert!(harness.intents().is_empty());
         assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn optional_revival_team_asks_the_world_to_revive_and_refill_by_type() {
+        let mut harness = Harness::new();
+
+        for revival in ["1", "2", "3", "0", "7"] {
+            run_exec(&mut harness, QUEST, MAIN, optional_revival_team, &[revival]).unwrap();
+        }
+
+        let revive = |refill| format!("{:?}", ReviveTeam { uid: UID, refill });
+        let expected = [
+            revive(TeamRefill::Hp),
+            revive(TeamRefill::Energy),
+            revive(TeamRefill::HpAndEnergy),
+            revive(TeamRefill::Nothing),
+            revive(TeamRefill::Nothing),
+        ];
+        assert_eq!(harness.intents(), expected);
+    }
+
+    #[test]
+    fn optional_revival_team_fails_without_a_revival_type() {
+        let mut harness = Harness::new();
+
+        let missing = run_exec(&mut harness, QUEST, MAIN, optional_revival_team, &[]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, optional_revival_team, &["x"]);
+
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(harness.intents().is_empty());
     }
 
     #[test]

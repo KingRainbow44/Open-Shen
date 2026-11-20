@@ -165,13 +165,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ends
   them), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (the first group's scene,
   `params[1]` 1 leaving the group until out of range, a 7.2 third param ignored),
-  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`.
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`, `OPTIONAL_REVIVAL_TEAM` (`ReviveTeam`, the revival type
+  picking the refill).
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as
     the step starts, and leaves once 42705 finishes.
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's
     gadgets change to its suite 4.
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is
     already charged when the step starts.
+  - [ ] **In-game:** once main 3028 is startable, finish step 302825 with one party member fallen
+    and the others hurt; the fallen one stands up and every field member's HP bar is full.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks; a talk the main owns counts its finish execs.
@@ -201,7 +204,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
-  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,

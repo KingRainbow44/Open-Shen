@@ -266,6 +266,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::RandomClosedQuestVar,
         quest::random_closed_quest_var,
     ),
+    official(
+        QuestExecType::OptionalRevivalTeam,
+        world::optional_revival_team,
+    ),
 ];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.
