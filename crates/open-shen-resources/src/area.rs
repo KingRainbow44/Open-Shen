@@ -43,8 +43,8 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow,
-    WorldAreaType, WorldLevelRow,
+    LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow,
+    WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -165,6 +165,7 @@ const SCENE_EXCEL: &str = "ExcelBinOutput/SceneExcelConfigData.json";
 const WORLD_AREA_EXCEL: &str = "ExcelBinOutput/WorldAreaConfigData.json";
 const SCENE_TAG_EXCEL: &str = "ExcelBinOutput/SceneTagConfigData.json";
 const LEVEL_TAG_EXCEL: &str = "ExcelBinOutput/LevelTagExcelConfigData.json";
+const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigData.json";
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
@@ -371,6 +372,8 @@ pub struct SceneTables {
     pub world_areas: Table<WorldAreaRow>,
     pub scene_tags: Table<SceneTagRow>,
     pub level_tags: Table<LevelTagRow>,
+    /// Keyed by series id.
+    pub level_tag_groups: Table<LevelTagGroupsRow>,
     pub map_areas: Table<MapAreaRow>,
     pub triggers: Table<TriggerRow>,
     /// Keyed by `area_id`; one `weather_area_id` can name several rows.
@@ -980,6 +983,7 @@ impl SceneTables {
         let world_areas = load.table(WORLD_AREA_EXCEL, world_area_rows);
         let scene_tags = load.read_table(SCENE_TAG_EXCEL);
         let level_tags = load.read_table(LEVEL_TAG_EXCEL);
+        let level_tag_groups = load.read_table(LEVEL_TAG_GROUPS_EXCEL);
         let map_areas = load.read_table(MAP_AREA_EXCEL);
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
@@ -1024,6 +1028,7 @@ impl SceneTables {
             world_areas,
             scene_tags,
             level_tags,
+            level_tag_groups,
             map_areas,
             triggers,
             weathers,
@@ -1054,6 +1059,7 @@ impl SceneTables {
             self.world_areas.len(),
             self.scene_tags.len(),
             self.level_tags.len(),
+            self.level_tag_groups.len(),
             self.map_areas.len(),
             self.triggers.len(),
             self.weathers.len(),
@@ -1068,6 +1074,15 @@ impl SceneTables {
 }
 
 impl SceneTables {
+    /// Official `getLevelTagSeriesId`: the series whose subgroups list `tag`.
+    pub fn level_tag_series(&self, tag: u32) -> Option<&LevelTagGroupsRow> {
+        self.level_tag_groups.iter().find(|row| {
+            row.level_tag_group_list
+                .iter()
+                .any(|group| group.level_tag_id_list.contains(&tag))
+        })
+    }
+
     /// Official `findSceneTriggerId`; a scan, as 7.2 has 184 rows.
     pub fn trigger_id(&self, scene_id: SceneId, group_id: GroupId, name: &str) -> Option<u32> {
         self.triggers

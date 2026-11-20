@@ -599,6 +599,11 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     let level_tag = scene.level_tags.get(5).unwrap();
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(133001001)]);
     assert_eq!(level_tag.level_tag_name, "2_4_Day");
+    let series = scene.level_tag_series(6).unwrap();
+    assert_eq!((series.id, series.change_cd_s), (1, 5));
+    assert_eq!(series.initial_level_tag_id_list, [5]);
+    assert_eq!(series.level_tag_group_list[0].level_tag_id_list, [5, 6]);
+    assert!(scene.level_tag_series(7).is_none());
     let fired = scene.trigger_id(SceneId(3), GroupId(133001002), "ENTER_REGION_11");
     assert_eq!(fired, Some(8));
     let other_scene = scene.trigger_id(SceneId(5), GroupId(133001001), "ENTER_REGION_11");
@@ -1703,6 +1708,14 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert_eq!(level_tag.add_scene_tag_id_list, [1021, 1026, 1082]);
     assert_eq!(level_tag.load_dynamic_group_list, [GroupId(199004045)]);
     assert_eq!(level_tag.level_tag_name, "2_8_BuDing_MDLY");
+    assert_eq!(scene.level_tag_groups.len(), 31);
+    let series = scene.level_tag_series(14).unwrap();
+    assert_eq!((series.id, series.change_cd_s), (3, 5));
+    assert_eq!(series.initial_level_tag_id_list, [14]);
+    assert_eq!(series.level_tag_group_list.len(), 3);
+    assert_eq!(series.level_tag_group_list[0].level_tag_id_list.len(), 10);
+    let cooldowns = scene.level_tag_groups.iter().map(|row| row.change_cd_s);
+    assert_eq!(cooldowns.filter(|&cd| cd == 3).count(), 12);
     assert_eq!(scene.weathers.len(), 1961);
     let sunny = scene.weathers.get(1).unwrap();
     assert_eq!(sunny.weather_area_id, 1);
