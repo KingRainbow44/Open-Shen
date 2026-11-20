@@ -683,7 +683,7 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [x] Human answers, tests first: objects a `load` parented under a link that dangles again move
   back under the root instead of being despawned with it.
 - [ ] The open questions below, once answered.
-- [ ] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
+- [x] Once 055 holds real inventories, time `snapshot` of a full bag and roster (every weapon and
   relic tag dirty) and record the numbers in this plan's progress notes; a split of a collection
   tag is planned in the owning crate only if a save stalls its world task.
 
@@ -809,3 +809,13 @@ In-game checks, recorded on the `save.rs` entry of `crates/open-shen-ecs/src/per
 - [11-18-2026] (21:16:22) Checked for 041's saved position fix: the `WorldOwner` save root is the
   owner's player entity, which holds `PlayerLocation`, and `changed_on_root` fires on its moves. No
   change here; the stale spawn was 041's `Resume`.
+- [11-20-2026] (16:35:59) Snapshot timed on `feat/player-core-level-reward-and-charge-back`, with
+  a throwaway player-core test (not committed) over the 7.2.0 pack: a first-login player filled
+  to 2,135 weapons (2,000 granted plus each avatar's initial weapon), 2,700 artifacts (the soft
+  limit), 2,600 material stacks and 135 avatars, then `Registry::snapshot_player` three times,
+  every `Weapon` and `Reliquary` marked changed before the second and third. Debug build (the
+  workspace's dev profile, unoptimised), on a machine shared with other builds: 15 ms for the
+  first snapshot, 22 to 24 ms with every weapon and artifact dirty, 21 ms with nothing changed;
+  189 KB in 5 parts. A snapshot with nothing changed costs about as much as a full one, so the
+  `changed` checks (or the encode they guard) dominate, not the dirty set. No world task stall at
+  this size, so no collection tag is split.

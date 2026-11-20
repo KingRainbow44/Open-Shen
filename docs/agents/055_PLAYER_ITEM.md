@@ -196,16 +196,23 @@ impl Currency {
 /// Signed balance: stored count minus debt.
 pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64;
 /// Takes `amount` even past zero: the count drops to 0 and the rest becomes debt.
-pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount: u32,
-    reason: ActionReason);
+pub fn charge_back(world: &mut World, player: Entity, currency: Currency, amount: u32)
+    -> Result<(), ChargeBackError>;
+pub enum ChargeBackError { NoDebt(Currency), DebtOverflow(Currency) }
 ```
 
-- `charge_back` is the official `subHcoinNegative` for each debt currency; `Currency::debt_prop`
-  `None` refuses it with an `error!`. It runs from the `ChargeBack { currency, amount, reason }`
-  offline op (015), which 035's admin API appends (refunds, and recharge reversals once 064 has
-  any) with `reason` 0, `ActionReasonType::NONE`: the official
-  `PlayerOfflineMsgComp::subCoinNegativeOp` carries no reason and `subHcoinNegative` sends only
-  the prop notify.
+- `charge_back` is the official `subHcoinNegative` for each debt currency: a currency whose
+  `Currency::debt_prop` is `None` is `NoDebt`, a debt that would pass `u32::MAX` is
+  `DebtOverflow` and changes nothing (official logs "overflow" and returns -1); otherwise the held
+  count pays first, the rest is added to the debt, and the currency prop and the debt prop are
+  queued for the round's `PlayerPropNotify`. No event and no reason (agent: official sends only
+  the prop notify, so the op's `reason` is not read and the signature takes none). It runs from
+  the `ChargeBack { currency, amount, reason }` offline op (015), whose handler is the game's
+  `save/offline.rs` `charge_back`, registered by `GameBuilder::stock` next to `AuditResult`: an
+  item id that is no currency, or a currency that carries no debt (whatever the `amount`), or a
+  refused `charge_back`, parks the op; otherwise an `amount` of 0 applies and changes nothing, as
+  official `subCoinNegativeOp` skips a zero. 035's admin API
+  appends it (refunds, and recharge reversals once 064 has any) with `reason` 0.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
   (official `addHcoin`). The grant still reports and hints the whole count, and its cap check
   stays on the stored count before the repayment, as official checks `hcoin_ + add` first.
@@ -859,9 +866,20 @@ pub struct ItemCooldowns(BTreeMap<u32, UnixMillis>);   // cd group to ready time
   `setEquipLockState`; an equip not in the bag is `ITEM_NOT_EXIST` and the response carries no
   guid; the same state again changes and sends nothing; otherwise the store change carries the
   new lock. The response echoes `target_equip_guid` and `is_locked`.
-- `DestroyMaterialReq { material_list }`: each item needs `destroyRule == DESTROY_RETURN_MATERIAL`
-  (`ITEM_NOT_DROPABLE`); pay, then grant `destroyReturnMaterial` times count with
-  `DESTROY_MATERIAL`; response lists the returned ids and counts.
+- `DestroyMaterialReq { material_list }`, official `onDestroyMaterialReq` and
+  `destroyItemAndReturnMaterial`, no on-scene check, so a player-core handler (7.2 command
+  26446). `validDestroyMaterial`, per entry in order: a count of 0 is `ITEM_COUNT_IS_ZERO` (647),
+  a guid not in the bag or held short of the count is `FAIL`, an item whose row lacks
+  `destroyRule == DESTROY_RETURN_MATERIAL` (material, weapon or artifact row, by item type) or
+  whose return lists differ in length is `FAIL` (not `ITEM_NOT_DROPABLE`); the returns
+  `destroyReturnMaterialCount[i]` times the count are summed per item id (saturating). Then
+  `checkSubItemBatch` on the materials, then on the equipment guids; pay both with `DESTROY_MATERIAL`; then each summed return, in item id order,
+  through `checkAddItem` with `DESTROY_MATERIAL` and the exceed notify off, granted whole when it
+  passes, else through `addMaterialBatchWithStackLimit`. The response lists each returned id and
+  count with a non-zero count. In 7.2 no material row carries return lists, so destroying a
+  material returns nothing; weapons and artifacts do. Not built: 017's `MaterialRow` has no
+  `destroyRule`, and `WeaponRow` and `ReliquaryRow` lack `destroyRule` (and `ReliquaryRow` the
+  return lists), all named in the 7.2 dump.
 - `McoinExchangeHcoinReq`: Genesis to Primogem one to one, reason `MCOIN_EXCHANGE_HCOIN`.
 - `DropItemReq` answers `ITEM_NOT_DROPABLE` (agent: dropping into the world needs a world gadget
   and nothing in 7.2 uses it).
@@ -1063,8 +1081,14 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
 - `stacks.rs`: `a_new_stack_gets_a_guid_and_loses_it_at_zero`,
   `currency_ids_and_props_map_both_ways` (all seven, `GcgCoin` included),
   `guid_lookup_finds_the_stack_item`, `a_charge_back_past_zero_becomes_debt`,
+  `a_charge_back_within_the_count_owes_nothing`, `a_charge_back_adds_to_what_is_already_owed`,
+  `a_debt_past_u32_max_is_refused_and_changes_nothing`,
+  `resin_and_legendary_keys_cannot_be_charged_back`,
   `a_grant_repays_debt_before_adding`, `a_player_in_debt_cannot_pay_even_with_the_count_held`,
-  `resin_and_legendary_keys_carry_no_debt`.
+  `resin_and_legendary_keys_carry_no_debt`; the game's `save/offline.rs`:
+  `a_charge_back_op_owes_what_the_player_does_not_hold`,
+  `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected`,
+  `a_charge_back_op_of_nothing_applies_and_owes_nothing`.
 - `grant.rs`: `granting_equal_ids_merges_them_into_one_change`,
   `an_unknown_item_id_is_reported_and_nothing_else_changes`,
   `grant_keeps_a_material_past_its_stack_limit`, `grant_loses_equipment_past_the_hard_limit`,
@@ -1170,9 +1194,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   notice shows and nothing is picked up.
 - [ ] **In-game:** grant an expiring material with a two-minute overlay row; after two minutes it
   leaves the bag, and the return dialog grants its return items.
-- [ ] **In-game:** charge back 100 primogems from a player holding 50 with `player charge-back
-  <uid> 201 100` through the admin API; the primogem counter shows the debt and a 50 primogem
-  purchase is refused.
+- [ ] **In-game:** with the player logged out holding 50 primogems, append a `ChargeBack` op of
+  100 primogems (currency 201) for its uid through dbgate's `offline_op.append`, log in; the
+  primogem counter reads 0 with 50 owed, and after a grant of 80 primogems it reads 30. Recorded
+  on the game's `save/offline.rs`; 035's `player charge-back` command is not built.
 
 ## References
 
@@ -1231,7 +1256,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
     (`relic_upgrade.rs`); not `refine_level`.
 - [ ] `pay.rs`: tests, then `check_cost`, `check_equipment_cost`, `pay`.
   - [x] M2: `Cost`, `CostToken`, `check_cost` and `pay` for currencies.
-- [ ] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
+- [x] `stacks.rs` debt: tests, then `CurrencyDebt`, `charge_back`, the `ChargeBack` offline op;
   hand 035 the command contract.
 - [ ] `limits.rs`, `grant.rs`: tests, then `grant`, `grant_equipment` (056 calls stubbed with
   `todo!()` until 056 lands), `check_grant`, `check_loose`, `grant_or_mail`,
@@ -1251,7 +1276,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/item/
   `delete_info` in `item_proto`.
 - [ ] `notify.rs`: ordering tests, then `StoreBatch`, `flush_store`, `item_proto`, `notify_all`.
   - [x] M2: `StoreBatch` and `flush_store` with the store change and the hints after the props.
-- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers.
+- [ ] Weapon and artifact handlers; lock, destroy and exchange handlers. `McoinExchangeHcoinReq`,
+  `DropItemReq` and `ReliquaryDecomposeReq` have no 7.2 command id and stay out.
   - [x] M4: `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
     `ReliquaryUpgradeReq`, with `check_equipment_cost` and `CostToken::and`.
   - [x] M4: `SetEquipLockStateReq` (`set_lock`).
@@ -1597,3 +1623,17 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   as official, so `ITEM_NOT_EXIST` answers both 0 and later refusals keep them; the material
   refusal test now funds the Mora so only the material is short. Item model, step 3 and the
   not-built list now count `ITEM_USE_ADD_WEAPON_SKIN` among the built on-gain ops.
+- [11-20-2026] (16:35:59) `feat/player-core-level-reward-and-charge-back`, test-first, written
+  into the design above. Built: `charge_back` (official `subHcoinNegative` and its kin, with
+  `ChargeBackError` for a currency without debt and a debt past `u32::MAX`), `real_balance`, and
+  the game's `ChargeBack` offline op handler, registered by `GameBuilder::stock` next to
+  `AuditResult`. Agent picks: `charge_back` takes no reason, since official sends only the prop
+  notify; an op naming an item that is no currency parks. Not built: `DestroyMaterialReq` (v72
+  26446): official `destroyItemAndReturnMaterial` is written into the design above, and corrects
+  it (an item that cannot be destroyed is `FAIL`, weapons and artifacts can be destroyed too), but
+  017's material, weapon and artifact rows lack `destroyRule`, a 017 change outside this branch.
+  The charge back in-game check moved to the dbgate append, since 035's command is not built;
+  recorded unticked on the game's `save/INDEX.md`, not run.
+- [11-20-2026] (17:21:07) Review fixes on the same branch: a `ChargeBack` op of Resin or the
+  Legendary Key with `amount` 0 now parks like any other amount instead of applying (the test
+  `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected` extended and seen failing first).

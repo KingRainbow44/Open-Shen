@@ -514,8 +514,8 @@ fn repay_debt(world: &mut World, player: Entity, currency: Currency, added: u32)
     repaid
 }
 
-/// False when the player has no guid left for a new stack.
-fn add_to_stack(world: &mut World, player: Entity, item: ItemId, added: u32) -> bool {
+/// Unchecked and silent; false when the player has no guid left for a new stack.
+pub(crate) fn add_to_stack(world: &mut World, player: Entity, item: ItemId, added: u32) -> bool {
     let existing = world
         .get::<ItemStacks>(player)
         .and_then(|stacks| stacks.stack(item));

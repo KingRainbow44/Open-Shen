@@ -14,12 +14,13 @@ use open_shen_resources::{
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
-    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    RewardRow, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
-    ItemType, MainQuestId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
+    ItemType, MainQuestId, RewardId, SkillDepotId, SkillId, Uid, UnixMillis, WeaponType,
 };
 
 use super::cond::{self, CondKind};
@@ -171,6 +172,18 @@ pub(crate) const PICTURE_ITEM: ItemId = ItemId(320_001);
 pub(crate) const NAME_CARD_ITEM: ItemId = ItemId(210_002);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
+
+/// Level 2's reward: Mora and ores, as the 7.2 level rewards are.
+pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(200_002);
+
+/// Level 3's reward holds more resin than the hard max, so the bag check refuses it.
+pub(crate) const OVER_CAP_REWARD: RewardId = RewardId(200_003);
+
+/// Level 4's reward id, which no reward row carries.
+pub(crate) const MISSING_REWARD: RewardId = RewardId(200_004);
+
+/// Level 5's reward: two lines of one ore whose sum passes `u32::MAX`.
+pub(crate) const OVERFLOW_REWARD: RewardId = RewardId(200_005);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
 pub(crate) const VIRTUAL_CHAIR: ItemId = ItemId(900_202);
 
@@ -262,6 +275,7 @@ fn test_pack() -> ResourcePack {
     };
     pack.set_drops(DropTables {
         drops: Table::from_rows("drops", vec![loot]).unwrap(),
+        rewards: Table::from_rows("rewards", reward_rows()).unwrap(),
         ..DropTables::default()
     });
     let chair = FurnitureRow {
@@ -1029,14 +1043,40 @@ pub(crate) const PLAYER_EXP_7_2: [u32; 60] = [
 // Not needless: 017 rows gain fields on other branches.
 #[allow(clippy::needless_update)]
 fn player_level_rows() -> Vec<PlayerLevelRow> {
+    let reward_of = |level| match level {
+        2 => LEVEL_2_REWARD,
+        3 => OVER_CAP_REWARD,
+        4 => MISSING_REWARD,
+        5 => OVERFLOW_REWARD,
+        _ => RewardId(0),
+    };
     (1..=60)
         .zip(PLAYER_EXP_7_2)
         .map(|(level, exp)| PlayerLevelRow {
             level,
             exp,
+            reward_id: reward_of(level),
             ..Default::default()
         })
         .collect()
+}
+
+fn reward_rows() -> Vec<RewardRow> {
+    let line = |item, count| ItemCount { item, count };
+    vec![
+        RewardRow {
+            reward_id: LEVEL_2_REWARD,
+            reward_item_list: vec![line(ItemId(202), 10_000), line(FINE_ORE, 3)],
+        },
+        RewardRow {
+            reward_id: OVER_CAP_REWARD,
+            reward_item_list: vec![line(ItemId(106), 2_001)],
+        },
+        RewardRow {
+            reward_id: OVERFLOW_REWARD,
+            reward_item_list: vec![line(FINE_ORE, u32::MAX), line(FINE_ORE, 1)],
+        },
+    ]
 }
 
 /// The 7.2 `PlayerLevelLockExcelConfigData`: world level, level cap, unlock level, main quest.

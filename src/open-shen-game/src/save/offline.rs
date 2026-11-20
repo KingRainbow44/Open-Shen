@@ -10,7 +10,9 @@ use open_shen_ecs::prelude::{
     Repeat, SaveEnvelope, SchemaVersion, TimerId, TimerSpec, WallClock, World, changed_on_root,
     schedule,
 };
-use open_shen_player_core::item::{ActionReason, check_grant, grant};
+use open_shen_player_core::item::{
+    self, ActionReason, ChargeBackError, Currency, check_grant, grant,
+};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::dbgate;
@@ -18,7 +20,7 @@ use open_shen_transport::proto::{
     ListOfflineOpsReq, OfflineOp, OfflineOpNotify, ParkOfflineOpReq, TrimOfflineOpsReq, offline_op,
 };
 use open_shen_transport::{Broker, Context};
-use open_shen_types::{ItemCount, Retcode, Uid, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
 use super::queue::AfterAck;
@@ -246,11 +248,12 @@ pub(crate) fn cursor_in(envelope: &SaveEnvelope) -> OfflineOpSeq {
     OfflineOpSeq(OfflineOpCursorBin::decode(&part.data).map_or(0, |cursor| cursor.seq))
 }
 
-/// Every op queued past `after`, a page of 100 at a time.
+/// Every op queued past `after`, a page of 100 at a time, each page on `context`.
 pub(crate) async fn list(
     broker: &Broker,
     uid: Uid,
     mut after: OfflineOpSeq,
+    context: &Context,
 ) -> Result<Vec<OfflineOpRow>, LoginError> {
     let route = broker.route(&dbgate::OFFLINE_OP_LIST);
     let mut rows = Vec::new();
@@ -261,9 +264,7 @@ pub(crate) async fn list(
             limit: LIST_PAGE,
             ..ListOfflineOpsReq::default()
         };
-        let rsp = broker
-            .request(&route, &request, &Context::for_player(uid))
-            .await?;
+        let rsp = broker.request(&route, &request, context).await?;
         if rsp.retcode != Retcode::SUCC.0 {
             return Err(LoginError::LoadRefused(rsp.retcode));
         }
@@ -592,7 +593,8 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
         Ok(Err(error)) => return debug!("offline op push for {uid} dropped: {error}"),
         Err(error) => return debug!("offline op push for {uid} dropped: {error}"),
     };
-    let rows = match list(&env.broker, uid, after).await {
+    let context = Context::for_player(uid);
+    let rows = match list(&env.broker, uid, after, &context).await {
         Ok(rows) => rows,
         Err(error) => return warn!("offline ops of {uid} not listed after a push: {error}"),
     };
@@ -693,6 +695,33 @@ pub(crate) fn grant_items(
     Ok(())
 }
 
+/// `ChargeBack`: the currency past 0 into debt; one that carries no debt parks the op.
+pub(crate) fn charge_back(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::ChargeBack(charge)) = &op.op else {
+        return Err(OfflineOpRejected("not a charge back".to_owned()));
+    };
+    let Some(currency) = Currency::from_item(ItemId(charge.currency)) else {
+        return Err(OfflineOpRejected(format!(
+            "item {} is no currency",
+            charge.currency
+        )));
+    };
+    if currency.debt_prop().is_none() {
+        let error = ChargeBackError::NoDebt(currency);
+        return Err(OfflineOpRejected(error.to_string()));
+    }
+    // Official `subCoinNegativeOp` skips a zero amount, so no prop notify goes out.
+    if charge.amount == 0 {
+        return Ok(());
+    }
+    item::charge_back(world, player, currency, charge.amount)
+        .map_err(|error| OfflineOpRejected(error.to_string()))
+}
+
 pub fn describe_metrics() {
     describe_counter!(
         "open_shen_game_offline_ops_applied_total",
@@ -716,18 +745,19 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
+    use open_shen_player_core::item::{CurrencyDebt, count};
     use open_shen_resources::ResourcePack;
     use open_shen_transport::proto::{
-        GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
+        ChargeBack, GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
     };
-    use open_shen_types::{CloseReason, ItemId};
+    use open_shen_types::CloseReason;
 
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::login::born::tests::saved_offline;
     use crate::runtime::WorldHandle;
     use crate::runtime::testing::{
-        Harness, fixture_pack, login_registry, test_pack, until, within,
+        Harness, fixture_pack, game_broker, login_registry, test_pack, until, within,
     };
     use crate::save::{LeaveReason, leave_world, save_now};
 
@@ -992,6 +1022,86 @@ pub(crate) mod tests {
         let unknown = grant_of(ItemId(999_999), 5, 0);
         let rejected = grant_items(&mut world, player, &unknown);
         assert!(rejected.is_err());
+    }
+
+    fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {
+        let charge = ChargeBack {
+            currency,
+            amount,
+            ..ChargeBack::default()
+        };
+        OfflineOp {
+            op: Some(offline_op::Op::ChargeBack(charge)),
+            ..OfflineOp::default()
+        }
+    }
+
+    fn debt(world: &World, player: Entity, currency: Currency) -> u32 {
+        world
+            .get::<CurrencyDebt>(player)
+            .map_or(0, |debt| debt.get(currency))
+    }
+
+    #[test]
+    fn a_charge_back_op_owes_what_the_player_does_not_hold() {
+        let (mut world, player) = world_on(fixture_pack());
+        let op = charge_back_of(Currency::Primogem.item_id().0, 100);
+        charge_back(&mut world, player, &op).unwrap();
+        assert_eq!(debt(&world, player, Currency::Primogem), 100);
+        assert_eq!(count(&world, player, Currency::Primogem.item_id()), 0);
+    }
+
+    #[test]
+    fn a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected() {
+        let (mut world, player) = world_on(fixture_pack());
+        for item in [Currency::Resin.item_id().0, 102, 999_999] {
+            let rejected = charge_back(&mut world, player, &charge_back_of(item, 5));
+            assert!(rejected.is_err(), "{item}");
+        }
+        let nothing = charge_back_of(Currency::Resin.item_id().0, 0);
+        assert!(charge_back(&mut world, player, &nothing).is_err());
+        assert!(world.get::<CurrencyDebt>(player).is_none());
+    }
+
+    #[test]
+    fn a_charge_back_op_of_nothing_applies_and_owes_nothing() {
+        let (mut world, player) = world_on(fixture_pack());
+        let op = charge_back_of(Currency::Mora.item_id().0, 0);
+        charge_back(&mut world, player, &op).unwrap();
+        assert_eq!(debt(&world, player, Currency::Mora), 0);
+    }
+
+    #[tokio::test]
+    async fn every_list_page_carries_the_context_it_was_given() {
+        use open_shen_transport::{
+            BrokerConfig, Delivery, Identity, QueueGroup, Region, Scope, ServerId, ServiceKind,
+            TraceId,
+        };
+
+        let (bus, game) = game_broker();
+        let scope = Scope::Region(Region::new("dev").unwrap());
+        let server = ServerId::new(1).unwrap();
+        let identity = Identity::new(scope, ServiceKind::Dbgate, server).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let dbgate_broker = Broker::in_process(&bus, identity, &config);
+        let route = dbgate_broker.route(&dbgate::OFFLINE_OP_LIST);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
+        let mut lists = dbgate_broker.serve(&route, group).await.unwrap();
+        let login = Context {
+            trace: TraceId::new(0x0A0B),
+            uid: Some(Uid(UID)),
+        };
+
+        let listing =
+            tokio::spawn(async move { list(&game, Uid(UID), OfflineOpSeq(0), &login).await });
+        let request = within(lists.next()).await.unwrap();
+        assert_eq!(request.context.trace, TraceId::new(0x0A0B));
+        let empty = open_shen_transport::proto::ListOfflineOpsRsp {
+            retcode: Retcode::SUCC.0,
+            ..Default::default()
+        };
+        request.reply(&empty).await.unwrap();
+        assert!(listing.await.unwrap().unwrap().is_empty());
     }
 
     #[test]

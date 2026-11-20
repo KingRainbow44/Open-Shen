@@ -1152,3 +1152,11 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-20-2026] (00:47:02) Human answer applied: the `[game.ability]` row of the config table shows
   the modifier cap `max_instanced_modifier_id = 2000` (official default, on), replacing the stale
   "unset" noted at 01:42:12, and 045's `use_server_override_map = false`.
+- [11-20-2026] (16:35:59) `feat/player-core-level-reward-and-charge-back`: the `preset.rs` task's
+  `QuestExecFailures` half was already on main (`WorldPreset.quest_exec_failures`, built once by
+  `WorldPreset::new` in `run` and cloned into every world by `insert`), so 059's `run_execs`
+  lookup finds it; the new test
+  `every_world_of_one_preset_counts_into_one_quest_exec_failure_table` pins that, passing as
+  written since no code changed. `ProcessResources` is still not built: its only other member is
+  062's `ActivityKinds`, not built, and threading it from `GameBuilder` through `GameServer::new`
+  and `run` touches `lib.rs`, outside this branch. The task stays open.

@@ -36,10 +36,14 @@ the save-wait cache, the shutdown flush, the envelope and the offline op runner.
   `catch_up` once attached, the driver (park through dbgate or relay a mail to multi after the
   flush, a 60 s retry while held, nothing applied on the born screen), `apply_through` and
   `deliver_offline_ops` for pushes, `after_ack` and `trim` (asked by every save until dbgate
-  confirms it), the `GrantItems` handler, the `open_shen_game_offline_op*` counters.
+  confirms it), the `GrantItems` and `ChargeBack` handlers, the `open_shen_game_offline_op*`
+  counters.
   - [ ] **In-game:** with the player logged out, append a `GrantItems` op of 100 Mora (item 202)
     for its uid through dbgate's `offline_op.append`, log in; the Mora counter shows 100 more than
     before, and a relog does not add it again.
+  - [ ] **In-game:** with the player logged out holding 50 primogems, append a `ChargeBack` op of
+    100 primogems (currency 201) for its uid through dbgate's `offline_op.append`, log in; the
+    primogem counter reads 0 with 50 owed, and after a grant of 80 primogems it reads 30.
   - [ ] **In-game:** with the player logged out, grant 100 Mora through the admin CLI, log in; the
     Mora counter shows 100 more than before, and a relog does not add it again.
   - [ ] **In-game:** with the player logged in, grant 10 Fragile Resin through the admin CLI; the

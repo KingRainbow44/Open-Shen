@@ -73,7 +73,8 @@ impl GameBuilder {
             .offline_op(
                 OfflineOpKind::AuditResult,
                 crate::seam::audit::on_audit_result,
-            );
+            )
+            .offline_op(OfflineOpKind::ChargeBack, offline::charge_back);
         stock_plugins()
             .into_iter()
             .fold(builder, |builder, plugin| builder.add(plugin))
@@ -265,9 +266,14 @@ mod tests {
     }
 
     #[test]
-    fn the_stock_builder_handles_grants_and_audit_verdicts() {
+    fn the_stock_builder_handles_grants_audit_verdicts_and_charge_backs() {
         let table = GameBuilder::stock().assemble().unwrap().offline_ops;
-        for kind in [OfflineOpKind::GrantItems, OfflineOpKind::AuditResult] {
+        let kinds = [
+            OfflineOpKind::GrantItems,
+            OfflineOpKind::AuditResult,
+            OfflineOpKind::ChargeBack,
+        ];
+        for kind in kinds {
             assert!(table.contains_key(&kind), "{kind:?}");
         }
     }

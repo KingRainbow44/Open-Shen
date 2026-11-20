@@ -114,3 +114,31 @@ fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
     }
     assert_eq!(items, 8);
 }
+
+#[test]
+fn every_7_2_level_reward_item_classifies() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let areas = [Area::Item, Area::Weapon, Area::Avatar, Area::Drop];
+    let data = ResourcePack::load(&config, &areas).unwrap();
+
+    let mut rewarded = 0;
+    let mut unclassified = Vec::new();
+    for row in data.avatar().player_levels.iter() {
+        if row.reward_id.0 == 0 {
+            continue;
+        }
+        let reward = data.drops().rewards.get(row.reward_id).unwrap();
+        rewarded += 1;
+        for line in &reward.reward_item_list {
+            if classify(&data, line.item).is_none() {
+                unclassified.push((row.level, line.item));
+            }
+        }
+    }
+    assert_eq!(rewarded, 59);
+    assert!(unclassified.is_empty(), "{unclassified:?}");
+}

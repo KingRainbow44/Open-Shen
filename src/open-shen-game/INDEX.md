@@ -17,8 +17,9 @@ The game server: world tasks, login and save, offline operations.
     chest you opened in your world before joining is still opened.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
-  register last, the stock offline op handlers are `GrantItems` and `AuditResult`, and the stock
-  commands come before the builder's own; `game-coop` registers between login and the seam.
+  register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
+  `ChargeBack`, and the stock commands come before the builder's own; `game-coop` registers
+  between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
   with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms`), `load_config` (which also refuses a zero

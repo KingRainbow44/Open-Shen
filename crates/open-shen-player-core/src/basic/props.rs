@@ -12,6 +12,7 @@ use super::open_state::{OpenStateId, OpenStates};
 use super::profile;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{Currency, CurrencyDebt, count};
+use crate::team::facts::WorldFacts;
 
 /// The client's `PropType` numbers; names follow the `PROP_*` names of the 7.x client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -565,16 +566,48 @@ pub(crate) fn flush_prop_notifies(world: &mut World, player: Entity) {
     }
 }
 
-/// The client may not set server props.
+/// Official `onSetPlayerPropReq`: co-op permission and the spring props; the rest is ignored.
 pub(crate) fn on_set_player_prop(
-    _: &mut World,
-    _: &HandlerCtx,
-    _: SetPlayerPropReq,
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetPlayerPropReq,
 ) -> SetPlayerPropRsp {
+    let retcode = set_from_client(world, ctx.player, &req.prop_list);
     SetPlayerPropRsp {
-        retcode: Retcode::FAIL.0,
+        retcode: retcode.0,
         ..Default::default()
     }
+}
+
+/// Official's match check on the co-op permission is left out: no match state exists yet.
+fn set_from_client(world: &mut World, player: Entity, props: &[PropValue]) -> Retcode {
+    let is_spring = |value: &PropValue| {
+        matches!(
+            PlayerProp::from_id(value.r#type),
+            Some(PlayerProp::IsSpringAutoUse | PlayerProp::SpringAutoUsePercent)
+        )
+    };
+    if props.iter().any(is_spring) && !WorldFacts::of(world, player).in_own_world {
+        return Retcode::NOT_IN_SELF_SCENE;
+    }
+
+    for value in props {
+        let ival = match value.value {
+            Some(prop_value::Value::Ival(ival)) => ival,
+            _ => 0,
+        };
+        match PlayerProp::from_id(value.r#type) {
+            Some(prop @ PlayerProp::MpSettingType) => set_prop(world, player, prop, ival),
+            Some(prop @ PlayerProp::IsSpringAutoUse) => {
+                set_prop_and_notify(world, player, prop, i64::from(ival != 0));
+            }
+            Some(prop @ PlayerProp::SpringAutoUsePercent) => {
+                set_prop_and_notify(world, player, prop, ival);
+            }
+            _ => {}
+        }
+    }
+    Retcode::SUCC
 }
 
 #[cfg(test)]
@@ -921,5 +954,101 @@ mod tests {
             .map(|packet| PlayerPropChangeReasonNotify::try_from(packet).unwrap())
             .map(|notify| (notify.old_value, notify.cur_value, notify.reason))
             .collect()
+    }
+
+    fn client_prop(prop: PlayerProp, ival: i64) -> PropValue {
+        PropValue {
+            r#type: prop.id(),
+            value: Some(prop_value::Value::Ival(ival)),
+            ..Default::default()
+        }
+    }
+
+    fn set_by_client(harness: &mut Harness, props: Vec<PropValue>) -> i32 {
+        let ctx = harness.ctx();
+        let req = SetPlayerPropReq {
+            prop_list: props,
+            ..Default::default()
+        };
+        on_set_player_prop(&mut harness.world, &ctx, req).retcode
+    }
+
+    #[test]
+    fn the_client_sets_its_co_op_permission_and_hears_it_back() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_prop(&mut harness.world, player, PlayerProp::MpSettingType, 0);
+        harness.settle();
+        harness.sent();
+
+        let after_apply = client_prop(PlayerProp::MpSettingType, 2);
+        assert_eq!(set_by_client(&mut harness, vec![after_apply]), 0);
+        assert_eq!(prop(&harness.world, player, PlayerProp::MpSettingType), 2);
+        harness.settle();
+        let sent = prop_notifies(&harness.sent());
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0][&PlayerProp::MpSettingType.id()].val, 2);
+    }
+
+    #[test]
+    fn spring_props_are_set_and_sent_even_unchanged() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let spring = || {
+            vec![
+                client_prop(PlayerProp::IsSpringAutoUse, 1),
+                client_prop(PlayerProp::SpringAutoUsePercent, 50),
+            ]
+        };
+        assert_eq!(set_by_client(&mut harness, spring()), 0);
+        let world = &harness.world;
+        assert_eq!(prop(world, player, PlayerProp::IsSpringAutoUse), 1);
+        assert_eq!(prop(world, player, PlayerProp::SpringAutoUsePercent), 50);
+        harness.settle();
+        harness.sent();
+
+        assert_eq!(set_by_client(&mut harness, spring()), 0);
+        harness.settle();
+        let sent = prop_notifies(&harness.sent());
+        let ids: Vec<_> = sent
+            .iter()
+            .flat_map(|props| props.keys().copied())
+            .collect();
+        let expected = [
+            PlayerProp::IsSpringAutoUse,
+            PlayerProp::SpringAutoUsePercent,
+        ];
+        assert_eq!(ids, expected.map(PlayerProp::id));
+    }
+
+    #[test]
+    fn spring_props_away_from_home_refuse_the_whole_request() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let guest = crate::team::facts::WorldFacts {
+            players: 2,
+            in_own_world: false,
+            ..Default::default()
+        };
+        harness.world.entity_mut(player).insert(guest);
+        let mixed = vec![
+            client_prop(PlayerProp::MpSettingType, 1),
+            client_prop(PlayerProp::IsSpringAutoUse, 1),
+        ];
+        let retcode = set_by_client(&mut harness, mixed);
+        assert_eq!(retcode, 512);
+        assert_eq!(retcode, Retcode::NOT_IN_SELF_SCENE.0);
+        let world = &harness.world;
+        assert_eq!(prop(world, player, PlayerProp::MpSettingType), 2);
+        assert_eq!(prop(world, player, PlayerProp::IsSpringAutoUse), 0);
+    }
+
+    #[test]
+    fn a_prop_the_client_may_not_set_is_ignored_and_answered_succ() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let sixty = vec![client_prop(PlayerProp::PlayerLevel, 60)];
+        assert_eq!(set_by_client(&mut harness, sixty), 0);
+        assert_eq!(level(&harness.world, player), 1);
     }
 }

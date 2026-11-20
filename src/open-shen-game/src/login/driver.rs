@@ -22,7 +22,7 @@ use tracing::{debug, info, warn};
 use super::account;
 use super::enter::{LoginInput, TransferEnter, TransferEntry, enter_world, login_rsp, rebind};
 use super::load::load;
-use super::node::{publish_abort, publish_status, status};
+use super::node::{publish_abort, publish_status_on, status};
 use super::{LoginEpoch, Opened, lock};
 use crate::coop::{self, Admission, Target};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
@@ -242,7 +242,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         .await
         .map_err(committed)?;
     let cursor = offline::cursor_in(&loaded.envelope);
-    let offline_ops = offline::list(&env.broker, uid, cursor)
+    let offline_ops = offline::list(&env.broker, uid, cursor, &context)
         .await
         .map_err(committed)?;
     // Left running since the owner went offline, its blocks may be older than dbgate's rows.
@@ -466,7 +466,8 @@ fn fail(
     } else {
         PlayerPresence::OFFLINE
     };
-    publish_status(env, status(uid, presence, opened.epoch, None));
+    let status = status(uid, presence, opened.epoch, None);
+    publish_status_on(env, status, context);
 }
 
 #[cfg(test)]

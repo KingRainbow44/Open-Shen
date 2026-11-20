@@ -25,14 +25,17 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
-  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken;
-  `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
+  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken,
+  `take_level_reward` and `TakePlayerLevelRewardReq`; `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
   7.2 command id is unrecovered.
   - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
     change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
+  - [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure
+    rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice
+    arrive, and after a relog the rank 2 reward shows as claimed.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states, the default name card and the picture repair), a missing
   `Stamina` filled at the limit on `Spawned`,
@@ -74,13 +77,19 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`,
   `set_prop_and_notify` (a login burst's unconditional send), `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
-  the batched `PlayerPropNotify` react system and its per-player flush.
+  the batched `PlayerPropNotify` react system and its per-player flush, and `SetPlayerPropReq`
+  (co-op permission and the spring props only).
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
+  - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it
+    after a relog and it stays selected, and another player's request to join reaches you.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
-  `Spawned` catch-up, `OPEN_STATE_RESIN` and `buy`, which no handler calls yet (`BuyResinReq` has
-  no command id).
+  `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
+  it opens, written silently for a player on the born screen) and `buy`, which no handler calls
+  yet (`BuyResinReq` has no command id).
+  - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
+    resin and no regen timer.
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
     more are added and the menu shows the regen timer at once.

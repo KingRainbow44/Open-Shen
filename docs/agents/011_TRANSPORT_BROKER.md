@@ -356,8 +356,9 @@ carried by the `SessionOpen` frame's `TRACE_ID` header flag (013, human):
 its `login` span, sdk account check, node commit, dbgate load and a failed login's abort carry
 the gate session's trace with the player's uid, and a session open without one starts one trace
 for the whole login. A kick's leave, status publish and save keep per-player contexts (human:
-keep). Not carried yet: the offline op list at login and a failed login's status publish, both
-still on `Context::for_player` (agent, out of this slice).
+keep). The offline op list at login (every page) and a failed login's status publish carry the
+login's trace too; a list after a push and every other status publish keep a fresh
+`Context::for_player`.
 
 ### Typed subjects
 
@@ -1024,7 +1025,7 @@ In-game checks: none of its own. The broker is exercised by the login checks rec
 - [x] The game's login, its sdk account check, node commit, dbgate load and abort carry the gate
   session's trace from the `SessionOpen` frame's `TRACE_ID` flag; a kick's leave, status publish and save keep
   per-player contexts (human).
-- [ ] `offline::list` at login and a failed login's `publish_status` take the login's `Context`
+- [x] `offline::list` at login and a failed login's `publish_status` take the login's `Context`
   (`save/offline.rs` belongs to the offline op trim work).
 - [ ] With 022's and 038's owners: `run` skips `serve_ping` for global kinds, and the sdk and
   dispatch health checks probe `/healthz` instead of `--health`.
@@ -1219,3 +1220,12 @@ the `TRACE_ID` header flag on `SessionOpen`); a kick's leave keeps its per-playe
   game as `TunnelEvent::Opened.trace`. The login's `Context` is built from it as before; gate's
   `the_session_open_carries_the_sessions_trace` and game's
   `the_commit_and_load_carry_the_gate_sessions_trace` now check the header trace.
+- [11-20-2026] (16:35:59) `feat/player-core-level-reward-and-charge-back`: `offline::list` takes
+  a `&Context` for every page; the login passes its own, the push path a fresh
+  `Context::for_player`. A failed login's status goes out through the new
+  `node::publish_status_on` with the login's context; `publish_status` keeps its fresh per-player
+  context for every other caller. Test, seen failing first:
+  `every_list_page_carries_the_context_it_was_given` (save/offline.rs). The failed login's status
+  has no test: the runtime harness drops a published status's context, and that harness is
+  outside this branch. Log check, not run: a failed login's game `login` span and node's status
+  line show one `trace`.
