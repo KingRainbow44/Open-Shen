@@ -264,9 +264,11 @@ servers in one process (the all-in-one binary, tests) can hold different packs.
   `$type` is an obfuscated 11-letter name, and `Common/ConfigGlobalCombat.json` `defaultAbilities`
   carries three obfuscated lists (`IJAKKGBINDD` holds the `TeamAbility_*` names). The per-version
   rename table for these keys lives in the resource pack (018, agent) and is applied when the pack
-  is built, so serde here only sees plain names (`IJAKKGBINDD` becomes `defaultTeamAbilities` for
-  7.2). `LevelEntity` is unreadable until its table exists. Starlight (kitkat-multiverse)'s
-  per-field 7.0 fallback names show the same need; they do not occur in 7.2. One plain key is
+  is built, so serde here only sees plain names: 018's 7.2 table names `IJAKKGBINDD`
+  `defaultTeamAbilities` and `ECKEKIALKKH` `nonHumanoidMoveAbilities`, both read by name with no
+  alias, and leaves `DGMMHCBBEJK` unnamed. `LevelEntity` is unreadable until its table exists.
+  Starlight (kitkat-multiverse)'s per-field 7.0 fallback names show the same need; they do not
+  occur in 7.2. One plain key is
   misspelt in the client data and is read as spelt: `defaultAbilities.monterEliteAbilityName` (value
   `MonsterEliteAbility`).
 - **Scene points** (`BinOutput/Scene/Point/scene<N>_point.json`): `{ points: { "<id>": { "$type":
@@ -673,6 +675,8 @@ pub fn roll(pack: &ResourcePack, drop: DropId, count: u32, player_level: u32,
     below: &mut dyn FnMut(u32) -> u32) -> Result<Vec<ItemCount>, DropError>;
 /// Every item id under `drop`, whatever the weights and levels; ids with no row are skipped.
 pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId>;
+/// Rows a depth-first walk reaches again while still under them; empty when the tree has no loop.
+pub fn cycles(drops: &Table<DropRow>) -> BTreeSet<DropId>;
 pub enum DropError { RootCount { .. }, Unknown { .. }, NodeCount { .. }, RandomType { .. } }
 
 /// `countRange` of a drop entry, parsed when the table loads; a malformed string is a load error.
@@ -701,8 +705,9 @@ pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up
    nothing.
 6. More than 999 queue pops, or a queue longer than 999, stops the roll and keeps what was
    gathered (`warn!`); this is also what ends a cycle at runtime. A cycle in the table is counted
-   by 016's validation and fails `validate --strict` (018), since the official loader refuses one
-   (`checkIsDropTreeHasLoop`).
+   by 016's validation (`drop::cycles`, logged at `warn!`) and fails `validate --strict` (018),
+   since the official loader refuses one (`checkIsDropTreeHasLoop`). `dangling_references`
+   returns its counts by `<Table>.<field>` for the same strict mode.
 
 `dropLevel`, `everydayLimit`, `historyLimit` and `activityLimit` are not applied here; limits are
 player state, applied by the drop owner after the roll as the official
@@ -866,8 +871,10 @@ In-game checks:
 - [ ] `monster_base_props` and its test, with 042.
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
-- [ ] M3: read `BinOutput/LevelEntity` and `ConfigGlobalCombat` `defaultAbilities` once 018's 7.2
-  binout rename table maps their keys; blocked until then.
+- [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table
+  gives them, the `ECKEKIALKKH` alias dropped.
+- [ ] M3: read `BinOutput/LevelEntity` once 018's 7.2 binout rename table maps its keys; blocked
+  until then (its keys need 7.2 client evidence).
 - [x] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
   `load` fills, tests first.
 - [x] M1 (human answers): drop `player_level_for_exp`; 054's `apply_exp` over
@@ -885,7 +892,7 @@ In-game checks:
 - [x] Chest drop mapping by `drop_tag`: `ChestDrops` from 018's `Server/ChestDrop.json`, seeded
   from AstaPS `data/ChestDrop.json` (AstaPS-Resource's `GadgetMapping.json` holds no drop tag),
   tests first.
-- [ ] Count drop table cycles in 016's validation for `validate --strict`.
+- [x] Count drop table cycles in 016's validation for `validate --strict`.
 
 ## Progress
 
@@ -1196,3 +1203,13 @@ In-game checks:
   assertions were then seen failing too: with `level_tag_series` returning `None` the fixture and
   real pack tests fail at its asserts, and with the environment zones loaded empty both fail at
   the zone asserts; each passes again restored.
+- [11-20-2026] (17:01:21) On `feat/resources-located-pack-names`: `DefaultAbilities` reads
+  `defaultTeamAbilities` and `nonHumanoidMoveAbilities` by name only, the `ECKEKIALKKH` alias
+  dropped, now that 018's 7.2 binout table names both; the unit test reading an obfuscated key as
+  absent was seen failing with the alias in place, and the real pack ability test (six
+  `TeamAbility_*` lists, Arlecchino's `LimitHpDebtsByTagMixin` ratio and tags) failed on the old
+  pack and passes on the rebuilt one. `drop::cycles` counts the rows that close a drop loop, logged
+  by the load and failed by the pack tool's `validate --strict`, and `dangling_references` is
+  public and counts by `<Table>.<field>`; their tests were seen failing on `todo!()` stubs first.
+  The rebuilt 7.2 pack has no drop cycle and no dangling reference. `LevelEntity` stays blocked on
+  client evidence.
