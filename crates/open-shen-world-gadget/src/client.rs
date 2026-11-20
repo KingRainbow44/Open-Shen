@@ -17,7 +17,8 @@ use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
-    SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+    SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, despawn_entities_except,
+    spawn_entities_except,
 };
 use open_shen_world_scene::events::LeftScene;
 use open_shen_world_scene::ids::entity_by_id;
@@ -52,7 +53,7 @@ pub(crate) struct LocalGadgetOwner {
     id: EntityId,
 }
 
-/// Official `onEvtCreateGadgetNotify`, seen by all but the creator, whose client already shows it.
+/// Official `onEvtCreateGadgetNotify`; the creator sees it too but gets no appear (`exclude_uid`).
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
     let Some((scene, scene_id)) = world
         .get::<ScenePresence>(ctx.player)
@@ -132,10 +133,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         scene,
         category: EntityCategory::Gadget,
         transform,
-        visibility: Visibility::AllBut {
-            uid: ctx.uid,
-            level,
-        },
+        visibility: Visibility::Range(level),
         authority: AuthorityRule::Owner(ctx.uid),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
@@ -143,7 +141,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         kind: VisionType::MEET,
         param: ctx.uid.0,
     };
-    if let Err(error) = spawn_entities(world, vec![(Some(entity), spec)], meet) {
+    if let Err(error) = spawn_entities_except(world, vec![(Some(entity), spec)], meet, ctx.uid) {
         world.despawn(entity);
         refuse(ctx.uid, &notify, &error.to_string());
         return;
@@ -169,7 +167,7 @@ pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroy
             );
             return;
         }
-        despawn_entities(world, &[gadget], MISS);
+        despawn_entities_except(world, &[gadget], MISS, ctx.uid);
     }
 
     forward(world, ctx.uid, notify.forward_type, notify);
@@ -292,8 +290,9 @@ fn refuse(uid: Uid, notify: &EvtCreateGadgetNotify, why: &str) {
 mod tests {
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{
-        AttackResult, ClientGadgetInfo, CombatInvocationsNotify, CombatInvokeEntry, EntityMoveInfo,
-        EvtBeingHitInfo, EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, MotionInfo, MotionState,
+        AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, ClientGadgetInfo,
+        CombatInvocationsNotify, CombatInvokeEntry, EntityMoveInfo, EvtBeingHitInfo,
+        EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, MotionInfo, MotionState,
         SceneEntityAppearNotify, SceneEntityDisappearNotify, Vector, scene_entity_info,
         scene_gadget_info,
     };
@@ -301,6 +300,7 @@ mod tests {
     use open_shen_world_combat::{
         AcceptedHit, CombatLimits, FightProps, HitVerdict, HpReason, kill, validate_hit,
     };
+    use open_shen_world_scene::aoi::{reset_view, viewers_of};
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::entity_by_id;
     use open_shen_world_scene::invoke::InvokeCtx;
@@ -464,6 +464,62 @@ mod tests {
                 Some(scene_gadget_info::Content::ClientGadget(client))
             )
         );
+        let arrow = field.gadget(ARROW).unwrap();
+        assert_eq!(viewers_of(&field.harness.world, arrow), [OWNER, GUEST]);
+    }
+
+    #[test]
+    fn entries_about_a_client_gadget_to_all_reach_its_creator_too() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        field.harness.notify(OWNER, field.arrow(ARROW));
+        field.harness.sent_kinds();
+        let flight = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: ARROW,
+                motion_info: Some(MotionInfo {
+                    pos: Some(Vector {
+                        x: 151.0,
+                        z: 151.0,
+                        ..Vector::default()
+                    }),
+                    state: MotionState::RUN,
+                    ..MotionInfo::default()
+                }),
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL,
+            ..CombatInvokeEntry::default()
+        };
+        let ability = AbilityInvokeEntry {
+            entity_id: ARROW,
+            forward_type: ForwardType::TO_ALL,
+            ..AbilityInvokeEntry::default()
+        };
+
+        let moves = CombatInvocationsNotify {
+            invoke_list: vec![flight],
+            ..CombatInvocationsNotify::default()
+        };
+        field.harness.notify(OWNER, moves);
+        let abilities = AbilityInvocationsNotify {
+            invokes: vec![ability],
+            ..AbilityInvocationsNotify::default()
+        };
+        field.harness.notify(OWNER, abilities);
+
+        let reached = |to: &Recipient| match to {
+            Recipient::Players(uids) => uids.clone(),
+            Recipient::Player(uid) => vec![*uid],
+            other => panic!("sent to {other:?}"),
+        };
+        let combat = field.harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(reached(&combat[0].0), [OWNER, GUEST]);
+        let mut ability = field.harness.sent::<AbilityInvocationsNotify>();
+        ability.sort_by_key(|(to, _)| reached(to));
+        let ability: Vec<Uid> = ability.iter().flat_map(|(to, _)| reached(to)).collect();
+        assert_eq!(ability, [OWNER, GUEST]);
     }
 
     #[test]
@@ -501,6 +557,8 @@ mod tests {
         assert_eq!(forwarded.len(), 1);
         assert_eq!(forwarded[0].0, Recipient::Players(vec![GUEST]));
 
+        let owner = field.harness.player(OWNER);
+        reset_view(&mut field.harness.world, owner);
         let left = LeftScene {
             uid: OWNER,
             scene_id: BIG_WORLD,
@@ -670,6 +728,11 @@ mod tests {
             field.harness.sent::<EvtDestroyGadgetNotify>(),
             [(Recipient::Players(vec![GUEST]), destroy)]
         );
+        let gone = field.harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(
+            gone.iter().map(|(to, _)| to).collect::<Vec<_>>(),
+            [&Recipient::Player(GUEST)]
+        );
     }
 
     #[test]
@@ -739,6 +802,14 @@ mod tests {
         assert_eq!(field.gadget(ARROW), None);
         assert!(field.gadget(ARROW + 1).is_some());
         assert_eq!(field.owner_left(), [monster]);
+        let gone: Vec<Recipient> = field
+            .harness
+            .sent::<SceneEntityDisappearNotify>()
+            .into_iter()
+            .filter(|(_, notify)| notify.entity_list.contains(&ARROW))
+            .map(|(to, _)| to)
+            .collect();
+        assert_eq!(gone, [Recipient::Player(OWNER)]);
     }
 
     #[test]

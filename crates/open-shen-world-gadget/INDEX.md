@@ -54,8 +54,8 @@ monster weapons and the monster death pipeline.
     weapons adds both.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
-  under the client's own entity id with `Gadget::owner` and abilities, seen by every viewer but
-  its creator (`Visibility::AllBut`, official), forwarded by `forward_type`;
+  under the client's own entity id with `Gadget::owner` and abilities, seen by every viewer
+  with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
   marks a `ByOwner` gadget's owner; its death or despawn sends the scene
