@@ -693,18 +693,21 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 
 ## Tasks
 
-- [ ] 017 rows for resonance, map area, dungeon, dungeon entry and the constants above.
+- [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
+- [ ] 017 rows for map area, dungeon, dungeon entry and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
   custom team requests and `CustomTeamListNotify` once their messages are in base.
-- [ ] `team/active.rs`: tests, then mode resolution, `write_active`, switches, co-op team,
-  overrides, `fill_avatar_data`; hand 032 `check_choose` and `choose`.
-- [ ] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
-- [ ] `team/lock.rs`, `team/counters.rs`: tests, then code; 018 overlay entry for
-  `TeamCounterAvatars`.
-- [ ] `scene_progress/`: tests, then points, areas, map areas, marks, `unlock_all`, `open_all`
-  and handlers.
+- [x] `team/active.rs`: tests, then mode resolution and the co-op team.
+- [ ] `team/active.rs`: overrides; hand 032 `check_choose` and `choose`.
+- [x] `team/resonance.rs`: pure tests, then `rebuild` (needs 056's `talent_cfg`).
+- [x] `team/lock.rs`, `team/counters.rs`: tests, then code.
+- [ ] 018 overlay entry for `TeamCounterAvatars`, and inserting it into the world.
+- [x] `scene_progress/`: tests, then marks and `MarkMapReq`, `open_all`, forces and the world
+  scene lock.
+- [ ] `scene_progress/`: `AllMarkPointNotify` on entering a dungeon scene (the seam's scene
+  entry).
 - [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
   `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
@@ -999,3 +1002,20 @@ None.
     (`a_mark_name_over_one_hundred_chars_is_refused`, `the_three_hundred_fifty_first_mark_is_refused`,
     `modify_and_delete_match_the_whole_mark`, `a_scene_without_marks_is_refused`), the seam's
     quest lock refusal. In-game: resonance, team lock, co-op team, map pins, scene lock.
+- [11-20-2026] (17:46:02) Built as designed above on `feat/player-core-team-scene-progress`, with
+  these differences:
+  - `TeamCounterAvatars` is not inserted by `init_world`: nothing reads it yet, and building it
+    needs the ability area, which the player-core test worlds lack. Left with the 018 overlay task.
+  - `ChangeMpTeamAvatarReq` is handled in the seam's `team.rs` with world-scene's
+    `allowed_avatars`; official runs no safe state check for it. `check_safe_state` refuses a
+    quest lock with `IS_IN_LOCK_AVATAR_QUEST` after the transfer check; `IS_IN_LOCK_AVATAR` (the
+    other lock team) is not built. The seam's quest lock refusal has no unit test (the seam has
+    no team harness); it is an in-game check.
+  - `scene_points` and `lock::locked_guids` are public for 059's exec tests.
+  - The save proto gains `ScenePointsBin.unlocked` (7), `unlocked_forces` (8) and
+    `SceneProgressCompBin.marks` (3, `MapMarkBin`).
+  - Not built, outside this change: the seam's `SceneUnlockFacts` writer for `SceneUnlocked`,
+    `SceneLocked` and `ForceChanged`; `AllMarkPointNotify` on dungeon entry; the parent cancel
+    unlock (`ParentQuest::setIsLockTeam`); reviving dead lock avatars (no `ReviveAvatar`
+    executor); `takes_new_avatar`'s quest lock check in `presets.rs`; the co-op wiring under
+    `coop/`.
