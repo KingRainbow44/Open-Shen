@@ -183,8 +183,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   a tag without `isSkipLoading`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
-  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
-    scene reloads in night lighting.
+  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
+    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
+    reloads in night lighting.
   - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
     `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
     facing the same way, and the changed terrain shows without a relog.

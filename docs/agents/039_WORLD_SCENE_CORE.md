@@ -1393,6 +1393,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
     z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
     `7902713finished` (the quest moves on).
+  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
+    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
+    reloads in night lighting.
 - `area.rs`:
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
@@ -1797,3 +1800,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   stub first. 059's `isNotInSceneRange` now logs a range with no centre, as its text said.
 - [11-20-2026] (01:41:06) Second review fix on `feat/world-scene-terrain-reload`: the cutscene
   replay in-game check now uses a same-scene `tp`, since no console command changes a scene tag.
+- [11-20-2026] (02:21:49) The `tags.rs` in-game check no longer changes the scene 5 level tag "by an
+  admin command": no stock command does. It now names the level tag admin command it waits on,
+  official's GM `LEVEL_TAG CHANGE`, and stays unticked.
