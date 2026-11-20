@@ -8,11 +8,13 @@ use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, R
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
+use super::level::raise_to_level;
 use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
 use crate::item::{EquipInit, grant, grant_equipment};
+use crate::team;
 
 const RARE_GROWTH_PARAM: &str = "CONST_VALUE_RARE_GROWTH_PARAM";
 
@@ -45,6 +47,17 @@ pub fn obtain(
     reason: ActionReasonType,
     notify: AddNotify,
 ) -> ObtainOutcome {
+    obtain_by_card(world, player, avatar_id, None, reason, notify)
+}
+
+fn obtain_by_card(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    card: Option<ItemId>,
+    reason: ActionReasonType,
+    notify: AddNotify,
+) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().avatars.get(avatar_id) else {
         warn!(
@@ -54,7 +67,7 @@ pub fn obtain(
         return ObtainOutcome::Unknown;
     };
     if let Some(owned) = by_id(world, player, avatar_id) {
-        return convert_duplicate(world, player, owned, avatar_id, reason);
+        return convert_duplicate(world, player, owned, avatar_id, card, reason);
     }
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
@@ -103,7 +116,11 @@ pub fn obtain(
     let by_avatar = ProfilePictureUnlockType::ByAvatar;
     profile::unlock_pictures(world, player, by_avatar, avatar_id.0);
     if notify == AddNotify::Send {
-        send_add_notify(world, player, avatar);
+        let in_team = team::takes_new_avatar(world, player);
+        send_add_notify(world, player, avatar, in_team);
+        if in_team {
+            team::append_to_current(world, player, guid);
+        }
     }
     emit_player(
         world,
@@ -115,6 +132,52 @@ pub fn obtain(
         },
     );
     ObtainOutcome::Created { guid }
+}
+
+/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then its initial level, 1 when blank.
+pub(crate) fn gain_from_card(
+    world: &mut World,
+    player: Entity,
+    card: ItemId,
+    params: &[String],
+    reason: ActionReasonType,
+) {
+    let Some(avatar_id) = params.first().and_then(|id| id.parse().ok()).map(AvatarId) else {
+        warn!("card {card} names no avatar; nothing obtained");
+        return;
+    };
+    let initial_level = params
+        .get(1)
+        .and_then(|level| level.parse().ok())
+        .unwrap_or(1);
+
+    let outcome = obtain_by_card(
+        world,
+        player,
+        avatar_id,
+        Some(card),
+        reason,
+        AddNotify::Send,
+    );
+    if !matches!(outcome, ObtainOutcome::Created { .. }) {
+        return;
+    }
+    if let Some(avatar) = by_id(world, player, avatar_id) {
+        raise_to_level(world, avatar, initial_level);
+    }
+
+    let notify = AddNoGachaAvatarCardNotify {
+        item_id: card.0,
+        avatar_id: avatar_id.0,
+        initial_level,
+        initial_promote_level: 0,
+        is_transfer_to_item: false,
+        reason: reason.0 as u32,
+        ..Default::default()
+    };
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 fn grant_initial_weapon(world: &mut World, player: Entity, item_id: ItemId) -> Option<Entity> {
@@ -133,7 +196,7 @@ fn wear_initial_weapon(world: &mut World, avatar: Entity, weapon: Entity) {
     world.entity_mut(weapon).insert(EquippedBy(avatar));
 }
 
-fn send_add_notify(world: &mut World, player: Entity, avatar: Entity) {
+fn send_add_notify(world: &mut World, player: Entity, avatar: Entity, is_in_team: bool) {
     let (Some(uid), Some(info)) = (
         world.get::<PlayerUid>(player).map(|uid| uid.0),
         avatar_info(world, avatar),
@@ -142,7 +205,7 @@ fn send_add_notify(world: &mut World, player: Entity, avatar: Entity) {
     };
     let notify = AvatarAddNotify {
         avatar: Some(info),
-        is_in_team: false,
+        is_in_team,
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
@@ -193,6 +256,7 @@ fn convert_duplicate(
     player: Entity,
     avatar: Entity,
     avatar_id: AvatarId,
+    card: Option<ItemId>,
     reason: ActionReasonType,
 ) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
@@ -213,7 +277,7 @@ fn convert_duplicate(
         })
         .collect();
     let notify = AddNoGachaAvatarCardNotify {
-        avatar_id: avatar_id.0,
+        item_id: card.map_or(0, |card| card.0),
         is_transfer_to_item: !items.is_empty(),
         transfer_item_list,
         reason: reason.0 as u32,
@@ -228,18 +292,22 @@ fn convert_duplicate(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::MessageKind;
     use open_shen_proto::game::{AddNoGachaAvatarCardNotify, StoreItemChangeNotify};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_types::{SkillDepotId, SkillId, Uid};
 
     use super::*;
     use crate::avatar::{AvatarCore, AvatarDepots, TalentId, by_id, count};
+    use crate::basic::born::set_born_data;
     use crate::basic::guid::GuidSeq;
     use crate::basic::testing::{
-        AETHER, CONSTELLATION, DULL_BLADE, Harness, NOW, OTHER_AVATAR, STELLA, UID, UNARMED_AVATAR,
+        AETHER, CONSTELLATION, DULL_BLADE, Harness, LUMINE, NOW, OTHER_AVATAR, STELLA, UID,
+        UNARMED_AVATAR,
     };
     use crate::event::PlayerEventKind;
     use crate::item::Weapon;
+    use crate::team::facts::WorldFacts;
+    use crate::team::{TeamId, TeamPreset, Teams};
 
     fn obtain_other(harness: &mut Harness, notify: AddNotify) -> ObtainOutcome {
         let player = harness.player;
@@ -299,7 +367,7 @@ mod tests {
         let info = added.avatar.unwrap();
         assert_eq!(info.guid, guid.0);
         assert_eq!(info.equip_guid_list, [weapon_guid.0]);
-        assert!(!added.is_in_team);
+        assert!(added.is_in_team);
         harness.settle();
         let obtained = PlayerEventKind::AvatarObtained {
             guid,
@@ -421,6 +489,116 @@ mod tests {
         assert!(by_id(&harness.world, other, AETHER).is_some());
     }
 
+    fn born_aether(harness: &mut Harness) -> Guid {
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.sent();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        harness.world.get::<ObjectGuid>(aether).unwrap().0
+    }
+
+    fn first_team(harness: &Harness) -> TeamPreset {
+        let teams = harness.world.get::<Teams>(harness.player).unwrap();
+        teams.presets[&TeamId::FIRST].clone()
+    }
+
+    fn add_notify(sent: &[Packet]) -> AvatarAddNotify {
+        sent.iter()
+            .find_map(|packet| AvatarAddNotify::try_from(packet.clone()).ok())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_new_avatar_joins_a_current_team_of_three_or_fewer_behind_the_lead() {
+        let mut harness = Harness::spawned();
+        let aether = born_aether(&mut harness);
+
+        let ObtainOutcome::Created { guid } = obtain_other(&mut harness, AddNotify::Send) else {
+            panic!("not created");
+        };
+
+        let sent = harness.sent();
+        assert!(add_notify(&sent).is_in_team);
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let added = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::AvatarAddNotify);
+        let team = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::AvatarTeamUpdateNotify);
+        assert!(added.unwrap() < team.unwrap());
+        let first = first_team(&harness);
+        assert_eq!(first.avatars, [aether, guid]);
+        assert_eq!(first.last_current, Some(aether));
+        let active = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        assert_eq!(active.avatars.len(), 2);
+    }
+
+    #[test]
+    fn a_new_avatar_joins_a_current_team_of_exactly_three() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let aether = born_aether(&mut harness);
+        let reason = ActionReasonType::ADD_AVATAR;
+        let ObtainOutcome::Created { guid: lumine } =
+            obtain(&mut harness.world, player, LUMINE, reason, AddNotify::Skip)
+        else {
+            panic!("not created");
+        };
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = vec![aether, lumine, aether];
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        assert!(add_notify(&harness.sent()).is_in_team);
+    }
+
+    #[test]
+    fn a_new_avatar_stays_out_of_a_current_team_of_four() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let aether = born_aether(&mut harness);
+        let reason = ActionReasonType::ADD_AVATAR;
+        let ObtainOutcome::Created { guid: lumine } =
+            obtain(&mut harness.world, player, LUMINE, reason, AddNotify::Skip)
+        else {
+            panic!("not created");
+        };
+        // The test pack has three obtainable avatars, so the four slots repeat two of them.
+        let mut teams = harness.world.get_mut::<Teams>(player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = vec![aether, lumine, aether, lumine];
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        let sent = harness.sent();
+        assert!(!add_notify(&sent).is_in_team);
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        assert!(!kinds.contains(&MessageKind::AvatarTeamUpdateNotify));
+        assert_eq!(
+            first_team(&harness).avatars,
+            [aether, lumine, aether, lumine]
+        );
+    }
+
+    #[test]
+    fn a_new_avatar_stays_out_of_the_team_in_co_op() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let aether = born_aether(&mut harness);
+        let facts = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(player).insert(facts);
+
+        obtain_other(&mut harness, AddNotify::Send);
+
+        assert!(!add_notify(&harness.sent()).is_in_team);
+        assert_eq!(first_team(&harness).avatars, [aether]);
+    }
+
     fn set_talents(harness: &mut Harness, talents: u32) {
         let avatar = by_id(&harness.world, harness.player, OTHER_AVATAR).unwrap();
         let mut depots = harness.world.get::<AvatarDepots>(avatar).unwrap().clone();
@@ -447,7 +625,7 @@ mod tests {
             .iter()
             .find_map(|packet| AddNoGachaAvatarCardNotify::try_from(packet.clone()).ok())
             .unwrap();
-        assert_eq!(card.avatar_id, OTHER_AVATAR.0);
+        assert_eq!(card.avatar_id, 0);
         assert!(card.is_transfer_to_item);
         assert_eq!(card.reason, ActionReasonType::ADD_AVATAR.0 as u32);
         let transfer = &card.transfer_item_list[0];

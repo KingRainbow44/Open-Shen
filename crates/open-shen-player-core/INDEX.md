@@ -33,4 +33,5 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/team/`: The `player-core/teams` part, indexed in `src/team/INDEX.md`.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every item a `解谜低级蒙德` chest can
   drop, at every level up to its top row, classifies, artifacts among them; the 7.2 elementless
-  traveler depots grant their normal attack ability.
+  traveler depots grant their normal attack ability; the Amber, Kaeya and Lisa cards classify
+  and name their avatars.

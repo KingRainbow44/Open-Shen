@@ -4,8 +4,10 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{AvatarTeamAllDataNotify, AvatarTeamUpdateNotify, Retcode};
 use open_shen_types::{Guid, UnixMillis};
+use tracing::warn;
 
 use super::active::{avatar_team, team_map, write_active};
+use super::facts::WorldFacts;
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
 use crate::basic::profile::{CharError, check_chars};
@@ -65,6 +67,42 @@ pub fn set_up_team(
         refresh_active(world, player);
     }
     Ok(())
+}
+
+/// Official `addAvatar`'s `enter_saved_team`; its quest lock and lock teams are not built.
+pub(crate) fn takes_new_avatar(world: &World, player: Entity) -> bool {
+    if WorldFacts::of(world, player).in_mp() {
+        return false;
+    }
+    let formal = world
+        .get::<Teams>(player)
+        .and_then(|teams| teams.presets.get(&teams.current))
+        .map_or(0, |preset| {
+            let avatars = preset.avatars.iter();
+            avatars
+                .filter(|guid| avatar::by_guid(world, player, **guid).is_some())
+                .count()
+        });
+    formal <= 3
+}
+
+/// Official `addAvatar`'s `setUpAvatarTeam`: `guid` goes last on the current team, the lead stays.
+pub(crate) fn append_to_current(world: &mut World, player: Entity, guid: Guid) {
+    let (team, mut guids) = world
+        .get::<Teams>(player)
+        .map(|teams| {
+            let preset = teams.presets.get(&teams.current);
+            let avatars = preset.map(|preset| preset.avatars.clone());
+            (teams.current, avatars.unwrap_or_default())
+        })
+        .unwrap_or_default();
+    guids.push(guid);
+    let lead = current_avatar(world, player).map_or(Guid(0), |(_, lead)| lead);
+
+    // The lead stays, so no life check can refuse the append.
+    if let Err(retcode) = set_up_team(world, player, team, &guids, lead, |_| true) {
+        warn!("{guid:?} not added to team {}: {retcode:?}", team.0);
+    }
 }
 
 /// Official `onChooseCurAvatarTeamReq` over the shown avatars; the first fit to field leads.

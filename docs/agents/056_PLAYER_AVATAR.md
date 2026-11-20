@@ -218,9 +218,11 @@ New avatar:
    the world fields. Emit `AvatarObtained`.
 
 Duplicate (the avatar id is already in `Roster`): `duplicate_item(pack, avatar_id,
-talent_count)` is granted with the same reason, `AddNoGachaAvatarCardNotify { avatar_id, item_id:
-card, is_transfer_to_item, transfer_item_list, reason }` is sent, and `repeat_count` rises; with
-no transfer item, `is_transfer_to_item` is false and the list is empty (agent).
+talent_count)` is granted with the same reason and `AddNoGachaAvatarCardNotify { item_id: card,
+is_transfer_to_item, transfer_item_list, reason }` is sent, no `avatar_id`, as official
+`internalUseItem`'s repeat branch. Official also raises the avatar's repeat count, which only
+picks the server-only `AvatarCardChangeExcelConfig` row (079); it is not built. With no transfer
+item, `is_transfer_to_item` is false and the list is empty (agent).
 `duplicate_item` follows `CONST_VALUE_RARE_GROWTH_PARAM` (7.2: `[5, 225, 104300, 7016, 6]`):
 below `[4]` (6) constellations the result is one constellation material, `mainCostItemId` of the
 current depot's first talent; at six or more, an avatar whose `qualityType` is five-star
@@ -234,6 +236,29 @@ repeat count (`MaterialExcelConfigMgr::findAvatarRepeatAward`), which 7.2 data d
 Gacha uses its own conversion (063): it calls `obtain` only for an avatar `by_id` does not find,
 and for a duplicate grants `duplicate_item` plus its starglitter itself through 055's `grant`.
 `add_talent_material` serves `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`.
+
+A new avatar with `AddNotify::Send` follows official `addAvatar`'s `enter_saved_team`: when the
+current preset holds 3 or fewer formal avatars and the player is not in co-op
+(`WorldFacts::in_mp`), `AvatarAddNotify.is_in_team` is true and the avatar is appended to the
+current preset through `set_up_team` with the current avatar kept as lead
+(`AvatarTeamUpdateNotify`, then `ActiveTeam`, which the scene team follows). Official also skips
+this while its quest lock team or lock team holds anyone; neither is built (trial avatars use the
+temp team instead), so neither blocks it here. The life checks of `set_up_team` cannot refuse an
+append that keeps the lead, so it is passed none. A `set_up_team` refusal is logged and the
+avatar stays out of the team, as official logs `saveAvatarTeam failed`.
+
+Avatar cards (`gain_from_card` in `obtain.rs`, official `internalUseItem`'s
+`ITEM_USE_GAIN_AVATAR`, run by 055's `grant` for a `useOnGain` card with the grant's reason):
+param 0 is the avatar id (unparsable: logged, nothing happens), param 1 the initial level
+(blank: 1, official's default; whether its parser writes 0 for a blank is not visible, agent). A
+new avatar is obtained with `AddNotify::Send`, raised to the initial level by exp as official
+`setInitialLevelAndPromoteLevel` (`raise_to_level`: never lowers), then
+`AddNoGachaAvatarCardNotify { item_id: card, avatar_id, initial_level, initial_promote_level: 0,
+is_transfer_to_item: false, reason }` follows. Param 2, the initial promote level, is "0" in every
+7.2 card, so the promote raise is not built and the notify sends 0 (7.2 maps neither initial
+field, so neither reaches the client). A duplicate goes through
+`convert_duplicate` as above with `item_id` the card. Official sends `reason` unless it is
+`GACHA`; cards never come from gacha here (063 calls `obtain`), so it is always sent.
 
 ### Level and promotion (`level.rs`)
 
@@ -1564,3 +1589,21 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `temp_avatar_guid_list`. Not built: the living-first pick and revive of the replacement lead
   (official `LIFE_ALIVE` find and `setLifeAlive`, world-combat's life state), the revive of a
   dead formal avatar that stays.
+- [11-20-2026] (06:22:36) Built as the Obtaining section says (`feat/player-core-gain-avatar-on-use`):
+  `gain_from_card` for `ITEM_USE_GAIN_AVATAR` cards, `raise_to_level` in `level.rs`, the card id
+  in the duplicate's `AddNoGachaAvatarCardNotify`, and official `addAvatar`'s
+  `enter_saved_team` for every sent `AvatarAddNotify` (team's `takes_new_avatar` and
+  `append_to_current`). Not built: the card's initial promote level (every 7.2 card has 0) and
+  the quest lock and lock team checks (no lock team exists). Tests, the new ones seen failing
+  first: `a_new_avatar_joins_a_current_team_of_three_or_fewer_behind_the_lead`,
+  `a_new_avatar_stays_out_of_a_current_team_of_four`, `a_new_avatar_stays_out_of_the_team_in_co_op`
+  (the last two passed before the change, as guards); `a_new_avatar_has_level_one_...` now expects
+  `is_in_team` true for a player with no team, as official counts an empty team as room.
+- [11-20-2026] (06:36:32) Review fixes on `feat/player-core-gain-avatar-on-use`: a duplicate's
+  `AddNoGachaAvatarCardNotify` leaves `avatar_id` unset, as official `internalUseItem` sets it
+  only for a new avatar; the Obtaining section no longer claims a repeat count rise, which is not
+  built (it only feeds the server-only repeat award, 079). Tests:
+  `a_duplicate_card_becomes_the_constellation_material` and 055's
+  `a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card` assert
+  `avatar_id` 0, seen failing first; `a_new_avatar_joins_a_current_team_of_exactly_three` pins
+  the `enter_saved_team` boundary, seen failing against a `<= 1` threshold.

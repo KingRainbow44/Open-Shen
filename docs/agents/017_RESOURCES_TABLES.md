@@ -1139,3 +1139,7 @@ In-game checks:
   `DefaultAbilities.non_humanoid_move_abilities` reads 7.2's `ECKEKIALKKH` through a serde alias,
   a second rule 3 exception beside `FBFBNKHLFAO` (evidence in 018's row). The alias goes once the
   7.2 rename table names the key.
+- [11-20-2026] (06:47:38) On `feat/player-core-gain-avatar-on-use`: `MaterialType` gains `Avatar`
+  (`MATERIAL_AVATAR`, all 133 7.2 avatar cards), read by 055's avatar card use count. The real
+  pack test `the_act_one_avatar_cards_classify_and_name_their_avatars` asserts it for 1021, 1015
+  and 1006.

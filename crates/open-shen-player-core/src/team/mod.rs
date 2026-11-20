@@ -21,6 +21,7 @@ pub use presets::{
     LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, replace_current,
     set_up_team,
 };
+pub(crate) use presets::{append_to_current, takes_new_avatar};
 
 const CHANGE_AVATAR_CD: &str = "CONST_VALUE_CHANGE_AVATAR_CD";
 const TEAM_NAME_MAX_LENGTH: &str = "CONST_VALUE_TEAMNAME_MAX_LENGTH";

@@ -115,6 +115,10 @@ pub(crate) const HEROS_WIT: ItemId = ItemId(104_003);
 pub(crate) const GEM: ItemId = ItemId(104_161);
 /// A made-up constellation material, the cost of each of `OTHER_AVATAR`'s talents.
 pub(crate) const CONSTELLATION: ItemId = ItemId(900_301);
+/// A made-up card: `ITEM_USE_GAIN_AVATAR` on gain for `OTHER_AVATAR`, its other params blank.
+pub(crate) const OTHER_CARD: ItemId = ItemId(900_302);
+/// A made-up card for `OTHER_AVATAR` at initial level 5, as 7.2's 3021 for Kaeya.
+pub(crate) const LEVEL_5_CARD: ItemId = ItemId(900_303);
 /// `OTHER_AVATAR`'s talents: ability and recharge, +3 to `skills[1]`, +3 burst and a charge.
 pub(crate) const TALENTS: [u32; 3] = [901, 902, 903];
 /// The ability and open config of `TALENTS[0]`.
@@ -488,6 +492,14 @@ fn material_rows() -> Vec<MaterialRow> {
         max_use_count,
         ..material(id, 2000, false)
     };
+    let card = |id, level: &str| MaterialRow {
+        material_type: MaterialType::Avatar,
+        item_use: vec![ItemUse {
+            use_op: ItemUseOp::GainAvatar,
+            use_param: vec![OTHER_AVATAR.0.to_string(), level.to_owned(), String::new()],
+        }],
+        ..material(id, 1000, true)
+    };
     let dish = |row: MaterialRow, cd_group, cd_time_s| MaterialRow {
         use_target: ItemUseTarget::CurTeam,
         cd_group,
@@ -559,6 +571,8 @@ fn material_rows() -> Vec<MaterialRow> {
             }],
             ..material(PICTURE_ITEM, 1000, true)
         },
+        card(OTHER_CARD, ""),
+        card(LEVEL_5_CARD, "5"),
         material(GEM, 2000, false),
         material(CONSTELLATION, 2000, false),
         material(STELLA, 2000, false),

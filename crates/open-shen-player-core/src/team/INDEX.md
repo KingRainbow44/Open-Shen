@@ -24,7 +24,8 @@ The `player-core/teams` part: team presets and the active team written into the 
   `CONST_VALUE_CHANGE_AVATAR_CD` and `CONST_VALUE_TEAMNAME_MAX_LENGTH`), `init_first_team`.
 - `persist.rs`: `TEAMS`, the `player-core/teams` entry, preset names and backup order included.
 - `presets.rs`: The official team requests past the scene checks: `set_up_team` (a leading
-  trial avatar may stay current), `choose_team`,
+  trial avatar may stay current), `takes_new_avatar` and `append_to_current` (official
+  `addAvatar`'s `enter_saved_team`, the lead kept), `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
   `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,

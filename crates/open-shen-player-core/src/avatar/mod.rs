@@ -25,6 +25,7 @@ pub use level::{
     AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
     promote, upgrade, upgrade_in_order,
 };
+pub(crate) use obtain::gain_from_card;
 pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
 pub use persist::AVATARS;
 pub use skill::{

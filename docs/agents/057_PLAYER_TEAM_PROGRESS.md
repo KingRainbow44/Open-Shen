@@ -902,3 +902,8 @@ None.
   `set_up_team` finds a trial current avatar and lets it lead a current team it is not listed
   in (official `setUpAvatarTeam` with `temp_avatar_guid_set_`); a removed leading trial
   avatar's `last_current` moves to the new lead, the team's first (`write_active_without`).
+- [11-20-2026] (06:36:32) From 056 (`feat/player-core-gain-avatar-on-use`): `presets.rs` has
+  `takes_new_avatar` and `append_to_current`, official `addAvatar`'s `enter_saved_team`. When
+  `lock.rs` is built, `is_locked` (and the trial lock team) must make `takes_new_avatar` answer
+  false, as official skips the join while `quest_lock_team_avatar_guid_vec_` or
+  `lock_team_avatar_guid_vec_` holds anyone.

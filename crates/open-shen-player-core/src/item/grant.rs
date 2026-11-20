@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_resources::{ItemUseOp, ResourcePack, SpecialFurnitureType};
+use open_shen_resources::{
+    ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
+};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
@@ -560,7 +562,7 @@ fn add_lines(
             Some(ItemClass::Reliquary) => {
                 add_equipment(world, player, item, count, EquipInit::NEW_RELIQUARY, report);
             }
-            Some(ItemClass::UsedOnGain) => use_on_gain(world, player, item, count, report),
+            Some(ItemClass::UsedOnGain) => use_on_gain(world, player, item, count, reason, report),
             None => {
                 warn_unknown(item);
                 report.unknown.push(item);
@@ -610,12 +612,13 @@ fn apply(
     }
 }
 
-/// Official `autoUseItem`: ops run once; reported, used up to its stack limit, never stored.
+/// Official `autoUseItem`, minus the bag: up to `use_count` is used and the rest is lost.
 fn use_on_gain(
     world: &mut World,
     player: Entity,
     item: ItemId,
     count: u32,
+    reason: ActionReasonType,
     report: &mut GrantReport,
 ) {
     let data = world.resource::<GameData>().0.clone();
@@ -631,21 +634,40 @@ fn use_on_gain(
                     None => warn!("item {item} names no profile picture; nothing unlocked"),
                 }
             }
+            ItemUseOp::GainAvatar => {
+                avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
+            }
             _ => {}
         }
     }
 
-    let used = row.map_or(count, |row| count.min(row.stack_limit));
+    let used = row.map_or(count, |row| use_count(row, count));
+    if count > used {
+        let lost = count - used;
+        warn!("{lost} of item {item} lost: official `autoUseItem` stores the unused remainder");
+        report.lost.push(ItemCount { item, count: lost });
+    }
+
     let event = PlayerEventKind::ItemUsed { item, count: used };
     emit_player(world, player, event);
 
     report.obtained.push(ObtainedItem {
         item_id: item,
-        count,
+        count: used,
         guid: None,
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// Official `autoUseItem`: an avatar card is used once, anything else up to its stack limit.
+fn use_count(row: &MaterialRow, count: u32) -> u32 {
+    let count = if row.material_type == MaterialType::Avatar {
+        count.min(1)
+    } else {
+        count
+    };
+    count.min(row.stack_limit)
 }
 
 /// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
@@ -783,24 +805,25 @@ fn warn_unknown(item: ItemId) {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_proto::MessageKind;
     use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
     use open_shen_proto::game::{
-        CheckAddItemExceedLimitNotify, Furniture, Item, ItemAddHintNotify, Material,
-        StoreItemChangeNotify, StoreType, equip, item,
+        AddNoGachaAvatarCardNotify, CheckAddItemExceedLimitNotify, Furniture, Item,
+        ItemAddHintNotify, Material, StoreItemChangeNotify, StoreType, equip, item,
     };
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::AvatarTables;
 
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
+    use crate::basic::born::set_born_data;
     use crate::basic::guid::GuidSeq;
     use crate::basic::profile::Profile;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ITEM_PICTURE, LUMINE, NAME_CARD_ITEM,
-        ON_GAIN, ORE, OTHER_AVATAR, PICTURE_ITEM, RELIC, SINGLE, UID, UNWEIGHTED_RELIC,
-        VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, DULL_BLADE, Harness, ITEM_PICTURE,
+        LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, PICTURE_ITEM,
+        RELIC, SINGLE, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1619,12 +1642,112 @@ mod tests {
         assert!(profile.pictures.contains(&ITEM_PICTURE));
     }
 
+    fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {
+        let player = harness.player;
+        let reason = ActionReasonType::QUEST_ITEM.into();
+        grant(&mut harness.world, player, &items(&[(card, 1)]), reason)
+    }
+
+    fn card_notify(sent: &[Packet]) -> AddNoGachaAvatarCardNotify {
+        sent.iter()
+            .find_map(|packet| AddNoGachaAvatarCardNotify::try_from(packet.clone()).ok())
+            .unwrap()
+    }
+
+    #[test]
+    fn a_use_on_gain_avatar_card_creates_the_avatar_and_stores_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.sent();
+        assert_eq!(strict(&mut harness, &items(&[(OTHER_CARD, 1)])), Ok(()));
+
+        let report = give_card(&mut harness, OTHER_CARD);
+
+        assert_eq!(obtained(&report), [(OTHER_CARD, 1)]);
+        assert_eq!(count(&harness.world, player, OTHER_CARD), 0);
+        assert!(by_id(&harness.world, player, OTHER_AVATAR).is_some());
+        let sent = harness.sent();
+        let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
+        let added = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::AvatarAddNotify);
+        let card = kinds
+            .iter()
+            .position(|kind| *kind == MessageKind::AddNoGachaAvatarCardNotify);
+        assert!(added.unwrap() < card.unwrap());
+        let notify = card_notify(&sent);
+        assert_eq!(notify.item_id, OTHER_CARD.0);
+        assert_eq!(notify.avatar_id, OTHER_AVATAR.0);
+        assert_eq!((notify.initial_level, notify.initial_promote_level), (1, 0));
+        assert!(!notify.is_transfer_to_item);
+        assert_eq!(notify.reason, ActionReasonType::QUEST_ITEM.0 as u32);
+    }
+
+    #[test]
+    fn a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give_card(&mut harness, OTHER_CARD);
+        harness.sent();
+
+        let report = give_card(&mut harness, OTHER_CARD);
+
+        assert_eq!(obtained(&report), [(OTHER_CARD, 1)]);
+        assert_eq!(crate::avatar::count(&harness.world, player), 1);
+        assert_eq!(count(&harness.world, player, OTHER_CARD), 0);
+        assert_eq!(count(&harness.world, player, CONSTELLATION), 1);
+        let notify = card_notify(&harness.sent());
+        assert_eq!(notify.item_id, OTHER_CARD.0);
+        assert_eq!(notify.avatar_id, 0);
+        assert!(notify.is_transfer_to_item);
+        let transfer = &notify.transfer_item_list[0];
+        assert_eq!((transfer.item_id, transfer.count), (CONSTELLATION.0, 1));
+    }
+
+    #[test]
+    fn a_card_with_an_initial_level_raises_the_new_avatar_to_it() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        give_card(&mut harness, LEVEL_5_CARD);
+
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let core = harness.world.get::<AvatarCore>(avatar).unwrap();
+        assert_eq!(core.level, 5);
+        assert_eq!(card_notify(&harness.sent()).initial_level, 5);
+    }
+
+    #[test]
+    fn an_avatar_card_line_of_two_is_used_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(OTHER_CARD, 2)]);
+        harness.settle();
+
+        assert_eq!(report.lost, items(&[(OTHER_CARD, 1)]));
+        let card = report
+            .obtained
+            .iter()
+            .find(|line| line.item_id == OTHER_CARD);
+        assert_eq!(card.map(|line| line.count), Some(1));
+        assert_eq!(crate::avatar::count(&harness.world, player), 1);
+        assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: OTHER_CARD,
+            count: 1,
+        };
+        assert!(harness.events().contains(&used));
+    }
+
     #[test]
     fn a_use_on_gain_item_is_reported_used_up_to_its_stack_limit() {
         let mut harness = Harness::spawned();
-        give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
+        let report = give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
         harness.settle();
 
+        assert_eq!(report.lost, items(&[(PICTURE_ITEM, 1)]));
         let used = PlayerEventKind::ItemUsed {
             item: PICTURE_ITEM,
             count: 1_000,

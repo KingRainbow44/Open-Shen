@@ -67,6 +67,8 @@ pub enum MaterialType {
     Wood,
     #[serde(rename = "MATERIAL_EXP_FRUIT")]
     ExpFruit,
+    #[serde(rename = "MATERIAL_AVATAR")]
+    Avatar,
     #[default]
     #[serde(other)]
     Other,
@@ -116,6 +118,9 @@ pub enum ItemUseOp {
     /// The profile picture id.
     #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_PICTURE")]
     UnlockProfilePicture,
+    /// The avatar id, its initial level, then its initial promote level; blanks are defaults.
+    #[serde(rename = "ITEM_USE_GAIN_AVATAR")]
+    GainAvatar,
     #[serde(other)]
     Other,
 }
@@ -549,7 +554,8 @@ mod tests {
                 {"id": 145, "itemType": "ITEM_VIRTUAL", "materialType": "MATERIAL_FAKE_ABSORBATE",
                  "gadgetId": 70590029},
                 {"id": 101301, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_WOOD"},
-                {"id": 131, "itemType": "ITEM_VIRTUAL"}]"#,
+                {"id": 131, "itemType": "ITEM_VIRTUAL"},
+                {"id": 1021, "itemType": "ITEM_MATERIAL", "materialType": "MATERIAL_AVATAR"}]"#,
         )
         .unwrap();
         let read = |row: &MaterialRow| (row.gadget_id, row.is_split_drop, row.material_type);
@@ -563,6 +569,7 @@ mod tests {
         );
         assert_eq!(read(&rows[2]), (GadgetId(0), false, MaterialType::Wood));
         assert_eq!(read(&rows[3]), (GadgetId(0), false, MaterialType::Other));
+        assert_eq!(read(&rows[4]), (GadgetId(0), false, MaterialType::Avatar));
         assert!(rows.iter().all(|row| !row.auto_enter_bag));
     }
 

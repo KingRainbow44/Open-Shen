@@ -1163,3 +1163,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-20-2026] (06:26:04) Quest accept review fixes, round 2: `SubQuestRow::gain_items` drops
   count-0 lines as well as zero ids, matching the builder, so a binout list holding only such a
   line no longer blocks the overlay's seeded grant; test seen failing first.
+- [11-20-2026] (06:22:36) From 055 and 056 (`feat/player-core-gain-avatar-on-use`): player-core runs
+  `ITEM_USE_GAIN_AVATAR` on gain, so an avatar card granted as a step's gain item or a main's
+  reward adds the avatar and puts it in a current team of three or fewer. 307's and 308's
+  rewards (the 7.2 client's reward rows) now grant Kaeya and Lisa. 35402's gain item 1021 (Amber)
+  comes from AstaPS-Resource's restoration, not official data; once the quest accept overlay
+  carries it, finishing 35402 adds Amber as slot 2 for 35404's switch tutorial.
