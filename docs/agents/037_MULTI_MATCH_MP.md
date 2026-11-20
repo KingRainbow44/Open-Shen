@@ -157,7 +157,7 @@ impl MpDirectory {
     pub fn get(&self, uid: Uid) -> Option<&MpListing>;
     pub fn host_of(&self, uid: Uid) -> Option<Uid>;
     /// Hosts the viewer may join: not the viewer, setting not Refuse, not a guest, fewer than
-    /// four players, no blacklist either way; a random sample of at most `limit`.
+    /// four players, not in the viewer's blacklist; a random sample of at most `limit`.
     pub fn joinable(&self, viewer: Uid, viewer_blacklist: &[Uid], limit: usize,
         below: &mut dyn FnMut(u32) -> u32) -> Vec<&MpListing>;
     /// Drops listings not refreshed within `ttl`.
@@ -763,7 +763,7 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 
 Unit tests:
 
-- `joinable_excludes_refusing_guests_full_worlds_and_blacklists_both_ways`
+- `joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist`
 - `updating_a_host_rebuilds_host_of_for_its_guests`
 - `listings_expire_after_the_ttl_without_a_refresh`
 - `a_unit_of_two_players_becomes_a_host`
@@ -954,3 +954,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   status now (`multi/mp.rs` in the game), and `MpListingBin` gained `head_picture_id` (13), the
   card's `ProfilePicture.picture_id`, which `MpListing` keeps; the directory's in-game check no
   longer waits on the publish.
+- [11-20-2026] (12:57:10) From 033 review (`feat/game-coop-player-search`): `joinable` no longer
+  drops a host whose own blacklist holds the viewer. Official `onGetPlayerMpStatusListRsp`
+  filters only the viewer and the viewer's blacklist; the card's `blacklist_uid_list` lets the
+  client refuse. The game now sends each world's update and remove in the order it issued them,
+  and removes a listing on leave only after a non-transfer leave succeeds.

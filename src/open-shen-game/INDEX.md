@@ -50,7 +50,9 @@ The game server: world tasks, login and save, offline operations.
   `quest-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup and the region partition (`mod.rs`), the co-op directory publish (`mp.rs`:
-  each player's `MpListingBin` at login, on change and every 60 s, removed on leaving), the mail executors, durable append and offline op relay
+  each player's `MpListingBin` at login, on change and every 60 s, unlisted alone in a dungeon,
+  each world's publishes in order, removed by a non-transfer leave), the mail executors, durable
+  append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global` and
   `push.social` subscriptions (`push.rs`), and with `feature-social` the `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying
