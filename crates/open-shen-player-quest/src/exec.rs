@@ -16,7 +16,7 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{bargain, coop, daily, giving};
+use crate::{bargain, coop, daily, giving, time_var};
 
 pub(crate) use quest::change_global_var;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
@@ -88,6 +88,11 @@ impl<'a> ExecParams<'a> {
         self.split(index, separators, false)
     }
 
+    /// `list` of signed numbers.
+    pub fn signed_list(&self, index: usize, separators: &[char]) -> Result<Vec<i32>, ExecError> {
+        self.split(index, separators, false)
+    }
+
     /// Official `splitToList` with `auto_trim`, which only the group execs pass.
     pub fn trimmed_list(&self, index: usize, separators: &[char]) -> Result<Vec<u32>, ExecError> {
         self.split(index, separators, true)
@@ -98,7 +103,12 @@ impl<'a> ExecParams<'a> {
         ExecError::BadParam { index, raw, want }
     }
 
-    fn split(&self, index: usize, separators: &[char], trim: bool) -> Result<Vec<u32>, ExecError> {
+    fn split<T: TryFrom<i64>>(
+        &self,
+        index: usize,
+        separators: &[char],
+        trim: bool,
+    ) -> Result<Vec<T>, ExecError> {
         self.raw(index)?
             .split(separators)
             .map(|piece| if trim { piece.trim() } else { piece })
@@ -141,6 +151,18 @@ const fn official(
         kind,
         needs: Needs::Core,
         provenance: Provenance::Official,
+        run,
+    }
+}
+
+const fn recovered(
+    kind: QuestExecType,
+    run: fn(&mut ExecCx, &QuestExec) -> Result<(), ExecError>,
+) -> ExecHandler {
+    ExecHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
         run,
     }
 }
@@ -221,12 +243,30 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::DecQuestGlobalVar,
         quest::dec_quest_global_var,
     ),
+    official(
+        QuestExecType::RegisterDynamicGroup,
+        world::register_dynamic_group,
+    ),
+    official(
+        QuestExecType::UnregisterDynamicGroup,
+        world::unregister_dynamic_group,
+    ),
     official(QuestExecType::SetQuestVar, quest::set_quest_var),
     official(QuestExecType::IncQuestVar, quest::inc_quest_var),
     official(QuestExecType::DecQuestVar, quest::dec_quest_var),
     official(QuestExecType::RandomQuestVar, quest::random_quest_var),
+    official(
+        QuestExecType::RegisterDynamicGroupOnly,
+        world::register_dynamic_group_only,
+    ),
     official(QuestExecType::AddSceneTag, world::add_scene_tag),
     official(QuestExecType::DelSceneTag, world::del_scene_tag),
+    official(QuestExecType::InitTimeVar, time_var::init_time_var),
+    official(QuestExecType::ClearTimeVar, time_var::clear_time_var),
+    official(
+        QuestExecType::ChangeMapAreaState,
+        player::change_map_area_state,
+    ),
     official(
         QuestExecType::DeactiveItemGiving,
         giving::deactive_item_giving,
@@ -238,9 +278,16 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
     official(
+        QuestExecType::RefreshWorldQuestFlowGroupSuite,
+        world::refresh_world_quest_flow_group_suite,
+    ),
+    official(QuestExecType::HideScenePoint, player::hide_scene_point),
+    official(QuestExecType::UnhideScenePoint, player::unhide_scene_point),
+    official(
         QuestExecType::RandomClosedQuestVar,
         quest::random_closed_quest_var,
     ),
+    recovered(QuestExecType::BatchSetQuestVar, quest::batch_set_quest_var),
 ];
 
 /// One per process: the game's world preset clones it into every world, so all share one table.

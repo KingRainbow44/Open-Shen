@@ -36,6 +36,54 @@ pub struct RefreshGroupSuite {
 
 impl Intent for RefreshGroupSuite {}
 
+/// Official `registerGroups` in the player's own world, then for `Refresh` a loaded group's `refresh`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RegisterDynamicGroup {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub revise_level: u32,
+    pub suite: InitSuite,
+}
+
+impl Intent for RegisterDynamicGroup {}
+
+/// `Refresh` is `REGISTER_DYNAMIC_GROUP`'s reset of a loaded group, `Keep` the `_ONLY` exec's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InitSuite {
+    Refresh,
+    Keep,
+}
+
+/// Official `unregisterGroups` in the player's own world.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnregisterDynamicGroup {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub groups: Vec<GroupId>,
+    pub unload: GroupUnload,
+}
+
+impl Intent for UnregisterDynamicGroup {}
+
+/// Official `is_force_unload`: `WhenOutOfRange` keeps a loaded group until it leaves range.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupUnload {
+    Now,
+    WhenOutOfRange,
+}
+
+/// Official `Group::refreshWorldQuestFlowSuite`, forced, on a loaded world quest flow group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshWorldQuestFlowSuite {
+    pub uid: Uid,
+    pub scene_id: SceneId,
+    pub group_id: GroupId,
+    pub suite: u32,
+}
+
+impl Intent for RefreshWorldQuestFlowSuite {}
+
 /// Official `Group::refreshAllMonsterInGroup` on a group of the player's current scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RefreshGroupMonster {

@@ -33,6 +33,7 @@ pub mod state;
 pub mod talk;
 #[cfg(test)]
 mod testing;
+mod time_var;
 pub mod trigger;
 pub mod vars;
 
@@ -86,6 +87,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(COOP);
     registrar.on_player(PlayerPhase::Login, exec::clear_ended_trials_on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::refresh_on_login);
+    registrar.on_player(PlayerPhase::Login, time_var::on_login);
     registrar.on_player(PlayerPhase::Login, lifecycle::unlock_finished_pictures);
     registrar.on_player(PlayerPhase::Login, daily::on_login);
     registrar.on_player(PlayerPhase::Login, personal_line::on_login);

@@ -104,6 +104,11 @@ fn parent_to_bin(parent: &ParentQuest) -> ParentQuestBin {
             .collect(),
         quest_vars: parent.quest_vars.to_vec(),
         quest_var_seq: parent.quest_var_seq,
+        time_vars_secs: parent
+            .time_vars
+            .iter()
+            .map(|(&key, &secs)| (key, secs))
+            .collect(),
         reward_index: parent.reward_index,
         total_finish_count: parent.total_finish_count,
         today_finish_count: parent.today_finish_count,
@@ -217,6 +222,7 @@ fn parent_from_bin(saved: ParentQuestBin) -> Result<ParentQuest, PartError> {
         today_finish_count: saved.today_finish_count,
         last_finish_time_secs: saved.last_finish_time_secs,
         accept_time_secs: saved.accept_time_secs,
+        time_vars: saved.time_vars_secs.into_iter().collect(),
         inference_words,
         inference_conclusions: saved.inference_conclusions.into_iter().collect(),
     })
@@ -283,6 +289,7 @@ mod tests {
         parent.today_finish_count = 1;
         parent.last_finish_time_secs = 1_795_000_000;
         parent.accept_time_secs = 1_794_000_000;
+        parent.time_vars = BTreeMap::from([(0, 1_795_003_100), (9, 1_795_003_150)]);
         book.parents.insert(MAIN, parent);
         book.chapters.insert(
             CHAPTER,

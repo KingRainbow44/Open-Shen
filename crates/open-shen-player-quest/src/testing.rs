@@ -17,15 +17,15 @@ use open_shen_resources::{
     DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType,
     DropTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
-    MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
-    ProfilePictureRow, ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent,
-    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
-    RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TypeName,
-    WeaponTables,
+    MainQuestRow, MapAreaRow, MapAreaState, MaterialRow, OpenStateRow, OverlaySource,
+    PersonalLineRow, PlayMode, ProfilePictureRow, ProfilePictureUnlockType, QuestCond,
+    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
+    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneRow,
+    SceneTables, SubQuestRow, Table, TypeName, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
-    QuestId, RewardId, SceneId, SkillDepotId, SkillId, Uid, UnixMillis,
+    QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -35,8 +35,9 @@ use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
-    NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime,
-    SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
+    NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+    RegisterDailyTaskGroups, RegisterDynamicGroup, SetGameTime, SetSceneTag, SetWeatherArea,
+    UnregisterDailyTaskGroups, UnregisterDynamicGroup, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -115,6 +116,14 @@ pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
 /// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
+/// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
+pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
+pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
+/// Accepted once `TIME_MAIN`'s time var 0 is a reset day old.
+pub(crate) const TIME_ACCEPTED: QuestId = QuestId(91702);
+
+/// A closed map area of scene 3.
+pub(crate) const MAP_AREA: u32 = 7;
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -364,6 +373,7 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    subs.extend(time_subs(&state));
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
@@ -391,6 +401,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
+        main_row(TIME_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
@@ -899,6 +910,22 @@ fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>)
     (traveler, vec![common, wind], vec![skill])
 }
 
+fn time_subs(state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>) -> Vec<SubQuestRow> {
+    let main = i64::from(TIME_MAIN.0);
+    let mut timed = sub(
+        TIME_QUEST,
+        TIME_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    timed.finish_cond = vec![QuestContent {
+        param_str: "1".into(),
+        ..content(QuestContentType::TimeVarGtEq, &[main, 0])
+    }];
+    let day_old = vec![cond(QuestCondType::TimeVarPassDay, &[main, 0, 1])];
+    vec![timed, sub(TIME_ACCEPTED, TIME_MAIN, 2, day_old)]
+}
+
 fn dungeon_subs(
     state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>,
     level: &dyn Fn() -> Vec<QuestCond>,
@@ -953,8 +980,26 @@ fn scene_tables() -> SceneTables {
     let points = ScenePoints {
         points: BTreeMap::from([(SCENE_POINT, waypoint)]),
     };
+    let map_area = MapAreaRow {
+        id: MAP_AREA,
+        scene_id: SceneId(3),
+        map_area_state: MapAreaState::None,
+    };
+    let scene = |id, scene_type| SceneRow {
+        id: SceneId(id),
+        scene_type,
+        ..SceneRow::default()
+    };
+    let scenes = vec![
+        scene(3, SceneType::World),
+        scene(1080, SceneType::Room),
+        scene(2001, SceneType::HomeWorld),
+        scene(20299, SceneType::Dungeon),
+    ];
     SceneTables {
+        scenes: Table::from_rows("scenes", scenes).unwrap(),
         points: HashMap::from([(SceneId(3), points)]),
+        map_areas: Table::from_rows("map areas", vec![map_area]).unwrap(),
         ..SceneTables::default()
     }
 }
@@ -1006,6 +1051,10 @@ static ACCEPT_CONDS: &[CondHandler] = &[
     cond_entry(
         QuestCondType::PersonalLineUnlock,
         crate::personal_line::personal_line_unlock,
+    ),
+    cond_entry(
+        QuestCondType::TimeVarPassDay,
+        crate::time_var::time_var_pass_day_cond,
     ),
 ];
 
@@ -1062,6 +1111,9 @@ const TEST_PLUGIN: Plugin = Plugin {
         });
         registrar.on_intent(log_intent::<RefreshGroupSuite>);
         registrar.on_intent(log_intent::<RefreshGroupMonster>);
+        registrar.on_intent(log_intent::<RegisterDynamicGroup>);
+        registrar.on_intent(log_intent::<UnregisterDynamicGroup>);
+        registrar.on_intent(log_intent::<RefreshWorldQuestFlowSuite>);
         registrar.on_intent(log_intent::<NotifyGroupLua>);
         registrar.on_intent(log_intent::<SetSceneTag>);
         registrar.on_intent(log_intent::<ChangeLevelTag>);

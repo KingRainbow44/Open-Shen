@@ -10,7 +10,7 @@ use open_shen_resources::{LogicType, QuestCond, QuestCondType};
 use open_shen_types::MainQuestId;
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{coop, daily, giving, personal_line, talk};
+use crate::{coop, daily, giving, personal_line, talk, time_var};
 
 pub struct CondCx<'w> {
     pub world: &'w World,
@@ -77,6 +77,11 @@ pub(crate) static CONDS: &[CondHandler] = &[
         QuestCondType::MainCoopEnterSavePoint,
         coop::main_coop_enter_save_point,
     ),
+    official(QuestCondType::TimeVarGtEq, time_var::time_var_gt_eq_cond),
+    official(
+        QuestCondType::TimeVarPassDay,
+        time_var::time_var_pass_day_cond,
+    ),
     official(QuestCondType::PlayerChooseMale, player::player_choose_male),
     official(
         QuestCondType::HistoryGotAnyItem,
@@ -113,7 +118,7 @@ mod tests {
     use crate::handler::is_sorted_without_repeats;
 
     /// Plan 059's M5 cond rows whose driver is built.
-    const M5_CONDS: [QuestCondType; 16] = [
+    const M5_CONDS: [QuestCondType; 18] = [
         QuestCondType::CompleteTalk,
         QuestCondType::StateEqual,
         QuestCondType::StateNotEqual,
@@ -130,13 +135,13 @@ mod tests {
         QuestCondType::PlayerChooseMale,
         QuestCondType::HistoryGotAnyItem,
         QuestCondType::SceneLevelTagEq,
+        QuestCondType::TimeVarGtEq,
+        QuestCondType::TimeVarPassDay,
     ];
 
     /// Plan 059's M5 cond rows with no driver on main, or not recovered without a guess.
-    const M5_CONDS_WAITING: [QuestCondType; 8] = [
+    const M5_CONDS_WAITING: [QuestCondType; 6] = [
         QuestCondType::LuaNotify,
-        QuestCondType::TimeVarGtEq,
-        QuestCondType::TimeVarPassDay,
         QuestCondType::CurClimate,
         QuestCondType::PlayerEnterRegion,
         QuestCondType::AvatarCanChangeElement,
@@ -145,7 +150,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 40] = [
+    const M5_CONTENTS: [QuestContentType; 42] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -186,12 +191,12 @@ mod tests {
         QuestContentType::Skill,
         QuestContentType::WorktopSelect,
         QuestContentType::InteractGadget,
+        QuestContentType::TimeVarGtEq,
+        QuestContentType::TimeVarPassDay,
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 7] = [
-        QuestContentType::TimeVarGtEq,
-        QuestContentType::TimeVarPassDay,
+    const M5_CONTENTS_WAITING: [QuestContentType; 5] = [
         QuestContentType::LeaveSceneRangeAndRoom,
         QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::OpenChestWithGadgetId,
@@ -217,6 +222,14 @@ mod tests {
         QuestContentType::BargainSucc,
         QuestContentType::BargainFail,
     ];
+
+    /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
+    const RECOVERED_CONTENTS: [QuestContentType; 2] = [
+        QuestContentType::ItemNumEqual,
+        QuestContentType::PresentAtSpecificScene,
+    ];
+
+    const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
 
     const TALK_EXECS: [QuestExecType; 4] = [
         QuestExecType::ActiveItemGiving,
@@ -245,7 +258,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 37] = [
+    const M5_EXECS: [QuestExecType; 46] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -283,32 +296,32 @@ mod tests {
         QuestExecType::GrantTrialAvatar,
         QuestExecType::RemoveTrialAvatar,
         QuestExecType::RefreshGroupMonster,
+        QuestExecType::InitTimeVar,
+        QuestExecType::ClearTimeVar,
+        QuestExecType::RegisterDynamicGroup,
+        QuestExecType::UnregisterDynamicGroup,
+        QuestExecType::RegisterDynamicGroupOnly,
+        QuestExecType::ChangeMapAreaState,
+        QuestExecType::RefreshWorldQuestFlowGroupSuite,
+        QuestExecType::HideScenePoint,
+        QuestExecType::UnhideScenePoint,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 24] = [
+    const M5_EXECS_WAITING: [QuestExecType; 15] = [
         QuestExecType::UnlockForce,
         QuestExecType::LockForce,
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
         QuestExecType::LockAvatarTeam,
         QuestExecType::UnlockAvatarTeam,
-        QuestExecType::RegisterDynamicGroup,
-        QuestExecType::UnregisterDynamicGroup,
         QuestExecType::ReloadSceneTag,
-        QuestExecType::RegisterDynamicGroupOnly,
         QuestExecType::ChangeSkillDepot,
-        QuestExecType::InitTimeVar,
-        QuestExecType::ClearTimeVar,
         QuestExecType::ModifyClimateArea,
         QuestExecType::GrantTrialAvatarAndLockTeam,
-        QuestExecType::ChangeMapAreaState,
         QuestExecType::UnlockPlayerWorldScene,
         QuestExecType::LockPlayerWorldScene,
         QuestExecType::GrantTrialAvatarBatchAndLockTeam,
-        QuestExecType::RefreshWorldQuestFlowGroupSuite,
-        QuestExecType::HideScenePoint,
-        QuestExecType::UnhideScenePoint,
         QuestExecType::RefreshWorldQuestFlowGroupSuiteBuiltin,
         QuestExecType::OptionalRevivalTeam,
     ];
@@ -371,7 +384,10 @@ mod tests {
         }
         assert_eq!(
             CONTENTS.len(),
-            M5_CONTENTS.len() + TALK_CONTENTS.len() + DUNGEON_CONTENTS.len()
+            M5_CONTENTS.len()
+                + TALK_CONTENTS.len()
+                + DUNGEON_CONTENTS.len()
+                + RECOVERED_CONTENTS.len()
         );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
@@ -387,7 +403,7 @@ mod tests {
         }
         assert_eq!(
             EXECS.len(),
-            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len()
+            M5_EXECS.len() + TALK_EXECS.len() + TASK_EXECS.len() + RECOVERED_EXECS.len()
         );
     }
 
@@ -407,6 +423,21 @@ mod tests {
         for kind in M5_EXECS {
             let provenance = handlers.exec(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn every_recovered_entry_is_marked_recovered() {
+        let handlers = Handlers::BUILT;
+        let recovered = Some(Provenance::Recovered);
+
+        for kind in RECOVERED_CONTENTS {
+            let provenance = handlers.content(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, recovered, "{kind:?}");
+        }
+        for kind in RECOVERED_EXECS {
+            let provenance = handlers.exec(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, recovered, "{kind:?}");
         }
     }
 

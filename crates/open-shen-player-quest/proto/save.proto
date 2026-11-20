@@ -29,6 +29,8 @@ message ParentQuestBin {
   map<uint32, uint32> children = 3;
   repeated sint32 quest_vars = 4;
   uint32 quest_var_seq = 5;
+  // Time var key to the unix second it was set.
+  map<uint32, uint32> time_vars_secs = 6;
   uint32 reward_index = 7;
   uint32 total_finish_count = 8;
   uint32 today_finish_count = 9;

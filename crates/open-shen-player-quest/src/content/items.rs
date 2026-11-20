@@ -47,6 +47,26 @@ pub(super) fn item_less_than_now(cx: &ContentCx, content: &QuestContent) -> Opti
     Some(u32::from(below > i64::from(held(cx, content)?)))
 }
 
+/// Recovered from `ITEM_LESS_THAN`: set once the held count is exactly `params[1]`.
+pub(super) fn item_num_equal(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::Item { item, held, .. } = *event else {
+        return None;
+    };
+    let equal = *content.params.get(1)?;
+    (first_is(content, item.0) && i64::from(held) == equal).then_some(Step::Set(1))
+}
+
+pub(super) fn item_num_equal_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let [_, equal] = content.params[..] else {
+        return None;
+    };
+    Some(u32::from(equal == i64::from(held(cx, content)?)))
+}
+
 /// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
 pub(super) fn obtain_various_item(
     _: &ContentCx,
@@ -175,6 +195,24 @@ mod tests {
         );
         let back = changed(2, ItemChange::Obtained(1));
         assert_eq!(item_less_than(&cx(&harness), &fewer, &back), None);
+    }
+
+    #[test]
+    fn item_num_equal_holds_only_at_the_exact_count() {
+        let mut harness = Harness::new();
+        let three = content(QuestContentType::ItemNumEqual, &[i64::from(MATERIAL.0), 3]);
+        give(&mut harness, 4);
+        assert_eq!(item_num_equal_now(&cx(&harness), &three), Some(0));
+
+        take(&mut harness, 1);
+        assert_eq!(item_num_equal_now(&cx(&harness), &three), Some(1));
+        let lost = changed(3, ItemChange::Lost(1));
+        assert_eq!(
+            item_num_equal(&cx(&harness), &three, &lost),
+            Some(Step::Set(1))
+        );
+        let more = changed(4, ItemChange::Obtained(1));
+        assert_eq!(item_num_equal(&cx(&harness), &three, &more), None);
     }
 
     #[test]

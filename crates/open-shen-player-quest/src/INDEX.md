@@ -64,7 +64,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`.
+  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL` (the held count exactly `params[1]`).
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each
@@ -74,7 +74,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
   `param_str` carries, or the scene dummy point it names), `ENTER_MY_WORLD`,
   `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
-  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`).
+  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
+  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -121,12 +122,17 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   capped at the held material count, paid as `QUEST_ACTION`.
   - [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
 - `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
-  `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`,
-  `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
+  `UNLOCK_AREA`, `CHANGE_MAP_AREA_STATE` (player-core's `change_map_area`), `HIDE_SCENE_POINT`
+  and `UNHIDE_SCENE_POINT` (player-core's `set_points_hidden`, one notify per list),
+  `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and
+  `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
   `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`).
+  - [ ] **In-game:** finish the step of 70135 that opens map area 152; the map's mist over the
+    area clears at once, and the area stays open after a relog.
   - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
-- `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
+- `exec/quest.rs`: the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and values, each a
+  `SET_QUEST_VAR`), `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
   `RANDOM_CLOSED_QUEST_VAR`.
@@ -151,7 +157,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
   non-zero state opens), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
   hour is midnight), `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`),
-  `REFRESH_GROUP_MONSTER` (`RefreshGroupMonster`, the group in `params[0]`).
+  `REFRESH_GROUP_MONSTER` (`RefreshGroupMonster`, the group in `params[0]`),
+  `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ends
+  them), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (the first group's scene,
+  `params[1]` 1 leaving the group until out of range), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`.
+  - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as
+    the step starts, and leaves once 42705 finishes.
+  - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's
+    gadgets change to its suite 4.
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is
     already charged when the step starts.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
@@ -180,7 +193,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
-  `RefreshGroupSuite`, `RefreshGroupMonster`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
+  `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
+  `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
@@ -205,7 +219,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
     once, and after a relog it can be accepted again.
-- `notify.rs`: `quest_proto`, `parent_proto`, the `Refreshing` marker that silences every quest
+- `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters).
@@ -217,7 +231,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
   `afterQuestOpProcessed`), `guarded`, `is_queued`, the official `QuestOperator` queue and guard
   with its 2000 op drain cap.
-- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles (a
+- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with each parent's time vars and
+  the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.
   - [ ] **In-game:** on a quest step that fails when its domain fails (Act I's temple steps once
@@ -255,7 +270,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a whole short quest; the completion banner shows and the reward items
     appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
-  `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
+  `ParentQuest` (five quest vars, the time vars, the unlocked deduction words and conclusions), `WordState`,
   `Done`, `Chapter`, `Notified`, `DungeonSettle`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
@@ -270,6 +285,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, the
   world intents it logs, and `run_exec`.
+- `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
+  now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
+  `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
+  300 s check timer that moves the contents and runs the accepts, started by the exec or at login.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s
