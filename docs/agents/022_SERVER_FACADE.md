@@ -209,8 +209,9 @@ check_hit_sender = false
 # max_hit_damage = 100000000.0   unset: no cap
 recompute_damage = false
 abyss_kill_limbo_monster = true
-[game.ability]                # 044
-# max_instanced_modifier_id = 2000   unset: no bound
+[game.ability]                # 044, 045
+max_instanced_modifier_id = 2000   # official default; 4294967295 lifts it
+use_server_override_map = false
 [game.groups]                 # 046 GroupLoadConfig, 049 SpawnTableMode
 [game.audit]                  # 054, executed by 032
 # url = "https://moderation.example/audit"   unset: audit off
@@ -1411,3 +1412,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (23:05:43) Known gap: a `[multi]` whose `serve` omits partition 0 while listing only
   region-wide services passes the config check, then multi's `run` ends with `NoServices` (exit 1,
   not 2).
+- [11-20-2026] (00:47:02) Human answer applied: the `[game.ability]` lines of the TOML sample show
+  the modifier cap `max_instanced_modifier_id = 2000` (official default, on), replacing the stale
+  commented line noted at 01:42:12, and 045's `use_server_override_map = false`.
