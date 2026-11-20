@@ -608,9 +608,7 @@ pub(crate) mod tests {
     pub(crate) const DOMAIN: PointId = PointId(14);
     pub(crate) const SEAL_GADGET_POINT: PointId = PointId(15);
     pub(crate) const JUMP: PointId = PointId(16);
-    pub(crate) const FIRE_RESONANCE: u32 = 10101;
-    pub(crate) const FIRE_RESONANCE_CONFIG: &str = "TeamResonance_Fire_Lv2";
-    pub(crate) const ALL_DIFFERENT_RESONANCE: u32 = 10801;
+    pub(crate) const WIND_RESONANCE_CONFIG: &str = "TeamResonance_Wind_Lv2";
     pub(crate) const HEXENZIRKEL_AVATAR: AvatarId = AvatarId(10000022);
     const MIST_OPEN_AREA: u32 = 1;
     const CLOSED_AREA: u32 = 2;
@@ -712,19 +710,19 @@ pub(crate) mod tests {
         }
     }
 
-    /// 7.2's Fervent Flames and Protective Canopy rows.
+    /// 7.2's Impetuous Winds and Protective Canopy rows.
     fn team_resonances() -> Vec<TeamResonanceRow> {
-        let fire = TeamResonanceRow {
-            team_resonance_id: FIRE_RESONANCE,
-            team_resonance_group_id: 101,
+        let wind = TeamResonanceRow {
+            team_resonance_id: 10301,
+            team_resonance_group_id: 103,
             level: 1,
-            fire_avatar_count: 2,
-            open_config: FIRE_RESONANCE_CONFIG.to_owned(),
-            param_list: vec![0.25],
+            wind_avatar_count: 2,
+            open_config: WIND_RESONANCE_CONFIG.to_owned(),
+            param_list: vec![-0.15, 0.1],
             ..TeamResonanceRow::default()
         };
         let all_different = TeamResonanceRow {
-            team_resonance_id: ALL_DIFFERENT_RESONANCE,
+            team_resonance_id: 10801,
             team_resonance_group_id: 108,
             level: 1,
             cond: TeamResonanceCond::AllDifferent,
@@ -732,7 +730,7 @@ pub(crate) mod tests {
             param_list: vec![0.15],
             ..TeamResonanceRow::default()
         };
-        vec![fire, all_different]
+        vec![wind, all_different]
     }
 
     fn hexenzirkel_topics() -> Vec<HexenzirkelTopicRow> {
