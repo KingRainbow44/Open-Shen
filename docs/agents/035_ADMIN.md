@@ -459,6 +459,8 @@ Online means `PLAYER_PRESENCE_ONLINE` in `LocatePlayersRsp`. `PLAYER_PRESENCE_SA
 absent are offline. A game
 answering `NOT_HERE` (the player moved between locate and call, for example a co-op transfer) gets
 one more locate and call; a second `NOT_HERE` is `PlayerOffline` (agent), so a grant is queued.
+A queued grant carries a random nonzero `request_id` and is resent once under it when the add
+times out or multi answers `Unavailable` (op maybe queued), so dbgate queues it once (agent).
 
 `run_command` routes to a game that registered the command (each game reports its command list to
 node, 034): the first word of `line` is the command name; `R.node.command.servers { name }` lists
@@ -1301,3 +1303,10 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   together, so a concurrent raise of the account's set can be overwritten). It needs an
   `expected_permissions` on `SetPermissionsReq` and an `UPDATE ... WHERE permissions = expected` in
   the account store, outside sdk's handler; follow-up for 023.
+- [11-19-2026] (21:05:05) Second review fixes on `feat/admin-core`. The generated certificate pair
+  is staged under names unique to the certificate and hard-linked into place, so another admin's
+  file is never replaced and a run that loses the race loads the winner's pair; a start that
+  finds `cert.pem` with the staged key of a killed run links it as `key.pem`. An offline grant
+  draws its own `request_id` and resends once under it on a timeout or `Unavailable`. Tests now
+  cover a grant queued after a second `NotHere` and multi's `PLAYER_NOT_EXIST` and
+  `OFFLINE_OP_FULL_LENGTH` answers.
