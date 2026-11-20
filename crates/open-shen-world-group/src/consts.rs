@@ -1,4 +1,5 @@
 use open_shen_lua::ConstTable;
+use open_shen_types::ElementType;
 use open_shen_world_scene::aoi::VisionLevel;
 
 use crate::challenge::cond::FatherProperty;
@@ -299,10 +300,111 @@ pub const FATHER_CHALLENGE_PROPERTY: ConstTable = ConstTable {
     ],
 };
 
-/// The 3.4 `data::ChallengeEventMarkType` names; later scripts' boat marks have no recovered value.
+/// Official 3.4 `data::ChallengeEventMarkType`.
 pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
     name: "ChallengeEventMarkType",
-    members: &[("FLIGHT_TIME", 1), ("FLIGHT_GATHER_POINT", 2)],
+    members: &[
+        ("CHALLENGE_EVENT_NONE", 0),
+        ("FLIGHT_TIME", 1),
+        ("FLIGHT_GATHER_POINT", 2),
+        ("SUMMER_TIME_SPRINT_BOAT_TIME", 3),
+        ("SUMMER_TIME_SPRINT_BOAT_GATHER_POINT", 4),
+    ],
+};
+
+/// Official 3.4 `data::QuestState`; player-quest's `QuestState` holds the same codes.
+pub const QUEST_STATE: ConstTable = ConstTable {
+    name: "QuestState",
+    members: &[
+        ("NONE", 0),
+        ("UNSTARTED", 1),
+        ("UNFINISHED", 2),
+        ("FINISHED", 3),
+        ("FAILED", 4),
+    ],
+};
+
+/// Official binds eight of the element codes, `Frozen` and `AntiFire` not among them.
+pub const ELEMENT_TYPE: ConstTable = ConstTable {
+    name: "ElementType",
+    members: &[
+        ("None", ElementType::None.code() as i64),
+        ("Fire", ElementType::Fire.code() as i64),
+        ("Water", ElementType::Water.code() as i64),
+        ("Grass", ElementType::Grass.code() as i64),
+        ("Electric", ElementType::Electric.code() as i64),
+        ("Ice", ElementType::Ice.code() as i64),
+        ("Wind", ElementType::Wind.code() as i64),
+        ("Rock", ElementType::Rock.code() as i64),
+    ],
+};
+
+/// Official 3.4 `proto::SealBattleType`.
+pub const SEAL_BATTLE_TYPE: ConstTable = ConstTable {
+    name: "SealBattleType",
+    members: &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
+};
+
+/// Official 3.4 binds seven of `proto::MultistagePlayType`'s eleven codes.
+pub const MULTISTAGE_PLAY_TYPE: ConstTable = ConstTable {
+    name: "MultistagePlayType",
+    members: &[
+        ("None", 0),
+        ("Mechanicus", 1),
+        ("FleurFair", 2),
+        ("BounceConjuring", 4),
+        ("Chess", 5),
+        ("IrodoriChess", 6),
+        ("CharAmusement", 7),
+    ],
+};
+
+/// Official 3.4 `data::MultistageStageType`, bound as `Multistage`.
+pub const MULTISTAGE: ConstTable = ConstTable {
+    name: "Multistage",
+    members: &[
+        ("MechanicusBuild", 0),
+        ("MechanicusKill", 1),
+        ("MechanicusFlipCard", 2),
+        ("Idle", 3),
+        ("FleurFairGallery", 4),
+        ("FleurFairBoss", 5),
+        ("FleurFairPreview", 6),
+        ("ChessBuild", 7),
+        ("ChessKill", 8),
+        ("IrodoriChessBuild", 9),
+        ("IrodoriChessKill", 10),
+        ("CharAmusementGallery", 11),
+        ("CharAmusementPreview", 12),
+    ],
+};
+
+/// Official 3.4 `data::GalleryProgressScoreUIType`.
+pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable = ConstTable {
+    name: "GalleryProgressScoreUIType",
+    members: &[
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_NONE", 0),
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_BUOYANT_COMBAT", 1),
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_SUMO_STAGE", 2),
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_DIG", 3),
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_CRYSTAL_LINK", 4),
+        ("GALLERY_PROGRESS_SCORE_UI_TYPE_TREASURE", 5),
+    ],
+};
+
+/// Official 3.4 `data::GalleryProgressScoreType`; official binds NONE to NO_DEGRADE's 1.
+pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable = ConstTable {
+    name: "GalleryProgressScoreType",
+    members: &[
+        ("GALLERY_PROGRESS_SCORE_NONE", 1),
+        ("GALLERY_PROGRESS_SCORE_NO_DEGRADE", 1),
+    ],
+};
+
+/// Official 3.4 `data::ExhibitionPlayType`.
+pub const EXHIBITION_PLAY_TYPE: ConstTable = ConstTable {
+    name: "ExhibitionPlayType",
+    members: &[("Challenge", 0), ("Gallery", 1)],
 };
 
 /// This crate's tables only; the gadget crate brings `GadgetState` and its own.
@@ -315,6 +417,14 @@ pub const SANDBOX_TABLES: &[ConstTable] = &[
     VISION_LEVEL_TYPE,
     FATHER_CHALLENGE_PROPERTY,
     CHALLENGE_EVENT_MARK_TYPE,
+    QUEST_STATE,
+    ELEMENT_TYPE,
+    SEAL_BATTLE_TYPE,
+    MULTISTAGE_PLAY_TYPE,
+    MULTISTAGE,
+    GALLERY_PROGRESS_SCORE_UI_TYPE,
+    GALLERY_PROGRESS_SCORE_TYPE,
+    EXHIBITION_PLAY_TYPE,
 ];
 
 #[cfg(test)]
@@ -465,5 +575,107 @@ mod tests {
             assert_eq!(VisionLevel::from_code(*code as u32), Some(level));
         }
         assert_eq!(VISION_LEVEL_TYPE.members.len(), VisionLevel::ALL.len());
+    }
+
+    #[test]
+    fn quest_state_values_match_the_official_table() {
+        let official = [
+            ("NONE", 0),
+            ("UNSTARTED", 1),
+            ("UNFINISHED", 2),
+            ("FINISHED", 3),
+            ("FAILED", 4),
+        ];
+        assert_eq!(QUEST_STATE.members, official);
+    }
+
+    #[test]
+    fn the_added_tables_hold_the_official_values_and_are_installed() {
+        let official: [(ConstTable, &[(&str, i64)]); 9] = [
+            (QUEST_STATE, QUEST_STATE.members),
+            (
+                CHALLENGE_EVENT_MARK_TYPE,
+                &[
+                    ("CHALLENGE_EVENT_NONE", 0),
+                    ("FLIGHT_TIME", 1),
+                    ("FLIGHT_GATHER_POINT", 2),
+                    ("SUMMER_TIME_SPRINT_BOAT_TIME", 3),
+                    ("SUMMER_TIME_SPRINT_BOAT_GATHER_POINT", 4),
+                ],
+            ),
+            (
+                ELEMENT_TYPE,
+                &[
+                    ("None", 0),
+                    ("Fire", 1),
+                    ("Water", 2),
+                    ("Grass", 3),
+                    ("Electric", 4),
+                    ("Ice", 5),
+                    ("Wind", 7),
+                    ("Rock", 8),
+                ],
+            ),
+            (
+                SEAL_BATTLE_TYPE,
+                &[("KEEP_ALIVE", 0), ("KILL_MONSTER", 1), ("ENERGY_CHARGE", 2)],
+            ),
+            (
+                MULTISTAGE_PLAY_TYPE,
+                &[
+                    ("None", 0),
+                    ("Mechanicus", 1),
+                    ("FleurFair", 2),
+                    ("BounceConjuring", 4),
+                    ("Chess", 5),
+                    ("IrodoriChess", 6),
+                    ("CharAmusement", 7),
+                ],
+            ),
+            (
+                MULTISTAGE,
+                &[
+                    ("MechanicusBuild", 0),
+                    ("MechanicusKill", 1),
+                    ("MechanicusFlipCard", 2),
+                    ("Idle", 3),
+                    ("FleurFairGallery", 4),
+                    ("FleurFairBoss", 5),
+                    ("FleurFairPreview", 6),
+                    ("ChessBuild", 7),
+                    ("ChessKill", 8),
+                    ("IrodoriChessBuild", 9),
+                    ("IrodoriChessKill", 10),
+                    ("CharAmusementGallery", 11),
+                    ("CharAmusementPreview", 12),
+                ],
+            ),
+            (
+                GALLERY_PROGRESS_SCORE_UI_TYPE,
+                &[
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_NONE", 0),
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_BUOYANT_COMBAT", 1),
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_SUMO_STAGE", 2),
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_DIG", 3),
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_CRYSTAL_LINK", 4),
+                    ("GALLERY_PROGRESS_SCORE_UI_TYPE_TREASURE", 5),
+                ],
+            ),
+            (
+                GALLERY_PROGRESS_SCORE_TYPE,
+                &[
+                    ("GALLERY_PROGRESS_SCORE_NONE", 1),
+                    ("GALLERY_PROGRESS_SCORE_NO_DEGRADE", 1),
+                ],
+            ),
+            (EXHIBITION_PLAY_TYPE, &[("Challenge", 0), ("Gallery", 1)]),
+        ];
+        for (table, members) in official {
+            assert_eq!(table.members, members, "{}", table.name);
+            let installed = SANDBOX_TABLES
+                .iter()
+                .any(|sandbox| sandbox.name == table.name);
+            assert!(installed, "{} is not in SANDBOX_TABLES", table.name);
+        }
     }
 }

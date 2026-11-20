@@ -2166,3 +2166,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   now reload the terrain through 039. Tests
   `a_cutscene_goes_to_the_scene_and_a_second_is_refused_while_one_waits` and
   `a_waiting_cutscene_raises_cutscene_end_on_its_group`, seen failing on a `todo!()` stub first.
+- [11-20-2026] (02:23:48) For the quest bindings: their results were compared against a
+  `QuestState` table the sandbox never installed, so every such condition raised on a nil global
+  (the prologue's Paimon region, 35100, among them). 046's `consts.rs` now installs `QuestState`
+  with the official 3.4 codes, and `the_quest_state_table_holds_player_quest_codes` in
+  `quest.rs` pins it to player-quest's `QuestState`.

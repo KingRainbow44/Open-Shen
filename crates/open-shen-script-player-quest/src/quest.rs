@@ -123,6 +123,7 @@ mod tests {
     use open_shen_lua::ScriptEvent;
     use open_shen_player_quest::state::QuestState;
     use open_shen_types::EntityCategory;
+    use open_shen_world_group::consts::QUEST_STATE;
     use open_shen_world_scene::kind::SceneKind;
 
     use crate::testing::{GUEST, Harness, OWNER};
@@ -130,6 +131,25 @@ mod tests {
     const STATES: &str = "\
 Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 90101))
 Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
+
+    #[test]
+    fn the_quest_state_table_holds_player_quest_codes() {
+        let states = [
+            ("NONE", QuestState::None),
+            ("UNSTARTED", QuestState::Unstarted),
+            ("UNFINISHED", QuestState::Unfinished),
+            ("FINISHED", QuestState::Finished),
+            ("FAILED", QuestState::Failed),
+        ];
+        assert_eq!(QUEST_STATE.members.len(), states.len());
+        for (name, state) in states {
+            let member = QUEST_STATE
+                .members
+                .iter()
+                .find(|(member, _)| *member == name);
+            assert_eq!(member.map(|(_, code)| *code), Some(state as i64), "{name}");
+        }
+    }
 
     #[test]
     fn get_quest_state_reads_the_avatar_player_and_0_without_one_in_the_scene() {

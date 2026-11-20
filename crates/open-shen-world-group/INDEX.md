@@ -20,7 +20,9 @@ and the save parts.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
 - `src/consts.rs`: `EventType` (official 3.4 codes), `RegionShape`, `GroupKillPolicy`,
   `FlowSuitePolicy`, the sandbox constant tables (`FatherChallengeProperty`,
-  `ChallengeEventMarkType` among them) and `SANDBOX_TABLES`.
+  `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
+  - [ ] **In-game:** on a fresh account, walk up to Paimon after the opening rescue cutscene;
+    quest 35100 finishes, 35101 starts and Paimon flies ahead with a quest marker.
 - `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group` (the
   last owner leaving clears the group's save, as does unregistering a `dynamic_load` group no
   one holds, the login reset's case), the daily task group calls; the first registration's
