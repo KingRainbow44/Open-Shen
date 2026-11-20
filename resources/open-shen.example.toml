@@ -117,6 +117,10 @@ auto_pass_hours = 72
 [game.daily]
 utc_offset_minutes = 0
 
+[game.dungeon]
+single_only_in_co_op = false
+forbid_restart = false
+
 [game.player.bag]
 legendary_key_limit = 3
 
