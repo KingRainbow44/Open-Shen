@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use serde::de::IgnoredAny;
+use serde_json::Value;
 use tracing::debug;
 
 use crate::binout::entity::EntityAbility;
@@ -10,6 +10,7 @@ use crate::json::read_json;
 use crate::pack::{Depth, PackDir, join};
 
 const ABILITY_GROUP_DIR: &str = "BinOutput/AbilityGroup";
+const TARGET_TYPE: &str = "abilityGroupTargetType";
 
 /// Every `BinOutput/AbilityGroup/**` group by name, as official `findAbilityGroupConfig`.
 #[derive(Debug, Default)]
@@ -25,36 +26,26 @@ pub struct AbilityGroup {
 }
 
 /// 7.2 mixes other data into some group files: whole lists, and stray keys beside the groups.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum GroupFile {
-    Groups(BTreeMap<String, GroupEntry>),
-    Other(IgnoredAny),
-}
+fn file_groups(path: &str, file: Value) -> Result<BTreeMap<String, AbilityGroup>, PackError> {
+    let Value::Object(entries) = file else {
+        return Ok(BTreeMap::new());
+    };
 
-/// A group is an object with `abilityGroupTargetType`; every stray 7.2 entry lacks it.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum GroupEntry {
-    Group(AbilityGroup),
-    Other(IgnoredAny),
-}
-
-impl GroupFile {
-    fn into_groups(self) -> BTreeMap<String, AbilityGroup> {
-        let Self::Groups(entries) = self else {
-            return BTreeMap::new();
-        };
-
-        let mut groups = BTreeMap::new();
-        for (name, entry) in entries {
-            if let GroupEntry::Group(group) = entry {
-                groups.insert(name, group);
-            }
+    let mut groups = BTreeMap::new();
+    for (name, entry) in entries {
+        // A group is an object with `abilityGroupTargetType`; every stray 7.2 entry lacks it.
+        if entry.get(TARGET_TYPE).is_none() {
+            continue;
         }
-
-        groups
+        let group = serde_json::from_value(entry).map_err(|error| PackError::Entry {
+            path: path.to_owned(),
+            key: name.clone(),
+            message: error.to_string(),
+        })?;
+        groups.insert(name, group);
     }
+
+    Ok(groups)
 }
 
 impl AbilityGroupTable {
@@ -95,8 +86,9 @@ impl AbilityGroupTable {
         let mut files = Vec::new();
         let mut errors = Vec::new();
         for name in names {
-            match read_json::<GroupFile>(pack, &join(ABILITY_GROUP_DIR, &name)) {
-                Ok(file) => files.push(file.into_groups()),
+            let path = join(ABILITY_GROUP_DIR, &name);
+            match read_json(pack, &path).and_then(|file| file_groups(&path, file)) {
+                Ok(groups) => files.push(groups),
                 Err(error) => errors.push(error),
             }
         }
@@ -137,9 +129,7 @@ mod tests {
     }"#;
 
     fn groups(text: &str) -> BTreeMap<String, AbilityGroup> {
-        serde_json::from_str::<GroupFile>(text)
-            .unwrap()
-            .into_groups()
+        file_groups("Girl.json", serde_json::from_str(text).unwrap()).unwrap()
     }
 
     fn ability(name: &str, override_name: &str) -> EntityAbility {
@@ -187,6 +177,25 @@ mod tests {
         for stray in ["BFEAKGELHBP", "events", "AKKBJBFAKOF", "cdGroupConfigMap"] {
             assert_eq!(table.get(stray), None, "{stray}");
         }
+    }
+
+    #[test]
+    fn a_malformed_group_is_an_error_naming_the_file_and_key() {
+        let text = r#"{"Avatar_Player_AbilityGroup_Girl_Common": {
+            "abilityGroupTargetType": "ABILITY_GROUP_TARGET_AVATAR",
+            "targetAbilities": null
+        }}"#;
+
+        let error = file_groups("Girl.json", serde_json::from_str(text).unwrap()).unwrap_err();
+
+        let PackError::Entry { path, key, message } = &error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(
+            (path.as_str(), key.as_str()),
+            ("Girl.json", "Avatar_Player_AbilityGroup_Girl_Common")
+        );
+        assert!(message.contains("null"), "{message}");
     }
 
     #[test]
