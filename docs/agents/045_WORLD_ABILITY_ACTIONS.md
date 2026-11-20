@@ -1929,3 +1929,6 @@ the design above, official is built:
 - [11-20-2026] (12:29:21) Phlogiston balls built as the 12:17:05 design, both tests seen failing
   first; the in-game check is recorded unticked on world-gadget's `src/elem_ball.rs`, not run.
   The `DropSubfield` executor is registered from world-gadget (049).
+- [11-20-2026] (12:52:25) Review fixes: a second unticked in-game check on world-gadget's
+  `src/elem_ball.rs` covers the monster source: a Hookwalker Primo's exploding fireball
+  (`baseEnergy` 20, material 2030) drops one red phlogiston ball. Not run.

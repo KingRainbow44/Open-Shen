@@ -383,6 +383,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   getter's body and member are not in the 3.4 decompile, no 3.4 `CONST_VALUE_*` name matches, and
   no 7.2 `ConstValueExcelConfigData` row holds it, so the value comes only from the recording
   above. Surround drops wait on it.
+- `[11-20-2026]` 049: subfield drops stand in every player in the creature's scene for
+  `getDropSurroundPlayers`, a superset of the unrecovered range; none in the scene drops nothing.
 
 ### Item output limits
 

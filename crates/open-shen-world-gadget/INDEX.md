@@ -99,6 +99,9 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** as Kachina in Natlan, drill a glowing phlogiston rock pile
     (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`) with her skill until it breaks; two
     red phlogiston balls (item 2030) drop where it stood and can be picked up.
+  - [ ] **In-game:** in Natlan, fight a Hookwalker Primo (`Monster_Natsaurus_Hookwalker_Primo`)
+    until its fireball explodes (`Monster_Natsaurus_Hookwalker_Primo_FireBall_01`); one red
+    phlogiston ball (item 2030) drops there and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -358,12 +361,13 @@ monster weapons and the monster death pipeline.
     gadget; the gadget switches state for both players.
 - `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
   017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
-  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`; a
-  monster's `drop_owners`, else the world owner) for the seam to roll; and the `DropSubfield`
-  ability action on a gadget or monster target. No per-player daily count or guest ban.
+  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`;
+  owners every player in its scene, none drops nothing) for the seam to roll; and the
+  `DropSubfield` ability action on a gadget or monster target. No per-player daily count or
+  guest ban. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
   - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
-    breaks; the iron chunks drop where it stood and can be picked up. Needs a pack carrying
-    `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
+    breaks; the iron chunks drop where it stood and can be picked up. Cannot run until the pack
+    carries `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

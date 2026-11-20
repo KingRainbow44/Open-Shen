@@ -807,6 +807,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
    `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
 2. Answered (human, 2026-11-19): `PLATFORM_ARRIVAL` for a routed monster is a hook world-gadget
    installs into world-group's handler (`MemberBuilders::arrival_point`), see Progress.
+3. Which `maxCount` do seeded `Server/EntityDropSubfield.json` rows carry until
+   079#subfield-drops is recorded? The fan-made seeds have none, the loader requires it, and
+   official 0 means the entity never drops. Recommended: 1 for ore veins, which drop once per
+   break.
 
 ## Progress
 
@@ -1065,8 +1069,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     or a name the row lacks refuses. Else the drop id at the entity's `CreatureLevel` (1 without
     one) is emitted as `SubfieldDropped { origin, drop, owners }`, reason `SUBFIELD_DROP` and born
     from 048's `drop_origin`; a level with no row drops nothing but still counts, as official.
-    Owners: a monster's `drop_owners`, else the world owner (official `getDropSurroundPlayers`,
-    whose range is unrecovered, 079#drop-landing-and-spread-constants). The `DropSubfield`
+    Owners: every player in the entity's scene, gadget or monster (official
+    `getDropSurroundPlayers`, whose range is unrecovered, 079#drop-landing-and-spread-constants);
+    none in the scene drops and counts nothing, as official's empty `player_vec`. The `DropSubfield`
     executor runs it on a gadget or monster target. `GadgetDieHooks` run in `death.rs` after
     `GadgetDied` and before the dead gadget leaves, as official runs `OnDie` before `VISION_DIE`.
   - Script-world-gadget: a die hook runs the controller's `OnDie` with element and strike type 0
@@ -1096,3 +1101,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `CreatureLevel` is 1. The die context gets no group, as official's `OnDie` `ScriptContext`
   sets only the scene. In-game check recorded unticked on world-gadget's `src/subfield.rs`; not
   run, and it waits on a pack carrying both overlays.
+- [11-20-2026] (12:52:25) Review fixes: subfield owners are every player in the entity's scene for
+  gadgets and monsters, the nearest superset of official `getDropSurroundPlayers` (079), and an
+  empty scene drops and counts nothing; the fixture pack load assertion was seen failing with the
+  subfield read stubbed to `SubfieldDrops::default()`, then passing restored; Open question 3
+  asks for the seeded `maxCount`. The loader and executor are built but inert on the 7.2 pack,
+  which carries neither `Server/DropSubfield.json` nor `Server/EntityDropSubfield.json`.
