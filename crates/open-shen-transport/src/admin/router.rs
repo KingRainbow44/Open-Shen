@@ -325,7 +325,7 @@ impl AdminRouter {
         }
     }
 
-    /// Multi queues it for the next login and pushes it to a game that took the player since.
+    /// Queued by multi for the next login; a maybe-queued add is resent once under the same id.
     async fn queue_grant(
         &self,
         scope: &Scope,
@@ -344,10 +344,18 @@ impl AdminRouter {
                 op: Some(offline_op::Op::GrantItems(grant)),
                 ..OfflineOp::default()
             }),
+            request_id: rand::random::<u64>().max(1),
             ..AddOfflineOpReq::default()
         };
         let route = multi::OFFLINE_OP_ADD.to(scope, partition.0);
-        let rsp = self.ask(route, &request, "multi").await?;
+        let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
+
+        let context = Context::new_trace();
+        let mut sent = self.broker.request(&route, &request, &context).await;
+        if sent.as_ref().is_err_and(maybe_queued) {
+            sent = self.broker.request(&route, &request, &context).await;
+        }
+        let rsp = sent.map_err(|error| broker_error("multi", error))?;
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(vec!["queued for next login".to_owned()]),
@@ -666,6 +674,18 @@ fn check(retcode: i32) -> Result<(), AdminError> {
         retcode if retcode.is_success() => Ok(()),
         retcode => Err(AdminError::Rejected(retcode)),
     }
+}
+
+/// Multi may have queued the op, and dbgate drops a resend under the same request id.
+fn maybe_queued(error: &BrokerError) -> bool {
+    matches!(
+        error,
+        BrokerError::Timeout { .. }
+            | BrokerError::Remote {
+                status: FailStatus::Unavailable,
+                ..
+            }
+    )
 }
 
 fn broker_error(service: &'static str, error: BrokerError) -> AdminError {
@@ -1055,6 +1075,44 @@ mod tests {
             let ran = router(&bus).run(give()).await;
 
             assert_eq!(ran, Err(refused), "{retcode:?}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unsettled_offline_add_is_resent_once_under_the_same_request_id() {
+        for unsettled in [None, Some(FailStatus::Unavailable)] {
+            let bus = InProcessBus::new();
+            let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
+            let _servers = multi_servers(&bus, 2).await;
+            let multi = broker(&bus, ServiceKind::Multi, 1);
+            let route = multi.route_part(&multi::OFFLINE_OP_ADD, owner().0);
+            let mut adds = multi.serve(&route, Delivery::Fanout).await.unwrap();
+            let _audits = answered_audits(&bus).await;
+            let router = router(&bus);
+
+            let multi = tokio::spawn(async move {
+                let first = adds.next().await.unwrap();
+                let mut ids = vec![first.message.request_id];
+                if let Some(status) = unsettled {
+                    first.fail(status, "op maybe queued").await.unwrap();
+                }
+                let second = adds.next().await.unwrap();
+                ids.push(second.message.request_id);
+                second.reply(&AddOfflineOpRsp::default()).await.unwrap();
+
+                ids
+            });
+
+            let ran = router.run(give()).await;
+
+            assert_eq!(
+                ran.unwrap().lines,
+                ["queued for next login"],
+                "{unsettled:?}"
+            );
+            let ids = multi.await.unwrap();
+            assert_ne!(ids[0], 0);
+            assert_eq!(ids[1], ids[0], "{unsettled:?}");
         }
     }
 
