@@ -179,6 +179,7 @@ fn pack() -> ResourcePack {
         id: PERSISTENT_DUNGEON,
         scene_type: SceneType::Dungeon,
         subtype: "SCENE_SUB_TYPE_PERSISTENT_DUNGEON".into(),
+        ..SceneRow::default()
     }])
     .collect();
     let waypoint = ScenePoint {
