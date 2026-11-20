@@ -2181,3 +2181,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `Group::delEntity` records every disappearance of a current-suite member, so
   `RemoveEntityByConfigId` and the other `DeathKind::Removed` paths leave a dead record there; here
   only kills and 048's `record_left` record.
+- [11-20-2026] (07:13:04) Review fixes on `fix/world-group-dead-record-gate`: load step 3's
+  `cleanBin` also clears `SuiteState::extra`, as official `cleanBin` drops `trigger_map_`.
+  Without it, a load that switched suite restored a saved extra suite's triggers, regions and
+  NPCs while its monsters and gadgets, whose saves `cleanBin` had just dropped, never came back.
+  Test `a_load_onto_another_suite_drops_the_extra_suites`, seen failing first.
