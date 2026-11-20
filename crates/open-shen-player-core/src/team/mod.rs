@@ -46,7 +46,7 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// Official formal teams 1 to 4 and backups up to 10; the cooldown and name length are 7.2's.
+/// Formal teams 1 to 4 and backups up to 20 (7.x; official 3.4 stops at 10); the rest are 7.2's.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamRules {
     pub team_size: usize,
@@ -61,7 +61,7 @@ impl Default for TeamRules {
         Self {
             team_size: 4,
             default_teams: 4,
-            max_teams: 10,
+            max_teams: 20,
             change_avatar_cd: Duration::from_secs(1),
             name_max_chars: 16,
         }

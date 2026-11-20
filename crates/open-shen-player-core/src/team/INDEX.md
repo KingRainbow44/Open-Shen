@@ -22,5 +22,5 @@ The `player-core/teams` part: team presets and the active team written into the 
 - `presets.rs`: The official team requests past the scene checks: `set_up_team`, `choose_team`,
   `change_avatar` (with the switch cooldown in `LastAvatarChange`), `replace_current` (official
   `replaceWithAliveAvatar`'s switch, no cooldown and no life check), `rename` (official
-  `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 10,
+  `checkStrUtf8Len` on the trimmed name), `add_backup` and `del_backup` (backup ids 5 to 20,
   each change sends `AvatarTeamAllDataNotify` with the current team id).
