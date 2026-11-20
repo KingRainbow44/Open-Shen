@@ -4,6 +4,7 @@ mod archive;
 mod area;
 mod binout;
 mod config;
+mod environment_zone;
 mod error;
 mod excel;
 pub mod formula;
@@ -59,6 +60,7 @@ pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteTy
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
+pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER};
 pub use error::{LoadError, PackError};
 pub use excel::ability_prop::{AbilityPropRow, AbilityProps};
 pub use excel::avatar::{

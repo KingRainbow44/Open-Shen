@@ -88,6 +88,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
+- `environment_zone.rs`: `EnvironmentZones` from `Scripts/Scene/<N>/scene<N>_environment.json`
+  (`EnvironmentZone` with `zone_bits`, the OR of `eventTypeList`) and `find` (official
+  `findConfigEnvironmentZone`), `ZONE_AMBUSH_MONSTER`.
 - `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
   for a bad entry of a keyed file) and `LoadError`.
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the

@@ -12,7 +12,8 @@ use open_shen_resources::{
     PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
     QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind,
     SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
+    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -638,6 +639,14 @@ fn assert_fixture_scene_rows(resources: &ResourcePack) {
     );
     assert!(weather.areas[&9].holds_height(400.0));
     assert!(!weather.areas[&9].holds_height(99.0));
+    let zones = &scene.environment_zones[&SceneId(3)];
+    let ambush = zones.find(4, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER);
+    assert_eq!(ambush.map(|zone| zone.zone_bits), Some(ZONE_AMBUSH_MONSTER));
+    assert!(
+        zones
+            .find(5, Vec3::new(100.0, 0.0, 150.0), ZONE_AMBUSH_MONSTER)
+            .is_none()
+    );
 }
 
 #[test]
@@ -1737,6 +1746,13 @@ fn the_real_pack_scene_rows_match_the_7_2_data() {
     assert!(!area1.contains(Vec3::new(2400.0, 0.0, -2550.0)));
     assert!(scene.world_area_shapes[&SceneId(1)].level1.is_empty());
     assert_eq!(scene.weather_areas.len(), 85);
+    assert_eq!(scene.environment_zones.len(), 3);
+    let teyvat_zones = &scene.environment_zones[&SceneId(3)];
+    let ambush = teyvat_zones
+        .zones
+        .iter()
+        .filter(|zone| zone.zone_bits & ZONE_AMBUSH_MONSTER != 0);
+    assert_eq!(ambush.count(), 10);
     let teyvat = &scene.weather_areas[&SceneId(3)];
     assert_eq!(teyvat.areas.len(), 348);
     let area1001 = &teyvat.areas[&1001];
