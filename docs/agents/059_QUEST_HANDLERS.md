@@ -1627,9 +1627,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   060's `TRANS_SCENE_DUMMY_POINT`, `quest-report` on the 7.2 pack: mains blocked by an unsupported
   type 837 -> 796, startable mains 99 -> 102 (2012, 2017 and 2020, each blocked only by
   `UNLOCK_AVATAR_TEAM` before; none of them locks the team).
-- [11-20-2026] (08:40:05) Slice B part 2 review fixes: world-combat's `revive` now clears a pending
-  `ReviveAfterDie`, so a team revive before the die animation ends no longer leaves an unearned
-  in-place revive for the next death (test `a_revive_spends_a_pending_ability_revive`, seen
-  failing first). `ReviveTeam` acts on the field avatars in whatever world the player is in, as
+- [11-20-2026] (08:40:05) Slice B part 2 review fixes: `revive` leaves a pending `ReviveAfterDie`
+  alone, as official keeps the flag until the next `procAfterAvatarDie` or logout (a first-round
+  change clearing it was reverted as stricter than official). `ReviveTeam` acts on the field avatars in whatever world the player is in, as
   official `foreachMyAvatarInSceneTeam`; only the talk exec's transfer is limited to the own
   world. The 054 intent names this plan listed are replaced by the ones pushed; 032 lists both.

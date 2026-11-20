@@ -730,8 +730,8 @@ Emitted (mechanism 1; types in 039's `events.rs`):
 - `TransPointUnlocked { uid, scene_id, point_id }`: 032 routes it to player-core.
 - `AvatarSwitched { uid, from, to }`, `SceneTeamChanged { uid }`.
 
-Executed for others: 032's `TransferPlayer` and `TransferToScenePoint` executors call
-`begin_transfer`. Transactions in 032 call `can_transfer`, `can_change_team`, `can_change_equip`,
+Executed for others: 032's `TransferToScenePoint` executor calls `begin_transfer` (054's
+`TransferPlayer` has no executor yet). Transactions in 032 call `can_transfer`, `can_change_team`, `can_change_equip`,
 `check_point_reach`, `revive_destination` (mechanism 5); 033 calls `is_entering`,
 `in_own_main_world`, `in_dungeon` and `jump_in_place`; 053 calls `move_avatar_by_point_array`.
 Higher world crates call `set_team_override`, `clear_team_override` and `set_return_location`

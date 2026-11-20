@@ -630,7 +630,8 @@ A consumer crate that needs a value from the other side at the moment it evaluat
 loaded gadget's state, the game clock) defines a `Resource` of function pointers whose defaults
 stand in until the seam installs the real functions over `&World`. Nothing is cached, so nothing
 goes stale between events. Built: 058's `WorldReads` (`location`, `level_tags`, `gadget_state`,
-`game_minutes`, `group_scene`, `cur_avatar_on_scene`, `reaches_group`), installed by
+`game_minutes`, `group_scene`, `cur_avatar_on_scene`, `reaches_group`, `cur_dungeon`,
+`dummy_point`, `own_world`), installed by
 `seam/quest.rs`.
 
 ### Crossing 1: player scene state
