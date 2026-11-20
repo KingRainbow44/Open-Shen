@@ -28,7 +28,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (an unknown or unsupported cond is false).
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
-  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`.
+  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
+  `PRESENT_AT_SPECIFIC_SCENE` (the player's scene is `params[0]`).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
@@ -80,9 +81,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
-  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
+  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
+  never resets it).
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
+  - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the
+    player is still in scene 20299; it finishes at once, without leaving and entering again.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -316,7 +320,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with a first check at once.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
-  scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s
+  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts), `lua_notify` (official `onLuaNotifyQuest`'s
   content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,

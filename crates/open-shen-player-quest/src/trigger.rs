@@ -106,7 +106,10 @@ pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
         QuestTrigger::LevelTag { .. } => {
             accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
         }
-        QuestTrigger::EnterScene { .. } => set_unsettled(world, player, None),
+        QuestTrigger::EnterScene { .. } => {
+            set_unsettled(world, player, None);
+            accept_by_cond(world, player, QuestCondType::PresentAtSpecificScene, None);
+        }
         QuestTrigger::EnterDungeon { dungeon_id } => set_unsettled(world, player, Some(dungeon_id)),
         QuestTrigger::FinishDungeon { dungeon_id } => {
             set_unsettled(world, player, None);
@@ -249,7 +252,7 @@ fn item_changed(world: &mut World, player: Entity, item: ItemId, change: ItemCha
 mod tests {
     use open_shen_player_core::item::grant;
     use open_shen_proto::game::ActionReasonType;
-    use open_shen_types::ItemCount;
+    use open_shen_types::{ItemCount, Vec3};
 
     use super::*;
     use crate::api::state;
@@ -257,7 +260,7 @@ mod tests {
     use crate::handler::Handlers;
     use crate::reads::WorldReads;
     use crate::state::QuestState;
-    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL, TAG_QUEST};
+    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL, PRESENT_QUEST, TAG_QUEST};
 
     fn with_built_conds() -> Harness {
         let mut harness = Harness::new();
@@ -287,6 +290,31 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, TAG_QUEST),
             QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn entering_a_scene_accepts_quests_waiting_on_being_there() {
+        let mut harness = with_built_conds();
+        let entered = QuestTrigger::EnterScene {
+            scene_id: SceneId(20299),
+            kind: Entered::Other,
+        };
+
+        trigger(&mut harness.world, harness.player, entered);
+        harness.settle();
+        assert!(harness.book().quest(PRESENT_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+        trigger(&mut harness.world, harness.player, entered);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, PRESENT_QUEST),
+            QuestState::Unfinished
         );
     }
 

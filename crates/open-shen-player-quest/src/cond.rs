@@ -35,6 +35,15 @@ const fn official(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) ->
     }
 }
 
+const fn recovered(kind: QuestCondType, eval: fn(&CondCx, &QuestCond) -> bool) -> CondHandler {
+    CondHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        eval,
+    }
+}
+
 /// Sorted by kind, the enum's declaration order; a test keeps it so.
 pub(crate) static CONDS: &[CondHandler] = &[
     official(QuestCondType::StateEqual, state::state_equal),
@@ -88,6 +97,10 @@ pub(crate) static CONDS: &[CondHandler] = &[
         items::history_got_any_item,
     ),
     official(QuestCondType::SceneLevelTagEq, player::scene_level_tag_eq),
+    recovered(
+        QuestCondType::PresentAtSpecificScene,
+        player::present_at_specific_scene,
+    ),
 ];
 
 pub fn cond_handler(kind: QuestCondType) -> Option<&'static CondHandler> {
@@ -231,6 +244,8 @@ mod tests {
         QuestContentType::PresentAtSpecificScene,
     ];
 
+    const RECOVERED_CONDS: [QuestCondType; 1] = [QuestCondType::PresentAtSpecificScene];
+
     const RECOVERED_EXECS: [QuestExecType; 1] = [QuestExecType::BatchSetQuestVar];
 
     const TALK_EXECS: [QuestExecType; 4] = [
@@ -370,7 +385,7 @@ mod tests {
         }
         assert_eq!(
             CONDS.len(),
-            M5_CONDS.len() + TALK_CONDS.len() + TASK_CONDS.len()
+            M5_CONDS.len() + TALK_CONDS.len() + TASK_CONDS.len() + RECOVERED_CONDS.len()
         );
         for kind in M5_CONTENTS {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
@@ -433,6 +448,10 @@ mod tests {
         let handlers = Handlers::BUILT;
         let recovered = Some(Provenance::Recovered);
 
+        for kind in RECOVERED_CONDS {
+            let provenance = handlers.cond(kind).map(|handler| handler.provenance);
+            assert_eq!(provenance, recovered, "{kind:?}");
+        }
         for kind in RECOVERED_CONTENTS {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, recovered, "{kind:?}");

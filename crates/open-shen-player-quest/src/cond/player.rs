@@ -56,9 +56,18 @@ pub(super) fn scene_level_tag_eq(cx: &CondCx, cond: &QuestCond) -> bool {
     (WorldReads::of(cx.world).level_tags)(cx.world, cx.player).contains(&tag)
 }
 
+/// Recovered from content `PRESENT_AT_SPECIFIC_SCENE`: the player's scene is `params[0]`.
+pub(super) fn present_at_specific_scene(cx: &CondCx, cond: &QuestCond) -> bool {
+    let Some((scene_id, _)) = (WorldReads::of(cx.world).location)(cx.world, cx.player) else {
+        return false;
+    };
+    cond.params.first() == Some(&i64::from(scene_id.0))
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_resources::{QuestCondType, TypeName};
+    use open_shen_types::{SceneId, Vec3};
 
     use super::*;
     use crate::testing::{Harness, MAIN};
@@ -109,6 +118,33 @@ mod tests {
             &cx,
             &cond(QuestCondType::OpenStateEqual, &[1, 0])
         ));
+    }
+
+    #[test]
+    fn present_at_specific_scene_holds_only_in_its_scene() {
+        let mut harness = Harness::new();
+        let present = cond(QuestCondType::PresentAtSpecificScene, &[20299, 0]);
+        let holds = |harness: &Harness| {
+            let cx = CondCx {
+                world: &harness.world,
+                player: harness.player,
+                main: MAIN,
+            };
+            present_at_specific_scene(&cx, &present)
+        };
+        assert!(!holds(&harness));
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert!(holds(&harness));
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(3), Vec3::default())),
+            ..WorldReads::default()
+        });
+        assert!(!holds(&harness));
     }
 
     #[test]
