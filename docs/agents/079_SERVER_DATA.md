@@ -854,10 +854,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Why server-side:** official loads them only in its two path services, and the client asks
   the server for these paths. Whether the 7.2 client's assets carry the same meshes is unchecked.
 - **Packets:** `QueryPathReq` (up, 2302) and `QueryPathRsp` (down, 2377), sent while monsters
-  chase and path around obstacles and when quest navigation (V) runs; `ToTheMoonQueryPathReq`
-  (up, unmapped in 7.2) and `ToTheMoonQueryPathRsp` (down, 6156), sent by flying or swimming
-  monsters; `ObstacleModifyNotify` (up, 2330) and `ToTheMoonObstaclesModifyNotify` (up, 6108)
-  for the dynamic obstacles each query ran against.
+  chase and path around obstacles; quest navigation (V) is expected to send it, unconfirmed until
+  the `seam/INDEX.md` V check shows `QueryPathReq` on 2302. `ToTheMoonQueryPathReq` (up, unmapped
+  in 7.2; AstaPS's 7.2 opcode table names 6111, unconfirmed against the maintainer-supplied 7.2
+  version dump) and `ToTheMoonQueryPathRsp` (down, 6156), sent by flying or swimming monsters;
+  `ObstacleModifyNotify` (up, 2330) and `ToTheMoonObstaclesModifyNotify` (up, 6108) for the
+  dynamic obstacles each query ran against.
 - **Derivation:** pair each request and reply by `query_id`; `scene_id`, `source_pos` and
   `destination_pos` with the reply's `corners` and `query_status` give one sampled path over the
   mesh, and `ToTheMoonQueryPathRsp.index_list` the voxel cells it crossed. Many recordings per

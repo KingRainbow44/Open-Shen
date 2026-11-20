@@ -1528,11 +1528,22 @@ None.
   already names 6949 a widget request.
 - [11-20-2026] (03:29:47) Review fixes on `feat/game-pathfinding-enter-scene`: `pathfinding.rs`
   also answers `QueryPathReq` (2302) with `QueryPathRsp` (2377) and `ToTheMoonQueryPathReq` with
-  `ToTheMoonQueryPathRsp`, so a client told `SUCC` on entry never waits on a path query. Official
+  `ToTheMoonQueryPathRsp`. `QueryPathReq` is answered on every client; `ToTheMoonQueryPathReq`
+  only on v65, v66 and v70, so a 7.2 client told `SUCC` on entry may still wait on it. Official
   walks the scene nav mesh or voxel data (`079#scene-nav-data`); here both echo `query_id` and
-  answer `SUCC` with corners `[source, first destination]`, as Grasscutter and AstaPS do, and a
-  `QueryPathReq` with no destination gets official's 6002
-  `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST`. Unit tested: the two reply builders. The 7.2
-  version dump maps no `ToTheMoonQueryPathReq`, so only older clients reach that handler. The
+  answer `SUCC` with corners `[source, first destination]`, as Grasscutter and AstaPS do, once
+  official's type and destination checks pass (next line). Unit tested: the two reply builders.
+  The 7.2 version dump maps no `ToTheMoonQueryPathReq`; AstaPS's 7.2 opcode table names 6111 as
+  the candidate cmd id, unconfirmed against the maintainer-supplied 7.2 version dump. The
   scene-entry in-game check now needs the replies in the gate trace, and a monster pathing check
   is added.
+- [11-20-2026] (06:06:57) Second review fixes on `feat/game-pathfinding-enter-scene`: both path
+  queries now branch on `query_type` before any path, as official 3.4 does. `QueryPathReq`:
+  `NORMAL` needs exactly one destination and `FIRST_CAN_GO` at least one, else 6002
+  `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST`; any other type, `NONE` included, gets -1.
+  `ToTheMoonQueryPathReq`: any type but `NORMAL` gets -1; an unset destination is read as the
+  origin, as official reads it. Both failures echo `query_id` with status `FAIL`. The 7.2
+  version dump confirms `query_type` as field 9 and adds `OPTION_FIRST_CAN_GO_SUCCESS_ONLY` (3),
+  which official 3.4 lacks and so answers -1. Unit tested: one case per branch. The monster
+  pathing check now looks for an unanswered unknown cmd 6111 instead of `ToTheMoonQueryPathReq`
+  by name.
