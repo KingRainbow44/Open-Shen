@@ -62,6 +62,12 @@ pub enum QuestTrigger {
     },
     /// The whole team died outside a dungeon.
     TeamDead,
+    /// Group Lua's `NotifyQuestWorktopSelection`, to the context's player.
+    WorktopSelect {
+        scene_id: SceneId,
+        group_id: GroupId,
+        config_id: ConfigId,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.

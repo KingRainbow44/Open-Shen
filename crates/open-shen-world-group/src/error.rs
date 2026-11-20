@@ -55,6 +55,10 @@ pub enum GroupError {
     NotAGroup(Entity),
     #[error("{0:?} already runs monster tide {1}")]
     TideExists(Entity, u32),
+    #[error("no monster pool {0}")]
+    NoMonsterPool(u32),
+    #[error("a pool tide of {needed} alive found {found} free points")]
+    PoolTooSmall { needed: u32, found: usize },
     #[error(transparent)]
     Timer(#[from] TimerError),
     #[error(transparent)]

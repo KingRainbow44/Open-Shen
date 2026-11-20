@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
+use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::query::QueryState;
+use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{RegionScript, ScriptEvent};
 use open_shen_types::{EntityCategory, Uid, Vec2, Vec3};
@@ -28,7 +30,21 @@ pub struct ScriptRegion {
 
 /// A non-avatar entity a player drives; it enters regions as itself, with the player's uid.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(on_remove = remember_release)]
 pub struct PlayerControlled(pub Uid);
+
+/// Entities that lost `PlayerControlled` since the last region pass, with the former controller.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct ReleasedControls(Vec<(Entity, Uid)>);
+
+fn remember_release(mut world: DeferredWorld, context: HookContext) {
+    let uid = world
+        .get::<PlayerControlled>(context.entity)
+        .map(|controlled| controlled.0);
+    if let (Some(uid), Some(mut released)) = (uid, world.get_resource_mut::<ReleasedControls>()) {
+        released.0.push((context.entity, uid));
+    }
+}
 
 /// Entities inside the region.
 #[derive(Component, Debug, Default)]
@@ -108,7 +124,8 @@ pub fn update_regions(
         moved.iter(world).filter_map(candidate).collect()
     };
 
-    drop_departed(world);
+    let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
+    drop_departed(world, &released);
     if candidates.is_empty() {
         return;
     }
@@ -159,8 +176,8 @@ fn crossings(world: &mut World, candidates: &[Candidate]) -> Vec<(Entity, usize,
     moves
 }
 
-/// A despawned entity, one that left the scene, or one a player released leaves silently.
-fn drop_departed(world: &mut World) {
+/// A despawned entity or one that left the scene leaves silently; a released one raises LEAVE.
+fn drop_departed(world: &mut World, released: &[(Entity, Uid)]) {
     let mut regions = world.query::<(Entity, &InScene, &RegionMembers)>();
     let stale: Vec<(Entity, Entity)> = regions
         .iter(world)
@@ -174,12 +191,40 @@ fn drop_departed(world: &mut World) {
         })
         .collect();
     for (region, member) in stale {
+        if let Some(candidate) = released_in_scene(world, released, member, region) {
+            apply_move(world, region, &candidate, RegionMove::Leave);
+            continue;
+        }
+
         let heir = switched_to(world, member, region);
         if let Some(mut members) = world.get_mut::<RegionMembers>(region) {
             members.0.remove(&member);
             members.0.extend(heir);
         }
     }
+}
+
+/// Official 3.4 lets no non-avatar enter, so a release, still in the scene, leaves as a walk out.
+fn released_in_scene(
+    world: &World,
+    released: &[(Entity, Uid)],
+    member: Entity,
+    region: Entity,
+) -> Option<Candidate> {
+    let (_, uid) = released.iter().find(|(entity, _)| *entity == member)?;
+    let scene = world.get::<InScene>(region)?.scene;
+    let in_scene = world.get::<InScene>(member)?;
+    if in_scene.scene != scene {
+        return None;
+    }
+
+    Some(Candidate {
+        entity: member,
+        scene,
+        pos: world.get::<Transform>(member)?.pos,
+        kind: world.get::<EntityKind>(member)?.0,
+        controller: Some(*uid),
+    })
 }
 
 fn stays(world: &World, member: Entity, scene: Entity) -> bool {
@@ -368,11 +413,13 @@ regions = {
 triggers = {
     { config_id = 11, name = "monster_in", event = EventType.EVENT_ENTER_REGION, source = "2", action = "action_enter", trigger_count = 0 },
     { config_id = 12, name = "any_in", event = EventType.EVENT_ENTER_REGION, source = "0", action = "action_any", trigger_count = 0 },
+    { config_id = 13, name = "any_out", event = EventType.EVENT_LEAVE_REGION, source = "0", action = "action_out", trigger_count = 0 },
 }
 init_config = { suite = 1 }
-suites = { { monsters = { 5 }, regions = { 1, 2 }, triggers = { "monster_in", "any_in" }, rand_weight = 100 } }
+suites = { { monsters = { 5 }, regions = { 1, 2 }, triggers = { "monster_in", "any_in", "any_out" }, rand_weight = 100 } }
 function action_enter(context, evt) Record(context, "enter " .. evt.param1 .. " " .. evt.param2) end
 function action_any(context, evt) Record(context, "any " .. evt.param1 .. " " .. evt.param2) end
+function action_out(context, evt) Record(context, "out " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.uid) end
 "#;
 
     fn inside_of(harness: &Harness, group: Entity, region: u32) -> Vec<Entity> {
@@ -416,7 +463,7 @@ function action_any(context, evt) Record(context, "any " .. evt.param1 .. " " ..
     }
 
     #[test]
-    fn a_player_controlled_monster_enters_regions_and_leaves_them_when_released() {
+    fn a_player_controlled_monster_released_in_a_region_raises_leave_region() {
         let (mut harness, _, group) = sources_world();
         let monster = harness.member(group, MemberKind::Monster, 5).unwrap();
         harness
@@ -437,6 +484,26 @@ function action_any(context, evt) Record(context, "any " .. evt.param1 .. " " ..
             .entity_mut(monster)
             .remove::<PlayerControlled>();
         harness.tick();
+        assert!(inside_of(&harness, group, 1).is_empty());
+        assert_eq!(harness.log(), [format!("7 out 1 2 {}", OWNER.0)]);
+        let left = harness.events::<PlayerEnteredRegion>().pop().unwrap();
+        assert_eq!((left.uid, left.movement), (OWNER, RegionMove::Leave));
+    }
+
+    #[test]
+    fn a_player_controlled_monster_despawned_in_a_region_leaves_silently() {
+        let (mut harness, _, group) = sources_world();
+        let monster = harness.member(group, MemberKind::Monster, 5).unwrap();
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(PlayerControlled(OWNER));
+        harness.walk(monster, Vec3::new(503.0, 0.0, 500.0));
+        harness.log();
+
+        harness.world.entity_mut(monster).remove::<InScene>();
+        harness.tick();
+
         assert!(inside_of(&harness, group, 1).is_empty());
         assert!(harness.log().is_empty());
     }

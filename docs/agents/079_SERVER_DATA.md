@@ -367,6 +367,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Tens of split drops, a few co-op kills at growing distances.
 - **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` 048: the two ranges are one. Official `Scene::getDropSurroundPlayers(pos)` takes
+  `ConstValueExcelConfigMgr::getKillDropSightRange()` and keeps each scene player whose current
+  avatar is strictly closer than it in 3D (`getAvatarsInRange`, a dead avatar included). The
+  getter's body and member are not in the 3.4 decompile, no 3.4 `CONST_VALUE_*` name matches, and
+  no 7.2 `ConstValueExcelConfigData` row holds it, so the value comes only from the recording
+  above. Surround drops wait on it.
 
 ### Item output limits
 

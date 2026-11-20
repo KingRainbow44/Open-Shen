@@ -145,3 +145,17 @@ fn with_no_constant_known_every_group_still_extracts() {
     eprintln!("{loaded} scene, block and group scripts loaded");
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+#[test]
+fn the_main_world_monster_pools_extract() {
+    let Some((cache, _)) = preload_pack() else {
+        return;
+    };
+    let mut vm = pack_vm(&cache, &SandboxSpec::default());
+
+    let pools = vm.load_monster_pools(SceneId(3)).unwrap();
+
+    eprintln!("{} monster pools", pools.len());
+    let pool = pools.iter().find(|pool| pool.pool_id == 1004).unwrap();
+    assert!(pool.monsters.iter().all(|monster| monster.tag == 2));
+}

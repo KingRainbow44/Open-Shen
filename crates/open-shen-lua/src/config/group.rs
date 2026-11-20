@@ -49,6 +49,8 @@ pub struct MonsterScript {
     pub ai_config_id: Option<u32>,
     /// Overrides the `MonsterRow` level when set.
     pub vision_level: Option<u32>,
+    /// A pool monster takes only group points whose tag matches this one.
+    pub tag: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +138,14 @@ pub struct PointScript {
     pub config_id: ConfigId,
     pub pos: Vec3,
     pub rot: Vec3,
+    pub tag: u32,
+}
+
+/// One `pools` entry of `scene<N>_monster.pool.lua`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonsterPoolScript {
+    pub pool_id: u32,
+    pub monsters: Vec<MonsterScript>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -330,6 +340,7 @@ fn monster(reader: &TableReader) -> Result<MonsterScript, LuaError> {
         special_name_id: reader.opt("special_name_id")?,
         ai_config_id: reader.opt("ai_config_id")?,
         vision_level: vision_level(reader)?,
+        tag: reader.opt("tag")?.unwrap_or_default(),
     })
 }
 
@@ -440,7 +451,27 @@ fn point(reader: &TableReader) -> Result<PointScript, LuaError> {
         config_id: reader.req::<u32>("config_id")?.into(),
         pos: reader.vec3("pos")?,
         rot: reader.vec3_or_zero("rot")?,
+        tag: reader.opt("tag")?.unwrap_or_default(),
     })
+}
+
+/// Official `SceneScriptConfig::loadMonstersPool`: a level 0 monster spawns at 1.
+pub(crate) fn extract_pools(root: &TableReader) -> Result<Vec<MonsterPoolScript>, LuaError> {
+    let mut pools = Vec::new();
+    for pool in root.list("pools")? {
+        let mut monsters = Vec::new();
+        for entry in pool.list("monsters")? {
+            let mut monster = monster(&entry)?;
+            monster.level = monster.level.max(1);
+            monsters.push(monster);
+        }
+        pools.push(MonsterPoolScript {
+            pool_id: pool.req("pool_id")?,
+            monsters,
+        });
+    }
+
+    Ok(pools)
 }
 
 fn trigger(reader: &TableReader) -> Result<TriggerScript, LuaError> {
@@ -601,6 +632,29 @@ mod tests {
 
     use super::*;
     use crate::vm::test_vm;
+
+    #[test]
+    fn pools_read_each_monster_with_its_tag_and_level_0_as_1() {
+        let source = r#"
+pools = {
+    { pool_id = 1004, monsters = {
+        { config_id = 1004001, monster_id = 25010201, tag = 2, pos = { x = 0, y = 0, z = 0 }, rot = { x = 0, y = 0, z = 0 }, level = 1, ai_config_id = 7 },
+        { config_id = 1004002, monster_id = 25030201, pos = { x = 0, y = 0, z = 0 }, level = 0 },
+    } },
+}
+"#;
+        let path = "Scene/3/scene3_monster.pool.lua";
+        let pools = test_vm(&[(path, source)])
+            .load_monster_pools(SceneId(3))
+            .unwrap();
+
+        assert_eq!(pools.len(), 1);
+        assert_eq!(pools[0].pool_id, 1004);
+        let monsters = &pools[0].monsters;
+        assert_eq!((monsters[0].tag, monsters[0].level), (2, 1));
+        assert_eq!(monsters[0].ai_config_id, Some(7));
+        assert_eq!((monsters[1].tag, monsters[1].level), (0, 1));
+    }
 
     const PATH: &str = "Scene/3/scene3_group133001004.lua";
 
@@ -776,6 +830,7 @@ init_config = { suite = 1 }
                 config_id: ConfigId(250002),
                 pos: Vec3::new(2515.704, 267.611, -1431.277),
                 rot: Vec3::new(0.0, 45.0, 0.0),
+                tag: 0,
             }]
         );
     }

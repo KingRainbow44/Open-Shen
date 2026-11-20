@@ -6,6 +6,7 @@ use open_shen_types::{ConfigId, UnixMillis};
 
 use crate::event::GroupMonstersCleared;
 use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
+use crate::pool_tide::on_pool_member_died;
 use crate::suite::ChestRecords;
 use crate::tide::{MonsterTides, TideState, on_tide_member_died};
 
@@ -91,6 +92,7 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
         }
     }
     on_tide_member_died(world, group, member);
+    on_pool_member_died(world, group, member);
     if death == DeathKind::Killed && from.kind == MemberKind::Monster && group_cleared(world, group)
     {
         let uid = None;

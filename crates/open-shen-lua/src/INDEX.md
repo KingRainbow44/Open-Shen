@@ -14,7 +14,7 @@ reader read, and a `Vm` only loads bytecode from memory.
   logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
   triggers, variables, suites, `InitConfig`, garbage gadgets, flow `suite_disk`); suite and
-  duplicate id cleanup.
+  duplicate id cleanup; `MonsterPoolScript` from a scene's `monster.pool.lua`.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - `config/scene.rs`: `SceneScript`, `BlockScript`, `BlockGroupEntry`, `Replaceable`, and the
@@ -33,7 +33,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   `math.pow`, `os.time`, `os.clock`, `print`, budget-aware `pcall`/`xpcall`, per-environment
   `_G`, and read-only library, constant and installed tables.
 - `vm.rs`: `Vm`, `VmLimits`, `ChunkKey`, `ENVS_REGISTRY`; memory limit, instruction budget,
-  `fork`, chunk environments, `reload_chunk`, `load_group_chunk` and `run_chunk_in_call` for a
+  `fork`, chunk environments, `reload_chunk`, `load_monster_pools`, `load_group_chunk` and
+  `run_chunk_in_call` for a
   binding's `&Lua`, `seal_globals`, `condition`, `action` and positional `call_with_args` calls.
   - [ ] **In-game:** teleport to a waypoint next to a group whose chest unlocks after its monsters
     die, kill the monsters; the chest changes to its unlocked state and opens.

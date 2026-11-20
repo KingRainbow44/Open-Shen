@@ -78,7 +78,7 @@ The game server: world tasks, login and save, offline operations.
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
-  (the startup `Vm` with the group and gadget constant tables).
+  (the startup `Vm` with the group and gadget constant tables, and scene 3's monster pools).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
     anemoculus in a group without monsters; the gadget appears as you approach (the group
     scripts and world-gadget are preset), and the server log has no `no ScriptInputs were

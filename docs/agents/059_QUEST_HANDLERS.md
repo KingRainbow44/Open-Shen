@@ -299,7 +299,7 @@ pub enum QuestTrigger {
     /// From 048's `GadgetDied`.
     GadgetDestroyed { group_id: GroupId, config_id: ConfigId },
     OpenChest { gadget_id: GadgetId },
-    WorktopSelect { group_id: GroupId, config_id: ConfigId, option: u32 },
+    WorktopSelect { scene_id: SceneId, group_id: GroupId, config_id: ConfigId },
     GroupTrigger { group_id: GroupId, config_id: ConfigId },
     GroupCleared { group_id: GroupId },
     GameHour { day: u32, hour: u32 },
@@ -549,7 +549,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `PATTERN_GROUP_CLEAR_MONSTER` | 0 | Event | pattern group id | `GroupCleared` on a pattern group | M5 | - |
 | `UNLOCK_AREA` | 0 | State | scene id, area id | 054 `AreaUnlocked` | M5 | GA |
 | `UNLOCK_TRANS_POINT_WITH_TYPE` | 0 | State | scene id, point type | `UnlockTransPoint`; 057 point list | M5 | - |
-| `WORKTOP_SELECT` | 0 | Event | config id, `param_str` option | `WorktopSelect { config_id, option }` (048) | M5 | GA |
+| `WORKTOP_SELECT` | 0 | Event | `param[0]` 0, `param_str` `"scene,group,config"` | `WorktopSelect { scene_id, group_id, config_id }` (053's `NotifyQuestWorktopSelection`) | M5 | GA |
 | `MAIN_COOP_ENTER_SAVE_POINT` | 665 | State | coop id, save point | 060 hangout (internal) | M5+ | - |
 | `FINISH_ITEM_GIVING` | 596 | Event | giving id | 060 giving (internal) | M5+ | GA |
 | `MAIN_COOP_ENTER_ANY_SAVE_POINT` | 32 | Event | coop id | 060 hangout (internal) | M5+ | - |
@@ -1175,3 +1175,10 @@ None.
   `079#post-34-quest-talk-and-watcher-server-types`.
 - [11-20-2026] (00:52:18) Human decision: the slice A agent pick stands; `WorldReads` instead of
   058's `QuestFacts` is crossing mechanism 8 (001 section 5, 032, 058).
+- [11-20-2026] (01:04:07) `WORKTOP_SELECT` content built for 053's `NotifyQuestWorktopSelection`
+  (human, 2026-11-19, bound in script-world-gadget): `QuestTrigger::WorktopSelect { scene_id,
+  group_id, config_id }` to the context player, matched as official `onWorktopSelect` and
+  `isParamMatch` (`param[0]` 0, `param_str` `"scene,group,config"`); `SelectWorktopOptionReq`
+  drives nothing here, as official. Test
+  `worktop_select_matches_param_0_and_the_scene_group_config_string`, seen failing on a `todo!()`
+  stub. The table row above is corrected (official carries no option).
