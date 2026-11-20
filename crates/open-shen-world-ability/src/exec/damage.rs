@@ -26,7 +26,7 @@ use crate::modifier::Modifiers;
 const UNREAD_PREDICATES: [&str; 2] = ["ByHitBoxType", "ByTargetForwardAndSelfPosition"];
 
 /// 7.2 damage mixins with no 3.4 hook, on the defender's `onBeingHit`.
-const DEFENDER_7_2: [&str; 11] = [
+const DEFENDER_7_2: [&str; 10] = [
     "DamageLoanLendMixin",
     "DamageLoanPayMixin",
     "DamageShareMixin",
@@ -36,7 +36,6 @@ const DEFENDER_7_2: [&str; 11] = [
     "ModifyBeHitDamageCountMixin",
     "ModifyBeHitNewElementReactionDamageCountMixin",
     "ModifyBeHitNewElementReactionDamageMixin",
-    "MoonShockDamageDelayMixin",
     "RejectArkheHitMixin",
 ];
 
@@ -672,6 +671,11 @@ mod tests {
         let mut stage = self::stage();
         let other = abilities(&mut stage, Vec::new(), vec![named("AttachToStateIDMixin")]);
         assert_eq!(recompute(&mut stage, other), Some(100.0));
+
+        let mut stage = self::stage();
+        let delay = named("MoonShockDamageDelayMixin");
+        let delay = abilities(&mut stage, Vec::new(), vec![delay]);
+        assert_eq!(recompute(&mut stage, delay), Some(100.0));
     }
 
     #[test]
@@ -686,7 +690,6 @@ mod tests {
             "ModifyBeHitDamageCountMixin",
             "ModifyBeHitNewElementReactionDamageCountMixin",
             "ModifyBeHitNewElementReactionDamageMixin",
-            "MoonShockDamageDelayMixin",
             "RejectArkheHitMixin",
         ];
         for name in audited {
