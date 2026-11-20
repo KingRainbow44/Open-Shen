@@ -286,6 +286,7 @@ fn test_pack() -> ResourcePack {
         equip_affixes: Table::from_rows("equip affixes", equip_affix_rows()).unwrap(),
         reliquary_powerups: Vec::new(),
         buffs: Table::default(),
+        share_cds: Table::default(),
     });
     pack
 }

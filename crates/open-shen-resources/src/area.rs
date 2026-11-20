@@ -32,6 +32,7 @@ use crate::excel::gadget::{
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
+    ShareCdRow,
 };
 use crate::excel::monster::{
     AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
@@ -151,6 +152,7 @@ const GADGET_EXCEL: &str = "ExcelBinOutput/GadgetExcelConfigData.json";
 const GATHER_EXCEL: &str = "ExcelBinOutput/GatherExcelConfigData.json";
 const GADGET_INTERACT_EXCEL: &str = "ExcelBinOutput/GadgetInteractExcelConfigData.json";
 const BUFF_EXCEL: &str = "ExcelBinOutput/BuffExcelConfigData.json";
+const SHARE_CD_EXCEL: &str = "ExcelBinOutput/ShareCDExcelConfigData.json";
 const GADGET_PROP_EXCEL: &str = "ExcelBinOutput/GadgetPropExcelConfigData.json";
 const GADGET_CURVE_EXCEL: &str = "ExcelBinOutput/GadgetCurveExcelConfigData.json";
 const CONST_VALUE_EXCEL: &str = "ExcelBinOutput/ConstValueExcelConfigData.json";
@@ -281,6 +283,7 @@ pub struct ItemTables {
     /// In excel order, which official's weighted pick walks.
     pub reliquary_powerups: Vec<ReliquaryPowerupRow>,
     pub buffs: Table<BuffRow>,
+    pub share_cds: Table<ShareCdRow>,
 }
 
 #[derive(Debug, Default)]
@@ -682,6 +685,7 @@ impl ItemTables {
             equip_affixes: load.table(EQUIP_AFFIX_EXCEL, equip_affixes),
             reliquary_powerups,
             buffs: load.read_table(BUFF_EXCEL),
+            share_cds: load.read_table(SHARE_CD_EXCEL),
         };
         load.finish(tables)
     }
@@ -699,6 +703,7 @@ impl ItemTables {
             self.equip_affixes.len(),
             self.reliquary_powerups.len(),
             self.buffs.len(),
+            self.share_cds.len(),
         ]
     }
 }

@@ -1,0 +1,12 @@
+[
+  {
+    "id": 90001,
+    "coolDownList": [{"coolDownTime": 20.0, "token": 1}, {"coolDownTime": 2.0}],
+    "maxChargeNum": 2
+  },
+  {
+    "id": 90002,
+    "coolDownList": [{"coolDownTime": 300.0}],
+    "isUseRealTime": true
+  }
+]
