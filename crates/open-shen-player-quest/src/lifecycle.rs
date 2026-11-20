@@ -392,14 +392,14 @@ fn end(
     Ok(())
 }
 
-/// Official `Quest::finish`'s `quest_item_id_list` grant, which runs before the finish execs.
+/// Official `Quest::finish`'s `quest_item_id_list` grant: stack-clipped, before the finish execs.
 fn grant_gain_items(world: &mut World, player: Entity, row: &SubQuestRow) {
     if row.gain_items.is_empty() {
         return;
     }
 
     let reason = ActionReason::new(ActionReasonType::QUEST_ITEM);
-    item::grant(world, player, &row.gain_items, reason);
+    item::grant_with_stack_limit(world, player, &row.gain_items, reason);
 }
 
 /// Official `internalRemoveQuest`.
@@ -823,6 +823,7 @@ mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
+    use open_shen_types::ItemCount;
 
     use super::*;
     use crate::testing::{
@@ -1022,6 +1023,26 @@ mod tests {
 
         let held = item::count(&harness.world, harness.player, MATERIAL);
         assert_eq!(held, 1);
+    }
+
+    #[test]
+    fn finish_clips_the_gain_items_at_their_stack_limit() {
+        let mut harness = Harness::new();
+        let test = *harness.world.resource::<Handlers>();
+        let execs = crate::exec::EXECS;
+        harness.world.insert_resource(Handlers { execs, ..test });
+        let stock = [ItemCount {
+            item: MATERIAL,
+            count: 998,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut harness.world, harness.player, &stock, reason);
+        harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
+
+        harness.push(QuestOp::Finish { quest: GAIN_QUEST });
+
+        let held = item::count(&harness.world, harness.player, MATERIAL);
+        assert_eq!(held, 998);
     }
 
     #[test]
