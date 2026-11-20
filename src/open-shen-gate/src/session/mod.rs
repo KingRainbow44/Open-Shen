@@ -116,7 +116,8 @@ pub(crate) struct SessionCore {
 impl SessionCore {
     pub fn new(shared: Arc<GateShared>, handle: SessionLease) -> Self {
         let cipher = Cipher::new(shared.region_pad.clone());
-        let rate = RateWindow::new(Duration::from_millis(shared.limits.window_ms));
+        let window = Duration::from_millis(shared.limits.window_ms);
+        let rate = RateWindow::new(window, shared.limits.packets_per_window);
         Self {
             shared,
             handle,

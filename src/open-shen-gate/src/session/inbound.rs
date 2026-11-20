@@ -58,7 +58,6 @@ fn process(
         actions.push(dropped(DropReason::TooLarge));
         return Ok(());
     }
-    count_hit(core, now)?;
     let shared = core.shared.clone();
     let staged = core.cipher.inbound() == InboundKey::Staged;
     let frame = match core.cipher.open(&mut message, &shared.limits) {
@@ -73,6 +72,7 @@ fn process(
         Err(error) => return bad_frame(core, DropReason::Head, &error, actions),
     };
     core.bad_frames = 0;
+    count_hit(core, now)?;
     let packed = if head.decompressed_len > 0 {
         Some(DropReason::Compressed)
     } else if head.total_chunks_count > 1 {
@@ -99,12 +99,12 @@ fn process(
         sent_ms: (head.sent_ms != 0).then_some(UnixMillis(head.sent_ms)),
     };
     let Some(&version) = core.handle.version.get() else {
-        return detect_first(core, frame.cmd_id, frame.body, head, now, actions);
+        return detect_first(core, frame.cmd_id, frame.body, head, actions);
     };
     match version.decode(frame.cmd_id, frame.body) {
         Ok(packet) => {
             let wire = Wire::of(frame.cmd_id, frame.body);
-            deliver(core, version, packet, wire, head, now, actions)
+            deliver(core, version, packet, wire, head, actions)
         }
         Err(error) => {
             log_undecodable(core, Wire::of(frame.cmd_id, frame.body), frame.body, false);
@@ -119,7 +119,6 @@ fn detect_first(
     cmd_id: CmdId,
     body: &[u8],
     head: ClientHead,
-    now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     let shared = &core.shared;
@@ -139,7 +138,7 @@ fn detect_first(
             metrics::move_session(UNDETECTED, version.name());
             info!("version {version:?} detected by {:?}", detected.by);
             let wire = Wire::of(cmd_id, body);
-            deliver(core, version, detected.packet, wire, head, now, actions)
+            deliver(core, version, detected.packet, wire, head, actions)
         }
         Err(error) => {
             static REFUSED: Throttle = Throttle::new();
@@ -158,12 +157,11 @@ fn deliver(
     packet: Packet,
     wire: Wire,
     head: ClientHead,
-    now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     log_inbound(core, version, &packet, wire, false);
     match packet {
-        Packet::UnionCmdNotify(union) => split(core, version, *union, head, now, actions),
+        Packet::UnionCmdNotify(union) => split(core, version, *union, head, actions),
         packet => {
             actions.push(InboundAction::Forward(packet, head));
             Ok(())
@@ -171,13 +169,12 @@ fn deliver(
     }
 }
 
-/// Entries share the outer head and each counts as one more hit on the rate limit.
+/// Entries share the outer head; the union was one hit on the rate limit, as official counts it.
 fn split(
     core: &mut SessionCore,
     version: Version,
     union: UnionCmdNotify,
     head: ClientHead,
-    now: Instant,
     actions: &mut Vec<InboundAction>,
 ) -> Result<(), CloseReason> {
     static ENTRY: Throttle = Throttle::new();
@@ -191,7 +188,6 @@ fn split(
         return Ok(());
     }
     for entry in union.cmd_list {
-        count_hit(core, now)?;
         let Ok(cmd_id) = u16::try_from(entry.message_id).map(CmdId) else {
             actions.push(dropped(DropReason::UnknownCmd));
             continue;
@@ -223,14 +219,24 @@ fn split(
 
 fn count_hit(core: &mut SessionCore, now: Instant) -> Result<(), CloseReason> {
     static TOO_FAST: Throttle = Throttle::new();
-    let hits = core.rate.hit(now);
-    core.shared.peaks.record_frames(hits);
-    if hits > core.shared.limits.packets_per_window as usize {
-        if let Some(count) = TOO_FAST.hit() {
-            warn!("{hits} frames inside one window, closing ({count} so far)");
-        }
+    let Some(judged) = core.rate.hit(now) else {
+        return Ok(());
+    };
+    core.shared.peaks.record_frames(judged.frames as usize);
+    if !judged.flood {
+        return Ok(());
+    }
+
+    let (frames, elapsed) = (judged.frames, judged.elapsed);
+    let close = core.shared.limits.close_on_packet_flood;
+    if let Some(count) = TOO_FAST.hit() {
+        let action = if close { "closing" } else { "kept" };
+        warn!("{frames} frames inside {elapsed:?}, over the rate limit, {action} ({count} so far)");
+    }
+    if close {
         return Err(CloseReason::PacketFreqTooHigh);
     }
+
     Ok(())
 }
 
@@ -331,6 +337,8 @@ fn log_inbound(core: &SessionCore, version: Version, packet: &Packet, wire: Wire
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use open_shen_proto::game::{
         EnterSceneReadyReq, PacketHead, PingReq, UnionCmd, UnionCmdNotify,
     };
@@ -466,21 +474,46 @@ mod tests {
         );
     }
 
-    #[test]
-    fn rate_over_the_window_closes_with_packet_freq_too_high() {
-        let mut core = detected(LimitsConfig {
-            packets_per_window: 3,
+    fn one_second_of(packets_per_window: u32) -> LimitsConfig {
+        LimitsConfig {
+            packets_per_window,
+            window_ms: 1000,
             ..LimitsConfig::default()
-        });
-        assert_eq!(
-            forwarded_seqs(&run(&mut core, client_frame(&ping(1), 1))),
-            [1]
-        );
-        assert_eq!(
-            forwarded_seqs(&run(&mut core, client_frame(&ping(2), 2))),
-            [2]
-        );
-        let actions = run(&mut core, client_frame(&ping(3), 3));
+        }
+    }
+
+    fn closing(limits: LimitsConfig) -> LimitsConfig {
+        LimitsConfig {
+            close_on_packet_flood: true,
+            ..limits
+        }
+    }
+
+    #[test]
+    fn a_flood_keeps_the_session_by_default() {
+        let mut core = detected(one_second_of(2));
+        let start = Instant::now();
+        for seq in 1..=3 {
+            let actions = process_inbound(&mut core, client_frame(&ping(seq), seq), start);
+            assert_eq!(forwarded_seqs(&actions), [seq]);
+        }
+
+        let late = start + Duration::from_millis(1001);
+        let actions = process_inbound(&mut core, client_frame(&ping(4), 4), late);
+        assert_eq!(forwarded_seqs(&actions), [4]);
+    }
+
+    #[test]
+    fn a_flood_closes_with_packet_freq_too_high_when_asked_to() {
+        let mut core = detected(closing(one_second_of(2)));
+        let start = Instant::now();
+        for seq in 1..=3 {
+            let actions = process_inbound(&mut core, client_frame(&ping(seq), seq), start);
+            assert_eq!(forwarded_seqs(&actions), [seq]);
+        }
+
+        let late = start + Duration::from_millis(1001);
+        let actions = process_inbound(&mut core, client_frame(&ping(4), 4), late);
         assert!(matches!(
             actions[..],
             [InboundAction::Close(CloseReason::PacketFreqTooHigh)]
@@ -488,20 +521,33 @@ mod tests {
     }
 
     #[test]
-    fn union_entries_count_towards_the_rate() {
-        let mut core = detected(LimitsConfig {
-            packets_per_window: 4,
-            ..LimitsConfig::default()
-        });
-        let actions = run(
-            &mut core,
-            client_frame(&union_of(&[ready(1), ready(2), ready(3)]), 5),
-        );
-        assert_eq!(forwarded_seqs(&actions), [1, 2]);
-        assert!(matches!(
-            actions.last(),
-            Some(InboundAction::Close(CloseReason::PacketFreqTooHigh))
-        ));
+    fn a_union_counts_once_towards_the_rate() {
+        let mut core = detected(closing(one_second_of(3)));
+        let start = Instant::now();
+        let union = union_of(&[ready(1), ready(2), ready(3), ready(4), ready(5)]);
+        let actions = process_inbound(&mut core, client_frame(&union, 5), start);
+        assert_eq!(forwarded_seqs(&actions), [1, 2, 3, 4, 5]);
+
+        let late = start + Duration::from_millis(1001);
+        let actions = process_inbound(&mut core, client_frame(&ping(6), 6), late);
+        assert_eq!(forwarded_seqs(&actions), [6]);
+    }
+
+    #[test]
+    fn a_frame_that_does_not_open_is_not_counted() {
+        let mut core = detected(closing(one_second_of(3)));
+        let start = Instant::now();
+        for _ in 0..5 {
+            let actions = process_inbound(&mut core, vec![0xff; 20], start);
+            assert!(matches!(
+                actions[..],
+                [InboundAction::Drop(DropReason::Frame)]
+            ));
+        }
+
+        let late = start + Duration::from_millis(1001);
+        let actions = process_inbound(&mut core, client_frame(&ping(1), 1), late);
+        assert_eq!(forwarded_seqs(&actions), [1]);
     }
 
     #[test]
