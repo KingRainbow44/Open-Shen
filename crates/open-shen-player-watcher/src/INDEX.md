@@ -27,8 +27,10 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
     `OBTAIN_MATERIAL_NUM` watcher with no predicate); tip 7001 enters the tips list. Relog; the
     tip is still listed and the burst's `WatcherAllDataNotify` no longer lists 7001.
   - [ ] **In-game:** finish quest 35725, which gates global row 1026 (an `ENTER_AIRFLOW` client
-    watcher), relog, then ride an airflow; tip 1026 enters the tips list. The relog is needed:
-    the 7.2 `WatcherChangeNotify` has no fields, so a mid-session enable never reaches the client.
+    watcher), then ride an airflow without relogging; the gate trace shows `WatcherChangeNotify`
+    with 1026 in its new list and tip 1026 enters the tips list.
+  - [ ] **In-game:** finish quest 35725, relog, then ride an airflow; the burst's
+    `WatcherAllDataNotify` lists 1026 and tip 1026 enters the tips list.
 - `input.rs`: `WatcherEvent` (`BossKilledByHate` is official `MonsterBeKilledByHateListEvent`),
   `EventKind`, `SceneClass`, `feed` (official `onBaseEvent`) and the `PlayerEvent` translation
   (forge and furniture make reasons skipped, as official).
