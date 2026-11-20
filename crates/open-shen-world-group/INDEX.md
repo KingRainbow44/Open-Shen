@@ -15,7 +15,7 @@ and the save parts.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
-  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
+  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead
   monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
@@ -125,7 +125,11 @@ and the save parts.
   startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
-  the appear), `remove_member`; regions are built here.
+  the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
+  record, as official `createMonster` and `createGadget`.
+  - [ ] **In-game:** at a group whose script recreates a killed suite monster with
+    `CreateMonster`, kill it, let the script bring it back, then walk away until the group
+    unloads and return; the monster is there again.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
   extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
   `set_flow_suite`, the add, remove and kill extra flow suite calls).

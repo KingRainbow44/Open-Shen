@@ -17,6 +17,7 @@ use tracing::warn;
 
 use crate::error::GroupError;
 use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
+use crate::records::GroupRecords;
 use crate::region::{RegionMembers, ScriptRegion};
 
 /// What a builder spawns; `entity` already carries `FromGroup` and is the one to spawn onto.
@@ -208,6 +209,10 @@ fn build(world: &mut World, spec: SpawnSpec) -> Result<Entity, GroupError> {
     if let Some(mut members) = world.get_mut::<GroupMembers>(spec.group) {
         members.0.insert(key, spawned);
     }
+    // Official `createMonster` and `createGadget` drop the dead record on every create.
+    if let Some(mut records) = world.get_mut::<GroupRecords>(spec.group) {
+        records.dead.remove(&key);
+    }
 
     Ok(spawned)
 }
@@ -307,7 +312,7 @@ mod tests {
     use open_shen_world_scene::info::InfoHooks;
 
     use super::*;
-    use crate::records::GroupRecords;
+    use crate::api::spawn_by_config;
     use crate::testing::{Harness, OWNER, Setup};
 
     const GROUP: &str = r#"
@@ -341,6 +346,35 @@ suites = { { monsters = { 1 }, gadgets = { 2 }, regions = { 3 }, rand_weight = 1
         assert_eq!(harness.member(group, MemberKind::Region, 3), Some(region));
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+    }
+
+    #[test]
+    fn a_spawn_drops_the_members_dead_record() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        for kind in [MemberKind::Monster, MemberKind::Gadget] {
+            let config = if kind == MemberKind::Monster { 1 } else { 2 };
+            let member = harness.member(group, kind, config).unwrap();
+            harness.kill(member);
+        }
+        let dead = |harness: &Harness| harness.world.get::<GroupRecords>(group).unwrap().dead.len();
+        assert_eq!(dead(&harness), 2);
+
+        spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(1)).unwrap();
+        harness.settle();
+        assert_eq!(dead(&harness), 1);
+
+        let script = harness.world.get::<Group>(group).unwrap().script.clone();
+        let source = SpawnSource::Gadget(&script.gadgets[0]);
+        let values = BTreeMap::new();
+        spawn_member_with_values(&mut harness.world, group, 1, source, &values).unwrap();
+        harness.settle();
+        assert_eq!(dead(&harness), 0);
     }
 
     const CREATED: &str = r#"
