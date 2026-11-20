@@ -21,7 +21,7 @@ and info hooks, and the moderation callout.
     name, and the profile shows the name as under review.
 - `avatar.rs`: The `InfoHooks::team_avatar` hook: `avatar_info` from player-core, in
   multiplayer only. The `InfoHooks::entity` hook: an avatar's `PROP_LEVEL` pair; world-combat's
-  hook fills the fight props. `WorldAvatarView`: the avatar's entity id from world-scene's
+  hook fills the fight props. `WorldAvatarView`: the avatar's entity id and scene from world-scene's
   `InScene`, and its fill: world-combat's saved state (`saved_view`) before the first recalc, then
   its live fight props and life state, in `AvatarInfo`. Both use `appear_map`, so ability buffs
   stay out but for max HP and max energy, as official. `DamageHooks::avatar_level`: the
@@ -121,7 +121,10 @@ and info hooks, and the moderation callout.
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group, the current avatar on scene, a group in reach), `EnteredScene`,
+  scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a
+  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
+  `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
+  caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
@@ -139,8 +142,9 @@ and info hooks, and the moderation callout.
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
   set, and the daily task groups registered and unregistered through world-group's dynamic
-  groups with the intent's revise level; `reaches_group` gives the talk exec the same group
-  lookup.
+  groups with the intent's revise level, the current avatar's energy filled to its max, and the
+  element change (world-combat's `zero_energy`, then player-core's `change_element`);
+  `reaches_group` gives the talk exec the same group lookup.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's

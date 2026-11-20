@@ -10,6 +10,7 @@ pub(crate) mod stamina;
 mod values;
 
 pub use debt::HpDebtHooks;
+pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
 pub(crate) use values::top_owner;
 

@@ -1,5 +1,6 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
+mod depot;
 mod info;
 mod level;
 mod obtain;
@@ -16,6 +17,7 @@ use open_shen_resources::AvatarTables;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
+pub use depot::{DepotPlan, change_element, check_change_element_to};
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
@@ -92,6 +94,13 @@ pub fn count(world: &World, player: Entity) -> usize {
     world
         .get::<Roster>(player)
         .map_or(0, |roster| roster.0.len())
+}
+
+pub fn ids(world: &World, player: Entity) -> Vec<AvatarId> {
+    world
+        .get::<Roster>(player)
+        .map(|roster| roster.0.keys().copied().collect())
+        .unwrap_or_default()
 }
 
 /// Unlocked constellations of the current depot.

@@ -19,6 +19,14 @@ pub struct SceneScript {
     pub block_rects: Vec<(Vec2, Vec2)>,
 }
 
+/// One `dummy_points["name"] = { pos = {..}, rot = {..} }` entry; both vectors are required.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DummyPointScript {
+    pub name: String,
+    pub pos: Vec3,
+    pub rot: Vec3,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BlockScript {
     pub block: BlockId,
@@ -83,6 +91,18 @@ pub(crate) fn extract_scene(scene: SceneId, root: &TableReader) -> Result<SceneS
         blocks,
         block_rects,
     })
+}
+
+/// Official `loadDummyPointScriptConfig`: every entry of the `dummy_points` global, by name.
+pub(crate) fn extract_dummy_points(root: &TableReader) -> Result<Vec<DummyPointScript>, LuaError> {
+    let mut points = Vec::new();
+    for (name, entry) in root.named("dummy_points")? {
+        let pos = entry.vec3("pos")?;
+        let rot = entry.vec3("rot")?;
+        points.push(DummyPointScript { name, pos, rot });
+    }
+
+    Ok(points)
 }
 
 pub(crate) fn extract_block(block: BlockId, root: &TableReader) -> Result<BlockScript, LuaError> {
@@ -189,6 +209,58 @@ block_rects = {
             .err()
             .unwrap();
         assert!(matches!(error, LuaError::Extract { .. }), "{error}");
+    }
+
+    const DUMMY_POINTS: &str = r#"
+dummy_points = {
+    ["06Walk01"] = { pos = { x = -1382.185, y = 144.253, z = 7585.297 }, rot = { x = 0.0, y = 57.426, z = 0.0 } },
+    Q10101BookRoute2 = { pos = { x = 2375.924, y = 261.85, z = -1464.116 }, rot = { x = 0.0, y = 0.0, z = 0.0 } },
+}
+"#;
+
+    #[test]
+    fn dummy_points_read_each_named_point_with_its_pos_and_rot() {
+        let mut points = test_vm(&[("Scene/3/scene3_dummy_points.lua", DUMMY_POINTS)])
+            .load_dummy_points(SceneId(3))
+            .unwrap();
+        points.sort_by(|left, right| left.name.cmp(&right.name));
+
+        let expected = [
+            DummyPointScript {
+                name: "06Walk01".to_owned(),
+                pos: Vec3::new(-1382.185, 144.253, 7585.297),
+                rot: Vec3::new(0.0, 57.426, 0.0),
+            },
+            DummyPointScript {
+                name: "Q10101BookRoute2".to_owned(),
+                pos: Vec3::new(2375.924, 261.85, -1464.116),
+                rot: Vec3::ZERO,
+            },
+        ];
+        assert_eq!(points, expected);
+    }
+
+    #[test]
+    fn a_scene_without_a_dummy_points_file_has_none() {
+        let points = test_vm(&[("Scene/3/scene3.lua", SCENE)])
+            .load_dummy_points(SceneId(3))
+            .unwrap();
+
+        assert!(points.is_empty());
+    }
+
+    #[test]
+    fn a_dummy_point_without_rot_or_a_number_key_fails_the_load() {
+        for source in [
+            "dummy_points = { a = { pos = { x = 1, y = 2, z = 3 } } }",
+            "dummy_points = { [1] = { pos = { x = 1, y = 2, z = 3 }, rot = { x = 0, y = 0, z = 0 } } }",
+        ] {
+            let error = test_vm(&[("Scene/3/scene3_dummy_points.lua", source)])
+                .load_dummy_points(SceneId(3))
+                .err()
+                .unwrap();
+            assert!(matches!(error, LuaError::Extract { .. }), "{error}");
+        }
     }
 
     #[test]

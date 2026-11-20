@@ -877,6 +877,10 @@ None.
   failing first. The team-limit in-game checks now expect 16 custom teams (20 in all) and, at
   `max_teams = 10`, six custom teams accepted and the seventh refused. The backup retcodes above
   now match `presets.rs`.
+- [11-20-2026] (02:31:16) `scene_progress::lock_points` locks a list in order and sends one
+  `ScenePointUnlockNotify` with `locked_point_list`, nothing when a point lacks a config (official
+  `PlayerSceneComp::lockPoint(scene, list, is_notify)`); `lock_point` is its one-point form. The
+  quest `LOCK_POINT` exec calls it.
 - [11-20-2026] (02:40:00) Trial team design on `feat/player-core-trial-avatars`, official 3.4
   (`getAvatarTeamWithTempAvatar`, `notifyTempAvatarTeam`, `syncCurAvatarTeamToSceneTeam`),
   correcting `OverrideSource::Trial` above: official appends the temp (trial) avatars to the

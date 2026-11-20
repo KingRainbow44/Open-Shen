@@ -141,7 +141,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/npc.rs`: `NpcRow`, the id alone.
 - `excel/personal_line.rs`: `PersonalLineRow`, the chapter, pre quests, start quest and start time.
 - `excel/player.rs`: `PlayerLevelRow`, `OpenStateRow` with `OpenStateCond` and `OpenStateCondType`,
-  `LevelLockRow`, `ProfilePictureRow`, `OverflowTransformRow`, `AvatarHeroEntityRow`.
+  `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
+  `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
   `activeMode` the 7.2 binout omits), `ChapterRow`, `QuestGlobalVarRow`, `QuestCond`,
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,

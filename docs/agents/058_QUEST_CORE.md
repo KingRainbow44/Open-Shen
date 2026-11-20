@@ -1092,6 +1092,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   the quest scripts open question. Its in-game check, to record on `lifecycle.rs` when built: fail
   a quest step that rolls back to a checkpoint while alive; the player is moved to the
   checkpoint's position at once.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): a parent finish unlocks
+  its 7.2 `PROFILE_PICTURE_UNLOCK_BY_PARENT_QUEST` pictures through 054's `unlock_pictures`, and
+  `unlock_finished_pictures` on `Login` repairs them for parents finished before. Tests:
+  `finishing_a_parent_unlocks_its_profile_picture`,
+  `login_unlocks_the_pictures_of_parents_finished_before`.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#quest-accept-data`, `079#random-tasks-and-encounter-quests`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
@@ -1105,3 +1110,13 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   nothing changed.
 - [11-20-2026] (00:52:18) Human decision: `WorldReads` is accepted as crossing mechanism 8 (001
   section 5, 032); the facts section and the consumed list say so, and `QuestFacts` stays unbuilt.
+- [11-20-2026] (01:37:55) Opening chain on `feat/player-quest-opening-chain`: a new player's quests are accepted by
+  the login refresh before the born step, as official, so the born code needs no hook. The login
+  refresh now clears `last_dungeon_settle` after `refresh_all` (official
+  `clearLastDungeonSettleMap`), and `tests/pack.rs` pins 35104 accepted after a first login
+  against the real pack. No Act I to III quest lacks accept data.
+- [11-20-2026] (02:31:16) `QuestBook::unsettled_dungeon` (official `last_unsettled_dungeon_id`): set by the
+  `EnterDungeon` trigger, cleared by a dungeon settle or the next `EnterScene`; triggers are
+  queued, so a logout inside a running dungeon still saves it, as a failed entry of
+  `last_dungeon_settle` that the next login refresh reads (official `onLogin`). A crash save
+  inside a dungeon does the same.

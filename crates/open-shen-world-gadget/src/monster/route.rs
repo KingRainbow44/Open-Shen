@@ -77,6 +77,18 @@ pub fn set_monster_route(
     Ok(())
 }
 
+/// Official `PLATFORM_ARRIVAL` check: only a route point with a reach event counts.
+pub(crate) fn arrival_point(world: &World, monster: Entity, index: i64) -> Option<(u32, u32)> {
+    let route = world.get::<MonsterRoute>(monster)?;
+    let index = usize::try_from(index).ok()?;
+    let point = route.route.route_points.get(index)?;
+    let point_id = *route.point_ids.get(index)?;
+
+    point
+        .has_reach_event
+        .then_some((route.point_array_id, point_id))
+}
+
 /// Official `initByPointArray`'s `has_reach_event`, in the order `build_route` lays the points.
 fn reach_events(points: &[&PlatformPoint], route_type: RouteType) -> Vec<bool> {
     let last = points.len().saturating_sub(1);
@@ -205,6 +217,29 @@ mod tests {
         .unwrap();
         let route = held(&harness, monster).unwrap().route;
         assert_eq!(reach(&route), [true, false, true]);
+    }
+
+    #[test]
+    fn an_arrival_names_the_array_and_point_of_a_reach_event_index_only() {
+        let (mut harness, monster, gadget) = watched();
+        let world = &mut harness.world;
+        set_monster_route(world, monster, setup(&[3, 1, 2], RouteType::OneWay)).unwrap();
+
+        let world = &harness.world;
+        let points: Vec<_> = (-1..=3)
+            .map(|index| arrival_point(world, monster, index))
+            .collect();
+        assert_eq!(
+            points,
+            [
+                None,
+                Some((POINT_ARRAY, 3)),
+                None,
+                Some((POINT_ARRAY, 2)),
+                None
+            ]
+        );
+        assert_eq!(arrival_point(world, gadget, 0), None);
     }
 
     #[test]

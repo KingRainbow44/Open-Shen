@@ -11,11 +11,11 @@ use open_shen_resources::{
     DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, FurnitureRow,
     InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow,
     MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
-    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
-    WeaponRow, WeaponTables,
+    OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -23,7 +23,7 @@ use open_shen_types::{
 };
 
 use super::cond::{self, CondKind};
-use super::profile::{DefaultNameCard, NameLimits};
+use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::{TraceEffectId, TrialId};
@@ -139,6 +139,19 @@ pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
     10750, 11725, 12725, 13775, 14875,
 ];
+/// The 7.2 travelers' pictures, unlocked by their avatar ids.
+pub(crate) const AETHER_PICTURE: ProfilePictureId = ProfilePictureId(1);
+pub(crate) const LUMINE_PICTURE: ProfilePictureId = ProfilePictureId(2);
+/// Made up, unlocked by `OTHER_AVATAR`.
+pub(crate) const OTHER_PICTURE: ProfilePictureId = ProfilePictureId(990_001);
+/// The 7.2 `PROFILE_PICTURE_UNLOCK_BY_DEFAULT` picture with an icon.
+pub(crate) const DEFAULT_PICTURE: ProfilePictureId = ProfilePictureId(900_003);
+/// The 7.2 picture of `PICTURE_ITEM`.
+pub(crate) const ITEM_PICTURE: ProfilePictureId = ProfilePictureId(99_999);
+/// The 7.2 item that unlocks `ITEM_PICTURE` on gain.
+pub(crate) const PICTURE_ITEM: ItemId = ItemId(320_001);
+/// A 7.2 name card item, `ITEM_USE_GAIN_NAME_CARD` on gain.
+pub(crate) const NAME_CARD_ITEM: ItemId = ItemId(210_002);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
@@ -208,6 +221,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
         trials: Table::from_rows("trials", trial_rows()).unwrap(),
         trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
@@ -405,6 +419,27 @@ fn affix_rows() -> Vec<ReliquaryAffixRow> {
     ]
 }
 
+fn profile_picture_rows() -> Vec<ProfilePictureRow> {
+    let picture = |id: ProfilePictureId, unlock_type, unlock_param| ProfilePictureRow {
+        id: id.0,
+        unlock_type,
+        unlock_param,
+    };
+    let by_avatar =
+        |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+    vec![
+        by_avatar(AETHER_PICTURE, AETHER),
+        by_avatar(LUMINE_PICTURE, LUMINE),
+        by_avatar(OTHER_PICTURE, OTHER_AVATAR),
+        picture(DEFAULT_PICTURE, ProfilePictureUnlockType::ByDefault, 0),
+        picture(
+            ITEM_PICTURE,
+            ProfilePictureUnlockType::ByItem,
+            PICTURE_ITEM.0,
+        ),
+    ]
+}
+
 fn material_rows() -> Vec<MaterialRow> {
     let material = |id, stack_limit, use_on_gain| MaterialRow {
         id,
@@ -500,6 +535,20 @@ fn material_rows() -> Vec<MaterialRow> {
         material(PROMOTE_ORE, 2000, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainNameCard,
+                use_param: Vec::new(),
+            }],
+            ..material(NAME_CARD_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockProfilePicture,
+                use_param: vec![ITEM_PICTURE.0.to_string()],
+            }],
+            ..material(PICTURE_ITEM, 1000, true)
+        },
         material(GEM, 2000, false),
         material(CONSTELLATION, 2000, false),
         material(STELLA, 2000, false),
@@ -582,8 +631,12 @@ fn avatar_rows() -> Vec<AvatarRow> {
         initial_weapon: ItemId(42),
         ..avatar(UNARMED_AVATAR, 9003)
     };
+    let aether = AvatarRow {
+        cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
+        ..avatar(AETHER, 9001)
+    };
     vec![
-        avatar(AETHER, 9001),
+        aether,
         avatar(LUMINE, 9002),
         avatar(OTHER_AVATAR, 9003),
         unarmed,
@@ -611,11 +664,15 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
+    let wind = AvatarSkillDepotRow {
+        energy_skill: SkillId(90041),
+        ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
+    };
     vec![
         traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
         traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
         other,
-        traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind"),
+        wind,
     ]
 }
 
@@ -664,6 +721,11 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         },
         energy,
         skill(90034, 0),
+        AvatarSkillRow {
+            cost_elem_type: ElementType::Wind,
+            cost_elem_val: 60.0,
+            ..skill(90041, 0)
+        },
     ]
 }
 

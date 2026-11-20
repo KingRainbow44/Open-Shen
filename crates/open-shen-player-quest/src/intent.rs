@@ -1,6 +1,7 @@
 //! Requests the quest crate pushes to the world; the game seam executes each.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::DepotPlan;
 use open_shen_types::{GroupId, QuestId, SceneId, Uid, Vec3};
 
 /// Official `addQuestSceneRange` on start; the world reports leaving it once, then drops it.
@@ -151,3 +152,20 @@ pub struct UnregisterDailyTaskGroups {
 }
 
 impl Intent for UnregisterDailyTaskGroups {}
+
+/// Official `ADD_CUR_AVATAR_ENERGY`: the current avatar's energy to its max.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FillCurAvatarEnergy {
+    pub uid: Uid,
+}
+
+impl Intent for FillCurAvatarEnergy {}
+
+/// Official `changeSkillDepotId`: the world zeroes the avatar's energy, then the depot swaps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeAvatarElement {
+    pub uid: Uid,
+    pub plan: DepotPlan,
+}
+
+impl Intent for ChangeAvatarElement {}

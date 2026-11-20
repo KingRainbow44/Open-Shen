@@ -90,6 +90,8 @@ pub(crate) struct SimRoute {
     total_ms: u32,
     by_time: bool,
     reach_trigger: bool,
+    /// Official `init` failed: only the points before the failure, no legs, never advancing.
+    pub half_built: bool,
     /// The point array a `PointArray` platform's route was built from.
     pub array_id: Option<u32>,
 }
@@ -107,23 +109,19 @@ pub(crate) struct Simulated {
     pub point_id: u32,
     pub reached: Vec<i32>,
     pub stop: bool,
+    /// Official `simulatePlatformFromStartTime` failed on a missing point: the platform's state.
+    pub failed: bool,
     ignore_reach: bool,
 }
 
 impl SimRoute {
-    /// Official `PlatformRoute::init`; `None` for no points or a waypoint too slow to move.
-    pub(crate) fn new(route: &SceneRoute) -> Option<Self> {
-        let slow = route
+    /// Official `PlatformRoute::init`; a waypoint too slow to move, or none, leaves it half built.
+    pub(crate) fn new(route: &SceneRoute) -> Self {
+        let kept = route
             .points
             .iter()
-            .any(|point| point.target_velocity < MIN_VELOCITY);
-        if route.points.is_empty() || slow {
-            return None;
-        }
-
-        let mut points: Vec<SimPoint> = route
-            .points
-            .iter()
+            .take_while(|point| point.target_velocity >= MIN_VELOCITY);
+        let mut points: Vec<SimPoint> = kept
             .map(|point| SimPoint {
                 pos: point.pos,
                 velocity: point.target_velocity,
@@ -135,6 +133,23 @@ impl SimRoute {
                 array: None,
             })
             .collect();
+        let reach_trigger = points
+            .iter()
+            .any(|point| point.reach_event || point.reach_stop);
+        let mut built = Self {
+            points: Vec::new(),
+            kind: route.route_type,
+            total_ms: 0,
+            by_time: route.is_simulate_temp_route_by_time,
+            reach_trigger,
+            half_built: true,
+            array_id: None,
+        };
+        if points.is_empty() || points.len() < route.points.len() {
+            built.points = points;
+            return built;
+        }
+
         if !route.is_forward {
             points.reverse();
         }
@@ -151,22 +166,15 @@ impl SimRoute {
             SceneRouteType::OneWay => count - 1,
             SceneRouteType::Loop | SceneRouteType::Reciprocate => count,
         };
-        let total_ms = points[..legs].iter().fold(0u32, |total, point| {
+        built.total_ms = points[..legs].iter().fold(0u32, |total, point| {
             total
                 .saturating_add(point.wait_ms)
                 .saturating_add(point.to_next_ms)
         });
+        built.points = points;
+        built.half_built = false;
 
-        Some(Self {
-            reach_trigger: points
-                .iter()
-                .any(|point| point.reach_event || point.reach_stop),
-            points,
-            kind: route.route_type,
-            total_ms,
-            by_time: route.is_simulate_temp_route_by_time,
-            array_id: None,
-        })
+        built
     }
 
     /// Official `initByPointArray` from `at`; `None` for a loop or reciprocate under two points.
@@ -233,6 +241,7 @@ impl SimRoute {
             points: route,
             kind,
             by_time,
+            half_built: false,
             array_id: Some(array_id),
         })
     }
@@ -243,10 +252,20 @@ impl SimRoute {
             .and_then(|index| self.points.get(index))
     }
 
-    /// Official `getNextIndex`: wraps on every route type, a one way end included.
+    /// Official `getNextIndex`: wraps on every route type, a one way end included; empty stays.
     pub(crate) fn next(&self, index: i32) -> i32 {
         let count = self.points.len() as i32;
+        if count == 0 {
+            return index;
+        }
         (index + 1) % count
+    }
+
+    /// Official `getNextPoint()->route_index`, 0 on a half built route, which never set one.
+    pub(crate) fn next_route_index(&self, index: i32) -> Option<i32> {
+        let next = self.next(index);
+        self.point(next)?;
+        Some(if self.half_built { 0 } else { next })
     }
 
     pub(crate) fn position(&self, index: i32) -> Option<Vec3> {
@@ -478,9 +497,14 @@ pub(crate) fn simulate(route: &SimRoute, platform: &Platform, at: Pose, now: u32
         point_id: platform.point_id,
         reached: Vec::new(),
         stop: false,
+        failed: false,
         ignore_reach: false,
     };
     if platform.run != PlatformRun::Running {
+        return out;
+    }
+    if route.point(platform.start_index).is_none() {
+        out.failed = true;
         return out;
     }
 
@@ -604,7 +628,7 @@ mod tests {
     }
 
     fn sim(route: &SceneRoute) -> SimRoute {
-        SimRoute::new(route).expect("a valid route")
+        SimRoute::new(route)
     }
 
     fn xs(route: &SimRoute) -> Vec<f32> {
@@ -795,11 +819,22 @@ mod tests {
     }
 
     #[test]
-    fn a_still_waypoint_or_no_point_is_no_route() {
+    fn a_still_waypoint_leaves_the_route_half_built_with_the_points_before_it() {
         let mut points = line();
         points[2].target_velocity = 0.0;
-        assert!(SimRoute::new(&scene_route(SceneRouteType::OneWay, points)).is_none());
-        assert!(SimRoute::new(&scene_route(SceneRouteType::Loop, Vec::new())).is_none());
+        let route = SceneRoute {
+            is_forward: false,
+            ..scene_route(SceneRouteType::Reciprocate, points)
+        };
+        let half = SimRoute::new(&route);
+        assert_eq!(xs(&half), [0.0, 10.0]);
+        assert!(half.half_built && half.total_ms == 0);
+        assert!(half.points.iter().all(|point| point.to_next_ms == 0));
+
+        let empty = SimRoute::new(&scene_route(SceneRouteType::Loop, Vec::new()));
+        assert!(empty.half_built && empty.points.is_empty());
+        assert_eq!(empty.next(3), 3);
+        assert!(!sim(&scene_route(SceneRouteType::Loop, line())).half_built);
     }
 
     #[test]
@@ -947,6 +982,7 @@ mod tests {
             point_id: 0,
             reached: Vec::new(),
             stop: false,
+            failed: false,
             ignore_reach: false,
         };
 
@@ -981,6 +1017,7 @@ mod tests {
             point_id: 0,
             reached: Vec::new(),
             stop: false,
+            failed: false,
             ignore_reach: false,
         };
 

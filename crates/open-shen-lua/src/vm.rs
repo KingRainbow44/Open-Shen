@@ -8,9 +8,10 @@ use serde::Deserialize;
 use tracing::warn;
 
 use crate::cache::ScriptCache;
-use crate::config::group::{GroupScript, extract_group};
+use crate::config::group::{GroupScript, MonsterPoolScript, extract_group, extract_pools};
 use crate::config::scene::{
-    BlockScript, SceneScript, extract_block, extract_replacements, extract_scene,
+    BlockScript, DummyPointScript, SceneScript, extract_block, extract_dummy_points,
+    extract_replacements, extract_scene,
 };
 use crate::context::{ContextFields, ScriptEvent, context_table, event_table};
 use crate::error::{BudgetExhausted, Failure, LuaError, classify};
@@ -154,6 +155,16 @@ impl Vm {
         self.reported(&path, result)
     }
 
+    /// No file is no points, as official `loadDummyPointScriptConfig` skips a missing one.
+    pub fn load_dummy_points(&mut self, scene: SceneId) -> Result<Vec<DummyPointScript>, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}_dummy_points.lua");
+        let result = match self.run(&path) {
+            Err(LuaError::NotFound { .. }) => return Ok(Vec::new()),
+            ran => ran.and_then(|env| extract_dummy_points(&TableReader::root(env, &path))),
+        };
+        self.reported(&path, result)
+    }
+
     pub fn load_block(&mut self, scene: SceneId, block: BlockId) -> Result<BlockScript, LuaError> {
         let path = format!("Scene/{scene}/scene{scene}_block{block}.lua");
         let result = self
@@ -206,6 +217,18 @@ impl Vm {
             .run(path)
             .and_then(|env| extract_replacements(&TableReader::root(env, path)));
         self.reported(path, result)
+    }
+
+    /// `Scene/<scene>/scene<scene>_monster.pool.lua`, the monster pools of pool tides.
+    pub fn load_monster_pools(
+        &mut self,
+        scene: SceneId,
+    ) -> Result<Vec<MonsterPoolScript>, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}_monster.pool.lua");
+        let result = self
+            .run(&path)
+            .and_then(|env| extract_pools(&TableReader::root(env, &path)));
+        self.reported(&path, result)
     }
 
     /// Runs a chunk into a kept environment and returns a reader over it.

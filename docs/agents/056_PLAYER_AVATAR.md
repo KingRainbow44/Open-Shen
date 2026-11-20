@@ -1420,6 +1420,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   file and key, instead of being dropped like a stray key (044's table); the Data list names
   `skillDepotAbilityGroup`, and keeps `extraAbilities` and `leaderTalent`, which the row loads but
   nothing grants.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): `obtain` unlocks the new
+  avatar's 7.2 `PROFILE_PICTURE_UNLOCK_BY_AVATAR` pictures through 054's `unlock_pictures`, and
+  `ids` lists the roster's avatar ids for 054's `Login` repair. The friendship level 10 name card
+  still waits on `fetter.rs`; once its reward is granted, 055's `useOnGain` grant unlocks it.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#drop-trees`, `079#duplicate-character-conversion`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
@@ -1441,6 +1445,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   depots grant nothing. The skill rows' missing `abilityName` is normal and
   not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
   official 3.4 adds no skill `abilityName` to the `SkillDepot` list.
+- [11-20-2026] (01:37:55) `avatar/depot.rs` built for the `CHANGE_AVATAR_ELEMET` quest exec: the current avatar
+  moves to the candidate depot of the asked element (official `Avatar::changeElemType`, `FAIL`
+  when none matches as official's -1, `SKILL_DEPOT_IS_THE_SAME` (911) when already there) and the
+  scene gets `AvatarSkillDepotChangeNotify`. Not built: the 7.2 `unlocked_skill_depot_id_list`.
+  `trial.rs` is still unbuilt and now blocks Prologue mains 306 to 308, 20101 and 394.
+- [11-20-2026] (02:31:16) `avatar/depot.rs`: `AvatarSkillDepotChangeNotify` goes to the avatar's scene, or to
+  its owner off field (official `notifyAllPlayer` or `notifySelf`), through a new
+  `WorldAvatarView::scene` reader; `DepotPlan::avatar` lets the game seam zero the old element's
+  energy before `change_element`, so the energy reset is built.
 - [11-20-2026] (02:40:00) Trial avatar design on `feat/player-core-trial-avatars`, official 3.4
   (`PlayerAvatarComp::setUpTrialAvatarInTeam`, `createTrialAvatar`, `addTrialAvatar`,
   `delTrialAvatar`, `TrialAvatar::initTrialConfig`, `toClient`, `toBin`), corrections to the

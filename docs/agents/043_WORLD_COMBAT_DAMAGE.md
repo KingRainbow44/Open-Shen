@@ -1190,3 +1190,6 @@ None.
   without an attacker, a weapon or massive entity defender, no `DamageHooks.attack`, and each
   site lookup in world-ability: no ability identifier, an attacker out of scene, an unresolved
   caster, an ability the caster does not hold).
+- [11-20-2026] (02:31:16) `EvtDoSkillSuccNotify`'s `SkillEvent` is built: `forward.rs` emits `SkillSucceeded`
+  for an avatar caster, read by the quest `SKILL` content through the game seam (which drops the
+  normal attack). `zero_energy` is public for the quest element change.

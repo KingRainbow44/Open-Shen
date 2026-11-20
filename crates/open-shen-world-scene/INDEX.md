@@ -62,13 +62,23 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
+- `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
+  its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
+  `player_entered` from the init finish (replays for the last one waited on), and the end
+  (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
+  - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
+    z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
+    `7902713finished` (the quest moves on).
+  - [ ] **In-game:** start that cutscene and, while it plays, `tp` to a spot near the worktop in
+    scene 9; after the short loading screen the cutscene plays again, and its end still moves the
+    quest on.
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
   - [ ] **In-game:** change the scene 3 level tag by an admin command, then relog; the scene
     loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
-- `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position,
-  `enter_type`, `CrossWorldDest`.
+- `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
+  dummy point through `SceneDummyPoints`), `enter_type`, `CrossWorldDest`.
   - [ ] **In-game:** enter the own home from the teapot, then leave it to a waypoint in Teyvat;
     both loading screens clear and the avatar stands on the chosen waypoint (`EnterHome` and
     `ExitHome` reasons, 033).
@@ -121,8 +131,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, and the enter and
-  team events (`EnteredScene`, `TransferFinished` and others).
+  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+  and the enter and team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which
@@ -161,18 +171,24 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
+  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene_of_kind` (inits
+  the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
   `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
-  `LevelTagDataNotify`.
+  `LevelTagDataNotify`, and the terrain reload (each scene player jumps in place) after an op on
+  a tag without `isSkipLoading`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
-  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
-    scene reloads in night lighting.
+  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
+    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
+    reloads in night lighting.
+  - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
+    `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
+    facing the same way, and the changed terrain shows without a relog.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).
@@ -187,7 +203,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time` and
-  `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync.
+  `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
+  owner's `FirstLogin` clock at `CONST_VALUE_INIT_GAME_TIME` (07:18 in 7.2), with game time and
+  weather locked.
+  - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the sky
+    shows morning and the clock menu reads about 07:18; it stays there until Act I's 357.
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and
     the menu shows the new time after reopening it.
   - [ ] **In-game:** in co-op, the host sets the time to 18:00; the guest's sky turns to evening

@@ -37,7 +37,7 @@ pub async fn serve_http<E: std::error::Error + 'static>(
     let HttpService {
         listen,
         router,
-        mut background,
+        background,
     } = service;
     let listener = TcpListener::bind(listen)
         .await
@@ -45,6 +45,16 @@ pub async fn serve_http<E: std::error::Error + 'static>(
             addr: listen,
             source,
         })?;
+
+    serve_listener(listener, router, background, shutdown).await
+}
+
+async fn serve_listener<E: std::error::Error + 'static>(
+    listener: TcpListener,
+    router: axum::Router,
+    mut background: JoinSet<Result<(), E>>,
+    shutdown: CancellationToken,
+) -> Result<(), HttpServeError<E>> {
     let serving = shutdown.child_token();
     // Without it a `ConnectInfo<SocketAddr>` extractor answers 500, naming an internal type.
     let server = axum::serve(
@@ -159,28 +169,23 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn handlers_see_the_peer_address() {
-        let listen = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|probe| probe.local_addr())
-            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listen = listener.local_addr().unwrap();
         let router = axum::Router::new().route(
             "/",
             axum::routing::get(|ConnectInfo(peer): ConnectInfo<SocketAddr>| async move {
                 peer.to_string()
             }),
         );
-        let service = HttpService {
-            listen,
-            router,
-            background: JoinSet::<Result<(), StoreLost>>::new(),
-        };
+        let background = JoinSet::<Result<(), StoreLost>>::new();
         let shutdown = CancellationToken::new();
-        let serving = tokio::spawn(serve_http(service, shutdown.clone()));
-        let mut client = loop {
-            match TcpStream::connect(listen).await {
-                Ok(client) => break client,
-                Err(_) => tokio::task::yield_now().await,
-            }
-        };
+        let serving = tokio::spawn(serve_listener(
+            listener,
+            router,
+            background,
+            shutdown.clone(),
+        ));
+        let mut client = TcpStream::connect(listen).await.unwrap();
         let peer = client.local_addr().unwrap();
         client
             .write_all(b"GET / HTTP/1.1\r\nhost: test\r\nconnection: close\r\n\r\n")
@@ -197,9 +202,8 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn a_background_failure_after_shutdown_still_joins_the_other_tasks() {
-        let listen = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|probe| probe.local_addr())
-            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listen = listener.local_addr().unwrap();
         let entered = Arc::new(Notify::new());
         let handler_entered = entered.clone();
         let router = axum::Router::new().route(
@@ -227,18 +231,13 @@ mod tests {
             cleaned_up.store(true, Ordering::SeqCst);
             Ok(())
         });
-        let service = HttpService {
-            listen,
+        let serving = tokio::spawn(serve_listener(
+            listener,
             router,
             background,
-        };
-        let serving = tokio::spawn(serve_http(service, shutdown.clone()));
-        let mut client = loop {
-            match TcpStream::connect(listen).await {
-                Ok(client) => break client,
-                Err(_) => tokio::task::yield_now().await,
-            }
-        };
+            shutdown.clone(),
+        ));
+        let mut client = TcpStream::connect(listen).await.unwrap();
         client
             .write_all(b"GET / HTTP/1.1\r\nhost: test\r\n\r\n")
             .await

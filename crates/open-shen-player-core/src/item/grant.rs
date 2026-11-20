@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_resources::{ResourcePack, SpecialFurnitureType};
+use open_shen_resources::{ItemUseOp, ResourcePack, SpecialFurnitureType};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
@@ -17,6 +17,7 @@ use super::{ActionReason, AppliedVirtual, BagLimits, Currency, ItemClass, classi
 use crate::avatar;
 use crate::basic::guid::next_guid;
 use crate::basic::level::add_exp;
+use crate::basic::profile::{self, ProfilePictureId};
 use crate::basic::props::queue_currency_notify;
 use crate::basic::resin::{self, ResinRules};
 use crate::event::{PlayerEventKind, emit_player};
@@ -370,7 +371,7 @@ pub fn room_for(world: &World, player: Entity, item: ItemId) -> u32 {
         None | Some(REFUSED_GENESIS | REFUSED_HOME_EXP) => 0,
         Some(ItemClass::Furniture) if virtual_furniture(&data, item) => 0,
         Some(ItemClass::Currency(currency)) => check_room(world, player, currency),
-        Some(ItemClass::Applied(_)) => u32::MAX,
+        Some(ItemClass::Applied(_) | ItemClass::UsedOnGain) => u32::MAX,
         Some(class @ (ItemClass::Material | ItemClass::Furniture)) => {
             stack_room(world, player, item, class)
         }
@@ -559,6 +560,7 @@ fn add_lines(
             Some(ItemClass::Reliquary) => {
                 add_equipment(world, player, item, count, EquipInit::NEW_RELIQUARY, report);
             }
+            Some(ItemClass::UsedOnGain) => use_on_gain(world, player, item, count, report),
             None => {
                 warn_unknown(item);
                 report.unknown.push(item);
@@ -606,6 +608,44 @@ fn apply(
             report.lost.push(ItemCount { item, count });
         }
     }
+}
+
+/// Official `autoUseItem`: ops run once; reported, used up to its stack limit, never stored.
+fn use_on_gain(
+    world: &mut World,
+    player: Entity,
+    item: ItemId,
+    count: u32,
+    report: &mut GrantReport,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.item().materials.get(item);
+    let uses = row.map(|row| &row.item_use);
+    for item_use in uses.into_iter().flatten() {
+        match item_use.use_op {
+            ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
+            ItemUseOp::UnlockProfilePicture => {
+                let picture = item_use.use_param.first().and_then(|id| id.parse().ok());
+                match picture {
+                    Some(id) => profile::unlock_picture(world, player, ProfilePictureId(id)),
+                    None => warn!("item {item} names no profile picture; nothing unlocked"),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let used = row.map_or(count, |row| count.min(row.stack_limit));
+    let event = PlayerEventKind::ItemUsed { item, count: used };
+    emit_player(world, player, event);
+
+    report.obtained.push(ObtainedItem {
+        item_id: item,
+        count,
+        guid: None,
+        new: false,
+        by_overflow_transform: false,
+    });
 }
 
 /// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
@@ -754,11 +794,13 @@ mod tests {
     use super::*;
     use crate::avatar::{AddNotify, AvatarCore, by_id, obtain};
     use crate::basic::guid::GuidSeq;
+    use crate::basic::profile::Profile;
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, LUMINE, ON_GAIN, ORE, OTHER_AVATAR,
-        RELIC, SINGLE, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, CHAIR, DULL_BLADE, Harness, ITEM_PICTURE, LUMINE, NAME_CARD_ITEM,
+        ON_GAIN, ORE, OTHER_AVATAR, PICTURE_ITEM, RELIC, SINGLE, UID, UNWEIGHTED_RELIC,
+        VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1543,6 +1585,51 @@ mod tests {
         assert_eq!(report.lost, items(&[(SINGLE, 1)]));
         assert_eq!(count(&harness.world, player, SINGLE), 0);
         assert_eq!(count(&harness.world, player, ORE), 2);
+    }
+
+    fn obtained(report: &GrantReport) -> Vec<(ItemId, u32)> {
+        let obtained = report.obtained.iter();
+        obtained.map(|item| (item.item_id, item.count)).collect()
+    }
+
+    #[test]
+    fn a_name_card_item_unlocks_its_card_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        assert_eq!(strict(&mut harness, &items(&[(NAME_CARD_ITEM, 1)])), Ok(()));
+
+        let report = give(&mut harness, &[(NAME_CARD_ITEM, 1)]);
+        assert_eq!(obtained(&report), [(NAME_CARD_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, NAME_CARD_ITEM), 0);
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert!(profile.name_cards.contains(&NAME_CARD_ITEM));
+        let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        assert!(kinds.contains(&MessageKind::UnlockNameCardNotify));
+    }
+
+    #[test]
+    fn a_profile_picture_item_unlocks_its_picture_on_gain() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(PICTURE_ITEM, 1)]);
+        assert_eq!(obtained(&report), [(PICTURE_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, PICTURE_ITEM), 0);
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert!(profile.pictures.contains(&ITEM_PICTURE));
+    }
+
+    #[test]
+    fn a_use_on_gain_item_is_reported_used_up_to_its_stack_limit() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
+        harness.settle();
+
+        let used = PlayerEventKind::ItemUsed {
+            item: PICTURE_ITEM,
+            count: 1_000,
+        };
+        assert!(harness.events().contains(&used));
     }
 
     #[test]

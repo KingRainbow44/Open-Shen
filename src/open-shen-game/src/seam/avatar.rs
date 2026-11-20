@@ -17,6 +17,7 @@ pub(super) fn register(r: &mut Registrar) {
         world.insert_resource(WorldAvatarView {
             entity_id: Some(scene_entity_id),
             fill_info: Some(world_avatar_fields),
+            scene: Some(avatar_scene),
         });
         world.get_resource_or_init::<DamageHooks>().avatar_level = Some(avatar_level);
     });
@@ -28,6 +29,10 @@ fn avatar_level(world: &World, avatar: Entity) -> Option<u32> {
 
 fn scene_entity_id(world: &World, avatar: Entity) -> Option<EntityId> {
     world.get::<InScene>(avatar).map(|in_scene| in_scene.id)
+}
+
+fn avatar_scene(world: &World, avatar: Entity) -> Option<Entity> {
+    world.get::<InScene>(avatar).map(|in_scene| in_scene.scene)
 }
 
 /// Official `Avatar::toClient`: saved state until world-combat sums props, then live, unbuffed.

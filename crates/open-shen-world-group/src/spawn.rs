@@ -45,15 +45,18 @@ pub enum SpawnSource<'a> {
         script: &'a MonsterScript,
         tide: u32,
     },
+    /// A pool tide's monster, bound to a group point; official sets no `is_from_script`.
+    PoolMonster(&'a MonsterScript),
     Region(&'a RegionScript),
 }
 
 impl SpawnSource<'_> {
     pub fn kind(&self) -> MemberKind {
         match self {
-            Self::Monster(_) | Self::ScriptMonster { .. } | Self::TideMonster { .. } => {
-                MemberKind::Monster
-            }
+            Self::Monster(_)
+            | Self::ScriptMonster { .. }
+            | Self::TideMonster { .. }
+            | Self::PoolMonster(_) => MemberKind::Monster,
             Self::Gadget(_) => MemberKind::Gadget,
             Self::Npc(_) => MemberKind::Npc,
             Self::Region(_) => MemberKind::Region,
@@ -85,6 +88,8 @@ pub struct MemberBuilders {
     pub state: fn(&World, Entity) -> Option<u32>,
     /// Official `Gadget::setState`; the current state is a no-op.
     pub set_state: fn(&mut World, Entity, u32),
+    /// A monster route's point array and point id at a reach event index, for `PLATFORM_ARRIVAL`.
+    pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -275,7 +280,8 @@ fn config_of(source: &SpawnSource) -> ConfigId {
     match source {
         SpawnSource::Monster(script)
         | SpawnSource::ScriptMonster { script, .. }
-        | SpawnSource::TideMonster { script, .. } => script.config_id,
+        | SpawnSource::TideMonster { script, .. }
+        | SpawnSource::PoolMonster(script) => script.config_id,
         SpawnSource::Gadget(script) => script.config_id,
         SpawnSource::Npc(script) => script.config_id,
         SpawnSource::Region(script) => script.config_id,

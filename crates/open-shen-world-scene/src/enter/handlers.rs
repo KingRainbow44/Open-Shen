@@ -8,6 +8,7 @@ use open_shen_types::Retcode;
 use tracing::debug;
 
 use crate::aoi::{Visibility, activate_view, reset_view, set_visibility};
+use crate::cutscene;
 use crate::enter::ScenePresence;
 use crate::enter::burst::scene_init_burst;
 use crate::enter::membership::{join_scene, leave_scene};
@@ -105,17 +106,21 @@ pub(crate) fn on_scene_init_finish(
         Ok((entering, _)) => entering,
         Err((retcode, token)) => return rsp(retcode, token),
     };
-    if let Err(error) = join_scene(world, ctx.player) {
-        debug!(
-            "{} could not join {}: {error}",
-            ctx.uid, entering.dest.scene_id
-        );
-        return rsp(error.retcode(), entering.token.0);
-    }
+    let scene = match join_scene(world, ctx.player) {
+        Ok(scene) => scene,
+        Err(error) => {
+            debug!(
+                "{} could not join {}: {error}",
+                ctx.uid, entering.dest.scene_id
+            );
+            return rsp(error.retcode(), entering.token.0);
+        }
+    };
     set_state(world, ctx.player, EnterState::Initialized);
     for (to, packet) in scene_init_burst(world, ctx.player, entering.origin.same_scene()) {
         world.resource_mut::<Outbox>().send_packet(to, packet);
     }
+    cutscene::player_entered(world, scene, ctx.uid);
     let scene_id = entering.dest.scene_id;
     emit(
         world,

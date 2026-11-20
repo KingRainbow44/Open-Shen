@@ -8,6 +8,8 @@ message QuestCompBin {
   repeated ChapterBin chapters = 3;
   // Only keys whose value differs from the row default.
   map<uint32, sint32> global_vars = 4;
+  // Dungeon id to its last settle since the login refresh: 1 finished, 2 failed.
+  map<uint32, uint32> last_dungeon_settle = 5;
 }
 
 message SubQuestBin {

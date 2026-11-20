@@ -88,6 +88,8 @@ game's chat commands talk through.
     signature, head icon and name card.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, change the
     signature with a friend online; the friend reopens this profile and sees the new signature.
+  - [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
+    profile card show it.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, open the profile
     card of a friend who is offline; it shows their last published nickname, levels, signature and
     name card, and the days since they logged out, as the friend list does.

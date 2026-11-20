@@ -1,5 +1,6 @@
 //! Test-only `Harness`: one restored player over a hand-built quest pack and test handlers.
 
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
@@ -10,19 +11,21 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
-    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
-    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, SubQuestRow, Table,
-    TypeName, WeaponTables,
+    AcceptData, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
+    CityTaskOpenRow, ConstValueRow, ConstValues, CoopChapterRow, CoopCond, CoopCondType,
+    CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, DailyFinishType, DailyTaskDrop,
+    DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType,
+    DropTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
+    MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
+    ProfilePictureRow, ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent,
+    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
+    RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
-    ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId,
-    Uid, UnixMillis,
+    AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
+    QuestId, RewardId, SceneId, SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -31,17 +34,17 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeLevelTag, LockGameTime, LockWeather, NotifyGroupLua, RefreshGroupSuite,
-    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, UnregisterDailyTaskGroups,
-    UnregisterQuestSceneRange,
+    ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
+    NotifyGroupLua, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag,
+    SetWeatherArea, UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    AvatarRow, AvatarSkillDepotRow, BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec,
-    TalkExecType, TalkRow, TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
+    BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
+    TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{AvatarId, DropId, GroupId, SkillDepotId, TalkId};
+use open_shen_types::{DropId, GroupId, TalkId};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -52,6 +55,8 @@ pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished; finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+/// Made up: the profile picture `MAIN` unlocks.
+pub(crate) const MAIN_PICTURE: u32 = 990_901;
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
@@ -99,6 +104,12 @@ pub(crate) const HISTORY_QUEST: QuestId = QuestId(91201);
 const HISTORY_MAIN: MainQuestId = MainQuestId(912);
 pub(crate) const PROGRESS_QUEST: QuestId = QuestId(91301);
 pub(crate) const PROGRESS_MAIN: MainQuestId = MainQuestId(913);
+/// Accepted only by a GM: finishes on dungeon 1001 finished, fails on dungeon 1002 failed.
+pub(crate) const DUNGEON_QUEST: QuestId = QuestId(91401);
+const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
+/// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
+pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
+const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -348,6 +359,7 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    subs.extend(dungeon_subs(&state, &level));
     subs.extend(task_subs(&state, &level));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
@@ -370,6 +382,8 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(BARGAIN_MAIN, PlayMode::All),
         main_row(TALK_BLOCKED_MAIN, PlayMode::All),
         main_row(PROGRESS_MAIN, PlayMode::All),
+        main_row(DUNGEON_MAIN, PlayMode::All),
+        main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),
@@ -769,7 +783,15 @@ fn test_pack() -> ResourcePack {
         unlock_player_level: 0,
         unlock_main_quest_id: MainQuestId(0),
     };
-    let (avatars, depot, trials) = trial_tables();
+    let (traveler, mut depots, skills) = traveler_rows();
+    let picture = ProfilePictureRow {
+        id: MAIN_PICTURE,
+        unlock_type: ProfilePictureUnlockType::ByParentQuest,
+        unlock_param: MAIN.0,
+    };
+    let (mut avatars, depot, trials) = trial_tables();
+    avatars.push(traveler);
+    depots.push(depot);
     let template = TrialAvatarTemplateRow {
         trial_avatar_level: 1,
         ..TrialAvatarTemplateRow::default()
@@ -778,7 +800,9 @@ fn test_pack() -> ResourcePack {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
         avatars: Table::from_rows("avatars", avatars).unwrap(),
-        skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
+        skill_depots: Table::from_rows("depots", depots).unwrap(),
+        skills: Table::from_rows("skills", skills).unwrap(),
+        profile_pictures: Table::from_rows("pictures", vec![picture]).unwrap(),
         trials: Table::from_rows("trials", trials).unwrap(),
         trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
         ..AvatarTables::default()
@@ -834,8 +858,75 @@ fn test_pack() -> ResourcePack {
         rewards: Table::from_rows("rewards", vec![reward]).unwrap(),
         ..DropTables::default()
     });
+    pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack
+}
+
+pub(crate) const TRAVELER: AvatarId = AvatarId(10000005);
+pub(crate) const COMMON_DEPOT: SkillDepotId = SkillDepotId(501);
+pub(crate) const WIND_DEPOT: SkillDepotId = SkillDepotId(504);
+
+/// A traveler whose second candidate depot's energy skill costs wind.
+fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>) {
+    let burst = SkillId(10067);
+    let traveler = AvatarRow {
+        id: TRAVELER,
+        cand_skill_depot_ids: vec![COMMON_DEPOT, WIND_DEPOT],
+        ..AvatarRow::default()
+    };
+    let common = AvatarSkillDepotRow {
+        id: COMMON_DEPOT,
+        ..AvatarSkillDepotRow::default()
+    };
+    let wind = AvatarSkillDepotRow {
+        id: WIND_DEPOT,
+        energy_skill: burst,
+        ..AvatarSkillDepotRow::default()
+    };
+    let skill = AvatarSkillRow {
+        id: burst,
+        cost_elem_type: ElementType::Wind,
+        ..AvatarSkillRow::default()
+    };
+    (traveler, vec![common, wind], vec![skill])
+}
+
+fn dungeon_subs(
+    state: &dyn Fn(QuestId, QuestState) -> Vec<QuestCond>,
+    level: &dyn Fn() -> Vec<QuestCond>,
+) -> Vec<SubQuestRow> {
+    let finished_1001 = content(QuestContentType::FinishDungeon, &[1001, 0]);
+    let mut gm_only = sub(
+        DUNGEON_QUEST,
+        DUNGEON_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    gm_only.finish_cond = vec![finished_1001.clone()];
+    gm_only.fail_cond = vec![content(QuestContentType::FailDungeon, &[1002, 0])];
+    let mut conds = level();
+    conds.extend(state(DUNGEON_QUEST, QuestState::Finished));
+    let mut after = sub(DUNGEON_AFTER, DUNGEON_AFTER_MAIN, 1, conds);
+    after.finish_cond = vec![finished_1001];
+    vec![gm_only, after]
+}
+
+/// A waypoint of scene 3, the one point the test pack's scene config has.
+pub(crate) const SCENE_POINT: PointId = PointId(10);
+
+fn scene_tables() -> SceneTables {
+    let waypoint = ScenePoint {
+        kind: ScenePointKind::SceneTransPoint,
+        ..ScenePoint::default()
+    };
+    let points = ScenePoints {
+        points: BTreeMap::from([(SCENE_POINT, waypoint)]),
+    };
+    SceneTables {
+        points: HashMap::from([(SceneId(3), points)]),
+        ..SceneTables::default()
+    }
 }
 
 fn level_holds(_: &CondCx, _: &QuestCond) -> bool {
@@ -947,6 +1038,8 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<LockWeather>);
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);
+        registrar.on_intent(log_intent::<FillCurAvatarEnergy>);
+        registrar.on_intent(log_intent::<ChangeAvatarElement>);
         registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
     },

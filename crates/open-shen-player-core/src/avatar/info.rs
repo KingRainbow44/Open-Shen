@@ -32,6 +32,8 @@ const FIRST_FETTER_LEVEL: u32 = 1;
 pub struct WorldAvatarView {
     pub entity_id: Option<fn(&World, Entity) -> Option<EntityId>>,
     pub fill_info: Option<fn(&World, Entity, &mut AvatarInfo)>,
+    /// The scene entity the avatar stands in.
+    pub scene: Option<fn(&World, Entity) -> Option<Entity>>,
 }
 
 /// 0 when off field or when no game registered a view.
@@ -41,6 +43,12 @@ pub(crate) fn entity_id(world: &World, avatar: Entity) -> u32 {
         .and_then(|view| view.entity_id)
         .and_then(|read| read(world, avatar))
         .map_or(0, EntityId::raw)
+}
+
+/// `None` when off field or when no game registered a view.
+pub(crate) fn scene_of(world: &World, avatar: Entity) -> Option<Entity> {
+    let read = world.get_resource::<WorldAvatarView>()?.scene?;
+    read(world, avatar)
 }
 
 /// `None` when `avatar` is not an avatar.

@@ -136,8 +136,35 @@ pub const GROUP_KILL_POLICY: ConstTable;
 pub const ENTITY_TYPE: ConstTable;     // NONE 0, AVATAR 1, MONSTER 2, NPC 3, GADGET 4, REGION 5, ..
 /// Built from 040's `VisionLevel::ALL` and `VisionLevel::from_name`; no second enum here.
 pub const VISION_LEVEL_TYPE: ConstTable;
+pub const QUEST_STATE: ConstTable;     // NONE 0, UNSTARTED 1, UNFINISHED 2, FINISHED 3, FAILED 4
+pub const ELEMENT_TYPE: ConstTable;    // None 0 .. Ice 5, Wind 7, Rock 8; official binds no 6
+pub const SEAL_BATTLE_TYPE: ConstTable;                // KEEP_ALIVE 0, KILL_MONSTER 1, ..
+pub const MULTISTAGE_PLAY_TYPE: ConstTable;            // seven of proto's eleven, ..
+pub const MULTISTAGE: ConstTable;                      // data::MultistageStageType, 13 names
+pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable;  // NONE 0 .. TREASURE 5
+pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable;     // NONE and NO_DEGRADE both 1, as official
+pub const EXHIBITION_PLAY_TYPE: ConstTable;            // Challenge 0, Gallery 1
 pub const SANDBOX_TABLES: &[ConstTable];   // this crate's tables; 048 adds GadgetState etc.
 ```
+
+Every global constant table a 7.2 pack script reads is installed: these from official 3.4
+`ScriptLibBase::registerLib`, values from the `data::` name maps
+(`CommonScriptConfig.gen.cpp`, `ConfigQuestType.cpp`) and the 3.4 protos, as plain literals
+(world-group does not depend on player-quest). Without `QuestState` every
+`GetQuestState(...) == QuestState.UNFINISHED` condition raised on a nil global, so prologue
+group 133003901's `ENTER_REGION_84` (TriggerExcel 1053) never fired and 35100 never finished.
+`ElementType` 5 is an unnamed string pointer in the 3.4 decompile; it is bound as `Ice`, the
+name 017's `ElementType` and the 7.2 scripts give code 5. `KeepRotType` is 053's
+(`fns/client.rs`), `GadgetState`, `GadgetBornType`, `RouteType` and `RouteRecordMode` are
+048's. Official binds more tables no 7.2 script reads (`StrikeType`, `GadgetType`,
+`ClimateType`, ...); they are not installed. Tests: the pinned values in `consts.rs`, 053's
+`QuestState` against player-quest's codes, and two pack tests in
+`src/open-shen-game/tests/pack.rs`: `walking_up_to_paimon_finishes_35100` (region 84 entered
+with 35100 accepted past the gate) and `every_global_table_the_pack_scripts_read_is_installed`
+(a token sweep of every script; the tables `Common/` modules read from their including group,
+and `DFAGConfig`, which its one module comments out, are listed as script-side). 35101 starting
+after 35100 is not asserted: its accept honours the gate, and main 351 is blocked on the
+`LockPoint` exec player-quest does not build yet.
 
 Values are the official 3.4 `data::EventType` map. Every one of the 81 names used by the 7.1-era
 scripts in AstaPS-Resource is in it (checked), so no 7.x value is guessed. A trigger whose
@@ -325,8 +352,9 @@ The load mesh is built once with it, as the official server builds it at config 
 - Levels: only the first four, Normal, LittleRemote, Remote and Super, get a mesh; each takes its
   cell width from 040's `VisionTable` (official `findGridWidth`). Nearby and SuperNearby have none.
 - A group goes into the mesh of its `max_vision_range_level`, which official starts at Normal and
-  raises only for a pool monster whose level sees farther (`GroupScriptConfig::rewriteGroup`); 019
-  extracts no monster pools, so every scripted group sits in the Normal mesh until it does.
+  raises only for a pool monster whose level sees farther (`GroupScriptConfig::rewriteGroup`). 019
+  reads scene 3's pool file (`Vm::load_monster_pools`) but not a group's own `monster_pools`
+  list, which `rewriteGroup` walks, so no group is raised for its pool monsters yet.
 - Cells a group fills, each a square reaching `r` cells either side of a coordinate in its
   mesh, the id appended once per cell (official `fillGroupToLoadMesh`), in this order:
   - the group's own `pos`, `r = 1`;
@@ -515,6 +543,8 @@ pub enum GroupTarget {
 }
 
 pub fn raise(world: &mut World, event: GroupEvent);
+/// Runs now unless Lua is running (048's platform reach events).
+pub fn raise_now(world: &mut World, event: GroupEvent);
 ```
 
 The official server keeps a cached event queue per group and processes it at once unless that
@@ -725,8 +755,8 @@ monsters, gadgets, regions, NPCs. A member is skipped when its config id is in
 `records.oneoff_dead`, or in `records.dead` (killed since the last refresh), or already present.
 Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suite and saved as
 `persistent` are re-created after the suite (official "create dynamic monster"). For monsters
-that is every live monster at save (official `GroupBin.monster_map`, save field 12
-`persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
+that is every live monster at save but a pool tide's (official `GroupBin.monster_map`, save
+field 12 `persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
 the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the group state, so a
 monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
@@ -768,6 +798,10 @@ pub struct MemberBuilders {
     pub remove: fn(&mut World, Entity, RemoveMode),
     /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
     pub alive: fn(&World, Entity) -> bool,
+    pub state: fn(&World, Entity) -> Option<u32>,
+    pub set_state: fn(&mut World, Entity, u32),
+    /// A monster route's point array and point id at a reach event index (049's route).
+    pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -927,17 +961,20 @@ pub enum TideState { Running, Paused, Finished }
 pub fn start_tide(world: &mut World, group: Entity, index: u32, configs: Vec<ConfigId>,
     total: u32, min_alive: u32, max_alive: u32) -> Result<(), GroupError>;
 /// The plan also returns the advanced round-robin cursor (agent: skipped ids move it too).
-pub(crate) struct TidePlan { pub configs: Vec<ConfigId>, pub next: usize }
-pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan;   // pure, tested
+pub(crate) struct TidePlan { pub configs: Vec<ConfigId>, pub next: usize, pub finish: bool }
+pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan;
 ```
 
 `tide_spawn_plan` (official `checkAndAddTideMonster`): when running and `alive < min_alive`, take
-config ids round-robin from `next`, skipping ids already alive, until `alive == max_alive` or
-`created == total`, at most 100 per call. Each spawn raises `MONSTER_TIDE_CREATE { source_name:
-index, param1: config id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index,
-param1: killed }` and refills; when `killed == total` the tide finishes and raises
-`MONSTER_TIDE_OVER { source_name: index }`. Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
-(M7+, activity content).
+config ids round-robin from `next`, skipping ids any live monster member holds (`taken`, official
+`findEntityByConfigId<Monster>`, so a suite's monster is not spawned twice), until `alive ==
+max_alive`, at most 100 per call; reaching `created == total` (total not 0) below `max_alive` sets `finish`
+instead of spawning. Each spawn raises `MONSTER_TIDE_CREATE { source_name: index, param1: config
+id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index, param1: killed }`, and
+a running tide refills. A fill whose plan says `finish` (after its spawns) calls `finish_tide`
+with `end_type` 0, as official: so `MONSTER_TIDE_OVER` comes once the last of the total has
+spawned and the live count drops below `min_alive`, possibly with members still alive (human,
+2026-11-19: official timing). Pool tides are their own component, below.
 
 A tide is "held" until it is finished with no member alive (official deletes it then, through
 `delMonsterTide`). For 053's `EndMonsterTide` and `KillMonsterTide`:
@@ -954,6 +991,55 @@ param1: end_type, param2: created - alive }`; its members stay, die as usual (`M
 and refill nothing. A finished tide never finishes again, so no second `MONSTER_TIDE_OVER` comes
 from its last kills. `kill_tide` drops the tide, then removes each live member with
 `RemoveMode::Silent` (official's `VISION_MISS` virtual call): no death, no die events.
+
+Pool tides (`pool_tide.rs`, official `PoolMonsterTideComp`; human, 2026-11-19: build now, M3)
+spawn monsters from a monster pool onto the group's points. Pools come from
+`Scene/3/scene3_monster.pool.lua` only (official `findMonsterPoolByPoolId` reads the main world
+scene's), loaded once at startup into the `MonsterPools` resource.
+
+```rust
+pub struct PoolTideSpec {
+    pub pool: u32,
+    pub affix: Vec<u32>,        // replaces the pool monsters' affixes when not empty
+    pub filter: PointFilter,    // Tag(tag), BitMatch, Any
+    pub ordered: bool,          // points by config id, else script order
+    pub total: u32,
+    pub min_alive: u32,
+    pub max_alive: u32,
+    pub values: BTreeMap<String, f32>,
+    pub fill: PoolFill,         // OnDeath, or OnTimer { every_s, count } from fill_time
+}
+pub fn start_pool_tide(world: &mut World, group: Entity, index: u32, spec: PoolTideSpec)
+    -> Result<(), GroupError>;
+pub fn finish_pool_tide(world: &mut World, group: Entity, index: u32);
+pub fn clear_pool_tide(world: &mut World, group: Entity, index: u32);
+pub fn pause_pool_tide(world: &mut World, group: Entity, index: u32) -> bool;
+pub fn resume_pool_tide(world: &mut World, group: Entity, index: u32) -> bool;
+```
+
+`pool_candidates` binds each pool monster, in pool order, to the first free point it admits
+(free: no live pool monster holds it, and no earlier monster took it in this call); the copy takes
+the point's config id, position and rotation, and no drop. A start is refused for an unknown
+pool, an index held in any state, or fewer candidates than `max_alive`. `pool_fill_plan` stops at
+`max_alive`, finishes once `created` reaches `total` (so a total of 0 finishes at once) and goes
+round robin from `next` past config ids any live monster member holds. Official
+`PoolMonsterTideFillType` picks when it runs (`fill_time` 0 or not): `OnDeath` runs at the start,
+on a running tide's death and on a resume, only below `min_alive`, at most 32 spawns; `OnTimer`
+runs at the start and then whenever `fill_time` seconds passed since the last fill, whatever is
+alive, at most `fill_count` spawns, and a death never refills it. The group's 1 s check
+(`PoolFillTimer`, official `PoolMonsterTideComp`'s scene timer, on the scene clock) runs while it
+holds a timer tide; the fill times are wall clock, official `getNowMs`. A pause stores its time,
+a resume adds the paused span to the last fill and refills only once due (official
+`resumeMonsterTide`). `fill_time` with a `fill_count` of 0 is refused in the binding, as official
+`addMonsterTide`. Events, all with `source_name` the index:
+`POOL_MONSTER_TIDE_CREATE { source_eid, param1: created, param2: fills }`,
+`POOL_MONSTER_TIDE_DIE { source_eid, param1: created - alive }` (even while paused), and
+`POOL_MONSTER_TIDE_OVER { param1: created - alive }`. A finished tide goes once it has no monster
+alive. A clear removes its monsters silently with no event; a suite clean drops every pool tide.
+Pool monsters carry `SpawnSource::PoolMonster` (official sets no `is_from_script`) and the
+`FromMonsterPool` marker; as official `toBin`, neither `persistent_extra` nor 049's monster part
+saves a monster with it. Not built: `point_array_id` routes (no 7.2 script sets one; the binding
+refuses it with -1) and official's GM press mode, which forces `fill_time` to 1.
 
 ### Regions (`region.rs`)
 
@@ -983,7 +1069,10 @@ trigger fires only for a monster a player controls. Nothing inserts `PlayerContr
 the hook for the transform and possession state no plan builds so far. A `PlayerControlled`
 entity enters as its own entity type (`param2` is its category, so a source `""` trigger skips
 it), carries the controlling player's uid and never requests a group reload; a member that loses
-its `PlayerControlled` leaves silently, as a despawned one does (agent, open question 2). An avatar
+its `PlayerControlled` while still in the region's scene raises `LEAVE_REGION` with the former
+controller's uid (human, 2026-11-19: "Follow official. If not applicable there, raise
+LEAVE_REGION"; official 3.4 lets no non-avatar into a region), which a component remove hook
+records; one that also despawned or left the scene leaves silently. An avatar
 switch hands the old avatar's regions to the new current avatar with no LEAVE or ENTER, as official
 `VISION_REPLACE` (`Region::isTriggerEnterLeaveEvtByVisionType`), also when a team change takes the
 old avatar off the field (and out of the scene) in the same step, so one player counts once in
@@ -1282,7 +1371,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  repeated uint32 persistent_extra = 12;     // live monsters at save, official `monster_map`
+  repeated uint32 persistent_extra = 12;     // live non-pool monsters, official `monster_map`
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1348,6 +1437,8 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   `Scripts/Common/*`: 7.1-era set from AstaPS-Resource, the human's choice for 7.2. 189 of 395
   common modules are stubs (019), so some groups load with fewer triggers; those groups are
   blocked on data.
+- `Scripts/Scene/3/scene3_monster.pool.lua` (7.2 pack: 1113 pools, the only pool file): pool
+  monsters for pool tides, read by 019's `Vm::load_monster_pools`.
 - `RefreshPolicyExcelConfigData` (7.2: 20 rows, `type` `REFRESH_INTERVAL` and others, `time` as a
   string): the refresh period of `refresh_id`. New `Scene` area table in 017.
 - `WorldLevelExcelConfigData`: not read here (049).
@@ -1368,7 +1459,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
 
 - `consts.rs`: `event_type_codes_match_the_official_table`,
   `every_event_name_used_by_the_pack_scripts_has_a_code` (fixture list of 81 names),
-  `an_unknown_event_code_never_matches_a_trigger`.
+  `an_unknown_event_code_never_matches_a_trigger`, `quest_state_values_match_the_official_table`,
+  `the_added_tables_hold_the_official_values_and_are_installed`.
 - `trigger.rs`: `an_empty_region_source_matches_only_avatars`,
   `a_zero_region_source_matches_any_entity_type`,
   `a_numeric_region_source_matches_that_entity_type`,
@@ -1415,13 +1507,28 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
 - `spawn.rs`: `values_spawn_on_the_member_and_reach_its_appear_without_a_change_notify`,
   `a_failed_build_despawns_the_seeded_placeholder`.
 - `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
-  `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
-  `a_tide_finishes_when_every_monster_is_killed`.
+  `tide_spawn_plan_skips_config_ids_already_alive`,
+  `tide_spawn_plan_skips_config_ids_another_live_monster_holds`,
+  `tide_spawn_plan_stops_at_the_total`,
+  `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min`,
+  `a_tide_finishes_when_every_monster_is_killed`,
+  `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`.
+- `pool_tide.rs`: `pool_candidates_bind_each_monster_to_the_first_free_point_it_admits`,
+  `pool_fill_plan_fills_to_max_past_taken_ids_and_finishes_at_the_total`,
+  `a_pool_tide_refills_on_death_finishes_at_its_total_and_goes_with_its_last_monster`,
+  `a_pool_tide_refuses_a_held_index_and_more_alive_than_it_has_points`,
+  `a_paused_pool_tide_raises_die_but_refills_only_once_resumed`,
+  `clearing_a_pool_tide_removes_its_monsters_with_no_event`,
+  `pool_fill_plan_on_a_timer_skips_the_min_gate_and_caps_at_the_fill_count`,
+  `a_resumed_timer_tide_does_not_count_its_pause_towards_the_next_fill`,
+  `a_timer_pool_tide_fills_on_its_timer_only_and_drops_the_timer_once_gone`; 049's
+  `a_pool_monster_is_not_saved` covers the save.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
   `a_monster_entering_a_source_2_region_raises_no_enter`,
   `an_avatar_entering_a_source_2_region_raises_enter`,
-  `a_player_controlled_monster_enters_regions_and_leaves_them_when_released`,
+  `a_player_controlled_monster_released_in_a_region_raises_leave_region`,
+  `a_player_controlled_monster_despawned_in_a_region_leaves_silently`,
   `a_source_0_region_ignores_monsters_gadgets_weapons_and_team_entities`,
   `switching_avatars_inside_a_region_moves_membership_without_an_event`,
   `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
@@ -1587,6 +1694,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `spawn.rs` and `records.rs` with a test builder.
 - [x] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
 - [x] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
+- [x] `pool_tide.rs`: pool monster tides, their scene 3 pools and `SpawnSource::PoolMonster`.
 - [x] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
   `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
   `SceneEnterDone` subscriber.
@@ -1651,10 +1759,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 ## Open questions
 
 1. Answered 2026-11-19, see Progress: avatars and player-controlled entities only.
-2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, does
-   it request the reload of a `reload_groups` region, and does its release raise `LEAVE_REGION`
-   or leave silently? It depends on post-3.4 behaviour not recovered from the 7.2 client. Built:
-   its own category, no reload, silent (agent).
+2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, and
+   does it request the reload of a `reload_groups` region? It depends on post-3.4 behaviour not
+   recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
+   raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.
 
 ## Progress
 
@@ -1948,3 +2056,66 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `DynamicGroups` registrations stay. Tests
   `a_reset_reloads_a_wanted_instance_group_without_its_state` and
   `a_reset_recovers_only_the_groups_dead_in_its_scene`.
+- [11-20-2026] (00:41:10) On `fix/world-group-official-batch`, human answer (2026-11-19) "official
+  timing" for the tide finish: `tide_spawn_plan` sets `finish` where official
+  `checkAndAddTideMonster` calls `finishMonsterTide(index, 0)` (total spawned, live count below
+  `min_alive` and `max_alive`), and the fill calls `finish_tide`; a death no longer finishes on
+  `killed == total`. Tests
+  `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min` and
+  `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`, seen failing first.
+  Found, not changed: official `MONSTER_TIDE_CREATE` carries `param1` the created count and
+  `param2` the fill count, not the config id.
+- [11-20-2026] (00:42:25) Open question 2, release part, answered by the human: "Follow official.
+  If not applicable there, raise LEAVE_REGION." Official 3.4 has no non-avatar region member
+  (`canEnterRegion`), so a `PlayerControlled` entity released while still in the region's scene
+  now raises `LEAVE_REGION` with the former controller's uid (and `PlayerEnteredRegion`'s leave);
+  `PlayerControlled`'s `on_remove` hook records the uid in `ReleasedControls`, which
+  `update_regions` drains. A despawn or a scene change stays silent. Test
+  `a_player_controlled_monster_released_in_a_region_raises_leave_region`, seen failing first;
+  `a_player_controlled_monster_despawned_in_a_region_leaves_silently` guards the silent case.
+- [11-20-2026] (00:49:48) 049 open question 2 answered by the human: `PLATFORM_ARRIVAL` for a
+  route monster hooks from world-gadget into this crate's handler. `MemberBuilders` gained
+  `arrival_point`; `on_client_script_event` takes `PLATFORM_ARRIVAL` when it names the source's
+  point array and point id (official `onClientScriptEventNotify`), and overwrites `param1` to
+  `param3` with the config id, array id and point id. Tests
+  `platform_arrival_takes_the_route_point_the_member_builders_name` (seen failing first) and
+  `platform_arrival_off_a_reach_event_point_is_dropped`.
+- [11-20-2026] (00:49:48) Human answer (2026-11-19) on flow gadget routes, "follow official":
+  already as built (a disk `route_id` of 0 keeps the script's, `is_started` apart from
+  `start_route`, `platform_info` read only for `MOVING_PLATFORM_USE_CONFIG`); nothing changed.
+- [11-20-2026] (00:58:10) For 048's platform reach order: `event::raise_now`, `raise` run at once
+  (official `Group::handleEvent`) unless Lua is running, when it queues as `handle_now` does.
+- [11-20-2026] (01:20:22) Human answer (2026-11-19): pool tides built now, per official, under the
+  catalogue's M3. New `pool_tide.rs` (design under "Variables, timers, time axes, tides"):
+  `MonsterPools` loaded from scene 3 at startup through `GroupScripts::pools`, `PoolMonsterTides`
+  on every group, the point binding and fill plan as official `AutoPoolMonsterTide` and
+  `checkAndAddTideMonster`, the `POOL_MONSTER_TIDE_*` events, deaths through `on_member_died`,
+  and a suite clean dropping them; `SpawnSource::PoolMonster` for their spawns. Six tests, each
+  seen failing on a `todo!()` stub. Agent picks: unordered points keep script order (official
+  hash order); a death no tide holds raises nothing (official falls back to tide 0); point array
+  routes and `fill_time` timer fills are not built (no 7.2 script uses them).
+- [11-20-2026] (02:03:32) Review fixes on the pool tides. `fill_time` is used by the 7.2 pack
+  (`Activity_BattleMushroomMonster_BattleGroup.lua` passes it; pool 36002's wave sets 60 s, 3 at
+  a time), so official `FILL_ON_TIMER` is built: `PoolFill`, the 1 s `PoolFillTimer` check, the
+  pause and resume shift; the earlier "no 7.2 script uses `fill_time`" was wrong. Both tide kinds
+  now skip config ids a live monster member holds (official `findEntityByConfigId<Monster>`; the
+  plain tide skipped only its own). Pool monsters carry `FromMonsterPool` and are left out of
+  both save parts, as official `toBin`, replacing the agent pick that saved them. The load mesh
+  note now says 019 reads scene 3's pools but no group's `monster_pools`. Four tests, each seen
+  failing first.
+- [11-20-2026] (02:23:48) Human in-game bug: walking up to Paimon after the opening rescue
+  cutscene did nothing. The sandbox had no `QuestState` table, so every
+  `ScriptLib.GetQuestState(...) == QuestState.UNFINISHED` condition raised on a nil global and
+  group 133003901's `ENTER_REGION_84` (TriggerExcel 1053) never fired. `consts.rs` now installs
+  `QuestState` and every other official 3.4 table the 7.2 scripts read and lacked:
+  `ElementType`, `SealBattleType`, `MultistagePlayType`, `Multistage`,
+  `GalleryProgressScoreUIType`, `GalleryProgressScoreType`, `ExhibitionPlayType` (Constants
+  above). No table the scripts read is unrecovered. Tests seen failing first; in-game check
+  recorded unticked on `consts.rs`, not run.
+- [11-20-2026] (02:49:23) Review fixes on the script tables: `GALLERY_PROGRESS_SCORE_NONE` is 1,
+  as official `registerLib` binds it to `GALLERY_PROGRESS_SCORE_NO_DEGRADE`;
+  `ChallengeEventMarkType` gains official `CHALLENGE_EVENT_NONE` 0 and the boat marks
+  `SUMMER_TIME_SPRINT_BOAT_TIME` 3 and `SUMMER_TIME_SPRINT_BOAT_GATHER_POINT` 4; the pack sweep
+  takes only the declared name list after `local`, `for` and `function`, so a later read is no
+  longer masked. Each test seen failing first. `GadgetState.chestOpened` stays unbound: a
+  script typo official does not bind either.

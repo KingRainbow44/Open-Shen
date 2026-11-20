@@ -10,13 +10,15 @@ use open_shen_proto::game::{
     EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify, EvtFaceToDirNotify,
     EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify, ForwardType, Vector,
 };
-use open_shen_types::{EntityCategory, EntityId, PeerId};
+use open_shen_types::{EntityCategory, EntityId, PeerId, SkillId};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::invoke::recipients;
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
+
+use crate::events::SkillSucceeded;
 
 /// A notify forwarded whole: what it is about, and the vectors official checks before that.
 trait Forwarded: Command {
@@ -95,6 +97,14 @@ fn on_do_skill_succ(world: &mut World, ctx: &HandlerCtx, msg: EvtDoSkillSuccNoti
     let about = caster.filter(|caster| {
         world.get::<EntityKind>(*caster) == Some(&EntityKind(EntityCategory::Avatar))
     });
+    if let Some(caster) = about {
+        let succeeded = SkillSucceeded {
+            uid: ctx.uid,
+            caster,
+            skill_id: SkillId(msg.skill_id),
+        };
+        emit(world, succeeded);
+    }
 
     forward_send(world, ctx, about, msg.forward_type, &[], msg);
 }

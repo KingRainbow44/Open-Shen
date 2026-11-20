@@ -145,7 +145,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 37] = [
+    const M5_CONTENTS: [QuestContentType; 39] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -183,26 +183,33 @@ mod tests {
         QuestContentType::QuestGlobalVarLess,
         QuestContentType::AddQuestProgress,
         QuestContentType::DestroyGadget,
+        QuestContentType::Skill,
+        QuestContentType::WorktopSelect,
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 10] = [
+    const M5_CONTENTS_WAITING: [QuestContentType; 8] = [
         QuestContentType::TimeVarGtEq,
         QuestContentType::TimeVarPassDay,
         QuestContentType::InteractGadget,
         QuestContentType::LeaveSceneRangeAndRoom,
-        QuestContentType::Skill,
         QuestContentType::ObtainMaterialWithSubtype,
         QuestContentType::OpenChestWithGadgetId,
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,
-        QuestContentType::WorktopSelect,
     ];
 
     /// Plan 060's slice A rows beyond 059's M5 lists.
     const TALK_CONDS: [QuestCondType; 2] = [
         QuestCondType::ItemGivingActived,
         QuestCondType::ItemGivingFinished,
+    ];
+
+    /// Plan 059's M7 dungeon content rows built for the opening chain.
+    const DUNGEON_CONTENTS: [QuestContentType; 3] = [
+        QuestContentType::EnterDungeon,
+        QuestContentType::FinishDungeon,
+        QuestContentType::FailDungeon,
     ];
 
     const TALK_CONTENTS: [QuestContentType; 3] = [
@@ -238,7 +245,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 33] = [
+    const M5_EXECS: [QuestExecType; 36] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -270,22 +277,22 @@ mod tests {
         QuestExecType::ChangeSceneLevelTag,
         QuestExecType::ModifyWeatherArea,
         QuestExecType::RandomClosedQuestVar,
+        QuestExecType::LockPoint,
+        QuestExecType::AddCurAvatarEnergy,
+        QuestExecType::ChangeAvatarElemet,
         QuestExecType::GrantTrialAvatar,
         QuestExecType::RemoveTrialAvatar,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 28] = [
+    const M5_EXECS_WAITING: [QuestExecType; 25] = [
         QuestExecType::UnlockForce,
         QuestExecType::LockForce,
-        QuestExecType::ChangeAvatarElemet,
         QuestExecType::RefreshGroupMonster,
-        QuestExecType::LockPoint,
         QuestExecType::CreatePatternGroup,
         QuestExecType::RemovePatternGroup,
         QuestExecType::LockAvatarTeam,
         QuestExecType::UnlockAvatarTeam,
-        QuestExecType::AddCurAvatarEnergy,
         QuestExecType::RegisterDynamicGroup,
         QuestExecType::UnregisterDynamicGroup,
         QuestExecType::ReloadSceneTag,
@@ -359,10 +366,13 @@ mod tests {
                 "{kind:?} has no driver yet"
             );
         }
-        for kind in TALK_CONTENTS {
+        for kind in TALK_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             assert!(handlers.content(kind).is_some(), "{kind:?} has no handler");
         }
-        assert_eq!(CONTENTS.len(), M5_CONTENTS.len() + TALK_CONTENTS.len());
+        assert_eq!(
+            CONTENTS.len(),
+            M5_CONTENTS.len() + TALK_CONTENTS.len() + DUNGEON_CONTENTS.len()
+        );
         for kind in M5_EXECS {
             assert!(handlers.exec(kind).is_some(), "{kind:?} has no handler");
         }
@@ -390,7 +400,7 @@ mod tests {
             let provenance = handlers.cond(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }
-        for kind in M5_CONTENTS {
+        for kind in M5_CONTENTS.into_iter().chain(DUNGEON_CONTENTS) {
             let provenance = handlers.content(kind).map(|handler| handler.provenance);
             assert_eq!(provenance, official, "{kind:?}");
         }

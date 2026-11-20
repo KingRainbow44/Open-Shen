@@ -11,6 +11,7 @@ use crate::api::spawn_by_config;
 use crate::error::GroupError;
 use crate::group::{Group, GroupIndex, GroupMembers, MemberKind};
 use crate::load::{UnloadReason, UnregisterCleared, keeps_seeds, unload_group};
+use crate::pool_tide::FromMonsterPool;
 use crate::proto::{GroupIdList, GroupStateCompBin, MemberRef, OneoffRecord, SceneGroupsCompBin};
 use crate::records::GroupRecords;
 use crate::suite::{SuiteState, suite_script};
@@ -271,6 +272,7 @@ fn save_group_state(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .map(|members| {
                 members
                     .of_kind(MemberKind::Monster)
+                    .filter(|(_, monster)| cx.world().get::<FromMonsterPool>(*monster).is_none())
                     .map(|(id, _)| id.0)
                     .collect()
             })

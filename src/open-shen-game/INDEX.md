@@ -74,11 +74,12 @@ The game server: world tasks, login and save, offline operations.
   player-core's `TeamLimits` and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
-  `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
+  `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
+  start), the process's one `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`
-  (the startup `Vm` with the group and gadget constant tables).
+  (the startup `Vm` with the group and gadget constant tables, and scene 3's monster pools).
   - [ ] **In-game:** log in fresh and walk from the Mondstadt city gate toward a chest or an
     anemoculus in a group without monsters; the gadget appears as you approach (the group
     scripts and world-gadget are preset), and the server log has no `no ScriptInputs were
@@ -116,3 +117,6 @@ The game server: world tasks, login and save, offline operations.
   hand-written pack: a camp's chest unlocking after its monsters die, a group keeping its
   state through a block save, the block codec and a fresh world, and a room group keeping its
   opened chest after the room despawns.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the prologue group
+  133003901's Paimon region finishing quest 35100 through the seam, and every global constant
+  table the pack scripts read being installed in the group VM.

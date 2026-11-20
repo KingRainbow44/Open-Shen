@@ -95,6 +95,24 @@ pub(super) fn lua_notify(
     (*content.param_str == **key).then_some(Step::Add(1))
 }
 
+/// Official `onWorktopSelect`: `param[0]` 0 and `param_str` `"scene,group,config"`.
+pub(super) fn worktop_select(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::WorktopSelect {
+        scene_id,
+        group_id,
+        config_id,
+    }) = *event
+    else {
+        return None;
+    };
+    let key = format!("{},{},{}", scene_id.0, group_id.0, config_id.0);
+    (first_is(content, 0) && *content.param_str == *key).then_some(Step::Add(1))
+}
+
 pub(super) fn kill_monster(
     _: &ContentCx,
     content: &QuestContent,
@@ -110,7 +128,7 @@ pub(super) fn kill_monster(
 mod tests {
     use open_shen_resources::{QuestContentType, TypeName};
 
-    use open_shen_types::{GadgetId, MonsterId};
+    use open_shen_types::{GadgetId, MonsterId, SceneId};
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, content};
@@ -160,6 +178,41 @@ mod tests {
         );
         assert_eq!(gadget_state_change(&cx, &opened, &gadget_at(0)), None);
         assert_eq!(gadget_state_change_now(&cx, &opened), None);
+    }
+
+    #[test]
+    fn worktop_select_matches_param_0_and_the_scene_group_config_string() {
+        let harness = Harness::new();
+        let cx = cx(&harness);
+        let selected = |param: i64, param_str: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::WorktopSelect),
+            params: vec![param],
+            param_str: param_str.into(),
+            ..QuestContent::default()
+        };
+        let event = world(QuestTrigger::WorktopSelect {
+            scene_id: SceneId(3),
+            group_id: GroupId(133001),
+            config_id: ConfigId(5),
+        });
+
+        let matched = worktop_select(&cx, &selected(0, "3,133001,5"), &event);
+        assert_eq!(matched, Some(Step::Add(1)));
+        assert_eq!(
+            worktop_select(&cx, &selected(1, "3,133001,5"), &event),
+            None
+        );
+        assert_eq!(
+            worktop_select(&cx, &selected(0, "3,133001,6"), &event),
+            None
+        );
+        let gadget = world(QuestTrigger::GadgetDestroyed {
+            gadget_id: GadgetId(1),
+        });
+        assert_eq!(
+            worktop_select(&cx, &selected(0, "3,133001,5"), &gadget),
+            None
+        );
     }
 
     #[test]

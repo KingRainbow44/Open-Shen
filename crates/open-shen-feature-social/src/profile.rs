@@ -44,6 +44,7 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
         name_card_id: profile.name_card.0,
         head_avatar_id: profile.head_image.avatar_id.0,
         head_costume_id: profile.head_image.costume_id,
+        head_picture_id: profile.head_image.picture.0,
         show_avatars: show_avatars(world, player, &showcase.avatars),
         show_name_cards: showcase.name_cards.iter().map(|card| card.0).collect(),
         birthday_month: profile.birthday.map_or(0, |birthday| birthday.month()),
@@ -261,6 +262,7 @@ fn picture(brief: &PlayerBrief) -> ProfilePicture {
     ProfilePicture {
         avatar_id: brief.head_avatar_id,
         costume_id: brief.head_costume_id,
+        picture_id: brief.head_picture_id,
         ..ProfilePicture::default()
     }
 }
@@ -275,7 +277,9 @@ fn online_state(online: bool) -> FriendOnlineState {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::basic::profile::{Birthday as ProfileBirthday, HeadImage};
+    use open_shen_player_core::basic::profile::{
+        Birthday as ProfileBirthday, HeadImage, ProfilePictureId,
+    };
     use open_shen_proto::Packet;
     use open_shen_types::ItemId;
 
@@ -331,6 +335,38 @@ mod tests {
         assert_eq!(brief.show_name_cards, [210_003, 210_001, 210_002]);
         assert_eq!(brief.last_active_ms, 1_795_003_200_000);
         assert!(shows_avatar_details(&brief));
+    }
+
+    #[test]
+    fn friends_and_profile_cards_show_the_worn_picture_and_costume() {
+        let (mut world, player) = world_with_player();
+        let profile = Profile {
+            head_image: HeadImage {
+                avatar_id: AvatarId(10_000_007),
+                costume_id: 3,
+                picture: ProfilePictureId(1),
+            },
+            ..Profile::default()
+        };
+        world.entity_mut(player).insert(profile);
+
+        let brief = brief(&world, player);
+        let entry = BriefEntry {
+            brief: brief.clone(),
+            ..BriefEntry::default()
+        };
+
+        let expected = ProfilePicture {
+            avatar_id: 10_000_007,
+            costume_id: 3,
+            picture_id: 1,
+            ..ProfilePicture::default()
+        };
+        assert_eq!(brief.head_picture_id, 1);
+        let friend = friend_brief(&world, &brief, true, "");
+        assert_eq!(friend.profile_picture, Some(expected.clone()));
+        let detail = social_detail(&world, &entry);
+        assert_eq!(detail.profile_picture, Some(expected));
     }
 
     #[test]

@@ -17,7 +17,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_proto::game::check_add_item_exceed_limit_notify::ItemExceedLimitMsgType;
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{ItemUseOp, ResourcePack};
 use open_shen_types::{ItemId, ItemType};
 use tracing::warn;
 
@@ -79,7 +79,12 @@ pub enum ItemClass {
     Furniture,
     Weapon,
     Reliquary,
+    /// A `useOnGain` material: its ops run when it is granted and it is never stored.
+    UsedOnGain,
 }
+
+/// The `useOnGain` ops `grant` runs; a material with any other stays unclassified.
+const ON_GAIN_OPS: [ItemUseOp; 2] = [ItemUseOp::GainNameCard, ItemUseOp::UnlockProfilePicture];
 
 /// Virtual items that are applied on gain and never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,7 +117,7 @@ impl AppliedVirtual {
     }
 }
 
-/// `None` for `useOnGain` materials, which nothing applies yet, and artifacts nothing can roll.
+/// `None` for a `useOnGain` op `grant` can't run yet, and for artifacts nothing can roll.
 pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
     if let Some(currency) = Currency::from_item(id) {
         return Some(ItemClass::Currency(currency));
@@ -133,8 +138,19 @@ pub fn classify(pack: &ResourcePack, id: ItemId) -> Option<ItemClass> {
         return Some(ItemClass::Furniture);
     }
     let material = pack.item().materials.get(id)?;
-    (material.item_type == ItemType::Material && !material.use_on_gain)
-        .then_some(ItemClass::Material)
+    if material.item_type != ItemType::Material {
+        return None;
+    }
+    if !material.use_on_gain {
+        return Some(ItemClass::Material);
+    }
+
+    let uses = &material.item_use;
+    let runs = !uses.is_empty()
+        && uses
+            .iter()
+            .all(|item_use| ON_GAIN_OPS.contains(&item_use.use_op));
+    runs.then_some(ItemClass::UsedOnGain)
 }
 
 /// 0 when the pack has no material or furniture row for `id`.

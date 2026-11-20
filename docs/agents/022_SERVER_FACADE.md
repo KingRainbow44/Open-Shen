@@ -1418,3 +1418,9 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-20-2026] (01:03:16) From 036's answer batch: multi's `load_config` now reads `[resources]` (a file
   without it fails to load) and its `run` loads `Area::Item`; the compose files mount the pack in
   multi. `a_multi_section_listing_no_service_is_bad_config` gains a `[resources]` section.
+- [11-20-2026] (02:21:49) `http.rs`'s two connecting tests could hang: each freed a port-0 probe,
+  then retried `connect` forever while `serve_http` rebound it, and a parallel process taking the
+  port first left them waiting. `serve_http` now binds, then hands the listener to a private
+  `serve_listener`, which the tests call with a listener they keep bound, so they connect once.
+  No behaviour change. The workspace's other free-port tests (the all-in-one's edge test, the sdk's
+  `start` tests, the admin service tests) bound their retries, so a lost port fails them instead.

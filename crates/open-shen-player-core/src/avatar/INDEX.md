@@ -9,6 +9,11 @@ the avatar save part and the avatar login notifies.
 
 ---
 
+- `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
+  `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
+  element, its state opened, the base, talent and depot sources rebuilt,
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
+  zeroes the energy first); the 7.2 unlocked depot list is not built.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint`, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of
@@ -18,8 +23,8 @@ the avatar save part and the avatar login notifies.
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
-  seam's reader of the avatar's scene entity id, 0 when unset or off field, and its fill of the
-  world-owned fields).
+  seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
+  its fill of the world-owned fields).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
@@ -39,11 +44,11 @@ the avatar save part and the avatar login notifies.
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `by_guid_with_trials`, `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned`
-  rebuild of the item summaries, roster, depots, scene info and prop sources, which hides avatars
-  the pack lacks and repeated avatar ids.
+  `by_guid_with_trials`, `ids`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
+  `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
+  avatars the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
-  granted and worn, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
+  granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
   granted for a duplicate with `AddNoGachaAvatarCardNotify`.
   - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item

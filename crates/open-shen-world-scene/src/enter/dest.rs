@@ -9,7 +9,7 @@ use crate::enter::ScenePresence;
 use crate::enter::transfer::{Origin, SameScene};
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
-use crate::scene::{SceneLayout, SceneLayouts};
+use crate::scene::{SceneLayout, SceneLayouts, dummy_point};
 use crate::world::{WorldState, owned_world};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +31,7 @@ pub enum TransferDest {
         dungeon_id: DungeonId,
         at: Option<(Vec3, Vec3)>,
     },
-    /// A named dummy point of the scene; no table holds them yet, so it is never found.
+    /// A named point of the scene's `SceneDummyPoints`.
     DummyPoint {
         scene_id: SceneId,
         name: Arc<str>,
@@ -248,9 +248,10 @@ pub fn resolve(world: &World, player: Entity, dest: &TransferDest) -> Result<Res
             };
             (*scene_id, pos, rot, Some(*dungeon_id))
         }
-        TransferDest::DummyPoint { scene_id, .. } => {
+        TransferDest::DummyPoint { scene_id, name } => {
             scene_kind(world, *scene_id)?;
-            return Err(Retcode::NOT_FOUND_CONFIG);
+            let point = dummy_point(world, *scene_id, name).ok_or(Retcode::NOT_FOUND_CONFIG)?;
+            (*scene_id, point.pos, point.rot, None)
         }
         TransferDest::Resume => {
             if own(world, player) == OwnWorld::No {
@@ -461,15 +462,22 @@ mod tests {
     }
 
     #[test]
-    fn a_dummy_point_without_its_table_is_not_found_config() {
+    fn a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config() {
         let harness = testing::harness();
         let owner = harness.player(harness.owner);
-        let dummy = TransferDest::DummyPoint {
+        let dummy = |name: &str| TransferDest::DummyPoint {
             scene_id: SceneId(3),
-            name: Arc::from("Qixing_01"),
+            name: Arc::from(name),
         };
+
+        let dest = here(resolve(&harness.world, owner, &dummy(testing::DUMMY_POINT)).unwrap());
+        let point = testing::dummy_point();
         assert_eq!(
-            resolve(&harness.world, owner, &dummy),
+            (dest.scene_id, dest.pos, dest.rot),
+            (SceneId(3), point.pos, point.rot)
+        );
+        assert_eq!(
+            resolve(&harness.world, owner, &dummy("Qixing_01")),
             Err(Retcode::NOT_FOUND_CONFIG)
         );
     }

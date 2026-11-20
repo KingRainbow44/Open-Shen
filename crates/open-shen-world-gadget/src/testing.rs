@@ -12,12 +12,13 @@ use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
     AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
     ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
-    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetInteractRow, GadgetRow,
-    GadgetTables, GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
-    MaterialRow, MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp,
-    NpcRow, NpcTables, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack,
-    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
-    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetCurveInfo, GadgetCurveRow,
+    GadgetInteractRow, GadgetPropRow, GadgetRow, GadgetTables, GatherRow, HpDrop, InteractAction,
+    InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType, MonsterMultiPlayerRow,
+    MonsterRow, MonsterTables, MultiPlayerProp, NpcRow, NpcTables, PlatformPoint, PointArray,
+    PropGrowCurve, ReliquaryRow, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable, WeaponRow,
+    WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -68,6 +69,12 @@ pub(crate) const ALONG_X: u32 = 7;
 pub(crate) const ALONG_Z: u32 = 8;
 /// One way along x from 150 to 190 at 10 m/s: a stop at point 2, a reach event and stop at 4.
 pub(crate) const SEELIE_ROUTE: u32 = 9;
+/// Has a `GadgetPropExcelConfigData` row whose HP curve exists at level 1 only.
+pub(crate) const LEVELED: GadgetId = GadgetId(70000010);
+/// Fails official `PlatformRoute::init` at its still second point, keeping (160, 0, 150) only.
+pub(crate) const HALF_BUILT_ROUTE: u32 = 10;
+/// A route with no points, half built as well.
+pub(crate) const EMPTY_ROUTE: u32 = 11;
 /// Group 8's config 1 opens with tag `low chest` from `Server/ChestDropFix`.
 pub(crate) const FIXED_GROUP: u32 = 8;
 pub(crate) const FLOWER_ITEM: ItemId = ItemId(101001);
@@ -203,7 +210,37 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             path: "probe".into(),
             message: error.to_string(),
         })?;
-    vm.install_global("Record", Value::Function(record))
+    vm.install_global("Record", Value::Function(record))?;
+
+    let record_sent = vm
+        .lua()
+        .create_function(|_, (context, tag): (Table, String)| {
+            let group: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                let line = format!("{group} {tag} after {}", pending_kinds(world));
+                world.resource_mut::<Log>().0.push(line);
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("RecordSent", Value::Function(record_sent))
+}
+
+/// The kinds still in the outbox, left there for the harness.
+fn pending_kinds(world: &mut World) -> String {
+    let mut outbox = world.resource_mut::<Outbox>();
+    let pending = outbox.take();
+    let kinds: Vec<String> = pending
+        .iter()
+        .map(|entry| format!("{:?}", entry.packet.kind()))
+        .collect();
+    for entry in pending {
+        outbox.send_packet(entry.to, entry.packet);
+    }
+
+    kinds.join(",")
 }
 
 pub(crate) fn table() -> VisionTable {
@@ -264,6 +301,7 @@ fn gadget_tables() -> GadgetTables {
         hp_row(CRATE, "Gadget", "Crate"),
         hp_row(HP_CHEST, "Chest", "HpChest"),
         hp_row(ORE_VEIN, "GatherObject", "Ore"),
+        gadget_row(LEVELED, "Gadget", ""),
     ];
     let mut gathers: Vec<GatherRow> = GATHERS
         .iter()
@@ -347,7 +385,32 @@ fn gadget_tables() -> GadgetTables {
                 (name.to_owned(), property)
             })
             .collect(),
+        props: ResourceTable::from_rows("GadgetPropExcelConfigData.json", vec![leveled_prop()])
+            .unwrap(),
+        curves: ResourceTable::from_rows("GadgetCurveExcelConfigData.json", vec![level_1_curve()])
+            .unwrap(),
         ..GadgetTables::default()
+    }
+}
+
+fn leveled_prop() -> GadgetPropRow {
+    GadgetPropRow {
+        id: LEVELED,
+        hp: 100.0,
+        hp_curve: "GROW_CURVE_HP".into(),
+        ..GadgetPropRow::default()
+    }
+}
+
+fn level_1_curve() -> GadgetCurveRow {
+    let hp = GadgetCurveInfo {
+        grow_curve: "GROW_CURVE_HP".to_owned(),
+        arith: "ARITH_MULTI".to_owned(),
+        value: 2.0,
+    };
+    GadgetCurveRow {
+        level: 1,
+        curve_infos: vec![hp],
     }
 }
 
@@ -670,6 +733,15 @@ fn routes() -> SceneRoutes {
                 vec![point(150.0, 150.0, 2.0), point(150.0, 170.0, 2.0)],
             ),
             route(SEELIE_ROUTE, seelie),
+            route(
+                HALF_BUILT_ROUTE,
+                vec![
+                    point(160.0, 150.0, 2.0),
+                    point(170.0, 150.0, 0.0),
+                    point(180.0, 150.0, 2.0),
+                ],
+            ),
+            route(EMPTY_ROUTE, Vec::new()),
         ],
     };
     SceneRoutes::from_files(

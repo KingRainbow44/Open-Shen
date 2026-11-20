@@ -557,8 +557,10 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   a console spawn's level. Not built: a creator's props
   (`useCreatorProperty` or a gadget with neither row nor property, which official copies from
   its owner, and the obfuscated `useCreatorPropertyPartly`) and the Mechanicus attack and
-  mastery dynamic values, so those gadgets get no props. Agent: a prop row whose curve has no
-  row at `level` gives no props with a warning, where official refuses to create the gadget. With
+  mastery dynamic values, so those gadgets get no props. A prop row whose curve has no row at
+  `level` makes `gadget_combat` `None` (official `assignProp` fails); 048 refuses a script gadget
+  then, as official `Gadget::init` (human, 2026-11-19), and any other spawn gets no props with a
+  warning. With
   the world level adjustment that is in practice level 0: a level-less gadget (574 lines of the
   7.1-era scripts) at world level 0, in a dungeon or in a group that ignores the world level.
 
@@ -728,7 +730,7 @@ Unit tests:
   `refresh_mp_props_ignores_a_monster_without_an_mp_row`,
   `a_gadget_without_a_combat_block_gets_no_props`, `a_prop_row_scales_each_base_by_its_curve`,
   `a_config_property_gives_flat_props`, `a_creator_property_gadget_gets_no_props`,
-  `a_prop_row_without_a_curve_at_the_level_gives_no_props`,
+  `a_prop_row_without_a_curve_at_the_level_fails_as_official_assign_prop`,
   `a_gadget_with_hp_starts_alive_at_full_hp_under_its_config_piles`.
 - `persist.rs`: `avatar_combat_state_round_trips_hp_energy_and_life`,
   `avatars_are_saved_in_ascending_guid_order`, `stamina_round_trips_both_values`.
