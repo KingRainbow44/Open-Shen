@@ -107,8 +107,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   last, then the field's current avatar follows any `ActiveTeam` change they made),
   `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
   `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
-  - [ ] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
-  - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
+  - [x] **In-game:** in co-op, the guest leaves; the guest's avatar vanishes at once.
+  - [x] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
     world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
