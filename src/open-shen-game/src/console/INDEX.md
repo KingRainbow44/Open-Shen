@@ -32,7 +32,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
   `quest`, `heal`, `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
   as one `OpenStateChangeNotify`.
-  - [ ] **In-game:** on a freshly started gate and an account still in the opening quests, run
+  - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run
     `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
     none ending in `closing` (record the frames and elapsed it logs: once measured at 519 in 5.11 s
     for a burst of 484 empty `GetWidgetQuickSlotListReq`, cmd id 6949), the Paimon menu, chat and
