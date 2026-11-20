@@ -1289,3 +1289,53 @@ None.
   `refreshAllQuestProgress` under one `QuestOperatorGuard`), so a quest a refresh finish or fail
   accepts starts after the record is cleared and reads 0. Test
   `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, seen failing first.
+- [11-20-2026] (03:14:00) Design, quest entity requests on `feat/game-quest-entity-requests` (the
+  human's in-game finding: 35504's Dvalin's tear never spawns). Seam file
+  `src/open-shen-game/src/seam/quest_entity.rs`, after official 3.4 `QuestHandler` and
+  `PlayerSceneComp::createEntityFromClient`:
+  - `QuestCreateEntityReq`: the response echoes `entity`, `quest_id`, `parent_quest_id` and
+    `is_rewind`; a nonzero `quest_id` replaces the parent with its row's main (0 when unknown,
+    `findParentQuestId`). No scene answers `FAIL`. The target scene is `entity.scene_id`, or the
+    current dungeon when it is 0; a dungeon must be the current scene, a world or room scene must
+    be in the player's own world and loaded (agent: official creates it in the player's personal
+    world). An `npc_id` replaces the player's quest NPC of the same id and parent (agent: respawned
+    rather than moved) and needs no script. Any other kind needs the parent's
+    `Q<main>ShareConfig.lua` to list it under the quest in `rewind_data`, then `quest_data`
+    (`findMonsterConfig`, `findGadgetConfig` with its chest drop, `findItemConfig`), and the parent
+    running (`parent_state` is `None`). A monster spawns at the request's level, a gadget bare with
+    the request's born type (one with a chest drop id answers `FAIL`, not built), an item as one
+    owner-only trifle of count 1 at the exact position under `QUEST_ITEM`, picked through the
+    existing `GadgetInteractReq` path so `OBTAIN_ITEM` counts it. Every created entity carries
+    `QuestEntity { creator }` and leaves when its creator leaves the world (official
+    `addDisconnectDestroyEntity`); nothing is saved, the client asks again with `is_rewind`.
+  - `QuestDestroyEntityReq`: the scene of `scene_id` in the player's own world, else the current
+    one; the entity must carry `QuestEntity` (`getIsClientCreated`); it leaves with `VISION_MISS`.
+    The response echoes `entity_id` and `scene_id` only, as official.
+  - `QuestDestroyNpcReq`: only an NPC the create request made for that NPC id and parent
+    (official `quest_npc_entity_map_`: non-group NPCs only) leaves with `VISION_MISS`; none answers
+    `FAIL`. Group NPCs are never touched, and nothing re-creates the NPC later.
+  - `QuestTransmitReq`: not built; the 7.2 dump has no `QuestTransmitReq` mapping and its point
+    check needs the share config's transmit points (058's quest scripts question).
+  - Tests: unit tests for the parent resolution, the scene resolution, the share config listing
+    (rewind before quest data, gadgets by id and chest drop) and the NPC lookup; a real-pack test
+    in `tests/pack.rs`: 35503's request spawns the tear, picking it grants 100135 and finishes
+    35504, and a destroy NPC request for Paimon with nothing created answers `FAIL`. Spawning,
+    sight and the client's reaction are in-game checks.
+- [11-20-2026] (03:22:26) Built, test-first, as designed above: `seam/quest_entity.rs` with the
+  three handlers and the `Leaving` cleanup; world-gadget's `spawn_trifle` is now public for the
+  item path. Unit tests pin the parent resolution, the scene resolution, the share config listing
+  and the quest NPC lookup; `tests/pack.rs` pins 35503's tear request spawning the tear, its
+  pickup granting 100135 and finishing 35504, its destroy, an unlisted item (201) refused, a
+  created Paimon removed only by its own parent's destroy, and Paimon's destroy with none created
+  answering `FAIL`. Agent picks: the share config check reads `Q<main>ShareConfig.lua` through the
+  world VM per request (058's quest scripts question stays open for the full types); a quest NPC
+  already there is respawned instead of moved; a world or room scene must be the player's own
+  world's and loaded; a gadget with a chest drop id answers `FAIL`. The 7.2 dump maps the create,
+  destroy entity and destroy NPC pairs (8659/3512, 9293/20032, 21951/3635) but not
+  `QuestTransmitReq`, so the transmit request stays unbuilt.
+- [11-20-2026] (03:22:26) Two Paimons in Act I: the server never spawns NPC 1005 (no 7.2 scene
+  group lists it, and a recorded 7.2 session shows the server sending only NPCs 10094 and 1201),
+  and the client sent no `QuestCreateEntityReq` for an NPC. Official 3.4 removes only NPCs made by
+  the create request (`addQuestNpcEntity` skips group NPCs), so the destroy requests for 351 to
+  353 answer `FAIL` here as there; they were unanswered before. Whether the client drops its own
+  Paimon on that answer is the in-game check on `quest_entity.rs`.
