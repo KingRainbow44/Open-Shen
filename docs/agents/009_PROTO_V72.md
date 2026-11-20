@@ -483,6 +483,7 @@ tokens):
 - `v72_tower_level_end_notify_reads_the_continue_state_at_10_and_the_next_floor_at_5`
 - `v72_tower_level_star_cond_data_reads_the_value_at_14_and_the_index_at_5`
 - `v72_tower_record_handbook_req_is_the_empty_class_at_25739`
+- `v72_tower_brief_data_notify_reads_the_client_numbering`
 
 `v70/tests/golden.rs` pins v70's masked `template_loading_id` and `dungeon_difficulty_type`.
 
@@ -918,7 +919,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Tower: `TowerCurLevelRecord` `cur_floor_id` 8 and `cur_level_index` 3, `TowerLevelEndNotify`
     `continue_state` 10 and `next_floor_id` 5, `TowerLevelStarCondData` `star_cond_index` 5 and
     `cond_value` 14, and `TowerRecordHandbookReq` 25739 (the abyss page's record button, which
-    opens the handbook when the response's notify arrives).
+    opens the handbook when the response's notify arrives). `TowerBriefDataNotify` (8853, which
+    070 needs too): `tower_schedule_id` 13, `next_schedule_change_time` 4 and
+    `schedule_start_time` 7 (the obfuscated names `TowerAllDataRsp`'s fields have),
+    `last_floor_index` 12 and `last_level_index` 5 (the first and second argument of the setter
+    the 6.7 client calls with them), `total_star_num` 6 (the one count stored on its own);
+    its 10 goes to a method the 6.7 client calls with an unnamed field, so base's `unknown_1`
+    stays out.
   - Tower fields still unmapped, with what was tried: `TowerAllDataRsp`'s uint32s 1, 12 and 15 are
     `commemorative_reward_id`, `valid_tower_record_num` and `skip_to_floor_index` in some order
     (the 6.7 client's handler stores exactly those three, named by its name translation, and the
@@ -926,10 +933,12 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     and setters no code calls directly, and no other message shares their obfuscated names. Its
     4 and 13 are `daily_floor_id` and `daily_level_index` in some order:
     `TowerDailyRewardProgressChangeNotify` (23625) carries the same two obfuscated names at 9
-    and 4, but its 7.2 handler is empty and nothing reads either field.
+    and 4, but its 7.2 handler is empty and nothing reads either field. `TowerMonthlyCombatRecord`'s
+    five single `TowerFightRecordPair`s (12, 11, 1, 10, 6) stay unmapped: the 6.7 name translation
+    names only `most_reveal_avatar_list` of that class.
   - `AskAddFriendReq`'s 13 (the request source) and `UpdatePlayerShowAvatarListReq`'s bool 10 stay
     unmapped (no base field) and are now named in their evidence and checks; the shop, profile
     picture, friend card and tower checks wait on their handlers.
   - Rejected: v65 already reads `SetPlayerHeadImageReq.profile_picture_id` at 12, since the
     compiler strips the `_` marker of `_profile_picture_id`.
-  - Gap summary: 1186 of 1735 base commands have a 7.2 cmd id; 1150 base fields absent.
+  - Gap summary: 1186 of 1735 base commands have a 7.2 cmd id; 1144 base fields absent.
