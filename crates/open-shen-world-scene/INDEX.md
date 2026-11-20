@@ -197,8 +197,10 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
-    party's first member and the party bar lists the new members (scene team update before the
+    party's first member and the party bar lists the new members (scene team update alone, no
     replace pair).
+  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
+    party bar loses the trial slot.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`, and the
