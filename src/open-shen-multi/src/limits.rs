@@ -1,4 +1,4 @@
-//! The caps multi reads from the pack: the const table's, with `[multi.social]` overrides.
+//! The pack's caps multi reads (const table, dungeon rows), with `[multi.social]` overrides.
 
 use std::collections::HashSet;
 
