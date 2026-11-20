@@ -45,7 +45,7 @@ pub use debt::{
 };
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
-    item_energy, use_energy_item,
+    item_energy, use_energy_item, zero_energy,
 };
 pub use error::CombatError;
 pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged, SkillSucceeded};
