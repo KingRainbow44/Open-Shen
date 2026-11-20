@@ -2,6 +2,7 @@
 
 mod active;
 pub mod facts;
+pub mod lock;
 mod persist;
 mod presets;
 
@@ -14,7 +15,7 @@ use open_shen_resources::ConstValues;
 use open_shen_types::Guid;
 use tracing::warn;
 
-pub use active::{active_avatars, fill_avatar_data};
+pub use active::{MpTeam, TeamMode, active_avatars, fill_avatar_data, mode, set_mp_team};
 pub(crate) use active::{lead_with, write_active_without};
 pub use persist::TEAMS;
 pub use presets::{
@@ -143,6 +144,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.init_world(init_world);
     registrar.persist(TEAMS);
     registrar.on_player(PlayerPhase::Spawned, active::on_spawned);
+    registrar.react(|schedule| {
+        schedule.add_systems(active::follow_world_facts.in_set(Phase::Player));
+    });
 }
 
 /// The pack's constants under the preset's `TeamLimits`; a world given `TeamRules` keeps them.

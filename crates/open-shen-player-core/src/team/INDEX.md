@@ -10,15 +10,24 @@ The `player-core/teams` part: team presets and the active team written into the 
 ---
 
 - `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`, the
-  temp list of trial avatars included), `write_active` (official `getAvatarTeamWithTempAvatar`: the
-  preset less avatars a trial stands in for, then the trial avatars), `write_active_without`
-  (a removed lead's `last_current` moved to the new lead), `lead_with`, the `Spawned`
-  cleanup of preset guids and the official team fallbacks.
+  temp list of trial avatars included), `TeamMode` and `mode` (quest lock over co-op team over
+  preset), `MpTeam` and `set_mp_team` (official `onChangeMpTeamAvatarReq` past its scene checks,
+  dropped on leaving co-op), `write_active` (the mode's list; for a preset official
+  `getAvatarTeamWithTempAvatar`: the preset less avatars a trial stands in for, then the trial
+  avatars), `write_active_without` (a removed lead's `last_current` moved to the new lead),
+  `lead_with`, the `Spawned` cleanup of preset guids and the official team fallbacks.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
     and the party setup screen shows four teams with the traveler in team one.
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected
     with the traveler, and the traveler is on the field.
+  - [ ] **In-game:** in co-op, change the co-op team from the party screen; your share of the
+    field shows the picked avatars led by the picked lead, and leaving co-op brings back team one.
 - `facts.rs`: `WorldFacts` (written per player by the seam, read here) and `FieldAvatars`.
+- `lock.rs`: `QuestTeamLock` (unsaved, as official), `lock_avatar_ids` (official
+  `lockTeamAvatarByQuest`: formal or stronger trial avatar per id, else the born avatar),
+  `lock_guids`, `unlock`, `is_locked`.
+  - [ ] **In-game:** reach a quest step that locks the team; the field shows only the locked
+    avatars, and the party setup screen refuses changes until the quest unlocks it.
 - `mod.rs`: `register`, `TeamId`, `TeamPreset` (with its name), `Teams`, `TeamLimits` (the
   preset's `[game.player.teams]`), `TeamRules` (those limits with the 7.2
   `CONST_VALUE_CHANGE_AVATAR_CD` and `CONST_VALUE_TEAMNAME_MAX_LENGTH`), `init_first_team`.

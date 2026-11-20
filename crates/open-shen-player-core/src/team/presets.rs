@@ -250,7 +250,7 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 }
 
 /// Official `checkChangeCurAvatar`: switching to the current avatar always passes.
-fn check_change_current(
+pub(super) fn check_change_current(
     world: &World,
     player: Entity,
     guid: Guid,
@@ -280,7 +280,7 @@ fn check_change_current(
 }
 
 /// Official `checkAvatarTeamCanJoinSceneTeam`.
-fn check_can_take_field(
+pub(super) fn check_can_take_field(
     world: &World,
     player: Entity,
     guids: &[Guid],
