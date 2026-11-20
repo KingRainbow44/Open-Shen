@@ -1861,3 +1861,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   search for a missing code reaches the client as 9802 (075 maps `HOME_BLUEPRINT_NOT_EXIST` to
   it) and that the zero-`guid_idx` check must not be ported; the publish cleanup is recorded as
   best effort, since with several dbgate instances the delete can overtake the lost save.
+- [11-19-2026] (22:37:11) From 022: the all-in-one now starts multi in its `Services` stage with
+  `load_config` and `run` as they are; nothing in this crate changed.
