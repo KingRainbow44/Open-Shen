@@ -1489,3 +1489,12 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   a revive dish revives at 1 HP, not 0, since world-combat's `revive` keeps at least 1; the dish's
   buff heals from there. The item index's Sweet Madame check now expects the heal, and the seam
   index carries the revive dish check.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): step 3 of `grant` is
+  built for two ops only. `classify` answers `UsedOnGain` for a `useOnGain` material whose every
+  op is `ITEM_USE_GAIN_NAME_CARD` or `ITEM_USE_UNLOCK_PROFILE_PICTURE` (017's `ItemUseOp` gains
+  both); `grant` runs each op once (official `autoUseItem`: the name card is the item id, the
+  picture its first param), reports the item obtained and stores nothing; the checks let it
+  through and `room_for` has no cap. Every other `useOnGain` row still classifies as `None`.
+  Tests: `a_name_card_item_unlocks_its_card_on_gain_and_is_not_stored`,
+  `a_profile_picture_item_unlocks_its_picture_on_gain`. In-game check recorded unticked on
+  `grant.rs` in `src/item/INDEX.md`.

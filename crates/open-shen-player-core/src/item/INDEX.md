@@ -32,7 +32,10 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `stackLimit` in `grant`, and furniture added to a held stack is clipped at it, each furniture
   line in turn; the checks refuse a full stack or a new kind past its own kind limit, and
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
-  limits, as weapons under theirs.
+  limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
+  card (with `UnlockNameCardNotify`) or the picture, is reported obtained and never stored.
+  - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows
+    and the profile page lists the card as unlocked.
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
     `Server/ReliquarySubStatWeight.json`, open a common Mondstadt chest (drop tag `解谜低级蒙德`);
     it opens, Mora, the materials and a 1 to 3 star artifact reach the bag, and the artifact's
@@ -66,10 +69,11 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `stack_kinds`, the material or furniture stacks a kind limit counts, and the weapon and artifact
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
-  `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, furniture, and
-  artifacts the pack's weights can roll), `stack_limit` (material or furniture row),
-  `ActionReason` (the official type, exceed notify flag and message type) and the `BagLimits` (the
-  pack's under the preset's `BagOverrides`) and `LegendaryKeyLimit` world defaults.
+  `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
+  name card and profile picture ops, furniture, and artifacts the pack's weights can roll),
+  `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
+  and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
+  `LegendaryKeyLimit` world defaults.
 - `notify.rs`: `item_proto` (weapons and artifacts), `notify_all` (`StoreWeightLimitNotify` from
   `BagLimits`, `PlayerStoreNotify`), the immediate store change, and `StoreBatch` with the
   `flush_store` react system (`StoreItemChangeNotify` with equipment, material and furniture

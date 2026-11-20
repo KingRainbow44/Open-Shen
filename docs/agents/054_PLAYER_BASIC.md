@@ -228,6 +228,32 @@ On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
 player-core's, not 055's.
 
+Profile pictures follow the 7.2 `ProfilePictureExcelConfigData`; 3.4 has no picture table (its
+head image is only the avatar and costume). 017's `ProfilePictureRow.unlock_type` reads the
+obfuscated `FBFBNKHLFAO` through a serde alias until 018's name map names it `unlockType` (agent:
+its values name themselves, `PROFILE_PICTURE_UNLOCK_BY_*`).
+
+```rust
+/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 notifies are unmapped.
+pub fn unlock_pictures(world: &mut World, player: Entity, kind: ProfilePictureUnlockType, param: u32);
+```
+
+Sources: 056's `avatar::obtain` (`ByAvatar`, the avatar id; the born traveler included); 055's
+`grant` of a `useOnGain` item with `ITEM_USE_UNLOCK_PROFILE_PICTURE`, whose first param is the
+picture id; 058's parent quest finish (`ByParentQuest`, the main quest id). Every `Login` repairs a
+save made before these existed (agent, like the default name card): the `ByDefault` rows and each
+owned avatar's `ByAvatar` rows here, each finished parent's in 058. `ByCostume` waits on 056's
+wardrobe. A head image whose picture is 0 wears the head avatar's unlocked `ByAvatar` picture at
+each `PlayerCard` rebuild, so the born traveler's picture is worn, and `SetPlayerHeadImageReq`
+wears the chosen avatar's. Not built: the login list of unlocked pictures and the unlock notify (no
+7.2 message is mapped for either), and asking for a picture by id (the 7.2 request is unrecovered
+and base `SetPlayerHeadImageReq` has no `profile_picture_id`), so no locked picture can be asked
+for yet.
+
+A `useOnGain` name card item (`ITEM_USE_GAIN_NAME_CARD`) unlocks its own item id as a name card
+when 055's `grant` adds it (official `internalUseItem`), with `UnlockNameCardNotify`; the
+friendship level 10 card arrives that way once 056's fetter rewards exist.
+
 ### Nickname and signature audit (`audit.rs`)
 
 The official audit, copied (`PlayerBasicComp::onChangeNickName`,
@@ -1146,9 +1172,9 @@ fields unless marked:
   `CONST_VALUE_DIVE_STAMINA_LIMIT`, `CONST_VALUE_DEFAULT_NAME_CARD_ID`,
   `CONST_VALUE_NICKNAME_MAX_LENGTH`, `CONST_VALUE_WORLD_LEVEL_ADJUST`,
   `CONST_VALUE_INIT_TEAM_AVATAR`; `CONST_VALUE_FORGE_POINT_DAY_LIMIT` only in the bound test.
-- `ProfilePictureExcelConfigData`: `id`, `unlockParam`; the unlock type field is obfuscated
-  (`FBFBNKHLFAO`), so picture unlocks by avatar and costume are blocked on 018's name map; until
-  then avatar head images (by avatar id) work and pictures stay locked.
+- `ProfilePictureExcelConfigData`: `id`, `unlockParam`, and the obfuscated `FBFBNKHLFAO`
+  (`PROFILE_PICTURE_UNLOCK_BY_*` values), read as `unlockType` through a serde alias until 018's
+  name map names it.
 - `OverflowTransformExcelConfigData`: `transformId`, `transformType`, `transformItemLimitType`,
   `transformResults`, and `LMHOIAPIKIF`, which is the 3.4 `transform_base_count` (located through
   the 3.4 column names: it is the one 3.4 column the 7.2 row leaves unnamed; 7.2 value 1). 018's
@@ -1169,7 +1195,11 @@ Unit tests, in the file they cover:
   `the_name_reply_carries_the_current_nickname_only_on_success`,
   `the_signature_reply_carries_the_current_signature_unless_the_text_is_refused`,
   `login_unlocks_and_wears_the_default_name_card`, `login_keeps_a_worn_name_card`,
-  `the_default_name_card_is_read_from_the_7_2_const_values`.
+  `the_default_name_card_is_read_from_the_7_2_const_values`,
+  `obtaining_an_avatar_unlocks_its_picture`,
+  `login_backfills_the_default_pictures_and_each_owned_avatars`,
+  `a_head_image_wears_the_chosen_avatars_picture`; `born.rs`:
+  `born_unlocks_and_wears_the_starting_avatars_picture`.
 - `audit.rs`: `with_no_audit_service_a_nickname_is_set_at_once`,
   `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`,
   `an_unchanged_nickname_is_refused_with_nickname_not_changed`,
@@ -1332,7 +1362,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `lock::check` test, `lib.rs` with `PLUGIN`, workspace member in sorted position, `INDEX.md` for
   the crate and `src/basic/`.
 - [x] `event.rs` and `intent.rs` with the types above (no tests; plain data).
-- [ ] 017 rows for player level, level lock, open state, const values, profile pictures.
+- [x] 017 rows for player level, level lock, open state, const values, profile pictures.
 - [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
 - [ ] `profile.rs`: tests, then code and handlers.
 - [ ] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
@@ -1562,3 +1592,18 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   in `basic/mod.rs` (agent pick, kept): official 3.4 keeps `cur_persist_stamina_` in
   `PlayerBasicComp` and starts it at `getMaxStamina` in `onFirstLogin`, and world-combat's
   `set_limit` runs only after the login burst has read `Stamina`.
+- [11-19-2026] (21:48:50) Human-reported: the account had no profile pictures and no name cards
+  beyond the default, so the profile could not be edited; `unlock_picture` and
+  `unlock_name_card` had no caller. Built test-first (`fix/player-core-profile-pictures`), written
+  into the profile design above: `ProfilePictureRow.unlock_type` (017) reads the obfuscated
+  `FBFBNKHLFAO` through a serde alias (agent pick: 018's name map has no entry yet and adding one
+  is outside this change); `unlock_pictures`, called by 056's `obtain` (born included), 055's
+  `useOnGain` grant (`ITEM_USE_UNLOCK_PROFILE_PICTURE`) and 058's parent quest finish; the
+  `Login` repair of `ByDefault` and owned avatars' pictures (058 repairs finished parents'); the
+  head image wears the head avatar's picture when none is worn, and `SetPlayerHeadImageReq` wears
+  the chosen avatar's; a `useOnGain` name card item unlocks its card with `UnlockNameCardNotify`.
+  Not built: `ByCostume` (056 has no wardrobe), the friendship level 10 card (056 has no fetter
+  rewards; it will arrive through the same grant), the login list of unlocked pictures and the
+  unlock notify (no 7.2 message mapped for either), and asking for a picture by id (the 7.2
+  `SetPlayerHeadImageReq` is unrecovered, base has no `profile_picture_id`), so no locked picture
+  can be refused yet. In-game check recorded unticked on `profile.rs` in `src/basic/INDEX.md`.

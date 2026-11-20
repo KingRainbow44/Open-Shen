@@ -1377,3 +1377,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-19-2026] (06:07:00) M4 second review fixes: the `Talent` source tests now go through
   unlock, promotion and a restore, so dropping any `rebuild_talent` call fails one; the fixture's
   skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): `obtain` unlocks the new
+  avatar's 7.2 `PROFILE_PICTURE_UNLOCK_BY_AVATAR` pictures through 054's `unlock_pictures`, and
+  `ids` lists the roster's avatar ids for 054's `Login` repair. The friendship level 10 name card
+  still waits on `fetter.rs`; once its reward is granted, 055's `useOnGain` grant unlocks it.
