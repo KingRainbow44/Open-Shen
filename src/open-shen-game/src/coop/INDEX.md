@@ -37,7 +37,7 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
   only when it flips.
-  - [ ] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red
+  - [x] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red
     badge.
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
     after leaving the domain it is active again.
