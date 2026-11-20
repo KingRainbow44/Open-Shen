@@ -1197,7 +1197,17 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
 - No cache (lookups are rare); every call goes to dbgate.
 - `publish` draws at most 8 keys; eight taken keys answer `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`
   (9812), so a full or broken index never loops (agent). The 256 KiB cap is on `arrangement`.
-  Official 3.4 has no blueprint index to follow.
+- A `publish` whose save fails with anything but `Stale` deletes its key, best effort, before
+  answering the failure: a lost reply may have stored a record whose code nobody was told (agent).
+- Official 3.4 (agent): the index lives in multiserver's activity service, in Redis, and a
+  missing code answers `HOME_BLUEPRINT_NOT_EXIST` (9803) there too. Its share code is the decimal
+  `(blueprint_guid_idx << 32) | uid`, the per-player index bumped by the game, so 10 to 20 digits
+  and unique by construction; 9812 is the game's answer once word-filter regenerations pass
+  `HomeBlueprintGenShareCodeRetryTimes`, not a key collision. Multi's ten-digit random `u32` code
+  and its 8-draw 9812 are deliberate departures: the official code needs per-player game state
+  multi does not hold. The game answers `HOME_BLUEPRINT_SHARE_CODE_INVALID` (9802) for a code
+  that does not parse or carries a zero `guid_idx` before asking multi; that is 075's check
+  before `Lookup`.
 
 ### Subjects
 
@@ -1361,18 +1371,19 @@ open_shen_multi_slot_evictions_total{service}
 open_shen_multi_stale_saves_total{service}                 by the blob kind's service
 open_shen_multi_mail_retry_settled_total                   uids whose claims all settled
 open_shen_multi_mail_retry_waiting_uids                    after each retry round
-open_shen_multi_offline_appends_total
-open_shen_multi_offline_append_retries_total               resends after a timeout
+open_shen_multi_offline_appends_total{service,partition}   mail claims and `offline_op.add`
+open_shen_multi_offline_append_retries_total{service,partition}  resends after a timeout
 open_shen_multi_pushes_delivered_total{service}
-open_shen_multi_pushes_dropped_total{service}              locate or publish failed; offline is not a drop
+open_shen_multi_pushes_dropped_total{service}              locate refused or failed, publish failed
 open_shen_multi_calendar_revision
 ```
 
-- Per subject: the broker's own `broker_received_total` and `broker_request_failures_total`
-  already count by operation, so multi's counters stop at service and partition.
+- Per subject: requests received come from multi's own `broker_received_total` (by operation);
+  failures per subject only from the caller's `broker_request_failures_total{reason="remote"}`,
+  since the broker counts failures on the requesting side. Multi's failure counter stops at
+  service and partition (agent).
 - Slot, push and stale save metrics carry no partition: one service instance, its caches and its
-  `Pusher` serve every partition of the process. Offline appends carry no service: the mail claim
-  and `offline_op.add` share one sender, and splitting them needs a label passed through both.
+  `Pusher` serve every partition of the process. A player found offline is not a dropped push.
 
 ## Persistence
 
@@ -1520,7 +1531,13 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `muipserver/src/handler/request_handler.api.hpp` (`RequestHandler::sendMail`: one uid per call,
   `effective_time`, `expire_time`, `ticket`);
   `multiserver/src/handler/offline_msg_handler.cpp`, `offline_op_handler.cpp` (two queues merged
-  here); `multiserver/src/handler/activity_handler.cpp`.
+  here); `multiserver/src/handler/activity_handler.cpp` (also the blueprint index:
+  `onServerHomeSaveBlueprintDataReq`, `onServerHomeDeleteBlueprintDataReq`,
+  `onServerHomeGetBlueprintDetailDataReq`).
+- hk4e-sources: `hk4e_common/src/redis_op_home.cpp` (the blueprint records in Redis);
+  `gameserver/src/home/home_blueprint/home_blueprint_comp.cpp` (`onSearchBlueprintReq`: 9802 for
+  a bad code); `gameserver/src/player/home/player_home_comp.cpp` (`getNextBlueprintGuid`,
+  `handleCreateBlueprintReq`: the share code and its 9812).
 - hk4e-sources: `hk4e_proto/src/server_only/cmd_mail.server.pb.cc`, `cmd_social.server.pb.cc`,
   `cmd_offline_op.server.pb.cc`, `bin_common.server.pb.cc` (`MailBin`, `OfflineMsgBin`,
   `OfflineOpBin`), `enum.server.pb.cc` (`MailUpdateOpType`).
@@ -1756,3 +1773,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   label on offline appends (see Metrics). The blueprint tests were seen failing on `todo!()`
   first; the metrics wiring computes nothing and has no unit test. One in-game check added,
   unrun.
+- [11-19-2026] (20:19:32) Metrics and blueprint review fixes: a push whose locate node refuses
+  counts as dropped (social's multi-uid locate still reads it as nobody online); a blueprint
+  publish whose save fails with anything but `Stale` deletes its key, best effort; offline
+  appends carry service and partition. The Blueprint design now records official 3.4's index,
+  share code shape, 9812 and 9802 with their References, and Metrics says per-subject failures
+  are counted on the caller's broker only. The lost-reply publish test was seen failing first;
+  the metric changes compute nothing and have no unit test. No in-game check added.
