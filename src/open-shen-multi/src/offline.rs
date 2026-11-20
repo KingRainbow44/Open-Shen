@@ -81,6 +81,7 @@ impl OfflineService {
         // One short try, so the answer lands inside the caller's own request timeout.
         let reply = send(
             &self.broker,
+            (MultiService::Offline, partition),
             uid,
             request_id,
             &op,
@@ -190,12 +191,13 @@ fn unsettled(reason: String) -> Fail {
 /// Appends `op` to `uid`'s offline queue, retrying a timeout up to `tries` times, 1 s apart.
 pub(crate) async fn append(
     broker: &Broker,
+    tag: metrics::Tag,
     uid: Uid,
     request: OfflineOpRequestId,
     op: &OfflineOp,
     tries: u32,
 ) -> Appended {
-    match send(broker, uid, request, op, tries, None).await {
+    match send(broker, tag, uid, request, op, tries, None).await {
         Err(error) => judge_failure(&error),
         Ok(reply) if Retcode(reply.retcode) != Retcode::SUCC => {
             Appended::Unsettled(format!("dbgate answered retcode {}", reply.retcode))
@@ -207,6 +209,7 @@ pub(crate) async fn append(
 /// dbgate's answer to the append, every timeout but the last resent under the same request id.
 async fn send(
     broker: &Broker,
+    tag: metrics::Tag,
     uid: Uid,
     request: OfflineOpRequestId,
     op: &OfflineOp,
@@ -237,7 +240,7 @@ async fn send(
         match reply {
             Err(BrokerError::Timeout { .. }) if left > 0 => tokio::time::sleep(RETRY_PAUSE).await,
             reply => {
-                metrics::offline_append(tries - left - 1);
+                metrics::offline_append(tag, tries - left - 1);
                 return reply;
             }
         }

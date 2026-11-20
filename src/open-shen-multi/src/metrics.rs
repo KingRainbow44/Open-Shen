@@ -83,9 +83,11 @@ pub(crate) fn claims_waiting(uids: usize) {
 }
 
 /// One append sent to dbgate, `resends` of them after a timeout.
-pub(crate) fn offline_append(resends: u32) {
-    counter!(OFFLINE_APPENDS).increment(1);
-    counter!(OFFLINE_APPEND_RETRIES).increment(u64::from(resends));
+pub(crate) fn offline_append((service, partition): Tag, resends: u32) {
+    let (service, partition) = (service.label(), partition.0.to_string());
+    counter!(OFFLINE_APPENDS, "service" => service, "partition" => partition.clone()).increment(1);
+    counter!(OFFLINE_APPEND_RETRIES, "service" => service, "partition" => partition)
+        .increment(u64::from(resends));
 }
 
 pub(crate) fn push_delivered(service: MultiService) {

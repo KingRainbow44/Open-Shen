@@ -540,10 +540,11 @@ impl MailService {
         claims: Vec<Claim>,
         tries: u32,
     ) -> Settled {
+        let tag = (MultiService::Mail, self.partitions.of_uid(uid));
         let mut settled = Settled::default();
         for claim in claims {
             let op = grant_op(&claim);
-            match offline::append(&self.broker, uid, claim.request, &op, tries).await {
+            match offline::append(&self.broker, tag, uid, claim.request, &op, tries).await {
                 Appended::Queued(seq) => {
                     settled.confirmed.extend(mailbox.confirm(claim.request));
                     let newer = settled
