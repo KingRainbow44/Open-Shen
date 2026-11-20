@@ -78,7 +78,7 @@ mod tests {
     use open_shen_world_scene::scene::get_or_spawn_scene_of_kind;
 
     use super::*;
-    use crate::testing::{BIG_WORLD, Harness, MP_HILI, OWNER, SLIME};
+    use crate::testing::{BIG_WORLD, GUEST, Harness, MP_HILI, OWNER, SLIME};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -224,6 +224,20 @@ mod tests {
     #[test]
     fn a_player_count_change_leaves_dungeon_monsters_alone() {
         assert_eq!(hp_after_a_guest_joins(SceneKind::Dungeon), (100.0, 50.0));
+    }
+
+    #[test]
+    fn a_player_leaving_rescales_monsters_back() {
+        let (mut harness, monster) = damaged_mp_hili(SceneKind::BigWorld, 50.0);
+        harness.add_guest();
+        rescale_monsters(&mut harness.world);
+        assert_eq!(hp(&harness, monster), (150.0, 75.0));
+
+        let guest = harness.player(GUEST);
+        harness.world.despawn(guest);
+        rescale_monsters(&mut harness.world);
+
+        assert_eq!(hp(&harness, monster), (100.0, 50.0));
     }
 
     #[test]
