@@ -129,8 +129,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
     level bar rises.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
-  `set_debt` (the console's debt props), and `Currency` with its item ids, props, debt props, and
-  not-enough and exceed-limit retcodes.
+  `set_debt` (the console's debt props), `charge_back` and `ChargeBackError` (official
+  `subHcoinNegative`, the `ChargeBack` offline op's), `real_balance`, and `Currency` with its item
+  ids, props, debt props, and not-enough and exceed-limit retcodes.
 - `use_item.rs`: Item use, official `checkUseItem` and `useItem`: `UseTarget` and `UseTargets`
   (the seam's view of the field, the current and the chosen avatar), `check_use` (count, a weapon
   or artifact guid `ITEM_NOT_USABLE`, use limit, use level, cooldown, held count, the use target,

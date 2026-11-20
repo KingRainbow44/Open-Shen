@@ -90,6 +90,59 @@ pub fn set_debt(world: &mut World, player: Entity, currency: Currency, owed: u32
     queue_currency_notify(world, player, debt_prop, i64::from(old));
 }
 
+/// What the stored count says less what is owed; below 0 while in debt.
+pub fn real_balance(world: &World, player: Entity, currency: Currency) -> i64 {
+    let owed = world
+        .get::<CurrencyDebt>(player)
+        .map_or(0, |debt| debt.get(currency));
+    i64::from(count(world, player, currency.item_id())) - i64::from(owed)
+}
+
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ChargeBackError {
+    #[error("{0:?} carries no debt")]
+    NoDebt(Currency),
+    #[error("{0:?} debt would pass u32::MAX")]
+    DebtOverflow(Currency),
+}
+
+/// Official `subHcoinNegative` and its kin: takes `amount` past 0, the rest owed as debt.
+pub fn charge_back(
+    world: &mut World,
+    player: Entity,
+    currency: Currency,
+    amount: u32,
+) -> Result<(), ChargeBackError> {
+    if currency.debt_prop().is_none() {
+        return Err(ChargeBackError::NoDebt(currency));
+    }
+    let owed = world
+        .get::<CurrencyDebt>(player)
+        .map_or(0, |debt| debt.get(currency));
+    if owed.checked_add(amount).is_none() {
+        return Err(ChargeBackError::DebtOverflow(currency));
+    }
+
+    let item = currency.item_id();
+    let stack = world
+        .get::<ItemStacks>(player)
+        .and_then(|stacks| stacks.stack(item));
+    let held = stack.map_or(0, |stack| stack.count);
+    if let Some(stack) = stack {
+        let left = Stack {
+            count: held.saturating_sub(amount),
+            ..stack
+        };
+        let mut entity = world.entity_mut(player);
+        let mut stacks = entity.entry::<ItemStacks>().or_default().into_mut();
+        stacks.set(item, left);
+    }
+
+    queue_currency_notify(world, player, currency.prop(), i64::from(held));
+    set_debt(world, player, currency, owed + amount.saturating_sub(held));
+    Ok(())
+}
+
 /// Every item id ever obtained; drives `ItemHint.is_new`.
 #[derive(Component, Clone, Debug, Default, PartialEq)]
 pub struct ItemHistory(pub(crate) BTreeSet<ItemId>);
@@ -415,6 +468,85 @@ mod tests {
             .unwrap();
         assert_eq!(props[&PlayerProp::WaitSubHcoin.id()].val, 0);
         assert_eq!(props[&PlayerProp::Hcoin.id()].val, 25);
+    }
+
+    fn props_sent(harness: &mut Harness) -> std::collections::HashMap<u32, i64> {
+        harness.settle();
+        let notify = harness
+            .sent()
+            .into_iter()
+            .find(|packet| packet.kind() == MessageKind::PlayerPropNotify)
+            .map(|packet| PlayerPropNotify::try_from(packet).unwrap())
+            .unwrap();
+        notify
+            .prop_map
+            .into_iter()
+            .map(|(id, value)| (id, value.val))
+            .collect()
+    }
+
+    #[test]
+    fn a_charge_back_past_zero_becomes_debt() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, Currency::Primogem, 50);
+        harness.settle();
+        harness.sent();
+
+        charge_back(&mut harness.world, player, Currency::Primogem, 100).unwrap();
+        assert_eq!(count(&harness.world, player, ItemId(201)), 0);
+        assert_eq!(debt_of(&harness, Currency::Primogem), 50);
+        let real = real_balance(&harness.world, player, Currency::Primogem);
+        assert_eq!(real, -50);
+        let props = props_sent(&mut harness);
+        assert_eq!(props[&PlayerProp::Hcoin.id()], 0);
+        assert_eq!(props[&PlayerProp::WaitSubHcoin.id()], 50);
+    }
+
+    #[test]
+    fn a_charge_back_within_the_count_owes_nothing() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, Currency::Mora, 300);
+
+        charge_back(&mut harness.world, player, Currency::Mora, 120).unwrap();
+        assert_eq!(count(&harness.world, player, ItemId(202)), 180);
+        assert_eq!(debt_of(&harness, Currency::Mora), 0);
+        assert_eq!(real_balance(&harness.world, player, Currency::Mora), 180);
+    }
+
+    #[test]
+    fn a_charge_back_adds_to_what_is_already_owed() {
+        let mut harness = in_debt(Currency::Genesis, 40);
+        let player = harness.player;
+        charge_back(&mut harness.world, player, Currency::Genesis, 25).unwrap();
+        assert_eq!(debt_of(&harness, Currency::Genesis), 65);
+        let real = real_balance(&harness.world, player, Currency::Genesis);
+        assert_eq!(real, -65);
+    }
+
+    #[test]
+    fn a_debt_past_u32_max_is_refused_and_changes_nothing() {
+        let mut harness = in_debt(Currency::Mora, u32::MAX - 10);
+        let player = harness.player;
+        let refused = charge_back(&mut harness.world, player, Currency::Mora, 11);
+        assert_eq!(refused, Err(ChargeBackError::DebtOverflow(Currency::Mora)));
+        assert_eq!(debt_of(&harness, Currency::Mora), u32::MAX - 10);
+
+        charge_back(&mut harness.world, player, Currency::Mora, 10).unwrap();
+        assert_eq!(debt_of(&harness, Currency::Mora), u32::MAX);
+    }
+
+    #[test]
+    fn resin_and_legendary_keys_cannot_be_charged_back() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, Currency::LegendaryKey, 1);
+        for currency in [Currency::Resin, Currency::LegendaryKey] {
+            let refused = charge_back(&mut harness.world, player, currency, 1);
+            assert_eq!(refused, Err(ChargeBackError::NoDebt(currency)));
+        }
+        assert_eq!(count(&harness.world, player, ItemId(107)), 1);
     }
 
     #[test]
