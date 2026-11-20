@@ -1844,5 +1844,3 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`,
   `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.
-- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the 7.2
-  `MailExcelConfigData` collectible flag and the `CONST_VALUE_SOCIAL_CONFIG` slot meanings (above).

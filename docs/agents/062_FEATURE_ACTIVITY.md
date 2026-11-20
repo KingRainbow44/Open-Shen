@@ -860,5 +860,3 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`.
-- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the 128
-  missing activity type codes and the post-3.4 cond type codes (Tasks).

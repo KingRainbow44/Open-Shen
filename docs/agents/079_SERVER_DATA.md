@@ -62,9 +62,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - [11-19-2026] (22:18:37) Review fixes: the quest share config and team counter entries and the
   scene meta, subfield name, strongbox set and `autoEnterBag` parts moved out as client recovery,
-  each noted in its owning plan with the rest of the sweep's client recovery list (009, 017, 018,
-  036, 039, 041, 044, 048, 055 to 058, 060 to 063, 068); packet fields corrected; unsettled entries
-  marked `unknown` with a settle step.
+  each noted in its owning plan (009, 018, 039, 041, 044, 048, 055 to 058); packet fields
+  corrected; unsettled entries marked `unknown` with a settle step.
 
 ## Entries
 
@@ -501,7 +500,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the type; `WatcherAllDataNotify` (down, 329) at login and `WatcherChangeNotify` (down, 682) on
   each watcher event the step triggers; `OpenStateUpdateNotify` (down, 5804) and
   `StoreItemChangeNotify` (down, 7608) for the exec effects.
-
 - **Derivation:** for each type, the packets between its trigger (talk finish, quest start,
   watcher event) and the next player action, set against the type's parameters across several
   rows, give its behaviour. One recording per type, three or more rows with different parameters
@@ -550,7 +548,6 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   days gives its cycle count; tasks issued only after a quest finished give satisfied conds and
   finish actions. One recording per day per account; months of days on one account, or several
   accounts the recorder controls each day, for weights.
-
 - **Recoverable:** partial: weights are estimates; tags and conds are a guess unless a task only
   ever appears after one event.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.

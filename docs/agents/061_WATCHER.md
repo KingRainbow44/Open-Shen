@@ -1010,5 +1010,3 @@ None.
   rows in all. The game seam's in-game checks now wait on 067.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#post-34-quest-talk-and-watcher-server-types`.
-- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the
-  client-mode post-3.4 trigger types (above).
