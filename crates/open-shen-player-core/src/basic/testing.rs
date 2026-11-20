@@ -21,7 +21,7 @@ use open_shen_types::{
 };
 
 use super::cond::{self, CondKind};
-use super::profile::{DefaultNameCard, NameLimits};
+use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::TraceEffectId;
@@ -125,6 +125,12 @@ pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
     10750, 11725, 12725, 13775, 14875,
 ];
+/// The 7.2 picture of `PICTURE_ITEM`.
+pub(crate) const ITEM_PICTURE: ProfilePictureId = ProfilePictureId(99_999);
+/// The 7.2 item that unlocks `ITEM_PICTURE` on gain.
+pub(crate) const PICTURE_ITEM: ItemId = ItemId(320_001);
+/// A 7.2 name card item, `ITEM_USE_GAIN_NAME_CARD` on gain.
+pub(crate) const NAME_CARD_ITEM: ItemId = ItemId(210_002);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
@@ -442,6 +448,20 @@ fn material_rows() -> Vec<MaterialRow> {
         material(PROMOTE_ORE, 2000, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainNameCard,
+                use_param: Vec::new(),
+            }],
+            ..material(NAME_CARD_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockProfilePicture,
+                use_param: vec![ITEM_PICTURE.0.to_string()],
+            }],
+            ..material(PICTURE_ITEM, 1000, true)
+        },
         material(GEM, 2000, false),
         material(CONSTELLATION, 2000, false),
         material(STELLA, 2000, false),
