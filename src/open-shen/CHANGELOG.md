@@ -92,7 +92,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
   `[admin.tls]` with `dir` and `names`, required unless `listen` is a loopback address.
 - The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
-  when `[multi]` is present. The example file lists every multi service.
+  when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
+  every multi service.
 
 ### Removed
 

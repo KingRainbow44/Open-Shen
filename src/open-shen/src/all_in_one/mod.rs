@@ -433,7 +433,7 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
     Ok(match kind {
         ServiceKind::Node => ServerConfig::Node(open_shen_node::load_config(doc)?),
         ServiceKind::Dbgate => ServerConfig::Dbgate(open_shen_dbgate::load_config(doc)?),
-        ServiceKind::Multi => ServerConfig::Multi(Box::new(open_shen_multi::load_config(doc)?)),
+        ServiceKind::Multi => ServerConfig::Multi(Box::new(load_multi(doc)?)),
         ServiceKind::Game => ServerConfig::Game(Box::new(open_shen_game::load_config(doc)?)),
         ServiceKind::Gate => ServerConfig::Gate(open_shen_gate::load_config(doc)?),
         ServiceKind::Sdk => ServerConfig::Sdk(Box::new(open_shen_sdk::load_config(doc)?)),
@@ -442,6 +442,20 @@ fn load(doc: &ConfigDoc, kind: ServiceKind) -> Result<ServerConfig, ConfigError>
         }
         other => unreachable!("{} is not startable", other.label()),
     })
+}
+
+/// Multi's own `run` refuses an empty list, but only after node and dbgate have started.
+fn load_multi(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
+    let config = open_shen_multi::load_config(doc)?;
+    if config.services.is_empty() {
+        return Err(ConfigError::Invalid {
+            path: "multi".into(),
+            key: "services",
+            detail: "lists no service".into(),
+        });
+    }
+
+    Ok(config)
 }
 
 /// Starts each stage once the one before answers its pings; a signal starts no further stage.
@@ -1152,6 +1166,17 @@ mod tests {
         let error = configure(&mut zero).err().expect("0 aborts every stage");
         assert!(
             matches!(&error, ConfigError::Invalid { key, .. } if *key == "shutdown_timeout_ms"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_multi_section_listing_no_service_is_bad_config() {
+        let mut bare = doc("[server]\nregion = \"dev\"\n[node]\n[multi]\n");
+        let error = configure(&mut bare).err().expect("multi would end at once");
+        assert!(
+            matches!(&error, ConfigError::Invalid { path, key, .. }
+                if path == "multi" && *key == "services"),
             "{error}"
         );
     }
