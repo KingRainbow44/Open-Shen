@@ -80,7 +80,7 @@ game's chat commands talk through.
     signature with a friend online; the friend reopens this profile and sees the new signature.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, open the profile
     card of a friend who is offline; it shows their last published nickname, levels, signature and
-    name card.
+    name card, and the days since they logged out, as the friend list does.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/save.rs`: `SHOWCASE`, the `feature-social/showcase` save part.
 - `src/showcase.rs`: `Showcase`, `Visibility`, `MAX_SHOW_AVATARS`, `MAX_SHOW_NAME_CARDS`, the

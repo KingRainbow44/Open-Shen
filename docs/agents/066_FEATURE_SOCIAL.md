@@ -243,10 +243,12 @@ reach other players yet.
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
 `Leaving` at once, and after each `ShowcaseChanged` and 054's `ProfileChanged`, `LevelUp`,
-`WorldLevelChanged` and `PropChanged` of `MpSettingType`, once per settle through a runtime marker
-the react pass clears, so one settle's facts go out in one brief. Multi drops a brief whose
-`last_active_ms` is older than the stored one, so two publishes racing cannot leave the older
-stored. A shown avatar's level reaches the brief at the next of these.
+`WorldLevelChanged` and `PropChanged` of `MpSettingType`, once per react pass through a runtime
+marker that pass clears, so one pass's facts go out in one brief. A settle can run several react
+passes, so each publish stamps `last_active_ms` at least 1 ms past the session's previous publish
+(`LastPublished`, runtime only), and multi drops a brief whose `last_active_ms` is older than the
+stored one, so two publishes in one tick cannot leave the older stored. A shown avatar's level
+reaches the brief at the next of these.
 
 ### Calls to multi
 
@@ -334,8 +336,10 @@ and answer at once.
   }` with the contact first, each brief's `online_state` from the reply's `online`, `remark_name`
   from its `remark`, and for an offline player `param` the local midnights since its
   `last_active_ms`, at most 31, as official `fillFriendBriefData` and `getPlayerOnlineStatus` set
-  it. `is_mp_mode_available` stays unset: official reads the player's live co-op availability,
-  which the brief does not carry (task below). The client polls this list, so each poll also
+  it (official counts from the brief's `last_login_time`, which `fillBasicBriefData` sets to now
+  on every brief publish, as `last_active_ms` is here). `is_mp_mode_available` stays unset:
+  official reads the player's live co-op availability, which the brief does not carry (task
+  below). The client polls this list, so each poll also
   heals a cache a missed push left behind (agent). A failed fetch over a `Ready` cache still lists
   the cached friends and askers; without multi at all (a cache never filled, or a failed briefs
   call) the answer is `SUCC` with the contact alone, so the console keeps working where no multi
@@ -384,7 +388,9 @@ without any presence push or node subscription.
   contact from `ContactProfile`, online and a friend; otherwise `Briefs { Detail }` and
   `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
   birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
-  `remark_name`, online state). No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
+  `remark_name`, online state, and offline the days offline in `param` as the friend list counts
+  them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` stays unset
+  (task below). No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
   brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
   multi's schema stays as built.
 - `GetFriendShowAvatarInfoReq`: not built. Its answer is the full `ShowAvatarInfo` of each shown
@@ -578,8 +584,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
   protocol repository.
 - [ ] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
-- [ ] `FriendBrief.is_mp_mode_available`: official sets it from the player's live co-op
-  availability (`fillMpBriefData`), which 036's `PlayerBrief` does not carry.
+- [ ] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available`: official sets
+  them from the player's live co-op availability (`fillMpBriefData`,
+  `onServerGetSocialDetailReq`), which 036's `PlayerBrief` does not carry.
 
 ## Open questions
 
@@ -638,3 +645,11 @@ None.
   restarts its count after a success. Not built: `is_mp_mode_available` (new task),
   `REMARK_IS_EMPTY`. The friendship in-game checks wait on the 7.2 `AskAddFriendReq`. New tests
   were seen failing first; new and reworded in-game checks are unticked.
+- [11-19-2026] (21:52:44) Second fix review: an offline player's `SocialDetail` carries the days
+  offline in `param` (official `onServerGetSocialDetailReq`); the `is_mp_mode_available` task
+  covers `SocialDetail` too. The brief goes out once per react pass, not once per settle, and each
+  publish stamps `last_active_ms` past the previous one, so multi orders two in one tick. The
+  social failure log warns at most once a minute with the count held back, and a success no
+  longer resets it. Kept: days offline count from the last publish, since official
+  `fillBasicBriefData` refreshes `last_login_time` on every publish too. New tests were seen
+  failing first; the reworded in-game check is unticked.

@@ -1779,4 +1779,4 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   and `request_as` (a pair call traces as its caller, the lower uid only picks the partition), the
   shape-picks sentence no longer says no `publish` exists, and `SocialCache` holds asker uids, not
   a pending ask count. `brief.update` now drops a brief older (by `last_active_ms`) than the
-  stored one; the game publishes at most once per settle.
+  stored one; the game publishes at most once per react pass, each publish stamped past the last.
