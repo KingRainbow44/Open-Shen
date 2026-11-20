@@ -606,11 +606,11 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   each holding only the uint list `AFGLIONNJNN`, and `DDHPDJNLNJC` the uint list whose `i`th
   entry is a member of subgroup `i` on all 31 rows (official's initial tag per subgroup); the 238
   member tags are distinct and all have a `LevelTagExcelConfigData` row. The 7.2 client keeps
-  the 563 `LEVEL_TAG_CHANGE_IN_CD` retcode; its excel reader carries no key names, so shape is
+  the 563 `LEVEL_TAG_SWITCH_IN_CD` retcode; its excel reader carries no key names, so shape is
   all the client can confirm. `SceneTables::level_tag_series(tag)` is the row whose subgroups
   list `tag` (official `getLevelTagSeriesId`), a scan of 31 rows.
 - `EnvironmentZones` (`Scripts/Scene/<N>/scene<N>_environment.json`, optional like the weather
-  areas; 7.1-era files for scenes 3, 4 and 9, 079's scene environment zones) in
+  areas; 7.1-era files for scenes 3, 4 and 9, `079#scene-environment-zones`) in
   `environment_zone.rs`, `SceneTables::environment_zones` by scene: each zone's `area_id`
   (`areaId`), `polygon` (`pointVec`, `{x, y}` read as x and z, an `AreaPolygon`), `bottom`, `top`,
   `is_use_height_range` and `zone_bits`, for 053's `CreateMonsterFaceAvatar`. Official reads a
@@ -1168,3 +1168,9 @@ In-game checks:
   (`MATERIAL_AVATAR`, all 133 7.2 avatar cards), read by 055's avatar card use count. The real
   pack test `the_act_one_avatar_cards_classify_and_name_their_avatars` asserts it for 1021, 1015
   and 1006.
+- [11-20-2026] (13:44:26) On `feat/script-level-tag-and-reminders`: `LevelTagGroupsExcelConfigData` loads as
+  `LevelTagGroupsRow` (keys verified by shape against the 7.2 client, aliases as rule 3
+  exceptions) with `SceneTables::level_tag_series`, and `scene<N>_environment.json` as
+  `EnvironmentZones` (`079#scene-environment-zones`), both for 053's follow-up batch. Unit tests in
+  `environment_zone.rs` were seen failing on a `todo!()` stub first; the fixture and real pack
+  assertions in `tests/load.rs` were written with the loaders and not seen failing apart from them.

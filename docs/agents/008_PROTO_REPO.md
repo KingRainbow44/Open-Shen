@@ -1079,3 +1079,6 @@ In-game checks:
   failing with two cmd ids swapped), and passes 007's new `CompiledVersion` argument.
 - [11-18-2026] (20:44:34) The same test passes a zeroed copy of the compiled v72 set and the
   version crate's `FIRST_PACKETS`, so every number it compares comes from the runtime load.
+- [11-20-2026] (13:44:26) 053's follow-up batch made no protocol change: `ShowTemplateReminderNotify`'s
+  `is_revoke` and `is_need_cache` were already mapped by 009, and `StopReminderNotify` and
+  `SetLimitOptimizationNotify` have no 7.2 command id (009), so neither joins v72.

@@ -1067,3 +1067,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   class's only repeated int32 carries the obfuscated name of `TakeAllForgeOutputRsp.retcode_list`,
   and AstaPS has a repeated int32 at 11. 068's claim all sends one retcode per compound it could not take in it. Golden test
   `v72_take_compound_output_rsp_reads_the_retcode_list_at_11`; the v72 in-game check is unticked.
+- [11-20-2026] (13:44:26) Correction to the 11-20-2026 (11:30:16) not-recovered list, from the 7.2 client:
+  4838 is not `StopReminderNotify`; the client handles it and shows a reminder from its id, like
+  5471 and `DungeonShowReminderNotify`. The 7.2 client does hold both messages, with no command
+  id: `StopReminderNotify` is the obfuscated message with only `reminder_id` at 1, reached by no
+  command, and `SetLimitOptimizationNotify` the one with only `is_active` at 1, which the level
+  module reads at command id 0, so nothing on the wire reaches it. Neither joins v72 (008); 053
+  keeps `StopReminder` and `SetLimitOptimization` unbound.

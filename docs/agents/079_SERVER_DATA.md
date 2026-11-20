@@ -157,6 +157,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: animal lists and rough outlines; zone bit types and exact shapes stay
   a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` 053 and 049: `CreateMonsterFaceAvatar` now reads the zones of scenes 3, 4 and 9
+  through 017's `EnvironmentZones`, `zoneBitType` taken as the OR of `eventTypeList` (the 7.2
+  client's zone enum has the same four bits). Elsewhere it finds no zone and answers -4.
 
 ### Gadget and monster controllers
 
