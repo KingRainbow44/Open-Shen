@@ -6,9 +6,10 @@ use open_shen_transport::proto::{
     PublishBlueprintReq, PublishBlueprintRsp,
 };
 use open_shen_types::{Retcode, UnixMillis};
+use tracing::warn;
 
 use super::index::{MAX_LAYOUT, ShareCode};
-use crate::blobs::{BlobKind, BlobStore};
+use crate::blobs::{BlobKind, BlobStore, StoreError};
 use crate::service::Fail;
 
 /// Draws before answering `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`; one taken key in 2^32 is rare.
@@ -57,9 +58,14 @@ impl BlueprintService {
                 published_at_ms: UnixMillis::now().0,
                 ..BlueprintBin::default()
             };
-            self.store
+            let saved = self
+                .store
                 .save(BlobKind::Blueprint, 0, code.0, &mut record)
-                .await?;
+                .await;
+            if let Err(error) = saved {
+                self.forget_unsaved(code, &error).await;
+                return Err(error.into());
+            }
 
             return Ok(publish_answer(Retcode::SUCC, code.to_text()));
         }
@@ -68,6 +74,21 @@ impl BlueprintService {
             Retcode::HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL,
             String::new(),
         ))
+    }
+
+    /// A lost reply may have stored a record nobody holds the code to; `Stale` is another's.
+    async fn forget_unsaved(&self, code: ShareCode, error: &StoreError) {
+        if matches!(error, StoreError::Stale { .. }) {
+            return;
+        }
+
+        let deleted = self.store.delete(BlobKind::Blueprint, 0, code.0).await;
+        if let Err(cleanup) = deleted {
+            warn!(
+                "blueprint {} may be left unreachable: {cleanup}",
+                code.to_text()
+            );
+        }
     }
 
     pub(crate) async fn lookup(
@@ -226,6 +247,17 @@ mod tests {
         );
         assert!(answer.share_code.is_empty());
         assert_eq!(fixture.db().rows.len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_publish_whose_save_reply_is_lost_leaves_no_record() {
+        let fixture = Fixture::new().await;
+        let blueprints = service(&fixture);
+        fixture.db().drop_saves = 1;
+
+        let lost = blueprints.publish_drawing(layout(16), drawing(&[5])).await;
+        assert!(lost.is_err());
+        assert!(fixture.db().rows.is_empty());
     }
 
     #[tokio::test(start_paused = true)]
