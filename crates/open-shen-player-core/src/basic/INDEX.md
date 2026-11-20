@@ -48,7 +48,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
   notify for a batch), `recheck`, `recheck_all`, the cond kind mapping and `SetOpenStateReq`.
   - [x] **In-game:** log in with a fresh account; the paimon menu and the menus opened by default
     are usable without any quest.
-- `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
+- `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults
+  (co-op setting `ENTER_AFTER_APPLY` among them).
+  - [ ] **In-game:** create a fresh account and open the co-op screen; the world permission reads
+    "Join after approval".
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
   `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
@@ -68,7 +71,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
   - [ ] **In-game:** once the protocol repository maps `special_profile_picture_list` to the 7.2
     field 14, grant the profile picture item 320002 through a command, then open the profile
     picture page; picture 200010 is listed and can be worn.
-- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
+- `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`,
+  `set_prop_and_notify` (a login burst's unconditional send), `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and

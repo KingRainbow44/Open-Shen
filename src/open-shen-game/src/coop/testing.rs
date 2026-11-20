@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
-    Entity, Event, PLUGIN_API, PlayerIndex, Plugin, Registrar, Registry, Resource, SaveEnvelope,
-    SettleLimits, World, WorldInit, WorldKind, WorldRole, settle,
+    Entity, Event, GameData, PLUGIN_API, PlayerIndex, Plugin, Registrar, Registry, Resource,
+    SaveEnvelope, SettleLimits, World, WorldInit, WorldKind, WorldRole, settle,
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
@@ -21,7 +21,9 @@ use open_shen_transport::proto::{
 };
 use open_shen_transport::tunnel::TunnelEvent;
 use open_shen_types::Retcode;
-use open_shen_types::{SceneId, Uid, UnixMillis};
+use open_shen_types::{DungeonId, SceneId, Uid, UnixMillis};
+use open_shen_world_dungeon::def::DungeonKind;
+use open_shen_world_dungeon::{DungeonDef, DungeonScene};
 use open_shen_world_scene::enter::{Entering, ScenePresence, TransferReason};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
@@ -120,6 +122,21 @@ pub(crate) fn player(world: &mut World, registry: &Registry, uid: Uid, kind: Sce
         entity.insert(PlayerLocation::default());
     }
     player
+}
+
+/// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.
+pub(crate) fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind) {
+    let data = world.resource::<GameData>().clone();
+    let mut def = DungeonDef::resolve(&data, DungeonId(1)).unwrap();
+    def.kind = kind;
+    let scene_id = def.scene_id;
+    let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
+    let presence = ScenePresence {
+        scene,
+        scene_id,
+        kind: SceneKind::Dungeon,
+    };
+    world.entity_mut(player).insert(presence);
 }
 
 /// An env over the fixture pack with scene 3 laid out, for worlds the directory starts.

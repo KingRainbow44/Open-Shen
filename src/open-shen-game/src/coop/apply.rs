@@ -26,7 +26,8 @@ use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
 use super::judge::{
-    InFlight, Judgement, agree_slots, guest_can_apply, host_judges, host_takes_guests,
+    InFlight, Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests,
+    mp_mode_available,
 };
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
@@ -69,7 +70,7 @@ fn on_apply(
         target_uid: req.target_uid,
         ..PlayerApplyEnterMpRsp::default()
     };
-    if let Err(retcode) = guest_can_apply(world, ctx.player, Some(host), InFlight::Refused) {
+    if let Err(retcode) = guest_can_apply(world, ctx.player, host, InFlight::Refused) {
         return rsp(retcode);
     }
 
@@ -107,14 +108,22 @@ fn applying_ended(world: &mut World, fired: Fired) {
     }
 }
 
+/// Official answers `checkMpModeAvailability` alone, so a host with guests still reads 0.
 fn on_availability(
     world: &mut World,
     ctx: &HandlerCtx,
     _: GetPlayerMpModeAvailabilityReq,
 ) -> GetPlayerMpModeAvailabilityRsp {
-    let checked = guest_can_apply(world, ctx.player, None, InFlight::Ignored);
+    let refusal = mp_mode_available(world, ctx.player)
+        .err()
+        .unwrap_or(MpRefusal {
+            retcode: Retcode::SUCC,
+            params: Vec::new(),
+        });
+
     GetPlayerMpModeAvailabilityRsp {
-        mp_ret: checked.err().unwrap_or(Retcode::SUCC).0,
+        mp_ret: refusal.retcode.0,
+        param_list: refusal.params,
         ..GetPlayerMpModeAvailabilityRsp::default()
     }
 }
@@ -131,6 +140,10 @@ fn on_apply_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterMpResultRsp::default()
     };
+    // Official answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
+    if mp_mode_available(world, ctx.player).is_err() {
+        return rsp(Retcode::SUCC);
+    }
     if ctx.uid != world.resource::<WorldState>().owner {
         return rsp(Retcode::MP_PLAYER_NOT_ENTERABLE);
     }
@@ -305,7 +318,7 @@ fn apply_result(cx: &mut WorldCx<'_>, result: MpApplyResultNotify) {
         ..PlayerApplyEnterMpResultNotify::default()
     };
     if notify.is_agreed
-        && let Err(retcode) = guest_can_apply(cx.world, player, Some(host), InFlight::Ignored)
+        && let Err(retcode) = guest_can_apply(cx.world, player, host, InFlight::Ignored)
     {
         debug!("{guest} may no longer join {host} ({retcode:?}), refused");
         notify.is_agreed = false;
@@ -487,6 +500,7 @@ mod tests {
         SavePlayerRsp, SaveResult, TunnelSessionOpen, transfer_target,
     };
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch, TunnelEvent};
+    use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::world::WorldMode;
@@ -647,6 +661,16 @@ mod tests {
         assert!(!still_pending(&world));
     }
 
+    #[test]
+    fn a_host_whose_mp_mode_is_unavailable_answers_without_judging() {
+        let (_, mut world, host) = booked();
+        testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+        assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
+        assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
+        assert!(still_pending(&world));
+        assert_eq!(allowed(&world), 0);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_apply_reaches_the_host_as_an_apply_notify() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
@@ -774,8 +798,41 @@ mod tests {
         coop.shutdown().await;
     }
 
+    fn probed(world: &mut World, player: Entity) -> (Retcode, Vec<u32>) {
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let rsp = on_availability(world, &ctx, GetPlayerMpModeAvailabilityReq::default());
+        (Retcode(rsp.mp_ret), rsp.param_list)
+    }
+
+    #[test]
+    fn the_availability_probe_answers_the_refusal_with_its_params() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+        let refusal = (Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT, vec![1]);
+        assert_eq!(probed(&mut world, host), refusal);
+    }
+
+    #[test]
+    fn the_availability_probe_ignores_the_applicant_checks() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert_eq!(probed(&mut world, host), (Retcode::SUCC, Vec::new()));
+
+        testing::into_dungeon(&mut world, host, DungeonKind::Fight);
+        assert_eq!(probed(&mut world, host), (Retcode::SUCC, Vec::new()));
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn the_availability_probe_answers_the_guest_checks() {
+    async fn the_availability_probe_is_answered_over_the_wire() {
         let mut coop = Coop::pair(MpSettingType::ENTER_AFTER_APPLY).await;
         let probe = GetPlayerMpModeAvailabilityReq::default().into();
         let last = MessageKind::GetPlayerMpModeAvailabilityRsp;

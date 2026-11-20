@@ -23,7 +23,9 @@ use tracing::warn;
 pub use born::{check_born_data, set_born_data};
 pub use notify::notify_all;
 pub use persist::BASIC;
-pub use props::{add_stamina_limit, all_props, is_open, level, prop, set_prop};
+pub use props::{
+    add_stamina_limit, all_props, is_open, level, prop, set_prop, set_prop_and_notify,
+};
 
 use audit::AuditRules;
 use cond::{CondKind, CondTable};

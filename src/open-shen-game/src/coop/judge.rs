@@ -1,11 +1,13 @@
 //! Pure co-op checks on a world: who may apply, how a host answers, who may kick or go back.
 
-use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerUid, World};
+use open_shen_ecs::prelude::{Entity, GameData, PlayerIndex, PlayerUid, World};
 use open_shen_player_core::basic::open_state::OpenStateId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{is_open, prop};
+use open_shen_player_quest::state::{QuestBook, QuestState, SubQuest};
 use open_shen_proto::game::MpSettingType;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+use open_shen_resources::{SubQuestRow, Table};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_dungeon::def::DungeonKind;
 use open_shen_world_dungeon::{DungeonScene, dungeon_of};
@@ -41,20 +43,20 @@ pub(crate) enum Back {
     Stay,
 }
 
-/// The applicant's side, in official `onPlayerApplyEnterMpReq` order; `host` is `None` for a probe.
+/// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
 pub(crate) fn guest_can_apply(
     world: &World,
     guest: Entity,
-    host: Option<Uid>,
+    host: Uid,
     in_flight: InFlight,
 ) -> Result<(), Retcode> {
     if !is_open(world, guest, OPEN_STATE_MULTIPLAYER) {
         return Err(Retcode::MP_OPEN_STATE_FAIL);
     }
-    let uid = world.get::<PlayerUid>(guest).map(|uid| uid.0);
-    if host.is_some() && host == uid {
+    if world.get::<PlayerUid>(guest).map(|uid| uid.0) == Some(host) {
         return Err(Retcode::FAIL);
     }
+    mp_mode_available(world, guest).map_err(|refusal| refusal.retcode)?;
     if !in_own_main_world(world, guest) {
         return Err(if in_dungeon(world, guest) {
             Retcode::MP_PLAYER_IN_DUNGEON
@@ -82,13 +84,58 @@ const BAN_MP_MODE_DUNGEONS: [&str; 3] = [
     "DUNGEON_MIST_TRIAL",
 ];
 
-/// Official `checkMpModeAvailability` as far as built: plot, dreamland and banned dungeons refuse.
-pub(crate) fn mp_mode_available(world: &World, player: Entity) -> bool {
+/// Official `checkMpModeAvailability`'s refusal: the retcode and its `param_list`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MpRefusal {
+    pub retcode: Retcode,
+    pub params: Vec<u32>,
+}
+
+/// Official `checkMpModeAvailability` as far as built: the quest check, then the dungeon's.
+pub(crate) fn mp_mode_available(world: &World, player: Entity) -> Result<(), MpRefusal> {
+    let rows = &world.resource::<GameData>().0.quest().subs;
+    let blocking = world
+        .get::<QuestBook>(player)
+        .map(|book| mp_block_quests(book.quests(), rows))
+        .unwrap_or_default();
+    if !blocking.is_empty() {
+        return Err(MpRefusal {
+            retcode: Retcode::MP_QUEST_BLOCK_MP,
+            params: blocking,
+        });
+    }
+
     let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
-    !dungeon.is_some_and(|dungeon| match &dungeon.def.kind {
-        DungeonKind::Plot | DungeonKind::Dreamland => true,
-        DungeonKind::Other(name) => BAN_MP_MODE_DUNGEONS.contains(&name.as_str()),
-        _ => false,
+    let refusal = dungeon.and_then(dungeon_refusal);
+
+    refusal.map_or(Ok(()), Err)
+}
+
+/// Official `PlayerQuestComp::checkMpModeAvailability`: the started `isMpBlock` sub quests.
+fn mp_block_quests<'q>(
+    quests: impl IntoIterator<Item = &'q SubQuest>,
+    rows: &Table<SubQuestRow>,
+) -> Vec<u32> {
+    quests
+        .into_iter()
+        .filter(|quest| quest.state == QuestState::Unfinished)
+        .filter(|quest| rows.get(quest.id).is_some_and(|row| row.is_mp_block))
+        .map(|quest| quest.id.0)
+        .collect()
+}
+
+/// Official `PlayerDungeonComp::checkMpModeAvailability` on the current dungeon.
+fn dungeon_refusal(dungeon: &DungeonScene) -> Option<MpRefusal> {
+    let retcode = match &dungeon.def.kind {
+        DungeonKind::Plot | DungeonKind::Dreamland => Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT,
+        DungeonKind::Other(name) if BAN_MP_MODE_DUNGEONS.contains(&name.as_str()) => {
+            Retcode::MP_PLAYER_IN_DUNGEON
+        }
+        _ => return None,
+    };
+    Some(MpRefusal {
+        retcode,
+        params: vec![dungeon.def.id.0],
     })
 }
 
@@ -128,8 +175,11 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     Ok(())
 }
 
-/// Official `checkMyWorldEnterable` on the host: not leaving the world, not alone in a dungeon.
+/// Official `checkMyWorldEnterable`: co-op available, not leaving, not alone in a dungeon.
 pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
+    if mp_mode_available(world, host).is_err() {
+        return Err(Retcode::MP_MODE_NOT_AVAILABLE);
+    }
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
@@ -184,14 +234,13 @@ fn reserved(world: &World, now: UnixMillis) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{GameData, Registry};
-    use open_shen_types::DungeonId;
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_ecs::prelude::Registry;
+    use open_shen_types::QuestId;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::testing::{self, GUEST, HOST, NOW, set_mp_setting};
+    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon, set_mp_setting};
 
     fn host_world() -> (std::sync::Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -201,55 +250,91 @@ mod tests {
     }
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
-        guest_can_apply(world, player, Some(host), InFlight::Refused)
-    }
-
-    /// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.
-    fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind) {
-        let data = world.resource::<GameData>().clone();
-        let mut def = DungeonDef::resolve(&data, DungeonId(1)).unwrap();
-        def.kind = kind;
-        let scene_id = def.scene_id;
-        let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
-        let presence = ScenePresence {
-            scene,
-            scene_id,
-            kind: SceneKind::Dungeon,
-        };
-        world.entity_mut(player).insert(presence);
+        guest_can_apply(world, player, host, InFlight::Refused)
     }
 
     #[test]
     fn mp_mode_stays_available_before_a_scene_in_co_op_and_in_another_world() {
         let (registry, mut world, host) = host_world();
         world.entity_mut(host).remove::<ScenePresence>();
-        assert!(mp_mode_available(&world, host));
+        assert_eq!(mp_mode_available(&world, host), Ok(()));
 
         world.entity_mut(host).insert(LeavingWorld);
         let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
-        assert!(mp_mode_available(&world, host));
-        assert!(mp_mode_available(&world, guest));
+        assert_eq!(mp_mode_available(&world, host), Ok(()));
+        assert_eq!(mp_mode_available(&world, guest), Ok(()));
     }
 
     #[test]
     fn a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable() {
         let (_, mut world, host) = host_world();
         into_dungeon(&mut world, host, DungeonKind::Fight);
-        assert!(mp_mode_available(&world, host));
+        assert_eq!(mp_mode_available(&world, host), Ok(()));
 
-        let banned = [
-            "DUNGEON_ROGUELIKE",
-            "DUNGEON_ROGUE_DIARY",
-            "DUNGEON_MIST_TRIAL",
-        ]
-        .map(|name| DungeonKind::Other(name.to_owned()));
-        for kind in [DungeonKind::Plot, DungeonKind::Dreamland]
-            .into_iter()
-            .chain(banned)
-        {
+        let refused = |retcode| {
+            Err(MpRefusal {
+                retcode,
+                params: vec![1],
+            })
+        };
+        let plot = Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT;
+        let banned = Retcode::MP_PLAYER_IN_DUNGEON;
+        let cases = [
+            (DungeonKind::Plot, plot),
+            (DungeonKind::Dreamland, plot),
+            (DungeonKind::Other("DUNGEON_ROGUELIKE".to_owned()), banned),
+            (DungeonKind::Other("DUNGEON_ROGUE_DIARY".to_owned()), banned),
+            (DungeonKind::Other("DUNGEON_MIST_TRIAL".to_owned()), banned),
+        ];
+        for (kind, retcode) in cases {
             into_dungeon(&mut world, host, kind.clone());
-            assert!(!mp_mode_available(&world, host), "{kind:?}");
+            assert_eq!(
+                mp_mode_available(&world, host),
+                refused(retcode),
+                "{kind:?}"
+            );
         }
+    }
+
+    #[test]
+    fn a_started_mp_block_quest_makes_mp_mode_unavailable() {
+        let row = |id: u32, is_mp_block: bool| SubQuestRow {
+            id: QuestId(id),
+            is_mp_block,
+            ..SubQuestRow::default()
+        };
+        let rows = vec![row(1, true), row(2, false), row(4, true)];
+        let rows = Table::from_rows("subs", rows).unwrap();
+        let quest = |id: u32, state: QuestState| SubQuest {
+            id: QuestId(id),
+            state,
+            ..SubQuest::default()
+        };
+
+        assert!(mp_block_quests([], &rows).is_empty());
+        assert!(mp_block_quests(&[quest(2, QuestState::Unfinished)], &rows).is_empty());
+        for state in [
+            QuestState::Unstarted,
+            QuestState::Finished,
+            QuestState::Failed,
+        ] {
+            assert!(
+                mp_block_quests(&[quest(1, state)], &rows).is_empty(),
+                "{state:?}"
+            );
+        }
+        assert!(mp_block_quests(&[quest(3, QuestState::Unfinished)], &rows).is_empty());
+        let running = [1, 2, 4].map(|id| quest(id, QuestState::Unfinished));
+        assert_eq!(mp_block_quests(&running, &rows), [1, 4]);
+    }
+
+    #[test]
+    fn applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable() {
+        let (_, mut world, host) = host_world();
+        into_dungeon(&mut world, host, DungeonKind::Plot);
+        let refused = Err(Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT);
+        assert_eq!(apply(&world, host, GUEST), refused);
+        assert_eq!(apply(&world, host, HOST), Err(Retcode::FAIL));
     }
 
     #[test]
@@ -296,7 +381,7 @@ mod tests {
         };
         world.entity_mut(host).insert(applying);
         assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_OTHER_ENTERING));
-        let ignored = guest_can_apply(&world, host, Some(GUEST), InFlight::Ignored);
+        let ignored = guest_can_apply(&world, host, GUEST, InFlight::Ignored);
         assert_eq!(ignored, Ok(()));
     }
 
@@ -383,6 +468,17 @@ mod tests {
         assert!(allowed.reserve(Uid(30002), NOW, until));
         assert!(allowed.reserve(Uid(30003), NOW, until));
         assert_eq!(agree_slots(&world, NOW), Err(Retcode::MP_WORLD_IS_FULL));
+    }
+
+    #[test]
+    fn a_host_whose_mp_mode_is_unavailable_takes_no_guests() {
+        let (_, mut world, host) = host_world();
+        assert_eq!(host_takes_guests(&world, host), Ok(()));
+
+        into_dungeon(&mut world, host, DungeonKind::Plot);
+        world.entity_mut(host).insert(LeavingWorld);
+        let refused = Err(Retcode::MP_MODE_NOT_AVAILABLE);
+        assert_eq!(host_takes_guests(&world, host), refused);
     }
 
     #[test]

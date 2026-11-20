@@ -480,6 +480,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 500 | Avatar | `AvatarDataNotify`, `AvatarWeaponSkinDataNotify`, `AvatarExpeditionDataNotify` | 056 |
 | 600 | Scene | `CustomTeamListNotify`, then `AllMarkPointNotify` | 057 |
 | 700 | Quest | `FinishedParentQuestNotify`, `QuestListNotify`, `QuestGlobalVarNotify` | 058 |
+| 1200 | Mp | `PlayerPropNotify` of `IS_MP_MODE_AVAILABLE` | 033 |
 | 1300 | Cook | `CookDataNotify` | 068 |
 | 1700 | DailyTask | `DailyTaskDataNotify` | 060 |
 | 2100 | Forge | `ForgeDataNotify` | 068 |

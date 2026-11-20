@@ -450,11 +450,12 @@ pub fn is_open(world: &World, player: Entity, id: OpenStateId) -> bool;
 Ownership: `Basic` props live in `PlayerProps`. `Currency` props (`Hcoin`, `Scoin`, `Mcoin`,
 `HomeCoin`, `Resin`, `LegendaryKey`, `GcgCoin`) are not stored here: they are entries of 055's
 material map, read through `item::Currency::from_prop` (human: currencies are part of the map).
-`Stamina` props (`CurPersistStamina`, `CurTemporaryStamina`) are read from 020's shared
-`Stamina`; `MaxStamina` is a `Basic` prop. `Feature` props (`ForgePoint`,
-`LegendaryDailyTaskNum`, `MpSettingType`, `IsGameTimeLocked`) are written by the owning plan
-through `set_prop`; 059 writes `IsGameTimeLocked` next to its `LockGameTime` intent, and the lock
-itself is 039's. The debt props `WaitSubHcoin`, `WaitSubScoin`, `WaitSubMcoin`,
+`Stamina` props (`CurPersistStamina`, `CurTemporaryStamina`) are read from 020's shared `Stamina`;
+`MaxStamina` is a `Basic` prop. `Feature` props (`ForgePoint`, `LegendaryDailyTaskNum`,
+`MpSettingType`, `IsGameTimeLocked`) are written by the owning plan through `set_prop`; a first
+login starts `MpSettingType` at `ENTER_AFTER_APPLY`, as official `PlayerMpComp::onFirstLogin`
+(existing saves keep theirs); 059 writes `IsGameTimeLocked` next to its `LockGameTime` intent, and
+the lock itself is 039's. The debt props `WaitSubHcoin`, `WaitSubScoin`, `WaitSubMcoin`,
 `WaitSubHomeCoin` and `WaitSubGcgCoin` are `Currency` props too: they read 055's `CurrencyDebt` of
 that currency (the official `wait_sub_*`, a balance below zero after a charge-back), and 055 queues
 their notify when the debt changes.
@@ -1709,3 +1710,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-20-2026] (11:30:16) Correction to the 11-19-2026 (23:12:04) line, from 009's batch 4:
   `GetProfilePictureDataRsp.special_profile_picture_list` is 27386's field 14; field 5 is the head
   frame list, which the client merges with the default frame. v72 now maps the list to 14.
+- [11-20-2026] (12:18:27) Built on `fix/game-mp-mode-available`, for 033's co-op availability: a
+  first login's props start `MpSettingType` at `ENTER_AFTER_APPLY` (2), as official
+  `PlayerMpComp::onFirstLogin` sets `mp_setting_type_`, so a new account's co-op screen no longer
+  reads "reject join requests"; existing saves are not migrated. `set_prop_and_notify` writes a prop
+  without queuing it and sends its `PlayerPropNotify` at once, for a login burst hook that sends a
+  prop whatever its old value (033's `IS_MP_MODE_AVAILABLE`, a `Basic` prop that 033 now writes and
+  saves). Test `an_empty_blob_loads_first_login_defaults` extended and seen failing first. In-game
+  check added unticked on `persist.rs`: a fresh account's co-op screen reads "Join after approval".
+  Not run.

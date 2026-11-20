@@ -34,13 +34,20 @@ the host's kick, the dissolve, and the home claim matching.
   - [ ] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
   - [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
+- `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
+  login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
+  only when it flips.
+  - [ ] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red
+    badge.
+  - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
+    after leaving the domain it is active again.
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable),
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` (official
-  `checkMpModeAvailability` as far as built: a plot, dreamland or `isBanMpModeDungeon` dungeon
-  refuses);
+  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` and its
+  `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest
+  refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
   before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).
@@ -57,5 +64,5 @@ the host's kick, the dissolve, and the home claim matching.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
-- `testing.rs`: Test-only: co-op test worlds and players, the `Coop` harness (one game or two on
+- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the `Coop` harness (one game or two on
   one bus, a fake `player.locate`, the gate's side of a transfer).

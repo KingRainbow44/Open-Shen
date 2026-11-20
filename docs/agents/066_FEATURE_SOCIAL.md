@@ -241,20 +241,21 @@ costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind b
 `PlayerBrief.mp_available` (field 16, human answer: an additive field) is official
 `fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from
 `coop::judge::mp_mode_available`, official 3.4 `Player::checkMpModeAvailability` as far as built.
-Official asks each player component and none of them looks at the world's player count, whose
+Official asks each player component by type id (Avatar 2, Quest 4, Dungeon 8, Scene 9, Activity
+24), the first refusal winning, and none of them looks at the world's player count, whose
 world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
 guest in another world and a player with no scene yet (login) are all available, so it is not the
-applicant check `guest_can_apply`. Built: `PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or
-`DUNGEON_DREAMLAND` dungeon, and in a dungeon official `isBanMpModeDungeon` bans (its type mask
-`0x2004040000`: `DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so
-never refusing yet: the `IsMpOpen` const switch, the same checks on the destination dungeon,
-`PlayerSceneComp`'s started gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene,
-`PlayerMpComp`'s MP block (official counts `MP_IS_BLOCK`, 1226, as available anyway),
-`PlayerQuestComp`'s co-op blocking quests, `PlayerAvatarComp`'s locked team and
+applicant check `guest_can_apply`. Built: `PlayerQuestComp`'s co-op blocking quests (033), and
+`PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or `DUNGEON_DREAMLAND` dungeon and in a dungeon
+official `isBanMpModeDungeon` bans (its type mask `0x2004040000`: `DUNGEON_ROGUELIKE`,
+`DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so never refusing yet: the `IsMpOpen`
+const switch, the same checks on the destination dungeon, `PlayerSceneComp`'s started gallery and
+`SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene, `PlayerMpComp`'s MP block (official counts
+`MP_IS_BLOCK`, 1226, as available anyway), `PlayerAvatarComp`'s locked team and
 `PlayerActivityComp`'s running activity plays. Official refreshes it on the events that can move
-it; here a scene change (a changed `ScenePresence`) whose availability differs from the last
-published one (`LastPublished.mp_available`) marks the brief for the pass's publish, so entering
-or leaving a plot dungeon reaches the friend list.
+it; here 033 keeps it as prop `IS_MP_MODE_AVAILABLE`, refreshed on a scene change and on a quest
+book change, and the prop's `PropChanged` marks the brief for the pass's publish, so entering or
+leaving a plot dungeon reaches the friend list.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -620,8 +621,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
   players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
 - [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
-  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, so the own
-  detail answers it unset until the game hands it over.
+  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, but
+  player-core's `prop(.., PlayerProp::IsMpModeAvailable)` now holds it (033), so the own detail
+  can read that.
 
 ## Open questions
 
@@ -725,3 +727,9 @@ None.
   `isBanMpModeDungeon` bans (`DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`, its
   type mask `0x2004040000`), test extended and seen failing first; the game glue test list names
   the current tests. No in-game check added: those dungeons open only with their activities.
+- [11-20-2026] (12:18:27) From 033 (`fix/game-mp-mode-available`): the brief's move detection is now
+  the `IsMpModeAvailable` prop's `PropChanged` (033 refreshes the prop on a scene change and on
+  quest state changes), replacing `mark_moved_availability` and `LastPublished.mp_available`; the
+  brief still computes `mp_mode_available` at each publish, which now includes the co-op blocking
+  quests. Test `only_a_published_availability_that_no_longer_holds_has_moved` became
+  `a_flip_of_the_stored_availability_marks_the_brief_changed`, seen failing first.
