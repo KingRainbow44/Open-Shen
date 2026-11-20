@@ -122,7 +122,8 @@ and info hooks, and the moderation callout.
 - `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
   answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
   answered, once official's type and destination checks pass, with a straight line from the
-  source to the first destination (`079#scene-nav-data`).
+  source to the first destination (`079#scene-nav-data`); the 7.2 `ToTheMoonQueryPathReq`
+  option `FIRST_CAN_GO` goes to the first of `destination_pos_list`.
   - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
     gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
     answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, with
@@ -132,9 +133,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** after entering a scene, pull a group of monsters; they still chase the avatar
     and path around obstacles as before, and every `QueryPathReq` on 2302 in the gate trace is
     answered by `QueryPathRsp` on 2377.
-  - [ ] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows no
-    unknown upstream cmd 6111. `ToTheMoonQueryPathReq` is unmapped in 7.2, so it would arrive
-    undecoded and unanswered; its handler can't be checked on 7.2 until it is mapped.
+  - [ ] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows each
+    `ToTheMoonQueryPathReq` on 6111 answered by `ToTheMoonQueryPathRsp` on 6156 with the same
+    `query_id`, one with option 2 (`FIRST_CAN_GO`) included if the client sends any.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a
