@@ -1314,3 +1314,27 @@ None.
 - [11-20-2026] (03:02:27) Main merged into `feat/player-core-trial-avatars` after the opening chain
   landed: `tests/pack.rs` now pins Prologue Act I startable, the 306 to 308 temples included,
   394 startable, and 20101 blocked only on `INTERACT_GADGET`.
+- [11-20-2026] (03:34:29) Trial avatar cleanup fix design on `feat/player-core-trial-avatars`,
+  official 3.4: `checkAndClearInvalidTrialAvatar(is_notify = true)` runs from
+  `PlayerQuestComp::afterQuestOpProcessed` at the end of every `QuestOperator::process`, and
+  login uses `PlayerAvatarComp::checkAndClearInvalidInformalAvatarOnLogin` (the avatar component
+  logs in before the quest component), which removes without notifies. The earlier entry named
+  the first as the login call; both are built now:
+  - `exec::clear_ended_trials(world, player, DelNotify)`: `push_all` runs it with `Send` once
+    the outermost drain is idle again; a `Login` hook registered before the quest refresh runs it
+    with `Skip`.
+  - Keep rule: official keeps a quest trial avatar while a quest of its `trialAvatarList` is
+    unfinished (server-only, `079#trial-avatar-loadouts`). The stand-in is now the granting sub
+    quest still `Finished` in a running main: `GRANT_TRIAL_AVATAR` passes `TrialGrant::Quest
+    { main, quest }` with `cx.quest`, saved by player-core. Every 7.2 grant is a finish exec, so
+    the step is finished by the drain's end; a rollback to or past it (306 to 308's failed
+    domains roll back to 30602, 30702, 30802) re-accepts or removes it, and the trial avatar
+    leaves with notifies, so the next entry grants again. A main that ends (394 grants Venti
+    and its removal sits in an earlier sub quest id) takes its trial avatars back in session.
+    One of the 51 7.2 grants (40015's trial 13) is removed only in another main; the stand-in
+    takes it back when 40015 ends.
+  - `GRANT_TRIAL_AVATAR` passes `params[1]` as player-core's `GrantMode` (official
+    `is_force_grant`), now that 056 builds the combat force comparison.
+  - Tests: a finished main takes its trial avatar back at the end of the drain with
+    `AvatarTeamUpdateNotify` and `AvatarDelNotify` and no relog; a rollback to the granting step
+    does the same; the login hook still removes silently.
