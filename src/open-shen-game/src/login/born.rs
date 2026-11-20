@@ -1,13 +1,15 @@
 //! The born screen: `SetPlayerBornDataReq`, its nickname audit, then the delayed scene entry.
 
-use open_shen_ecs::prelude::{Component, HandlerCtx, Outbox, PlayerIndex, RegistryRef, World};
+use open_shen_ecs::prelude::{
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, RegistryRef, Resource, World,
+};
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::audit::{self, BornAudit};
 use open_shen_player_core::basic::born::{check_born_data, set_born_data};
 use open_shen_proto::game::{Retcode, SetPlayerBornDataReq, SetPlayerBornDataRsp};
-use open_shen_types::AvatarId;
+use open_shen_types::{AvatarId, Uid};
 use open_shen_world_scene::enter::LoginEnterKind;
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::enter::{EnterCall, burst_and_enter, refuse_entry};
 use crate::runtime::defer;
@@ -17,6 +19,16 @@ use crate::seam::audit::{AuditCallout, born_action};
 /// Runtime only: a player with no avatar, between `DoSetPlayerBornDataNotify` and its born data.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AwaitingBornData;
+
+/// Aether, the boy traveler; obtain gives him his skill depot as the born screen's pick does.
+pub const AUTO_BORN_AVATAR: AvatarId = AvatarId(10000005);
+
+/// Passes the born nickname checks; the player can rename in game.
+pub const AUTO_BORN_NICKNAME: &str = "Traveler";
+
+/// `[game.debug] auto_born`: the avatar a login with none is born as, skipping the born screen.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AutoBorn(pub Option<AvatarId>);
 
 /// What the handler checked, carried across the audit's round trip.
 struct BornRequest {
@@ -83,12 +95,10 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
         return;
     };
     let ctx = HandlerCtx { player, ..born.ctx };
-    let set = verdict.and_then(|()| set_born_data(world, player, born.avatar_id, &born.nickname));
+    let set = verdict.and_then(|()| born_as(world, player, uid, born.avatar_id, &born.nickname));
     if let Err(retcode) = set {
         return answer(world, &ctx, retcode);
     }
-    world.entity_mut(player).remove::<AwaitingBornData>();
-    defer(world, move |cx| save_now(cx, uid));
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(retcode) = burst_and_enter(
         world,
@@ -104,6 +114,38 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
     defer(world, move |cx| offline::resume(cx, uid));
 }
 
+/// False leaves the born screen to the caller: `AutoBorn` unset, or the born refused.
+pub(super) fn auto_born(world: &mut World, player: Entity, uid: Uid) -> bool {
+    let Some(avatar_id) = world.get_resource::<AutoBorn>().and_then(|auto| auto.0) else {
+        return false;
+    };
+
+    match born_as(world, player, uid, avatar_id, AUTO_BORN_NICKNAME) {
+        Ok(()) => true,
+        Err(retcode) => {
+            warn!(
+                "auto born of {uid} as {} refused ({retcode:?})",
+                avatar_id.0
+            );
+            false
+        }
+    }
+}
+
+/// Everything a born does before its burst, for the handler and `auto_born` alike.
+fn born_as(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    avatar_id: AvatarId,
+    nickname: &str,
+) -> Result<(), Retcode> {
+    set_born_data(world, player, avatar_id, nickname)?;
+    world.entity_mut(player).remove::<AwaitingBornData>();
+    defer(world, move |cx| save_now(cx, uid));
+    Ok(())
+}
+
 fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
     let rsp = SetPlayerBornDataRsp {
         retcode: retcode.0,
@@ -116,6 +158,7 @@ fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
 pub(crate) mod tests {
     use std::time::Duration;
 
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::proto::{PlayerPresence, SavePlayerRsp, SaveResult};
     use open_shen_types::{CloseReason, Uid};
@@ -303,6 +346,62 @@ pub(crate) mod tests {
         harness.gate.kinds_until(7, changes).await;
         assert_eq!(state(&harness).await.1.0, 2);
         harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn auto_born_enters_a_new_player_without_the_born_screen() {
+        let preset = scene_three_preset("").with_auto_born(AvatarId(HERO));
+        let mut harness = stock_harness_on(preset).await;
+        let kinds = to_the_born_screen(&mut harness).await;
+
+        assert!(
+            !kinds.contains(&MessageKind::DoSetPlayerBornDataNotify),
+            "{kinds:?}"
+        );
+        let order = [
+            MessageKind::PlayerNicknameNotify,
+            MessageKind::PlayerDataNotify,
+            MessageKind::AvatarDataNotify,
+            MessageKind::PlayerEnterSceneNotify,
+            MessageKind::PlayerLoginRsp,
+        ];
+        let at: Vec<usize> = order.iter().map(|kind| position(&kinds, *kind)).collect();
+        assert!(at.is_sorted(), "{kinds:?}");
+
+        assert_eq!(avatars(&harness).await, 1);
+        assert_eq!(nickname(&harness).await, AUTO_BORN_NICKNAME);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_auto_born_the_pack_refuses_falls_back_to_the_born_screen() {
+        let mut harness = stock_harness("[debug]\nauto_born = true\n").await;
+        let kinds = to_the_born_screen(&mut harness).await;
+
+        assert!(
+            kinds.contains(&MessageKind::DoSetPlayerBornDataNotify),
+            "{kinds:?}"
+        );
+        assert!(
+            !kinds.contains(&MessageKind::PlayerEnterSceneNotify),
+            "{kinds:?}"
+        );
+        assert_eq!(avatars(&harness).await, 0);
+
+        let (_, retcode, _) = set_born(&mut harness, HERO, 2).await;
+        assert_eq!(retcode, Retcode::SUCC.0);
+        harness.shutdown().await;
+    }
+
+    async fn nickname(harness: &Harness) -> String {
+        harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                cx.world.get::<Profile>(player).unwrap().nickname.clone()
+            })
+            .await
+            .unwrap()
     }
 
     /// Answers one audit `POST` with `action` once `release` fires; `received` fires on the read.

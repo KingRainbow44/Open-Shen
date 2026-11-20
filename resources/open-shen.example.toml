@@ -161,3 +161,7 @@ overflow_expire_days = 30
 # [[game.mail.first_login]]
 # text = { title = "Welcome", content = "...", sender = "Paimon" }
 # items = [{ item = 201, count = 1600 }]
+
+[game.debug]
+# Development only: a login with no avatar skips the born screen as Aether named "Traveler".
+auto_born = false

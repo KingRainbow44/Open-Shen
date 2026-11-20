@@ -27,7 +27,7 @@ The game server: world tasks, login and save, offline operations.
   no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
   exactly one of text and template or with more than 50 items, and an empty or duplicate hotfix
   `version`), `ConsoleConfig` (`[game.console]`, which refuses an unknown `language` and a zero
-  `reply_timeout_ms`).
+  `reply_timeout_ms`), `DebugSection` (`[game.debug] auto_born`).
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
@@ -70,8 +70,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
-  `[game.coop]`, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
-  `QuestExecFailures` cloned into every world),
+  `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
+  `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

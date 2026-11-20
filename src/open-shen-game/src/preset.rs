@@ -33,6 +33,7 @@ use crate::config::{
     WorldSection,
 };
 use crate::coop::CoopTimes;
+use crate::login::born::{AUTO_BORN_AVATAR, AutoBorn};
 use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
 
@@ -63,6 +64,7 @@ pub struct WorldPreset {
     quest_exec_failures: QuestExecFailures,
     mail: MailSettings,
     coop: CoopTimes,
+    auto_born: AutoBorn,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
@@ -139,12 +141,22 @@ impl WorldPreset {
             quest_exec_failures: QuestExecFailures::default(),
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
+            auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
             chat: crate::console::chat::ChatFrontend {
                 enabled: game.console.chat,
             },
+        }
+    }
+
+    /// The fixture pack has no Aether, so born tests auto born its hero instead.
+    #[cfg(test)]
+    pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
+        Self {
+            auto_born: AutoBorn(Some(avatar_id)),
+            ..self
         }
     }
 
@@ -177,6 +189,7 @@ impl WorldPreset {
         world.insert_resource(self.quest_exec_failures.clone());
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
+        world.insert_resource(self.auto_born);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
@@ -735,6 +748,17 @@ mod tests {
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<RegionId>(&unset), RegionId(0));
         assert_eq!(resource::<LegendaryKeyLimit>(&unset), LegendaryKeyLimit(3));
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_auto_born_avatar() {
+        let on = sections("[debug]\nauto_born = true\n");
+        let preset = WorldPreset::without_vision(&on, SceneLayouts::default());
+        let aether = open_shen_types::AvatarId(10000005);
+        assert_eq!(resource::<AutoBorn>(&preset), AutoBorn(Some(aether)));
+
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<AutoBorn>(&unset), AutoBorn(None));
     }
 
     #[test]

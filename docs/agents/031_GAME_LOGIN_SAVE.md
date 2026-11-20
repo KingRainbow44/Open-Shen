@@ -377,7 +377,8 @@ pub(crate) fn enter_world(cx: &mut WorldCx, input: LoginInput) -> Result<(), Log
 8. `cx.attach(uid, session)`, directory entry, route `InWorld`; schedule the reconnect and cadence
    timers.
 9. Born check: `avatar::count == 0` sends `DoSetPlayerBornDataNotify` and inserts
-    `AwaitingBornData`; step 10 is skipped.
+    `AwaitingBornData`; step 10 is skipped. With `[game.debug] auto_born` the born happens here
+    instead and step 10 runs (auto born, below).
 10. `registry.run_login_burst(world, player)`; then `join_fail` for a player target as
     `JoinPlayerFailNotify` (a home target's failure is answered by 075 with
     `JoinHomeWorldFailNotify`, so 031 sends nothing for it); then by `enter_call`:
@@ -557,6 +558,48 @@ below).
 
 A player who disconnects while `AwaitingBornData` logs in again through the same check: no avatar
 means the born notify again.
+
+#### Auto born (`[game.debug] auto_born`)
+
+A developer switch for fast iteration over fresh test accounts (human, 11-20-2026), off by
+default. With it on, step 9 above does the born itself instead of sending the born screen:
+
+```rust
+/// Aether, the boy traveler; obtain gives him his skill depot as the born screen's pick does.
+pub const AUTO_BORN_AVATAR: AvatarId = AvatarId(10000005);
+/// Passes the born nickname checks; the player can rename in game.
+pub const AUTO_BORN_NICKNAME: &str = "Traveler";
+
+/// `[game.debug] auto_born`: the avatar a login with none is born as, skipping the born screen.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AutoBorn(pub Option<AvatarId>);
+
+/// Everything a born does before its burst, for the handler and `auto_born` alike.
+fn born_as(world, player, uid, AvatarId, nickname) -> Result<(), Retcode>;
+
+/// False leaves the born screen to the caller: `AutoBorn` unset, or the born refused.
+pub(super) fn auto_born(world: &mut World, player: Entity, uid: Uid) -> bool;
+```
+
+`born_as` is the handler's step 4 up to the burst: `set_born_data`, remove `AwaitingBornData`, a
+deferred `save_now`. The world preset sets `AutoBorn(Some(AUTO_BORN_AVATAR))` when the switch is
+on, `None` otherwise.
+
+- Step 9 calls `auto_born` for a player with no avatar. True: no `DoSetPlayerBornDataNotify`
+  and no `AwaitingBornData`; step 10 runs as for an existing player, so the client sees
+  `set_born_data`'s notifies, the burst, `PlayerEnterSceneNotify`, then `PlayerLoginRsp`. This is
+  the official `setPlayerBornData` (`setBornAvatar`, `setNickName`, `initAndBeginEnterScene`) run
+  inside the login. False (a pack without Aether, say): the born screen as usual.
+- The born nickname audit is skipped: the name is the server's constant, not the player's text,
+  and the login cannot wait on an audit round trip before `PlayerLoginRsp` (agent).
+- Offline ops need no resume: `AwaitingBornData` is never set, so nothing waited on it.
+- A relogin (`rebind`) of a player still without an avatar goes through the same step 9.
+
+Tests: `preset.rs` `a_preset_world_carries_the_auto_born_avatar` (on is Aether, unset is
+`None`); `login/born.rs` `auto_born_enters_a_new_player_without_the_born_screen` (with the
+fixture pack's hero, as the fixture pack has no Aether) and
+`an_auto_born_the_pack_refuses_falls_back_to_the_born_screen`. The client flow is an in-game
+check on `born.rs`.
 
 ### Relogin and reconnect
 
@@ -1105,7 +1148,10 @@ Unit tests:
   `an_audited_nickname_is_answered_after_the_audit_returns`,
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
   `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`,
-  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`.
+  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`,
+  `auto_born_enters_a_new_player_without_the_born_screen`,
+  `an_auto_born_the_pack_refuses_falls_back_to_the_born_screen`.
+- `preset.rs`: `a_preset_world_carries_the_auto_born_avatar`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
   `ping_checks_off_still_track_the_highest_tick_time`, `a_zero_tick_time_leaves_no_pivot_to_save`,
   `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
@@ -1217,6 +1263,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] **In-game:** log in on a new account; the character choice screen appears; pick a traveler
   and a name; the intro plays to its end and the avatar spawns in the world with that name,
   without a reconnect and without the intro being cut short.
+- [ ] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
+  choice screen appears, the client goes from the login door straight into the world as Aether
+  named Traveler, and the party shows him with his starting sword.
 - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
   where it stood and the server log shows a rebind, not a load.
 - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
@@ -1322,6 +1371,8 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] Metrics in the table above.
 - [x] `save/shutdown.rs`: tests, then wire it into `GameServer::run`.
 - [x] Create both `INDEX.md` files with the in-game items; run the full gate.
+- [x] Auto born (`[game.debug] auto_born`): the preset and born tests, then `AutoBorn`,
+  `auto_born` and `born_as`.
 
 ## Open questions
 
@@ -1829,3 +1880,11 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   `a_missing_host_sends_the_guest_home_with_join_player_fail`;
   `a_failed_home_target_sends_no_join_home_fail_notify_from_here` is not written, since homes are
   not hosted yet.
+- [11-20-2026] (01:10:03) Auto born built (human request): with `[game.debug] auto_born`, off by
+  default, a login with no avatar is born as Aether named `Traveler` inside the login (see "Auto
+  born" under the born section). The handler and the auto born share `born_as`, so a hook added
+  there reaches both; the nickname audit is skipped for the server's own name. The in-game check
+  is on `login/INDEX.md`, unticked.
+- [11-20-2026] (01:29:08) Auto born review fixes: its born and preset tests and its in-game
+  check joined the Tests lists, the key joined the `open-shen` changelog, and the index edits
+  were rewrapped to leave the lines after them as they were.

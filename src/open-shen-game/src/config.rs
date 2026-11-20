@@ -72,6 +72,8 @@ pub struct GameSections {
     pub console: ConsoleConfig,
     #[serde(default)]
     pub mail: MailSection,
+    #[serde(default)]
+    pub debug: DebugSection,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -273,6 +275,13 @@ impl Default for AuditSection {
 #[serde(default, deny_unknown_fields)]
 pub struct DailySection {
     pub utc_offset_minutes: i16,
+}
+
+/// Developer switches, all off by default; none belongs on a public server.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DebugSection {
+    pub auto_born: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
