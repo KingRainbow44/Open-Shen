@@ -44,6 +44,11 @@ pub(super) fn remove_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     Ok(())
 }
 
+/// Official `unlockTeamAvatarByQuest` skips an empty lock list, and nothing here locks one yet.
+pub(super) fn unlock_avatar_team(_: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    Ok(())
+}
+
 /// Official `checkAndClearInvalidTrialAvatar`; `Skip` is the login's silent variant.
 pub(crate) fn clear_ended_trials(world: &mut World, player: Entity, notify: DelNotify) {
     let mut ended: Vec<TrialGrant> = trial::trial_avatars(world, player)
@@ -113,6 +118,18 @@ mod tests {
             .into_iter()
             .map(|(_, avatar)| *world.get::<TrialAvatar>(avatar).unwrap())
             .collect()
+    }
+
+    #[test]
+    fn unlock_avatar_team_without_a_lock_changes_nothing() {
+        let mut harness = Harness::with_live_quest();
+        harness.sent();
+
+        let unlocked = run_exec(&mut harness, QUEST, MAIN, unlock_avatar_team, &[]);
+
+        assert!(unlocked.is_ok());
+        assert!(harness.sent().is_empty());
+        assert!(harness.intents().is_empty());
     }
 
     #[test]

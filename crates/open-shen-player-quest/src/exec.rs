@@ -196,6 +196,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::RollbackParentQuest,
         quest::rollback_parent_quest,
     ),
+    official(QuestExecType::UnlockAvatarTeam, trial::unlock_avatar_team),
     official(
         QuestExecType::UpdateParentQuestRewardIndex,
         quest::update_parent_quest_reward_index,

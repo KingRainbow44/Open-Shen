@@ -141,7 +141,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RANDOM_CLOSED_QUEST_VAR`.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
-  `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials` (official
+  `REMOVE_TRIAL_AVATAR` (0 skipped), `UNLOCK_AVATAR_TEAM` (nothing, as no quest team lock
+  exists), and `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
   a running main, or unfinished when its begin exec granted it), run with notifies after each
   quest op drain and silently at `Login`.
