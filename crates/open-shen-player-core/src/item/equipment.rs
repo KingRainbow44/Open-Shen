@@ -33,6 +33,10 @@ pub struct Reliquary {
     pub append_props: Vec<u32>,
 }
 
+/// Gear of a trial avatar, `ChildOf` it: outside the bag and its checks, never saved.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct TrialEquip;
+
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EquipLock {
     #[default]
@@ -162,6 +166,49 @@ fn spawn_reliquary(
         .entity_mut(entity)
         .insert((relic, EquipLock::Unlocked, summary));
     Ok(entity)
+}
+
+/// Gear the trial avatar `avatar` wears; an id the pack lacks spawns nothing.
+pub(crate) fn spawn_trial_equip(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    gear: TrialGear,
+) -> Result<Entity, ItemError> {
+    let data = world.resource::<GameData>().0.clone();
+    let summary = match &gear {
+        TrialGear::Weapon(weapon) => {
+            let row = data
+                .weapon()
+                .weapons
+                .get(weapon.item_id)
+                .ok_or(ItemError::Unknown(weapon.item_id))?;
+            summary(row, weapon)
+        }
+        TrialGear::Reliquary(relic) => {
+            if !data.item().reliquaries.contains(relic.item_id) {
+                return Err(ItemError::Unknown(relic.item_id));
+            }
+            relic_summary(relic)
+        }
+    };
+
+    let guid = next_guid(world, player).ok_or(ItemError::NoGuid)?;
+    let entity = spawn_object(world, player, guid)?;
+    let mut spawned = world.entity_mut(entity);
+    spawned.insert((ChildOf(avatar), TrialEquip, EquippedBy(avatar), summary));
+    match gear {
+        TrialGear::Weapon(weapon) => spawned.insert(weapon),
+        TrialGear::Reliquary(relic) => spawned.insert(relic),
+    };
+
+    Ok(entity)
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum TrialGear {
+    Weapon(Weapon),
+    Reliquary(Reliquary),
 }
 
 /// `affixes` maps each non-zero `skillAffix` to the refinement, as official `Weapon::toClient`.
@@ -380,6 +427,68 @@ mod tests {
         let summary = harness.world.get::<EquipSummary>(kept).unwrap();
         assert_eq!((summary.item_id, summary.level), (RELIC, 1));
         assert_eq!(harness.world.get::<EquipSummary>(lost), None);
+    }
+
+    #[test]
+    fn trial_gear_hangs_off_its_avatar_outside_the_bag() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let holder = spawn_object(&mut harness.world, player, Guid::new(UID, 7)).unwrap();
+        let weapon = Weapon {
+            item_id: DULL_BLADE,
+            level: 20,
+            exp: 0,
+            promote_level: 1,
+            refinement: 0,
+        };
+        let relic = Reliquary {
+            item_id: RELIC,
+            level: 5,
+            exp: 0,
+            main_prop: 90001,
+            append_props: vec![901021],
+        };
+
+        let worn = spawn_trial_equip(
+            &mut harness.world,
+            player,
+            holder,
+            TrialGear::Weapon(weapon),
+        );
+        let worn = worn.unwrap();
+        let relic = TrialGear::Reliquary(relic);
+        let relic = spawn_trial_equip(&mut harness.world, player, holder, relic).unwrap();
+        let unknown = Weapon {
+            item_id: ItemId(42),
+            ..weapon
+        };
+        let unknown = spawn_trial_equip(
+            &mut harness.world,
+            player,
+            holder,
+            TrialGear::Weapon(unknown),
+        );
+
+        let world = &harness.world;
+        assert!(matches!(unknown, Err(ItemError::Unknown(ItemId(42)))));
+        for gear in [worn, relic] {
+            assert_eq!(
+                world.get::<ChildOf>(gear).map(ChildOf::parent),
+                Some(holder)
+            );
+            assert_eq!(world.get::<EquippedBy>(gear), Some(&EquippedBy(holder)));
+            assert!(world.get::<TrialEquip>(gear).is_some());
+            let guid = world.get::<ObjectGuid>(gear).unwrap().0;
+            assert!(owned_equipment(world, player, guid).is_none());
+        }
+        let summary = world.get::<EquipSummary>(worn).unwrap();
+        assert_eq!(
+            (summary.item_id, summary.level, summary.promote_level),
+            (DULL_BLADE, 20, 1)
+        );
+        assert_eq!(world.get::<EquipSummary>(relic).unwrap().level, 5);
+        assert_eq!(super::super::limits::weapon_count(world, player), 0);
+        assert_eq!(super::super::limits::relic_count(world, player), 0);
     }
 
     #[test]
