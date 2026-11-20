@@ -17,11 +17,14 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
   `CombineDataNotify`.
   - [ ] **In-game:** combine a material and convert one at the crafting bench; both results
     arrive and the costs are taken.
-- `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`,
-  `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq` and `CompoundDataNotify`.
+- `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
+  (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
+  and `CompoundDataNotify`.
   - [ ] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect;
     the processed items arrive and the queue empties. While one item waits and one is ready, the
     pot shows one ready and one waiting, not the reverse.
+  - [ ] **In-game:** at a cooking pot, finish two batches of different processed items (say raw
+    meat and fowl) and press claim all; both outputs enter the bag in one response.
 - `src/cook.rs`: `Cooking`, `PlayerCookReq` (open state 9, auto quality, specialty replacement,
   extra dishes, proficiency), `PlayerCookArgsReq`, `CookDataNotify`, and `ability_cook`, which
   answers `FAIL`.

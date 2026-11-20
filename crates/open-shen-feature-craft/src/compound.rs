@@ -139,7 +139,6 @@ pub fn take(
     compound_id: u32,
 ) -> Result<Vec<ItemCount>, Retcode> {
     let data = world.resource::<GameData>().0.clone();
-    let compounds = &data.craft().compounds;
     let ids: BTreeSet<u32> = if group_id != 0 {
         let ids: BTreeSet<u32> = group_ids(&data, group_id).collect();
         if ids.is_empty() {
@@ -149,13 +148,32 @@ pub fn take(
     } else {
         BTreeSet::from([compound_id])
     };
-    let random = match ids.iter().next() {
-        Some(&only) if ids.len() == 1 => {
-            let row = compounds.get(only).ok_or(Retcode::FAIL)?;
-            row.compound_type == CompoundType::RandomCook
-        }
-        _ => false,
-    };
+
+    take_ids(world, player, &data, &ids)
+}
+
+/// The 7.2 claim all: `take` over every queued compound, all or nothing.
+pub fn take_all(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let ids: BTreeSet<u32> = world
+        .get::<CompoundQueues>(player)
+        .map(|queues| queues.queues.keys().copied().collect())
+        .unwrap_or_default();
+
+    take_ids(world, player, &data, &ids)
+}
+
+/// Official rolls a random row only as the lone id; claim all would drain one for nothing.
+fn take_ids(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    ids: &BTreeSet<u32>,
+) -> Result<Vec<ItemCount>, Retcode> {
+    let compounds = &data.craft().compounds;
+    if ids.len() == 1 && ids.iter().any(|&id| compounds.get(id).is_none()) {
+        return Err(Retcode::FAIL);
+    }
 
     let now = now_secs(world);
     let queues = world
@@ -164,16 +182,16 @@ pub fn take(
         .unwrap_or_default();
     let mut finished = BTreeMap::new();
     let mut output = BTreeMap::new();
-    let mut drop_roll = None;
-    for &id in &ids {
+    let mut drops = Vec::new();
+    for &id in ids {
         let count = queues.queues.get(&id).map_or(0, |queue| ready(queue, now));
         if count == 0 {
             continue;
         }
         finished.insert(id, count);
         let row = compounds.get(id).ok_or(Retcode::FAIL)?;
-        if random {
-            drop_roll = Some((row.drop_id, count));
+        if row.compound_type == CompoundType::RandomCook {
+            drops.push((row.drop_id, count));
             continue;
         }
         for line in &row.output_vec {
@@ -185,22 +203,22 @@ pub fn take(
         return Err(Retcode::COMPOUND_NOT_FINISH);
     }
 
-    let granted = match drop_roll {
-        Some((drop_id, count)) => {
-            check_drop_room(world, player, &data, drop_id)?;
-            let level = basic::level(world, player);
-            let mut rng = world.resource_mut::<WorldRng>();
-            drop::roll(&data, drop_id, count, level, &mut |bound| rng.below(bound)).map_err(
-                |error| {
-                    warn!("compound drop not rolled: {error}");
-                    Retcode::FAIL
-                },
-            )?
+    for &(drop_id, _) in &drops {
+        check_drop_room(world, player, data, drop_id)?;
+    }
+    item::check_grant(world, player, &roll::lines(&output), reason())?;
+
+    let level = basic::level(world, player);
+    for (drop_id, count) in drops {
+        let mut rng = world.resource_mut::<WorldRng>();
+        let rolled = drop::roll(data, drop_id, count, level, &mut |bound| rng.below(bound))
+            .map_err(|error| {
+                warn!("compound drop not rolled: {error}");
+                Retcode::FAIL
+            })?;
+        for line in rolled {
+            roll::add(&mut output, line.item, line.count);
         }
-        None => roll::lines(&output),
-    };
-    if drop_roll.is_none() {
-        item::check_grant(world, player, &granted, reason())?;
     }
 
     let mut queues = world
@@ -211,6 +229,7 @@ pub fn take(
             queue.drain(..count as usize);
         }
     }
+    let granted = roll::lines(&output);
     item::grant(world, player, &granted, reason());
 
     Ok(granted)
@@ -446,7 +465,12 @@ pub(crate) fn on_take_compound_output(
     ctx: &HandlerCtx,
     req: TakeCompoundOutputReq,
 ) -> TakeCompoundOutputRsp {
-    match take(world, ctx.player, req.compound_group_id, req.compound_id) {
+    let taken = if req.is_claim_all {
+        take_all(world, ctx.player)
+    } else {
+        take(world, ctx.player, req.compound_group_id, req.compound_id)
+    };
+    match taken {
         Ok(taken) => TakeCompoundOutputRsp {
             item_list: item_params(&taken),
             ..TakeCompoundOutputRsp::default()
@@ -548,16 +572,16 @@ mod tests {
         assert_eq!(result, Err(Retcode::RECIPE_LOCKED));
     }
 
-    fn unlock_random(harness: &mut Harness) {
+    fn unlock(harness: &mut Harness, compound_id: u32) {
         let mut entity = harness.world.entity_mut(harness.player);
         let mut queues = entity.entry::<CompoundQueues>().or_default().into_mut();
-        queues.unlocked.insert(RANDOM_COMPOUND);
+        queues.unlocked.insert(compound_id);
     }
 
     #[test]
     fn a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit() {
         let mut harness = Harness::new();
-        unlock_random(&mut harness);
+        unlock(&mut harness, RANDOM_COMPOUND);
         harness.give(RICE, 10);
         harness.give(DROPPED_DISH, 9999);
 
@@ -574,7 +598,7 @@ mod tests {
     #[test]
     fn taking_a_random_compound_into_a_full_bag_keeps_the_queue() {
         let mut harness = Harness::new();
-        unlock_random(&mut harness);
+        unlock(&mut harness, RANDOM_COMPOUND);
         harness.give(RICE, 10);
         enqueue(
             &mut harness.world,
@@ -623,6 +647,64 @@ mod tests {
         let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
         assert_eq!(queues.queues[&COMPOUND].len(), 1);
         assert!(queues.queues[&OTHER_COMPOUND].is_empty());
+    }
+
+    #[test]
+    fn claiming_all_takes_every_finished_output_and_leaves_unfinished_items() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, LOCKED_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 2)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(LOCKED_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        let taken = take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(taken, [line(PROCESSED, 2)]);
+        assert_eq!(harness.count(PROCESSED), 2);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert_eq!(queues.queues[&COMPOUND].len(), 1);
+        assert!(queues.queues[&LOCKED_COMPOUND].is_empty());
+    }
+
+    #[test]
+    fn claiming_all_with_nothing_finished_fails_with_not_finish() {
+        let mut harness = Harness::new();
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+
+        let result = take_all(&mut harness.world, harness.player);
+
+        assert_eq!(result, Err(Retcode::COMPOUND_NOT_FINISH));
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert_eq!(queues.queues[&COMPOUND].len(), 1);
+    }
+
+    #[test]
+    fn claiming_all_rolls_a_ready_random_compound_beside_the_others() {
+        let mut harness = Harness::new();
+        unlock(&mut harness, RANDOM_COMPOUND);
+        harness.give(RICE, 10);
+        enqueue(&mut harness.world, harness.player, &material(COMPOUND, 1)).unwrap();
+        enqueue(
+            &mut harness.world,
+            harness.player,
+            &material(RANDOM_COMPOUND, 1),
+        )
+        .unwrap();
+        harness.advance_secs(u64::from(COMPOUND_SECS));
+
+        take_all(&mut harness.world, harness.player).unwrap();
+
+        assert_eq!(harness.count(PROCESSED), 1);
+        assert_eq!(harness.count(DROPPED_DISH), 1);
+        let queues = harness.world.get::<CompoundQueues>(harness.player).unwrap();
+        assert!(queues.queues.values().all(VecDeque::is_empty));
     }
 
     #[test]
