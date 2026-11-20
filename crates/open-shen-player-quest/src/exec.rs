@@ -3,6 +3,7 @@
 mod items;
 mod player;
 mod quest;
+mod trial;
 mod world;
 
 use std::collections::BTreeMap;
@@ -18,6 +19,7 @@ use crate::handler::{Handlers, Needs, Provenance};
 use crate::{bargain, coop, daily, giving};
 
 pub(crate) use quest::change_global_var;
+pub(crate) use trial::clear_ended_trials;
 pub(crate) use world::request_game_time;
 
 pub struct ExecCx<'w> {
@@ -161,11 +163,13 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::SetIsTransferable,
         player::set_is_transferable,
     ),
+    official(QuestExecType::GrantTrialAvatar, trial::grant_trial_avatar),
     official(QuestExecType::RollbackQuest, quest::rollback_quest),
     official(QuestExecType::NotifyGroupLua, world::notify_group_lua),
     official(QuestExecType::SetOpenState, player::set_open_state),
     official(QuestExecType::DelPackItemBatch, items::del_pack_item_batch),
     official(QuestExecType::RefreshGroupSuite, world::refresh_group_suite),
+    official(QuestExecType::RemoveTrialAvatar, trial::remove_trial_avatar),
     official(QuestExecType::SetGameTime, world::set_game_time),
     official(QuestExecType::SetWeatherGadget, world::set_weather_gadget),
     official(QuestExecType::AddQuestProgress, quest::add_quest_progress),

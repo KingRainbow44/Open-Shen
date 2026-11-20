@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::trial::TrialId;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
@@ -37,9 +38,10 @@ use crate::intent::{
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
 use open_shen_resources::{
-    BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec, TalkExecType, TalkRow, TalkTables,
+    AvatarRow, AvatarSkillDepotRow, BargainRow, GivingMethod, GivingRow, GivingTables, TalkExec,
+    TalkExecType, TalkRow, TalkTables, TrialAvatarRow, TrialAvatarTemplateRow, WeaponRow,
 };
-use open_shen_types::{DropId, GroupId, TalkId};
+use open_shen_types::{AvatarId, DropId, GroupId, SkillDepotId, TalkId};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -728,6 +730,33 @@ fn test_inference() -> InferenceTables {
     )
 }
 
+pub(crate) const TRIAL: TrialId = TrialId(1);
+pub(crate) const OTHER_TRIAL: TrialId = TrialId(2);
+const TRIAL_WEAPON: ItemId = ItemId(11101);
+
+/// Two level 1 trial avatars on one depot, holding a weapon with no stats.
+fn trial_tables() -> (Vec<AvatarRow>, AvatarSkillDepotRow, Vec<TrialAvatarRow>) {
+    let depot = SkillDepotId(90101);
+    let avatar = |id| AvatarRow {
+        id,
+        skill_depot_id: depot,
+        initial_weapon: TRIAL_WEAPON,
+        ..AvatarRow::default()
+    };
+    let trial = |id: TrialId, avatar: AvatarId| TrialAvatarRow {
+        trial_avatar_id: id.0,
+        trial_avatar_param_list: vec![avatar.0, 1],
+        ..TrialAvatarRow::default()
+    };
+    let (amber, kaeya) = (AvatarId(10000021), AvatarId(10000015));
+    let depot = AvatarSkillDepotRow {
+        id: depot,
+        ..AvatarSkillDepotRow::default()
+    };
+    let trials = vec![trial(TRIAL, amber), trial(OTHER_TRIAL, kaeya)];
+    (vec![avatar(amber), avatar(kaeya)], depot, trials)
+}
+
 fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     let personal_line = OpenStateRow {
@@ -740,12 +769,28 @@ fn test_pack() -> ResourcePack {
         unlock_player_level: 0,
         unlock_main_quest_id: MainQuestId(0),
     };
+    let (avatars, depot, trials) = trial_tables();
+    let template = TrialAvatarTemplateRow {
+        trial_avatar_level: 1,
+        ..TrialAvatarTemplateRow::default()
+    };
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
+        avatars: Table::from_rows("avatars", avatars).unwrap(),
+        skill_depots: Table::from_rows("depots", vec![depot]).unwrap(),
+        trials: Table::from_rows("trials", trials).unwrap(),
+        trial_templates: Table::from_rows("trial templates", vec![template]).unwrap(),
         ..AvatarTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: TRIAL_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     let material = MaterialRow {
         id: MATERIAL,
         item_type: ItemType::Material,
