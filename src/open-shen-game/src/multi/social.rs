@@ -3,11 +3,10 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use bevy_ecs::query::QueryState;
 use open_shen_common::proto::PlayerBrief;
 use open_shen_ecs::prelude::{
-    Changed, Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid,
-    Registrar, With, World,
+    Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
+    With, World,
 };
 use open_shen_feature_social::call::{
     self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
@@ -25,7 +24,6 @@ use open_shen_transport::proto::{
     SetFriendRemarkReq, UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
 };
 use open_shen_types::{Retcode, Uid, UnixMillis};
-use open_shen_world_scene::enter::ScenePresence;
 use tracing::{debug, warn};
 
 use super::{ServerCalls, calls};
@@ -42,7 +40,6 @@ struct BriefChanged;
 #[derive(Component)]
 struct LastPublished {
     at_ms: u64,
-    mp_available: bool,
 }
 
 pub(crate) fn register(r: &mut Registrar) {
@@ -52,8 +49,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, publish_brief);
     r.on_player(PlayerPhase::Leaving, publish_brief);
     r.react(|schedule| {
-        let publish = (mark_moved_availability, publish_changed_briefs).chain();
-        schedule.add_systems(publish.in_set(Phase::Player));
+        schedule.add_systems(publish_changed_briefs.in_set(Phase::Player));
     });
 }
 
@@ -380,7 +376,7 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
             | PlayerEventKind::LevelUp { .. }
             | PlayerEventKind::WorldLevelChanged { .. }
             | PlayerEventKind::PropChanged {
-                prop: PlayerProp::MpSettingType,
+                prop: PlayerProp::MpSettingType | PlayerProp::IsMpModeAvailable,
                 ..
             }
     );
@@ -392,19 +388,6 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
 fn mark_changed(world: &mut World, player: Entity) {
     if let Ok(mut player) = world.get_entity_mut(player) {
         player.insert(BriefChanged);
-    }
-}
-
-/// A scene change can take the player into or out of a dungeon that refuses co-op.
-fn mark_moved_availability(
-    world: &mut World,
-    moved: &mut QueryState<Entity, Changed<ScenePresence>>,
-) {
-    let moved: Vec<Entity> = moved.iter(world).collect();
-    for player in moved {
-        if availability_moved(world, player) {
-            mark_changed(world, player);
-        }
     }
 }
 
@@ -455,13 +438,6 @@ fn brief_of(world: &World, player: Entity) -> PlayerBrief {
     }
 }
 
-/// A published brief whose `mp_available` no longer holds; nothing published yet is not stale.
-fn availability_moved(world: &World, player: Entity) -> bool {
-    world
-        .get::<LastPublished>(player)
-        .is_some_and(|last| last.mp_available != mp_mode_available(world, player))
-}
-
 /// Strictly after the last publish, so multi orders two publishes made in one tick.
 fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
     let last = world
@@ -470,7 +446,6 @@ fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
     brief.last_active_ms = brief.last_active_ms.max(last + 1);
     let published = LastPublished {
         at_ms: brief.last_active_ms,
-        mp_available: brief.mp_available,
     };
     world.entity_mut(player).insert(published);
 }
@@ -479,6 +454,7 @@ fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
 mod tests {
     use open_shen_common::proto::ChatMessageBin;
     use open_shen_transport::proto::{ChatReceived, FriendAdded};
+    use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
@@ -515,19 +491,25 @@ mod tests {
     }
 
     #[test]
-    fn only_a_published_availability_that_no_longer_holds_has_moved() {
+    fn a_flip_of_the_stored_availability_marks_the_brief_changed() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        assert!(!availability_moved(&world, host));
+        let flip = |prop| PlayerEvent {
+            uid: HOST,
+            player: host,
+            kind: PlayerEventKind::PropChanged {
+                prop,
+                old: 1,
+                new: 0,
+            },
+        };
 
-        let mut brief = brief_of(&world, host);
-        stamp(&mut world, host, &mut brief);
-        assert!(!availability_moved(&world, host));
+        on_player_event(&mut world, &flip(PlayerProp::IsFlyable));
+        assert!(world.get::<BriefChanged>(host).is_none());
 
-        brief.mp_available = false;
-        stamp(&mut world, host, &mut brief);
-        assert!(availability_moved(&world, host));
+        on_player_event(&mut world, &flip(PlayerProp::IsMpModeAvailable));
+        assert!(world.get::<BriefChanged>(host).is_some());
     }
 
     #[test]
