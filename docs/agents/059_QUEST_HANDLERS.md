@@ -1654,3 +1654,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     `tryAcceptQuestByCond`); no 7.2 accept uses it, only client-checked talk conds.
   - Tests: per exec and content, the pair notifies, the fall back to 0, the cond and its accept
     on entry. In-game: one shipped step each.
+- [11-20-2026] (10:54:53) Post-3.4 types built as designed above; every new test was seen failing
+  on a `todo!()` stub first (the `ITEM_NUM_EQUAL` one on its old assertion). `BATCH_SET_QUEST_VAR`
+  is in `EXECS`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` in `CONTENTS`, the
+  `PRESENT_AT_SPECIFIC_SCENE` cond in `CONDS`, all `Recovered`; no seam change was needed, as
+  scene entry and every item count change already reach the crate. No shipped list becomes
+  impossible under the default combination with the scene content kept set; the lists that read
+  as an OR are in Open questions. `quest-report` on the 7.2 pack: mains blocked by an unsupported
+  type 796 -> 778 (the 18 now wait only on accept or finish data), startable mains 102 -> 102.
+  In-game: `BATCH_SET_QUEST_VAR` on 75024 (7502409), `ITEM_NUM_GREATER` on 40162 (4016230), the
+  scene content at a step start on 10003 (1000315); `ITEM_NUM_LESS` has one use, in test main
+  800, and the cond no accept, so neither has a check.
