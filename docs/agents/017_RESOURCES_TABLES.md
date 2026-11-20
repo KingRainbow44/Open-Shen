@@ -584,9 +584,11 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `main_cost_item_id`, `main_cost_item_count`, `prev_talent`, `open_config` and `param_list` (056).
 - `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
   018's map (`DEBJGHMLJKG`, `IICJAJNFIOC`) (056).
-- `AvatarWeaponSkinExcelConfigData` (`itemId`, `weaponType`, group id),
-  `AvatarWeaponSkinGroupExcelConfigData` (`groupId`, the skin list) and
-  `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056).
+- `AvatarWeaponSkinExcelConfigData` (`AvatarWeaponSkinRow`: `weaponSkinId` through 018's map
+  (`FBONEHOCBGM`), the key, `itemId`, `weaponType`; 26 7.2 rows) and
+  `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056). The group
+  table is not read: the unlock item's `ITEM_USE_ADD_WEAPON_SKIN` param lists the skins, and 017's
+  `ItemUseOp` gains `AddWeaponSkin`.
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
   `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
 - `EnvAnimalGatherRow` (`EnvAnimalGatherExcelConfigData`, 64 7.2 rows) in `excel/monster.rs`,

@@ -308,9 +308,10 @@ player side owns (056).
    3. avatars only: `ConfigGlobalCombat.defaultAbilities.defaultAvatarAbilities`,
       `Origin::Default`;
    4. `GrantedAbilities` in `AbilitySource` order, `Origin::Granted`. 056 writes `SkillDepot`
-      as the depot's `skillDepotAbilityGroup` `targetAbilities`, and `Talent` as talent
-      `AddAbility` entries by talent id, then proud skill `openConfig` abilities (level 1, by
-      proud skill id); `EquipAffix` holds the weapon affix's.
+      as the depot's `skillDepotAbilityGroup` `targetAbilities`, and `Talent` as the
+      `AddAbility` entries of each talent in 056's official `foreachMyTalent` order (unlocked
+      talents, inherent proud skills, then each skill's proud skill at its level, by skill id);
+      `EquipAffix` holds the weapon affix's.
 2. Diff against instances with `Origin::Default`, `Config` or `Granted`: add missing, remove
    extra. A missing config logs `warn!` once per hash and is skipped (the client may still have
    it; it then shows in the forward stream only).

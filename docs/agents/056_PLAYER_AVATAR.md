@@ -78,7 +78,7 @@ src/avatar/level.rs      add_exp, upgrade, promote, promote rewards, extra level
 src/avatar/skill.rs      AvatarDepots, DepotState, skill upgrade, talent unlock, extra levels
 src/avatar/depot.rs      traveler element switch
 src/avatar/fashion.rs    AvatarFashion, Wardrobe, costumes, wings
-src/avatar/skin.rs       WeaponSkins, weapon skins, trace effects
+src/avatar/skin.rs       weapon skins, trace effects
 src/avatar/mirror.rs     SnapshotKind, snapshot, remove_kind
 src/avatar/fetter.rs     AvatarFetter, add_exp, fetter list, level reward
 src/avatar/expedition.rs AvatarExpedition, start, call back, take reward, timers
@@ -141,7 +141,7 @@ pub struct AvatarEquip { pub weapon: Option<Guid>, pub relics: [Option<Guid>; 5]
 Shared components the module writes (020): `Avatar { avatar_id }`, `AvatarSceneInfo`,
 `Equipment`, `EquippedBy` on items, `PropSources` (`Base`, `Equip`, `Talent`, `Extra`),
 `GrantedAbilities` (`SkillDepot`, `Talent`, `EquipAffix`, `Trial`), `GrantedTalents`.
-On the player entity: `Wardrobe` (owned costumes, wings and trace effects), `WeaponSkins`,
+On the player entity: `Wardrobe` (owned costumes, wings, trace effects and weapon skins),
 `ChooseAvatar(Guid)` (the official `choose_avatar_guid`: the born avatar, set once by 054's
 `set_born_data` and never moved, as official `setChooseAvatarGuid` is called only from
 `setBornAvatar`), and the runtime `Roster` index (`AvatarId -> Entity`, formal avatars whose id
@@ -409,7 +409,7 @@ pub enum TalentMixin {
 
 pub struct TalentSources { pub props: PropMap, pub abilities: Vec<AbilityHash>,
     pub talents: Vec<GrantedTalent> }
-/// Unlocked talents in id order, then inherent proud skills in id order.
+/// Official `foreachMyTalent` order: unlocked talents, inherent proud skills, skill proud skills.
 pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources;
 /// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.
 pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<SkillId, i32>;
@@ -420,7 +420,8 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 `GrantedTalent { open_config, params }`; player-core writes them (this plan and 057), 044 reads
 them. `GrantedAbilities` stays hash-only.
 
-`rebuild_talent` runs on obtain, on `Spawned`, on promotion and on talent unlock. It writes
+`rebuild_talent` runs on obtain, on `Spawned`, on promotion, on talent unlock and on skill
+upgrade. It writes
 `PropSources::Talent` (the talents' and proud skills' `addProps`, official
 `BaseTalent::getProp`; 7.2 talent 72 gives `CHARGE_EFFICIENCY` 0.16),
 `GrantedAbilities[Talent]` (each `AddAbility`'s `AbilityHash::of(abilityName)` in mixin order,
@@ -428,9 +429,23 @@ official `getTargetAbilitiesFromTalent`) and `GrantedTalents[Talent]` (each non-
 `openConfig` with its `paramList`, which world-ability reads for the parameter mixins such as
 `ModifyAbility`). `AddTalentExtraLevel` goes to `extra_levels`, `ModifySkillPoint` to
 `charge_deltas`. Four of the six top-level Talent files are hash-named in 7.2; the open config
-names inside them are not, so no name map is needed. The current level's proud skill of each
-active skill is also a talent in official `foreachTalent` (`skill_talent_map`); its abilities
-and parameters are not in this source until the plan says where they go.
+names inside them are not, so no name map is needed.
+
+The talent order is official 3.4 `TalentComp::foreachMyTalent` over the current depot, each map
+ordered by its key (human answer "official init order; recover and build"):
+
+1. `unlocked_talent_map`: the unlocked talents, by talent id;
+2. `proud_skill_map`: the inherent proud skills, by proud skill id;
+3. the core proud skill (`coreProudSkillGroupId` at the core level): the 7.2
+   `AvatarSkillDepotExcelConfigData` has no such column, so 7.2 has none and nothing is written;
+4. `skill_talent_map`: for each depot skill whose `AvatarSkillExcelConfigData.proudSkillGroupId`
+   is non-zero, by skill id, the `ProudSkillExcelConfigData` row of that group at the skill's
+   current level (official `SkillComp::addSkill` and `setSkillTalent`); a level with no row is
+   skipped, as official `addSkillTalent` fails it;
+5. `dynamic_talent_map_` (open config name order): nothing adds one yet.
+
+Team talents (`team_talent_map_`, then team resonances) follow in official `foreachTalent`; they
+belong to 057. Since step 4 follows skill levels, `upgrade_skill` runs `rebuild_talent` too.
 
 ### Traveler elements (`depot.rs`)
 
@@ -481,17 +496,16 @@ condition (`LHFOOPMJHBN` special proud skills) are offered without it until 018 
 (kitkat-multiverse)), marked as recovered:
 
 ```rust
-/// Player entity: owned weapon skins and which avatars wear each.
-#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct WeaponSkins(BTreeMap<WeaponSkinId, OwnedSkin>);
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct OwnedSkin { pub expire: Option<UnixMillis>, pub worn_by: BTreeSet<Guid> }
-
-/// `ITEM_USE_ADD_WEAPON_SKIN`: param 0 lists one skin id per weapon type of the group.
-pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSkinId]);
+/// The `weaponSkinId` of an `AvatarWeaponSkinExcelConfigData` row.
+pub struct WeaponSkinId(pub u32);
+/// Player entity: `Wardrobe` gains `weapon_skins: BTreeSet<WeaponSkinId>`, the owned skins;
+/// avatar entity: `AvatarFashion` gains `weapon_skin: Option<WeaponSkinId>`, the worn one.
+/// `ITEM_USE_ADD_WEAPON_SKIN`: param 0 is a comma list of skin ids; true when one was new.
+pub fn unlock_weapon_skins(world: &mut World, player: Entity, skins: &[WeaponSkinId]) -> bool;
 pub fn check_wear_skin(world: &World, player: Entity, avatars: &[Guid], skin: Option<WeaponSkinId>)
     -> Result<SkinPlan, Retcode>;
 pub fn wear_skin(world: &mut World, plan: SkinPlan);
+pub(crate) fn weapon_skin_data(world: &World, player: Entity) -> AvatarWeaponSkinDataNotify;
 /// `ITEM_USE_UNLOCK_AVATAR_TRACE`: param 0 is the trace effect id.
 pub fn unlock_trace_effect(world: &mut World, player: Entity, trace: TraceEffectId);
 pub fn check_trace(world: &World, player: Entity, avatar: Guid, trace: Option<TraceEffectId>)
@@ -499,17 +513,24 @@ pub fn check_trace(world: &World, player: Entity, avatar: Guid, trace: Option<Tr
 pub fn set_trace(world: &mut World, plan: TracePlan);
 ```
 
-- Weapon skins: `AvatarWeaponSkinExcelConfigData` rows carry `itemId`, `weaponType` and the group
-  (`AvatarWeaponSkinGroupExcelConfigData`, one skin per weapon type). `AvatarChangeWeaponSkinReq
-  { avatar_guid_list, weapon_skin_id }` wears one skin on several avatars at once, 0 taking it off:
-  each avatar formal and owned (`CAN_NOT_FIND_AVATAR`), its `weaponType` equal to the skin's
-  (`AVATAR_CAN_NOT_USE`), the skin owned (`FAIL`). It updates `AvatarFashion.weapon_skin`, 020's
-  `AvatarSceneInfo` weapon skin, `OwnedSkin.worn_by`, and sends `AvatarWeaponSkinDataNotify {
-  weapon_skin_info_list { weapon_skin_id, equipped_avatar_guid_list, expire_time },
-  record_weapon_skin_id_list }` before the response. That notify is also in the login burst, after
-  `AvatarDataNotify`. Skins whose row has a use time type (an obfuscated field, value
+- Weapon skins: `AvatarWeaponSkinExcelConfigData` rows carry `weaponSkinId` (named by 018's
+  name map), `itemId` and `weaponType`; 017 loads them keyed by `weaponSkinId` into
+  `AvatarTables.weapon_skins`. The group table is not read: the unlock item lists its skins
+  itself. `unlock_weapon_skins` (grant step 3 of 055, `ITEM_USE_ADD_WEAPON_SKIN` as a `useOnGain`
+  op) adds each skin the pack knows and sends `AvatarWeaponSkinDataNotify` when one was new.
+  `AvatarChangeWeaponSkinReq { avatar_guid_list, weapon_skin_id }` wears one skin on several
+  avatars at once, 0 taking it off: an empty list is `FAIL`; each avatar formal and owned
+  (`CAN_NOT_FIND_AVATAR`); a skin the pack lacks or the player does not own is `FAIL`; each
+  avatar's `weaponType` equal to the skin's (`AVATAR_CAN_NOT_USE`). It sets
+  `AvatarFashion.weapon_skin` and 020's `AvatarSceneInfo.weapon_skin_id`, then sends
+  `AvatarWeaponSkinDataNotify { weapon_skin_info_list { weapon_skin_id,
+  equipped_avatar_guid_list, expire_time }, record_weapon_skin_id_list }` before the response,
+  which echoes the request with the retcode. That notify is also in the login burst, right after
+  `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
+  owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
   `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client.
+  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. A worn skin shows on
+  the field from the next scene entry: world-scene's look refresh covers costumes only.
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -764,7 +785,7 @@ sends
 Tag `player-core/avatars`, scope `Player`, schema 1. `changed`:
 `changed_on_objects` for `AvatarCore`, `RosterKind`, `AvatarDepots`, `AvatarEquip`,
 `AvatarFashion`, `AvatarFetter`, `AvatarExpedition`, `AvatarExtraProps`, plus
-`changed_on_root::<Wardrobe>`, `WeaponSkins` and `ChooseAvatar`. It claims every avatar entity (formal, trial and
+`changed_on_root::<Wardrobe>` and `ChooseAvatar`. It claims every avatar entity (formal, trial and
 mirror) and every `TrialEquip` entity;
 equipment guids in `AvatarEquip` are resolved with `LoadCx::link`, whichever of this tag and
 `player-core/items` loads first (021's fix-up).
@@ -776,10 +797,9 @@ message AvatarCompBin {
   repeated uint32 flycloaks = 3;
   repeated TrialGearBin trial_gear = 4;         // trial and mirror gear
   repeated uint32 trace_effects = 5;
-  repeated WeaponSkinBin weapon_skins = 6;
+  repeated uint32 weapon_skins = 6;             // owned; the wearer keeps weapon_skin_id
   fixed64 choose_avatar_guid = 7;               // ChooseAvatar, 0 before born
 }
-message WeaponSkinBin { uint32 skin_id = 1; fixed64 expire_ms = 2; repeated fixed64 worn_by = 3; }
 message MirrorBin { uint32 kind = 1; fixed64 source_guid = 2; }
 message AvatarBin {
   fixed64 guid = 1;  uint32 avatar_id = 2;  uint32 level = 3;  uint32 exp = 4;
@@ -950,6 +970,10 @@ Unit tests, in the file they cover:
   `v72_avatar_skill_upgrade_req_takes_the_client_numbering`.
 - `skin.rs`: `a_weapon_skin_goes_only_on_its_weapon_type`,
   `one_skin_is_worn_by_several_avatars`, `skin_id_zero_takes_the_skin_off`,
+  `a_skin_the_player_lacks_is_fail`, `an_unknown_avatar_is_can_not_find_avatar`,
+  `unlocking_weapon_skins_keeps_known_ones_and_notifies_once`,
+  `the_skin_handler_sends_the_skin_data_before_the_response`,
+  `the_weapon_skin_data_lists_each_skin_with_its_wearers`,
   `a_trace_effect_goes_only_on_its_avatar`, `unlocking_a_trace_effect_adds_it_to_the_wardrobe`.
 - `mirror.rs`: `a_snapshot_keeps_the_source_stats_after_the_source_levels`,
   `a_snapshot_keeps_only_the_current_depot`, `snapshot_gear_is_outside_the_bag`,
@@ -962,6 +986,8 @@ Unit tests, in the file they cover:
   `a_constellation_s_skill_point_sends_the_new_max_charge_count`,
   `the_skill_handler_echoes_the_request_and_reports_the_new_level` (an unknown guid answers 0).
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
+  `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`,
+  `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`,
   `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
   `a_promotion_grants_the_ability_of_the_passive_it_opens`,
   `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`,
@@ -1135,11 +1161,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   13), sent from the level break confirm, and its response is 5936; both are base commands 1738
   and 1739. 6735 and 28743 carry an avatar special state bitmask, which `AvatarInfo` 29 holds too.
   Still open: `AvatarInfo` 30, which the client stores on the avatar with no reader recovered.
-- Official `foreachTalent` also covers each active skill's proud skill at its current level
-  (`skill_talent_map`), whose open configs carry the level's `ModifyAbility` parameters and, in
-  7.2, 255 `AddAbility` entries. The `Talent` order above names only the unlocked talents and the
-  inherent proud skills, so where these go is not settled. Agent recommendation: append them after
-  the inherent proud skills in skill id order, rebuilt on skill upgrade as well.
+  So no `AvatarInfo` field is known to carry the extra level tier or the 95 and 100 caps (29 is
+  the special state, not AstaPS's tier), and `check_extra_level`, `extra_level` and the
+  `AvatarExtraLevelUpgradeReq` handler stay unbuilt until 009 open question 3 names that field.
+- Answered (human, "official init order; recover and build"): each active skill's proud skill at
+  its current level (`skill_talent_map`) joins the `Talent` source in official `foreachMyTalent`
+  order, written into the talent order under Skills and constellations.
 
 ## Progress
 
