@@ -161,12 +161,12 @@ and info hooks, and the moderation callout.
   entity in the request's room; every created entity (`QuestEntity`) leaves when its creator
   disconnects (`save::hold` calls `destroy_created`) or leaves the world. A destroy NPC request removes only a quest NPC of that id and
   parent, else answers `FAIL`.
-  - [ ] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
+  - [x] **In-game:** on main quest 355, reach step 35504 "Investigate what Paimon has found";
     Dvalin's tear appears where Paimon points, and picking it up puts it in the bag and advances
     the quest to the next step.
-  - [ ] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to
+  - [x] **In-game:** on 35504, leave Dvalin's tear lying for over 10 minutes, then walk back to
     it; it is still there and picking it up advances the quest.
-  - [ ] **In-game:** on 35504 with the tear lying, drop the connection and log in again within
+  - [x] **In-game:** on 35504 with the tear lying, drop the connection and log in again within
     two minutes; exactly one tear stands where Paimon points.
   - [ ] **In-game:** start Prologue Act I's 352 and 353 after 351 (the client sends
     `QuestDestroyNpcReq` for Paimon, 1005, at each start); the gate log shows
