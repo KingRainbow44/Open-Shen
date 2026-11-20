@@ -1,11 +1,13 @@
 //! The born screen: `SetPlayerBornDataReq`, its nickname audit, then the delayed scene entry.
 
-use open_shen_ecs::prelude::{Component, HandlerCtx, Outbox, PlayerIndex, RegistryRef, World};
+use open_shen_ecs::prelude::{
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, RegistryRef, World,
+};
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::audit::{self, BornAudit};
 use open_shen_player_core::basic::born::{check_born_data, set_born_data};
 use open_shen_proto::game::{Retcode, SetPlayerBornDataReq, SetPlayerBornDataRsp};
-use open_shen_types::AvatarId;
+use open_shen_types::{AvatarId, Uid};
 use open_shen_world_scene::enter::LoginEnterKind;
 use tracing::debug;
 
@@ -83,12 +85,10 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
         return;
     };
     let ctx = HandlerCtx { player, ..born.ctx };
-    let set = verdict.and_then(|()| set_born_data(world, player, born.avatar_id, &born.nickname));
+    let set = verdict.and_then(|()| born_as(world, player, uid, born.avatar_id, &born.nickname));
     if let Err(retcode) = set {
         return answer(world, &ctx, retcode);
     }
-    world.entity_mut(player).remove::<AwaitingBornData>();
-    defer(world, move |cx| save_now(cx, uid));
     let registry = world.resource::<RegistryRef>().0.clone();
     if let Err(retcode) = burst_and_enter(
         world,
@@ -102,6 +102,20 @@ fn finish(world: &mut World, born: BornRequest, verdict: Result<(), Retcode>) {
     }
     answer(world, &ctx, Retcode::SUCC);
     defer(world, move |cx| offline::resume(cx, uid));
+}
+
+/// Everything a born does before its burst.
+fn born_as(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    avatar_id: AvatarId,
+    nickname: &str,
+) -> Result<(), Retcode> {
+    set_born_data(world, player, avatar_id, nickname)?;
+    world.entity_mut(player).remove::<AwaitingBornData>();
+    defer(world, move |cx| save_now(cx, uid));
+    Ok(())
 }
 
 fn answer(world: &mut World, ctx: &HandlerCtx, retcode: Retcode) {
