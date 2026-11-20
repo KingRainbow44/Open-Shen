@@ -25,15 +25,13 @@ pub(super) fn unlock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exec
     Ok(())
 }
 
-/// Official `lockPoint` over the list: the first point without a config ends it.
 pub(super) fn lock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene = SceneId(params.u32(0)?);
+    let points: Vec<PointId> = params.list(1, &[','])?.into_iter().map(PointId).collect();
 
-    for point in params.list(1, &[','])? {
-        if !scene_progress::lock_point(cx.world, cx.player, scene, PointId(point)) {
-            return Err(ExecError::Refused(Retcode::FAIL));
-        }
+    if !scene_progress::lock_points(cx.world, cx.player, scene, &points) {
+        return Err(ExecError::Refused(Retcode::FAIL));
     }
     Ok(())
 }

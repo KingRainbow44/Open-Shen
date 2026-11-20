@@ -117,7 +117,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
   - [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
-- `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (stops at a point without a config),
+- `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`,
   `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
   `CHANGE_AVATAR_ELEMET` (player-core's element change on the current avatar).
