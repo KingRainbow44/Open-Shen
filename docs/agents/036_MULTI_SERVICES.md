@@ -265,9 +265,9 @@ server id (0 is invalid there), so it never collides with a multi's own `R.multi
 
 - `[multi] partitions` (default 1) is the region's count; `[multi] serve` lists the partitions
   this process serves (default every one). Callers never configure it: the game glue, admin and
-  other multis read the count with `PartitionMap::from_servers` over node's server list, refreshed
-  with it, and address `R.multi.{part}...` (the `p<n>` token) with `of_uid` of the record's
-  owner.
+  other multis read the count with `PartitionMap::from_servers` over node's server list (the
+  game glue asks the list per call, see Game side; admin and other multis keep a refreshed copy),
+  and address `R.multi.{part}...` (the `p<n>` token) with `of_uid` of the record's owner.
 - Region-wide requests (global mail send and revoke, the calendar and activity data, blueprints,
   037's mp and match) go to `PartitionMap::REGION`. Admin's global mail and activity schedule
   calls take that partition in the caller's region, or in the region named by `Rpc::to`.
@@ -1296,8 +1296,9 @@ impl ServerCalls {
   game registers with node: `NewMailNotify` goes to `reply::on_new_mail` for a player here with a
   mailbox cache (one without is still to fetch it on spawn, and one who left is skipped);
   `GlobalMailNotify` runs `reply::on_global_mail` once in every world with a player online.
-  `push.offline_op` stays in the presence task (015). `push.social` is 066's glue: main has no
-  `SocialPushNotify` and feature-social no receiving hook yet.
+  `push.offline_op` stays in the presence task (015). `push.social` is subscribed and decoded in
+  the same task; delivery waits for 066's feature-social hook, so each push is dropped at
+  `debug!` with its uid and oneof arm.
 - What each feature caches (none of it is saved; all of it is refetched on
   `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
   `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
@@ -1567,7 +1568,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
 - [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
-  the `push.social` subscription comes with 066's glue.
+  `push.social` is subscribed and decoded, its delivery comes with 066's feature-social hook.
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
@@ -1741,7 +1742,16 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `SendMail` relay call `request` on the world's copy. `multi/push.rs` subscribes `push.mail`
   (`reply::on_new_mail` through `PlayerIndex`, a player who left skipped) and `mail.global`
   (`reply::on_global_mail` in every world with a player online). Agent picks are under Game side.
-  Not built: `push.social` (no `SocialPushNotify` on main and no feature-social hook; left to
-  066's glue), `publish` and region-wide calls (no caller). The push tests were seen failing on
-  `todo!()` first, and so were the mailbox tests once they ran through the stubbed `spawn_then`.
+  Not built: `push.social` delivery (subscribed and decoded; delivery waits for 066's
+  feature-social hook), `publish` and region-wide calls (no caller). The push tests were seen
+  failing on `todo!()` first, and so were the mailbox tests once they ran through the stubbed
+  `spawn_then`.
   Two in-game checks added on the `src/multi/` entry of the game's index, unrun.
+- [11-19-2026] (19:55:30) Glue review fixes, with main merged: the push task has its own stop
+  token, cancelled before shutdown waits for it, so an accept loop that ends on its own no longer
+  hangs `GameServer::run`; `push.social` is subscribed and decoded, each push dropped at `debug!`
+  until 066's feature-social hook exists. New tests: a social push dropped without holding up the
+  mail pushes (seen failing on `todo!()` first), a push to a player without a mailbox cache, a
+  global mail across two worlds, and a claim whose grant waits on a held offline op list; the
+  last three were checked by breaking the code. The two mail push in-game checks now name a path
+  that exists (the bag overflow mail) or wait on 035's global mail command; unrun.
