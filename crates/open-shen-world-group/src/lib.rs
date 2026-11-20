@@ -98,6 +98,7 @@ fn build(r: &mut Registrar) {
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<group::GroupIndex>();
     world.init_resource::<load::GroupReload>();
+    world.init_resource::<region::ReleasedControls>();
     world.init_resource::<load::GroupLoadConfig>();
     world.init_resource::<load::GroupLoadHooks>();
     world.init_resource::<scripts::SceneScripts>();

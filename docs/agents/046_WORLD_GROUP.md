@@ -986,7 +986,10 @@ trigger fires only for a monster a player controls. Nothing inserts `PlayerContr
 the hook for the transform and possession state no plan builds so far. A `PlayerControlled`
 entity enters as its own entity type (`param2` is its category, so a source `""` trigger skips
 it), carries the controlling player's uid and never requests a group reload; a member that loses
-its `PlayerControlled` leaves silently, as a despawned one does (agent, open question 2). An avatar
+its `PlayerControlled` while still in the region's scene raises `LEAVE_REGION` with the former
+controller's uid (human, 2026-11-19: "Follow official. If not applicable there, raise
+LEAVE_REGION"; official 3.4 lets no non-avatar into a region), which a component remove hook
+records; one that also despawned or left the scene leaves silently. An avatar
 switch hands the old avatar's regions to the new current avatar with no LEAVE or ENTER, as official
 `VISION_REPLACE` (`Region::isTriggerEnterLeaveEvtByVisionType`), also when a team change takes the
 old avatar off the field (and out of the scene) in the same step, so one player counts once in
@@ -1426,7 +1429,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `entering_and_leaving_a_region_raise_one_event_each`,
   `a_monster_entering_a_source_2_region_raises_no_enter`,
   `an_avatar_entering_a_source_2_region_raises_enter`,
-  `a_player_controlled_monster_enters_regions_and_leaves_them_when_released`,
+  `a_player_controlled_monster_released_in_a_region_raises_leave_region`,
+  `a_player_controlled_monster_despawned_in_a_region_leaves_silently`,
   `a_source_0_region_ignores_monsters_gadgets_weapons_and_team_entities`,
   `switching_avatars_inside_a_region_moves_membership_without_an_event`,
   `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
@@ -1656,10 +1660,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 ## Open questions
 
 1. Answered 2026-11-19, see Progress: avatars and player-controlled entities only.
-2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, does
-   it request the reload of a `reload_groups` region, and does its release raise `LEAVE_REGION`
-   or leave silently? It depends on post-3.4 behaviour not recovered from the 7.2 client. Built:
-   its own category, no reload, silent (agent).
+2. A `PlayerControlled` entity: does it send `param2` as its own category or as an avatar, and
+   does it request the reload of a `reload_groups` region? It depends on post-3.4 behaviour not
+   recovered from the 7.2 client. Built: its own category, no reload (agent). Its release
+   raising `LEAVE_REGION` is answered (human, 2026-11-19), see Progress.
 
 ## Progress
 
@@ -1962,3 +1966,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`, seen failing first.
   Found, not changed: official `MONSTER_TIDE_CREATE` carries `param1` the created count and
   `param2` the fill count, not the config id.
+- [11-20-2026] (00:42:25) Open question 2, release part, answered by the human: "Follow official.
+  If not applicable there, raise LEAVE_REGION." Official 3.4 has no non-avatar region member
+  (`canEnterRegion`), so a `PlayerControlled` entity released while still in the region's scene
+  now raises `LEAVE_REGION` with the former controller's uid (and `PlayerEnteredRegion`'s leave);
+  `PlayerControlled`'s `on_remove` hook records the uid in `ReleasedControls`, which
+  `update_regions` drains. A despawn or a scene change stays silent. Test
+  `a_player_controlled_monster_released_in_a_region_raises_leave_region`, seen failing first;
+  `a_player_controlled_monster_despawned_in_a_region_leaves_silently` guards the silent case.
