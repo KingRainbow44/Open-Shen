@@ -6,13 +6,12 @@ use open_shen_types::ConfigId;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
 use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
-use open_shen_world_group::suite::SuiteState;
+use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_group::{member, spawn_by_config};
 use tracing::debug;
 
 use crate::chest::Chest;
 use crate::gadget::{GadgetStateComp, Interactable, TalkState};
-use crate::gather::in_active_suite;
 use crate::monster::hp_drop::DroppedHpPercent;
 use crate::platform::{Platform, PlatformKind, PlatformPart, PlatformRun};
 use crate::proto::{
@@ -117,7 +116,7 @@ pub(crate) fn spawn_saved_outside_suites(world: &mut World, group: Entity) {
     forget_parts(world, group);
 }
 
-/// Not live, not in an active suite and not a dead one-off, as official `initEntity` checks.
+/// Not live, not in the main suite and not a dead one-off, as official `initEntity` checks.
 fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
     let (Some(held), Some(state), Some(records)) = (
         world.get::<Group>(group),
@@ -129,7 +128,8 @@ fn outside_suites(world: &World, group: Entity, config: ConfigId) -> bool {
     let key = (MemberKind::Gadget, config);
 
     member(world, group, key.0, config).is_none()
-        && !in_active_suite(&held.script, state, config)
+        && !suite_script(&held.script, state.main)
+            .is_some_and(|main| main.gadgets.contains(&config))
         && !records.oneoff_dead.contains_key(&key)
 }
 
@@ -801,6 +801,34 @@ mod tests {
         add_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.settle();
         assert_eq!(gear_state(&harness, group), GadgetState::DEFAULT);
+    }
+
+    #[test]
+    fn an_extra_suite_comes_back_at_load_with_its_saved_gadgets_only() {
+        let source = format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {GEAR}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, persistent = true }},\n\
+               {{ config_id = 2, gadget_id = {PLAIN}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                  level = 1 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        let gear = harness.gadget(group, 1).unwrap();
+        set_state(&mut harness.world, gear, GadgetState::GEAR_START).unwrap();
+        let (kind, plain) = (MemberKind::Gadget, ConfigId(2));
+        remove_by_config(&mut harness.world, group, kind, plain, RemoveMode::Kill);
+        harness.settle();
+
+        let group = reload(&mut harness, scene, group);
+        assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
+        assert!(harness.gadget(group, 2).is_none());
+        assert_eq!(saved_left(&harness, group), 0);
     }
 
     #[test]

@@ -35,7 +35,9 @@ use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
 use crate::scripts::{SceneGroups, SceneScripts};
 use crate::spawn::{RemoveMode, remove_member, warn_without_builders};
-use crate::suite::{ChestRecords, SuiteState, create, refresh_suite_index, suite_script};
+use crate::suite::{
+    ChestRecords, SuiteState, create, refresh_suite_index, restore_extra, suite_script,
+};
 use crate::tide::MonsterTides;
 use crate::timer::cancel_group_timers;
 use crate::trigger::TriggerTable;
@@ -522,7 +524,7 @@ pub fn load_group(
     let state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
     create(world, group, state.main);
     for extra in &state.extra {
-        create(world, group, *extra);
+        restore_extra(world, group, *extra);
     }
     respawn_saved_monsters(world, group);
     let created = world.resource::<GroupLoadHooks>().created.clone();

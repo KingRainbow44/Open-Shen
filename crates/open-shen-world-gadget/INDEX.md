@@ -282,10 +282,10 @@ monster weapons and the monster death pipeline.
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
-  members and applied once, to each member's first spawn after load. A part no active suite
-  takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
-  saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  members and applied once, to each member's first spawn after load. A part the main suite does
+  not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the
+  load drops the rest (`GroupLoadHooks::created`), and all of them when it picks another suite,
+  the saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide

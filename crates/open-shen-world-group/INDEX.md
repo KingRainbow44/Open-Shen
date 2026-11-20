@@ -81,7 +81,7 @@ and the save parts.
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
   `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
   flow group save, and the saved live monsters (pool tide monsters left out, as official
-  `toBin`) respawned outside the suite at load.
+  `toBin`) respawned outside the main suite at load, extra suites' monsters included.
   - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
     (a camp's reinforcement wave); walk away until the group unloads and come back; the created
     monster is there again unless it was killed.
@@ -131,8 +131,12 @@ and the save parts.
     `CreateMonster`, kill it, let the script bring it back, then walk away until the group
     unloads and return; the monster is there again.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
-  extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
-  `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  extra suites (`restore_extra` at load: triggers, regions and NPCs only, the monsters and gadgets
+  coming from the save as official `initEntity`), `go_to_suite`, `go_back_suite`, and flow suites
+  (`go_to_flow_suite`, `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  - [ ] **In-game:** at a group whose script adds a monster suite as an extra suite, kill one of
+    its monsters, walk away until the group unloads and return; the killed monster stays dead and
+    the others are back.
   - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
     puzzle step by step; at each step the next suite's gadgets show in their new states without
     the group reloading, and after walking away until it unloads and returning, it is back in

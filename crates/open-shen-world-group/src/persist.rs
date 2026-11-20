@@ -634,6 +634,38 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         assert!(harness.member(group, MemberKind::Monster, 2).is_none());
     }
 
+    const EXTRA_SUITE: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 } },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 }, { monsters = { 2, 3 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn an_extra_suite_monster_killed_before_an_unload_stays_dead_at_load() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_SUITE)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        let two = harness.member(group, MemberKind::Monster, 2).unwrap();
+        harness.kill(two);
+        unload(&mut harness, group);
+
+        let group = harness.load(scene, 7);
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert!(state.extra.contains(&2));
+        assert!(harness.member(group, MemberKind::Monster, 1).is_some());
+        assert!(harness.member(group, MemberKind::Monster, 2).is_none());
+        assert!(harness.member(group, MemberKind::Monster, 3).is_some());
+    }
+
     #[test]
     fn unloading_a_changed_group_marks_its_block_dirty() {
         let (mut harness, scene) = harness();
