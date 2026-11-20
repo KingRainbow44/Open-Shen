@@ -124,11 +124,13 @@ fn init(world: &mut World, _: &WorldInit) {
         .resource_mut::<GroupLoadHooks>()
         .cleaned
         .push(persist::forget_parts);
-    world.resource_mut::<InfoHooks>().entity.extend([
+    let mut info_hooks = world.resource_mut::<InfoHooks>();
+    info_hooks.entity.extend([
         gadget::scene_gadget_info as EntityInfoFn,
         monster::scene_monster_info,
         npc::scene_npc_info,
     ]);
+    info_hooks.avatar_left.push(client::on_avatar_left);
     let mut view_hooks = world.resource_mut::<ViewHooks>();
     view_hooks.entered.push(platform::on_entered_view);
     view_hooks.exited.push(platform::on_exited_view);

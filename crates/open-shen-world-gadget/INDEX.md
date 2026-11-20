@@ -58,8 +58,8 @@ monster weapons and the monster death pipeline.
   with no appear to its creator (official `exclude_uid`), forwarded by `forward_type`;
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
-  marks a `ByOwner` gadget's owner; its death or despawn sends the scene
-  `EvtLocalGadgetOwnerLeaveSceneNotify`.
+  marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
+  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner

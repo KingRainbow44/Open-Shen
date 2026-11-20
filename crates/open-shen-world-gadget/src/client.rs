@@ -190,6 +190,11 @@ pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
     despawn_entities(world, &owned, MISS);
 }
 
+/// 039's `InfoHooks::avatar_left`: an avatar owner leaving notifies, as official `entityDisappear`.
+pub(crate) fn on_avatar_left(world: &mut World, avatar: Entity) {
+    world.entity_mut(avatar).remove::<LocalGadgetOwner>();
+}
+
 /// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
 fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
     let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
@@ -810,6 +815,30 @@ mod tests {
             .map(|(to, _)| to)
             .collect();
         assert_eq!(gone, [Recipient::Player(OWNER)]);
+    }
+
+    #[test]
+    fn an_avatar_owner_leaving_the_scene_tells_the_scene_once() {
+        let mut field = field();
+        let marker = Avatar {
+            avatar_id: open_shen_types::AvatarId(10000007),
+        };
+        field.harness.world.entity_mut(field.avatar).insert(marker);
+        let avatar = field.harness.entity_id(field.avatar).raw();
+        let mut by_owner = field.arrow(ARROW);
+        by_owner.is_true_life_time_by_owner = true;
+        by_owner.owner_entity_id = avatar;
+        by_owner.prop_owner_entity_id = avatar;
+        field.harness.notify(OWNER, by_owner);
+
+        despawn_entities(&mut field.harness.world, &[field.avatar], MISS);
+        field.harness.settle();
+        assert!(field.harness.world.get_entity(field.avatar).is_ok());
+        assert_eq!(field.owner_left(), [avatar]);
+
+        field.harness.world.despawn(field.avatar);
+        field.harness.settle();
+        assert!(field.owner_left().is_empty());
     }
 
     #[test]
