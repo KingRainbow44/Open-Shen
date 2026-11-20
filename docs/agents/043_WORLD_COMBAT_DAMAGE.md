@@ -322,10 +322,11 @@ pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
-/// world-gadget fills both from `Gadget`, which this crate can't read.
+/// world-gadget fills the gadget fields from `Gadget`, the seam `monster_is_boss` from `Monster`.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
-    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>> }   // official `EntityType` code
+    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,   // official `EntityType` code
+    pub monster_is_boss: Option<fn(&World, Entity) -> bool> }     // excel `MONSTER_BOSS`
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -1232,3 +1233,11 @@ None.
   `VISION_DIE` for a monster found already dead (world-gadget's death pipeline despawns it on
   `CreatureDied`), and the avatar's drowning, official `Avatar::changeStamina` calling
   `allAvatarDie(PLAYER_DIE_DRAWN)` when a swimming avatar's stamina reaches zero. Not run in-game.
+- [11-20-2026] (11:13:08) Review fixes for `SceneEntityDrownReq`: a monster without HP (its props
+  failed at spawn) is now despawned with `DIE`, as official removes every non-boss, non-limbo
+  drowned monster (`a_monster_without_hp_leaves_the_scene`); the pack test
+  `a_drowned_hilichurl_dies_and_a_drowned_boss_lives` runs the request through the seam's real
+  `monster_is_boss`; the Kills design block names the new field. The resends are expected to end
+  once the monster disappears and `SceneEntityDrownRsp` is mapped for 7.2 (009), not the kill
+  alone as the line above said; unverified in-game. The avatar check in world-combat's index waits
+  on drowning killing the whole team. Not run in-game.
