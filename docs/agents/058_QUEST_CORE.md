@@ -1092,6 +1092,11 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   the quest scripts open question. Its in-game check, to record on `lifecycle.rs` when built: fail
   a quest step that rolls back to a checkpoint while alive; the player is moved to the
   checkpoint's position at once.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): a parent finish unlocks
+  its 7.2 `PROFILE_PICTURE_UNLOCK_BY_PARENT_QUEST` pictures through 054's `unlock_pictures`, and
+  `unlock_finished_pictures` on `Login` repairs them for parents finished before. Tests:
+  `finishing_a_parent_unlocks_its_profile_picture`,
+  `login_unlocks_the_pictures_of_parents_finished_before`.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#quest-accept-data`, `079#random-tasks-and-encounter-quests`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):

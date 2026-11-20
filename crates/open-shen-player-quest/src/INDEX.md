@@ -151,13 +151,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `RegisterDailyTaskGroups`,
   `UnregisterDailyTaskGroups`.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
+- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh and picture repair,
+  the daily reset of
   `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of
   personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
-  child states recorded, parent fail and cancel that drop the parent, rollback of a rewind step,
+  child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
+  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step,
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).

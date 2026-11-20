@@ -219,17 +219,48 @@ holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, e
 `CAN_NOT_FIND_AVATAR`; an avatar 056 hides counts as not owned), with that avatar's costume and
 the picture kept. The modern request carries only `profile_picture_id` (Starlight-Protocol V70:
 command 1163, field 4; the 7.2 client: command 22526, field 3), which base
-`SetPlayerHeadImageReq` holds as field 2 beside the 3.4 `avatar_id`; the handler reads only
-`avatar_id` today, so a 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR` until a picture id
-path is built. That path has no 3.4 counterpart: official `setProfilePicture` is the avatar and
-costume path already built, and the request shape comes from Starlight-Protocol V70 and the 7.2
-client. The special pictures the profile picture page lists come from `GetProfilePictureDataRsp`
-(base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at 5), which nothing answers
-yet. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+`SetPlayerHeadImageReq` holds as field 2 beside the 3.4 `avatar_id`. A non-zero
+`profile_picture_id` takes the picture path, which has no 3.4 counterpart (the shape comes from
+Starlight-Protocol V70 and the 7.2 client): the picture must be in `Profile.pictures`, else
+`PROFILE_PICTURE_NOT_UNLOCKED` with the worn head image (Starlight (kitkat-multiverse)'s profile
+cosmetic service); it is worn, and a `ByAvatar` picture also makes its avatar the head avatar,
+costume 0, so 3.4-shaped cards match it (agent), while any other picture keeps the avatar and
+costume. A zero `profile_picture_id` takes the 3.4 `avatar_id` path (official
+`setProfilePicture`). The special pictures the profile picture page lists come from
+`GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at
+5), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
 player-core's, not 055's.
+
+Profile pictures follow the 7.2 `ProfilePictureExcelConfigData`; 3.4 has no picture table (its
+head image is only the avatar and costume). 017's `ProfilePictureRow.unlock_type` reads the
+obfuscated `FBFBNKHLFAO` through a serde alias until 018's name map names it `unlockType` (agent:
+its values name themselves, `PROFILE_PICTURE_UNLOCK_BY_*`).
+
+```rust
+/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 client asks for them.
+pub fn unlock_pictures(world: &mut World, player: Entity, kind: ProfilePictureUnlockType, param: u32);
+```
+
+Sources: 056's `avatar::obtain` (`ByAvatar`, the avatar id; the born traveler included); 055's
+`grant` of a `useOnGain` item with `ITEM_USE_UNLOCK_PROFILE_PICTURE`, whose first param is the
+picture id; 058's parent quest finish (`ByParentQuest`, the main quest id). Every `Login` repairs a
+save made before these existed (agent, like the default name card): the `ByDefault` rows and each
+owned avatar's `ByAvatar` rows here, each finished parent's in 058. `ByCostume` waits on 056's
+wardrobe. A head image whose picture is 0 wears the head avatar's unlocked `ByAvatar` picture at
+each `PlayerCard` rebuild, so the born traveler's picture is worn, and `SetPlayerHeadImageReq`
+wears the chosen avatar's. The 7.x client does not take a pushed list: it asks with
+`GetProfilePictureDataReq`, and `GetProfilePictureDataRsp.special_profile_picture_list` holds only
+the unlocked `ByItem`, `ByCostume` and `ByParentQuest` pictures, the client working out `ByAvatar`
+and `ByDefault` from the roster (Starlight (kitkat-multiverse), its profile cosmetic service and
+social module). `GetProfilePictureDataReq` is answered from `Profile.pictures` filtered to those three
+kinds by their 7.2 row, in id order. A picture is chosen by `profile_picture_id`, above.
+
+A `useOnGain` name card item (`ITEM_USE_GAIN_NAME_CARD`) unlocks its own item id as a name card
+when 055's `grant` adds it (official `internalUseItem`), with `UnlockNameCardNotify`; the
+friendship level 10 card arrives that way once 056's fetter rewards exist.
 
 ### Nickname and signature audit (`audit.rs`)
 
@@ -710,8 +741,8 @@ pub fn set_many(
   echoes `key` and `value`. Stricter, off by default (`OpenStateRules.strict_client_open`): value
   0 or 1 and the row's conds holding, else `OPEN_STATE_NOT_OPEN`. No 7.2 row has both
   `allowClientOpen` and conds. The 7.2 request's command id is unrecovered (the
-  maintainer-supplied 7.2 version dump has only `SetOpenStateRsp`), so the handler is kept, like
-  `GetAllUnlockNameCardReq`, until the protocol repository maps it.
+  maintainer-supplied 7.2 version dump has only `SetOpenStateRsp`), so the handler is kept until
+  the protocol repository maps it.
 - Never closed again, except `set(.., 0)` by a command; the 0 entry stays in the map, as it does
   officially.
 
@@ -1121,13 +1152,12 @@ Consumes nothing from the world directly.
 
 Handled here with `on_request` (all touch only player-core):
 `SetPlayerNameReq`, `SetPlayerSignatureReq`, `SetPlayerHeadImageReq`, `SetNameCardReq`,
-`SetPlayerBirthdayReq`, `GetAllUnlockNameCardReq`, `SetOpenStateReq`, `TakePlayerLevelRewardReq`,
-`AdjustWorldLevelReq`, `BuyResinReq`, `PlayerSetPauseReq`; `SetPlayerNameReq` and
+`SetPlayerBirthdayReq`, `GetAllUnlockNameCardReq`, `GetProfilePictureDataReq`, `SetOpenStateReq`,
+`TakePlayerLevelRewardReq`, `AdjustWorldLevelReq`, `BuyResinReq`, `PlayerSetPauseReq`; `SetPlayerNameReq` and
 `SetPlayerSignatureReq` go through `audit::submit`. `SetPlayerPropReq`
 answers `Retcode::FAIL` and changes nothing (agent: the client may not set server props).
-`SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's. `GetAllUnlockNameCardReq` has no
-7.2 command id (the maintainer-supplied 7.2 version dump has only `GetAllUnlockNameCardRsp`); its
-handler is kept, harmless, for clients that still send it.
+`SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's. `GetAllUnlockNameCardReq` is 7.2
+command 812 (009).
 
 Sent: `PlayerDataNotify`, `PlayerPropNotify`, `PlayerPropChangeReasonNotify`,
 `PlayerNicknameAuditDataNotify`, `PlayerSignatureAuditDataNotify`, `PlayerNicknameNotify`,
@@ -1160,9 +1190,9 @@ fields unless marked:
   `CONST_VALUE_DIVE_STAMINA_LIMIT`, `CONST_VALUE_DEFAULT_NAME_CARD_ID`,
   `CONST_VALUE_NICKNAME_MAX_LENGTH`, `CONST_VALUE_WORLD_LEVEL_ADJUST`,
   `CONST_VALUE_INIT_TEAM_AVATAR`; `CONST_VALUE_FORGE_POINT_DAY_LIMIT` only in the bound test.
-- `ProfilePictureExcelConfigData`: `id`, `unlockParam`; the unlock type field is obfuscated
-  (`FBFBNKHLFAO`), so picture unlocks by avatar and costume are blocked on 018's name map; until
-  then avatar head images (by avatar id) work and pictures stay locked.
+- `ProfilePictureExcelConfigData`: `id`, `unlockParam`, and the obfuscated `FBFBNKHLFAO`
+  (`PROFILE_PICTURE_UNLOCK_BY_*` values), read as `unlockType` through a serde alias until 018's
+  name map names it.
 - `OverflowTransformExcelConfigData`: `transformId`, `transformType`, `transformItemLimitType`,
   `transformResults`, and `LMHOIAPIKIF`, which is the 3.4 `transform_base_count` (located through
   the 3.4 column names: it is the one 3.4 column the 7.2 row leaves unnamed; 7.2 value 1). 018's
@@ -1183,7 +1213,14 @@ Unit tests, in the file they cover:
   `the_name_reply_carries_the_current_nickname_only_on_success`,
   `the_signature_reply_carries_the_current_signature_unless_the_text_is_refused`,
   `login_unlocks_and_wears_the_default_name_card`, `login_keeps_a_worn_name_card`,
-  `the_default_name_card_is_read_from_the_7_2_const_values`.
+  `the_default_name_card_is_read_from_the_7_2_const_values`,
+  `obtaining_an_avatar_unlocks_its_picture`,
+  `login_backfills_the_default_pictures_and_each_owned_avatars`,
+  `a_head_image_wears_the_chosen_avatars_picture`,
+  `a_picture_is_worn_by_id_only_once_unlocked`,
+  `a_worn_avatar_picture_makes_its_avatar_the_head_image`,
+  `the_picture_data_lists_only_the_unlocked_special_pictures`; `born.rs`:
+  `born_unlocks_and_wears_the_starting_avatars_picture`.
 - `audit.rs`: `with_no_audit_service_a_nickname_is_set_at_once`,
   `with_an_audit_service_a_nickname_waits_and_pushes_submit_audit`,
   `an_unchanged_nickname_is_refused_with_nickname_not_changed`,
@@ -1298,6 +1335,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   is refused until the 24 hour cooldown ends, then restoring shows world level 5.
 - [ ] **In-game:** change the signature, name card, head image and birthday in the profile page;
   each change is shown after reopening the page and after a relog.
+- [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
+  page shows the traveler's picture.
+- [ ] **In-game:** open the profile picture page; every owned avatar's picture is selectable, and
+  the chosen one shows on the profile page, also after a relog.
+- [ ] **In-game:** grant the profile picture item 320001 through a command, then open the profile
+  picture page; its picture is listed and can be worn.
 - [ ] **In-game:** open the paimon menu in single player; enemies and the in-game clock stop until
   the menu closes.
 - [ ] **In-game:** log in after the 4 am boundary passes while offline; daily resin purchase count
@@ -1346,7 +1389,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `lock::check` test, `lib.rs` with `PLUGIN`, workspace member in sorted position, `INDEX.md` for
   the crate and `src/basic/`.
 - [x] `event.rs` and `intent.rs` with the types above (no tests; plain data).
-- [ ] 017 rows for player level, level lock, open state, const values, profile pictures.
+- [x] 017 rows for player level, level lock, open state, const values, profile pictures.
 - [ ] `guid.rs`, `props.rs`: tests, then code, including the batching react system.
 - [ ] `profile.rs`: tests, then code and handlers.
 - [ ] `audit.rs`: tests, then `submit`, `on_result`, `auto_pass`, `born_audit`, `born_verdict`,
@@ -1576,12 +1619,34 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   in `basic/mod.rs` (agent pick, kept): official 3.4 keeps `cur_persist_stamina_` in
   `PlayerBasicComp` and starts it at `getMaxStamina` in `onFirstLogin`, and world-combat's
   `set_limit` runs only after the login burst has read `Stamina`.
+- [11-19-2026] (21:48:50) Human-reported: the account had no profile pictures and no name cards
+  beyond the default, so the profile could not be edited; `unlock_picture` and
+  `unlock_name_card` had no caller. Built test-first (`fix/player-core-profile-pictures`), written
+  into the profile design above: `ProfilePictureRow.unlock_type` (017) reads the obfuscated
+  `FBFBNKHLFAO` through a serde alias (agent pick: 018's name map has no entry yet and adding one
+  is outside this change); `unlock_pictures`, called by 056's `obtain` (born included), 055's
+  `useOnGain` grant (`ITEM_USE_UNLOCK_PROFILE_PICTURE`) and 058's parent quest finish; the
+  `Login` repair of `ByDefault` and owned avatars' pictures (058 repairs finished parents'); the
+  head image wears the head avatar's picture when none is worn, and `SetPlayerHeadImageReq` wears
+  the chosen avatar's; a `useOnGain` name card item unlocks its card with `UnlockNameCardNotify`.
+  Not built: `ByCostume` (056 has no wardrobe), the friendship level 10 card (056 has no fetter
+  rewards; it will arrive through the same grant), `GetProfilePictureDataReq`/`Rsp` (the client's
+  request for its special picture list; not in base) and asking for a picture by id (base
+  `SetPlayerHeadImageReq` has no `profile_picture_id`), so no locked picture can be refused yet.
+  The name card list after a relog waits on the 7.2 command id of `GetAllUnlockNameCardReq`. In-game check recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
 - [11-19-2026] (22:37:11) Human request from the in-game session: `open_state::set_many` sends one
   `OpenStateChangeNotify` with only the changed entries (none when nothing changed) and emits
   `OpenStateChanged` per changed state; `set` is `set_many` of one entry, so its notify is
   unchanged. Test seen failing on `todo!()` first:
   `set_many_sends_one_notify_holding_only_the_changed_states`. `recheck` still sends one notify per
   opened state, as official `setOpenState` does.
+- [11-19-2026] (22:45:00) Review fixes (`fix/player-core-profile-pictures`): the picture design
+  names the 7.x `GetProfilePictureDataReq`/`Rsp` and the `profile_picture_id` request instead of a
+  login list and unlock notify; neither is in base, so both are protocol follow-ups, as is the 7.2
+  command id of `GetAllUnlockNameCardReq`, which a relogged client needs to list its name cards.
+  036's `PlayerBrief` gains `head_picture_id` and 066's briefs carry it, so friends see the worn
+  picture; 055's `useOnGain` grant emits `ItemUsed`. The `profile.rs` and `grant.rs` in-game checks
+  name what they wait on.
 - [11-19-2026] (22:59:00) Review fixes: `set_many` compares each state's last given value with
   the value before the call, so `[(30, 1), (30, 0)]` on a closed 30 sends nothing (test
   `set_many_compares_against_the_value_before_the_call`, seen failing first). The session close
@@ -1599,3 +1664,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   reads only `avatar_id`, so every 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR`, and
   nothing answers `GetProfilePictureDataReq`; both belong to the profile picture work in
   player-core. The design above is corrected to match.
+- [11-20-2026] (02:37:04) Fix round 2 (`fix/player-core-profile-pictures`, after merging 009's
+  recovery): `SetPlayerHeadImageReq` with a non-zero `profile_picture_id` wears an unlocked
+  picture, else `PROFILE_PICTURE_NOT_UNLOCKED`; a `ByAvatar` picture also heads its avatar
+  (agent). `GetProfilePictureDataReq` lists the unlocked `ByItem`, `ByCostume` and
+  `ByParentQuest` pictures. Tests seen failing on `todo!()` first. `PlayerBrief.head_picture_id`
+  moved to field 17 (main took 16 for `mp_available`). The `profile.rs` in-game check is split
+  into three, none gated; the real-pack tests pass on both 7.2 packs (`FBFBNKHLFAO` and
+  `unlockType`).

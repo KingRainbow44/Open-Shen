@@ -34,7 +34,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
     change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
-  hooks (level walk, then open states), a missing `Stamina` filled at the limit on `Spawned`,
+  hooks (level walk, then open states, the default name card and the picture repair), a missing
+  `Stamina` filled at the limit on `Spawned`,
   `summary` and `ProfileSummary`.
   - [ ] **In-game:** log in with an existing account whose stamina read 0; the stamina wheel is
     full and the avatar can sprint.
@@ -49,15 +50,23 @@ daily reset, registration time, guids, born data, the login burst and the save e
     are usable without any quest.
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
-  signature checks, name cards, the `PlayerCard` rebuild with the default head image and the
-  profile handlers, the head image (`SetPlayerHeadImageReq`, whose 7.2 `profile_picture_id` it
-  still ignores) among them.
+  signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
+  `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
+  default head image and its worn picture, and the profile handlers, among them the head image
+  (`SetPlayerHeadImageReq`: an unlocked `profile_picture_id`, else the 3.4 `avatar_id`) and the
+  special picture list (`GetProfilePictureDataReq`).
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
+  - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
+    page shows the traveler's picture.
+  - [ ] **In-game:** open the profile picture page; every owned avatar's picture is selectable,
+    and the chosen one shows on the profile page, also after a relog.
+  - [ ] **In-game:** grant the profile picture item 320001 through a command, then open the
+    profile picture page; its picture is listed and can be worn.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.

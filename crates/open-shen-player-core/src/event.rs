@@ -56,7 +56,7 @@ pub enum PlayerEventKind {
         items: Vec<ObtainedItem>,
         reason: ActionReasonType,
     },
-    /// Once per `UseItemReq` that used something, after its ops ran.
+    /// Once per `UseItemReq` or `useOnGain` grant line that used something, after its ops ran.
     ItemUsed {
         item: ItemId,
         count: u32,

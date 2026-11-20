@@ -106,7 +106,7 @@ pub use excel::npc::NpcRow;
 pub use excel::personal_line::PersonalLineRow;
 pub use excel::player::{
     AvatarHeroEntityRow, LevelLockRow, OpenStateCond, OpenStateCondType, OpenStateRow,
-    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    OverflowTransformRow, PlayerLevelRow, ProfilePictureRow, ProfilePictureUnlockType,
 };
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,

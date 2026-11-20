@@ -226,6 +226,7 @@ entry exists its consumer runs on its configured fallback.
 | `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | located (`TeamAbility_*` values) | 044 |
 | `Common/ConfigGlobalCombat.json` | `ECKEKIALKKH` or `DGMMHCBBEJK` | `dungeonAbilities` | added once 044 identifies it | 044, 045, 050 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
+| `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); not yet in the map, 017 reads it through an alias meanwhile | 054 |
 | `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |

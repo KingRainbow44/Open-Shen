@@ -61,7 +61,7 @@ mod tests {
     use super::*;
     use crate::basic::profile::Profile;
     use crate::basic::props;
-    use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR};
+    use crate::basic::testing::{AETHER, Harness, LUMINE, LUMINE_PICTURE, OTHER_AVATAR};
     use crate::team::{TeamId, Teams};
 
     #[test]
@@ -123,6 +123,20 @@ mod tests {
             MessageKind::PlayerNicknameNotify,
         ];
         assert_eq!(kinds, expected);
+    }
+
+    #[test]
+    fn born_unlocks_and_wears_the_starting_avatars_picture() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, LUMINE, "Lumine").unwrap();
+
+        let profile = harness.world.get::<Profile>(player).unwrap();
+        assert!(profile.pictures.contains(&LUMINE_PICTURE));
+        assert_eq!(profile.head_image.picture, LUMINE_PICTURE);
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        let worn = card.profile_picture.as_ref().unwrap();
+        assert_eq!(worn.picture_id, LUMINE_PICTURE.0);
     }
 
     #[test]

@@ -110,6 +110,12 @@ pub enum ItemUseOp {
     /// The buff, then its time in seconds; blank takes the buff row's `time`.
     #[serde(rename = "ITEM_USE_ADD_SERVER_BUFF")]
     AddServerBuff,
+    /// The item id is the name card's.
+    #[serde(rename = "ITEM_USE_GAIN_NAME_CARD")]
+    GainNameCard,
+    /// The profile picture id.
+    #[serde(rename = "ITEM_USE_UNLOCK_PROFILE_PICTURE")]
+    UnlockProfilePicture,
     #[serde(other)]
     Other,
 }

@@ -879,6 +879,8 @@ message PlayerBrief {
   uint64 last_active_ms = 13;
   MpSetting mp_setting = 14;          // enter freely, ask, refuse
   repeated BriefStat stats = 15;      // achievements, abyss and theater records, by kind
+  bool mp_available = 16;             // co-op availability at publish (066)
+  uint32 head_picture_id = 17;        // the worn profile picture (054)
 }
 message ShowAvatar { uint32 avatar_id = 1; uint32 level = 2; uint32 costume_id = 3; }
 message BriefStat { uint32 kind = 1; uint32 value = 2; }   // kinds enumerated by 066

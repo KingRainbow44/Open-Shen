@@ -78,12 +78,33 @@ pub struct LevelLockRow {
     pub unlock_main_quest_id: MainQuestId,
 }
 
-/// The unlock type (obfuscated `FBFBNKHLFAO`) is unread, so `unlock_param` alone says nothing.
+/// `unlock_param` is what `unlock_type` names: an avatar, costume, item or main quest id.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProfilePictureRow {
     pub id: u32,
+    /// The 7.2 dump scrambles the key; its values name themselves.
+    #[serde(alias = "FBFBNKHLFAO")]
+    pub unlock_type: ProfilePictureUnlockType,
     pub unlock_param: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ProfilePictureUnlockType {
+    #[default]
+    None,
+    #[serde(rename = "PROFILE_PICTURE_UNLOCK_BY_DEFAULT")]
+    ByDefault,
+    #[serde(rename = "PROFILE_PICTURE_UNLOCK_BY_AVATAR")]
+    ByAvatar,
+    #[serde(rename = "PROFILE_PICTURE_UNLOCK_BY_COSTUME")]
+    ByCostume,
+    #[serde(rename = "PROFILE_PICTURE_UNLOCK_BY_ITEM")]
+    ByItem,
+    #[serde(rename = "PROFILE_PICTURE_UNLOCK_BY_PARENT_QUEST")]
+    ByParentQuest,
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -211,6 +232,26 @@ mod tests {
                 count: 10
             }]
         );
+    }
+
+    #[test]
+    fn a_7_2_profile_picture_row_reads_its_obfuscated_unlock_type() {
+        let row: ProfilePictureRow = serde_json::from_str(
+            r#"{"FBFBNKHLFAO": "PROFILE_PICTURE_UNLOCK_BY_AVATAR", "GEMAPGHIKKG": 10000005,
+                "iconPath": "UI_AvatarIcon_PlayerBoy_Circle", "id": 1, "priority": 1,
+                "unlockParam": 10000005}"#,
+        )
+        .unwrap();
+        let named: ProfilePictureRow = serde_json::from_str(
+            r#"{"id": 900003, "unlockType": "PROFILE_PICTURE_UNLOCK_BY_DEFAULT"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            (row.id, row.unlock_type, row.unlock_param),
+            (1, ProfilePictureUnlockType::ByAvatar, 10000005)
+        );
+        assert_eq!(named.unlock_type, ProfilePictureUnlockType::ByDefault);
     }
 
     #[test]

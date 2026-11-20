@@ -1420,6 +1420,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   file and key, instead of being dropped like a stray key (044's table); the Data list names
   `skillDepotAbilityGroup`, and keeps `extraAbilities` and `leaderTalent`, which the row loads but
   nothing grants.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): `obtain` unlocks the new
+  avatar's 7.2 `PROFILE_PICTURE_UNLOCK_BY_AVATAR` pictures through 054's `unlock_pictures`, and
+  `ids` lists the roster's avatar ids for 054's `Login` repair. The friendship level 10 name card
+  still waits on `fetter.rs`; once its reward is granted, 055's `useOnGain` grant unlocks it.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#drop-trees`, `079#duplicate-character-conversion`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
