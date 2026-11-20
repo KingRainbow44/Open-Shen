@@ -1,6 +1,7 @@
-//! The dungeon crossings: `PlayerEnterDungeonReq` and the settle notify from `DungeonSettled`.
+//! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon` and the settle notify.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::intent::EnterDungeon;
 use open_shen_proto::game::{DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
 use open_shen_world_dungeon::{DungeonOutcome, DungeonSettled, EnterPlan, enter};
@@ -9,7 +10,21 @@ use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
+    r.on_intent(enter_dungeon);
     r.on_event(dungeon_settled);
+}
+
+/// A lone entry from where the player stands; point 0 means no entrance to return to.
+fn plan_from(world: &World, player: Entity, dungeon_id: DungeonId, point_id: PointId) -> EnterPlan {
+    let entry_point = world
+        .get::<ScenePresence>(player)
+        .filter(|_| point_id != PointId(0))
+        .map(|presence| (presence.scene_id, point_id));
+    EnterPlan {
+        dungeon_id,
+        entry_point,
+        players: vec![player],
+    }
 }
 
 /// The world checks only; enter counts, tickets and level limits wait on the player side (057).
@@ -18,15 +33,12 @@ fn player_enter_dungeon(
     ctx: &HandlerCtx,
     req: PlayerEnterDungeonReq,
 ) -> PlayerEnterDungeonRsp {
-    let entry_point = world
-        .get::<ScenePresence>(ctx.player)
-        .filter(|_| req.point_id != 0)
-        .map(|presence| (presence.scene_id, PointId(req.point_id)));
-    let plan = EnterPlan {
-        dungeon_id: DungeonId(req.dungeon_id),
-        entry_point,
-        players: vec![ctx.player],
-    };
+    let plan = plan_from(
+        world,
+        ctx.player,
+        DungeonId(req.dungeon_id),
+        PointId(req.point_id),
+    );
     let retcode = match enter(world, plan) {
         Ok(_) => Retcode::SUCC,
         Err(error) => {
@@ -42,6 +54,23 @@ fn player_enter_dungeon(
         retcode: retcode.0,
         point_id: req.point_id,
         ..PlayerEnterDungeonRsp::default()
+    }
+}
+
+fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        debug!(
+            "{} left the world before entering dungeon {}",
+            intent.uid, intent.dungeon_id
+        );
+        return;
+    };
+    let plan = plan_from(world, player, intent.dungeon_id, intent.point_id);
+    if let Err(error) = enter(world, plan) {
+        debug!(
+            "{} cannot enter dungeon {}: {error}",
+            intent.uid, intent.dungeon_id
+        );
     }
 }
 

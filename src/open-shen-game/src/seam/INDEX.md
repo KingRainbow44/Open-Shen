@@ -36,9 +36,9 @@ and info hooks, and the moderation callout.
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
-- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler (world-dungeon's `enter`
-  from the player's scene and the request's point, no player-side checks yet) and the
-  `DungeonSettled` route to `DungeonSettleNotify` (result, close and use time, creator, fail
+- `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
+  intent executor (world-dungeon's `enter` from the player's scene and the point, no player-side
+  checks yet) and the `DungeonSettled` route to `DungeonSettleNotify` (result, close and use time, creator, fail
   conds; no rewards or settle shows). Its in-game checks are on world-dungeon's index.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
