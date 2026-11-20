@@ -2,7 +2,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{ActionReasonType, Retcode};
-use open_shen_resources::{ItemUseOp, ResourcePack, SpecialFurnitureType};
+use open_shen_resources::{
+    ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
+};
 use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
@@ -639,7 +641,7 @@ fn use_on_gain(
         }
     }
 
-    let used = row.map_or(count, |row| count.min(row.stack_limit));
+    let used = row.map_or(count, |row| use_count(row, count));
     let event = PlayerEventKind::ItemUsed { item, count: used };
     emit_player(world, player, event);
 
@@ -650,6 +652,16 @@ fn use_on_gain(
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// Official `autoUseItem`: an avatar card is used once, anything else up to its stack limit.
+fn use_count(row: &MaterialRow, count: u32) -> u32 {
+    let count = if row.material_type == MaterialType::Avatar {
+        count.min(1)
+    } else {
+        count
+    };
+    count.min(row.stack_limit)
 }
 
 /// Official `addExp`: the spill's conversion is added first, then item 102 with the exp kept.
@@ -1698,6 +1710,23 @@ mod tests {
         let core = harness.world.get::<AvatarCore>(avatar).unwrap();
         assert_eq!(core.level, 5);
         assert_eq!(card_notify(&harness.sent()).initial_level, 5);
+    }
+
+    #[test]
+    fn an_avatar_card_line_of_two_is_used_once() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        give(&mut harness, &[(OTHER_CARD, 2)]);
+        harness.settle();
+
+        assert_eq!(crate::avatar::count(&harness.world, player), 1);
+        assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
+        let used = PlayerEventKind::ItemUsed {
+            item: OTHER_CARD,
+            count: 1,
+        };
+        assert!(harness.events().contains(&used));
     }
 
     #[test]

@@ -493,6 +493,7 @@ fn material_rows() -> Vec<MaterialRow> {
         ..material(id, 2000, false)
     };
     let card = |id, level: &str| MaterialRow {
+        material_type: MaterialType::Avatar,
         item_use: vec![ItemUse {
             use_op: ItemUseOp::GainAvatar,
             use_param: vec![OTHER_AVATAR.0.to_string(), level.to_owned(), String::new()],
