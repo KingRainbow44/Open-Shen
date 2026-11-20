@@ -1408,3 +1408,6 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   `services` is now bad config, exit 2, before anything starts (`load_multi`, test
   `a_multi_section_listing_no_service_is_bad_config`, seen failing first), and `CHANGELOG.md`
   records multi in the `Services` stage and that exit.
+- [11-19-2026] (23:05:43) Known gap: a `[multi]` whose `serve` omits partition 0 while listing only
+  region-wide services passes the config check, then multi's `run` ends with `NoServices` (exit 1,
+  not 2).
