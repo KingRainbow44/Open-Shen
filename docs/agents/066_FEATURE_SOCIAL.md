@@ -65,16 +65,19 @@ Crate dependencies: `open-shen-player-core`, `open-shen-ecs`, `open-shen-proto`,
 
 ```
 crates/open-shen-feature-social/
-  proto/save.proto   ShowcaseCompBin
+  build.rs           InternalBuild over proto/ into open_shen.feature_social
+  proto/save.proto   ShowcaseCompBin, pinned by proto/schema.lock
   src/lib.rs         PLUGIN
   src/contact.rs     SERVER_CONTACT_UID, ContactProfile, ContactChat, ContactMessage, reply
-  src/cache.rs       SocialCache, is_friend, is_blocked
-  src/showcase.rs    Showcase, validation, show list and detail handlers, brief
-  src/call.rs        SocialCall, SocialRequest, SocialReply, on_social_reply
-  src/friends.rs     friend, blacklist and remark handlers
-  src/chat.rs        private chat handlers, pushes
-  src/retcode.rs     SocialError to Retcode
+  src/cache.rs       SocialCache, is_friend, is_blocked, blacklist, the spawn fetch
+  src/call.rs        SocialCall, SocialRequest, SocialReply, SocialPush, on_social_reply,
+                     on_social_push
+  src/showcase.rs    Showcase, validation, show list handlers, ShowcaseChanged
+  src/profile.rs     brief, briefs to FriendBrief and SocialDetail, the social detail handler
+  src/friends.rs     friend list, request, blacklist and remark handlers and their replies
+  src/chat.rs        private chat handlers, replies and pushes, emoji collection answers
   src/save.rs        SHOWCASE PersistEntry
+  src/proto.rs       generated save messages, lock test
 ```
 
 ### The server contact
@@ -162,8 +165,8 @@ detail (also for the contact), chat with players, emoji collections and the save
 pub struct SocialCache {
     state: CacheState,
     friends: BTreeSet<Uid>,
+    asks: BTreeSet<Uid>,          // who asked this player
     blacklist: BTreeSet<Uid>,
-    pending_asks: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CacheState { #[default] Empty, Loading, Ready, Failed }
@@ -174,9 +177,13 @@ pub fn is_blocked(world: &World, player: Entity, other: Uid) -> bool;
 pub fn blacklist(world: &World, player: Entity) -> Vec<Uid>;
 ```
 
-`PlayerPhase::Spawned` sets `Loading` and pushes `SocialCall { FetchRecord }`; the reply fills
-the sets. Pushes and replies keep it current (below). It is never saved: co-op, match and chat
-checks read it, and briefs are always fetched per request (036).
+`PlayerPhase::Spawned` inserts an empty cache, sets `Loading` and pushes `SocialCall {
+FetchRecord }`; the reply fills the sets and sets `Ready` (`Failed` on an error). Pushes and
+replies keep it current (below). It is never saved: co-op, match and chat checks read it, and
+briefs are always fetched per request (036). The ask set replaces the planned `pending_asks`
+count (agent): the friend list needs the askers' uids for their briefs, and nothing reads a count.
+Local checks refuse only on a `Ready` cache; otherwise the request goes to multi, which checks
+the same things.
 
 ### The showcase
 
@@ -185,7 +192,7 @@ checks read it, and briefs are always fetched per request (036).
 pub struct Showcase {
     pub avatars: Vec<AvatarId>,
     pub avatar_details: Visibility,
-    pub name_cards: Vec<u32>,
+    pub name_cards: Vec<ItemId>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Visibility { Shown, #[default] Hidden }
@@ -194,30 +201,52 @@ pub const MAX_SHOW_AVATARS: usize = 12;
 pub const MAX_SHOW_NAME_CARDS: usize = 16;
 pub const MAX_REMARK_CHARS: usize = 20;      // in-game check below
 
-pub(crate) fn check_show_avatars(ids: &[AvatarId], owned: &dyn Fn(AvatarId) -> bool)
+pub(crate) fn check_show_avatars(ids: &[AvatarId], owned: impl Fn(AvatarId) -> bool)
     -> Result<(), Retcode>;
-pub(crate) fn check_show_name_cards(ids: &[u32], unlocked: &BTreeSet<ItemId>)
+pub(crate) fn check_show_name_cards(ids: &[ItemId], unlocked: &BTreeSet<ItemId>)
     -> Result<(), Retcode>;
+
+/// Published by the show list handlers; the game republishes the brief.
+pub struct ShowcaseChanged { pub uid: Uid }   // Event
 ```
 
 The official `PlayerSocialCompBin` holds these lists next to the signature and name card; here
 054 owns the profile fields and this crate only the lists (agent, per 054's scope).
 
-Requests, each `on_request`, each emitting `ShowcaseChanged { uid }` on success:
+Requests, each `on_request`, each emitting `ShowcaseChanged { uid }` on success. The checks and
+their order are official 3.4's `onUpdatePlayerShowAvatarList` and
+`onUpdatePlayerShowNameCardList`:
 
-- `UpdatePlayerShowAvatarListReq { show_avatar_id_list, is_show_avatar }`: owned avatars (056
-  `avatar::by_id`), no repeats (`SOCIAL_UPDATE_SHOW_LIST_REPEAT_ID`), at most
-  `MAX_SHOW_AVATARS` (`FAIL`).
-- `UpdatePlayerShowNameCardListReq { show_name_card_id_list }`: in 054's `Profile.name_cards`
-  (`NAME_CARD_NOT_UNLOCKED`), no repeats, at most `MAX_SHOW_NAME_CARDS`.
+- `UpdatePlayerShowAvatarListReq { show_avatar_id_list, is_show_avatar }`: more than
+  `MAX_SHOW_AVATARS` is `FAIL`; then per id, an avatar the player does not own (056
+  `avatar::by_id`) is `CAN_NOT_FIND_AVATAR` and a repeat is `FAIL`.
+- `UpdatePlayerShowNameCardListReq { show_name_card_id_list }`: more than
+  `MAX_SHOW_NAME_CARDS` is `FAIL`; then per id, a repeat is
+  `SOCIAL_UPDATE_SHOW_LIST_REPEAT_ID` and a card not in 054's `Profile.name_cards` is
+  `NAME_CARD_NOT_UNLOCKED`.
 
-The game publishes the brief (036's `UpdatePlayerBriefNotify`) built by
-`brief(world, player) -> PlayerBrief` from 054's `Profile`, `PlayerLevel`, `WorldLevel` and
-`Showcase`, on login, on logout, after each `ShowcaseChanged` and after 054's `ProfileChanged`.
+The response echoes the stored lists.
+
+### The brief
+
+`profile::brief(world, player) -> PlayerBrief` (036's, from `open-shen-common`) is built from
+054's `Profile` (nickname, signature, name card, head avatar and costume, birthday),
+`PlayerLevel`, `WorldLevel`, `PlayerCard`'s `mp_setting_type`, the world's `WallClock` as
+`last_active_ms`, and `Showcase`: each shown avatar with its 056 `AvatarCore.level` and the
+costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind built, 1
+(`SHOW_AVATAR_DETAILS`, below).
+`PlayerBrief` has no head picture id, so a 7.2 profile picture other than an avatar does not
+reach other players yet.
+
+The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
+player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
+`Leaving`, after each `ShowcaseChanged`, and after 054's `ProfileChanged`, `LevelUp` and
+`WorldLevelChanged`. A shown avatar's level reaches the brief at the next of these.
 
 ### Calls to multi
 
-One intent type carries every social request, so the game needs one executor (agent):
+One intent type carries every social request, so the game needs one executor (agent). Shapes
+follow 036 slice C as merged:
 
 ```rust
 #[derive(Clone, Debug)]
@@ -225,32 +254,54 @@ pub struct SocialCall { pub uid: Uid, pub ctx: Option<HandlerCtx>, pub request: 
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SocialRequest {
-    FetchRecord,                                     // social.friend.list
-    Ask { to: Uid },                                 // social.friend.ask
-    Deal { from: Uid, accept: Deal },                // social.friend.deal
-    Delete { other: Uid },                           // social.friend.delete
-    Block { other: Uid },                            // social.block.add
-    Unblock { other: Uid },                          // social.block.remove
-    Remark { other: Uid, remark: String },           // social.friend.remark
-    Briefs { uids: Vec<Uid>, purpose: BriefPurpose },// social.brief.get
-    SendChat { to: Uid, body: ChatBody },            // social.chat.send
-    PullChat { peer: Uid, before: Option<u32>, count: u32 },   // social.chat.pull
-    PullRecent { count: u32 },                       // social.chat.recent
-    ReadChat { peer: Uid },                          // social.chat.read (topic, no reply)
+    FetchRecord,                                      // social.friend.list, own partition
+    Ask { to: Uid },                                  // social.friend.ask, lower uid
+    Deal { from: Uid, deal: Deal },                   // social.friend.deal, lower uid
+    Delete { other: Uid },                            // social.friend.delete, lower uid
+    Block { other: Uid },                             // social.block.add, lower uid
+    Unblock { other: Uid },                           // social.block.remove, own
+    Remark { other: Uid, remark: String },            // social.friend.remark, own
+    Briefs { uids: Vec<Uid>, purpose: BriefPurpose }, // social.brief.get, own
+    SendChat { to: Uid, body: ChatBody },             // social.chat.send, lower uid
+    PullChat { peer: Uid, count: u32 },               // social.chat.pull, lower uid
+    PullRecent,                                       // social.chat.recent, own
+    ReadChat { peer: Uid },                           // social.chat.read topic, lower uid
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deal { Accept, Reject }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BriefPurpose { FriendList, AskList, Blacklist, Detail, ShowAvatars, ShowNameCards }
+pub enum BriefPurpose { FriendList, Blacklist, Detail, Accepted, Blocked }
+pub enum ChatBody { Text(String), Icon(u32) }
+
+pub enum SocialReply {
+    Done,
+    Record(FriendRecord),                 // friends, asks and blacklist uids
+    Briefs(Vec<BriefEntry>),              // 036's `PlayerBriefEntry`, unknown uids left out
+    ChatSent { seq: u32, at: UnixMillis },
+    Chat(Vec<ChatMessageBin>),            // oldest first
+    Recent(Vec<RecentChat>),              // peer, last line, unread count
+}
+pub struct BriefEntry { pub brief: PlayerBrief, pub online: bool, pub friend: bool,
+    pub blocked: bool, pub remark: String }
+pub enum SocialPush { Asked { from: Uid, brief: Option<PlayerBrief> },
+    Added { uid: Uid, brief: Option<PlayerBrief> }, Removed { uid: Uid }, Chat(ChatMessageBin) }
 
 pub fn on_social_reply(world: &mut World, player: Entity, ctx: Option<HandlerCtx>,
-    reply: Result<SocialReply, Retcode>);
+    request: SocialRequest, reply: Result<SocialReply, Retcode>);
 pub fn on_social_push(world: &mut World, player: Entity, push: SocialPush);
 ```
 
-`SocialReply` and `SocialPush` mirror 036's replies and `SocialPushNotify`, with briefs already
-turned into `FriendBrief` by the game glue (which also sets `online_state` from the reply's
-locate result). The glue maps 036's `SocialError` through `retcode.rs`:
+The game glue (`src/open-shen-game/src/multi/social.rs`) executes `SocialCall` through
+`ServerCalls`, addressing each call as the comments above say, hands the request back with the
+reply so the feature knows what was answered, and turns `PlayerBriefEntry`, `GetFriendsRsp` and
+`RecentChat` into the shapes above. `Briefs` goes out in chunks of 100 uids, multi's cap.
+`ReadChat` is published and answers nothing. The briefs reach the feature as 036's
+`PlayerBrief`; this crate turns them into `FriendBrief` and `SocialDetail` (`profile.rs`), since
+`SocialDetail` needs fields `FriendBrief` lacks (agent). A push resolves its player through 031's
+`PlayerLocator` and `PlayerIndex` and goes to `on_social_push` when the player has a
+`SocialCache`.
+
+Retcodes: multi answers each refusal with its own retcode (036's `SocialError::retcode`, the
+table below as built there), so the glue passes a non-`SUCC` retcode through as is and answers
+`SVR_ERROR` for a broker or node failure. No `retcode.rs` here.
 
 | `SocialError` | Retcode |
 |---|---|
@@ -258,64 +309,93 @@ locate result). The glue maps 036's `SocialError` through `retcode.rs`:
 | `NoSuchPlayer` | `PLAYER_NOT_EXIST` |
 | `AlreadyFriends` | `PLAYER_ALREADY_IS_FRIEND` |
 | `TargetBlocked` | `BLACKLIST_PLAYER_CANNOT_ADD_FRIEND` |
-| `BlockedByTarget` | `IN_TARGET_BLACKLIST` (multi answers ask with success instead, 036) |
+| `BlockedByTarget` | `IN_TARGET_BLACKLIST` |
+| `AlreadyAsked` | `ALREADY_SENT_ADD_REQUEST` |
 | `OwnListFull` | `FRIEND_COUNT_EXCEEDED` |
 | `TargetListFull` | `TARGET_FRIEND_COUNT_EXCEED` |
 | `TargetAsksFull` | `ASK_FRIEND_LIST_FULL` |
 | `NoRequest` | `PLAYER_NOT_ASK_FRIEND` |
 | `NotFriends` | `NOT_FRIEND` |
+| `BlacklistFull` | `PLAYER_BLACKLIST_FULL` |
+| `AlreadyBlocked` | `ALREADY_IN_BLACKLIST` |
 
 ### Friends, requests, blacklist
 
 All `on_notify`, answered from `on_social_reply` with `Outbox::respond`; local checks run first
 and answer at once.
 
-- `GetPlayerFriendListReq`: `Briefs { FriendList }` over the friend set (multi's list reply
-  carries the briefs); `GetPlayerFriendListRsp { friend_list }` with the contact first.
-- `GetPlayerAskFriendListReq`: the ask list with briefs.
-- `AskAddFriendReq { target_uid }`: local: not self, not the contact, not already a friend, not in
-  own blacklist; then `Ask`. `AskAddFriendRsp { retcode, target_uid }`.
-- `DealAddFriendReq { target_uid, deal_add_friend_result_type }`: `Deal`; on accept the reply
-  adds to `friends`, decrements `pending_asks`, sends `AddFriendNotify`, then the response.
-- `DeleteFriendReq { target_uid }`: `Delete`; reply removes, response.
-- `AddBlacklistReq`, `RemoveBlacklistReq`: `Block`, `Unblock`; the reply edits both sets (a block
-  also removes the friend).
-- `GetPlayerBlacklistReq`: `Briefs { Blacklist }`.
-- `SetFriendRemarkNameReq { uid, remark_name }`: friends only, remark at most
-  `MAX_REMARK_CHARS` characters; `Remark`.
+- `GetPlayerFriendListReq`: `FetchRecord`, whose reply refreshes the cache, then `Briefs {
+  FriendList }` over friends and askers; `GetPlayerFriendListRsp { friend_list, ask_friend_list
+  }` with the contact first, each brief's `online_state` from the reply's `online` and
+  `remark_name` from its `remark`. The client polls this list, so each poll also heals a cache a
+  missed push left behind (agent). Without multi (a failed fetch or briefs call) the answer is
+  `SUCC` with the contact alone, so the console keeps working where no multi runs (agent).
+- `GetPlayerAskFriendListReq`: not handled; the 7.2 friend list carries the askers, as official
+  `onGetPlayerFriendList` fills both lists, and the request has no 7.2 command id.
+- `AskAddFriendReq { target_uid }`: local: not self (`CANNOT_ADD_SELF_FRIEND`), not the contact
+  (`CANNOT_ADD_TARGET_FRIEND`), not already a friend (`PLAYER_ALREADY_IS_FRIEND`), not in own
+  blacklist (`BLACKLIST_PLAYER_CANNOT_ADD_FRIEND`); then `Ask`. `AskAddFriendRsp { retcode,
+  target_uid }`.
+- `DealAddFriendReq { target_uid, deal_add_friend_result }`: `Deal`. A reject's reply drops the
+  ask and responds. An accept's reply adds the friend and drops the ask, then `Briefs { Accepted
+  }` for the new friend, whose reply sends `AddFriendNotify` (with the brief, or the uid alone
+  when none came back), then `DealAddFriendRsp`.
+- `DeleteFriendReq { target_uid }`: the contact is `CANNOT_ADD_TARGET_FRIEND`; `Delete`; the reply
+  removes the friend, then `DeleteFriendRsp { target_uid }`.
+- `AddBlacklistReq`: the contact is `CANNOT_ADD_TARGET_FRIEND`; `Block`; the reply moves the uid
+  from friends and asks to the blacklist, then `Briefs { Blocked }` fills `AddBlacklistRsp {
+  target_friend_brief }`. `RemoveBlacklistReq`: `Unblock`; the reply edits the blacklist, then
+  `RemoveBlacklistRsp { target_uid }`.
+- `GetPlayerBlacklistReq`: `Briefs { Blacklist }` over the cached blacklist, which only this
+  player's own requests change.
+- `SetFriendRemarkNameReq { uid, remark_name }`: a `Ready` cache without that friend is
+  `NOT_FRIEND`, a remark past `MAX_REMARK_CHARS` characters `REMARK_TOO_LONG`; `Remark`.
+  `SetFriendRemarkNameRsp { uid, remark_name, is_clear_remark }`, the last set for an empty
+  remark, as official `setFriendRemarkName` does.
 
-Pushes: `FriendAsked` increments `pending_asks` and sends `AskAddFriendNotify`; `FriendAdded`
-inserts and sends `AddFriendNotify`; `FriendRemoved` removes and sends `DeleteFriendNotify`.
+Pushes: `Asked` adds the asker and sends `AskAddFriendNotify`; `Added` inserts the friend, drops
+the ask and sends `AddFriendNotify`; `Removed` removes the friend and sends `DeleteFriendNotify`.
+A pushed brief shows online, since its player just acted.
 
-Online state is a snapshot taken when a list is fetched (the glue's locate). The client
-re-requests the friend list every few seconds to minutes, so the snapshot stays current without
-any presence push or node subscription.
+Online state is a snapshot taken when a list is fetched (multi's `locate` in `brief.get`). The
+client re-requests the friend list every few seconds to minutes, so the snapshot stays current
+without any presence push or node subscription.
 
 ### Profiles of others
 
-- `GetPlayerSocialDetailReq { uid }`: own uid answers from local state; the contact from
-  `ContactProfile`; otherwise `Briefs { Detail }` and `SocialDetail` filled from the brief
-  (nickname, levels, signature, name card, birthday, showcases, `is_friend`, `remark_name`,
-  stats from `BriefStat`). Unknown uid is `PLAYER_NOT_EXIST`.
-- `GetFriendShowAvatarInfoReq { uid }`, `GetFriendShowNameCardInfoReq { uid }`: the brief's
-  showcases; a hidden showcase answers an empty list.
+- `GetPlayerSocialDetailReq { uid }`: own uid answers from `brief(world, player)`, online; the
+  contact from `ContactProfile`, online and a friend; otherwise `Briefs { Detail }` and
+  `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
+  birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
+  `remark_name`, online state). No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
+  brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
+  multi's schema stays as built.
+- `GetFriendShowAvatarInfoReq`: not built. Its answer is the full `ShowAvatarInfo` of each shown
+  avatar (props, equipment), which the brief does not carry, and the request has no 7.2 command
+  id.
+- `GetFriendShowNameCardInfoReq`: not built; the base protocol gives it no command, so no
+  handler can register.
 
 ### Private chat
 
 - `PrivateChatReq { target_uid, text | icon }`: the contact path above; otherwise local checks:
-  friend (`PRIVATE_CHAT_TARGET_IS_NOT_FRIEND`), neither side blocked, text non-empty and at most
-  500 bytes (`PRIVATE_CHAT_CONTENT_TOO_LONG`, 036's `chat_text_max_bytes`); then `SendChat`.
-  The reply sends `PrivateChatNotify` with the stored `ChatInfo` (sequence and time from multi)
-  to the sender, then `PrivateChatRsp`.
-- Push `ChatReceived { message }`: `PrivateChatNotify` to the recipient.
+  a `Ready` cache without that friend is `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND` (a friend is never
+  blocked, 036); the text is trimmed as for the contact, empty is
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500 bytes `PRIVATE_CHAT_CONTENT_TOO_LONG` (036's
+  `chat_text_max_bytes`); then `SendChat`. The reply sends `PrivateChatNotify` with the stored
+  line (sequence and time from multi) to the sender, then `PrivateChatRsp`.
+- Push `Chat { message }`: `PrivateChatNotify` to the recipient.
 - `PullPrivateChatReq { target_uid, from_sequence, pull_num }`: `PullChat`, `pull_num` capped at
-  100; `PullRecentChatReq { pull_num, begin_sequence }`: `PullRecent`, with the contact's last
-  line added to the recent list.
-- `ReadPrivateChatReq { target_uid }`: `ReadChat` (topic, fire and forget) and an immediate
-  `ReadPrivateChatRsp`.
+  100 and `from_sequence` ignored, as for the contact (multi pages back from the newest).
+- `PullRecentChatReq`: `PullRecent` (multi takes no count); the answer is the contact's last line
+  then each conversation's last line, `is_read` set when its unread count is 0. A failed call
+  answers the contact's line alone.
+- `ReadPrivateChatReq { target_uid }`: a `Ready` cache without that friend is
+  `PRIVATE_CHAT_READ_NOT_FRIEND`; otherwise `ReadChat` (topic, fire and forget) and an immediate
+  `SUCC`.
 
-Chat answers that read multi time out with 036's 5 s request timeout; the glue answers
-`SVR_ERROR`.
+Pulled lines carry no `is_read` (multi's page has no read marks). Chat answers that read multi
+time out with 036's 5 s request timeout; the glue answers `SVR_ERROR`.
 
 ### Requests answered empty
 
@@ -336,7 +416,8 @@ message ShowcaseCompBin {
 }
 ```
 
-`ShowcaseCompBin` is in 010's lock file with the other save messages.
+`ShowcaseCompBin` is pinned by the crate's own `proto/schema.lock`, as the other feature crates'
+save messages are.
 
 Signature, name card, unlocks and birthday are saved by 054 (`player-core/basic`).
 
@@ -347,18 +428,23 @@ are runtime only.
 
 Published: `ShowcaseChanged { uid }` (the game publishes the brief). Pushed: `SocialCall` (game
 executes through `ServerCalls`, 036), `ContactMessage` (034 executes). Consumed:
-`PlayerEventKind::ProfileChanged` (054, brief publish), `PlayerPhase::Spawned`. Called by the
-game: `on_social_reply`, `on_social_push`, `contact::reply`, `brief`.
+`PlayerPhase::Spawned` (the cache fetch). The game consumes `PlayerEventKind::ProfileChanged`,
+`LevelUp` and `WorldLevelChanged` (054) and `ShowcaseChanged` for the brief publish. Called by the
+game: `on_social_reply`, `on_social_push`, `contact::reply`, `profile::brief`.
 
 ## Packets
 
-Handled: `GetPlayerFriendListReq`, `GetPlayerAskFriendListReq`, `AskAddFriendReq`,
-`DealAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
-`GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`, `GetPlayerSocialDetailReq`,
-`GetFriendShowAvatarInfoReq`, `GetFriendShowNameCardInfoReq`, `UpdatePlayerShowAvatarListReq`,
-`UpdatePlayerShowNameCardListReq`, `PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`,
-`ReadPrivateChatReq`, and the four answered empty. The profile requests (signature, name card,
-birthday, unlocked name cards) are 054's.
+Handled: `GetPlayerFriendListReq`, `AskAddFriendReq`, `DealAddFriendReq`, `DeleteFriendReq`,
+`AddBlacklistReq`, `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `SetFriendRemarkNameReq`,
+`GetPlayerSocialDetailReq`, `UpdatePlayerShowAvatarListReq`, `UpdatePlayerShowNameCardListReq`,
+`PrivateChatReq`, `PullPrivateChatReq`, `PullRecentChatReq`, `ReadPrivateChatReq`, and the four
+answered empty. The profile requests (signature, name card, birthday, unlocked name cards) are
+054's. Not handled: `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and
+`GetFriendShowNameCardInfoReq` (above). The 7.2 protocol maps no command id for
+`AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`, `RemoveBlacklistReq`,
+`GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`, `GetChatEmojiCollectionReq`,
+`GetRecentMpPlayerListReq` and `PlayerReportReq`, so a 7.2 client reaches their handlers only
+once the protocol repository recovers those ids.
 
 Sent: the responses, `AskAddFriendNotify`, `AddFriendNotify`, `DeleteFriendNotify`,
 `PrivateChatNotify`.
@@ -378,23 +464,33 @@ name cards). Friend, request and blacklist caps are multi's (036, `[multi.social
 Unit tests:
 
 - `contact.rs`: `the_contact_uid_is_below_the_first_player_uid`,
-  `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`,
-  `contact_replies_follow_the_echo_and_the_response`,
-  `the_contact_cannot_be_deleted_or_blocked`, `contact_history_keeps_the_last_100_lines`.
-- `showcase.rs`: `show_avatars_reject_repeats_and_unowned_avatars`,
+  `contact_replies_follow_the_echo_and_the_response`, `contact_history_keeps_the_last_100_lines`.
+- `cache.rs`: `spawning_fetches_the_record_and_the_reply_fills_the_cache`,
+  `the_contact_is_a_friend_and_a_failed_cache_blocks_nobody`.
+- `showcase.rs`: `show_avatars_reject_unowned_avatars_then_repeats`,
   `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`,
-  `a_locked_name_card_cannot_be_shown`,
-  `the_brief_carries_the_showcase_in_display_order`.
+  `a_repeated_or_locked_name_card_cannot_be_shown`,
+  `a_stored_showcase_is_echoed_and_announced`.
+- `profile.rs`: `the_brief_carries_the_showcase_in_display_order`,
+  `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
+  `the_contacts_detail_comes_from_its_profile`, `an_unknown_uid_has_no_detail`.
 - `friends.rs` (in-process world, intents captured): `asking_yourself_answers_at_once`,
+  `the_contact_cannot_be_asked_deleted_or_blocked`,
   `a_remark_over_twenty_characters_is_refused`,
   `asking_a_friend_answers_already_friends_without_calling_multi`,
+  `the_friend_list_holds_the_contact_then_friends_and_askers`,
+  `a_friend_list_without_multi_holds_the_contact_alone`,
   `an_accept_reply_adds_the_friend_and_notifies_before_the_response`,
-  `a_block_reply_removes_the_friend_from_the_cache`.
-- `retcode.rs`: `every_social_error_maps_to_a_retcode_that_exists_in_the_protocol`.
-- `chat.rs`: `chat_to_a_non_friend_is_refused_locally`,
-  `chat_text_over_500_bytes_is_too_long`, `a_sent_line_is_echoed_before_the_response`.
+  `a_block_reply_removes_the_friend_from_the_cache`,
+  `pushes_keep_the_cache_current_and_reach_the_client`.
+- `chat.rs`: `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`,
+  `chat_to_a_non_friend_is_refused_locally`, `chat_text_over_500_bytes_is_too_long`,
+  `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`,
+  `the_recent_list_holds_the_contact_then_each_conversation`, and the M2 contact tests.
 - `save.rs`: `showcase_round_trips`, `showcase_matches_golden_bytes`,
   `a_save_without_the_part_loads_an_empty_hidden_showcase`.
+- Game glue (`multi/social.rs`): `a_pair_call_goes_to_the_lower_uids_partition`,
+  `brief_entries_and_recent_chats_reach_the_feature_shape`.
 
 In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
