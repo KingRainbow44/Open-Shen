@@ -306,6 +306,46 @@ pub(crate) fn slot_config(
     }
 }
 
+/// Abilities, then server buff modifiers, then ability modifiers, each in list order.
+pub(crate) fn mixin_slots(world: &World, actor: Entity) -> Vec<MixinSlot> {
+    let mut slots = Vec::new();
+    for instance in world
+        .get::<Abilities>(actor)
+        .into_iter()
+        .flat_map(Abilities::iter)
+    {
+        let source = MixinSource::Ability(instance.id);
+        let ids = instance.config.sites.ability_mixins();
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    for modifier in world
+        .get::<Modifiers>(actor)
+        .into_iter()
+        .flat_map(Modifiers::iter)
+    {
+        let Some(config) = modifier_config(world, modifier) else {
+            continue;
+        };
+        let source = MixinSource::Modifier(modifier.key());
+        let ids = config.sites.modifier_mixins(modifier.config_index);
+        slots.extend(ids.iter().map(|&local_id| MixinSlot { source, local_id }));
+    }
+    slots.sort_by_key(|slot| slot.source);
+    slots
+}
+
+/// The hook context of the mixin at `slot`: a modifier's values come from its parent.
+pub(crate) fn slot_ctx(world: &World, actor: Entity, slot: MixinSlot) -> Option<ExecCtx<'static>> {
+    match slot.source {
+        MixinSource::Ability(id) => Some(hook_ctx(actor, actor, id, None)),
+        MixinSource::Modifier(key) => {
+            let modifier = world.get::<Modifiers>(actor)?.get(key)?;
+            let caster = modifier.parent_entity.unwrap_or(actor);
+            Some(hook_ctx(actor, caster, modifier.parent_ability, Some(key)))
+        }
+    }
+}
+
 /// `eval` in a hook: the held instance's values, else the named config's specials.
 pub(crate) fn hook_eval(
     world: &World,
