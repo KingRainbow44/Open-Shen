@@ -400,7 +400,7 @@ end
 monsters = {
     { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
     { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
-    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, is_oneoff = true },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
     { config_id = 4, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
 }
 init_config = { suite = 1 }
@@ -445,6 +445,31 @@ suites = { { monsters = { 1, 2, 3 }, rand_weight = 100 } }
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         let dead: Vec<_> = records.dead.iter().map(|(_, config)| config.0).collect();
         assert_eq!(dead, [2, 3]);
+    }
+
+    const ONEOFF_FIRST: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1, 2, 3 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn refresh_all_monsters_passes_over_a_dead_one_off_to_the_next_dead_monster() {
+        let (mut harness, scene) = harness(&[(7, POS, ONEOFF_FIRST)], &[]);
+        let group = harness.load(scene, 7);
+        for config in [1, 2, 3] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [2]);
     }
 
     const OUTSIDE_FIRST: &str = r#"
