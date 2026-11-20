@@ -42,7 +42,7 @@ pub struct DungeonScene {
     pub slip_points: Vec<PointId>,
     pub kills: u32,
     pub timers: InstanceTimers,
-    /// Entered by more than one player at once, official `isMpDungeonMode`.
+    /// More than one player joined the creating entry, official `isMpDungeonMode`.
     pub multi_player: bool,
 }
 
@@ -99,15 +99,13 @@ pub(crate) fn create(
     def: DungeonDef,
     creator: Uid,
     entry_point: Option<(SceneId, PointId)>,
-    multi_player: bool,
 ) {
     if def.dynamic_level {
         let level = owner_world_level(world);
         world.entity_mut(scene).insert(DungeonWorldLevel(level));
     }
     debug!("dungeon {} created by {creator}", def.id);
-    let mut instance = DungeonScene::new(def, creator, entry_point);
-    instance.multi_player = multi_player;
+    let instance = DungeonScene::new(def, creator, entry_point);
     world.entity_mut(scene).insert(instance);
     reset_instance_groups(world, scene);
 }

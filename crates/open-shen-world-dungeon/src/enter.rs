@@ -149,8 +149,7 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             .get::<PlayerUid>(plan.players[0])
             .map(|uid| uid.0)
             .unwrap_or_default();
-        let multi_player = plan.players.len() > 1;
-        create(world, scene, def, creator, plan.entry_point, multi_player);
+        create(world, scene, def, creator, plan.entry_point);
     }
 
     let mut refused = None;
@@ -159,6 +158,9 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             debug!("{player} cannot enter dungeon {id}: {retcode:?}");
             refused = Some(retcode);
         }
+    }
+    if created && let Some(mut instance) = world.get_mut::<DungeonScene>(scene) {
+        instance.multi_player = instance.players.len() > 1;
     }
     let joined = world
         .get::<DungeonScene>(scene)
@@ -565,6 +567,22 @@ mod tests {
         let replay = restart(&mut harness.world, player, RestartReason::DieRetry);
 
         assert_eq!(code_of(replay), Retcode::DUNGEON_REPLAY_HAS_REVIVE_COUNT);
+    }
+
+    #[test]
+    fn a_run_only_one_player_joined_is_single_player() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let owner = harness.player(OWNER);
+        let plan = EnterPlan {
+            players: vec![owner, owner],
+            ..plan(&harness, COOP)
+        };
+
+        enter(&mut harness.world, plan).unwrap();
+
+        assert_eq!(harness.instance().players, [OWNER]);
+        assert!(!harness.instance().multi_player);
     }
 
     #[test]
