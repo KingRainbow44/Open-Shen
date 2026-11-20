@@ -1148,7 +1148,10 @@ Unit tests:
   `an_audited_nickname_is_answered_after_the_audit_returns`,
   `a_refused_audit_answers_its_retcode_and_grants_no_avatar`,
   `born_data_that_cannot_enter_the_scene_is_answered_then_kicked`,
-  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`.
+  `offline_ops_resumed_on_the_born_screen_wait_for_the_burst`,
+  `auto_born_enters_a_new_player_without_the_born_screen`,
+  `an_auto_born_the_pack_refuses_falls_back_to_the_born_screen`.
+- `preset.rs`: `a_preset_world_carries_the_auto_born_avatar`.
 - `login/ping.rs`: `ping_rsp_echoes_seq_and_client_time`,
   `ping_checks_off_still_track_the_highest_tick_time`, `a_zero_tick_time_leaves_no_pivot_to_save`,
   `the_first_tick_time_sets_the_pivot_thirty_seconds_back`,
@@ -1260,6 +1263,9 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] **In-game:** log in on a new account; the character choice screen appears; pick a traveler
   and a name; the intro plays to its end and the avatar spawns in the world with that name,
   without a reconnect and without the intro being cut short.
+- [ ] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
+  choice screen appears, the client goes from the login door straight into the world as Aether
+  named Traveler, and the party shows him with his starting sword.
 - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is
   where it stood and the server log shows a rebind, not a load.
 - [ ] **In-game:** walk somewhere new, close the client, wait three minutes, log in; the avatar is
@@ -1879,3 +1885,6 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   born" under the born section). The handler and the auto born share `born_as`, so a hook added
   there reaches both; the nickname audit is skipped for the server's own name. The in-game check
   is on `login/INDEX.md`, unticked.
+- [11-20-2026] (01:29:08) Auto born review fixes: its born and preset tests and its in-game
+  check joined the Tests lists, the key joined the `open-shen` changelog, and the index edits
+  were rewrapped to leave the lines after them as they were.

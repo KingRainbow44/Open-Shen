@@ -10,10 +10,9 @@ Project documentation: agent plan files and the human-facing wiki.
 
 - `agents/`: Agent plan documents, named `<NUM>_<SUMMARY>.md`. `README.md` defines the file format;
   `000_INIT.md` lists every plan, `001_ARCHITECTURE.md` is the design contract.
-- `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`,
-  `OPEN_SHEN_CONFIG`, `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting,
-  `[game.debug] auto_born`, `[metrics]`. `DEV_SETUP.md`: toolchain, gate, pack, keys, the
-  all-in-one and the dev
+- `wiki/`: Human guides. `CONFIGURATION.md`: config file resolution (`--config`, `OPEN_SHEN_CONFIG`,
+  `./open-shen.toml`), the `OPEN_SHEN__SECTION__KEY` overlay and its quoting, `[game.debug]`,
+  `[metrics]`. `DEV_SETUP.md`: toolchain, gate, pack, keys, the all-in-one and the dev
   stack, connecting the client. `USER_RUNNING.md`: modes, ports, accounts and registration, the
   deployment stacks, adding regions, operating and troubleshooting.
   `missing-resources/`: pack data the community can fill, `chest-drops.md` (chests with no
