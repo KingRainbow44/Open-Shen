@@ -419,6 +419,7 @@ pub enum StoreError {
 pub struct Slots<K, T> {
     map: std::sync::Mutex<HashMap<K, Arc<tokio::sync::Mutex<Slot<T>>>>>,
     idle: Duration,                 // config cache_idle_ms, default 10 min
+    service: MultiService,          // labels the slot metrics (agent)
 }
 pub struct Slot<T> { pub state: Option<Versioned<T>>, pub touched: Instant }
 
@@ -445,7 +446,7 @@ error retcode. A failed load leaves the slot empty, so the next call retries.
 ### Pushing to a player
 
 ```rust
-pub struct Pusher { broker: Broker }
+pub struct Pusher { broker: Broker, service: MultiService }   // service labels the push metrics
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pushed { Delivered(ServerId), Offline }
@@ -1191,8 +1192,12 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
   layout over 256 KiB is refused with `FAIL` (agent).
 - `lookup`: an unparsable or unknown code answers `HOME_BLUEPRINT_NOT_EXIST`; otherwise the record.
   Whether a friend may copy it is 075's check, from the owner uid in the record.
-- `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`.
+- `delete`: only the owner (`uid == owner_uid`), else `FAIL`; an unknown code is `SUCC`, and so
+  is an unparsable one, which no record can have (agent).
 - No cache (lookups are rare); every call goes to dbgate.
+- `publish` draws at most 8 keys; eight taken keys answer `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`
+  (9812), so a full or broken index never loops (agent). The 256 KiB cap is on `arrangement`.
+  Official 3.4 has no blueprint index to follow.
 
 ### Subjects
 
@@ -1343,6 +1348,31 @@ Through the bootstrap crate's `/metrics` (022, 030), labelled by service and par
 requests and failures per subject, in-flight requests, cached slots, slot loads and evictions,
 stale saves, claims settled by the retry task and uids waiting in it, offline appends and their
 retries, pushes delivered and dropped, the calendar revision. 037 adds its pool and room gauges.
+
+Built in `metrics.rs` on the `metrics` recorder the bootstrap installs (agent picks):
+
+```
+open_shen_multi_requests_total{service,partition}          every request or topic message
+open_shen_multi_request_failures_total{service,partition}  failed statuses, busy refusals included
+open_shen_multi_inflight_requests{service,partition}
+open_shen_multi_cached_slots{service}                      slot entries, every cache of the service
+open_shen_multi_slot_loads_total{service}
+open_shen_multi_slot_evictions_total{service}
+open_shen_multi_stale_saves_total{service}                 by the blob kind's service
+open_shen_multi_mail_retry_settled_total                   uids whose claims all settled
+open_shen_multi_mail_retry_waiting_uids                    after each retry round
+open_shen_multi_offline_appends_total
+open_shen_multi_offline_append_retries_total               resends after a timeout
+open_shen_multi_pushes_delivered_total{service}
+open_shen_multi_pushes_dropped_total{service}              locate or publish failed; offline is not a drop
+open_shen_multi_calendar_revision
+```
+
+- Per subject: the broker's own `broker_received_total` and `broker_request_failures_total`
+  already count by operation, so multi's counters stop at service and partition.
+- Slot, push and stale save metrics carry no partition: one service instance, its caches and its
+  `Pusher` serve every partition of the process. Offline appends carry no service: the mail claim
+  and `offline_op.add` share one sender, and splitting them needs a label passed through both.
 
 ## Persistence
 
@@ -1544,9 +1574,10 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   multi) and the glue (its targets, `feature_activity::apply_calendar`,
   `feature_gacha::apply_banner_windows` and `feature_shop::apply_battle_pass_windows`, wait on
   062, 063 and 064, which are not built).
-- [ ] `metrics.rs` on the bootstrap registry.
-- [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
-  `BlueprintCall` in the multi glue (032 lists it).
+- [x] `metrics.rs` on the bootstrap registry.
+- [x] `blueprint/index.rs` tests, then `blueprint/service.rs`.
+  - [ ] The game executor of 075's `BlueprintCall` in the multi glue (032 lists it); waits on
+    075's `BlueprintCall`, which is not built.
 - [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
@@ -1714,3 +1745,14 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - 2026-11-19: final review fixes. `offline_op.add` tries dbgate once under a 2 s timeout, the
   pushes live in a `JoinSet` the service owns, the oversized-calendar test fails a reload so it
   pins the kept cache, and the `change` comment names the announced maybe-stored save.
+- [11-19-2026] (20:00:30) Metrics and the blueprint index built: `catalogue::multi::BLUEPRINT_*`,
+  `Retcode::{HOME_BLUEPRINT_NOT_EXIST, HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL}` (9803 and 9812, from
+  the client's enum), `blueprint/` (`ShareCode`, publish, lookup, delete over
+  `BlobKind::Blueprint`) served by `run` on partition 0, and `metrics.rs` with the names under
+  Metrics; `Slots::new` and `Pusher::new` take the service for their labels. Agent picks are
+  listed under the Blueprint and Metrics designs. Not built: the game executor of 075's
+  `BlueprintCall` (075 has not built it; the game's `multi/` glue exists), so nothing calls the
+  index outside tests yet; a partition label on slot, push and stale save metrics and a service
+  label on offline appends (see Metrics). The blueprint tests were seen failing on `todo!()`
+  first; the metrics wiring computes nothing and has no unit test. One in-game check added,
+  unrun.
