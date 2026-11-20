@@ -2,11 +2,12 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    GetAllUnlockNameCardReq, GetAllUnlockNameCardRsp, MpSettingType, OnlinePlayerInfo,
-    PlayerNicknameNotify, PlayerSignatureNotify, ProfilePicture, Retcode, SetNameCardReq,
-    SetNameCardRsp, SetPlayerBirthdayReq, SetPlayerBirthdayRsp, SetPlayerHeadImageReq,
-    SetPlayerHeadImageRsp, SetPlayerNameReq, SetPlayerNameRsp, SetPlayerSignatureReq,
-    SetPlayerSignatureRsp, UnlockNameCardNotify,
+    GetAllUnlockNameCardReq, GetAllUnlockNameCardRsp, GetProfilePictureDataReq,
+    GetProfilePictureDataRsp, MpSettingType, OnlinePlayerInfo, PlayerNicknameNotify,
+    PlayerSignatureNotify, ProfilePicture, Retcode, SetNameCardReq, SetNameCardRsp,
+    SetPlayerBirthdayReq, SetPlayerBirthdayRsp, SetPlayerHeadImageReq, SetPlayerHeadImageRsp,
+    SetPlayerNameReq, SetPlayerNameRsp, SetPlayerSignatureReq, SetPlayerSignatureRsp,
+    UnlockNameCardNotify,
 };
 use open_shen_resources::{ConstValues, ProfilePictureUnlockType};
 use open_shen_types::{AvatarId, ItemId};
@@ -402,6 +403,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(on_set_birthday);
     registrar.on_request(on_get_all_name_cards);
     registrar.on_request(on_set_head_image);
+    registrar.on_request(on_get_profile_picture_data);
 }
 
 fn on_set_name(world: &mut World, ctx: &HandlerCtx, req: SetPlayerNameReq) -> SetPlayerNameRsp {
@@ -582,6 +584,45 @@ fn on_get_all_name_cards(
         name_card_list: cards,
         ..Default::default()
     }
+}
+
+fn on_get_profile_picture_data(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GetProfilePictureDataReq,
+) -> GetProfilePictureDataRsp {
+    GetProfilePictureDataRsp {
+        special_profile_picture_list: special_pictures(world, ctx.player),
+        ..Default::default()
+    }
+}
+
+/// The client works out `ByDefault` and `ByAvatar` pictures from the roster itself.
+fn special_pictures(world: &World, player: Entity) -> Vec<u32> {
+    let Some(profile) = world.get::<Profile>(player) else {
+        return Vec::new();
+    };
+    let rows = &world.resource::<GameData>().0.avatar().profile_pictures;
+
+    let mut special = Vec::new();
+    for picture in &profile.pictures {
+        if rows
+            .get(picture.0)
+            .is_some_and(|row| is_special(row.unlock_type))
+        {
+            special.push(picture.0);
+        }
+    }
+    special
+}
+
+fn is_special(kind: ProfilePictureUnlockType) -> bool {
+    matches!(
+        kind,
+        ProfilePictureUnlockType::ByItem
+            | ProfilePictureUnlockType::ByCostume
+            | ProfilePictureUnlockType::ByParentQuest
+    )
 }
 
 #[cfg(test)]
@@ -971,5 +1012,21 @@ mod tests {
             picture: OTHER_PICTURE,
         };
         assert_eq!(head, expected);
+    }
+
+    #[test]
+    fn the_picture_data_lists_only_the_unlocked_special_pictures() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        harness.login();
+        let ctx = harness.ctx();
+        let empty = on_get_profile_picture_data(&mut harness.world, &ctx, Default::default());
+        assert!(empty.special_profile_picture_list.is_empty());
+
+        unlock_picture(&mut harness.world, player, ITEM_PICTURE);
+        let listed = on_get_profile_picture_data(&mut harness.world, &ctx, Default::default());
+        assert_eq!(listed.retcode, Retcode::SUCC.0);
+        assert_eq!(listed.special_profile_picture_list, vec![ITEM_PICTURE.0]);
     }
 }
