@@ -386,11 +386,11 @@ pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable = ConstTable {
     ],
 };
 
-/// Official 3.4 `data::GalleryProgressScoreType`.
+/// Official 3.4 `data::GalleryProgressScoreType`; official binds NONE to NO_DEGRADE's 1.
 pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable = ConstTable {
     name: "GalleryProgressScoreType",
     members: &[
-        ("GALLERY_PROGRESS_SCORE_NONE", 0),
+        ("GALLERY_PROGRESS_SCORE_NONE", 1),
         ("GALLERY_PROGRESS_SCORE_NO_DEGRADE", 1),
     ],
 };
@@ -648,7 +648,7 @@ mod tests {
             (
                 GALLERY_PROGRESS_SCORE_TYPE,
                 &[
-                    ("GALLERY_PROGRESS_SCORE_NONE", 0),
+                    ("GALLERY_PROGRESS_SCORE_NONE", 1),
                     ("GALLERY_PROGRESS_SCORE_NO_DEGRADE", 1),
                 ],
             ),

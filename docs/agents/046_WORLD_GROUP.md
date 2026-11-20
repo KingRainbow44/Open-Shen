@@ -142,7 +142,7 @@ pub const SEAL_BATTLE_TYPE: ConstTable;                // KEEP_ALIVE 0, KILL_MON
 pub const MULTISTAGE_PLAY_TYPE: ConstTable;            // seven of proto's ten, ..
 pub const MULTISTAGE: ConstTable;                      // data::MultistageStageType, 13 names
 pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable;  // NONE 0 .. TREASURE 5
-pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable;     // NONE 0, NO_DEGRADE 1
+pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable;     // NONE and NO_DEGRADE both 1, as official
 pub const EXHIBITION_PLAY_TYPE: ConstTable;            // Challenge 0, Gallery 1
 pub const SANDBOX_TABLES: &[ConstTable];   // this crate's tables; 048 adds GadgetState etc.
 ```
