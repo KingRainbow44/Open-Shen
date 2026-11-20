@@ -13,14 +13,17 @@ use open_shen_player_quest::{Gate, force_accept, state};
 use open_shen_proto::Command;
 use open_shen_proto::game::{
     CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
-    QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp,
-    QuestDestroyNpcReq, QuestDestroyNpcRsp, Retcode, Vector, VisionType, create_entity_info,
+    MonsterBornType, QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq,
+    QuestDestroyEntityRsp, QuestDestroyNpcReq, QuestDestroyNpcRsp, Retcode, SceneEntityDrownReq,
+    SceneEntityDrownRsp, Vector, VisionType, create_entity_info,
 };
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
-    ClientSeq, EntityCategory, EntityId, GroupId, Guid, ItemId, QuestId, SceneId, Uid, UnixMillis,
-    Vec2, Vec3,
+    ClientSeq, EntityCategory, EntityId, GroupId, Guid, ItemId, LifeState, MonsterId, QuestId,
+    SceneId, Uid, UnixMillis, Vec2, Vec3,
 };
+use open_shen_world_combat::Life;
+use open_shen_world_gadget::monster::{MonsterSpawn, spawn_monster};
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
@@ -51,6 +54,9 @@ const FIND_THE_TEAR: QuestId = QuestId(35503);
 const INVESTIGATE: QuestId = QuestId(35504);
 const DVALINS_TEAR: ItemId = ItemId(100135);
 const PAIMON: u32 = 1005;
+/// Lupus Boreas, a `MONSTER_BOSS` in the 7.2 excel.
+const BOREAS: MonsterId = MonsterId(29020101);
+const HILICHURL: MonsterId = MonsterId(21010101);
 const TEAR_SPOT: Vec3 = Vec3::new(2346.192, 212.284, -1133.123);
 /// Lists the tear under 35503's `quest_data` and 35504's `rewind_data`.
 const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
@@ -291,6 +297,28 @@ impl Prologue {
             .unwrap()
             .scene;
         entity_by_id(&self.world, scene, EntityId::from_raw(entity_id))
+    }
+
+    fn spawn_monster(&mut self, monster_id: MonsterId) -> u32 {
+        let scene = self
+            .world
+            .get::<ScenePresence>(self.player())
+            .unwrap()
+            .scene;
+        let spawn = MonsterSpawn {
+            entity: None,
+            scene,
+            monster_id,
+            pos: TEAR_SPOT,
+            rot: Vec3::ZERO,
+            level: 1,
+            born: MonsterBornType::DEFAULT,
+            script: None,
+        };
+        let monster = spawn_monster(&mut self.world, spawn).unwrap();
+        self.settle();
+
+        self.world.get::<InScene>(monster).unwrap().id.raw()
     }
 
     fn state(&self, quest: QuestId) -> QuestState {
@@ -651,4 +679,27 @@ fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
     });
     assert_eq!(own.retcode, Retcode::SUCC.0);
     assert!(prologue.in_scene(created.entity_id).is_none());
+}
+
+#[test]
+fn a_drowned_hilichurl_dies_and_a_drowned_boss_lives() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let hilichurl = prologue.spawn_monster(HILICHURL);
+    let boss = prologue.spawn_monster(BOREAS);
+
+    for entity_id in [hilichurl, boss] {
+        let rsp: SceneEntityDrownRsp = prologue.request(SceneEntityDrownReq {
+            entity_id,
+            ..SceneEntityDrownReq::default()
+        });
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+    }
+
+    assert!(prologue.in_scene(hilichurl).is_none());
+    let boss = prologue.in_scene(boss).unwrap();
+    let life = prologue.world.get::<Life>(boss).unwrap();
+    assert_eq!(life.state, LifeState::Alive);
 }
