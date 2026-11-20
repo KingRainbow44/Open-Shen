@@ -64,8 +64,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   scene meta, subfield name, strongbox set and `autoEnterBag` parts moved out as client recovery,
   each noted in its owning plan with the rest of the sweep's client recovery list (009, 017, 018,
   036, 039, 041, 044, 048, 055 to 058, 060 to 063, 068); packet fields corrected; unsettled entries
-  marked `unknown` with a settle step; the constants entry narrowed to [Interact distance
-  check](#interact-distance-check).
+  marked `unknown` with a settle step.
 
 ## Entries
 
@@ -799,24 +798,4 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
   measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
-
-### Interact distance check
-
-- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget` `interact::InteractDistance`).
-- **Missing:** which element of `CONST_VALUE_DISTANCE_CHECK` (const 145, 7.2 value `[50, 900]`)
-  official reads as its hard interact distance. Today the first element is taken as `reject_m`
-  (50 m, refused with `DISTANCE_LONG`) and the second as the reject log interval in seconds,
-  read from the magnitudes (agent).
-- **Why server-side:** official reads the row in server code; no read of const 145 was found in
-  the 7.2 client.
-- **Packets:** `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297) with its
-  `retcode`, interacting at stepped distances from a gadget whose interact trigger is wide enough
-  (the 7.2 client offers interaction only inside it, 50 m at most); `CombatInvocationsNotify` (up,
-  5791) for the avatar's position and `SceneEntityAppearNotify` (down, 4469) for the gadget's.
-- **Derivation:** the last accepted and the first `DISTANCE_LONG` distance bound the reject
-  distance, which names the element that holds it. About ten attempts.
-- **Recoverable:** partial: the reject distance, when a trigger reaches it; the log interval
-  never shows in a packet and stays a guess.
-
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
