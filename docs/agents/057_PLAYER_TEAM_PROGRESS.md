@@ -877,3 +877,14 @@ None.
   failing first. The team-limit in-game checks now expect 16 custom teams (20 in all) and, at
   `max_teams = 10`, six custom teams accepted and the seventh refused. The backup retcodes above
   now match `presets.rs`.
+- [11-20-2026] (02:40:00) Trial team design on `feat/player-core-trial-avatars`, official 3.4
+  (`getAvatarTeamWithTempAvatar`, `notifyTempAvatarTeam`, `syncCurAvatarTeamToSceneTeam`),
+  correcting `OverrideSource::Trial` above: official appends the temp (trial) avatars to the
+  selected team instead of pushing an override. `write_active` writes the preset's avatars,
+  minus those sharing an avatar id with a trial avatar, then the trial avatars in guid order;
+  the current avatar is the preset's `last_current` when it is in that list, else the first.
+  Granting sets `last_current` to the trial avatar (official sync with the trial as target);
+  a `last_current` naming a trial avatar is dropped on `Spawned` with the other strays.
+  `fill_avatar_data` fills `temp_avatar_guid_list`; `change_avatar` and the seam's field check
+  find trial avatars too, so the player can switch to one. Presets still take formal avatars
+  only. Not built: `TeamMode`, the co-op team and other overrides, the quest lock team.

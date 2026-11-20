@@ -836,3 +836,35 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
   hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
 - **Recorded:** `[11-20-2026]` plan 056, `fix/player-core-answer-batch`.
+
+### Trial avatar loadouts
+
+- **Plans:** `056_PLAYER_AVATAR.md` (`crates/open-shen-player-core/src/avatar/trial.rs`),
+  `059_QUEST_HANDLERS.md` (`crates/open-shen-player-quest/src/exec/trial.rs`).
+- **Missing:** the server columns of `TrialAvatarExcelConfigData`: `trialWeaponParamList`
+  (weapon id, level, promote level), `trialReliquaryList`, `trialTalentList`,
+  `trialInherentProudSkillList`, `trialCoreProudSkillLevel`, `trialAvatarSkillLevel` and the
+  `isTrial*UseTemplate` flags; and `QuestExcelConfigData.trialAvatarList`, the sub quests that
+  keep a trial avatar across a relog. Today the weapon is the avatar row's `initialWeapon` at
+  the trial level, the skill levels, talents and artifacts come from the template of the trial
+  level, and a trial avatar survives a relog while its granting main quest runs.
+- **Why server-side:** the 7.2 client's `TrialAvatarExcelConfigData` carries only
+  `trialAvatarId`, `trialAvatarParamList`, `isDynamicLevel`, `trialSkillDepotId`,
+  `specifiedCostumeId` and four unnamed fields, and its quest data has no `trialAvatarList`; the
+  client gets the loadout in the avatar's `AvatarInfo`.
+- **Packets:** `AvatarAddNotify` (down, 3231), sent when a quest's `GRANT_TRIAL_AVATAR` runs (306
+  to 308 and 394 in the Prologue): `avatar.trial_avatar_info.trial_avatar_id`,
+  `trial_equip_list[]` (`item_id`, `equip.weapon.level`, `promote_level`, `affix_map`;
+  `equip.reliquary.level`, `main_prop_id`, `append_prop_id_list`), `skill_level_map`,
+  `talent_id_list`, `inherent_proud_skill_list`, `core_proud_skill_level`, and the level and
+  promote level in `prop_map` (4001, 1002); `AvatarDataNotify` (down, 20143) at login, whose
+  `avatar_list` still holds the trial avatar or not, and `temp_avatar_guid_list`.
+- **Derivation:** one recording per trial id, at world level 0 (where the dynamic level equals
+  the row's): the weapon id and levels give `trialWeaponParamList`, the artifacts match
+  `TrialReliquaryExcelConfigData` rows by item, level and props (a full match means the template
+  flag, else the row's own list), the talents and proud skills index into the depot's lists.
+  For `trialAvatarList`, relog during each sub quest between the grant and the removal and note
+  whether `AvatarDataNotify` lists the trial avatar.
+- **Recoverable:** full for the loadout; partial for `trialAvatarList` (only the sub quests a
+  recording relogs in).
+- **Recorded:** `[11-20-2026]` plans 056 and 059, `feat/player-core-trial-avatars`.

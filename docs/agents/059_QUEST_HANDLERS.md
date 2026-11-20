@@ -1175,3 +1175,18 @@ None.
   `079#post-34-quest-talk-and-watcher-server-types`.
 - [11-20-2026] (00:52:18) Human decision: the slice A agent pick stands; `WorldReads` instead of
   058's `QuestFacts` is crossing mechanism 8 (001 section 5, 032, 058).
+- [11-20-2026] (02:40:00) Trial avatar exec design on `feat/player-core-trial-avatars`, official
+  3.4 `PlayerQuestComp::execAction`, in a new `exec/trial.rs`:
+  - `GRANT_TRIAL_AVATAR`: `params[0]` the trial id (missing or bad is a param error), `params[1]`
+    the optional `is_force_grant` flag (read, and moot while the combat force comparison is not
+    built); player-core's `trial::grant` with `TrialGrant::Quest(main)`, a refusal ending the
+    exec as `Refused`.
+  - `REMOVE_TRIAL_AVATAR`: `params[0]` the trial id; 0 is skipped with a `debug!`, as official
+    logs and skips; `trial::remove` with notifies, its result ignored like official's.
+  - Login: a `Login` hook in the same file removes, without notifies, every trial avatar whose
+    granting main is not running (official `checkAndClearInvalidTrialAvatar` keeps one while a
+    quest of its `trialAvatarList` is unfinished; that column is server-only,
+    `079#trial-avatar-loadouts`, so the granting main stands in).
+  - Tests: param errors and refusals, a grant and remove round trip on the exec pair, the login
+    removal; the real-pack `tests/pack.rs` pins 306 to 308 and 394 startable once the opening
+    chain branch is merged. The `_AND_LOCK_TEAM` variants stay unbuilt.

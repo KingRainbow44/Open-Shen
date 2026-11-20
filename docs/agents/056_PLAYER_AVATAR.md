@@ -1441,3 +1441,55 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   depots grant nothing. The skill rows' missing `abilityName` is normal and
   not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
   official 3.4 adds no skill `abilityName` to the `SkillDepot` list.
+- [11-20-2026] (02:40:00) Trial avatar design on `feat/player-core-trial-avatars`, official 3.4
+  (`PlayerAvatarComp::setUpTrialAvatarInTeam`, `createTrialAvatar`, `addTrialAvatar`,
+  `delTrialAvatar`, `TrialAvatar::initTrialConfig`, `toClient`, `toBin`), corrections to the
+  Trial avatars section above:
+  - 017 rows (`AvatarTables`): `TrialAvatarRow` (`trialAvatarId`, `trialAvatarParamList` as
+    `[avatar_id, level]`, `isDynamicLevel`, `trialSkillDepotId`), `TrialAvatarTemplateRow` by
+    `TrialAvatarLevel` (skill level, reliquary list, talent list; official
+    `findTrialAvatarTemplateConfig` takes the highest level at or below the trial's) and
+    `TrialReliquaryRow` (`ReliquaryId`, `Level`, `MainPropId`, `AppendPropList`).
+  - `trial.rs`: `TrialId`, `TrialGrant::Quest(MainQuestId)` (official grant reason 1 with
+    `from_parent_quest_id`; activity grants are not built), the `TrialAvatar { trial_id, grant }`
+    component in place of `RosterKind::Trial` (formal avatars carry no `RosterKind` yet), and
+    `grant(world, player, trial_id, grant) -> Result<Guid, Retcode>`, `remove(world, player,
+    trial_id, notify) -> bool`, `remove_by_grant(world, player, grant, notify) -> u32`,
+    `trial_guids`, `by_guid` (this player's trial avatar) and the pure `trial_level`,
+    `dynamic_level` and `promote_level_for`.
+  - Grant: `FAIL` without a row or avatar row, or while a trial avatar of the same avatar id
+    exists (official `hasAvatar(AVATAR_TYPE_TRIAL)`). Level from the row, through
+    `getDynamicLevelByWorldLevel` when dynamic: world level 0 keeps it, else official
+    `PlayerWorld::getAdjustedLevel` over `WorldLevelExcelConfigData.monsterLevel` and
+    `CONST_VALUE_WORLD_LEVEL_FORMULA` (min -15, max 15, city 60). Promote level is the first
+    promote row whose `unlockMaxLevel` reaches the level (official
+    `findPromoteLevelByAvatarIdAndLevel`), the level capped at it. Depot: `trialSkillDepotId`
+    or the row's; opened as a formal one at that promote level. The template of the level gives
+    every skill its level and the talents by 1-based index into the depot's; the weapon is the
+    avatar row's `initialWeapon` at the trial level (its promote level found and capped the same
+    way), the artifacts the template's trial reliquaries. Gear carries `TrialEquip` and is
+    `ChildOf` the trial avatar, so the bag, its limits, its notifies and every wear or upgrade
+    check skip it and the avatar's despawn takes it along. Sent in official order:
+    `AvatarAddNotify` (`is_in_team` false), `AvatarTeamUpdateNotify { temp_avatar_guid_list }`,
+    then the scene team (057's temp avatars) with the trial avatar current.
+  - `avatar_info` of a trial avatar: `avatar_type` 2, `trial_avatar_info` with the trial id, its
+    gear as `Item`s and the grant record. `AvatarDataNotify.avatar_list` lists trial avatars too.
+  - Remove (official `delTrialAvatar`): despawn the avatar with its gear,
+    `AvatarTeamUpdateNotify`, the scene team rewritten (the current avatar kept when it stays,
+    else the team's first), then `AvatarDelNotify`, each notify only with `DelNotify::Send`.
+  - Save: `AvatarCompBin.trials` (4, replacing the trial gear field) holds `TrialAvatarBin
+    { guid, trial_id, grant_kind, grant_id }`, as official `TrialAvatar::toBin` saves only the
+    id and the grant; `Spawned` rebuilds level, depot and gear from the rows, gear with fresh
+    guids. `TrialGearBin` is dropped. A saved trial the pack lacks is dropped with a `warn!`.
+  - Not built, each reported: the combat force comparison with a formal avatar of the same id
+    on the field (official `calcAvatarCombatForce` and `calcCombatForceComparisonFactor`; 7.2
+    adds `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM_V2` and
+    `CONST_VALUE_QUEST_TRIAL_AVATAR_COMBAT_FORCE_CONVERT_RATIO`, so the 7.2 rule is unknown;
+    the trial avatar is used as for a force grant), the lock team variants, the revive of a dead
+    replacement on removal (world-combat), `is_inherit`, costumes, and the server-only trial
+    columns (`079#trial-avatar-loadouts`).
+  - Tests: `trial.rs` (levels, promote, template floor, grant, repeat refused, gear outside the
+    bag, info, remove, remove by grant, save round trip rebuilding gear), `persist.rs` (trial
+    avatars not saved as formal), item `persist.rs` (trial gear not saved), a real-pack test that
+    trials 1, 2, 3, 5 and 11 grant with their weapon and artifacts. In-game: the trial
+    character joins the party in 306 to 308's domains and leaves after.
