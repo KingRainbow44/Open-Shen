@@ -54,13 +54,16 @@ monster weapons and the monster death pipeline.
     weapons adds both.
 - `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
-  hidden under the client's own entity id with `Gadget::owner` and abilities, forwarded by
-  `forward_type`; `EvtDestroyGadgetNotify` from the creator only, the creator's `LeftScene`, and a
-  `ByOwner` gadget's owner dying despawn them.
+  under the client's own entity id with `Gadget::owner` and abilities, seen by every viewer but
+  its creator (`Visibility::AllBut`, official), forwarded by `forward_type`;
+  `EvtDestroyGadgetNotify` from the creator only, the creator's `LeftScene`, and a `ByOwner`
+  gadget's owner dying despawn them.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
     sees the gadget and it vanishes when it expires.
+  - [ ] **In-game:** in co-op, the guest stands near the host while a hilichurl archer the host's
+    client controls shoots; the guest sees the arrows fly, and they vanish when they land.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
@@ -106,8 +109,8 @@ monster weapons and the monster death pipeline.
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
-  `SceneGadgetInfo` hook (with `gadget_talk_state`) and the `KillHooks::gadget_owner` and
-  `gadget_type` hooks.
+  `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
+  and the `KillHooks::gadget_owner` and `gadget_type` hooks.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach

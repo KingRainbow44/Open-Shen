@@ -11,7 +11,7 @@ use open_shen_proto::game::{
 use open_shen_types::{EntityCategory, EntityId, GadgetId, LifeState, SceneId, Uid, Vec3};
 use open_shen_world_ability::init_gadget_abilities;
 use open_shen_world_combat::{CreatureDied, Life};
-use open_shen_world_scene::aoi::Visibility;
+use open_shen_world_scene::aoi::{Visibility, VisionLevel};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{
@@ -24,7 +24,7 @@ use open_shen_world_scene::scene::SceneLayouts;
 use tracing::{debug, warn};
 
 use crate::consts::GadgetType;
-use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s};
+use crate::gadget::{Gadget, GadgetStateComp, MISS, StateBeginTime, now_s, vision_level};
 
 /// Official `GadgetClientComp`; the gadget's owner is `Gadget::owner`, as for server gadgets.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
@@ -32,6 +32,8 @@ pub struct ClientGadget {
     pub creator: Uid,
     pub prop_owner: Option<Entity>,
     pub life: ClientGadgetLife,
+    /// As the client sent it; only echoed back in `ClientGadgetInfo`.
+    pub target: Option<EntityId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +42,7 @@ pub enum ClientGadgetLife {
     ByOwner,
 }
 
-/// Official `onEvtCreateGadgetNotify`, kept out of every view: the creator already shows it.
+/// Official `onEvtCreateGadgetNotify`, seen by all but the creator, whose client already shows it.
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
     let Some((scene, scene_id)) = world
         .get::<ScenePresence>(ctx.player)
@@ -50,7 +52,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     };
 
     let gadget_id = GadgetId(notify.config_id);
-    let Some(kind) = gadget_kind(world, gadget_id) else {
+    let Some((kind, level)) = gadget_row(world, gadget_id) else {
         refuse(ctx.uid, &notify, "names no gadget");
         return;
     };
@@ -99,6 +101,7 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         creator: ctx.uid,
         prop_owner: find(world, scene, notify.prop_owner_entity_id),
         life,
+        target: (notify.target_entity_id != 0).then(|| EntityId::from_raw(notify.target_entity_id)),
     };
     let begin = StateBeginTime(now_s(world));
     let entity = world
@@ -110,7 +113,10 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
         scene,
         category: EntityCategory::Gadget,
         transform,
-        visibility: Visibility::Hidden,
+        visibility: Visibility::AllBut {
+            uid: ctx.uid,
+            level,
+        },
         authority: AuthorityRule::Owner(ctx.uid),
         id: SpawnId::FromClient(EntityId::from_raw(notify.entity_id)),
     };
@@ -175,10 +181,13 @@ fn client_gadgets(
         .collect()
 }
 
-fn gadget_kind(world: &World, gadget_id: GadgetId) -> Option<GadgetType> {
+fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionLevel)> {
     let data = &world.resource::<GameData>().0;
     let row = data.gadget().gadgets.get(gadget_id)?;
-    Some(GadgetType::from_name(&row.gadget_type))
+    Some((
+        GadgetType::from_name(&row.gadget_type),
+        vision_level(world, &row.vision_level),
+    ))
 }
 
 fn find(world: &World, scene: Entity, raw_id: u32) -> Option<Entity> {
@@ -235,8 +244,10 @@ fn refuse(uid: Uid, notify: &EvtCreateGadgetNotify, why: &str) {
 mod tests {
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{
-        AttackResult, CombatInvocationsNotify, CombatInvokeEntry, EvtBeingHitInfo,
-        EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, SceneEntityAppearNotify, Vector,
+        AttackResult, ClientGadgetInfo, CombatInvocationsNotify, CombatInvokeEntry, EntityMoveInfo,
+        EvtBeingHitInfo, EvtLocalGadgetOwnerLeaveSceneNotify, ForwardType, MotionInfo, MotionState,
+        SceneEntityAppearNotify, SceneEntityDisappearNotify, Vector, scene_entity_info,
+        scene_gadget_info,
     };
     use open_shen_types::{EntityId, PeerId, Vec3};
     use open_shen_world_combat::{
@@ -359,10 +370,90 @@ mod tests {
                 creator: OWNER,
                 prop_owner: Some(field.monster),
                 life: ClientGadgetLife::UntilDestroyed,
+                target: Some(field.harness.entity_id(field.avatar)),
             })
         );
         assert!(field.harness.sent::<SceneEntityAppearNotify>().is_empty());
         assert!(field.harness.sent::<EvtCreateGadgetNotify>().is_empty());
+    }
+
+    #[test]
+    fn a_client_gadget_appears_to_every_viewer_but_its_creator() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        field.harness.sent_kinds();
+
+        field.harness.notify(OWNER, field.arrow(ARROW));
+
+        let appeared = field.harness.sent::<SceneEntityAppearNotify>();
+        assert_eq!(appeared.len(), 1);
+        assert_eq!(appeared[0].0, Recipient::Player(GUEST));
+        let info = &appeared[0].1.entity_list[0];
+        let Some(scene_entity_info::Entity::Gadget(gadget)) = &info.entity else {
+            panic!("the arrow appears as no gadget: {info:?}");
+        };
+        let client = ClientGadgetInfo {
+            owner_entity_id: field.harness.entity_id(field.monster).raw(),
+            target_entity_id: field.harness.entity_id(field.avatar).raw(),
+            ..ClientGadgetInfo::default()
+        };
+        assert_eq!(
+            (info.entity_id, gadget.content.clone()),
+            (
+                ARROW,
+                Some(scene_gadget_info::Content::ClientGadget(client))
+            )
+        );
+    }
+
+    #[test]
+    fn a_client_gadgets_move_and_despawn_reach_its_creators_partner() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        field.harness.notify(OWNER, field.arrow(ARROW));
+        field.harness.sent_kinds();
+        let motion = MotionInfo {
+            pos: Some(Vector {
+                x: 151.0,
+                z: 151.0,
+                ..Vector::default()
+            }),
+            state: MotionState::RUN,
+            ..MotionInfo::default()
+        };
+        let flight = CombatInvokeEntry {
+            combat_data: CombatData::EntityMove(EntityMoveInfo {
+                entity_id: ARROW,
+                motion_info: Some(motion),
+                ..EntityMoveInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..CombatInvokeEntry::default()
+        };
+        let moves = CombatInvocationsNotify {
+            invoke_list: vec![flight],
+            ..CombatInvocationsNotify::default()
+        };
+
+        field.harness.notify(OWNER, moves);
+        let forwarded = field.harness.sent::<CombatInvocationsNotify>();
+        assert_eq!(forwarded.len(), 1);
+        assert_eq!(forwarded[0].0, Recipient::Players(vec![GUEST]));
+
+        let left = LeftScene {
+            uid: OWNER,
+            scene_id: BIG_WORLD,
+        };
+        emit(&mut field.harness.world, left);
+        field.harness.settle();
+        let gone = field.harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(
+            (&gone[0].0, gone[0].1.entity_list.as_slice()),
+            (&Recipient::Player(GUEST), &[ARROW][..])
+        );
     }
 
     #[test]
