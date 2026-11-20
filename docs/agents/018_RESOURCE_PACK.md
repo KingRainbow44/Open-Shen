@@ -965,3 +965,7 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `079#chest-drop-fields-in-group-scripts`, `079#monster-drop-tags`, `079#artifact-stat-weights`,
   `079#quest-accept-data`, `079#daily-commission-pools`, `079#challenge-settle-and-counting`,
   `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the 7.2 excel
+  keys still to locate in the name map table above (`autoEnterBag`, the `CONST_VALUE_SOCIAL_CONFIG`
+  slots and the rest), the recovered `MaterialDelete` rows, and the `TeamCounterAvatars` lists,
+  which the 7.2 tables give (057's line) in place of the fan-made seed.

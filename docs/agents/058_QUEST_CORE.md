@@ -1094,3 +1094,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   checkpoint's position at once.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#quest-accept-data`, `079#random-tasks-and-encounter-quests`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
+  `Q<id>ShareConfig.lua` for quests after the 7.1-era set (1,711 of 4,543 main quests have none,
+  e.g. 77900 to 77909); older clients load `Quest/Share/Q<id>ShareConfig` themselves.

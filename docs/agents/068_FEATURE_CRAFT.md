@@ -805,3 +805,5 @@ None.
   recovered 7.2 fields, and the `forge.rs` task is ticked.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#strongbox-output-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): each strongbox
+  recipe's artifact set (055's line) and Escoffier's ability cook (above).

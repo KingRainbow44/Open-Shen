@@ -2114,3 +2114,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `079#chest-drop-fields-in-group-scripts`, `079#boss-and-blossom-chests`, `079#subfield-drops`,
   `079#drop-landing-and-spread-constants`, `079#gather-respawn-and-gather-point-lists`,
   `079#gear-start-and-stop-values`, `079#interact-distance-check`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the material
+  `autoEnterBag` flag (a 7.2 `MaterialExcelConfigData` column under an unlocated name, 018's name
+  map); the `DropSubfield` names, which the 7.2 ability configs carry as `subfieldName`; and the
+  drop id of each tree type, the 7.2 `TreeDropExcelConfigData` `dropId` (only the tree behind it is
+  `079#drop-trees`).

@@ -58,6 +58,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recorded:** `[MM-DD-YYYY]` and plan or task.
 ```
 
+## Progress
+
+- [11-19-2026] (22:18:37) Review fixes: the quest share config and team counter entries and the
+  scene meta, subfield name, strongbox set and `autoEnterBag` parts moved out as client recovery,
+  each noted in its owning plan with the rest of the sweep's client recovery list (009, 017, 018,
+  036, 039, 041, 044, 048, 055 to 058, 060 to 063, 068); packet fields corrected; unsettled entries
+  marked `unknown` with a settle step; the constants entry narrowed to [Interact distance
+  check](#interact-distance-check).
+
 ## Entries
 
 ### Server group, block and scene Lua

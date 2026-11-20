@@ -1379,3 +1379,5 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#drop-trees`, `079#duplicate-character-conversion`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
+  Hydro and Cryo traveler ability groups the pack lacks.

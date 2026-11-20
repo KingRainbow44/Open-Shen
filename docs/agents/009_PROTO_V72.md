@@ -811,3 +811,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
   has no route field). Not read from the 7.2 client. Golden test
   `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): 7.2 cmd ids
+  the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2
+  name translation, no cmd id) and `TeamHexenzirkelChangeNotify`.

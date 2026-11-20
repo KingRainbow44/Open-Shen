@@ -1126,3 +1126,6 @@ In-game checks:
   `079#gadget-and-monster-controllers`, `079#vision-level-grid-widths-and-ranges`, `079#drop-trees`,
   `079#chest-drop-tags`, `079#chest-drop-fields-in-group-scripts`, `079#scene-point-arrays`,
   `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
+  `DialogExcelConfigData` and `BinOutput/Talk`, client presentation the server does not load
+  (above).

@@ -648,3 +648,5 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#duplicate-character-conversion`, `079#gacha-banners-and-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the chronicled
+  wish's gacha type code (above).

@@ -785,3 +785,5 @@ None.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#server-group-block-and-scene-lua`, `079#post-34-quest-talk-and-watcher-server-types`,
   `079#random-tasks-and-encounter-quests`, `079#daily-commission-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): talk begin
+  conds, which the client evaluates (above).

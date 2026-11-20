@@ -1492,3 +1492,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#drop-trees`, `079#item-output-limits`, `079#artifact-stat-weights`,
   `079#strongbox-output-pools`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the artifact
+  set of each strongbox recipe, named by its 7.2 `rewardPreviewId` row (40101 to 40140; only the
+  drop tree is `079#strongbox-output-pools`), and the recovered `MaterialDelete` rows (018).

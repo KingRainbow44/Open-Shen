@@ -1283,3 +1283,9 @@ None.
 - [11-19-2026] (14:32:20) E35c orders `mixin_recover_infos` as official `foreachMixin`: abilities,
   then server buff modifiers, then ability modifiers; E20's `HealHP` runs every held switch, and a
   switch is inert on 7.2 (045's 14:32:20 entry).
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the moon phase
+  and Hexenzirkel avatars. `MoonPhaseConstValueExcelConfigData`
+  `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID` is 2001, which `FeatureTagGroupExcelConfigData` puts on
+  ten avatar groups (10000116, 10000119 to 10000122, 10000124 to 10000127, 10000130), and
+  `HexenzirkelTopicExcelConfigData` lists twelve `avatarId`s. Also the unnamed ability key behind
+  the `Hexenzirkel` condition (above).
