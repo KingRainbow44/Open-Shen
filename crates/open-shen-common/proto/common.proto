@@ -130,6 +130,7 @@ message PlayerBrief {
   uint64 last_active_ms = 13;
   uint32 mp_setting = 14;          // the client's MpSettingType
   repeated BriefStat stats = 15;
+  uint32 head_picture_id = 16;
 }
 
 message FriendBin { uint32 uid = 1; uint64 since_ms = 2; string remark = 3; }
