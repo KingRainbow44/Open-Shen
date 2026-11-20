@@ -5,6 +5,8 @@ mod damage;
 pub(crate) mod mixins;
 pub mod predicates;
 
+pub use mixins::owner_killed;
+
 use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::sync::Arc;
@@ -45,11 +47,16 @@ pub struct MixinHooks {
     pub on_invoke: Option<MixinFn>,
     pub on_added: Option<MixinFn>,
     pub on_removed: Option<MixinFn>,
+    /// `onKill`, run on every mixin of a creature as it dies; see `owner_killed`.
+    pub on_owner_killed: Option<MixinFn>,
 }
 
 impl MixinHooks {
     fn is_unset(&self) -> bool {
-        self.on_invoke.is_none() && self.on_added.is_none() && self.on_removed.is_none()
+        self.on_invoke.is_none()
+            && self.on_added.is_none()
+            && self.on_removed.is_none()
+            && self.on_owner_killed.is_none()
     }
 }
 

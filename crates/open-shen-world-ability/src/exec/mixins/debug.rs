@@ -10,6 +10,7 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_invoke: None,
     on_added: Some(added),
     on_removed: Some(removed),
+    on_owner_killed: None,
 };
 
 fn added(_: &mut World, ctx: &ExecCtx, _: &ConfigMixin, slot: MixinSlot) -> Result<(), ExecError> {

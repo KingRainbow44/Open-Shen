@@ -18,6 +18,7 @@ pub(super) const HOOKS: MixinHooks = MixinHooks {
     on_invoke: Some(steer_by_camera),
     on_added: None,
     on_removed: None,
+    on_owner_killed: None,
 };
 
 /// Official `AbilityAvatarSteerByCameraMixin::handleMixinInvokeEntry`, without its move and turn.
