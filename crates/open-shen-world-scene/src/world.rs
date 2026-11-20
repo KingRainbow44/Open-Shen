@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{PropValue, prop_value};
 use open_shen_types::{SceneId, Uid, Vec3};
 use tracing::debug;
 
@@ -8,6 +9,10 @@ use crate::ids::LevelTagId;
 use crate::tags::SceneTagOp;
 use crate::time::{self, TimeLock};
 use crate::weather::{WeatherAreas, WeatherLock};
+
+/// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
+pub(crate) const WORLD_PROP_LEVEL: u32 = 1;
+pub(crate) const WORLD_PROP_IS_MP: u32 = 2;
 
 #[derive(Resource, Debug)]
 pub struct WorldState {
@@ -79,4 +84,13 @@ pub fn set_mode(world: &mut World, mode: WorldMode) {
     debug!("world of {} is now {mode:?}", state.owner);
     state.mode = mode;
     time::sync_clocks(world);
+}
+
+pub(crate) fn world_prop(value: i64, ty: u32) -> PropValue {
+    PropValue {
+        r#type: ty,
+        val: value,
+        value: Some(prop_value::Value::Ival(value)),
+        ..PropValue::default()
+    }
 }

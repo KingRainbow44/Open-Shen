@@ -1,8 +1,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    LevelTagDataNotify, PropValue, SceneDataNotify, SceneForceUnlockNotify, ServerTimeNotify,
-    SyncScenePlayTeamEntityNotify, WorldDataNotify, prop_value,
+    LevelTagDataNotify, SceneDataNotify, SceneForceUnlockNotify, ServerTimeNotify,
+    SyncScenePlayTeamEntityNotify, WorldDataNotify,
 };
 
 use crate::area::{SceneUnlockFacts, world_scene_info_list};
@@ -13,11 +13,7 @@ use crate::scene::players_in_scene;
 use crate::tags::{active_scene_tags, current_level_tags};
 use crate::team::notify::{player_enter_scene_info, scene_team_update, sync_team_entity};
 use crate::time::{game_time_notify, scene_time_notify};
-use crate::world::{WorldMode, WorldState};
-
-/// `WorldDataNotify` prop keys (Grasscutter): world level, then the multiplayer flag.
-const WORLD_PROP_LEVEL: u32 = 1;
-const WORLD_PROP_IS_MP: u32 = 2;
+use crate::world::{WORLD_PROP_IS_MP, WORLD_PROP_LEVEL, WorldMode, WorldState, world_prop};
 
 /// AstaPS's 7.2 `SceneInitFinishReq` burst; a same-scene entry sends only the scene part.
 pub(crate) fn scene_init_burst(
@@ -127,15 +123,6 @@ fn world_rows(
     rows.push(game_time_notify(world).into());
     rows.push(player_enter_scene_info(world, player).into());
     rows.into_iter().map(|row| (me.clone(), row)).collect()
-}
-
-fn world_prop(value: i64, ty: u32) -> PropValue {
-    PropValue {
-        r#type: ty,
-        val: value,
-        value: Some(prop_value::Value::Ival(value)),
-        ..PropValue::default()
-    }
 }
 
 #[cfg(test)]
