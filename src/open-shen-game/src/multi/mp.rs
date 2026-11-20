@@ -404,6 +404,20 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_host_entering_a_dungeon_alone_leaves_the_directory() {
+        let coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        let entering = coop.on(HOST, |world| {
+            let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+            stand_in(world, host, SceneKind::Dungeon);
+        });
+        entering.await;
+        assert_eq!(removals.next().await, HOST.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_guest_moving_to_the_host_stays_listed() {
         let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
         let mut removals = coop.harness.mp_removals().await;
