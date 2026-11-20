@@ -281,7 +281,8 @@ monster weapons and the monster death pipeline.
   saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
-  as official `GroupMonsterBin`, restored to the monster the load's spawn creates.
+  as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
+  monsters are not saved.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
     unloads, return and hit it below 60 percent again; no second particle drops.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites

@@ -77,16 +77,18 @@ and the save parts.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
   `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
-  flow group save, and the saved live monsters respawned outside the suite at load.
+  flow group save, and the saved live monsters (pool tide monsters left out, as official
+  `toBin`) respawned outside the suite at load.
   - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
     (a camp's reinforcement wave); walk away until the group unloads and come back; the created
     monster is there again unless it was killed.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
 - `src/pool_tide.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
-  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `pool_candidates` (pool
-  monsters bound to free group points by tag), `pool_fill_plan`, `start_pool_tide`,
-  `finish_pool_tide`, `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide`, pool tide deaths.
+  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `FromMonsterPool` (no save
+  keeps such a monster), `pool_candidates` (pool monsters bound to free group points by tag),
+  `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`, `clear_pool_tide`, `pause_pool_tide`,
+  `resume_pool_tide`, pool tide deaths.
   - [ ] **In-game:** with gallery 12002 open, pick the start option at group 133007088 (scene 3,
     near x 2856, z -27); each wave's pool monsters appear on the group's tagged points, and
     killing them brings more until the wave's total has spawned.

@@ -44,6 +44,10 @@ pub struct PoolMonsterTide {
     pub state: TideState,
 }
 
+/// Official `monster_pool_id`: `Group::toBin` saves no monster carrying one.
+#[derive(Component, Debug)]
+pub struct FromMonsterPool;
+
 /// Which group points a pool monster may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointFilter {
@@ -373,6 +377,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
                 return;
             }
         };
+        world.entity_mut(entity).insert(FromMonsterPool);
         let id = world.get::<InScene>(entity).map(|in_scene| in_scene.id);
         let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) else {
             return;
