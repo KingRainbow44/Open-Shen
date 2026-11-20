@@ -8,7 +8,8 @@ use open_shen_proto::game::{
 use open_shen_types::{EntityCategory, EntityId, PeerId, Uid};
 use open_shen_world_scene::aoi::viewers_of;
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::ids::{InScene, entity_by_id};
+use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::ids::entity_by_id;
 use open_shen_world_scene::invoke::{
     InvokeCtx, controls, forward_rule, group_receivers, recipients,
 };
@@ -182,9 +183,7 @@ fn category_of(world: &World, entity: Entity) -> Option<EntityCategory> {
     if world.get::<SceneRoot>(entity).is_some() {
         return Some(EntityCategory::Scene);
     }
-    world
-        .get::<InScene>(entity)
-        .and_then(|in_scene| in_scene.id.category())
+    world.get::<EntityKind>(entity).map(|kind| kind.0)
 }
 
 /// Official `dispatchSingleAbilityInvoke`; a failure answers `AbilityInvocationFailNotify`.
@@ -246,7 +245,7 @@ mod tests {
     use open_shen_proto::{Command, Version};
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
-    use open_shen_world_scene::ids::SCENE_ENTITY_ID;
+    use open_shen_world_scene::ids::{InScene, SCENE_ENTITY_ID};
 
     use super::*;
     use crate::ids::InstancedAbilityId;
@@ -403,6 +402,25 @@ mod tests {
         harness.ability_invoke(GUEST, notify(vec![entry]));
 
         assert!(has_global(&harness, team, "Team"));
+    }
+
+    #[test]
+    fn the_category_comes_from_the_entity_kind_not_the_id_bits() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let in_scene = InScene {
+            scene,
+            id: EntityId::from_raw(0xA030_0444),
+        };
+        let arrow = harness
+            .world
+            .spawn((in_scene, EntityKind(EntityCategory::Gadget)))
+            .id();
+
+        assert_eq!(
+            category_of(&harness.world, arrow),
+            Some(EntityCategory::Gadget)
+        );
     }
 
     #[test]
