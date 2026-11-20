@@ -1,10 +1,11 @@
 //! Test-only `Harness`: one restored player over a hand-built pack with a few global watchers.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{AddNotify, obtain};
 use open_shen_player_core::basic::cond::{CondKind, register_cond};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
@@ -15,13 +16,14 @@ use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
-    AvatarTables, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow, ReliquaryRow,
-    ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneTables, Table, TriggerConfig,
-    TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables, WatcherTriggerType,
-    WeaponTables,
+    AbilityGroup, AbilityGroupTable, AbilityTables, AvatarRow, AvatarTables, EntityAbility,
+    FeatureTagGroupRow, FeatureTagGroups, GlobalWatcherRow, ItemTables, MaterialRow, PushTipsRow,
+    ReliquaryRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneTables, Table,
+    TriggerConfig, TypeName, WatcherPredicate, WatcherPredicateType, WatcherTables,
+    WatcherTriggerType, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
-    ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, SceneId, Uid, UnixMillis,
+    AvatarId, ClientSeq, ItemCount, ItemId, ItemType, PointId, QuestId, SceneId, Uid, UnixMillis,
 };
 
 use crate::event::WatcherProgressed;
@@ -45,6 +47,17 @@ pub(crate) const AVATAR_GLOBAL: u32 = 7003;
 /// Its trigger has no handler.
 const GACHA_GLOBAL: u32 = 7004;
 pub(crate) const TIP: u32 = 7101;
+/// Holds feature tag `BOW_TAG`; `SWORDSMAN` holds none.
+pub(crate) const BOWMAN: AvatarId = AvatarId(10_000_901);
+pub(crate) const SWORDSMAN: AvatarId = AvatarId(10_000_902);
+pub(crate) const BOW_TAG: u32 = 1055;
+const BOW_TAG_GROUP: u32 = 90;
+const DULL_BLADE: ItemId = ItemId(11101);
+/// `ABILITY_GROUP` targets `LISTENER`, `BOW_ABILITY_GROUP` targets `BOW_LISTENER`.
+pub(crate) const ABILITY_GROUP: &str = "Test_Watcher_Group";
+pub(crate) const BOW_ABILITY_GROUP: &str = "Test_Watcher_Bow_Group";
+pub(crate) const LISTENER: &str = "Test_Watcher_Listener";
+pub(crate) const BOW_LISTENER: &str = "Test_Watcher_Bow_Listener";
 pub(crate) const TEYVAT: SceneId = SceneId(3);
 /// Two waypoints of `TEYVAT`, locked until unlocked.
 pub(crate) const WAYPOINT: PointId = PointId(547);
@@ -168,13 +181,68 @@ fn scene_tables() -> SceneTables {
     }
 }
 
+fn avatar_tables() -> AvatarTables {
+    let avatar = |id, feature_tag_group_id| AvatarRow {
+        id,
+        initial_weapon: DULL_BLADE,
+        feature_tag_group_id,
+        ..AvatarRow::default()
+    };
+    let group = |ability: &str| AbilityGroup {
+        target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
+        target_abilities: vec![EntityAbility {
+            ability_name: ability.to_owned(),
+            ability_override: String::new(),
+            light_weight_remove: false,
+        }],
+    };
+    let groups = BTreeMap::from([
+        (ABILITY_GROUP.to_owned(), group(LISTENER)),
+        (BOW_ABILITY_GROUP.to_owned(), group(BOW_LISTENER)),
+    ]);
+    AvatarTables {
+        avatars: Table::from_rows(
+            "AvatarExcelConfigData.json",
+            vec![avatar(BOWMAN, BOW_TAG_GROUP), avatar(SWORDSMAN, 0)],
+        )
+        .unwrap(),
+        ability_groups: AbilityGroupTable::from_files(vec![groups]),
+        ..AvatarTables::default()
+    }
+}
+
+fn weapon_tables() -> WeaponTables {
+    let dull_blade = WeaponRow {
+        id: DULL_BLADE,
+        rank_level: 1,
+        ..WeaponRow::default()
+    };
+    WeaponTables {
+        weapons: Table::from_rows("WeaponExcelConfigData.json", vec![dull_blade]).unwrap(),
+        ..WeaponTables::default()
+    }
+}
+
+fn ability_tables() -> AbilityTables {
+    let bow = FeatureTagGroupRow {
+        group_id: BOW_TAG_GROUP,
+        tag_ids: vec![BOW_TAG],
+    };
+    AbilityTables {
+        feature_tags: FeatureTagGroups::from_rows("FeatureTagGroupExcelConfigData.json", vec![bow])
+            .unwrap(),
+        ..AbilityTables::default()
+    }
+}
+
 pub(crate) fn test_pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables::default());
-    pack.set_weapon(WeaponTables::default());
+    pack.set_avatar(avatar_tables());
+    pack.set_weapon(weapon_tables());
     pack.set_item(item_tables());
     pack.set_scene(scene_tables());
     pack.set_watcher(watcher_tables());
+    pack.set_ability(ability_tables());
     pack
 }
 
@@ -320,6 +388,13 @@ impl Harness {
             i64::from(level),
         );
         self.settle();
+    }
+
+    pub fn obtain_avatar(&mut self, avatar_id: AvatarId) {
+        let reason = ActionReasonType::GM;
+        self.run(|world, player| {
+            obtain(world, player, avatar_id, reason, AddNotify::Skip);
+        });
     }
 
     pub fn unlock_point(&mut self, scene: SceneId, point: PointId) {

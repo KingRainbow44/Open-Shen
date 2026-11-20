@@ -37,6 +37,7 @@ fn build(registrar: &mut Registrar) {
     registrar.persist(WATCHERS);
     registrar.login_notify(BURST_RANK, login_burst);
     registrar.on_event::<PlayerEvent>(input::on_player_event);
+    registrar.on_event::<PlayerEvent>(client::on_player_event);
     registrar.on_notify(client::on_event_notify);
 }
 
