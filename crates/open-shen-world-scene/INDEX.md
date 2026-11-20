@@ -199,10 +199,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
     party's first member and the party bar lists the new members (scene team update alone, no
     replace pair).
-  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
+  - [x] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
     party bar loses the trial slot.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
+  - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
+    character leads; on the guest's client the host's old avatar disappears and the new lead
+    stands in its place.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`, and the
   per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
