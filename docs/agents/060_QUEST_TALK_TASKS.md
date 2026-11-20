@@ -790,3 +790,20 @@ None.
 - [11-20-2026] (02:51:05) No talk exec in the 7.2 data grants or removes a trial avatar; Acts I to
   III do it through quest execs only, built in 059's `exec/trial.rs` on
   `feat/player-core-trial-avatars`.
+- [11-20-2026] (08:15:12) `TRANS_SCENE_DUMMY_POINT` design on `feat/player-quest-slice-b-part-2`,
+  official 3.4 `PlayerTalkComp::execTalk`, now that 039 reads `SceneDummyPoints`:
+  - Two params or the talk fails; `params[0]` the scene (strict number), `params[1]` the point.
+    3.4 reads a dummy point name (5 of the 30 7.2 uses, each found in its scene's dummy points);
+    a name the scene lacks fails the talk. The other 25 carry `[3_13648:x,y,z]` with an optional
+    rotation, the form 059 reads for `LEAVE_SCENE_RANGE`, so it is read the same way (agent pick:
+    the place, with the rotation when given); an unreadable one fails the talk.
+  - Pushes `TransferToScenePoint { uid, scene_id, point }` with `ScenePoint::Named` or
+    `ScenePoint::Placed { pos, rot }`. Agent pick: an intent of this crate rather than the table's
+    player-core `TransferPlayer`, which has no executor or talk reason. The seam runs it only in
+    the player's own world (official `findScene` looks in the own world), through world-scene's
+    `begin_transfer` with a new `TransferReason::TalkExec` (`ENTER_REASON_TALK_EXEC_TRANSFER`),
+    a dummy point name as `TransferDest::DummyPoint`; a refused transfer is logged, not a talk
+    failure (official fails the talk when `jumpToScene` does, which the intent runs after).
+  - Tests: `trans_scene_dummy_point_moves_to_a_named_point_or_a_placed_one` and
+    `trans_scene_dummy_point_fails_on_a_missing_param_or_an_unknown_name` in `talk.rs`. The seam
+    executor is wiring; in-game: 10003's talk moves the player to the point it names.

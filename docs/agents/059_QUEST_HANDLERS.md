@@ -1581,3 +1581,43 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [11-20-2026] (07:55:34) Second review fixes: `REFRESH_GROUP_SUITE`, `NOTIFY_GROUP_LUA` and the
   talk group check look up an active group only, and 046 drops a leaving player's dynamic
   registrations so a world reused for their next login starts with none (test seen failing first).
+- [11-20-2026] (08:15:12) Slice B part 2 design on `feat/player-quest-slice-b-part-2`, each
+  official 3.4 `PlayerQuestComp::execAction`. On main (6dcf9e75) `quest-report` over the 7.2 pack
+  gives 99 startable mains and 837 blocked by an unsupported type.
+  - `UNLOCK_AVATAR_TEAM` (`exec/trial.rs`): official `unlockTeamAvatarByQuest` does nothing when
+    the quest team lock list is empty, then clears the parent's lock flag. Nothing fills that list
+    here (`LOCK_AVATAR_TEAM`, the `_AND_LOCK_TEAM` grants and 057's team lock are unbuilt), so the
+    exec does nothing. Agent pick: an entry rather than a block, since every state this server
+    reaches takes official's empty branch; the build of the lock extends it.
+  - `OPTIONAL_REVIVAL_TEAM` (`exec/world.rs`): `params[0]` the revival type (missing or bad fails
+    the exec, as official); pushes `ReviveTeam { uid, refill }`, `TeamRefill` `Hp` (1), `Energy`
+    (2), `HpAndEnergy` (3) or `Nothing` (any other: official still revives, then logs). The seam
+    runs it in the player's world on each of their field avatars (official
+    `foreachMyAvatarInSceneTeam`): a dead one revives at `ReviveRules::hurt_revive_hp_percent`
+    under `ADD_REVIVE`, then HP to full with no reason (official `setCurHpFull`) and energy to max
+    as the refill says. The catalog row's "hp percent" param is wrong: all 5 uses pass type 1.
+  - Not built, by reason. No target on main: `UNLOCK_MIRROR_AVATAR_TEAM`,
+    `LOCK_MIRROR_AVATAR_TEAM` and `UNLOCK_DUNGEON_MIRROR_AVATAR_TEAM` (no mirror avatars),
+    `EXIT_VEHICLE`, `ENTER_VEHICLE`, `CLEAR_VEHICLE`, `CLEAR_FEATURE_TAG_VEHICLE` and contents
+    `ENTER_VEHICLE` and `LEAVE_VEHICLE` (048 has no vehicles), contents `ACTIVITY_TRIGGER_UPDATE`
+    and `ACTIVITY_TRIGGER_FAILED`, execs `ACTIVE_ACTIVITY_COND_STATE` and
+    `INACTIVE_ACTIVITY_COND_STATE` and cond `ACTIVITY_END` (062 is unbuilt; the cond reads an
+    activity schedule), `MODIFY_ARANARA_COLLECTION_STATE` (069 is unbuilt), `MODIFY_CLIMATE_AREA`
+    (039 has no climate areas), contents `GCG_LEVEL_WIN` (no card game) and
+    `ENTER_MY_HOME_WORLD` (no home world). No driver: contents `MAIN_COOP_ENTER_SAVE_POINT` and
+    `MAIN_COOP_ENTER_ANY_SAVE_POINT` (060's `SaveMainCoopReq` refuses every save point while the
+    coop graphs are unread, so nothing raises official `MainCoopSavePointEvent`). Post-3.4 with
+    no reading the evidence fixes: `UNLOCK_AVATAR_TEAM_V2` (no V2 lock exists to read),
+    `ACTIVE_DAMSELETTE_FREE_MOON_PHASE`, `SET_TPS_GLASSES_CHAT_PROGRESS`,
+    `CHANGE_PLAYER_TRAIN_FIGURE_SGV`, `UNLOCK_EVENTS_ITEM`, `CLEAR_PERSISTENT_DUNGEON_SCENE`,
+    `SET_WORKER_NOTEBOOK_DATA_VALUE`, `DEFERRED_DUNGEON_NOTIFY_GROUP_LUA`,
+    `ENABLE_HOLY_SOIL_MAP_REGION`, `SET_OPEN_STATE_V2` and `BATCH_SET_OPEN_STATE` (as the 11-19
+    entry), content `SCENERY_STATE_EQUAL`, and content `PARENT_QUEST_STATE_EQUAL` (22 uses, 17
+    `[main, 1]` and 5 `[main, 0]`: state 0 reads as running or as never accepted, and 7710407
+    waits on its own parent 77104). Left as earlier entries record: `LEAVE_SCENE_RANGE_AND_ROOM`
+    and the part 1 types. The talk execs are 060's.
+  - Tests: `unlock_avatar_team_without_a_lock_changes_nothing` in `exec/trial.rs`;
+    `optional_revival_team_asks_the_world_to_revive_and_refill_by_type` and
+    `optional_revival_team_fails_without_a_revival_type` in `exec/world.rs`. The seam executor is
+    wiring over world-combat's `revive`, `set_hp_ratio` and `add_energy`; in-game: 3028's step
+    302825 revives a fallen party and fills its HP.
