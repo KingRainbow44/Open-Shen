@@ -10,11 +10,11 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_resources::{
-    AbilityTables, DropSubfieldId, DropSubfieldRow, DropTables, EntitySubfieldRow,
-    GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow, MonsterTables,
-    PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
-    SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops, SubfieldEntityType,
-    SubfieldEntry, Table as ResourceTable,
+    AbilityTables, AreaPolygon, DropSubfieldId, DropSubfieldRow, DropTables, EntitySubfieldRow,
+    EnvironmentZone, EnvironmentZones, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow,
+    ItemTables, MonsterRow, MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile,
+    RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops,
+    SubfieldEntityType, SubfieldEntry, Table as ResourceTable, ZONE_AMBUSH_MONSTER,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
@@ -37,6 +37,7 @@ pub(crate) const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const GROUP_POS: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+pub const AMBUSH_AREA: u32 = 4;
 
 pub(crate) const PLAIN: GadgetId = GadgetId(70000001);
 pub(crate) const WORKTOP: GadgetId = GadgetId(70360001);
@@ -120,6 +121,7 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         scenes: ResourceTable::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
         point_arrays: point_arrays(),
         routes: routes(),
+        environment_zones: [(BIG_WORLD, ambush_zones())].into(),
         ..SceneTables::default()
     });
     pack.set_item(ItemTables::default());
@@ -169,6 +171,20 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         ..DropTables::default()
     });
     pack
+}
+
+/// One `ZONE_AMBUSH_MONSTER` zone of level-1 area `AMBUSH_AREA`, 0 to 300 on x and z.
+fn ambush_zones() -> EnvironmentZones {
+    let corners = [(0.0, 0.0), (300.0, 0.0), (300.0, 300.0), (0.0, 300.0)];
+    let zone = EnvironmentZone {
+        area_id: AMBUSH_AREA,
+        polygon: AreaPolygon {
+            road_points: corners.map(|(x, z)| Vec3::new(x, 0.0, z)).to_vec(),
+        },
+        zone_bits: ZONE_AMBUSH_MONSTER,
+        ..EnvironmentZone::default()
+    };
+    EnvironmentZones { zones: vec![zone] }
 }
 
 /// `PLAIN` drops subfield `Ore_Dig` once.
