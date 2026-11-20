@@ -1,6 +1,7 @@
 //! Which trigger types the pack's global watchers use and whether this build moves them.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use open_shen_resources::{ResourcePack, TypeName, WatcherTriggerType};
 
@@ -33,6 +34,59 @@ pub fn report(pack: &ResourcePack) -> Vec<TypeReport> {
         .collect()
 }
 
+/// A summary line, then `TRIGGER_GACHA_NUM: 55 rows, unsupported` per type.
+pub fn render_text(pack_version: &str, lines: &[TypeReport], out: &mut String) {
+    let rows: usize = lines.iter().map(|line| line.rows).sum();
+    let stuck: usize = lines
+        .iter()
+        .filter(|line| line.provenance.is_none())
+        .map(|line| line.rows)
+        .sum();
+    let types = lines.len();
+    let _ = writeln!(
+        out,
+        "pack {pack_version}: {rows} global watchers in {types} trigger types, {stuck} never progress"
+    );
+
+    for line in lines {
+        let provenance = line
+            .provenance
+            .map_or("unsupported".to_owned(), |provenance| {
+                format!("{provenance:?}")
+            });
+        let _ = writeln!(
+            out,
+            "{}: {} rows, {provenance}",
+            name(&line.trigger),
+            line.rows
+        );
+    }
+}
+
+/// `{"pack_version", "types": [{"trigger", "rows", "provenance"}]}`, provenance null when none.
+pub fn render_json(pack_version: &str, lines: &[TypeReport]) -> String {
+    let types: Vec<serde_json::Value> = lines
+        .iter()
+        .map(|line| {
+            let provenance = line.provenance.map(|provenance| format!("{provenance:?}"));
+            serde_json::json!({
+                "trigger": name(&line.trigger),
+                "rows": line.rows,
+                "provenance": provenance,
+            })
+        })
+        .collect();
+
+    serde_json::json!({ "pack_version": pack_version, "types": types }).to_string()
+}
+
+fn name(trigger: &TypeName<WatcherTriggerType>) -> &str {
+    match trigger {
+        TypeName::Known(kind) => kind.excel_name(),
+        TypeName::Unknown(raw) => raw,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -53,5 +107,43 @@ mod tests {
             .find(|line| line.trigger == TypeName::Known(WatcherTriggerType::GachaNum))
             .unwrap();
         assert_eq!(gacha.provenance, None);
+    }
+
+    #[test]
+    fn the_text_report_counts_rows_that_never_progress() {
+        let lines = report(&test_pack());
+        let mut text = String::new();
+
+        render_text("7.2.0", &lines, &mut text);
+
+        assert!(
+            text.starts_with("pack 7.2.0: 4 global watchers in 3 trigger types, 1 never progress"),
+            "{text}"
+        );
+        assert!(
+            text.contains("TRIGGER_OBTAIN_MATERIAL_NUM: 2 rows, Official"),
+            "{text}"
+        );
+        assert!(
+            text.contains("TRIGGER_GACHA_NUM: 1 rows, unsupported"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_json_report_names_each_type_and_its_provenance() {
+        let lines = report(&test_pack());
+
+        let json: serde_json::Value = serde_json::from_str(&render_json("7.2.0", &lines)).unwrap();
+
+        assert_eq!(json["pack_version"], "7.2.0");
+        let types = json["types"].as_array().unwrap();
+        assert_eq!(types.len(), 3);
+        let gacha = types
+            .iter()
+            .find(|line| line["trigger"] == "TRIGGER_GACHA_NUM")
+            .unwrap();
+        assert_eq!(gacha["rows"], 1);
+        assert!(gacha["provenance"].is_null());
     }
 }
