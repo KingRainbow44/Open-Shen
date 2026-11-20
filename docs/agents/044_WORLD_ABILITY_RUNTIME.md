@@ -985,8 +985,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   7.2 data and client; record the key in 018's rename table.
 - [ ] Create `crates/open-shen-world-ability` (Cargo.toml, `lib.rs`), add to `crates/INDEX.md`.
 - [ ] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`).
-- [ ] Resources: `AbilityState`, `Stacking`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
+- [ ] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
   `ConfigEntity` in `binout/entity.rs` with a fixture per config kind.
+- [x] Resources: `Stacking` is not read. The official 3.4 gameserver reads no modifier `stacking`
+  (only `PileValue`'s stack method), and the client owns stacking (11-20-2026 17:43:52 entry).
 - [ ] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
 - [ ] `instance.rs`, `modifier.rs`, `state.rs`, `props.rs`: tests, then implementation.
 - [ ] `invoke.rs`, `meta.rs`: tests per row, then the handlers (server-executed path calls 045's
@@ -1402,3 +1404,10 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
     reaction add hurt props, which `FightProp` lacks) keyed by `reaction_type` and
     `source_caster_id`, neither mapped in 7.2, and that value is read only under
     `use_server_dynamic_value` (off).
+- [11-20-2026] (17:43:52) `Stacking` on `feat/world-ability-actions-rest`: not built. No official
+  3.4 gameserver file reads a modifier's `stacking`; the client re-runs it and sends each add and
+  remove, as the Stacking paragraph above says. The 7.2 values, for whoever needs them later:
+  `Unique` 8,651, `Multiple` 1,835, `RefreshUniqueDurability` 518, `MultipleAllRefresh` 199,
+  `MultipleRefresh` 169, `MultipleRefreshNoRemove` 147, `Overlap` 31, `Prolong` 30,
+  `RefreshAndAddDurability` 15, `GlobalUnique` 5, `OverlapRefreshDuration` 4; 3.4's default is
+  `Refresh`.
