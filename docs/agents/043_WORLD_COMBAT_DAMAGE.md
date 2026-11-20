@@ -367,6 +367,50 @@ any avatar of the player's scene team has `cur_hp - max_hp * p / 100 > 0.01`, wi
    Switching to the next avatar is the client's `AvatarDieAnimationEndReq`, handled by the seam
    with 041 and 057.
 
+### Team drowning (`kill.rs`, `stamina.rs`)
+
+```rust
+/// Official `allAvatarDie(PLAYER_DIE_DRAWN)`: each living field avatar dead with its HP kept.
+pub(crate) fn drown_team(world: &mut World, player: Entity);
+/// Official `Avatar::changeStamina`: `change_stamina`, then the drown check for `avatar`.
+pub(crate) fn change_avatar_stamina(world: &mut World, player: Entity, avatar: Entity,
+    delta: i32, reason: StaminaReason) -> StaminaValue;
+```
+
+Official 3.4 `Avatar::changeStamina` runs the player's `changeCurStamina` (our `change_stamina`),
+then calls `allAvatarDie(PLAYER_DIE_DRAWN)` when the avatar's kept motion state (official
+`Entity` motion state, our `StaminaMotion.state`) is `SWIM_MOVE`, `SWIM_IDLE`, `SWIM_DASH` or
+`SWIM_JUMP` and the player's persist plus temporary stamina is 0. `change_avatar_stamina` is that
+wrapper. Its callers here are the ones official routes through `Avatar::changeStamina`:
+
+- the motion change in `on_entity_move` (`Avatar::setMotionState`): every accepted state change
+  calls it, a zero cost included, after the new state is kept, so swimming in at zero stamina
+  drowns at once;
+- the swim dash tick (`procStaminaInTimer`); the fly and dash ticks and recovery call
+  `changeCurStamina` directly, so they never drown;
+- `SceneAvatarStaminaStepReq` (`onSceneAvatarStaminaStepReq`).
+
+Item use calls `changeCurStamina` directly and stays on `change_stamina`. The ability
+`deductStaminaHandler` (with `is_force_zero_die` set to its `is_swim`), skill costs and the GM
+`changeStamina` also go through `Avatar::changeStamina`; they live in world-ability and the
+console and are not wired here.
+
+`drown_team`, as official `allAvatarDie`: no current avatar, or one outside a scene, does
+nothing. Each field avatar of the player is set `Dead` with an empty `ChangeHpContext`: HP left
+as it is (the no-hurt revive cut reads it), the notify's die type `NONE`, no source, the move
+seq of `change_hp`'s deaths. Then `Avatar::onDie` runs with it (`on_killed`; `HpReason` has no
+`NONE`, so the kill events carry `SubDrawn`), which also sets the avatar's motion state back to
+`STANDBY`, so a revived team is not drowned by a stale swim state. Last, the player's die type
+becomes `DRAWN` with no murderer (`LastDeath`). Agent pick: an avatar already dead is skipped,
+where official runs `onDie` on it again and would emit `AvatarDied` twice, and a team with no
+living field avatar is left as it is, `LastDeath` included.
+
+The rest is the existing all-dead flow: the client's `AvatarDieAnimationEndReq`, then
+`after_die_animation`'s `AllDead`, then the seam's `all_dead`, which finds the team revivable
+when an avatar is above the no-hurt cut, and `reborn_team` sends it to 041's
+`revive_destination` for `DRAWN` (the last valid position), where the entry revive cuts 10% HP
+and tops stamina up.
+
 ### Element bookkeeping (`element.rs`)
 
 The server needs element state for predicates (`ByHasElement`, 045), shields (`ElementShieldMixin`)
@@ -769,7 +813,10 @@ Unit tests:
   `a_fall_drown_abyss_or_gm_death_names_no_murderer`,
   `team_death_carries_the_last_avatar_die_type`,
   `a_team_with_an_avatar_above_the_no_hurt_cut_is_revivable`,
-  `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`.
+  `a_team_at_or_below_the_no_hurt_cut_is_not_revivable`; team drowning:
+  `a_team_already_dead_is_not_drowned_twice`.
+- `stamina.rs` (team drowning): `stamina_running_out_while_swimming_drowns_every_field_avatar`,
+  `stamina_running_out_on_land_kills_nobody`.
 - `element.rs`: `attach_then_detach_by_modifier_leaves_no_element`,
   `a_reaction_between_unknown_entities_is_ignored`.
 - `buff.rs`: `an_avatar_buff_notifies_its_avatar_with_a_server_modifier_id`,
@@ -1248,3 +1295,9 @@ None.
   `Creature::onDie`. Test `a_monster_without_hp_goes_through_the_death_pipeline`, seen failing
   first. The monster check in world-combat's index now waits on 009 mapping
   `SceneEntityDrownRsp`. Not run in-game.
+- [11-20-2026] (11:39:24) Design for the avatar's drowning on `feat/world-combat-stamina-drown`,
+  from official 3.4 `Avatar::changeStamina` and `PlayerAvatarComp::allAvatarDie`: the Team
+  drowning block under Kills. Tests: stamina reaching zero in a swim state drowns every field
+  avatar with HP kept and `LastDeath` `DRAWN`, zero stamina on land kills nobody, an already dead
+  team is not drowned again. In-game: swim until stamina runs out; the team drowns and reloads
+  at the shore.
