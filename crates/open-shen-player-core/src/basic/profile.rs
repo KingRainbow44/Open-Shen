@@ -491,16 +491,17 @@ fn set_birthday(world: &mut World, player: Entity, month: u32, day: u32) -> Resu
     Ok(())
 }
 
-/// The 7.2 request (22526) carries only `profile_picture_id`, which this still ignores.
+/// The 7.2 request (22526) carries only `profile_picture_id`; 3.4 sends only `avatar_id`.
 fn on_set_head_image(
     world: &mut World,
     ctx: &HandlerCtx,
     req: SetPlayerHeadImageReq,
 ) -> SetPlayerHeadImageRsp {
-    let avatar_id = AvatarId(req.avatar_id);
-    let retcode = set_head_image(world, ctx.player, avatar_id)
-        .err()
-        .unwrap_or(Retcode::SUCC);
+    let result = match req.profile_picture_id {
+        0 => set_head_image(world, ctx.player, AvatarId(req.avatar_id)),
+        picture => wear_picture(world, ctx.player, ProfilePictureId(picture)),
+    };
+    let retcode = result.err().unwrap_or(Retcode::SUCC);
     let head = current(world, ctx.player).head_image;
     SetPlayerHeadImageRsp {
         profile_picture: Some(profile_picture(head)),
@@ -525,6 +526,38 @@ fn set_head_image(world: &mut World, player: Entity, avatar_id: AvatarId) -> Res
     let field = ProfileField::HeadImage;
     emit_player(world, player, PlayerEventKind::ProfileChanged { field });
     Ok(())
+}
+
+/// A `ByAvatar` picture also heads its avatar; any other keeps the avatar and costume.
+fn wear_picture(
+    world: &mut World,
+    player: Entity,
+    picture: ProfilePictureId,
+) -> Result<(), Retcode> {
+    let unlocked = world
+        .get::<Profile>(player)
+        .is_some_and(|profile| profile.pictures.contains(&picture));
+    if !unlocked {
+        return Err(Retcode::PROFILE_PICTURE_NOT_UNLOCKED);
+    }
+
+    let avatar_id = picture_avatar(world, picture);
+    let mut profile = world.get_mut::<Profile>(player).expect("checked above");
+    profile.head_image.picture = picture;
+    if let Some(avatar_id) = avatar_id {
+        profile.head_image.avatar_id = avatar_id;
+        profile.head_image.costume_id = 0;
+    }
+    rebuild_shared(world, player);
+    let field = ProfileField::HeadImage;
+    emit_player(world, player, PlayerEventKind::ProfileChanged { field });
+    Ok(())
+}
+
+fn picture_avatar(world: &World, picture: ProfilePictureId) -> Option<AvatarId> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.avatar().profile_pictures.get(picture.0)?;
+    (row.unlock_type == ProfilePictureUnlockType::ByAvatar).then_some(AvatarId(row.unlock_param))
 }
 
 fn profile_picture(head: HeadImage) -> ProfilePicture {
@@ -561,7 +594,7 @@ mod tests {
     use crate::basic::audit::AuditRules;
     use crate::basic::born::set_born_data;
     use crate::basic::testing::{
-        AETHER, AETHER_PICTURE, DEFAULT_PICTURE, Harness, OTHER_AVATAR, OTHER_PICTURE,
+        AETHER, AETHER_PICTURE, DEFAULT_PICTURE, Harness, ITEM_PICTURE, OTHER_AVATAR, OTHER_PICTURE,
     };
 
     fn birthday_message(month: u32, day: u32) -> BirthdayMessage {
@@ -878,5 +911,65 @@ mod tests {
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         let worn = card.profile_picture.as_ref().unwrap();
         assert_eq!(worn.picture_id, OTHER_PICTURE.0);
+    }
+
+    fn wear(harness: &mut Harness, picture: ProfilePictureId) -> SetPlayerHeadImageRsp {
+        let ctx = harness.ctx();
+        let req = SetPlayerHeadImageReq {
+            profile_picture_id: picture.0,
+            ..Default::default()
+        };
+        on_set_head_image(&mut harness.world, &ctx, req)
+    }
+
+    #[test]
+    fn a_picture_is_worn_by_id_only_once_unlocked() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+
+        let refused = wear(&mut harness, ITEM_PICTURE);
+        assert_eq!(refused.retcode, Retcode::PROFILE_PICTURE_NOT_UNLOCKED.0);
+        assert_eq!(
+            refused.profile_picture.unwrap().picture_id,
+            AETHER_PICTURE.0
+        );
+
+        unlock_picture(&mut harness.world, player, ITEM_PICTURE);
+        let set = wear(&mut harness, ITEM_PICTURE);
+        assert_eq!(set.retcode, Retcode::SUCC.0);
+        let worn = set.profile_picture.unwrap();
+        assert_eq!(
+            (worn.avatar_id, worn.picture_id),
+            (AETHER.0, ITEM_PICTURE.0)
+        );
+        let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
+        assert_eq!(
+            card.profile_picture.as_ref().unwrap().picture_id,
+            ITEM_PICTURE.0
+        );
+        harness.settle();
+        let changed = PlayerEventKind::ProfileChanged {
+            field: ProfileField::HeadImage,
+        };
+        assert!(harness.events().contains(&changed));
+    }
+
+    #[test]
+    fn a_worn_avatar_picture_makes_its_avatar_the_head_image() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        obtain_other(&mut harness);
+
+        let set = wear(&mut harness, OTHER_PICTURE);
+        assert_eq!(set.retcode, Retcode::SUCC.0);
+        let head = harness.world.get::<Profile>(player).unwrap().head_image;
+        let expected = HeadImage {
+            avatar_id: OTHER_AVATAR,
+            costume_id: 0,
+            picture: OTHER_PICTURE,
+        };
+        assert_eq!(head, expected);
     }
 }
