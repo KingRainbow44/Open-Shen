@@ -15,6 +15,7 @@ axum = "0.8.9"
 base64 = "0.23"
 bevy_ecs = { version = "=0.20.1", default-features = false, features = ["std"] }
 bytes = "1.12.1"
+clap = { version = "4.6.7", features = ["derive", "env"] }
 futures-util = "0.3.34"
 heck = "0.5.0"
 hmac = "0.13.0"
@@ -23,6 +24,8 @@ libc = "0.2.191"
 metrics = "0.24.6"
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false, features = ["http-listener"] }
 mlua = { version = "0.12.2", features = ["lua54", "vendored", "send"] }
+open-shen-admin = { path = "src/open-shen-admin" }
+open-shen-admin-api = { path = "crates/open-shen-admin-api" }
 open-shen-bootstrap = { path = "crates/open-shen-bootstrap" }
 open-shen-common = { path = "crates/open-shen-common" }
 open-shen-crypto = { path = "crates/open-shen-crypto" }
@@ -63,6 +66,7 @@ open-shen-world-gadget = { path = "crates/open-shen-world-gadget" }
 open-shen-world-group = { path = "crates/open-shen-world-group" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }
 percent-encoding = "2.3.2"
+prost = "0.14.6"
 protox = "0.10.0"
 rand = "0.10.4"
 rand_core = "0.10.1"
@@ -76,10 +80,14 @@ serde_json = "1.0"
 sha2 = "0.11.1"
 sqlx = { version = "0.9.0", default-features = false }
 thiserror = "2"
+time = "0.3.55"
 tokio = "1.54.1"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
 tokio-util = "0.7.20"
 toml = "1.2.1"
+tonic = { version = "0.14.9", default-features = false }
+tonic-prost = "0.14.9"
+tonic-prost-build = "0.14.9"
 tower = "0.5.3"
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"

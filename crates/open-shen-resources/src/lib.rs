@@ -47,6 +47,7 @@ pub use binout::ability::{
     AbilityConfigs, AbilityKey, AbilityState, AbilityTables, ConfigAbility, ConfigModifier,
     LocalId, ModifierElement, key_hash,
 };
+pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
 pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};

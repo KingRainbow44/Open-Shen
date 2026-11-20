@@ -258,6 +258,23 @@ mod tests {
     }
 
     #[test]
+    fn a_cli_run_line_splits_back_into_its_words() {
+        // Keep in sync with the CLI's `run_words_survive_the_games_line_grammar`.
+        let line = r#"announce 60 "Maintenance soon" "" "say \"hi\"" "a b"\"#;
+        assert_eq!(
+            words(line),
+            [
+                "announce",
+                "60",
+                "Maintenance soon",
+                "",
+                r#"say "hi""#,
+                r"a b\"
+            ]
+        );
+    }
+
+    #[test]
     fn an_unclosed_quote_is_an_error() {
         assert_eq!(
             tokenize(r#"give "Mystic Ore 10"#),

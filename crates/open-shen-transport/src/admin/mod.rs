@@ -1,5 +1,6 @@
 //! Admin operations: who asked, the request, its outcome, and the router that sends it.
 
+mod nodes;
 mod router;
 
 use std::fmt;
@@ -7,13 +8,14 @@ use std::fmt;
 use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
-    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, CallerInfo, CustomOp, GodmodeOp,
-    GrantItemsOp, RunCommandReq, RunCommandRsp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp,
-    TeleportOp, admin_op, caller_info,
+    AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, CustomOp,
+    GodmodeOp, GrantItemsOp, KickOp, OnlineCountOp, RunCommandReq, RunCommandRsp, SendMailOp,
+    ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op, caller_info,
 };
-pub use router::AdminRouter;
+pub use nodes::{AdminNode, check_grant, op_node, required_nodes};
+pub use router::{AdminRouter, op_name};
 
-use crate::identity::ServerId;
+use crate::identity::{Region, ServerId};
 
 /// Who asked; `Display` is the audit form.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +28,8 @@ pub enum Caller {
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdminRequest {
     pub caller: Caller,
+    /// `None`: the router's own region.
+    pub region: Option<Region>,
     pub target: Option<Uid>,
     pub op: AdminOp,
 }
@@ -41,6 +45,8 @@ pub enum AdminError {
     PermissionDenied(String),
     #[error("player {0} is offline")]
     PlayerOffline(Uid),
+    #[error("{0} not found")]
+    NotFound(String),
     #[error("{0}")]
     BadArgument(String),
     #[error("refused with retcode {}", .0.0)]
@@ -52,9 +58,9 @@ pub enum AdminError {
     #[error("op does not run there")]
     WrongServer,
     #[error("{0} is unavailable")]
-    Unavailable(&'static str),
+    Unavailable(String),
     #[error("{0} timed out")]
-    Timeout(&'static str),
+    Timeout(String),
     #[error("internal: {0}")]
     Internal(String),
 }
@@ -109,20 +115,19 @@ impl AdminError {
             Self::UnknownCommand(_) => AdminErrorCode::UNKNOWN_COMMAND,
             Self::NotHere => AdminErrorCode::NOT_HERE,
             Self::WrongServer => AdminErrorCode::WRONG_SERVER,
-            Self::Unavailable(_) | Self::Timeout(_) | Self::Internal(_) => AdminErrorCode::NONE,
+            Self::NotFound(_) => AdminErrorCode::NOT_FOUND,
+            Self::Unavailable(_) => AdminErrorCode::UNAVAILABLE,
+            Self::Timeout(_) => AdminErrorCode::TIMEOUT,
+            Self::Internal(_) => AdminErrorCode::NONE,
         }
     }
 
     /// What a game answers on `admin.command`; `message` carries the error's own text.
     pub fn to_command_rsp(&self) -> AdminCommandRsp {
-        let game_retcode = match self {
-            Self::Rejected(retcode) => retcode.0,
-            _ => 0,
-        };
         AdminCommandRsp {
             retcode: Retcode::FAIL.0,
             error: self.code(),
-            game_retcode,
+            game_retcode: self.game_retcode(),
             message: self.message(),
             ..AdminCommandRsp::default()
         }
@@ -132,8 +137,29 @@ impl AdminError {
         RunCommandRsp {
             retcode: Retcode::FAIL.0,
             error: self.code(),
-            message: self.to_string(),
+            message: self.message(),
+            game_retcode: self.game_retcode(),
             ..RunCommandRsp::default()
+        }
+    }
+
+    pub(crate) fn from_run_rsp(uid: Uid, rsp: RunCommandRsp) -> Result<Vec<String>, Self> {
+        let command = AdminCommandRsp {
+            retcode: rsp.retcode,
+            error: rsp.error,
+            game_retcode: rsp.game_retcode,
+            message: rsp.message,
+            output: rsp.output,
+            ..AdminCommandRsp::default()
+        };
+        Self::from_command_rsp(uid, command)
+    }
+
+    fn game_retcode(&self) -> i32 {
+        match self {
+            Self::Rejected(retcode) => retcode.0,
+            Self::PlayerOffline(uid) => uid.0.cast_signed(),
+            _ => 0,
         }
     }
 
@@ -149,7 +175,13 @@ impl AdminError {
             AdminErrorCode::WRONG_SERVER => Self::WrongServer,
             AdminErrorCode::BAD_ARGUMENT => Self::BadArgument(rsp.message),
             AdminErrorCode::PERMISSION_DENIED => Self::PermissionDenied(rsp.message),
-            AdminErrorCode::PLAYER_OFFLINE => Self::PlayerOffline(uid),
+            AdminErrorCode::PLAYER_OFFLINE => match rsp.game_retcode {
+                0 => Self::PlayerOffline(uid),
+                named => Self::PlayerOffline(Uid(named.cast_unsigned())),
+            },
+            AdminErrorCode::NOT_FOUND => Self::NotFound(rsp.message),
+            AdminErrorCode::UNAVAILABLE => Self::Unavailable(rsp.message),
+            AdminErrorCode::TIMEOUT => Self::Timeout(rsp.message),
             _ => Self::Internal(rsp.message),
         };
         Err(error)
@@ -161,6 +193,9 @@ impl AdminError {
             Self::PermissionDenied(text)
             | Self::BadArgument(text)
             | Self::UnknownCommand(text)
+            | Self::NotFound(text)
+            | Self::Unavailable(text)
+            | Self::Timeout(text)
             | Self::Internal(text) => text.clone(),
             other => other.to_string(),
         }
@@ -222,12 +257,41 @@ mod tests {
             AdminError::BadArgument("spawn failed".to_owned()),
             AdminError::PermissionDenied("command.give".to_owned()),
             AdminError::PlayerOffline(UID),
+            AdminError::NotFound("account 7".to_owned()),
+            AdminError::Unavailable("multi".to_owned()),
+            AdminError::Timeout("node".to_owned()),
             AdminError::Internal("world gone".to_owned()),
         ];
         for error in errors {
             let rsp = error.to_command_rsp();
             assert_eq!(AdminError::from_command_rsp(UID, rsp), Err(error));
         }
+    }
+
+    #[test]
+    fn a_game_error_round_trips_through_the_run_reply() {
+        let errors = [
+            AdminError::Rejected(Retcode(-1)),
+            AdminError::UnknownCommand("rain".to_owned()),
+            AdminError::PermissionDenied("command.give".to_owned()),
+            AdminError::PlayerOffline(UID),
+            AdminError::NotFound("player 100000002".to_owned()),
+            AdminError::Unavailable("multi".to_owned()),
+            AdminError::Timeout("the command".to_owned()),
+        ];
+        for error in errors {
+            let rsp = error.to_run_rsp();
+            assert_eq!(AdminError::from_run_rsp(UID, rsp), Err(error));
+        }
+    }
+
+    #[test]
+    fn an_untargeted_run_keeps_the_offline_uid_the_game_named() {
+        let offline = AdminError::PlayerOffline(Uid(u32::MAX));
+
+        let rsp = offline.to_run_rsp();
+
+        assert_eq!(AdminError::from_run_rsp(Uid(0), rsp), Err(offline));
     }
 
     #[test]

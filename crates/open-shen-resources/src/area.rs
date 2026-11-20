@@ -6,6 +6,7 @@ use open_shen_types::{
 use serde::de::DeserializeOwned;
 use tracing::{debug, warn};
 
+use crate::binout::ability_group::AbilityGroupTable;
 use crate::binout::gadget::GadgetConfigs;
 use crate::binout::scene_of_file;
 use crate::binout::scene_point::{ScenePointKind, ScenePoints};
@@ -235,6 +236,7 @@ pub struct AvatarTables {
     pub levels: Table<AvatarLevelRow>,
     pub open_configs: OpenConfigTable,
     pub trace_effects: Table<AvatarTraceEffectRow>,
+    pub ability_groups: AbilityGroupTable,
 }
 
 #[derive(Debug, Default)]
@@ -538,6 +540,10 @@ impl AvatarTables {
                 OpenConfigTable::default()
             }),
             trace_effects: load.read_table(AVATAR_TRACE_EFFECT_EXCEL),
+            ability_groups: AbilityGroupTable::load(pack).unwrap_or_else(|mut errors| {
+                load.errors.append(&mut errors);
+                AbilityGroupTable::default()
+            }),
         };
         load.finish(tables)
     }
@@ -561,6 +567,7 @@ impl AvatarTables {
             self.levels.len(),
             self.open_configs.len(),
             self.trace_effects.len(),
+            self.ability_groups.len(),
         ]
     }
 }

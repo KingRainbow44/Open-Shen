@@ -30,6 +30,8 @@ pub mod feature {
 }
 
 pub mod servers {
+    #[cfg(feature = "admin")]
+    pub use open_shen_admin as admin;
     #[cfg(feature = "dbgate")]
     pub use open_shen_dbgate as dbgate;
     #[cfg(feature = "dispatch")]

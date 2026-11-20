@@ -149,11 +149,13 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
 - `022_SERVER_FACADE`: `AdminConfig` under `[admin]`, `pub async fn run(config, broker,
   shutdown)`, `bootstrap::main` for both binaries' exit codes.
 - `003_TYPES`: `Uid`, `AccountId`, `Retcode`.
-- Crates, checked on crates.io 2026-11-16: `tonic` 0.14.9 (features `tls-aws-lc`, and
+- Crates, checked on crates.io 2026-11-16: `tonic` 0.14.9 (features `tls-ring`, and
   `tls-native-roots` in the CLI), `tonic-prost` 0.14.9, `tonic-prost-build` 0.14.9, `prost`
-  0.14.6, `prost-types` 0.14.6, `protox` 0.10.0, `clap` 4.6.7 (`derive`, `env`), `serde` and
-  `serde_json` 1.0.154, `rcgen` 0.14.10 (`default-features = false`, features `crypto`, `pem`,
-  `aws_lc_rs`, so one rustls crypto provider serves the whole workspace). No `protoc` is
+  0.14.6, `protox` 0.10.0, `clap` 4.6.7 (`derive`, `env`), `serde` and `serde_json` 1.0.154,
+  `time` 0.3.55 (the generated certificate's validity), `rcgen` 0.14.10 (the workspace's
+  `default-features = false`, `crypto`, `ring`, plus `pem`, so ring, the workspace's rustls
+  provider, serves the admin server too; it installs ring as the process default because other
+  crates link aws-lc into rustls). No `protoc` is
   needed: `protox::compile` yields a `FileDescriptorSet` that `tonic_prost_build::configure()
   .compile_fds` accepts.
 
@@ -265,7 +267,10 @@ enum AdminErrorCode {
   ADMIN_ERROR_CODE_WRONG_SERVER = 4;
   ADMIN_ERROR_CODE_BAD_ARGUMENT = 5;
   ADMIN_ERROR_CODE_PERMISSION_DENIED = 6;
-  ADMIN_ERROR_CODE_PLAYER_OFFLINE = 7;
+  ADMIN_ERROR_CODE_PLAYER_OFFLINE = 7;    // game_retcode carries the uid's bits
+  ADMIN_ERROR_CODE_NOT_FOUND = 8;
+  ADMIN_ERROR_CODE_UNAVAILABLE = 9;       // message names the service
+  ADMIN_ERROR_CODE_TIMEOUT = 10;          // message names the service
 }
 
 // R.game.{id}.admin.command
@@ -279,7 +284,7 @@ message RunCommandReq {
   CallerInfo caller = 1; string permissions = 2; uint32 target_uid = 3; string line = 4;
 }
 message RunCommandRsp { int32 retcode = 1; AdminErrorCode error = 2; string message = 3;
-  repeated string output = 4; }
+  repeated string output = 4; int32 game_retcode = 5; }
 // R.game.server.announce, topic
 message ServerAnnounce { string text = 1; uint32 seconds = 2; uint32 config_id = 3; }
 
@@ -305,7 +310,7 @@ impl From<&Caller> for CallerInfo { /* .. */ }
 impl TryFrom<&CallerInfo> for Caller { /* an empty oneof is BadArgument */ }
 
 #[derive(Clone)]
-pub struct AdminRouter { broker: Broker, region: Region }
+pub struct AdminRouter { broker: Broker }   // its own region is the broker's scope
 
 pub struct AdminRequest {
     pub caller: Caller,
@@ -336,18 +341,22 @@ pub enum AdminError {
     #[error("op does not run there")]
     WrongServer,
     #[error("{0} is unavailable")]
-    Unavailable(&'static str),
+    Unavailable(String),
     #[error("{0} timed out")]
-    Timeout(&'static str),
+    Timeout(String),
     #[error("internal: {0}")]
     Internal(String),
 }
 
 impl AdminRouter {
-    pub fn new(broker: Broker, region: Region) -> Self;
+    pub fn new(broker: Broker) -> Self;
     pub async fn run(&self, req: AdminRequest) -> Result<AdminOutcome, AdminError>;
-    pub async fn run_command(&self, req: RunCommandReq) -> Result<AdminOutcome, AdminError>;
-    pub async fn create_account(&self, caller: &Caller, req: CreateAccountReq)
+    /// The router sets `req.caller` from `caller`.
+    pub async fn run_command(&self, caller: &Caller, region: Option<Region>, req: RunCommandReq)
+        -> Result<AdminOutcome, AdminError>;
+    /// A non-empty `req.permissions` passes the grant guard against an empty current set
+    /// (agent pick, awaiting an answer: see Open questions).
+    pub async fn create_account(&self, caller: &Caller, held: &PermissionSet, req: CreateAccountReq)
         -> Result<AccountInfo, AdminError>;
     /// `held` is the caller's own set, for the grant guard.
     pub async fn set_permissions(&self, caller: &Caller, held: &PermissionSet,
@@ -449,7 +458,9 @@ Reactivation works only inside the grace; after it, sdk and dbgate have purged t
 Online means `PLAYER_PRESENCE_ONLINE` in `LocatePlayersRsp`. `PLAYER_PRESENCE_SAVE_WAIT` and
 absent are offline. A game
 answering `NOT_HERE` (the player moved between locate and call, for example a co-op transfer) gets
-one more locate and call; a second `NOT_HERE` is `PlayerOffline` (agent).
+one more locate and call; a second `NOT_HERE` is `PlayerOffline` (agent), so a grant is queued.
+A queued grant carries a random nonzero `request_id` and is resent once under it when the add
+times out or multi answers `Unavailable` (op maybe queued), so dbgate queues it once (agent).
 
 `run_command` routes to a game that registered the command (each game reports its command list to
 node, 034): the first word of `line` is the command name; `R.node.command.servers { name }` lists
@@ -567,10 +578,15 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 ### Permission nodes (`nodes.rs`)
 
 ```rust
-/// The node an op needs; game ops share 034's command nodes.
-pub fn op_node(op: &AdminOp) -> &'static str;
-/// The op's node, plus "<node>.others" when the target is not the caller's own uid.
-pub fn required_nodes(caller: &Caller, op: &AdminOp, target: Option<Uid>) -> Vec<PermissionNode>;
+/// The node an op needs; game ops share 034's command nodes; `None` for `Custom`.
+pub fn op_node(op: &admin_op::Op) -> Option<&'static str>;
+/// The op's node, plus "<node>.others" when the target is not the caller's own uid;
+/// `OnlineCount` and `Announce` ignore the target, so they never need `.others`.
+pub fn required_nodes(caller: &Caller, op: &admin_op::Op, target: Option<Uid>)
+    -> Vec<PermissionNode>;
+/// The grant guard; a miss is `PermissionDenied` naming the first uncovered node.
+pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &PermissionSet)
+    -> Result<(), AdminError>;
 ```
 
 | Operation | Node |
@@ -866,7 +882,11 @@ TLS (`tls.rs`):
 - `dir/cert.pem` and `dir/key.pem` (PEM) are loaded when both exist; an operator puts a
   CA-signed pair there. When both are absent, `run` generates a self-signed ECDSA P-256 pair with
   `rcgen` for `names`, valid ten years, writes the key with mode 0600, and logs the certificate's
-  SHA-256 fingerprint at `info!` so it can be pinned. One of the two present alone is a `Config`
+  SHA-256 fingerprint at `info!` so it can be pinned. Both are written under temporary names
+  unique to the certificate and hard-linked into place, `cert.pem` first, so an existing file is
+  never replaced: a run that finds one placed by another admin loads that pair, and a failed
+  write removes what it wrote (agent). A run killed between the two links leaves `cert.pem` and
+  its temporary key, which the next start links as `key.pem`. Any other lone file is a `Config`
   error.
 - The CLI trusts a self-signed certificate by its file (`--ca`, below).
 
@@ -985,7 +1005,10 @@ open-shen-cli [--endpoint URL] [--token TOKEN] [--ca FILE] [--region NAME] [--ou
 - `https://` endpoints use TLS, trusting the system roots plus `--ca` (`OPEN_SHEN_ADMIN_CA`), a
   PEM certificate such as the admin server's generated `cert.pem`. An `http://` endpoint whose
   host is not a loopback address is refused as a usage error (exit 2) before any connection, so
-  the CLI never sends a token in clear across a network.
+  the CLI never sends a token in clear across a network; so is any endpoint with userinfo
+  (`http://127.0.0.1@host`), which would hide the real host.
+- `run` quotes each word for the game's line grammar (`"` groups, `\"` is a quote) before joining
+  them, so `run -- give "Mystic Enhancement Ore" 10` reaches the game as three words.
 - `--cond KIND:P,...` is one condition of an activity or banner entry, a `NewActivityCondType`
   code and its params (062's and 063's kinds); every condition must hold.
 - `--payload FILE` is a banner entry's payload, the encoded bytes of 063's `BannerOverridesBin`
@@ -1178,12 +1201,15 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 
 ## Tasks
 
-- [ ] `admin.proto` per `010_INTERNAL_MESSAGES`, with its lock file entries; catalogue rows in
+- [x] `admin.proto` per `010_INTERNAL_MESSAGES`, with its lock file entries; catalogue rows in
   011's table, including `R.game.{id}.admin.run` and the `ServerAnnounce` rename.
-- [ ] `nodes.rs` with `check_grant`: tests with `todo!()` bodies, watch them fail, implement
+- [x] `nodes.rs` with `check_grant`: tests with `todo!()` bodies, watch them fail, implement
   (after 003's `covers`).
-- [ ] `router.rs`: routing tests with fake services, then `AdminRouter::run` and `run_command`.
-- [ ] Router account, find, status and server methods with their tests.
+- [x] `router.rs`: routing tests with fake services, then `AdminRouter::run` and `run_command`.
+- [x] Router account, find, status and server methods with their tests.
+- [ ] Heal, Quest (accept and finish), GrantProduct (recharge) and UnlockMap ops (`admin.proto`
+  5, 6, 12 and 13; `RunOpRequest` 14, 15, 20 and 21): their nodes, router rows, `convert.rs`
+  mappings and CLI commands (after 034's executors and 064's `grant_product`).
 - [ ] Export and import tests, then both flows (needs 028's hold and 029's block delete).
 - [ ] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
   the methods, rpcs and CLI commands (after 023's settings and audit subjects).
@@ -1197,18 +1223,22 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   commands (after 015's and 029's dead-letter subjects).
 - [ ] `proto_op`: router tests with fake gates, then the method, rpcs and CLI commands (after
   026's `proto.*` subjects).
-- [ ] `crates/open-shen-admin-api`: proto, `build.rs`, crate; workspace dependency lines in
+- [x] `crates/open-shen-admin-api`: proto, `build.rs`, crate; workspace dependency lines in
   sorted position.
-- [ ] `open-shen-admin`: `auth.rs`, `tls.rs` and config validation tests, then the interceptor
+- [x] `open-shen-admin`: `auth.rs`, `tls.rs` and config validation tests, then the interceptor
   and the TLS listener.
-- [ ] `status.rs` and `convert.rs` tests, then the mappings; `service.rs` and `run`; the round
+- [x] `status.rs` and `convert.rs` tests, then the mappings; `service.rs` and `run`; the round
   trip test.
-- [ ] `open-shen-cli`: args and output tests, then `main.rs`.
-- [ ] Create both `INDEX.md` files with the in-game items; run the full gate.
+- [x] `open-shen-cli`: args and output tests, then `main.rs`.
+- [x] Create both `INDEX.md` files with the in-game items; run the full gate.
 
 ## Open questions
 
-None.
+- `create_account` with a non-empty permission set: the plan guards only `set_permissions` and
+  `replace_permissions`. Built (agent pick): the new set passes the grant guard against an empty
+  current set, since a holder of `admin.account.create` could otherwise mint a `*` account and log
+  in with it. Pending a human answer: keep the guard (recommended), or drop it and rely on the
+  create node alone.
 
 ## Progress
 
@@ -1237,3 +1267,46 @@ None.
 - [11-19-2026] (09:56:00) `GodmodeOp { bool on = 1; }` and `AdminOp.godmode = 14` added on
   `feat/game-godmode` for 034's `godmode` command, as designed above; the router audits it as
   `godmode`.
+- [11-19-2026] (19:51:18) Slice A on `feat/admin-core`, the admin path end to end with the account
+  and server methods. Built: `KickOp` (7), `OnlineCountOp` (8), `AnnounceOp` (9) and `SendMailOp`
+  (10) in `admin.proto`, routed to node's kick and count, the announce topic and the uid's multi
+  partition (`mail.send`); `AdminRequest.region`; `RunCommandRsp.game_retcode` (5), so a run reply
+  rebuilds the game's error as a command reply does; `AdminError::NotFound`; `nodes.rs`
+  (`op_node`, `required_nodes`, `AdminNode`, `check_grant`); `run_command`, `create_account`,
+  `set_permissions`, `get_account`, `find_players`, `player_status` and `list_servers`, each
+  audited (account rows name the account in `op`, never the password); the admin-api crate
+  with only those rpcs and the built `RunOp` variants (the other numbers held); the admin server
+  (tokens, TLS, interceptor, status and convert mappings, ping and node presence) and the CLI
+  (`account create|get|permissions`, `player find|status|give|tp|spawn|setprop|kick|mail|godmode`,
+  `server list|count|announce`, `run`). Agent picks: ring instead of aws-lc (the workspace's
+  provider); `AdminRouter::new(broker)` keeps its one argument, so the game's console needs no
+  change; `run_command` takes the caller and region like the other methods; `create_account`
+  passes a non-empty set through the grant guard, since a create holder could otherwise mint a
+  `*` account and log in with it. Not built (later slices): the heal, quest, recharge and unlock
+  map ops (no game executor yet; 5, 6, 12 and 13 held), an offline grant through multi's
+  `offline_op.add` (built in the first review fixes below, once main served it), export and
+  import, audit read,
+  maintenance and the bulk replace, bans, deletes and reactivation, global mail and the calendar,
+  the offline op kinds, the dead-letter list and `proto_op`. The facade gained the `admin`
+  feature and `servers::admin` (its server-library test requires them); starting admin in the
+  all-in-one and the compose `admin` and `cli` services (022, 038) wait for their own tasks.
+- [11-19-2026] (20:35:31) First review fixes on `feat/admin-core`, after merging main (which
+  catalogues and serves multi's `offline_op.add`). An offline `GrantItems` (absent, save-wait, or
+  a second `NotHere`) goes to `R.multi.{part}.offline_op.add` as `OfflineOp { grant_items }`
+  under the `GM` action reason and answers "queued for next login"; `PLAYER_NOT_EXIST` there is
+  `NotFound`. `AdminErrorCode` gained `NOT_FOUND` (8), `UNAVAILABLE` (9) and `TIMEOUT` (10), and
+  `PLAYER_OFFLINE` carries the uid in `game_retcode`, so every `AdminError` survives a game reply
+  (`Unavailable` and `Timeout` now hold a `String`). `required_nodes` asks only the op's node for
+  `OnlineCount` and `Announce`, whatever the target. The CLI quotes each `run` word and refuses
+  endpoints with userinfo; the generated certificate pair is staged under temporary names. Not
+  built: the compare-and-set on `set_permissions` (the read, guard and write are not tied
+  together, so a concurrent raise of the account's set can be overwritten). It needs an
+  `expected_permissions` on `SetPermissionsReq` and an `UPDATE ... WHERE permissions = expected` in
+  the account store, outside sdk's handler; follow-up for 023.
+- [11-19-2026] (21:05:05) Second review fixes on `feat/admin-core`. The generated certificate pair
+  is staged under names unique to the certificate and hard-linked into place, so another admin's
+  file is never replaced and a run that loses the race loads the winner's pair; a start that
+  finds `cert.pem` with the staged key of a killed run links it as `key.pem`. An offline grant
+  draws its own `request_id` and resends once under it on a timeout or `Unavailable`. Tests now
+  cover a grant queued after a second `NotHere` and multi's `PLAYER_NOT_EXIST` and
+  `OFFLINE_OP_FULL_LENGTH` answers.

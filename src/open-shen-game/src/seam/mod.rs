@@ -61,6 +61,7 @@ fn build(r: &mut Registrar) {
         r.on_intent(crate::console::chat::on_contact_message);
         let login = open_shen_ecs::prelude::PlayerPhase::Login;
         r.on_player(login, crate::console::chat::on_login);
+        crate::multi::social::register(r);
     }
 }
 

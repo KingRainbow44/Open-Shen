@@ -60,7 +60,13 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::SetProp(op)) => set(world, player, op),
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
-        None => Err(ExecError::WrongServer),
+        Some(
+            admin_op::Op::Kick(_)
+            | admin_op::Op::OnlineCount(_)
+            | admin_op::Op::Announce(_)
+            | admin_op::Op::SendMail(_),
+        )
+        | None => Err(ExecError::WrongServer),
     }
 }
 

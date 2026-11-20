@@ -24,6 +24,15 @@ message AddBlacklistReq
   field 2 other uint32 implicit
 message AddBlacklistRsp
   field 1 retcode int32 implicit
+message AddMatchUnitReq
+  field 1 kind MatchKindBin implicit
+  field 2 target_id uint32 implicit
+  field 3 players MatchPlayerInfo repeated
+  field 4 wants_host bool implicit
+  field 5 gcg GcgMatchDeck implicit
+message AddMatchUnitRsp
+  field 1 retcode int32 implicit
+  field 2 estimate_ms uint64 implicit
 message AddOfflineOpReq
   field 1 uid uint32 implicit
   field 2 op OfflineOp implicit
@@ -47,8 +56,15 @@ message AdminOp
   field 2 teleport TeleportOp implicit oneof op
   field 3 spawn SpawnOp implicit oneof op
   field 4 set_prop SetPropOp implicit oneof op
+  field 7 kick KickOp implicit oneof op
+  field 8 online_count OnlineCountOp implicit oneof op
+  field 9 announce AnnounceOp implicit oneof op
+  field 10 send_mail SendMailOp implicit oneof op
   field 11 custom CustomOp implicit oneof op
   field 14 godmode GodmodeOp implicit oneof op
+message AnnounceOp
+  field 1 text string implicit
+  field 2 seconds uint32 implicit
 message AnnouncedHomeBody
   field 1 owner_uid uint32 implicit
   field 2 home_epoch fixed64 implicit
@@ -147,6 +163,11 @@ message CommandServersReq
 message CommandServersRsp
   field 1 retcode int32 implicit
   field 2 server_ids uint32 repeated
+message ConfirmMatchReq
+  field 1 uid uint32 implicit
+  field 2 agree bool implicit
+message ConfirmMatchRsp
+  field 1 retcode int32 implicit
 message CreateAccountReq
   field 1 username string implicit
   field 2 email string implicit
@@ -251,6 +272,9 @@ message GachaRecordData
 message GamePayload
   field 1 kind uint32 implicit
   field 2 body bytes implicit
+message GcgMatchDeck
+  field 1 deck bytes implicit
+  field 2 ai_deck_id uint32 implicit
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key
@@ -275,6 +299,18 @@ message GetMailsReq
 message GetMailsRsp
   field 1 retcode int32 implicit
   field 2 mails open_shen.common.MailBin repeated
+message GetMpStatusListReq
+  field 1 viewer uint32 implicit
+  field 2 blacklist uint32 repeated
+message GetMpStatusListRsp
+  field 1 retcode int32 implicit
+  field 2 listings MpListingBin repeated
+message GetMpStatusReq
+  field 1 uid uint32 implicit
+message GetMpStatusRsp
+  field 1 retcode int32 implicit
+  field 2 listing MpListingBin implicit
+  field 3 host MpListingBin implicit
 message GetPlayerBriefsReq
   field 1 viewer uint32 implicit
   field 2 uids uint32 repeated
@@ -332,6 +368,7 @@ message IssueAuthkeyRsp
   field 1 retcode int32 implicit
   field 2 authkey string implicit
   field 3 expires_at_ms uint64 implicit
+message KickOp
 message KickPlayerNotify
   field 1 uid uint32 implicit
   field 2 reason uint32 implicit
@@ -462,6 +499,60 @@ message LookupBlueprintReq
 message LookupBlueprintRsp
   field 1 retcode int32 implicit
   field 2 blueprint open_shen.common.BlueprintBin implicit
+message MatchAgreed
+  field 1 team_id uint32 implicit
+  field 2 agreed uint32 repeated
+message MatchDismissed
+  field 1 team_id uint32 implicit
+  field 2 reason MatchRemoveReason implicit
+  field 3 uids uint32 repeated
+  field 4 requeued bool implicit
+message MatchGuestAgreed
+  field 1 host_uid uint32 implicit
+  field 2 guest_uid uint32 implicit
+message MatchGuestOffered
+  field 1 host_uid uint32 implicit
+  field 2 deadline_ms uint64 implicit
+message MatchHost
+message MatchMemberNotify
+  field 1 host_uid uint32 implicit
+  field 2 uid uint32 implicit
+  field 3 joined bool implicit
+message MatchPlayerInfo
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 level uint32 implicit
+  field 4 world_level uint32 implicit
+  field 5 blacklist uint32 repeated
+  field 6 name_card_id uint32 implicit
+  field 7 signature string implicit
+  field 8 head_avatar_id uint32 implicit
+  field 9 head_costume_id uint32 implicit
+message MatchRemoved
+  field 1 reason MatchRemoveReason implicit
+message MatchRequeued
+message MatchResultNotify
+  field 1 uid uint32 implicit
+  field 2 started MatchStarted implicit oneof event
+  field 3 host MatchHost implicit oneof event
+  field 4 offered MatchGuestOffered implicit oneof event
+  field 5 guest_agreed MatchGuestAgreed implicit oneof event
+  field 6 team_confirm MatchTeamConfirm implicit oneof event
+  field 7 agreed MatchAgreed implicit oneof event
+  field 8 dismissed MatchDismissed implicit oneof event
+  field 9 formed MatchTeamFormed implicit oneof event
+  field 10 removed MatchRemoved implicit oneof event
+  field 11 requeued MatchRequeued implicit oneof event
+message MatchStarted
+  field 1 estimate_ms uint64 implicit
+message MatchTeamConfirm
+  field 1 team_id uint32 implicit
+  field 2 match_id uint32 implicit
+  field 3 deadline_ms uint64 implicit
+  field 4 members MatchPlayerInfo repeated
+message MatchTeamFormed
+  field 1 team_id uint32 implicit
+  field 2 members uint32 repeated
 message MpApplyReq
   field 1 kind ApplyKind implicit
   field 2 applicant_uid uint32 implicit
@@ -481,6 +572,19 @@ message MpApplyRsp
   field 2 outcome ApplyOutcome implicit
   field 3 reason uint32 implicit
   field 4 target_nickname string implicit
+message MpListingBin
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 level uint32 implicit
+  field 4 world_level uint32 implicit
+  field 5 head_avatar_id uint32 implicit
+  field 6 head_costume_id uint32 implicit
+  field 7 name_card_id uint32 implicit
+  field 8 signature string implicit
+  field 9 setting MpSettingKind implicit
+  field 10 guests uint32 repeated
+  field 11 host_uid uint32 implicit
+  field 12 blacklist uint32 repeated
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit
@@ -505,6 +609,7 @@ message OfflineOpData
 message OfflineOpNotify
   field 1 uid uint32 implicit
   field 2 seq uint64 implicit
+message OnlineCountOp
 message OnlineCountReq
 message OnlineCountRsp
   field 1 retcode int32 implicit
@@ -653,6 +758,13 @@ message RemoveCalendarEntriesReq
 message RemoveCalendarEntriesRsp
   field 1 retcode int32 implicit
   field 2 revision uint64 implicit
+message RemoveMatchUnitReq
+  field 1 uid uint32 implicit
+  field 2 reason MatchRemoveReason implicit
+message RemoveMatchUnitRsp
+  field 1 retcode int32 implicit
+message RemoveMpStatusNotify
+  field 1 uid uint32 implicit
 message ReplacePermissionsReq
   field 1 from string implicit
   field 2 to string implicit
@@ -673,6 +785,7 @@ message RunCommandRsp
   field 2 error AdminErrorCode implicit
   field 3 message string implicit
   field 4 output string repeated
+  field 5 game_retcode int32 implicit
 message SaveBlocksReq
   field 1 uid uint32 implicit
   field 2 blocks BlockData repeated
@@ -713,6 +826,12 @@ message SendGlobalMailRsp
   field 2 id uint32 implicit
 message SendMail
   field 1 mail open_shen.common.MailBody implicit
+message SendMailOp
+  field 1 title string implicit
+  field 2 content string implicit
+  field 3 sender string implicit
+  field 4 items open_shen.common.ItemCount repeated
+  field 5 expire_days uint32 implicit
 message SendMailReq
   field 1 to_uid uint32 implicit
   field 2 mail open_shen.common.MailBody implicit
@@ -799,6 +918,11 @@ message SpawnOp
   field 2 id uint32 implicit
   field 3 count uint32 implicit
   field 4 level uint32 implicit
+message SyncMatchUnitReq
+  field 1 uid uint32 implicit
+  field 2 players MatchPlayerInfo repeated
+message SyncMatchUnitRsp
+  field 1 retcode int32 implicit
 message TeleportOp
   field 1 scene_id uint32 implicit
   field 2 x float implicit
@@ -861,6 +985,8 @@ message UpdateMailsRsp
   field 1 retcode int32 implicit
   field 2 mail_ids uint32 repeated
   field 3 mails open_shen.common.MailBin repeated
+message UpdateMpStatusNotify
+  field 1 listing MpListingBin implicit
 message UpdatePlayerBriefNotify
   field 1 uid uint32 implicit
   field 2 brief open_shen.common.PlayerBrief implicit
@@ -893,6 +1019,9 @@ enum AdminErrorCode
   value 5 ADMIN_ERROR_CODE_BAD_ARGUMENT
   value 6 ADMIN_ERROR_CODE_PERMISSION_DENIED
   value 7 ADMIN_ERROR_CODE_PLAYER_OFFLINE
+  value 8 ADMIN_ERROR_CODE_NOT_FOUND
+  value 9 ADMIN_ERROR_CODE_UNAVAILABLE
+  value 10 ADMIN_ERROR_CODE_TIMEOUT
 enum AppendResult
   value 0 APPEND_RESULT_NONE
   value 1 APPEND_RESULT_APPENDED
@@ -953,6 +1082,28 @@ enum MailUpdateOp
   value 2 MAIL_UPDATE_OP_STAR
   value 3 MAIL_UPDATE_OP_UNSTAR
   value 4 MAIL_UPDATE_OP_DELETE
+enum MatchKindBin
+  value 0 MATCH_KIND_BIN_NONE
+  value 1 MATCH_KIND_BIN_DUNGEON
+  value 2 MATCH_KIND_BIN_MP_PLAY
+  value 3 MATCH_KIND_BIN_GENERAL
+  value 4 MATCH_KIND_BIN_GCG
+enum MatchRemoveReason
+  value 0 MATCH_REMOVE_REASON_NONE
+  value 1 MATCH_REMOVE_REASON_CANCELLED
+  value 2 MATCH_REMOVE_REASON_LOGOUT
+  value 3 MATCH_REMOVE_REASON_INTERRUPTED
+  value 4 MATCH_REMOVE_REASON_REFUSED
+  value 5 MATCH_REMOVE_REASON_CONFIRM_TIMEOUT
+  value 6 MATCH_REMOVE_REASON_FINISHED
+  value 7 MATCH_REMOVE_REASON_TIMEOUT
+  value 8 MATCH_REMOVE_REASON_FAILED
+  value 9 MATCH_REMOVE_REASON_TRANSFERRED
+enum MpSettingKind
+  value 0 MP_SETTING_KIND_NONE
+  value 1 MP_SETTING_KIND_REFUSE
+  value 2 MP_SETTING_KIND_ASK
+  value 3 MP_SETTING_KIND_FREE
 enum PeerEditKind
   value 0 PEER_EDIT_KIND_NONE
   value 1 PEER_EDIT_KIND_ASK
