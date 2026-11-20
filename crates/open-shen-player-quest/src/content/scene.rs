@@ -101,7 +101,7 @@ pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> 
     };
     let scene_id = SceneId(u32::try_from(scene).ok()?);
     let center = match content.param_str.trim().strip_prefix('[') {
-        Some(placed) => placed_center(placed)?,
+        Some(placed) => placed_point(placed)?.0,
         None => (WorldReads::of(world).dummy_point)(world, scene_id, &content.param_str)?,
     };
 
@@ -112,18 +112,26 @@ pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> 
     })
 }
 
-/// The part after `[`: `3_14832:2449.336,194.600,-2011.861]`.
-fn placed_center(placed: &str) -> Option<Vec3> {
+/// The part after `[`: `3_14832:2449.336,194.600,-2011.861]`, and the rotation when one follows.
+pub(crate) fn placed_point(placed: &str) -> Option<(Vec3, Option<Vec3>)> {
     let (_, coords) = placed.strip_suffix(']')?.split_once(':')?;
     let axes: Vec<f32> = coords
         .split(',')
         .map(|axis| axis.trim().parse().ok())
         .collect::<Option<_>>()?;
-    let ([x, y, z] | [x, y, z, _, _, _]) = axes[..] else {
-        return None;
-    };
 
-    Some(Vec3 { x, y, z })
+    match axes[..] {
+        [x, y, z] => Some((Vec3 { x, y, z }, None)),
+        [x, y, z, rx, ry, rz] => {
+            let rot = Vec3 {
+                x: rx,
+                y: ry,
+                z: rz,
+            };
+            Some((Vec3 { x, y, z }, Some(rot)))
+        }
+        _ => None,
+    }
 }
 
 pub(super) fn leave_scene_range(

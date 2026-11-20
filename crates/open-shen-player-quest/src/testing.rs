@@ -37,7 +37,8 @@ use crate::intent::{
     ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
     NotifyGroupLua, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
     RegisterDailyTaskGroups, RegisterDynamicGroup, ReviveTeam, SetGameTime, SetSceneTag,
-    SetWeatherArea, UnregisterDailyTaskGroups, UnregisterDynamicGroup, UnregisterQuestSceneRange,
+    SetWeatherArea, TransferToScenePoint, UnregisterDailyTaskGroups, UnregisterDynamicGroup,
+    UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -1145,6 +1146,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<ReviveTeam>);
+        registrar.on_intent(log_intent::<TransferToScenePoint>);
     },
 };
 

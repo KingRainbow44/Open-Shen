@@ -74,9 +74,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
-  `param_str` carries, or the scene dummy point it names), `ENTER_MY_WORLD`,
-  `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
-  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
+  `param_str` carries, read by `placed_point`, or the scene dummy point it names),
+  `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
+  `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
@@ -204,7 +204,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `RefreshGroupMonster`, `RegisterDynamicGroup` with `InitSuite`,
   `UnregisterDynamicGroup` with `GroupUnload`, `RefreshWorldQuestFlowSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
-  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`.
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`, `ReviveTeam` with `TeamRefill`, and the
+  talk exec's `TransferToScenePoint` with `ScenePoint`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` trial cleanup (before the
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
@@ -288,13 +289,16 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
-  and `NOTIFY_GROUP_LUA` and `SET_GAME_TIME` as world intents), `NpcTalkReq` (no scene `FAIL`,
+  and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME` and `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
+  a 7.2 placed one, as world intents), `NpcTalkReq` (no scene `FAIL`,
   the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
   - [ ] **In-game:** finish a talk whose finish execs notify a group (the 7.2 data has 38) or set
     the game time; the group's quest gadgets change, or the sky jumps to the new hour.
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
+  - [ ] **In-game:** once main 10003 is startable, finish its talk 1000312; a loading screen
+    plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, the
   world intents it logs, and `run_exec`.
