@@ -31,7 +31,7 @@ pub struct TowerRecords {
 pub struct FloorRecord {
     /// Level index, 1 to 3, to its best stars.
     pub levels: BTreeMap<u32, StarMask>,
-    /// 0, 3, 6 or 9: the highest star chest claimed.
+    /// Index of the highest chest claimed, 0 for none: 1 is the 3-star chest, 3 the 9-star.
     pub star_reward_progress: u32,
 }
 

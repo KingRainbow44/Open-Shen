@@ -15,7 +15,7 @@ use tracing::warn;
 use crate::record::TowerRecords;
 use crate::{TowerFloorId, handlers};
 
-/// The star chests of a floor, by the stars each needs.
+/// The stars each floor chest needs; a chest's official index is its position plus one.
 pub const STAR_TIERS: [u32; 3] = [3, 6, 9];
 
 /// The `tier`-star chest (3, 6 or 9) of a floor in a schedule.
@@ -67,7 +67,7 @@ fn first_set(preferred: Option<RewardId>, fallback: RewardId) -> Option<RewardId
         .find(|reward| reward.0 != 0)
 }
 
-/// Official `getFloorStarReward`: every reached tier above the progress in one claim.
+/// Official `getFloorStarReward`: every reached chest whose index is above the progress.
 pub fn claim_star_rewards(
     world: &mut World,
     player: Entity,
@@ -96,12 +96,13 @@ pub fn claim_star_rewards(
     let stars = record.stars();
     let reached = STAR_TIERS
         .into_iter()
-        .filter(|&tier| tier > record.star_reward_progress && tier <= stars);
+        .zip(1..)
+        .filter(|&(tier, index)| index > record.star_reward_progress && tier <= stars);
     let mut rewards = Vec::new();
     let mut progress = record.star_reward_progress;
-    for tier in reached {
+    for (tier, index) in reached {
         rewards.push(star_reward(tables, sched, floor, tier).ok_or(Retcode::NOT_FOUND_CONFIG)?);
-        progress = tier;
+        progress = index;
     }
     if rewards.is_empty() {
         return Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD);
@@ -243,12 +244,12 @@ mod tests {
 
         assert_eq!(claimed, Ok(()));
         assert_eq!(harness.count(GEM), 11);
-        assert_eq!(progress(&harness, FLOOR_3), 6);
+        assert_eq!(progress(&harness, FLOOR_3), 2);
         let notify = harness.sent_of::<TowerFloorRecordChangeNotify>();
         let record = &notify[0].tower_floor_record_list[0];
         assert_eq!(
             (record.floor_id, record.floor_star_reward_progress),
-            (FLOOR_3, 6)
+            (FLOOR_3, 2)
         );
     }
 
@@ -264,7 +265,7 @@ mod tests {
         assert_eq!(first, Ok(()));
         assert_eq!(second, Err(Retcode::TOWER_NO_FLOOR_STAR_RECORD));
         assert_eq!(harness.count(GEM), 111);
-        assert_eq!(progress(&harness, FLOOR_3), 9);
+        assert_eq!(progress(&harness, FLOOR_3), 3);
     }
 
     #[test]
