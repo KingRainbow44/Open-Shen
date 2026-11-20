@@ -80,8 +80,8 @@ pub use revive::{
 };
 pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
 pub use stamina::{
-    StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_stamina, set_limit,
-    set_temporary_stamina,
+    StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
+    change_stamina, set_limit, set_temporary_stamina,
 };
 
 /// The game's `RANK_COMBAT`; a test pins it to the game's burst table.

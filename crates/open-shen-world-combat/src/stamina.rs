@@ -184,13 +184,14 @@ pub fn change_stamina(
     new.cur_persist
 }
 
-/// Official `Avatar::changeStamina`: `change_stamina`, then the drown check for `avatar`.
-pub(crate) fn change_avatar_stamina(
+/// Official `Avatar::changeStamina`: at zero stamina, drowns the team if swimming or forced.
+pub fn change_avatar_stamina(
     world: &mut World,
     player: Entity,
     avatar: Entity,
     delta: i32,
     reason: StaminaReason,
+    force_zero_die: bool,
 ) -> StaminaValue {
     let after = change_stamina(world, player, delta, reason);
 
@@ -203,7 +204,7 @@ pub(crate) fn change_avatar_stamina(
             .0
             .saturating_add(stamina.cur_temporary.0)
     });
-    if swimming && left == Some(0) {
+    if (force_zero_die || swimming) && left == Some(0) {
         drown_team(world, player);
     }
 
@@ -338,7 +339,7 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         }
         TickKind::SwimDash => {
             let cost = hundredths(costs.swim_dash_per_second * tick);
-            change_avatar_stamina(world, player, avatar, -cost, StaminaReason::Motion);
+            change_avatar_stamina(world, player, avatar, -cost, StaminaReason::Motion, false);
         }
         TickKind::Hold => {}
         TickKind::Recover => {
@@ -578,7 +579,14 @@ pub(crate) fn on_entity_move(
     // Official keeps the new state first and charges even a zero cost: it runs the drown check.
     if let Some(cost) = cost {
         let delta = hundredths(cost.delta);
-        change_avatar_stamina(world, ctx.player, avatar, delta, StaminaReason::Motion);
+        change_avatar_stamina(
+            world,
+            ctx.player,
+            avatar,
+            delta,
+            StaminaReason::Motion,
+            false,
+        );
     }
 
     keep
@@ -636,6 +644,7 @@ pub(crate) fn on_stamina_step(
         avatar,
         -hundredths(cost),
         StaminaReason::Motion,
+        false,
     );
     rsp(Retcode::SUCC)
 }
@@ -1057,6 +1066,25 @@ mod tests {
         assert_eq!(current(&scene), stamina(0, 0));
         assert_eq!(life(&scene, fielded), LifeState::Alive);
         assert_eq!(life(&scene, other), LifeState::Alive);
+    }
+
+    #[test]
+    fn a_forced_zero_die_cost_drowns_the_team_on_land() {
+        let mut scene = Scene::new();
+        let [fielded, other] = team_in(&mut scene, MotionState::CLIMB, stamina(50, 0));
+
+        let player = scene.player;
+        change_avatar_stamina(
+            &mut scene.world,
+            player,
+            fielded,
+            -50,
+            StaminaReason::Motion,
+            true,
+        );
+
+        assert_eq!(life(&scene, fielded), LifeState::Dead);
+        assert_eq!(life(&scene, other), LifeState::Dead);
     }
 
     #[test]
