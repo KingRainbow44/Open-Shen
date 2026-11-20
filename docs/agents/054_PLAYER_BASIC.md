@@ -1675,3 +1675,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
 - [11-20-2026] (02:31:16) `basic/time.rs`'s `FirstLogin` hook sets `IS_GAME_TIME_LOCKED` and
   `IS_WEATHER_LOCKED` to 1, silently (official `PlayerBasicComp::onFirstLogin`); world-scene locks
   the clock and weather to match.
+- [11-20-2026] (07:25:28) From 026's `fix/gate-openstate-burst`: the cmd id 6949 frames are
+  `GetWidgetQuickSlotListReq`. Measured against the 7.2 client, one `openstate all` on a fresh
+  account in the opening quests draws 484 of them within 234 ms; gate now follows official's 500
+  frames per 5 s and keeps the session on a flood, so `set_many` needs no further batching.

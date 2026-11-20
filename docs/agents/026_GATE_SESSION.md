@@ -1139,11 +1139,21 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   once, a window judged by the first frame past its end with the limit pro-rated. The earlier
   design's claim that official disconnects was wrong: official logs, reports to the game and keeps
   the session, so a flood now `warn!`s and keeps it, and `close_on_packet_flood` (off) restores
-  the close. Prompted by 034's `openstate all`: the 7.2 client answered it with about 250 empty
-  `GetWidgetQuickSlotListReq` (6949, mapped by 009 in the same change) inside a second, which the
-  old 300 a second sliding count closed on. Tests seen failing on `todo!()` stubs first:
+  the close. Prompted by 034's `openstate all`: the 7.2 client answered it with a burst of empty
+  `GetWidgetQuickSlotListReq` (6949, mapped by 009 in the same change), which the old 300 a second
+  sliding count closed on after 227 of them (287 in an earlier run), so the log never showed the
+  whole burst. Tests seen failing on `todo!()` stubs first:
   `limits.rs`'s six window tests and `inbound.rs`'s `a_flood_keeps_the_session_by_default`,
   `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`
   and `a_frame_that_does_not_open_is_not_counted`. Not built: official's `ServerLogNotify` to the
   client on a flood, and its per-cmd limits (079#gate-per-command-frequency-limits). The burst
   check is the unticked `openstate all` item in `src/open-shen-game/src/console/INDEX.md`.
+- [11-20-2026] (07:25:28) `fix/gate-openstate-burst` review fixes: measured against the 7.2 client
+  on this branch, `openstate all` on a fresh account in the opening quests drew 484
+  `GetWidgetQuickSlotListReq` (none in a union) within 234 ms, and the gate logged `519 frames
+  inside 5.110716755s, over the rate limit, kept (1 so far)` and kept the session, so the burst
+  alone nearly fills official's 500 per 5 s. The console `openstate all` check now expects that
+  line; the peak checks expect no `over the rate limit` line instead of a peak under
+  `packets_per_window`, since a judged window can run past `window_ms`. `limits.rs` drops
+  `the_openstate_burst_stays_under_the_official_defaults`, which modelled a guessed burst. The
+  default of `close_on_packet_flood` is Open question 2.
