@@ -11,7 +11,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{PlatformPoint, ResourcePack, SceneRouteType};
 use open_shen_types::{SceneId, Uid, Vec3};
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
+use open_shen_world_group::event::{GroupEvent, GroupTarget, raise_now};
 use open_shen_world_group::group::FromGroup;
 use open_shen_world_scene::aoi::{SceneSight, viewers_of};
 use open_shen_world_scene::entity::Transform;
@@ -515,7 +515,7 @@ fn check_reach_and_stop(
     }
 }
 
-/// Official `checkReachTrigger` and `triggerReachEvent`: a point array names its array and point.
+/// Official `checkReachTrigger`: run before any stop notify; a point array names array and point.
 fn check_reach(
     world: &mut World,
     gadget: Entity,
@@ -551,9 +551,9 @@ fn check_reach(
         let target = GroupTarget::Group(from.group);
         if !only_arrival {
             let reach = GroupEvent::new(EventType::PlatformReachPoint, target, evt.clone());
-            raise(world, reach);
+            raise_now(world, reach);
         }
-        raise(
+        raise_now(
             world,
             GroupEvent::new(EventType::PlatformArrival, target, evt),
         );
@@ -1247,6 +1247,29 @@ mod tests {
         let held = platform(&harness, gadget);
         assert_eq!((held.run, held.start_index), (PlatformRun::Stopped, 4));
         assert_eq!(pos(&harness, gadget), Vec3::new(190.0, 0.0, 150.0));
+        assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_reach_stop_runs_its_triggers_before_the_stop_notify() {
+        let source = seelie_group().replace(
+            "Record(context, \"arrive \" .. evt.param3)",
+            "RecordSent(context, \"arrive \" .. evt.param3)",
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let gadget = harness.gadget(group, 1).unwrap();
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+        harness.sent_kinds();
+
+        start(&mut harness.world, gadget).unwrap();
+        harness.advance(Duration::from_secs(5));
+
+        let arrived = harness.log().pop().unwrap();
+        assert_eq!(arrived, "7 arrive 4 after PlatformStartRouteNotify");
         assert_eq!(harness.sent::<PlatformStopRouteNotify>().len(), 1);
     }
 

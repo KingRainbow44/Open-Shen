@@ -287,7 +287,8 @@ monster weapons and the monster death pipeline.
   `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
   route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
-  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A one
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group, run before the stop notify, and stops
+  at `reachStop` points. A one
   way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
   ignored), or ending on a point without one, it stays started at its last point, as official. Each
   view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which

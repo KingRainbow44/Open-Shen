@@ -515,6 +515,8 @@ pub enum GroupTarget {
 }
 
 pub fn raise(world: &mut World, event: GroupEvent);
+/// Runs now unless Lua is running (048's platform reach events).
+pub fn raise_now(world: &mut World, event: GroupEvent);
 ```
 
 The official server keeps a cached event queue per group and processes it at once unless that
@@ -1988,3 +1990,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [11-20-2026] (00:49:48) Human answer (2026-11-19) on flow gadget routes, "follow official":
   already as built (a disk `route_id` of 0 keeps the script's, `is_started` apart from
   `start_route`, `platform_info` read only for `MOVING_PLATFORM_USE_CONFIG`); nothing changed.
+- [11-20-2026] (00:58:10) For 048's platform reach order: `event::raise_now`, `raise` run at once
+  (official `Group::handleEvent`) unless Lua is running, when it queues as `handle_now` does.

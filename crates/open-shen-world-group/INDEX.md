@@ -29,8 +29,8 @@ and the save parts.
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
 - `src/error.rs`: `GroupError`.
-- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, and the published
-  events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
+- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
+  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
 - `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).

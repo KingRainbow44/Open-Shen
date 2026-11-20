@@ -888,8 +888,11 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   (official `checkReachTriggerAndCheckStop`), then stops the platform when a `reachStop` point was
   reached; `first_trigger_remains` clears once anything was recorded or stopped. Both events go to
   the gadget's group: `source_eid`, `source_name` the config id as text, `param1` the config id,
-  `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
-  stop notify goes out before the triggers' effects (agent; official runs the triggers first).
+  `param2` the route id, `param3` the point index (official `triggerReachEvent`), run at once
+  through 046's `raise_now` (official `Group::handleEvent`), so the triggers' effects go out
+  before the stop notify (human, 2026-11-19: official order). Inside a Lua call they still queue,
+  as official queues an event for a group already handling one; for another group official runs
+  it at once, which is not ported.
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
   platform arms its reach timer on first view; a view exit runs it too (official
   `onExitPlayerView`), only while the platform is still placed in its scene's sight: a despawn
@@ -2207,3 +2210,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   3 extended, each seen failing first but the destroy's check that its creator gets no disappear.
 - [11-20-2026] (00:45:02) Human answer (2026-11-19): `plan_changes_nothing_in_the_world` is
   dropped from the Tests list, never written.
+- [11-20-2026] (00:58:10) Human answer (2026-11-19) on the platform reach order, "official
+  order": `check_reach` raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` through 046's new
+  `raise_now`, so a reach stop's triggers run before `stop` sends `PlatformStopRouteNotify`. Test
+  `a_reach_stop_runs_its_triggers_before_the_stop_notify` (with a `RecordSent` probe in
+  `testing.rs`), seen failing first.

@@ -203,7 +203,37 @@ fn install_probes(vm: &mut Vm) -> Result<(), LuaError> {
             path: "probe".into(),
             message: error.to_string(),
         })?;
-    vm.install_global("Record", Value::Function(record))
+    vm.install_global("Record", Value::Function(record))?;
+
+    let record_sent = vm
+        .lua()
+        .create_function(|_, (context, tag): (Table, String)| {
+            let group: u32 = context.get("group_id")?;
+            host(&context, |world: &mut World| {
+                let line = format!("{group} {tag} after {}", pending_kinds(world));
+                world.resource_mut::<Log>().0.push(line);
+            })
+        })
+        .map_err(|error| LuaError::Runtime {
+            path: "probe".into(),
+            message: error.to_string(),
+        })?;
+    vm.install_global("RecordSent", Value::Function(record_sent))
+}
+
+/// The kinds still in the outbox, left there for the harness.
+fn pending_kinds(world: &mut World) -> String {
+    let mut outbox = world.resource_mut::<Outbox>();
+    let pending = outbox.take();
+    let kinds: Vec<String> = pending
+        .iter()
+        .map(|entry| format!("{:?}", entry.packet.kind()))
+        .collect();
+    for entry in pending {
+        outbox.send_packet(entry.to, entry.packet);
+    }
+
+    kinds.join(",")
 }
 
 pub(crate) fn table() -> VisionTable {
