@@ -37,12 +37,13 @@ pub(super) fn add_server_buff(
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::ability_invoke_entry::AbilityData;
-    use open_shen_resources::{ActionKind, ServerBuffParams};
+    use open_shen_resources::{ActionKind, ServerBuffParams, Site};
     use open_shen_types::UnixMillis;
     use open_shen_world_combat::ServerBuffs;
 
     use super::*;
 
+    use crate::exec::mixins::hook_ctx;
     use crate::exec::testing::{Stage, action, on_added};
     use crate::testing::{HEAL_BUFF, OWNER};
 
@@ -54,7 +55,7 @@ mod tests {
         stage
     }
 
-    fn add(buff: BuffId) -> open_shen_resources::Site {
+    fn add(buff: BuffId) -> Site {
         let params = ServerBuffParams {
             buff_id: buff.0,
             time_s: 5.0,
@@ -84,20 +85,23 @@ mod tests {
     }
 
     #[test]
-    fn add_server_buff_on_a_monster_does_nothing() {
+    fn add_server_buff_on_a_player_owned_gadget_does_nothing() {
         let mut stage = clocked_stage();
-        let (avatar, monster) = (stage.avatar, stage.monster);
-        let id = stage.ability(avatar, vec![(on_added(1), add(HEAL_BUFF))], &[]);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, Vec::new(), &[]);
+        let player = stage.harness.player(OWNER);
+        let gadget = stage.harness.world.spawn(ChildOf(player)).id();
+        let ctx = ExecCtx {
+            target: gadget,
+            ..hook_ctx(avatar, avatar, id, None)
+        };
+        let Site::Action(action) = add(HEAL_BUFF) else {
+            unreachable!()
+        };
 
-        stage.invoke(
-            avatar,
-            id,
-            on_added(1),
-            Some(monster),
-            AbilityData::default(),
-        );
+        add_server_buff(&mut stage.harness.world, &ctx, &action).unwrap();
 
-        assert_eq!(buffs(&stage, monster), []);
+        assert_eq!(buffs(&stage, gadget), []);
         assert_eq!(buffs(&stage, avatar), []);
     }
 }
