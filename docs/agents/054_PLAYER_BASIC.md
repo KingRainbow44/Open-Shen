@@ -668,6 +668,12 @@ pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenSta
 pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId>;
 /// Item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
+/// One change notify holding only the states that changed, none when nothing did.
+pub fn set_many(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+);
 ```
 
 - The server opens a closed row by itself when it has `defaultState`, or when it has conds and
@@ -690,6 +696,9 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
   level walk with no gain, so a finished ascension quest lifts the cap.
 - At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
   `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
+  `set_many` is for admin batches (034's `openstate all`, about 700 rows in 7.2): one
+  `OpenStateChangeNotify` with every changed entry, an `OpenStateChanged` per changed state, so
+  gate's packet frequency limit does not close the session. `set` is `set_many` of one entry.
 - A row with no cond and no `defaultState` stays closed until something sets it.
 - `SetOpenStateReq { key, value }` is the official `setOpenStateByClient`: a row missing from the
   pack or without `allowClientOpen` is `FAIL`, any other value is set as sent, and the response
@@ -1562,3 +1571,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   in `basic/mod.rs` (agent pick, kept): official 3.4 keeps `cur_persist_stamina_` in
   `PlayerBasicComp` and starts it at `getMaxStamina` in `onFirstLogin`, and world-combat's
   `set_limit` runs only after the login burst has read `Stamina`.
+- [11-19-2026] (22:37:11) Human request from the in-game session: `open_state::set_many` sends one
+  `OpenStateChangeNotify` with only the changed entries (none when nothing changed) and emits
+  `OpenStateChanged` per changed state; `set` is `set_many` of one entry, so its notify is
+  unchanged. Test seen failing on `todo!()` first:
+  `set_many_sends_one_notify_holding_only_the_changed_states`. `recheck` still sends one notify per
+  opened state, as official `setOpenState` does.
