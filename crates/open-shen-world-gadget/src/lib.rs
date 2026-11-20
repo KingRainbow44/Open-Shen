@@ -42,7 +42,7 @@ use tracing::debug;
 
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
-pub use death::{DieDrop, GadgetDied};
+pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
@@ -151,6 +151,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
+    world.init_resource::<death::GadgetDieHooks>();
     gather::schedule_respawns(world);
     let mut executors = world.resource_mut::<Executors>();
     executors

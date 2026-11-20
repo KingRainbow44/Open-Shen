@@ -74,8 +74,9 @@ monster weapons and the monster death pipeline.
     animates as in the official game (the recovered state values).
 - `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
   drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
-  gadget killed through its HP: the event, a gather point's refresh time, `VISION_DIE`, then
-  `ANY_GADGET_DIE` naming the killer.
+  gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
+  gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
+  naming the killer.
   - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it

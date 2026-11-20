@@ -31,6 +31,10 @@ pub struct GadgetDied {
 
 impl Event for GadgetDied {}
 
+/// Run while a gadget killed through its HP is still there; 053 runs its controller's `OnDie`.
+#[derive(Resource, Default)]
+pub struct GadgetDieHooks(pub Vec<fn(&mut World, Entity)>);
+
 /// Official `drop_id_`: the script's nonzero `drop_id`, never on a chest.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DieDrop(pub DropId);
@@ -63,6 +67,10 @@ pub(crate) fn on_creature_died(world: &mut World, died: &CreatureDied) {
         drop: world.get::<DieDrop>(died.entity).map(|drop| drop.0),
     };
     emit(world, event);
+    let hooks = world.resource::<GadgetDieHooks>().0.clone();
+    for hook in hooks {
+        hook(world, died.entity);
+    }
     // Official `GatherComp::setGatherTime`: a broken gather point respawns like a picked one.
     if let Some(from) = from
         && world.get::<Gather>(died.entity).is_some()
@@ -89,7 +97,7 @@ mod tests {
     use open_shen_world_scene::team::current_avatar;
 
     use super::*;
-    use crate::testing::{CRATE, HP_CHEST, Harness, ORE_VEIN, ORE_VEIN_POINT, OWNER};
+    use crate::testing::{CRATE, HP_CHEST, Harness, Log, ORE_VEIN, ORE_VEIN_POINT, OWNER};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
 
@@ -176,6 +184,29 @@ mod tests {
         assert_eq!(harness.log(), [format!("7 died 1 {}", OWNER.0)]);
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.contains(&(MemberKind::Gadget, ConfigId(1))));
+    }
+
+    fn probe_die_hook(world: &mut World, gadget: Entity) {
+        let there = world.get::<InScene>(gadget).is_some();
+        world
+            .resource_mut::<Log>()
+            .0
+            .push(format!("die hook {there}"));
+    }
+
+    #[test]
+    fn die_hooks_run_while_the_dead_gadget_is_still_there() {
+        let (mut harness, _, gadget) = loaded(&crate_with_drop());
+        harness
+            .world
+            .resource_mut::<GadgetDieHooks>()
+            .0
+            .push(probe_die_hook);
+
+        kill(&mut harness.world, gadget, HpReason::SubAbility, None);
+        harness.settle();
+
+        assert_eq!(harness.log(), ["die hook true", "7 died 1 0"]);
     }
 
     #[test]
