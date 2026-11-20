@@ -228,7 +228,7 @@ costume 0, so 3.4-shaped cards match it (agent), while any other picture keeps t
 costume. A zero `profile_picture_id` takes the 3.4 `avatar_id` path (official
 `setProfilePicture`). The special pictures the profile picture page lists come from
 `GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at
-5), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+14), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
