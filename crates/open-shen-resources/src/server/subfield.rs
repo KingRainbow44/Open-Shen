@@ -52,7 +52,7 @@ impl EntitySubfieldRow {
     }
 }
 
-/// `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`; empty when the pack has neither.
+/// `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`; empty when both are absent.
 #[derive(Debug, Default)]
 pub struct SubfieldDrops {
     bands: HashMap<DropSubfieldId, Vec<DropSubfieldRow>>,
