@@ -577,3 +577,6 @@ A pack of another format major is server startup behaviour, covered by
   `Presence::Optional`, and 053's catalogue pack test fails when it reads no `Scene/`, `Common/`,
   `Gadget/` or `Quest/` script, since `read_scripts` now returns an empty list for a pack without
   `Scripts/`. The regenerated chest lists are byte-identical from the 7.2.0 directory and zip.
+- [11-19-2026] (21:57:00) `PackError::Entry { path, key, message }` added for a bad entry of a keyed JSON file (an
+  object with no row index), displayed as `{path}: {key}: {message}`; 044's ability group loader
+  is its first user.

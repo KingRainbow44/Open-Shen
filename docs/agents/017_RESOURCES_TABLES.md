@@ -1122,3 +1122,5 @@ In-game checks:
   and `SceneRow::is_transient_dungeon` (a `SCENE_DUNGEON` row without
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`) for 039's tags and 057's points. Fixture, unit and real
   pack tests assert both.
+- [11-19-2026] (21:57:00) 056 now names the depot's group field `skillDepotAbilityGroup`, as 7.2 spells it; the
+  "056's `abilityGroup`" above predates that.

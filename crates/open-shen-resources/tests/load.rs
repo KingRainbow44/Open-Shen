@@ -1745,6 +1745,25 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
             .skill_depot_ability_group,
         "Avatar_Player_AbilityGroup_Boy_Wind"
     );
+    let lumine = avatar.skill_depots.get(SkillDepotId(701)).unwrap();
+    let group = avatar
+        .ability_groups
+        .get(&lumine.skill_depot_ability_group)
+        .unwrap();
+    let targets: Vec<_> = group
+        .target_abilities
+        .iter()
+        .map(|ability| ability.ability_name.as_str())
+        .collect();
+    assert_eq!(targets, ["Avatar_PlayerGirl_ExtraAttack_Common"]);
+    assert_eq!(avatar.ability_groups.len(), 748);
+    let fire = avatar.skill_depots.get(SkillDepotId(502)).unwrap();
+    assert!(
+        avatar
+            .ability_groups
+            .get(&fire.skill_depot_ability_group)
+            .is_none()
+    );
     assert_eq!(
         avatar.skill_depots.get(SkillDepotId(10501)).unwrap().skills,
         [SkillId(30501), SkillId(30502), SkillId(0), SkillId(30506)]

@@ -46,6 +46,11 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
   action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
   order for types and fields 3.4 lacks.
+- `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
+  name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
+  `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
+  one with it that fails to parse is a `PackError::Entry`, read into
+  `AvatarTables.ability_groups`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
@@ -79,8 +84,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,
   read into `SceneTables` when present.
 - `config.rs`: `ResourcesConfig`, the `[resources]` section with `path`, a directory or `.zip`.
-- `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`) and
-  `LoadError`.
+- `error.rs`: `PackError` (paths relative to the pack root, JSON line and column, `Zip`, `Entry`
+  for a bad entry of a keyed file) and `LoadError`.
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
