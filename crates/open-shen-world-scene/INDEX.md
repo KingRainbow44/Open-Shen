@@ -169,11 +169,15 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `scene_tags_reachable` (official `addSceneTag`'s lookup: a transient dungeon only while the
   owner is in it, a persistent one only once it has an `OwnedWorld.scenes` record),
   `set_scene_tag` and `change_level_tag` with their `SceneDataNotify` and
-  `LevelTagDataNotify`.
+  `LevelTagDataNotify`, and the terrain reload (each scene player jumps in place) after an op on
+  a tag without `isSkipLoading`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
   - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
     scene reloads in night lighting.
+  - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
+    `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
+    facing the same way, and the changed terrain shows without a relog.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).

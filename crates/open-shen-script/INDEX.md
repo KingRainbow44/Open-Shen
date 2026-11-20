@@ -147,8 +147,8 @@ unbound name.
     gadget 1717 turns to `GearStart`; cutscene 9 plays.
   - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676,
     z 4027) for the first time; its load trigger removes scene tags 1101, 1103 and 1105, adds
-    1102, 1104 and 1106. The forest shows its after state only after leaving and re-entering
-    scene 3, since the tags lack `isSkipLoading` and the terrain reload is not built. Waits on
+    1102, 1104 and 1106. The tags lack `isSkipLoading`, so a short loading screen plays and the
+    forest shows its after state with the avatar on the same spot. Waits on
     `GetHostQuestState` (player-quest bindings).
   - [ ] **In-game:** in the Scaramouche weekly boss domain (scene 20154, group 220154001), reach
     phase two, where the script swaps scene tag 1179 for 1180, then leave and enter the domain

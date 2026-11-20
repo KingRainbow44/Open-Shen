@@ -64,6 +64,8 @@ pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
 pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
+/// Scene 3's, off by default, and the only tag without `isSkipLoading`.
+pub(crate) const LOADING_TAG: SceneTagId = SceneTagId(104);
 pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
 pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
@@ -227,7 +229,7 @@ fn pack() -> ResourcePack {
                 ..SceneTagCond::default()
             })
             .collect(),
-        ..SceneTagRow::default()
+        is_skip_loading: true,
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
@@ -238,6 +240,10 @@ fn pack() -> ResourcePack {
             "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN",
         ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
+        SceneTagRow {
+            is_skip_loading: false,
+            ..tag(LOADING_TAG.0, SceneId(3), false, "")
+        },
         tag(LOCKED_WORLD_TAG.0, LOCKED_WORLD, true, ""),
         tag(DUNGEON_TAG.0, DUNGEON, false, ""),
     ];
