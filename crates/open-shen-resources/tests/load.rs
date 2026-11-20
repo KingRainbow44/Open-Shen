@@ -7,13 +7,13 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
     ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp,
-    ItemUseTarget, Lang, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
-    NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
-    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
-    QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind,
-    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin,
-    TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType,
-    ZONE_AMBUSH_MONSTER, key_hash,
+    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
+    MixinKind, MixinParams, NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir,
+    PackError, PathHash, PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType,
+    QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1245,6 +1245,13 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         defaults.non_humanoid_move_abilities.as_deref(),
         Some(&["Unique_AbilityCrash".to_owned()][..])
     );
+    assert_eq!(defaults.default_team_abilities.len(), 6);
+    assert!(
+        defaults
+            .default_team_abilities
+            .iter()
+            .all(|name| name.starts_with("TeamAbility_"))
+    );
     let hili = &ability.entities["BinOutput/Monster/ConfigMonster_Hili_None_01.json"];
     assert_eq!(hili.abilities.len(), 37);
     assert!(hili.abilities[0].light_weight_remove);
@@ -1287,10 +1294,16 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     );
 
     let mut kinds: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    let mut debt_limits = Vec::new();
     let mut total = 0;
     for config in ability.configs.iter() {
         for (_, site) in config.sites.iter() {
             total += 1;
+            if let Site::Mixin(mixin) = site
+                && let MixinParams::LimitHpDebts(limit) = &mixin.params
+            {
+                debt_limits.push(limit.clone());
+            }
             let (name, invalid) = match site {
                 Site::Action(action) if action.kind != ActionKind::Other => (
                     action.kind.type_name(),
@@ -1362,6 +1375,11 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
         .map(|(name, counts)| (name.to_owned(), counts))
         .collect();
     assert_eq!(kinds, expected);
+    let arlecchino = LimitHpDebtsParams {
+        max_hp_debt_ratio: Some(DynamicFloat::Key(key_hash("Max_Mark_HpDebts_Ratio"))),
+        hp_debt_tags: vec!["Arlecchino_HpDebtsMark".to_owned()],
+    };
+    assert_eq!(debt_limits, [arlecchino]);
 
     assert_eq!(ability.level_suppress.len(), 601);
     assert_eq!(
