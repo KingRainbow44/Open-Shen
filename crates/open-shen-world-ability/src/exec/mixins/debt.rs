@@ -90,7 +90,10 @@ fn switch_invoke(
 ) -> Result<(), ExecError> {
     // That layout is unverified on 7.2, so its tag can't decide a heal tag check.
     if holds(&mixin.predicates, PredicateKind::HealTag) {
-        debug!("{}: switch heal invoke left inert under a heal tag check", ctx.entity);
+        debug!(
+            "{}: switch heal invoke left inert under a heal tag check",
+            ctx.entity
+        );
         return Ok(());
     }
 
