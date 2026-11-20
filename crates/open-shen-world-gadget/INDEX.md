@@ -241,7 +241,7 @@ monster weapons and the monster death pipeline.
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
   Official `onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` with the old and new whole percent when its
-  tens digit changes, the old one kept as `LastHpPercent`.
+  tens digit changes, both from the HP the change carries.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it; an energy particle
     drops beside it, and hitting it further drops no second one.
   - [ ] **In-game:** fight a monster whose group script watches
