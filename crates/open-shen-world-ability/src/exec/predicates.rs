@@ -135,7 +135,7 @@ fn resolve_target(world: &World, ctx: &PredicateCtx, target: ActionTarget) -> Op
 }
 
 /// The team entity of the player owning `entity`, in `entity`'s scene.
-fn team_of(world: &World, entity: Entity) -> Option<Entity> {
+pub(crate) fn team_of(world: &World, entity: Entity) -> Option<Entity> {
     let (_, uid) = owner_of(world, entity)?;
     let scene = world.get::<InScene>(entity)?.scene;
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;

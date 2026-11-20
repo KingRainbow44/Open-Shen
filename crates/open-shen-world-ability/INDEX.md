@@ -60,7 +60,9 @@ authorities read.
   damage mixin holds an unread key or predicate (`ByHitBoxType`,
   `ByTargetForwardAndSelfPosition`), an attacker holds `ModifyDamageCountMixin`, the defender
   holds a shield mixin, or either holds a 7.2 mixin with no 3.4 hook that changes, absorbs or
-  rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack).
+  rejects a hit (`DEFENDER_7_2`, `ATTACKER_7_2`, audited against the whole 7.2 pack), or the
+  attacker's or defender's team entity holds `AreaLevelOverrideMixin` (walked as official
+  `AbilityGlobalSubShieldMixin` walks it).
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a hilichurl with a physical normal attack while an
     ability holding a `ModifyDamageMixin` for normal attacks is up; the HP bar drops by the
@@ -82,6 +84,10 @@ authorities read.
     `open_shen_world_combat=debug`, hit a monster while
     `TeamAbility_StarSuperconductor_Buff_AddHurt` is on the active avatar; the log says "a 7.2
     damage mixin has no 3.4 hook" and the HP bar moves by the client's numbers.
+  - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
+    `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team
+    ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not
+    modelled" and the HP bar moves by the client's numbers.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),

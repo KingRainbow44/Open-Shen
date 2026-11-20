@@ -16,7 +16,7 @@ use crate::exec::ExecCtx;
 use crate::exec::mixins::{
     MixinSlot, MixinSource, hook_ctx, hook_eval, modifier_config, slot_config,
 };
-use crate::exec::predicates::{PredicateCtx, run_predicates};
+use crate::exec::predicates::{PredicateCtx, run_predicates, team_of};
 use crate::ids::InstancedAbilityId;
 use crate::instance::Abilities;
 use crate::invoke::resolve;
@@ -46,6 +46,9 @@ const ATTACKER_7_2: [&str; 4] = [
     "ModifyNewElementReactionDamageMixin",
     "StarSuperconductorAddHurtDeltaMixin",
 ];
+
+/// 7.2 only: the 7.2 client swaps its area level for this mixin's; its damage use is unrecovered.
+const AREA_LEVEL_OVERRIDE: &str = "AreaLevelOverrideMixin";
 
 /// Official `AbilityMonsterDefendMixin`: a client number under this was a blocked hit.
 const BLOCKED_DAMAGE: f32 = 0.01;
@@ -145,6 +148,10 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
     if !recompute_on(world) {
         return;
     }
+    let sided = matches!(hook, MixinHook::HittingOther | MixinHook::BeingHit);
+    if sided && team_overrides_area_level(world, actor) {
+        calc.unresolved = Some("the team's area level override is not modelled");
+    }
     for slot in mixin_slots(world, actor) {
         let Some(config) = slot_config(world, actor, slot) else {
             continue;
@@ -214,6 +221,20 @@ fn run_mixins(world: &mut World, actor: Entity, hook: MixinHook, calc: &mut HitC
             _ => {}
         }
     }
+}
+
+/// Walks the player's team entity, as official `AbilityGlobalSubShieldMixin::onBeingHit` does.
+fn team_overrides_area_level(world: &World, actor: Entity) -> bool {
+    let Some(team) = team_of(world, actor) else {
+        return false;
+    };
+    mixin_slots(world, team).into_iter().any(|slot| {
+        let config = slot_config(world, team, slot);
+        let site = config
+            .as_ref()
+            .and_then(|config| config.sites.get(slot.local_id));
+        matches!(site, Some(Site::Mixin(mixin)) if &*mixin.type_name.0 == AREA_LEVEL_OVERRIDE)
+    })
 }
 
 /// Abilities, then server buff modifiers, then ability modifiers, each in list order.
@@ -293,6 +314,7 @@ fn check(
         target: Some(target),
         attack_angle: None,
         hit: Some(calc),
+        heal_tag: None,
     };
     if run_predicates(world, &predicate_ctx, &mixin.predicates) {
         Check::Apply
@@ -314,7 +336,6 @@ fn modify(
         value
             .as_ref()
             .map(|value| hook_eval(world, ctx, mixin, value))
-        heal_tag: None,
     };
     let hitting = hook == MixinHook::HittingOther;
     if hitting && let Some(value) = float(&params.damage_percentage) {
@@ -749,6 +770,31 @@ mod tests {
             in_modifier(&mut stage, avatar, name);
             assert_eq!(recompute(&mut stage, ability), None, "{name} in a modifier");
         }
+    }
+
+    /// `OWNER`'s team entity in the stage's scene, holding a mixin named `name`.
+    fn team_holding(stage: &mut Stage, name: &str) {
+        let scene = stage
+            .harness
+            .world
+            .get::<InScene>(stage.avatar)
+            .unwrap()
+            .scene;
+        let team = stage.harness.team_entity(crate::testing::OWNER, scene);
+        stage.ability(team, vec![(MIXIN, named(name))], &[]);
+    }
+
+    #[test]
+    fn a_team_area_level_override_keeps_the_client_damage() {
+        let mut stage = stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        team_holding(&mut stage, "AreaLevelOverrideMixin");
+        assert_eq!(recompute(&mut stage, ability), None);
+
+        let mut stage = self::stage();
+        let ability = abilities(&mut stage, Vec::new(), Vec::new());
+        team_holding(&mut stage, "AttachToStateIDMixin");
+        assert_eq!(recompute(&mut stage, ability), Some(100.0));
     }
 
     #[test]
