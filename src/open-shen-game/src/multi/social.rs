@@ -1,6 +1,7 @@
 //! The social glue: `SocialCall` against multi, the brief publish and the pushes' shapes.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use open_shen_ecs::prelude::{
     Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
@@ -254,19 +255,46 @@ fn done<R>(answered: Result<R, Retcode>) -> Result<SocialReply, Retcode> {
 }
 
 /// The friend list polls every few seconds, so a multi that is down would storm the log.
-static FAILURES: AtomicU32 = AtomicU32::new(0);
+const WARN_EVERY: Duration = Duration::from_secs(60);
 
-/// A success restarts the failure count, so the next outage logs from its first failure.
+static FAILURES: Mutex<FailureLog> = Mutex::new(FailureLog {
+    warned_at: None,
+    held: 0,
+});
+
+#[derive(Debug, Default)]
+struct FailureLog {
+    warned_at: Option<Instant>,
+    held: u32,
+}
+
+impl FailureLog {
+    /// `Some(failures held back since the last warning)` when this one should be logged.
+    fn note(&mut self, now: Instant) -> Option<u32> {
+        let quiet = self
+            .warned_at
+            .is_some_and(|at| now.duration_since(at) < WARN_EVERY);
+        if quiet {
+            self.held += 1;
+            return None;
+        }
+
+        self.warned_at = Some(now);
+        Some(std::mem::take(&mut self.held))
+    }
+}
+
 fn reached<R>(reply: Result<R, String>) -> Result<R, Retcode> {
-    let reached = reply.map_err(failed)?;
-    FAILURES.store(0, Ordering::Relaxed);
-    Ok(reached)
+    reply.map_err(failed)
 }
 
 fn failed(error: String) -> Retcode {
-    let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
-    if count == 1 || count.is_power_of_two() {
-        warn!("social call failed ({count} so far): {error}");
+    let held = FAILURES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .note(Instant::now());
+    if let Some(held) = held {
+        warn!("social call failed ({held} more since the last warning): {error}");
     }
 
     Retcode::SVR_ERROR
@@ -399,6 +427,20 @@ mod tests {
 
     const LOW: Uid = Uid(100_000_001);
     const HIGH: Uid = Uid(100_000_002);
+
+    #[test]
+    fn failures_warn_once_a_window_with_the_count_held_back() {
+        let mut log = FailureLog::default();
+        let start = Instant::now();
+        let second = Duration::from_secs(1);
+
+        assert_eq!(log.note(start), Some(0));
+        assert_eq!(log.note(start + second), None);
+        assert_eq!(log.note(start + WARN_EVERY - second), None);
+        assert_eq!(log.note(start + WARN_EVERY), Some(2));
+        assert_eq!(log.note(start + WARN_EVERY + second), None);
+        assert_eq!(log.note(start + 5 * WARN_EVERY), Some(1));
+    }
 
     #[test]
     fn a_pair_call_goes_to_the_lower_uids_partition() {
