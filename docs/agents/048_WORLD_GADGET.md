@@ -1376,7 +1376,7 @@ Unit tests:
   `interact_distance_reads_both_const_rows`, `interact_distance_falls_back_to_50_without_the_row`,
   `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
   `the_beyond_log_aggregate_flushes_only_within_its_window_limit`,
-  `plan_changes_nothing_in_the_world`, `a_start_op_plans_no_reward`,
+  `a_start_op_plans_no_reward`,
   `an_unbuilt_interact_condition_refuses_the_interaction`.
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
@@ -1699,9 +1699,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
   treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
   next script start sends its start notify from there?
-- `plan_changes_nothing_in_the_world` (Tests): `plan` takes `&World` and no world state here has
-  interior mutability, so the compiler proves it and testing.md says to write nothing for that.
-  Drop it from the Tests list (agent), or write it anyway?
+- Answered (human, 11-19-2026): `plan_changes_nothing_in_the_world` is dropped from the Tests
+  list; the compiler proves it (`plan` takes `&World`).
 - Where does a community-collected drop for a bare chest go? 018's build has no script overlay
   (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
   but no file that survives a pack rebuild.
@@ -2205,3 +2204,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   notify through `InfoHooks::avatar_left`. The 7.2 id allocator was read: the human's 0x300000
   mark is peer 1 plus a networked bit, so no mark is required (Open questions). 4 tests added and
   3 extended, each seen failing first but the destroy's check that its creator gets no disappear.
+- [11-20-2026] (00:45:02) Human answer (2026-11-19): `plan_changes_nothing_in_the_world` is
+  dropped from the Tests list, never written.
