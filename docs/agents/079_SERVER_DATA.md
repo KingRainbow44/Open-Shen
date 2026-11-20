@@ -227,8 +227,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `SceneEntityAppearNotify` (down, 4469): each dropped item as a gadget with
     `trifle_gadget.item`, at its landing position.
   - `DropHintNotify` (down, 24196): `item_id_list` for items that went straight to the bag.
-  - `ItemAddHintNotify` (down, 5662), `StoreItemChangeNotify` (down, 7608),
-    `GadgetAutoPickDropInfoNotify` (down, 6237): what the bag gained, with `reason`.
+  - `ItemAddHintNotify` (down, 5662) and `StoreItemChangeNotify` (down, 7608) with `reason`;
+    `GadgetAutoPickDropInfoNotify` (down, 6237, `item_list` only) for auto-picked drops.
   - `DungeonSettleNotify` (down, 26907): a dungeon pass, before the statue.
   - `AvatarExpeditionGetRewardRsp` (down, 23263): collecting an expedition.
   - `LifeStateChangeNotify` (down, 7450): a monster death, followed by its drops.
@@ -305,8 +305,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `048_WORLD_GADGET.md`, `050_WORLD_DUNGEON.md` (`open-shen-world-gadget`).
 - **Missing:** the drop rows behind boss and ley line chests (160 of them in the scripts sit on
-  empty drop rows and stay shut) and the server's choice of `resin`, `take_num` and `life_time` for
-  each; the tag is resolved at the boss's dead level. Today both are refused until 048's M3
+  empty drop rows and stay shut), and the `take_num` and `life_time` each group script's
+  `boss_chest` sets (group Lua fields, see
+  [Server group, block and scene Lua](#server-group-block-and-scene-lua)); the tag is resolved at
+  the boss's dead level. Today both are refused until 048's M3
   (boss) and M8 (blossom) chest components are built.
 - **Why server-side:** drop trees and the reward choice are server excel and code.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `boss_chest` (`resin`,
@@ -314,12 +316,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `refresh_id`) after the boss dies or the ley line is cleared; `GadgetInteractRsp` (down,
   20297) and the drop packets of [Drop trees](#drop-trees) on claim;
   `WorldOwnerBlossomBriefInfoNotify` (down, 20409) for the ley line's `reward_id` and
-  `monster_level`.
-- **Derivation:** `resin` and the chest's lifetime come straight from the chest info; items per
-  claim, keyed by boss or `refresh_id` and world level, rebuild the drop rows as in
-  [Drop trees](#drop-trees). One claim per boss per world level for the item set, tens for
-  weights.
-- **Recoverable:** partial, as for [Drop trees](#drop-trees); resin and lifetime full.
+  `monster_level`; `SceneEntityDisappearNotify` (down, 1530) when the chest goes.
+- **Derivation:** `resin` from the chest info; `life_time` from the gap between the chest's
+  appear and its `SceneEntityDisappearNotify` (or its first refusal); `take_num` from how many
+  claims succeed. Items per claim, keyed by boss or `refresh_id` and world level, rebuild the drop
+  rows as in [Drop trees](#drop-trees). One claim per boss per world level for the item set, tens
+  for weights.
+- **Recoverable:** partial, as for [Drop trees](#drop-trees); `resin` full, `life_time` and
+  `take_num` partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Subfield drops
@@ -378,8 +382,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `030_GAME_RUNTIME.md`, `048_WORLD_GADGET.md`, `053_SCRIPT_LIB.md`
   (`open-shen-world-gadget`, `GetGatherConfigIdList`).
-- **Missing:** the respawn period per gather save type (the slot order of
-  `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID`; a flat 48 h today, human ruling), and official
+- **Missing:** which `CONST_VALUE_GATHER_SAVETYPE_TO_GATHERID` slot each `GatherSaveType` takes
+  (the four periods are the client's `RefreshPolicyExcelConfigData` rows; a flat 48 h today, human
+  ruling), and official
   `gather_point_list_map`, whose loader is not recovered and whose source no 7.1-era group script
   carries (`GetGatherConfigIdList` is a stub). Official also loads `MultiStateGatherData`, which
   no plan reads yet.
@@ -388,10 +393,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `gather_gadget.item_id`, revisiting a
   picked point; `GadgetInteractRsp` (down, 20297) on pick-up; `PlayerGameTimeNotify` (down, 2518)
   and the capture clock for elapsed time.
-- **Derivation:** the time between picking a point and seeing it appear again, per gather id,
-  gives the respawn period of its save type; the `config_id`s of gather gadgets one group shows
-  give that group's point list. Several revisits per gather kind, spread over two or three days.
-- **Recoverable:** partial: periods to the revisit spacing; point lists only for groups visited.
+- **Derivation:** match each observed respawn gap (picking a point to seeing it appear again) to
+  one of the four periods, keyed by the gather row's save type, using only rows that carry one
+  (159 of the 763 7.2 rows); that gives the save type's slot. The `config_id`s of gather gadgets
+  one group shows give that group's point list. Several revisits per save type, spread over three
+  or four days.
+- **Recoverable:** full for the slots of save types revisited; point lists only for groups
+  visited.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Artifact stat weights
@@ -573,14 +581,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Lua key server messages
 
 - **Plans:** `053_SCRIPT_LIB.md` (`open-shen-script` `SendServerMessageByLuaKey`).
-- **Missing:** the map from a group script's lua key to a reminder index. The 7.2
-  `ReminderExcelConfigData` has no lua key column, so the call returns -1 and sends nothing.
-- **Why server-side:** official resolves the key on the server; the client only receives the
-  index.
+- **Missing:** the `lua_keys` column of `ServerMessageExcelConfigData`, which official
+  `rewriteServerMessageExcelConfig` splits into the key to message map
+  `SendServerMessageByLuaKey` reads. The 7.2 rows (9) carry only id, text and show type, so the
+  call returns -1 and sends nothing.
+- **Why server-side:** a server-only excel column; the client only receives the message id.
 - **Packets:** `ServerMessageNotify` (down, 28577) with `index`, while playing a group whose
   script calls `SendServerMessageByLuaKey`.
-- **Derivation:** the `index` that follows the script call names that key's reminder id. One
-  recording per key; the 7.1-era scripts list the keys in use.
+- **Derivation:** the `index` that follows the call is the `ServerMessageExcelConfigData` id for
+  that key. One recording per key; the 7.1-era scripts list the keys in use.
 - **Recoverable:** full for keys seen.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
@@ -605,16 +614,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Gear start and stop values
 
 - **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget`).
-- **Missing:** `startValue` and `stopValue` for gear gadgets; no 7.2 `ConfigGadget` names them,
-  so both clamp to 0. They may be set only by server Lua `ChangeGroupGadget`.
-- **Why server-side:** `unknown`; they may be server Lua or a 7.2 config field not yet found.
+- **Missing:** the `startValue` and `stopValue` maxima of gear gadgets, so both clamp to 0.
+  Official `GearComp::initByConfig` reads them from the gadget json's `misc.gear`, group Lua
+  `ChangeGroupGadget` sets them, and ScriptLib `SetGearStartValue` and `SetGearStopValue` set the
+  current values. No 7.2 `ConfigGadget` names them; 70900006 carries an obfuscated
+  `JDELNJFEIPI: 8` (048).
+- **Why server-side:** `unknown`; most likely a 7.2 client config field not yet decoded, else
+  server Lua.
 - **Packets:** `EntityPropNotify` (down, 27039) with `PROP_GEAR_START_VAL` (2001) and
-  `PROP_GEAR_STOP_VAL` (2002), and `SceneEntityAppearNotify` (down, 4469) prop lists, at gear
-  spawn and while turning it.
-- **Derivation:** the two props per gadget id and config id give the values; whether they change
-  with the group's suite tells data from Lua. One recording per gear gadget.
-- **Recoverable:** `unknown`; full for gears seen if server-side. Settled by finding the two
-  values in a 7.2 config field, or by seeing them change only after a group change.
+  `PROP_GEAR_STOP_VAL` (2002), while turning the gear. The appear carries neither (official
+  `Creature::toClient` sends only `PROP_LEVEL`).
+- **Derivation:** the props carry the current value, clamped only when it reaches the maximum, so
+  the largest value seen before the gear completes bounds the maximum; the current value is not
+  the maximum. One recording per gear gadget, turned to completion.
+- **Recoverable:** `unknown`; partial if server-side: a bound on each maximum. Settled by
+  decoding the 7.2 `misc.gear` block (e.g. 70900006 `JDELNJFEIPI`) through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Scene point arrays
@@ -656,7 +670,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   - `GetActivityScheduleRsp` (down, 3417) and `GetActivityInfoRsp` (down, 26746), opening the
     events menu; `ActivityInfoNotify` (down, 3191) on change: `ActivityInfo.begin_time`,
     `end_time`, `first_day_start_time`, `schedule_id` and the per-activity detail.
-  - `ActivityCondStateChangeNotify` (down, 26073): a cond meeting or expiring.
+  - `ActivityCondStateChangeNotify` (down, 26073): a cond meeting or expiring, in
+    `meet_cond_list` and `expire_cond_list` (unmapped in the 7.2 crate: keep the raw bytes until
+    009 maps them).
   - `MultistagePlaySettleNotify` (down, 23332) and `ItemAddHintNotify` (down, 5662): finishing an
     activity play.
 - **Derivation:** each `ActivityScheduleInfo` is one schedule row as it stands that day;

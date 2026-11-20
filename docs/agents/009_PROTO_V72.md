@@ -813,4 +813,5 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): 7.2 cmd ids
   the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2
-  name translation, no cmd id) and `TeamHexenzirkelChangeNotify`.
+  name translation, no cmd id) and `TeamHexenzirkelChangeNotify`; and fields: the base
+  `meet_cond_list` and `expire_cond_list` of `ActivityCondStateChangeNotify`, which v72 lacks.

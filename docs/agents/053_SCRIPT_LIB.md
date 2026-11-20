@@ -2113,3 +2113,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `079#common-lua-module-bodies`, `079#subfield-drops`, `079#gather-respawn-and-gather-point-lists`,
   `079#random-tasks-and-encounter-quests`, `079#lua-key-server-messages`,
   `079#post-34-scriptlib-and-region-behaviour`.
+- [11-19-2026] (22:36:17) For the owner: the `SendServerMessageByLuaKey` row in the table above
+  names the wrong table. Official resolves the key through the `lua_keys` column of
+  `ServerMessageExcelConfig` (`rewriteServerMessageExcelConfig`), and `ServerMessageNotify.index`
+  is a `ServerMessageExcelConfigData` id, not a reminder id; the 7.2 rows lack that column
+  (`079#lua-key-server-messages`).
