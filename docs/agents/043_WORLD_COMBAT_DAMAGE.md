@@ -883,12 +883,15 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
     avatar revives at a statue/waypoint.
   - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
-  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
-    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
-    below a tenth of its max HP and another above; the living one loads in as the current avatar.
-  - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
-    after the loading screen the stamina wheel is about a third full, not empty.
+  - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
+    the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
+    above; the living one loads in as the current avatar.
+  - [ ] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
+    wheel is about a third full, not empty.
+- `stamina.rs`:
+  - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
+    plays, the team loads back in at the shore, and the gate log shows no repeated 1724.
 - `fall.rs`:
   - [ ] **In-game:** jump off a high cliff without gliding; the avatar loses HP on landing (the
     client's `LAND_SPEED` move), and from high enough it dies with the fall death type.
@@ -1301,3 +1304,15 @@ None.
   avatar with HP kept and `LastDeath` `DRAWN`, zero stamina on land kills nobody, an already dead
   team is not drowned again. In-game: swim until stamina runs out; the team drowns and reloads
   at the shore.
+- [11-20-2026] (11:44:09) The avatar's drowning built as the 11:39:24 design: `drown_team` in
+  `kill.rs`, `change_avatar_stamina` in `stamina.rs` for the motion change (now charged after the
+  new state is kept, a zero cost included), the swim dash tick and the step request, and
+  `set_dead_keeping_hp` in `life.rs`. `on_killed` sets an avatar's `StaminaMotion` back to
+  `STANDBY`, as official `Avatar::onDie`. Tests `a_team_already_dead_is_not_drowned_twice`,
+  `stamina_running_out_while_swimming_drowns_every_field_avatar`,
+  `stamina_running_out_on_land_kills_nobody` and `swimming_in_with_no_stamina_drowns_at_once`,
+  seen failing on `todo!()` stubs first. The avatar check moved from `drown.rs` to `stamina.rs`
+  in world-combat's index; the three drown revive checks lost their "once" condition. Not wired:
+  world-ability's `deductStaminaHandler` (official passes `is_swim` as `is_force_zero_die`) and
+  the console's GM stamina change, which official also routes through `Avatar::changeStamina`.
+  Not run in-game.
