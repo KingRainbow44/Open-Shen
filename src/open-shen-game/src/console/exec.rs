@@ -407,6 +407,8 @@ mod tests {
     };
     use open_shen_player_core::basic::resin::ResinRules;
     use open_shen_player_core::item::{BagLimits, LegendaryKeyLimit};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::ChangeHpReason;
     use open_shen_resources::{
         AcceptData, AvatarTables, ItemTables, LogicType, MainQuestRow, OverlaySource, QuestCond,
         QuestCondType, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
@@ -418,6 +420,9 @@ mod tests {
     };
     use open_shen_world_combat::StaminaRecovery;
     use open_shen_world_combat::{DieInfo, FightProps, refresh, set_hp_ratio, set_life_state};
+    use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::peer::Peer;
     use open_shen_world_scene::team::OnField;
 
     use super::*;
@@ -842,8 +847,14 @@ mod tests {
         assert_eq!(again, not_live(FIRST));
     }
 
-    /// An avatar of `player` with 1000 max HP, alive and full, on the field at `slot` if any.
-    fn team_avatar(world: &mut World, player: Entity, seq: u32, slot: Option<u8>) -> Entity {
+    /// An avatar of `player` with 1000 max HP, alive and full, in the player's view of `scene`.
+    fn team_avatar(
+        world: &mut World,
+        player: Entity,
+        scene: Entity,
+        seq: u32,
+        slot: Option<u8>,
+    ) -> Entity {
         let uid = world.get::<PlayerUid>(player).unwrap().0;
         let avatar = spawn_object(world, player, Guid::new(uid, seq)).unwrap();
         world.entity_mut(avatar).insert(PropSources::default());
@@ -855,6 +866,11 @@ mod tests {
         refresh(&mut props, world.get::<PropSources>(avatar).unwrap());
         world.entity_mut(avatar).insert((props, Life::ALIVE));
         set_hp_ratio(world, avatar, 1.0);
+
+        let id = EntityId::new(EntityCategory::Avatar, seq).unwrap();
+        world.entity_mut(avatar).insert(InScene { scene, id });
+        let mut view = world.get_mut::<PlayerView>(player).unwrap();
+        view.visible.insert(avatar, id);
 
         if let Some(slot) = slot {
             let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
@@ -871,12 +887,21 @@ mod tests {
     #[test]
     fn heal_restores_every_team_avatar() {
         let (mut world, player) = bag_world();
-        let hurt = team_avatar(&mut world, player, 1, Some(0));
-        let dead = team_avatar(&mut world, player, 2, Some(1));
-        let benched = team_avatar(&mut world, player, 3, None);
+        world.register_component::<Peer>();
+        let scene = world.spawn_empty().id();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            ..PlayerView::default()
+        };
+        world.entity_mut(player).insert(view);
+        let hurt = team_avatar(&mut world, player, scene, 1, Some(0));
+        let dead = team_avatar(&mut world, player, scene, 2, Some(1));
+        let benched = team_avatar(&mut world, player, scene, 3, None);
         set_hp_ratio(&mut world, hurt, 0.25);
         set_hp_ratio(&mut world, benched, 0.25);
         set_life_state(&mut world, dead, LifeState::Dead, DieInfo::default()).unwrap();
+        world.resource_mut::<Outbox>().take();
 
         let healed = exec(
             &mut world,
@@ -888,6 +913,23 @@ mod tests {
         assert_eq!(hp(&world, hurt), (1000.0, LifeState::Alive));
         assert_eq!(hp(&world, dead), (1000.0, LifeState::Alive));
         assert_eq!(hp(&world, benched), (250.0, LifeState::Alive));
+
+        let mut gm_heals = Vec::new();
+        let mut revived = Vec::new();
+        for sent in world.resource_mut::<Outbox>().take() {
+            match sent.packet {
+                Packet::EntityFightPropChangeReasonNotify(notify) => {
+                    assert_eq!(notify.change_hp_reason, ChangeHpReason::ADD_GM);
+                    gm_heals.push(notify.entity_id);
+                }
+                Packet::LifeStateChangeNotify(notify) => revived.push(notify.entity_id),
+                _ => {}
+            }
+        }
+        let id = |seq| EntityId::new(EntityCategory::Avatar, seq).unwrap().raw();
+        gm_heals.sort_unstable();
+        assert_eq!(gm_heals, [id(1), id(2)]);
+        assert_eq!(revived, [id(2)]);
     }
 
     #[test]
