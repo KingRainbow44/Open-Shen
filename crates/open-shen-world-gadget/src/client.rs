@@ -293,6 +293,7 @@ fn refuse(uid: Uid, notify: &EvtCreateGadgetNotify, why: &str) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::ENTITY_MAX_INDEX;
     use open_shen_proto::game::combat_invoke_entry::CombatData;
     use open_shen_proto::game::{
         AbilityInvocationsNotify, AbilityInvokeEntry, AttackResult, ClientGadgetInfo,
@@ -583,11 +584,30 @@ mod tests {
         let marked = EntityId::new(EntityCategory::Gadget, 0x30_0444)
             .unwrap()
             .raw();
+        let peer_two = EntityId::new(EntityCategory::Gadget, 0x50_0444)
+            .unwrap()
+            .raw();
         let unmarked = EntityId::new(EntityCategory::Gadget, 0x444).unwrap().raw();
 
         assert!(carries_client_mark(unmarked, 0));
-        assert!(carries_client_mark(marked, 0x30_0000));
-        assert!(!carries_client_mark(unmarked, 0x30_0000));
+        assert!(carries_client_mark(marked, 0x7E0_0000));
+        assert!(carries_client_mark(peer_two, 0x7E0_0000));
+        assert!(!carries_client_mark(unmarked, 0x7E0_0000));
+    }
+
+    #[test]
+    fn every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does() {
+        for peer in 1..=63 {
+            let arrow = 20 << 27 | peer << 21 | 0x10_0000 | 0x444;
+            assert!(carries_client_mark(arrow, ENTITY_CLIENT_MARK), "{arrow:#x}");
+        }
+        for index in [1, ENTITY_MAX_INDEX] {
+            let server = EntityId::new(EntityCategory::Gadget, index).unwrap().raw();
+            assert!(
+                !carries_client_mark(server, ENTITY_CLIENT_MARK),
+                "{index:#x}"
+            );
+        }
     }
 
     #[test]
