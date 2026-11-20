@@ -282,7 +282,7 @@ pub struct PlayerSection {
     pub teams: TeamsSection,
 }
 
-/// AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, until the 7.2 team screen confirms them.
+/// Four formal teams and 20 in all, the 7.x limit (official 3.4 holds 10).
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TeamsSection {
