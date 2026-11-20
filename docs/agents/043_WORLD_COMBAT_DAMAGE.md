@@ -1193,3 +1193,19 @@ None.
 - [11-20-2026] (02:31:16) `EvtDoSkillSuccNotify`'s `SkillEvent` is built: `forward.rs` emits `SkillSucceeded`
   for an avatar caster, read by the quest `SKILL` content through the game seam (which drops the
   normal attack). `zero_energy` is public for the quest element change.
+- [11-20-2026] (06:16:07) Built on `fix/game-world-revive-life-state`, from official 3.4: the
+  entry revive told the client nothing, so after a whole-team revive the 7.2 client kept the party
+  greyed out and ignored input. Official `initEnterSceneAvatar` pushes every avatar its no-hurt
+  cut touches, and every avatar again when it revives the team at the hurt percent, onto
+  `refresh_avatar_vec`; `playerEnterScene`, after `playerEnter` and its burst and before
+  `SceneInitFinishRsp`, sends each one `notifyProp(CUR_HP)` (`EntityFightPropUpdateNotify` to the
+  owner for the current avatar, `AvatarFightPropUpdateNotify` for the rest) and then an
+  `AvatarLifeStateChangeNotify` to the owner with the guid, the current life state and the server
+  buffs. No `LifeStateChangeNotify`. `revive_on_entry` keeps the list on the player as
+  `EntryRefresh`; a `SceneInitFinished` route sends it, since routes settle after the burst and
+  before the response. Tests `an_all_dead_entry_tells_the_owner_each_revived_avatar_after_the_burst`,
+  `a_no_hurt_entry_tells_the_owner_every_avatar_the_cut_touched` and
+  `an_entry_that_fields_a_living_avatar_tells_nothing_after_the_burst`, seen failing first; the
+  wiring stays the seam's in-game check. The dungeon revive already notifies through `revive`, as
+  official `revivePlayer`. Not built: `clearAllModifier` on the revived avatars (044). Not run
+  in-game.

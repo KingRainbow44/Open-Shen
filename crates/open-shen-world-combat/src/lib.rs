@@ -118,6 +118,7 @@ fn build(r: &mut Registrar) {
     forward::register(r);
     r.on_event(buff::on_team_changed);
     r.on_event(buff::on_left_scene);
+    r.on_event(revive::on_scene_init_finished);
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
