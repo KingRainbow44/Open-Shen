@@ -46,7 +46,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   world-combat's `GmInvincible` on the player.
   - [x] **In-game:** type `godmode on @<uid>` on stdin and stand in a hilichurl camp; the HP bar
     does not drop. `godmode off @<uid>`; the next hit lowers it.
-  - [ ] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
+  - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.
     With 61 the reply names the bound and the rank is unchanged.
   - [ ] **In-game:** type `prop player_scoin 5000 @<uid>` on stdin; the Mora counter in the open
     bag shows 5000, then `prop player_scoin 100 @<uid>` lowers it to 100.
