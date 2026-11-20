@@ -700,9 +700,10 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   shows one ready and one waiting, not the reverse (base field order of `CompoundQueueData`).
 - [ ] **In-game:** at a cooking pot, finish two batches of different processed items and press
   claim all; both outputs enter the bag in one response.
-- [ ] **In-game:** finish a batch of raw meat and one of fowl at the cooking pot, give yourself raw
-  meat up to its stack limit and press claim all; the fowl enters the bag, the raw meat stays
-  ready in the pot and the client shows one bag-full message.
+- [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
+  raw meat up to its stack limit and press claim all; the flour enters the bag, the raw meat stays
+  ready in the pot and the client shows the bag-full notice (the `retcode_list` entry may show a
+  second message, Open question 1).
 - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
   time, log in; the queue shows finished and claiming grants the ores.
 - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
