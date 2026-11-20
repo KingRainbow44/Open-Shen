@@ -814,8 +814,8 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
   `BinOutput/Quest/`: 35402's Amber card `1021` and 28 quest items. Every one is a FanSeed hand
   restoration in AstaPS-Resource (commits 6994005a, 680d8d75, 01c4afc6, 5c4fccd0), unchecked
   against official; its original excel has no gain items for 35402. The 7.2 client data has no
-  gain items today; the server reads a binout sub quest's own `gainItems` and takes the overlay's
-  only while that list is empty.
+  gain items today; the server reads a binout sub quest's own `gainItems`, dropping zero id or
+  count lines as the builder does, and takes the overlay's only while that list is empty.
 - `seededFrom` maps each field the row carries to the seed file it came from, `BinOutput/Quest`
   or `ExcelBinOutput/QuestExcelConfigData.json`; the server accepts and ignores it.
 - An accept list whose every cond is `QUEST_COND_STATE_EQUAL` on quest 0 is the flattener's
@@ -1155,3 +1155,6 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   as FanSeed (079#quest-accept-data, entry restored with dated lines). Amber at 35404 stays
   blocked on `feat/player-core-gain-avatar-on-use` (`ITEM_USE_GAIN_AVATAR` on gain and official
   `enter_saved_team`); once it lands, 35402's card puts her in the current team as slot 2.
+- [11-20-2026] (06:26:04) Quest accept review fixes, round 2: `SubQuestRow::gain_items` drops
+  count-0 lines as well as zero ids, matching the builder, so a binout list holding only such a
+  line no longer blocks the overlay's seeded grant; test seen failing first.
