@@ -139,10 +139,11 @@ unbound name.
   `EnterWeatherArea` (world-scene's `enter_weather_area` for the context player, -1 when the area
   is not open or the player is offline), `AddSceneTag`, `DelSceneTag`, `CheckSceneTag`
   (world-scene's tags for the owner's world, scene 0 the frame's, -1 or false for a transient
-  dungeon the owner is not in; no terrain reload), `GetLevelTagNameById`,
+  dungeon the owner is not in; a loading tag reloads the terrain), `GetLevelTagNameById`,
   `GetCurrentGroupWeather` (world-scene's `climate_at` at the group's block position),
-  `PlayCutScene` and `PlayCutSceneWithParam` (`CutSceneBeginNotify` to the scene, -1 for a
-  waiting cutscene).
+  `PlayCutScene` and `PlayCutSceneWithParam` (world-scene's `play_cut_scene`, a non-zero
+  `wait_time` its wait; -1 while the scene waits), and `on_cut_scene_ended`, which raises
+  `EVENT_CUTSCENE_END` on the group (`param2` 1 when every player finished).
   - [ ] **In-game:** in group 133001090 (scene 3, near x 1267, z -1688), clear the camp until
     gadget 1717 turns to `GearStart`; cutscene 9 plays.
   - [ ] **In-game:** with quest 7303709 finished, load group 133301038 (scene 3, near x -676,
