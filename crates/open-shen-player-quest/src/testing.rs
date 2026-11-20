@@ -10,19 +10,20 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::team::facts::WorldFacts;
 use open_shen_proto::{MessageKind, Packet};
 use open_shen_resources::{
-    AcceptData, AvatarTables, ChapterRow, CityTaskOpenRow, ConstValueRow, ConstValues,
-    CoopChapterRow, CoopCond, CoopCondType, CoopPointRow, CoopPointType, CoopRewardRow, CoopTables,
-    DailyFinishType, DailyTaskDrop, DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow,
-    DailyTaskTables, DailyTaskType, DropTables, InferenceAction, InferenceActionType,
-    InferenceConclusionRow, InferencePageRow, InferenceTables, InferenceWordRow, ItemTables,
-    LevelLockRow, LogicType, MainCoopRow, MainQuestRow, MaterialRow, OpenStateRow, OverlaySource,
-    PersonalLineRow, PlayMode, QuestCond, QuestCondType, QuestContent, QuestContentType, QuestExec,
-    QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack, RewardRow, ScenePoint,
-    ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TypeName, WeaponTables,
+    AcceptData, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ChapterRow,
+    CityTaskOpenRow, ConstValueRow, ConstValues, CoopChapterRow, CoopCond, CoopCondType,
+    CoopPointRow, CoopPointType, CoopRewardRow, CoopTables, DailyFinishType, DailyTaskDrop,
+    DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType,
+    DropTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
+    InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
+    MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, QuestCond,
+    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
+    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables,
+    SubQuestRow, Table, TypeName, WeaponTables,
 };
 use open_shen_types::{
-    ChapterId, ClientSeq, ItemCount, ItemId, ItemType, MainQuestId, PointId, QuestId, RewardId,
-    SceneId, Uid, UnixMillis,
+    AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
+    QuestId, RewardId, SceneId, SkillDepotId, SkillId, Uid, UnixMillis,
 };
 
 use crate::cond::{CondCx, CondHandler};
@@ -31,9 +32,9 @@ use crate::exec::{ExecCx, ExecError, ExecHandler};
 use crate::gate::Gate;
 use crate::handler::{Handlers, Needs, Provenance};
 use crate::intent::{
-    ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
-    RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea,
-    UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
+    ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
+    NotifyGroupLua, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag,
+    SetWeatherArea, UnregisterDailyTaskGroups, UnregisterQuestSceneRange,
 };
 use crate::ops::{AcceptSource, QuestOp, push};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
@@ -741,9 +742,13 @@ fn test_pack() -> ResourcePack {
         unlock_player_level: 0,
         unlock_main_quest_id: MainQuestId(0),
     };
+    let (traveler, depots, skills) = traveler_rows();
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
+        avatars: Table::from_rows("avatars", vec![traveler]).unwrap(),
+        skill_depots: Table::from_rows("depots", depots).unwrap(),
+        skills: Table::from_rows("skills", skills).unwrap(),
         ..AvatarTables::default()
     });
     pack.set_weapon(WeaponTables::default());
@@ -793,6 +798,35 @@ fn test_pack() -> ResourcePack {
     pack.set_scene(scene_tables());
     pack.set_quest(test_tables());
     pack
+}
+
+pub(crate) const TRAVELER: AvatarId = AvatarId(10000005);
+pub(crate) const COMMON_DEPOT: SkillDepotId = SkillDepotId(501);
+pub(crate) const WIND_DEPOT: SkillDepotId = SkillDepotId(504);
+
+/// A traveler whose second candidate depot's energy skill costs wind.
+fn traveler_rows() -> (AvatarRow, Vec<AvatarSkillDepotRow>, Vec<AvatarSkillRow>) {
+    let burst = SkillId(10067);
+    let traveler = AvatarRow {
+        id: TRAVELER,
+        cand_skill_depot_ids: vec![COMMON_DEPOT, WIND_DEPOT],
+        ..AvatarRow::default()
+    };
+    let common = AvatarSkillDepotRow {
+        id: COMMON_DEPOT,
+        ..AvatarSkillDepotRow::default()
+    };
+    let wind = AvatarSkillDepotRow {
+        id: WIND_DEPOT,
+        energy_skill: burst,
+        ..AvatarSkillDepotRow::default()
+    };
+    let skill = AvatarSkillRow {
+        id: burst,
+        cost_elem_type: ElementType::Wind,
+        ..AvatarSkillRow::default()
+    };
+    (traveler, vec![common, wind], vec![skill])
 }
 
 /// A waypoint of scene 3, the one point the test pack's scene config has.
@@ -922,6 +956,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_intent(log_intent::<LockGameTime>);
         registrar.on_intent(log_intent::<SetGameTime>);
         registrar.on_intent(log_intent::<FillCurAvatarEnergy>);
+        registrar.on_intent(log_intent::<ChangeAvatarElement>);
         registrar.on_intent(log_intent::<RegisterDailyTaskGroups>);
         registrar.on_intent(log_intent::<UnregisterDailyTaskGroups>);
     },

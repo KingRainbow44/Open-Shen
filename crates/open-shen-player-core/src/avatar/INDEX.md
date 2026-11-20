@@ -12,8 +12,8 @@ the avatar save part and the avatar login notifies.
 - `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
-  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan`; the energy reset and the 7.2 unlocked depot list
-  are not built.
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan` (the caller
+  zeroes the energy first); the 7.2 unlocked depot list is not built.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint`, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of

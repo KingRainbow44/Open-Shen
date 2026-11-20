@@ -120,7 +120,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (player-core's `lock_points`, one notify),
   `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`,
   `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
-  `CHANGE_AVATAR_ELEMET` (player-core's element change on the current avatar).
+  `CHANGE_AVATAR_ELEMET` (player-core's check on the current avatar, then `ChangeAvatarElement`).
   - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
@@ -162,7 +162,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
-  `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`,
+  `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
   `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of

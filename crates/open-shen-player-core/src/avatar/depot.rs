@@ -40,7 +40,13 @@ pub fn check_change_element_to(
     Ok(DepotPlan { avatar, depot })
 }
 
-/// Official `changeSkillDepotId` past its checks; the energy reset is the world's (not built).
+impl DepotPlan {
+    pub fn avatar(&self) -> Entity {
+        self.avatar
+    }
+}
+
+/// Official `changeSkillDepotId` past its checks; the caller zeroes the old element's energy first.
 pub fn change_element(world: &mut World, plan: DepotPlan) {
     let avatar = plan.avatar;
     let (Some(mut depots), Some(core)) = (

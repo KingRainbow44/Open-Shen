@@ -2,15 +2,16 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
+use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather, NotifyGroupLua,
-    QuestLock, QuestLuaEvent, RefreshGroupSuite, RegisterDailyTaskGroups, SetGameTime, SetSceneTag,
-    SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
+    AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
+    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupSuite, RegisterDailyTaskGroups,
+    SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
-use open_shen_world_combat::{EnergyGain, add_energy};
+use open_shen_world_combat::{EnergyGain, add_energy, zero_energy};
 use open_shen_world_group::api::{find_group, notify_lua};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{register_daily_task_groups, unregister_daily_task_groups};
@@ -37,6 +38,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(lock_game_time_by_quest);
     r.on_intent(set_game_time);
     r.on_intent(fill_cur_avatar_energy);
+    r.on_intent(change_avatar_element);
 }
 
 pub(super) fn register_groups(r: &mut Registrar) {
@@ -276,6 +278,12 @@ fn fill_cur_avatar_energy(world: &mut World, intent: FillCurAvatarEnergy) {
         PropChangeReason::NONE,
         &[],
     );
+}
+
+/// Official `changeSkillDepotId` zeroes the old element's energy before the swap.
+fn change_avatar_element(world: &mut World, intent: ChangeAvatarElement) {
+    zero_energy(world, intent.plan.avatar());
+    change_element(world, intent.plan);
 }
 
 #[cfg(test)]
