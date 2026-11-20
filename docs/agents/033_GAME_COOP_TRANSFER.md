@@ -907,8 +907,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
-- [ ] Multi co-op directory publishes once 037 defines the fields.
-- [ ] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
+- [x] Multi co-op directory publishes once 037 defines the fields.
+- [x] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
   publish and the two handlers.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 
@@ -1031,3 +1031,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   got no reply): under "Searching and listing online players", the mp status publish this plan
   owed 037, `search.rs` for `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, and
   `MpListingBin.head_picture_id`. The cmd ids are 009's (22361, 3902, 3966).
+- [11-20-2026] (12:27:38) Built on `feat/game-coop-player-search` as designed: `multi/mp.rs` (the
+  publish, `ServerCalls::request_region` and `publish_region`), `search.rs`, the retcodes
+  `ONLINE_ID_NOT_FOUND`, `UID_NOT_EXIST`, `ONLINE_ID_NOT_EXISTS` and `PSN_ID_NOT_FOUND`, and
+  `MpListingBin.head_picture_id` with multi keeping it. Every new test was seen failing on a
+  `todo!()` stub first. `GetPlayerMpModeAvailabilityReq` is only mapped (3902); `apply.rs`'s
+  handler and `judge.rs` are untouched for `fix/game-mp-mode-available`. `GetWorldMpInfoReq`
+  stays unhandled. Three in-game checks added on `search.rs`, unrun.

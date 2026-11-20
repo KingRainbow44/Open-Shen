@@ -950,3 +950,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `DUNGEON_CHESS` dungeon's pool takes 2 players (`DungeonPlayers`, official `initMaxPlayers`),
   asserted against the 7.2 pack; the sub type and the other match tables stay unloaded. New tests
   were seen failing first.
+- [11-20-2026] (12:27:38) From 033 (`feat/game-coop-player-search`): the game publishes the mp
+  status now (`multi/mp.rs` in the game), and `MpListingBin` gained `head_picture_id` (13), the
+  card's `ProfilePicture.picture_id`, which `MpListing` keeps; the directory's in-game check no
+  longer waits on the publish.
