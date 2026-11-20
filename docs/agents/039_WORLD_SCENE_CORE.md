@@ -1855,3 +1855,16 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_level_tag_in_no_series_applies_and_leaves_the_others_alone`. 041's burst lists
   `current_level_tags`, initial tags included, as official `getCurLevelTagIdVec`, test
   `level_tag_data_carries_the_current_level_tags`.
+- [11-20-2026] (18:28:07) `fix/gate-combat-invoke-sequence`: co-op movement sync on 7.2. Static
+  analysis of the 7.2 client: its scene handler turns each received `CombatInvocationsNotify`
+  entry into a combat or move sync task keyed by `PacketHead.client_sequence_id` and the entry's
+  index, orders a remote entity's tasks by that pair, and drops a task whose head seq is 0; the
+  notify's own field 4 is never read there. Fan-out notifies left the gate with head seq 0, so no
+  remote avatar ever moved. Design, in the gate's `Outbound` (026): a frame answering a request
+  echoes its seq as before; every other frame takes the session's next pushed seq, from 1, so
+  each receiver sees one increasing counter whatever game or fan-out group sent it. Test seen
+  failing on a `todo!()` stub first:
+  `pushed_frames_take_increasing_head_seqs_and_responses_echo_theirs`. The protocol names base
+  field 5000 `client_sequence_id` (v70's 1, now paired) and maps it to 4 on v72 from AstaPS and
+  the dump's uint32 there; nothing sets it, since the client reads the head. The co-op walk check
+  is the unticked item on `outbound.rs` in `src/open-shen-gate/INDEX.md`.
