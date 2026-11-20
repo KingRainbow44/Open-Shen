@@ -14,6 +14,7 @@ use crate::error::GroupError;
 use crate::event::{GroupDispatch, GroupEvent, GroupTarget, handle_now, raise};
 use crate::group::{Group, GroupMembers, Handling, MemberKind};
 use crate::load::notify_suite;
+use crate::pool_tide::PoolMonsterTides;
 use crate::records::GroupRecords;
 use crate::spawn::{MemberBuilders, RemoveMode, SpawnSource, remove_member, spawn_member};
 use crate::tide::MonsterTides;
@@ -296,6 +297,9 @@ fn clean(world: &mut World, group: Entity, script: &GroupScript, suite: u32, che
     }
     crate::challenge::clear(world, group, FinishReason::None);
     if let Some(mut tides) = world.get_mut::<MonsterTides>(group) {
+        tides.0.clear();
+    }
+    if let Some(mut tides) = world.get_mut::<PoolMonsterTides>(group) {
         tides.0.clear();
     }
 }

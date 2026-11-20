@@ -9,6 +9,7 @@ pub mod event;
 pub mod group;
 pub mod load;
 pub mod persist;
+pub mod pool_tide;
 pub mod proto;
 pub mod records;
 pub mod region;
@@ -102,6 +103,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<load::GroupLoadConfig>();
     world.init_resource::<load::GroupLoadHooks>();
     world.init_resource::<scripts::SceneScripts>();
+    world.init_resource::<pool_tide::MonsterPools>();
     world.init_resource::<persist::BlockStore>();
     world.init_resource::<dynamic::DynamicGroups>();
     world.init_resource::<timer::ScriptTimers>();

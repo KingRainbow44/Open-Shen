@@ -945,8 +945,7 @@ id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index, para
 a running tide refills. A fill whose plan says `finish` (after its spawns) calls `finish_tide`
 with `end_type` 0, as official: so `MONSTER_TIDE_OVER` comes once the last of the total has
 spawned and the live count drops below `min_alive`, possibly with members still alive (human,
-2026-11-19: official timing). Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
-(M7+, activity content).
+2026-11-19: official timing). Pool tides are their own component, below.
 
 A tide is "held" until it is finished with no member alive (official deletes it then, through
 `delMonsterTide`). For 053's `EndMonsterTide` and `KillMonsterTide`:
@@ -963,6 +962,46 @@ param1: end_type, param2: created - alive }`; its members stay, die as usual (`M
 and refill nothing. A finished tide never finishes again, so no second `MONSTER_TIDE_OVER` comes
 from its last kills. `kill_tide` drops the tide, then removes each live member with
 `RemoveMode::Silent` (official's `VISION_MISS` virtual call): no death, no die events.
+
+Pool tides (`pool_tide.rs`, official `PoolMonsterTideComp`; human, 2026-11-19: build now, M3)
+spawn monsters from a monster pool onto the group's points. Pools come from
+`Scene/3/scene3_monster.pool.lua` only (official `findMonsterPoolByPoolId` reads the main world
+scene's), loaded once at startup into the `MonsterPools` resource.
+
+```rust
+pub struct PoolTideSpec {
+    pub pool: u32,
+    pub affix: Vec<u32>,        // replaces the pool monsters' affixes when not empty
+    pub filter: PointFilter,    // Tag(tag), BitMatch, Any
+    pub ordered: bool,          // points by config id, else script order
+    pub total: u32,
+    pub min_alive: u32,
+    pub max_alive: u32,
+    pub values: BTreeMap<String, f32>,
+}
+pub fn start_pool_tide(world: &mut World, group: Entity, index: u32, spec: PoolTideSpec)
+    -> Result<(), GroupError>;
+pub fn finish_pool_tide(world: &mut World, group: Entity, index: u32);
+pub fn clear_pool_tide(world: &mut World, group: Entity, index: u32);
+pub fn pause_pool_tide(world: &mut World, group: Entity, index: u32) -> bool;
+pub fn resume_pool_tide(world: &mut World, group: Entity, index: u32) -> bool;
+```
+
+`pool_candidates` binds each pool monster, in pool order, to the first free point it admits
+(free: no live pool monster holds it, and no earlier monster took it in this call); the copy takes
+the point's config id, position and rotation, and no drop. A start is refused for an unknown
+pool, an index held in any state, or fewer candidates than `max_alive`. `pool_fill_plan` runs when
+the live count is below `min_alive`: up to 32 spawns, stopping at `max_alive`, finishing once
+`created` reaches `total` (so a total of 0 finishes at once), round robin from `next` past config
+ids any group member holds. Events, all with `source_name` the index:
+`POOL_MONSTER_TIDE_CREATE { source_eid, param1: created, param2: fills }`,
+`POOL_MONSTER_TIDE_DIE { source_eid, param1: created - alive }` (even while paused), and
+`POOL_MONSTER_TIDE_OVER { param1: created - alive }`. A finished tide goes once it has no monster
+alive. A clear removes its monsters silently with no event; a suite clean drops every pool tide.
+Pool monsters carry `SpawnSource::PoolMonster` (official sets no `is_from_script`). Official
+`toBin` skips them; here they land in `persistent_extra` with the other live monsters, but a point
+id names no script monster, so the load drops them (agent). Not built: `point_array_id`
+routes and `fill_time` timer fills (no 7.2 script uses either; the binding refuses them with -1).
 
 ### Regions (`region.rs`)
 
@@ -1360,6 +1399,8 @@ Script (mechanism 7): 053 calls `api.rs` directly.
   `Scripts/Common/*`: 7.1-era set from AstaPS-Resource, the human's choice for 7.2. 189 of 395
   common modules are stubs (019), so some groups load with fewer triggers; those groups are
   blocked on data.
+- `Scripts/Scene/3/scene3_monster.pool.lua` (7.2 pack: 1113 pools, the only pool file): pool
+  monsters for pool tides, read by 019's `Vm::load_monster_pools`.
 - `RefreshPolicyExcelConfigData` (7.2: 20 rows, `type` `REFRESH_INTERVAL` and others, `time` as a
   string): the refresh period of `refresh_id`. New `Scene` area table in 017.
 - `WorldLevelExcelConfigData`: not read here (049).
@@ -1431,6 +1472,12 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min`,
   `a_tide_finishes_when_every_monster_is_killed`,
   `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`.
+- `pool_tide.rs`: `pool_candidates_bind_each_monster_to_the_first_free_point_it_admits`,
+  `pool_fill_plan_fills_to_max_past_taken_ids_and_finishes_at_the_total`,
+  `a_pool_tide_refills_on_death_finishes_at_its_total_and_goes_with_its_last_monster`,
+  `a_pool_tide_refuses_a_held_index_and_more_alive_than_it_has_points`,
+  `a_paused_pool_tide_raises_die_but_refills_only_once_resumed`,
+  `clearing_a_pool_tide_removes_its_monsters_with_no_event`.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
   `a_monster_entering_a_source_2_region_raises_no_enter`,
@@ -1602,6 +1649,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
 - [x] `spawn.rs` and `records.rs` with a test builder.
 - [x] `suite.rs`: pure `refresh_suite_index` tests, then `set_suite`, `create`, extra suites.
 - [x] `variable.rs`, `timer.rs` (paused-time tests), `tide.rs`, `region.rs`.
+- [x] `pool_tide.rs`: pool monster tides, their scene 3 pools and `SpawnSource::PoolMonster`.
 - [x] `scripts.rs` and `load.rs`: load mesh, coordinate, reload and validity tests, then
   `GroupLoadMesh`, `GroupReload`, `load_around_anchors`, `update_group_loading` and the
   `SceneEnterDone` subscriber.
@@ -1992,3 +2040,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `start_route`, `platform_info` read only for `MOVING_PLATFORM_USE_CONFIG`); nothing changed.
 - [11-20-2026] (00:58:10) For 048's platform reach order: `event::raise_now`, `raise` run at once
   (official `Group::handleEvent`) unless Lua is running, when it queues as `handle_now` does.
+- [11-20-2026] (01:20:22) Human answer (2026-11-19): pool tides built now, per official, under the
+  catalogue's M3. New `pool_tide.rs` (design under "Variables, timers, time axes, tides"):
+  `MonsterPools` loaded from scene 3 at startup through `GroupScripts::pools`, `PoolMonsterTides`
+  on every group, the point binding and fill plan as official `AutoPoolMonsterTide` and
+  `checkAndAddTideMonster`, the `POOL_MONSTER_TIDE_*` events, deaths through `on_member_died`,
+  and a suite clean dropping them; `SpawnSource::PoolMonster` for their spawns. Six tests, each
+  seen failing on a `todo!()` stub. Agent picks: unordered points keep script order (official
+  hash order); a death no tide holds raises nothing (official falls back to tide 0); point array
+  routes and `fill_time` timer fills are not built (no 7.2 script uses them).

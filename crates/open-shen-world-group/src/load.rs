@@ -30,6 +30,7 @@ use crate::persist::{
     BlockStore, DeadGroups, GROUP_STATE, GroupSeeds, InstanceSeeds, SavedMonsters,
     respawn_saved_monsters,
 };
+use crate::pool_tide::PoolMonsterTides;
 use crate::proto::GroupStateCompBin;
 use crate::records::{GroupRecords, replaceable};
 use crate::scripts::{SceneGroups, SceneScripts};
@@ -475,6 +476,7 @@ pub fn load_group(
             GroupMembers::default(),
             GroupViewers::default(),
             MonsterTides::default(),
+            PoolMonsterTides::default(),
             TempValues::default(),
         ))
         .id();

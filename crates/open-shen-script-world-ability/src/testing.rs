@@ -99,7 +99,8 @@ fn test_spawn(world: &mut World, spec: &SpawnSpec) -> Result<Entity, SpawnError>
     let (category, pos) = match &spec.source {
         SpawnSource::Monster(script)
         | SpawnSource::ScriptMonster { script, .. }
-        | SpawnSource::TideMonster { script, .. } => (EntityCategory::Monster, script.pos),
+        | SpawnSource::TideMonster { script, .. }
+        | SpawnSource::PoolMonster(script) => (EntityCategory::Monster, script.pos),
         SpawnSource::Gadget(script) => (EntityCategory::Gadget, script.pos),
         SpawnSource::Npc(script) => (EntityCategory::Npc, script.pos),
         SpawnSource::Region(script) => (EntityCategory::Region, script.pos),

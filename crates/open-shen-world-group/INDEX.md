@@ -83,6 +83,13 @@ and the save parts.
     monster is there again unless it was killed.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
+- `src/pool_tide.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
+  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `pool_candidates` (pool
+  monsters bound to free group points by tag), `pool_fill_plan`, `start_pool_tide`,
+  `finish_pool_tide`, `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide`, pool tide deaths.
+  - [ ] **In-game:** with gallery 12002 open, pick the start option at group 133007088 (scene 3,
+    near x 2856, z -27); each wave's pool monsters appear on the group's tagged points, and
+    killing them brings more until the wave's total has spawned.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
@@ -101,7 +108,7 @@ and the save parts.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
   startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam, with gadget state
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
