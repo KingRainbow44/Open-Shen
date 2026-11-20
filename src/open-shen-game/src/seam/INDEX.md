@@ -217,7 +217,7 @@ and info hooks, and the moderation callout.
     press revive; the loading screen clears on that waypoint, not the born point.
   - [ ] **In-game:** once drowning kills the whole team, unlock a waypoint, bring every avatar to
     a tenth of its max HP or less and drown the team near it; the team revives at that waypoint.
-  - [ ] **In-game:** let the whole team die in the open world and press revive; you stand at the
+  - [x] **In-game:** let the whole team die in the open world and press revive; you stand at the
     statue alive, the party portraits are in colour, and you can move and attack.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
