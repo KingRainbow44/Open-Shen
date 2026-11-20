@@ -1631,8 +1631,8 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   `UNLOCK_AVATAR_TEAM` before; none of them locks the team).
 - [11-20-2026] (08:40:05) Slice B part 2 review fixes: `revive` leaves a pending `ReviveAfterDie`
   alone, as official keeps the flag until the next `procAfterAvatarDie` or logout (a first-round
-  change clearing it was reverted as stricter than official). `ReviveTeam` acts on the field avatars in whatever world the player is in, as
-  official `foreachMyAvatarInSceneTeam`; only the talk exec's transfer is limited to the own
+  change clearing it was reverted as stricter than official). `ReviveTeam` acts on the field
+  avatars in whatever world the player is in, as official `foreachMyAvatarInSceneTeam`; only the talk exec's transfer is limited to the own
   world. The 054 intent names this plan listed are replaced by the ones pushed; 032 lists both.
 - [11-20-2026] (10:41:16) Post-3.4 types design on `feat/player-quest-post34-types`, each
   `Recovered`:
@@ -1662,6 +1662,14 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   impossible under the default combination with the scene content kept set; the lists that read
   as an OR are in Open questions. `quest-report` on the 7.2 pack: mains blocked by an unsupported
   type 796 -> 778 (the 18 now wait only on accept or finish data), startable mains 102 -> 102.
-  In-game: `BATCH_SET_QUEST_VAR` on 75024 (7502409), `ITEM_NUM_GREATER` on 40162 (4016230), the
-  scene content at a step start on 10003 (1000315); `ITEM_NUM_LESS` has one use, in test main
-  800, and the cond no accept, so neither has a check.
+  In-game: `BATCH_SET_QUEST_VAR` on 75024 (7502401, 7502409, then 7502411), `ITEM_NUM_GREATER`
+  on 40162 (4016230), the scene content at a step start on 10003 (1000315); `ITEM_NUM_LESS` has
+  one use, in test main 800, and the cond no accept, so neither has a check.
+- [11-20-2026] (11:20:00) Post-3.4 types review fixes. Evidence (7.2 data):
+  - `BATCH_SET_QUEST_VAR`: 155 uses in 51 mains (109 finish, 46 fail exec); 153 single pairs plus
+    6004/600409 and 76089/7608901; index and value lists always the same length; 47 pairs are read
+    by a quest var cond or content in the same main.
+  - `ITEM_NUM_GREATER` content: 6 uses, `[item, n]` with `MaterialExcelConfigData` ids (40162 x3,
+    70061 x2, test main 800). `ITEM_NUM_LESS`: 1 use (test main 800).
+  - `PRESENT_AT_SPECIFIC_SCENE` cond (132): 2 uses, both talk begin conds.
+  - The 75024 in-game check now starts from 7502401, since 7502411 is only accepted after 7502410.

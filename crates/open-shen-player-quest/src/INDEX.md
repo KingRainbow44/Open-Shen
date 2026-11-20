@@ -147,8 +147,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
   `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
   values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
-  - [ ] **In-game:** once main 75024 is startable, finish step 7502409; the quest var notify
-    carries var 1 back at 0 and step 7502411, waiting on it, finishes.
+  - [ ] **In-game:** once main 75024 is startable, finish step 7502401 (var 1 -> 1) and step
+    7502409; the quest var notify carries var 1 back at 0, and when 7502410 later finishes, step
+    7502411 finishes as soon as it starts.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `UNLOCK_AVATAR_TEAM` (nothing, as no quest team lock
