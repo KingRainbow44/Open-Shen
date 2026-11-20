@@ -771,8 +771,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
   what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
   controller `OnDie`.
-- [ ] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
-  `ScriptLib.DropSubfield`); the per-player daily count and the guest ban stay open.
+- [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
+  `ScriptLib.DropSubfield`).
+- [ ] Subfields: the per-player daily count and the guest ban.
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
@@ -1083,9 +1084,15 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     fixture pack load; world-gadget `subfield.rs` `an_ore_vein_drops_its_subfield_up_to_its_max_count`,
     `an_entity_without_a_row_or_a_listed_name_drops_nothing`,
     `the_drop_follows_the_entity_level_band`,
-    `the_drop_subfield_action_drops_from_a_gadget_target_only`, `death.rs`
+    `the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only`, `death.rs`
     `die_hooks_run_while_the_dead_gadget_is_still_there`; script-world-gadget
-    `a_dead_gadget_runs_its_controller_on_die` and
-    `drop_subfield_drops_from_the_context_gadget`.
+    `a_dead_gadget_runs_its_controller_on_die_without_a_group` and
+    `drop_subfield_drops_from_the_context_gadget_up_to_its_max_count`.
   - In-game (unticked, on world-gadget's `subfield.rs`): strike an iron chunk ore vein with a
     claymore until it breaks; the iron chunks drop. Waits on the pack carrying both overlays.
+- [11-20-2026] (12:29:21) Ore subfields built as the 12:17:05 design. Every new test was seen
+  failing on a `todo!()` stub first, except the fixture pack load assertion, written with the
+  stubbed loader but first run after it. The level fallback for a gadget without
+  `CreatureLevel` is 1. The die context gets no group, as official's `OnDie` `ScriptContext`
+  sets only the scene. In-game check recorded unticked on world-gadget's `src/subfield.rs`; not
+  run, and it waits on a pack carrying both overlays.

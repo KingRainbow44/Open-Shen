@@ -1926,3 +1926,6 @@ the design above, official is built:
     balls (item 2030) drop where it stood and can be picked up.
 - [11-20-2026] (12:17:05) `DropSubfield` (S2) is designed in 049 (ore subfields): world-gadget
   registers its executor; `drop_subfield` there is the official `dropSubfieldHandler`.
+- [11-20-2026] (12:29:21) Phlogiston balls built as the 12:17:05 design, both tests seen failing
+  first; the in-game check is recorded unticked on world-gadget's `src/elem_ball.rs`, not run.
+  The `DropSubfield` executor is registered from world-gadget (049).
