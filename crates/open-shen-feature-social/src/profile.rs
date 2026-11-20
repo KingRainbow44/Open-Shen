@@ -12,6 +12,7 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::ProfilePictureUnlockType;
 use open_shen_types::{AvatarId, Retcode, Uid, UnixMillis};
+use tracing::warn;
 
 use crate::call::{self, BriefEntry, BriefPurpose, SocialRequest};
 use crate::contact::{self, ContactProfile, SERVER_CONTACT_UID};
@@ -234,13 +235,22 @@ fn avatar_picture(world: &World, avatar_id: AvatarId) -> u32 {
     let Some(data) = world.get_resource::<GameData>() else {
         return 0;
     };
-    data.0
+    let row = data
+        .0
         .avatar()
         .profile_pictures
         .iter()
         .filter(|row| row.unlock_type == ProfilePictureUnlockType::ByAvatar)
-        .find(|row| row.unlock_param == avatar_id.0)
-        .map_or(0, |row| row.id)
+        .find(|row| row.unlock_param == avatar_id.0);
+    let Some(row) = row else {
+        warn!(
+            "contact avatar {} unlocks no profile picture; the 7.2 card won't open",
+            avatar_id.0
+        );
+        return 0;
+    };
+
+    row.id
 }
 
 fn contact_detail(profile: &ContactProfile, picture_id: u32) -> SocialDetail {
