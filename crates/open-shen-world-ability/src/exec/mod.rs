@@ -5,6 +5,7 @@ mod damage;
 pub(crate) mod mixins;
 pub mod predicates;
 
+pub use actions::EntityTags;
 pub use mixins::owner_killed;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use open_shen_resources::{
 use open_shen_types::{AbilityHash, EntityCategory, FightProp};
 use open_shen_world_combat::{FightProps, Layer};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
@@ -157,6 +159,9 @@ pub(crate) fn init(world: &mut World) {
     world.init_resource::<UnimplementedStats>();
     world.insert_resource(HpDebtHooks::COMBAT);
     damage::install(world);
+
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.entity.push(actions::entity_info as EntityInfoFn);
 }
 
 /// Official `serverCommonInvokeHandler` and `commonInvokeEntryDispatch` for a non-zero `local_id`.

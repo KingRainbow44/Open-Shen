@@ -8,11 +8,14 @@ mod log;
 mod revive;
 mod skill;
 pub(crate) mod stamina;
+mod tag;
 mod values;
 
 pub use debt::HpDebtHooks;
 pub use skill::AvatarSkillStarted;
 pub(crate) use stamina::change_avatar_stamina;
+pub use tag::EntityTags;
+pub(crate) use tag::entity_info;
 pub(crate) use values::top_owner;
 
 use open_shen_resources::ActionKind;
@@ -20,11 +23,12 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 25] = [
+    let own: [(ActionKind, ActionFn); 26] = [
         (ActionKind::AddHpDebts, debt::add_hp_debts),
         (ActionKind::AddServerBuff, buff::add_server_buff),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
+        (ActionKind::ChangeTag, tag::change_tag),
         (ActionKind::DebugLog, log::log),
         (ActionKind::DeductStamina, stamina::deduct_stamina),
         (ActionKind::EquipAffixStart, affix::equip_affix_start),
