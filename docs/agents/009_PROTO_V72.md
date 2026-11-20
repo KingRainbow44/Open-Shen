@@ -611,6 +611,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    carry, not AstaPS's extra level tier; 30 is stored on the avatar with no reader recovered.
    Agent recommendation: capture an `AvatarInfo` before and after a level break past 90 and
    diff it. 056's extra level handler waits on this.
+4. Which 7.2 command, if any, is `SaveCoopDialogReq` (and its `Rsp`)? Base gives it no command id
+   and batch 4 found no coop request carrying a main coop id and a dialog id. 060's handler waits
+   on this.
 
 ## Progress
 
@@ -1056,3 +1059,6 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   field carries the extra level state is open question 3. The `WatcherChangeNotify` check names
   quest 35725 and row 1026; 054, 061, the player-watcher index and `on_filter_city`'s doc
   comment match the batch 4 mappings.
+- [11-20-2026] (12:12:35) `SaveCoopDialogReq` is still unmapped after batch 4; recorded as open
+  question 4 for 060. The batch 4 `DailyTaskFilterCityReq` and `TakeCompoundOutputReq.is_claim_all`
+  mappings now have handlers (060, 068).
