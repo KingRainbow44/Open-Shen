@@ -659,3 +659,11 @@ None.
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq`, `PlayerReportReq`,
   `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and `GetFriendShowNameCardInfoReq`,
   read from the 7.2 client's cmd id getter as `GetPlayerFriendListReq`'s was, for 009 to map.
+- [11-19-2026] (23:15:41) 009 mapped the 22:38:47 requests (009's 22:23:51 and 23:12:50 entries):
+  `AskAddFriendReq` 29876, `DeleteFriendReq` 29990, `AddBlacklistReq` 27219,
+  `RemoveBlacklistReq` 20093, `GetPlayerBlacklistReq` 20276, `UpdatePlayerShowAvatarListReq`
+  21087, `GetChatEmojiCollectionReq` 27745, `GetRecentMpPlayerListReq` 3402, `PlayerReportReq`
+  27416, `GetPlayerAskFriendListReq` 21795 and `GetFriendShowAvatarInfoReq` 5651.
+  `GetPlayerFriendListReq` moved from 20856 to 1684 (20856 is `GetMapMarkTipsReq`), which
+  corrects the 01:14:31 entry. `GetFriendShowNameCardInfoReq` stays unmapped: the 7.2 client never
+  sends it and never handles its response.

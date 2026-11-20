@@ -565,3 +565,11 @@ None.
   ids of `TowerAllDataReq`, `TowerEnterLevelReq`, `TowerSurrenderReq` and
   `TowerRecordHandbookReq`, and the 7.2 field numbers of the tower response fields v72 lacks
   (21:02:11 line), for 009 to map.
+- [11-19-2026] (23:15:41) 009 mapped the 22:38:47 list (009's 22:23:51 and 23:12:50 entries):
+  `TowerAllDataReq` 22477, `TowerEnterLevelReq` 24552, `TowerSurrenderReq` 5339 and
+  `TowerRecordHandbookReq` 25739; `TowerCurLevelRecord`'s `cur_floor_id` and `cur_level_index`,
+  `TowerLevelEndNotify`'s `continue_state` and `next_floor_id`, `TowerLevelStarCondData`'s
+  `cond_value` and `star_cond_index`, and every `TowerBriefDataNotify` field but `unknown_1`.
+  Still unmapped, with what was tried in 009: `TowerAllDataRsp`'s `commemorative_reward_id`,
+  `valid_tower_record_num`, `skip_to_floor_index`, `daily_floor_id` and `daily_level_index`, and
+  `TowerMonthlyCombatRecord`'s five single pairs.

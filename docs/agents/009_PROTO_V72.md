@@ -460,6 +460,30 @@ tokens):
 - `v72_player_enter_scene_notify_masks_the_prev_scene_id_at_5`, and one each for
   `dungeon_difficulty_type` 941, `create_player_uid` 957, `template_loading_id` 2008 and
   `extra_pos_scene_id` 46, each against the wire value the client's decode inverts
+- `v72_get_player_friend_list_req_is_the_empty_class_at_1684`
+- `v72_friend_and_blacklist_requests_carry_the_target_uid`
+- `v72_social_list_requests_are_the_empty_classes`
+- `v72_update_player_show_avatar_list_req_reads_the_list_at_4_and_the_flag_at_15`
+- `v72_player_report_req_reads_the_client_numbering`
+- `v72_get_shop_req_reads_the_shop_type_at_12`
+- `v72_get_shopmall_data_req_is_27698`
+- `v72_tower_requests_read_the_client_numbering`
+- `v72_set_player_head_image_req_reads_the_profile_picture_at_3`
+- `v72_set_open_state_req_reads_the_key_at_11_and_the_value_at_14`
+- `v72_map_module_requests_read_the_client_numbering`
+- `v72_scene_entry_pathfinding_requests_read_the_scene`
+- `v72_client_ai_state_notify_reads_the_entity_at_2_and_the_tactic_at_1`
+- `v72_investigation_and_reputation_map_requests_read_the_client_numbering`
+- `v72_get_all_unlock_name_card_req_is_the_empty_class_at_812`
+- `v72_profile_picture_data_messages_read_the_client_numbering`
+- `v72_get_friend_show_avatar_info_req_reads_the_uid_at_8`
+- `v72_obstacle_modify_notify_reads_the_removed_ids_at_15`
+- `v72_obstacle_info_reads_the_shape_at_4`
+- `v72_tower_cur_level_record_reads_the_floor_at_8_and_the_level_at_3`
+- `v72_tower_level_end_notify_reads_the_continue_state_at_10_and_the_next_floor_at_5`
+- `v72_tower_level_star_cond_data_reads_the_value_at_14_and_the_index_at_5`
+- `v72_tower_record_handbook_req_is_the_empty_class_at_25739`
+- `v72_tower_brief_data_notify_reads_the_client_numbering`
 
 `v70/tests/golden.rs` pins v70's masked `template_loading_id` and `dungeon_difficulty_type`.
 
@@ -501,6 +525,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 ## References
 
 - The maintainer-supplied 7.2 version dump (primary input; not named further).
+- The 6.7 client (binary and its name translation), the named side every static 7.2 recovery
+  matches a class's senders and callers against (input 7).
 - AstaPS: `docs/protocol-generation-7.2.md` (how its 7.2 tree was built),
   `docs/protocol-7.2-gaps.md`.
 - AstaPS: `src/main/proto/` (7.2 tree),
@@ -827,6 +853,48 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2
   name translation, no cmd id) and `TeamHexenzirkelChangeNotify`; and fields: the base
   `meet_cond_list` and `expire_cond_list` of `ActivityCondStateChangeNotify`, which v72 lacks.
+- [11-19-2026] (22:23:51) Third static client recovery, for the requests the 7.2 client sends
+  that the gate logged as undecodable and for the social, profile, shop and tower requests. Each
+  class is named by its cmd id getter and by its senders: the sending class's method set and the
+  callers of the sending method match the 6.7 client's sender of the named message. Fields come
+  from the writer's tags and from field names shared with mapped messages. Every value is an
+  `overrides.json` entry with a golden test seen failing first; the new in-game checks are
+  unticked in `v72/INDEX.md`.
+  - Social: `AskAddFriendReq` 29876, `DeleteFriendReq` 29990, `AddBlacklistReq` 27219 and
+    `RemoveBlacklistReq` 20093 with `target_uid` (4, 7, 7, 1); `GetPlayerAskFriendListReq`
+    21795, `GetPlayerBlacklistReq` 20276, `GetRecentMpPlayerListReq` 3402 and
+    `GetChatEmojiCollectionReq` 27745, all empty; `UpdatePlayerShowAvatarListReq` 21087 (list 4,
+    `is_show_avatar` 15); `PlayerReportReq` 27416 (content 10, module name 2, uid 5, subtype 4,
+    module id 14, reason 15). The pushes were already mapped.
+  - `GetPlayerFriendListReq` moves from 20856 to 1684: the class on 20856 is sent by the map
+    module, where the 6.7 client sends `GetMapMarkTipsReq`, which now takes 20856.
+  - Profile: base `SetPlayerHeadImageReq` gains `profile_picture_id` (2, lock blessed), v72 maps
+    the request to 22526 with it at 3; `GetAllUnlockNameCardReq` 812. The other profile requests
+    were already mapped.
+  - Shop: `GetShopReq` 8825 (`shop_type` 12) and `GetShopmallDataReq` 27698, the empty request the
+    shop button sends.
+  - Tower: `TowerAllDataReq` 22477 (`is_interact` 7), `TowerEnterLevelReq` 24552
+    (`enter_point_id` 4) and `TowerSurrenderReq` 5339.
+  - Logged ids: 20353 `SetOpenStateReq` (key 11, value 14), the tutorial popup candidate; 2375
+    `PathfindingEnterSceneReq`, 6191 `ToTheMoonEnterSceneReq`, 2330 `ObstacleModifyNotify`, 868
+    `ClientAIStateNotify` (entity 2, tactic 1), 8137 `GetAreaExplorePointReq`, 6912
+    `GetDailyDungeonEntryInfoReq`, 29386 `GetInvestigationMonsterReq`, 29401
+    `GetCityReputationMapInfoReq`.
+  - Not mapped: 6949 (a widget request, `GetWidgetSlotReq` or the quick slot list, not told apart),
+    9775 and 4111 (avatar requests base lacks), 3486 (map module, no unique match), 1724 (one entity
+    id; `SceneEntityDrownReq` matches one caller of three), 9194 and 23630 (no 6.7 counterpart), and
+    the lobby ids 1591, 4918, 4639 and 5315. `TowerRecordHandbookReq` has no 6.7 name to match.
+    `ProfilePictureChangeNotify` was not found: no 7.2 message holds a lone `ProfilePicture`.
+    `GetProfilePictureDataRsp`, which base lacks, is 27386 with `retcode` at 12 as AstaPS has it,
+    its list at 5 or 14; AstaPS's 21795 for the request is not taken, since the friend page and both
+    red point holders send 21795 exactly where the 6.7 client sends `GetPlayerAskFriendListReq`. The
+    red point holders' other empty request, 23169, is new since 6.7 and unnamed. The tower fields
+    7.2 lacks (`TowerAllDataRsp` daily, skip and record counts, `TowerCurLevelRecord` floor and
+    level, `TowerLevelEndNotify` and `TowerLevelStarCondData`) are unique to their classes and were
+    not read; the `ObstacleModifyNotify` remove list and the tower and pathfinding version fields
+    are not told apart from their siblings.
+  - Gap summary: 1182 of 1733 base commands have a 7.2 cmd id; 1158 base fields absent (the new
+    messages bring their unmapped base fields); other counts unchanged.
 - [11-19-2026] (22:27:48) Review of 048's client gadgets: the `init_euler_angles` evidence in
   `overrides.json` now says what the packets hold (y the heading, and in a few packets x and z a
   small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a
@@ -834,3 +902,48 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   create, so 3.4's `is_true_life_time_by_owner` stays unmapped and 048's `ByOwner` is inactive on
   7.2 until a create carrying 126 is captured. The 7.2 client id mark has two candidates (bit 31,
   or the index bits 0x300000), recorded in 048's Open questions for the human.
+- [11-19-2026] (23:12:50) Review fixes to the 22:23:51 recovery, each an `overrides.json` entry
+  with a golden test seen failing first:
+  - Base gains `GetProfilePictureDataReq` and `GetProfilePictureDataRsp` (1734, 1735, lock
+    blessed, `names.toml` entries). v72 maps the request to 21907, the empty class the profile
+    picture page sends from its setup, and the response to 27386 (`special_profile_picture_list`
+    5, `retcode` 12). 23169 is not it: the social module answers it through 24836, whose notify
+    the profile tab waits on. The response's other repeated uint32, 14, has no base field (the
+    7.0 reference shape carries a frame list beside the picture list).
+  - `GetFriendShowAvatarInfoReq` 5651 (`uid` 8). `GetFriendShowNameCardInfoReq` stays unmapped:
+    neither the 6.7 nor the 7.2 client handles `GetFriendShowNameCardInfoRsp` or sends a request
+    for it, and base gives the request no command id.
+  - `ObstacleModifyNotify.remove_obstacle_ids` 15 (every logged removal carries only 15, each id
+    one an earlier add carried; 6 and 7 never appear) and `ObstacleInfo.shape` 4 (the dump's
+    nested shape enum).
+  - Tower: `TowerCurLevelRecord` `cur_floor_id` 8 and `cur_level_index` 3, `TowerLevelEndNotify`
+    `continue_state` 10 and `next_floor_id` 5, `TowerLevelStarCondData` `star_cond_index` 5 and
+    `cond_value` 14, and `TowerRecordHandbookReq` 25739 (the abyss page's record button, which
+    opens the handbook when the response's notify arrives). `TowerBriefDataNotify` (8853, which
+    070 needs too): `tower_schedule_id` 13, `next_schedule_change_time` 4 and
+    `schedule_start_time` 7 (the obfuscated names `TowerAllDataRsp`'s fields have),
+    `last_floor_index` 12 and `last_level_index` 5 (the first and second argument of the setter
+    the 6.7 client calls with them), `total_star_num` 6 (the one count stored on its own);
+    its 10 goes to a method the 6.7 client calls with an unnamed field, so base's `unknown_1`
+    stays out.
+  - Tower fields still unmapped, with what was tried: `TowerAllDataRsp`'s uint32s 1, 12 and 15 are
+    `commemorative_reward_id`, `valid_tower_record_num` and `skip_to_floor_index` in some order
+    (the 6.7 client's handler stores exactly those three, named by its name translation, and the
+    7.2 handler stores exactly 1, 12 and 15), but the 7.2 module reads them only through getters
+    and setters no code calls directly, and no other message shares their obfuscated names. Its
+    4 and 13 are `daily_floor_id` and `daily_level_index` in some order:
+    `TowerDailyRewardProgressChangeNotify` (23625) carries the same two obfuscated names at 9
+    and 4, but its 7.2 handler is empty and nothing reads either field. `TowerMonthlyCombatRecord`'s
+    five single `TowerFightRecordPair`s (12, 11, 1, 10, 6) stay unmapped: the 6.7 name translation
+    names only `most_reveal_avatar_list` of that class.
+  - `AskAddFriendReq`'s 13 (the request source) and `UpdatePlayerShowAvatarListReq`'s bool 10 stay
+    unmapped (no base field) and are now named in their evidence and checks; the shop, profile
+    picture, friend card and tower checks wait on their handlers.
+  - Rejected: v65 already reads `SetPlayerHeadImageReq.profile_picture_id` at 12, since the
+    compiler strips the `_` marker of `_profile_picture_id`.
+  - Gap summary: 1186 of 1735 base commands have a 7.2 cmd id; 1144 base fields absent.
+- [11-20-2026] (01:26:10) Second review fixes, no mapping changed: the tower end screen check now
+  clears floor 9 chamber 3 with the floor finished, since official sends `continue_state` 2 and
+  `next_floor_id` only then (a cleared chamber that leaves the floor open sends 1 and no floor id);
+  054's head image doc comment and index entry name the 22526 `profile_picture_id` the handler
+  ignores, and its design no longer cites official `setProfilePicture` for the picture id path.
