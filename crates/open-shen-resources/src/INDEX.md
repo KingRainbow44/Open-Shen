@@ -161,8 +161,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
-- `excel/scene.rs`: `SceneRow` with type, subtype and `is_transient_dungeon`, `WorldAreaRow` and
-  `WorldAreaType`, `MapAreaRow` and `MapAreaState`,
+- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint` and
+  `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `MapAreaRow` and `MapAreaState`,
+  `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
+  avatar id,
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.

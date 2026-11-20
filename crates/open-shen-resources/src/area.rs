@@ -46,8 +46,8 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow,
+    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow,
+    TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -174,6 +174,8 @@ const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigDa
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
+const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
+const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
 const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -399,6 +401,9 @@ pub struct SceneTables {
     pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
+    pub team_resonances: Table<TeamResonanceRow>,
+    /// Keyed by the member's avatar id.
+    pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -1002,6 +1007,8 @@ impl SceneTables {
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
+        let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
+        let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1054,6 +1061,8 @@ impl SceneTables {
             routes,
             weather_areas,
             environment_zones,
+            team_resonances,
+            hexenzirkel_topics,
         })
     }
 
@@ -1091,6 +1100,8 @@ impl SceneTables {
             self.routes.len(),
             weather_areas,
             zones,
+            self.team_resonances.len(),
+            self.hexenzirkel_topics.len(),
         ]
     }
 }
