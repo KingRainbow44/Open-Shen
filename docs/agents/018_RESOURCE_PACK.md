@@ -988,3 +988,12 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   serde alias until the 7.2 rename table names it; the table entry and its `names/SOURCES.md` row
   are pack-repository work not done here. `DGMMHCBBEJK` (overgrow, activity wave and rogue ball
   abilities) stays the only `dungeonAbilities` candidate, beside `evaluateGlobalValueAbilities`.
+- [11-20-2026] (05:45:10) Quest accept sources (pack branch `feat/pack-quest-accept-sources`):
+  format 2.2 adds the `QuestAccept` fields `gainItems` (the seed's `BinOutput/Quest/` first, the
+  excel's `id` written as `itemId`, zero lines dropped, never over gain items the 7.2 sub quest
+  carries) and `seededFrom` (the seed file of each field). 29 rows gain items, all FanSeed hand
+  restorations unchecked against official, 35402's Amber card `1021` among them; accept rows stay
+  28,288, since no other source in reach holds the 5,961
+  missing sub quests (058's Data section). Tool tests seen failing first; built into
+  `packs/7.2.0-accept`, which differs from 7.2.0 only in `pack.toml` and
+  `Server/QuestAccept.json` and needs a server that reads the two fields.

@@ -18,7 +18,7 @@ use crate::excel::rand_task::RandTaskTables;
 use crate::excel::talk::TalkTables;
 use crate::json::{Presence, read_dir, read_rows};
 use crate::pack::PackDir;
-use crate::server::quest_accept::QuestAcceptRow;
+use crate::server::quest_accept::{GainItem, QuestAcceptRow};
 use crate::table::{Row, Table};
 
 const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
@@ -360,6 +360,7 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
     let mut orphans = 0;
     for (row, accept) in rows.into_iter().enumerate() {
         let (finish_comb, fail_comb) = (accept.finish_cond_comb, accept.fail_cond_comb);
+        let gain_items = accept.gain_items.iter().map(GainItem::to_count).collect();
         let (id, data) = accept.into_data();
         if !seen.insert(id) {
             return Err(PackError::DuplicateKey {
@@ -375,6 +376,9 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         };
         let sub = &mut subs[index];
         sub.accept = Some(data);
+        if sub.gain_items.is_empty() {
+            sub.gain_items = gain_items;
+        }
         fill_comb(&mut sub.finish_cond_comb, finish_comb);
         fill_comb(&mut sub.fail_cond_comb, fail_comb);
     }
@@ -392,7 +396,8 @@ fn fill_comb(comb: &mut LogicType, seeded: LogicType) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::QuestId;
+    use open_shen_types::{ItemCount, ItemId, QuestId};
+    use serde::de::IgnoredAny;
 
     use super::*;
     use crate::excel::quest::QuestCond;
@@ -577,7 +582,12 @@ mod tests {
             begin_exec: Vec::new(),
             finish_cond_comb: Default::default(),
             fail_cond_comb: Default::default(),
+            gain_items: vec![GainItem {
+                item_id: ItemId(1021),
+                count: 1,
+            }],
             source: OverlaySource::FanSeed,
+            _seeded_from: IgnoredAny,
         };
         let mut subs = vec![SubQuestRow {
             id: QuestId(2),
@@ -586,12 +596,50 @@ mod tests {
 
         attach_accept(&mut subs, vec![row(2), row(3)]).unwrap();
         assert_eq!(subs[0].accept.as_ref().unwrap().conds[0].params, [1, 3]);
+        assert_eq!(
+            subs[0].gain_items,
+            [ItemCount {
+                item: ItemId(1021),
+                count: 1
+            }]
+        );
 
         let error = attach_accept(&mut subs, vec![row(2), row(2)]).unwrap_err();
         assert_eq!(
             error.to_string(),
             "Server/QuestAccept.json: row 1: duplicate key 2"
         );
+    }
+
+    #[test]
+    fn an_accept_row_never_replaces_the_gain_items_the_binout_carries() {
+        let own = ItemCount {
+            item: ItemId(100502),
+            count: 1,
+        };
+        let row = QuestAcceptRow {
+            sub_id: QuestId(2),
+            accept_cond_comb: Default::default(),
+            accept_cond: Vec::new(),
+            begin_exec: Vec::new(),
+            finish_cond_comb: Default::default(),
+            fail_cond_comb: Default::default(),
+            gain_items: vec![GainItem {
+                item_id: ItemId(1021),
+                count: 1,
+            }],
+            source: OverlaySource::FanSeed,
+            _seeded_from: IgnoredAny,
+        };
+        let mut subs = vec![SubQuestRow {
+            id: QuestId(2),
+            gain_items: vec![own],
+            ..SubQuestRow::default()
+        }];
+
+        attach_accept(&mut subs, vec![row]).unwrap();
+
+        assert_eq!(subs[0].gain_items, [own]);
     }
 
     #[test]
@@ -603,7 +651,9 @@ mod tests {
             begin_exec: Vec::new(),
             finish_cond_comb: LogicType::Or,
             fail_cond_comb: LogicType::Or,
+            gain_items: Vec::new(),
             source: OverlaySource::FanSeed,
+            _seeded_from: IgnoredAny,
         };
         let mut subs = vec![SubQuestRow {
             id: QuestId(2),

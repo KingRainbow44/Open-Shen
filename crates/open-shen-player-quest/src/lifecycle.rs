@@ -3,7 +3,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
 use open_shen_player_core::basic::{open_state, profile};
+use open_shen_player_core::item::{self, ActionReason};
 use open_shen_player_core::team::facts::WorldFacts;
+use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, SubQuestRow,
 };
@@ -360,6 +362,9 @@ fn end(
     }
 
     let finished = state == QuestState::Finished;
+    if finished {
+        grant_gain_items(world, player, row);
+    }
     let execs = if finished {
         &row.finish_exec
     } else {
@@ -385,6 +390,16 @@ fn end(
     trigger_post(world, player, quest);
     open_state::recheck(world, player, CondKind::QuestFinished);
     Ok(())
+}
+
+/// Official `Quest::finish`'s `quest_item_id_list` grant: stack-clipped, before the finish execs.
+fn grant_gain_items(world: &mut World, player: Entity, row: &SubQuestRow) {
+    if row.gain_items.is_empty() {
+        return;
+    }
+
+    let reason = ActionReason::new(ActionReasonType::QUEST_ITEM);
+    item::grant_with_stack_limit(world, player, &row.gain_items, reason);
 }
 
 /// Official `internalRemoveQuest`.
@@ -805,15 +820,17 @@ fn players(world: &World, player: Entity) -> u32 {
 mod tests {
     use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+    use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
+    use open_shen_types::ItemCount;
 
     use super::*;
     use crate::testing::{
-        AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST,
-        Harness, MAIN, MAIN_PICTURE, MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND,
-        REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND,
-        WATCH_SINGLE, kinds, of,
+        AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
+        HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, QUEST,
+        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers,
+        UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -992,6 +1009,40 @@ mod tests {
                 MessageKind::QuestListUpdateNotify
             ]
         );
+    }
+
+    #[test]
+    fn finish_grants_the_gain_items_before_the_finish_execs() {
+        let mut harness = Harness::new();
+        let test = *harness.world.resource::<Handlers>();
+        let execs = crate::exec::EXECS;
+        harness.world.insert_resource(Handlers { execs, ..test });
+        harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
+
+        harness.push(QuestOp::Finish { quest: GAIN_QUEST });
+
+        let held = item::count(&harness.world, harness.player, MATERIAL);
+        assert_eq!(held, 1);
+    }
+
+    #[test]
+    fn finish_clips_the_gain_items_at_their_stack_limit() {
+        let mut harness = Harness::new();
+        let test = *harness.world.resource::<Handlers>();
+        let execs = crate::exec::EXECS;
+        harness.world.insert_resource(Handlers { execs, ..test });
+        let stock = [ItemCount {
+            item: MATERIAL,
+            count: 998,
+        }];
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut harness.world, harness.player, &stock, reason);
+        harness.push(accept_op(GAIN_QUEST, AcceptSource::Gm));
+
+        harness.push(QuestOp::Finish { quest: GAIN_QUEST });
+
+        let held = item::count(&harness.world, harness.player, MATERIAL);
+        assert_eq!(held, 998);
     }
 
     #[test]

@@ -115,6 +115,9 @@ pub(crate) const BEGIN_TRIAL: QuestId = QuestId(91601);
 const BEGIN_TRIAL_MAIN: MainQuestId = MainQuestId(916);
 /// Accepted once `BEGIN_TRIAL` finished; its finish exec removes `TRIAL`.
 pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
+/// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
+pub(crate) const GAIN_QUEST: QuestId = QuestId(91701);
+const GAIN_MAIN: MainQuestId = MainQuestId(917);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -364,6 +367,21 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    let mut gain = sub(
+        GAIN_QUEST,
+        GAIN_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    gain.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::DelPackItem),
+        params: vec![MATERIAL.0.to_string().into(), "1".into()],
+    }];
+    gain.gain_items = vec![ItemCount {
+        item: MATERIAL,
+        count: 2,
+    }];
+    subs.push(gain);
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(begin_trial_subs(&state));
     subs.extend(task_subs(&state, &level));
@@ -391,6 +409,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
+        main_row(GAIN_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),

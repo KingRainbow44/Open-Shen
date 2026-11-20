@@ -1,5 +1,6 @@
-use open_shen_types::QuestId;
+use open_shen_types::{ItemCount, ItemId, QuestId};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use crate::excel::quest::{LogicType, QuestCond, QuestExec, drop_padding};
 
@@ -36,7 +37,30 @@ pub(crate) struct QuestAcceptRow {
     pub finish_cond_comb: LogicType,
     #[serde(default)]
     pub fail_cond_comb: LogicType,
+    /// Official `quest_item_id_list`; written only while the binout sub quest carries none.
+    #[serde(default)]
+    pub gain_items: Vec<GainItem>,
     pub source: OverlaySource,
+    /// `{"acceptCond": "BinOutput/Quest"}`: the seed file of each field, for curators only.
+    #[serde(default, rename = "seededFrom")]
+    pub _seeded_from: IgnoredAny,
+}
+
+/// `{"itemId": 1021, "count": 1}`.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GainItem {
+    pub item_id: ItemId,
+    pub count: u32,
+}
+
+impl GainItem {
+    pub(crate) fn to_count(&self) -> ItemCount {
+        ItemCount {
+            item: self.item_id,
+            count: self.count,
+        }
+    }
 }
 
 impl QuestAcceptRow {
@@ -85,6 +109,34 @@ mod tests {
         assert_eq!(data.conds[0].params, [0, 3]);
         assert!(data.begin_exec.is_empty());
         assert_eq!(data.source, OverlaySource::FanSeed);
+    }
+
+    #[test]
+    fn gain_items_parse_and_the_seed_provenance_is_accepted() {
+        let rows: Vec<QuestAcceptRow> = serde_json::from_str(
+            r#"[{"subId": 35402, "acceptCond": [], "gainItems": [{"count": 1, "itemId": 1021}],
+                 "source": "FanSeed", "seededFrom": {"acceptCond": "BinOutput/Quest",
+                 "gainItems": "BinOutput/Quest"}}]"#,
+        )
+        .unwrap();
+
+        let gain = rows[0].gain_items.iter().map(|line| line.to_count());
+        assert_eq!(
+            gain.collect::<Vec<_>>(),
+            [ItemCount {
+                item: ItemId(1021),
+                count: 1
+            }]
+        );
+    }
+
+    #[test]
+    fn a_gain_item_with_an_unknown_key_is_refused() {
+        let parsed = serde_json::from_str::<Vec<QuestAcceptRow>>(
+            r#"[{"subId": 35402, "gainItems": [{"id": 1021, "count": 1}], "source": "FanSeed"}]"#,
+        );
+
+        assert!(parsed.is_err());
     }
 
     #[test]

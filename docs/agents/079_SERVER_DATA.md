@@ -497,6 +497,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: conds and execs with a visible effect; silent execs and comb logic
   stay a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] plan 058 source survey: no other source in reach holds the 5,961 missing sub
+  quests. The earlier AstaPS-Resource revisions hold the same placeholders; animegamedata2,
+  AnimeGameDataModels, CustomGCResources, AGS-GC, Grasscutter, Starlight and hk4e-sources (code
+  only) carry no accept data.
+- [11-20-2026] plan 058: `gainItems` (official `quest_item_id_list`, granted on finish before the
+  finish execs) is missing too. Pack format 2.2 seeds 29 rows, all FanSeed: AstaPS-Resource hand
+  restorations of `BinOutput/Quest/` (commits 6994005a, 680d8d75, 01c4afc6, 5c4fccd0), unchecked
+  against official. Among them is 35402's Amber card `1021`; it is permanent
+  (`ITEM_USE_GAIN_AVATAR` 10000021), so nothing removes it. Act I to III trial grants keep their
+  removals in client `finishExec` or seeded `beginExec`. `seededFrom` names each field's seed file.
+- [11-20-2026] plan 058: a step's gain items arrive as it finishes, as `ItemAddHintNotify` (down,
+  5662, reason `QUEST_ITEM`), `StoreItemChangeNotify` (down, 7608) and, for an avatar card,
+  `AvatarAddNotify` (down, 3231); recoverable in full. A recording of 35402's finish confirms or
+  replaces the seeded `1021`.
 
 ### Post-3.4 quest, talk and watcher server types
 

@@ -52,7 +52,8 @@ below).
   MainQuestFinished}`, `register_cond`, `open_state::recheck`, `DailyRules`,
   `PlayerEventKind::DailyRefresh`, `player_core::intent::TransferPlayer`.
 - 055_PLAYER_ITEM: `item::grant(&mut World, Entity, &[ItemCount], ActionReason) -> GrantReport`,
-  `check_cost` and `pay` (quest item removal), `ItemStacks::count`, `ItemHistory`, `ActionReason`
+  `item::grant_with_stack_limit` (same signature, gain items), `check_cost` and `pay` (quest
+  item removal), `ItemStacks::count`, `ItemHistory`, `ActionReason`
   (`QUEST_REWARD`, `QUEST_ITEM`, `QUEST_ACTION`, spelled as 008's generated constants).
 - 056_PLAYER_AVATAR: `SnapshotKind`, `mirror::snapshot(&mut World, Entity, source: Guid,
   SnapshotKind) -> Result<Guid, Retcode>`, `mirror::remove_kind(&mut World, Entity, SnapshotKind)
@@ -256,7 +257,11 @@ players are in the world. Changed counters notify `QuestProgressUpdateNotify`; t
 checked (`checkAndUpdateState`): finish wins over fail when both hold.
 
 Finish (`Quest::finish`, then `PlayerQuestComp::internalFinishQuest`):
-1. `state = Finished`; run `finishExec` in data order.
+1. `state = Finished`; grant the row's `gain_items` (official `quest_item_id_list` and
+   `quest_item_num_list`, `Server/QuestAccept.json` `gainItems`) through 055
+   `item::grant_with_stack_limit` as `ActionReason::QUEST_ITEM` (official
+   `addItemBatchWithStackLimit`, so a held quest item stays at its stack limit); run `finishExec`
+   in data order.
 2. Notify `QuestListUpdateNotify { quest }`; emit `QuestStateChanged`.
 3. If the row has `finishParent`, push `FinishParent`.
 4. If the quest ends a chapter (`ChapterRow.end_quest_id`), set the chapter `End` and notify.
@@ -512,6 +517,8 @@ pub struct SubQuestRow {
     pub finish_parent: bool, pub fail_parent: bool,
     pub is_rewind: bool, pub is_mp_block: bool,
     pub exclusive_npcs: Vec<NpcId>, pub exclusive_places: Vec<u32>,
+    pub gain_items: Vec<ItemCount>,                        // binout gainItems, else the
+                                                           // Server/QuestAccept.json row's
 }
 
 pub struct AcceptData {
@@ -767,7 +774,7 @@ in the Design section.
 | Table | Source | 7.2 status |
 |---|---|---|
 | `BinOutput/Quest/<id>.json` (main quests, sub quests, talks) | animegamedata2 | present: 4,543 files, 34,249 sub quests; finish and fail conds and execs present, content `param_str` under a scrambled key (018 name map); accept conds and begin execs absent (server-only fields) |
-| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `source`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (17 accept lists from `BinOutput/Quest/`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData` |
+| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `gainItems`, `source`, `seededFrom`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (17 accept lists from `BinOutput/Quest/`, 29 with `gainItems`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData`; no other source in reach holds accept data for them |
 | `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
 | `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
 | `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
@@ -801,6 +808,16 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
   contents (type and params) equal the 7.2 sub quest's, so a rerun on a pack whose contents moved
   drops it and counts it. A comb of `LOGIC_NONE` counts as absent, typeless padding entries are
   dropped.
+- `gainItems` comes the same way, `BinOutput/Quest/` first. The excel spells the id `id`, the
+  overlay writes `itemId`; a line with a zero id or count is dropped, and a 7.2 sub quest that
+  carries its own gain items keeps them (client data is never overwritten). 29 rows, all from
+  `BinOutput/Quest/`: 35402's Amber card `1021` and 28 quest items. Every one is a FanSeed hand
+  restoration in AstaPS-Resource (commits 6994005a, 680d8d75, 01c4afc6, 5c4fccd0), unchecked
+  against official; its original excel has no gain items for 35402. The 7.2 client data has no
+  gain items today; the server reads a binout sub quest's own `gainItems`, dropping zero id or
+  count lines as the builder does, and takes the overlay's only while that list is empty.
+- `seededFrom` maps each field the row carries to the seed file it came from, `BinOutput/Quest`
+  or `ExcelBinOutput/QuestExcelConfigData.json`; the server accepts and ignores it.
 - An accept list whose every cond is `QUEST_COND_STATE_EQUAL` on quest 0 is the flattener's
   placeholder for a lost cond: it never holds (no quest 0; official's row check refuses a state
   cond naming a quest the excel lacks), so by default (see Open questions) the sub quest gets no
@@ -1125,3 +1142,24 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   of `Q<main>ShareConfig.lua` through the world VM, as official `findMonsterConfig`,
   `findGadgetConfig` and `findItemConfig`, and calls `parent_state` for the running parent. It
   builds no `QuestScripts` types; the quest scripts open question stays open.
+- [11-20-2026] (05:45:10) Quest accept sources: every allowed local source was checked for the
+  5,961 sub quests without accept data (AstaPS-Resource and its history, animegamedata2,
+  AnimeGameDataModels, CustomGCResources, AGS-GC, Grasscutter, Starlight, hk4e-sources); none
+  holds any, so `NoAcceptData` stays at 4,395 mains (079#quest-accept-data). 35404's missing Amber
+  is AstaPS-Resource's restored `quest_item_id_list` on 35402 (item `1021`, a FanSeed hand edit
+  unchecked against official), not a trial grant: the overlay now seeds `gainItems` (29 rows),
+  `SubQuestRow::gain_items` carries them and finish grants them as `QUEST_ITEM` before the finish
+  execs. `1021` is a permanent card (`ITEM_USE_GAIN_AVATAR` 10000021), so no removal follows; Acts
+  I to III trial avatar grants match the older data and keep their removals in client
+  `finishExec` or seeded `beginExec`.
+- [11-20-2026] (06:13:42) Quest accept review fixes: finish grants gain items through
+  `item::grant_with_stack_limit` (official `addItemBatchWithStackLimit`), so a rewind step
+  finished twice keeps a stack-limit-1 quest item at 1, test seen failing first.
+  `SubQuestRow::gain_items` now reads the binout's own `gainItems` and the overlay fills it only
+  while that is empty, tests seen failing first. The provenance of the 29 seeded rows is reworded
+  as FanSeed (079#quest-accept-data, entry restored with dated lines). Amber at 35404 stays
+  blocked on `feat/player-core-gain-avatar-on-use` (`ITEM_USE_GAIN_AVATAR` on gain and official
+  `enter_saved_team`); once it lands, 35402's card puts her in the current team as slot 2.
+- [11-20-2026] (06:26:04) Quest accept review fixes, round 2: `SubQuestRow::gain_items` drops
+  count-0 lines as well as zero ids, matching the builder, so a binout list holding only such a
+  line no longer blocks the overlay's seeded grant; test seen failing first.

@@ -50,10 +50,11 @@ pub(crate) fn warn_unknown<R>(
     counts
 }
 
-/// `{"id": 202, "count": 10}`, padded with `{}` in the dump.
+/// `{"id": 202, "count": 10}` (`itemId` in binout), padded with `{}` in the dump.
 #[derive(Default, Deserialize)]
 #[serde(default)]
 struct IdCount {
+    #[serde(alias = "itemId")]
     id: ItemId,
     count: u32,
 }
