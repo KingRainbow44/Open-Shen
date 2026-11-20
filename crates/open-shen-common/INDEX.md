@@ -16,6 +16,8 @@ conversions to `open-shen-types`.
   `MailImportance`), `MailBin` (with `MailAttachmentState`, `MailSource`), `CalendarEntryBin`
   (with `EntryConditionBin`), `BlueprintBin`, `PlayerBrief` (with `ShowAvatar`, `BriefStat`),
   `FriendBin`, `FriendAskBin` and `ChatMessageBin`; none ever changes shape.
-- `src/lib.rs`: `From` between `VecBin` and `Vec3`, and between the proto and types `ItemCount`;
-  lock, conversion and golden-byte tests.
+- `src/lib.rs`: The muip mail text limits, `CHAT_TEXT_MAX_CHARS` and `check_chat_text` (official
+  `checkStrUtf8Len` on a private chat line, which the game and multi both run); `From` between
+  `VecBin` and `Vec3`, and between the proto and types `ItemCount`; lock, conversion, chat and
+  golden-byte tests.
 - `src/proto.rs`: Includes the generated `open_shen.common.rs`.
