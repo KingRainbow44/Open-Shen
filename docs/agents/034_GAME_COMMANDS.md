@@ -96,8 +96,8 @@ table); offline delivery (`015_SAVE_FORMAT`, `036_MULTI_SERVICES`).
   `NameIndex::lookup(kind, lang, text) -> NameMatch`, which returns every fit, exact names before
   prefixes, in id order, and `NameIndex::has(lang)`.
 - `042_WORLD_COMBAT_PROPS`: `heal(world, entity, HealAmount, HpReason) -> HpOutcome`,
-  `HpReason::AddGm`, and the `GmInvincible` marker on the player entity, under which no avatar of
-  that player loses HP.
+  `revive(world, entity, ReviveHp, HpReason)`, `Life`, `HpReason::AddGm`, and the `GmInvincible`
+  marker on the player entity, under which no avatar of that player loses HP.
 - `041_WORLD_SCENE_ENTER`: `begin_transfer(world, player, TransferDest::Pos { scene_id, pos, rot:
   None }, TransferReason::Gm)`, `CurrentAvatar`; 039's `Transform` for the spawn position.
 - `048_WORLD_GADGET` and `049_WORLD_MONSTER_NPC`: `spawn_gadget(world, GadgetSpawn { .. })`,
@@ -239,7 +239,10 @@ most 10 mail attachments. `exec` checks the spawn count and level again, since `
 also arrives from other senders.
 
 `quest accept <id> --force` passes `Gate::Skip` to 058's `force_accept`, and without the flag
-`Gate::Honour`; the flag adds `command.quest.force` to the required nodes, so a set can grant
+`Gate::Honour`; `quest finish` refuses the flag (`TrailingArgs`), since a finish has no gate, and
+runs 058's `force_finish`, official GM `QUEST FINISH`'s `forceFinishQuestByGM`: the normal finish
+path, so finish execs run and the next step's accept conds see it. The flag adds
+`command.quest.force` to the required nodes, so a set can grant
 `command.quest` and withhold the bypass with `-command.quest.force`. `quest-report` renders 058's
 `report_live` over this process's tables and failure counters (one game's view, since each game
 counts its own failures) with `render_text`, or `render_json` with `--json`, limited to one main
@@ -584,7 +587,7 @@ changes nothing:
 | `UnlockMap` | 057 `scene_progress::unlock_all(.., scene)` for every scene of 017's scene table, summing the `UnlockCount`s, then `map_area::open_all` | `unlocked 312 points, 94 areas` |
 | `Godmode { on }` | insert or remove 042's `GmInvincible` on the player entity | `godmode on` |
 | `Quest { force }` | `force_accept(.., Gate::Skip` with `force`, else `Gate::Honour)` or `force_finish` | `finished quest 35104`; a blocked main lists its block reasons |
-| `Heal` | `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` per `team::active_avatars` entity | `healed 4 avatars` |
+| `Heal` | per field avatar of the player (041's `team::on_field`, official GM `REVIVE`'s team): `revive(e, ReviveHp::Ratio(1.0), HpReason::AddGm)` when dead, then `heal(e, HealAmount::MaxHpRatio(1.0), HpReason::AddGm)` | `healed 4 avatars` |
 | `GrantProduct` | `grant_product(.., Product::Mcoin { config_id })` or `Card` | `granted product 2 to 100000001` |
 | `Custom { name, args }` | the registry's `CustomExec`, by canonical name only; a name this game does not have, or has only as an alias, is `AdminError::UnknownCommand` | its lines |
 | anything else (`QuestReport` never reaches `exec`) | none | `WrongServer` |
@@ -804,7 +807,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] Report to the lead: `QuestTables::subs_of` for 058.
 - [x] `args.rs`: tokenizer, flag and reader tests with `todo!()` bodies, watch them fail,
   implement; then the name tests over a test index and `ArgReader::id`.
-- [ ] `args.rs`, after 058's `QuestTables`: `ArgReader::quest`, `Names.quests`,
+- [x] `args.rs`, after 058's `QuestTables`: `ArgReader::quest`, `Names.quests`,
   `ArgError::MainQuestName` and `ArgError::UnknownChoice`, with
   `a_quest_name_accepts_the_first_sub_quest_of_its_main` and
   `finishing_by_quest_name_lists_the_sub_quests`.
@@ -962,3 +965,23 @@ None.
   `packets_per_window`, closing the session (cause in 054's Progress); it now calls
   054's `open_state::set_many`, one `OpenStateChangeNotify` holding every changed state. The console
   check in `console/INDEX.md` now also expects the session to stay open; unticked.
+- [11-20-2026] (07:12:43) `quest` and `heal` on `feat/game-console-quest-heal`: 035's `QuestOp`
+  (`QuestAction`, field 5) and `HealOp` (field 6) added to `admin.proto` with their `schema.lock`
+  lines, the router's `quest` and `heal` audit names and `op_node`'s `command.quest` and
+  `command.heal`; transport's new `flag_node` names `command.quest.force` for a forced accept,
+  which `required_nodes` adds for gRPC callers and `run_line` checks once the line has parsed
+  (`force_needs_its_own_node`). `ArgReader::quest`, `Names.quests` and `ArgError::MainQuestName`
+  are built (`ArgError::UnknownChoice` was already there), the args task ticked; a main quest
+  title with no sub quests answers `UnknownName` (agent). `exec` answers `accepted quest <id>`,
+  `finished quest <id>`, or `quest refused: <reason>` (`ExecError::QuestRefused`, a blocked main
+  listing its block reasons, a finish of a quest that is not running `quest <id> is not live`).
+  `heal` follows official GM `REVIVE` over the field team rather than `team::active_avatars`;
+  it does not switch the current avatar to each one in turn as official does (it ends on the same
+  avatar), and `revive` writes HP before the life state where official sets the state first. Tests
+  seen failing on `todo!()` stubs first: the args, parser and frontend tests above, exec's
+  `a_quest_op_accepts_and_finishes_into_the_quest_book`,
+  `a_blocked_main_is_accepted_only_when_forced`,
+  `finishing_a_quest_that_is_not_running_is_refused` and `heal_restores_every_team_avatar`, and
+  transport's `a_forced_quest_accept_also_needs_the_force_node`. The admin gRPC mapping and CLI
+  commands for the two ops (035's task) are not built. In-game checks recorded unticked in
+  `console/INDEX.md`.
