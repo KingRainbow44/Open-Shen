@@ -45,6 +45,9 @@ use crate::excel::scene::{
     LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow, WorldAreaRow,
     WorldAreaType, WorldLevelRow,
 };
+use crate::excel::tower::{
+    TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
+};
 use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -56,6 +59,7 @@ use crate::server::drop::{DropFileRow, DropRow, drop_table};
 use crate::server::drop_material::mark_auto_enter_bag;
 use crate::server::gadget_controller::GadgetControllerRow;
 use crate::server::reliquary_weight::{weigh_affixes, weigh_main_props, weigh_powerups};
+use crate::server::tower_override::TowerScheduleOverride;
 use crate::server::vision::VisionRows;
 use crate::table::{MultiTable, Row, Table};
 use crate::weather_area::WeatherAreaShapes;
@@ -178,6 +182,11 @@ const FORGE_UPDATE_EXCEL: &str = "ExcelBinOutput/ForgeUpdateExcelConfigData.json
 const COMBINE_EXCEL: &str = "ExcelBinOutput/CombineExcelConfigData.json";
 const GLOBAL_WATCHER_EXCEL: &str = "ExcelBinOutput/GlobalWatcherConfigData.json";
 const PUSH_TIPS_EXCEL: &str = "ExcelBinOutput/PushTipsConfigData.json";
+const TOWER_SCHEDULE_EXCEL: &str = "ExcelBinOutput/TowerScheduleExcelConfigData.json";
+const TOWER_FLOOR_EXCEL: &str = "ExcelBinOutput/TowerFloorExcelConfigData.json";
+const TOWER_LEVEL_EXCEL: &str = "ExcelBinOutput/TowerLevelExcelConfigData.json";
+const TOWER_REWARD_EXCEL: &str = "ExcelBinOutput/TowerRewardExcelConfigData.json";
+const TOWER_BUFF_EXCEL: &str = "ExcelBinOutput/TowerBuffExcelConfigData.json";
 const SCENE_POINT_DIR: &str = "BinOutput/Scene/Point";
 const SCENE_POINT_SUFFIX: &str = "_point.json";
 const WORLD_AREA_DIR: &str = "BinOutput/Scene/WorldArea";
@@ -199,6 +208,7 @@ const GADGET_CONTROLLER_OVERLAY: &str = "Server/GadgetController.json";
 const MAIN_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquaryMainStatWeight.json";
 const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
+const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -323,6 +333,18 @@ pub struct CraftTables {
 pub struct WatcherTables {
     pub globals: Table<GlobalWatcherRow>,
     pub push_tips: Table<PushTipsRow>,
+}
+
+#[derive(Debug, Default)]
+pub struct TowerTables {
+    pub schedules: Table<TowerScheduleRow>,
+    pub floors: Table<TowerFloorRow>,
+    pub levels: Table<TowerLevelRow>,
+    /// Keyed by reward group and floor index.
+    pub rewards: Table<TowerRewardRow>,
+    pub buffs: Table<TowerBuffRow>,
+    /// The optional `Server/TowerScheduleOverride.json`; empty when the pack has none.
+    pub overrides: Table<TowerScheduleOverride>,
 }
 
 #[derive(Debug, Default)]
@@ -825,6 +847,59 @@ impl WatcherTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.globals.len(), self.push_tips.len()]
     }
+}
+
+impl TowerTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let schedules = load.read_table(TOWER_SCHEDULE_EXCEL);
+        let overrides = read_rows(pack, TOWER_SCHEDULE_OVERLAY, Presence::Optional)
+            .and_then(|rows| check_overrides(&schedules, rows))
+            .unwrap_or_else(|error| {
+                load.errors.push(error);
+                Table::default()
+            });
+        let tables = Self {
+            schedules,
+            floors: load.read_table(TOWER_FLOOR_EXCEL),
+            levels: load.read_table(TOWER_LEVEL_EXCEL),
+            rewards: load.read_table(TOWER_REWARD_EXCEL),
+            buffs: load.read_table(TOWER_BUFF_EXCEL),
+            overrides,
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.schedules.len(),
+            self.floors.len(),
+            self.levels.len(),
+            self.rewards.len(),
+            self.buffs.len(),
+            self.overrides.len(),
+        ]
+    }
+}
+
+/// An override must name a schedule the excel has and end after it starts.
+fn check_overrides(
+    schedules: &Table<TowerScheduleRow>,
+    rows: Vec<TowerScheduleOverride>,
+) -> Result<Table<TowerScheduleOverride>, PackError> {
+    for (row, entry) in rows.iter().enumerate() {
+        let message = if !schedules.contains(entry.schedule_id) {
+            format!("schedule {} has no excel row", entry.schedule_id)
+        } else if entry.end <= entry.start {
+            "end is not after start".to_owned()
+        } else {
+            continue;
+        };
+        let path = TOWER_SCHEDULE_OVERLAY.to_owned();
+        return Err(PackError::Invalid { path, row, message });
+    }
+
+    Table::from_rows(TOWER_SCHEDULE_OVERLAY, rows)
 }
 
 impl DungeonTables {

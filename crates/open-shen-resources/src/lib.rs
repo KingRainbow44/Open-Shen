@@ -20,7 +20,7 @@ mod weather_area;
 
 pub use area::{
     Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, WatcherTables, WeaponTables,
+    MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
 };
 pub use binout::ability::action::{
     AbilityFormula, ActionKind, ActionParams, AffixStartParams, AttackByEnergyParams, ConfigAction,
@@ -119,6 +119,10 @@ pub use excel::scene::{
     WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
+pub use excel::tower::{
+    LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
+    TowerScheduleDetail, TowerScheduleRow,
+};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
     WatcherPredicateType,
@@ -140,6 +144,7 @@ pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::tower_override::TowerScheduleOverride;
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};
 pub use weather_area::{WeatherAreaShape, WeatherAreaShapes};
