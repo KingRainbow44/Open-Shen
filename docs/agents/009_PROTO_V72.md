@@ -271,8 +271,8 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
 The 7.2 shift is 27 (human: "The entity ID bitshift is 27 for 7.2"), written as
 `entity_id_shift = 27` and `entity_index_bits = 27` on the `v72` manifest entry. It equals the
 neutral shift (006), so the v72 codecs carry entity ids unchanged; a session on a narrower version
-in the same world gets them shifted by its own codec. `client_entity_mark` starts at 0 and takes
-the 7.2 mark once 048's task recovers it from the client's own id allocator.
+in the same world gets them shifted by its own codec. `client_entity_mark` stays 0: the 7.2 client's
+own id allocator sets no constant mark, only its peer and a networked bit (048's Open questions).
 
 ### Client codes
 
@@ -811,7 +811,26 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
   has no route field). Not read from the 7.2 client. Golden test
   `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
+- [11-19-2026] (21:35:44) From 048's client gadgets (the human's "monster arrows deal no damage"):
+  `EvtCreateGadgetNotify` mapped to 3100 with `init_pos` 12, `init_euler_angles` 10,
+  `owner_entity_id` 2, `prop_owner_entity_id` 3, `config_id` 9, `entity_id` 7, `forward_type` 4
+  and `target_entity_id` 13. Read from 3563 creates the 7.2 client sent (hilichurl arrows and
+  pebbles, abyss mage fields), each value matching its meaning there; AstaPS gives the same
+  numbers, the dump lacks the class. The packets also carry 1 (a uint 1 in a few), 5 (always 2),
+  14 (4001 or 9001), 914 (always 1), 1480 (a small int, AstaPS `local_id`) and 1496 (a message
+  holding the ability gadget name); none proves a base field, so `room_id`, `camp_type`,
+  `camp_id`, `is_peer_id_from_player`, `guid`, `sight_group_with_owner`,
+  `is_true_life_time_by_owner` and the rest stay unmapped. Golden test
+  `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, seen failing first. Gap
+  summary: 1151 base fields absent, 578 commands without a cmd id.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): 7.2 cmd ids
   the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2
   name translation, no cmd id) and `TeamHexenzirkelChangeNotify`; and fields: the base
   `meet_cond_list` and `expire_cond_list` of `ActivityCondStateChangeNotify`, which v72 lacks.
+- [11-19-2026] (22:27:48) Review of 048's client gadgets: the `init_euler_angles` evidence in
+  `overrides.json` now says what the packets hold (y the heading, and in a few packets x and z a
+  small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a
+  client gadget is `life_by_owner_type` (base field 500, AstaPS 126), not yet seen in a captured
+  create, so 3.4's `is_true_life_time_by_owner` stays unmapped and 048's `ByOwner` is inactive on
+  7.2 until a create carrying 126 is captured. The 7.2 client id mark has two candidates (bit 31,
+  or the index bits 0x300000), recorded in 048's Open questions for the human.

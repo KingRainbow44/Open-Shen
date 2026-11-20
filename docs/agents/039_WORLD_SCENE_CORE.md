@@ -366,8 +366,11 @@ Rules (official `Scene::genNewEntityId` unless marked):
   passes `SpawnId::FromClient(id)`, and `spawn_entities` refuses it with `IdTaken` when
   `EntityIndex` holds it in that scene, and with `InvalidId` when its category is unknown or not
   the spec's, its index is 0, or its index is in use in that scene under another category (agent:
-  indexes stay unique per scene, as the allocator keeps them). `Reserved` ids are checked the same
-  way. Which ids a client may choose is 048's official rule.
+  indexes stay unique per scene, as the allocator keeps them). A `FromClient` id's category is
+  read past `CLIENT_ID_BIT` (`1 << 31`), which the 7.2 client sets over the category of the ids it
+  allocates, through `ids::unmarked`; `holds_index` counts an index held with or without that bit,
+  so neither a later client id nor the allocator reuses it. `Reserved` ids are checked the same
+  way, without the bit. Which ids a client may choose is 048's official rule.
 - Behaviour is never derived from id bits on the server; the kind is a component (`EntityKind`
   below for crates under world-gadget, the kind components of 048 and 049 above it).
 
@@ -413,6 +416,12 @@ pub fn spawn_entities(world: &mut World, specs: Vec<(Option<Entity>, SpawnSpec)>
     vision: VisionContext) -> Result<Vec<Entity>, SceneError>;
 /// Sends one disappear batch per viewer, removes sight and `InScene`, despawns unless avatar.
 pub fn despawn_entities(world: &mut World, entities: &[Entity], vision: VisionContext);
+/// As the two above, but `except` gets no appear or disappear, though its view still changes
+/// (official `VisionContext.exclude_uid`; 048's client gadgets skip their creator).
+pub fn spawn_entities_except(world: &mut World, specs: Vec<(Option<Entity>, SpawnSpec)>,
+    vision: VisionContext, except: Uid) -> Result<Vec<Entity>, SceneError>;
+pub fn despawn_entities_except(world: &mut World, entities: &[Entity], vision: VisionContext,
+    except: Uid);
 ```
 
 - `spawn_entities` is all or nothing for id allocation: every target and scene is checked and
@@ -1670,6 +1679,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scenes new in 7.2. Older clients treat every `Scene/<id>/` Lua file as server-only except that
   file and its dummy points; recovered by extracting `scene<id>.lua` from the 7.2 client's Lua
   assets.
+- [11-19-2026] (22:27:48) From 048's client gadgets (`fix/world-gadget-client-gadgets`): a
+  `FromClient` id's category is read past the 7.2 client's `CLIENT_ID_BIT` (bit 31), and
+  `EntityIndex::holds_index` counts an index a marked id holds, so an unmarked client id or a
+  server id never reuses it.
 - [11-19-2026] (22:36:17) Client recovery, kept out of 079: the room position in the world is not
   a missing table. Official `JsonConfigMgr::rewriteScenePointConfig` fills it from the world's main
   scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which

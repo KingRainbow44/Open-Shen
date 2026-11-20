@@ -543,6 +543,7 @@ fn material_rows() -> Vec<MaterialRow> {
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
+    pack.set_avatar(open_shen_resources::AvatarTables::default());
     let scene = SceneRow {
         id: BIG_WORLD,
         scene_type: SceneType::World,
