@@ -3,7 +3,7 @@
 use open_shen_transport::catalogue::node;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::PlayerPresence;
-use open_shen_transport::{Broker, BrokerError, Delivery, QueueGroup, ServiceKind};
+use open_shen_transport::{Broker, BrokerError, Delivery};
 use open_shen_types::Uid;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -11,7 +11,7 @@ use tracing::debug;
 
 use crate::service::MultiService;
 
-/// Fans offline players out to every sink; two subscriptions in one queue group would split them.
+/// Feeds every sink; a fanout, so mp and match in two processes each get every status.
 pub(crate) async fn follow_offline(
     broker: &Broker,
     service: MultiService,
@@ -19,8 +19,7 @@ pub(crate) async fn follow_offline(
     tasks: &mut JoinSet<(MultiService, Partition)>,
 ) -> Result<(), BrokerError> {
     let route = broker.topic(&node::PLAYER_STATUS);
-    let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
-    let mut statuses = broker.subscribe(&route, group).await?;
+    let mut statuses = broker.subscribe(&route, Delivery::Fanout).await?;
     tasks.spawn(async move {
         while let Some(delivered) = statuses.next().await {
             let offline: Vec<Uid> = delivered
