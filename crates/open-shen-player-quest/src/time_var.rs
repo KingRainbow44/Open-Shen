@@ -202,14 +202,14 @@ fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped, first check due now.
+/// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped, checking at once.
 fn start_check_timer(world: &mut World, player: Entity) {
     if world.get::<CheckTimer>(player).is_some() {
         return;
     }
     let spec = TimerSpec {
         clock: Clock::Wall,
-        delay: Duration::ZERO,
+        delay: CHECK_PERIOD,
         repeat: Repeat::Every(CHECK_PERIOD),
         owner: player,
         callback: on_check,
@@ -222,11 +222,15 @@ fn start_check_timer(world: &mut World, player: Entity) {
         }
         Err(error) => error!("time var check timer for {player} not scheduled: {error}"),
     }
+    check(world, player);
+}
+
+fn on_check(world: &mut World, fired: Fired) {
+    check(world, fired.owner);
 }
 
 /// Official `updateTimeVarQuest`: the contents first, then the accepts.
-fn on_check(world: &mut World, fired: Fired) {
-    let player = fired.owner;
+fn check(world: &mut World, player: Entity) {
     update(world, player, ContentEvent::TimeVarCheck);
     accept_by_cond(world, player, QuestCondType::TimeVarGtEq, None);
     accept_by_cond(world, player, QuestCondType::TimeVarPassDay, None);
@@ -455,6 +459,21 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, TIME_ACCEPTED),
             QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn starting_the_check_timer_checks_at_once_without_a_timer_firing() {
+        let mut harness = timed();
+        mark(&mut harness, 0, NOW);
+        set_clock(&mut harness, after(1));
+
+        on_login(&mut harness.world, harness.player);
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, TIME_QUEST),
+            QuestState::Finished
         );
     }
 

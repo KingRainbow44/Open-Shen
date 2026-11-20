@@ -288,7 +288,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
-  300 s check timer that moves the contents and runs the accepts, started by the exec or at login.
+  300 s check timer that moves the contents and runs the accepts, started by the exec or at login
+  with a first check at once.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s
