@@ -12,6 +12,7 @@ use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::events::{GameHourPassed, GameTimeChanged};
 use crate::scene::SceneRoot;
+use crate::weather::WeatherLock;
 use crate::world::{OwnedWorld, WorldMode, WorldState, owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -204,7 +205,7 @@ pub(crate) fn restore_game_clock(world: &mut World) {
 
 const INIT_GAME_TIME: &str = "CONST_VALUE_INIT_GAME_TIME";
 
-/// Official `PlayerBasicComp::onFirstLogin`: a new owner's clock starts at the init game time.
+/// Official `PlayerBasicComp::onFirstLogin`: the init game time, with time and weather locked.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
@@ -216,6 +217,8 @@ pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut owned = entity.entry::<OwnedWorld>().or_default().into_mut();
     owned.game_ms = u64::from(minutes) * GAME_MS_PER_MINUTE;
+    owned.game_lock = TimeLock::Locked;
+    owned.weather_lock = WeatherLock::Locked;
     restore_game_clock(world);
 }
 
@@ -602,18 +605,18 @@ mod tests {
     }
 
     #[test]
-    fn a_new_owner_starts_at_the_init_game_time_and_can_lock_it() {
+    fn a_new_owner_starts_at_the_init_game_time_with_time_and_weather_locked() {
         let mut harness = testing::harness();
         let owner = harness.player(harness.owner);
 
         on_first_login(&mut harness.world, owner);
-        lock_game_time(&mut harness.world, TimeLock::Locked);
         advance(&mut harness.world, 60_000);
 
         assert_eq!(game_minutes(&harness.world), 438);
         let owned = harness.world.get::<OwnedWorld>(owner).unwrap();
         assert_eq!(owned.game_ms, 438_000);
         assert_eq!(owned.game_lock, TimeLock::Locked);
+        assert_eq!(owned.weather_lock, WeatherLock::Locked);
     }
 
     #[test]
