@@ -283,6 +283,7 @@ pub fn enqueue(world: &mut World, player: Entity, req: &PlayerCompoundMaterialRe
     -> Result<CompoundQueueData, Retcode>;
 pub fn take(world: &mut World, player: Entity, group_id: u32, compound_id: u32)
     -> Result<Vec<ItemCount>, Retcode>;
+pub fn take_all(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode>;
 pub fn boost(world: &mut World, player: Entity, req: &PlayerCompoundMaterialBoostReq)
     -> Result<Boosted, Retcode>;
 ```
@@ -298,6 +299,13 @@ pub fn boost(world: &mut World, player: Entity, req: &PlayerCompoundMaterialBoos
   `internalTakeCompoundOutput`. Nothing ready: `COMPOUND_NOT_FINISH`. Grants `outputVec * ready`
   (a `COMPOUND_RANDOM_COOK` row instead calls `drop::roll` once with `count` = ready and the
   player's level).
+- `take_all` (`TakeCompoundOutputReq.is_claim_all`, 7.2 only): the same take over every compound
+  the player has queued, all or nothing, so unfinished items stay queued; nothing ready is
+  `COMPOUND_NOT_FINISH`. The flag wins over the group and compound ids, which the 7.2 client
+  leaves 0. Official 3.4 has no claim-all; it reuses `internalTakeCompoundOutput`'s loop, checks
+  and retcodes over the wider id set (agent). Every random row taken rolls its own drop, where
+  official rolls one only when the id set is that single row: a multi-id set would otherwise
+  drain a random queue for nothing (agent; no 7.2 group mixes the two types).
 - `boost` (`PlayerCompoundMaterialBoostReq`): needs the `CONST_VALUE_COMPOUND_BOOST_ITEM_ID` key
   item (`COMPOUND_BOOST_ITEM_NOT_EXIST`); the `CompoundBoost` row keyed by the consumed item gives
   `boostTime` seconds per item. Pays `consume_material_count`, subtracts `boostTime * count`
@@ -618,6 +626,9 @@ Unit tests, next to the code:
   `a_random_compound_is_refused_while_its_dish_is_at_the_stack_limit`,
   `taking_a_random_compound_into_a_full_bag_keeps_the_queue`,
   `taking_with_nothing_ready_fails_with_not_finish`, `taking_by_group_collects_every_ready_compound`,
+  `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`,
+  `claiming_all_with_nothing_finished_fails_with_not_finish`,
+  `claiming_all_rolls_a_ready_random_compound_beside_the_others`,
   `an_unknown_group_is_not_found_config`, `boosting_never_moves_an_item_before_now`,
   `a_partial_boost_shortens_the_waiting_items_and_takes_nothing`,
   `boosting_without_the_boost_item_is_refused`,
@@ -679,6 +690,8 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [ ] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect; the
   processed items arrive and the queue empties. While one item waits and one is ready, the pot
   shows one ready and one waiting, not the reverse (base field order of `CompoundQueueData`).
+- [ ] **In-game:** at a cooking pot, finish two batches of different processed items and press
+  claim all; both outputs enter the bag in one response.
 - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
   time, log in; the queue shows finished and claiming grants the ores.
 - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
@@ -808,3 +821,11 @@ None.
 - [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
   client: `TakeCompoundOutputReq.is_claim_all` is 7.2 field 10, set by the claim all button with no
   group or compound; base gains it at 3 beside the old fields. The handler does not read it yet.
+- [11-20-2026] (12:12:35) `TakeCompoundOutputReq.is_claim_all` is handled by `compound::take_all`
+  (Design, Compound queues): every queued compound through the official take loop, all or
+  nothing. Official 3.4 has no claim all, so the id set and the random row rule are agent picks.
+  Tests `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`,
+  `claiming_all_with_nothing_finished_fails_with_not_finish` and
+  `claiming_all_rolls_a_ready_random_compound_beside_the_others`, seen failing on a `todo!()`
+  stub first. A random row now rolls its drop wherever it is taken, not only as the lone id. The
+  claim all in-game check is on the `compound.rs` index entry, unticked.
