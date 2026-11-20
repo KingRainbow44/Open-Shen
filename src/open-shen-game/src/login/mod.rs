@@ -292,6 +292,10 @@ impl LoginService {
         self.tasks.spawn(task);
     }
 
+    pub(crate) fn tasks(&self) -> TaskTracker {
+        self.tasks.clone()
+    }
+
     /// Committed logins whose player is not in a world yet, as uid, epoch and session.
     pub(crate) fn committed_attempts(&self) -> Vec<(Uid, LoginEpoch, SessionRef)> {
         lock(&self.attempts)

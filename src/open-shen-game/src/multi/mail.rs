@@ -19,11 +19,11 @@ use open_shen_transport::catalogue::{dbgate, multi};
 use open_shen_transport::proto::{
     AppendOfflineOpReq, AppendResult, OfflineOp, SendMail as SendMailOp, SendMailReq, offline_op,
 };
-use open_shen_transport::{Broker, BrokerError, Context, FailStatus};
+use open_shen_transport::{BrokerError, Context, FailStatus};
 use open_shen_types::{ItemCount, ItemId, Retcode, Uid};
 use tracing::{debug, error, warn};
 
-use super::request_part;
+use super::{ServerCalls, calls};
 use crate::config::{FirstLoginMail, MailSection, MailTextSection};
 use crate::login::LoginInfo;
 use crate::runtime::{RuntimeEnv, defer};
@@ -67,8 +67,8 @@ fn send_mail(world: &mut World, intent: SendMail) {
     }
 
     defer(world, move |cx| {
-        let env = cx.env().clone();
-        cx.env().login.spawn(send_now(env, intent.to, mail));
+        let (env, calls) = (cx.env().clone(), calls(cx.world));
+        cx.env().login.spawn(send_now(env, calls, intent.to, mail));
     });
 }
 
@@ -104,14 +104,14 @@ fn send_overflow_mail(world: &mut World, intent: SendOverflowMail) {
 }
 
 /// Best effort: a mail without items is logged and dropped when multi can't take it.
-async fn send_now(env: RuntimeEnv, to: Uid, mail: MailBody) {
+async fn send_now(env: RuntimeEnv, calls: ServerCalls, to: Uid, mail: MailBody) {
     let title = title(&mail);
     let request = SendMailReq {
         to_uid: to.0,
         mail: Some(mail),
         ..SendMailReq::default()
     };
-    match send(&env.broker, to, &request).await {
+    match send(&calls, to, &request).await {
         Ok(retcode) if retcode == Retcode::SUCC => {}
         Ok(retcode) => return warn!("mail {title:?} to {to} refused: {}", retcode_name(retcode)),
         Err(error) => return warn!("mail {title:?} to {to} not sent: {error}"),
@@ -208,7 +208,7 @@ fn retryable(error: &BrokerError) -> bool {
 }
 
 /// Sends a queued `SendMail` op to the recipient's multi partition as that op's seq.
-pub(crate) async fn relay(broker: &Broker, uid: Uid, row: &OfflineOpRow) -> Relayed {
+pub(crate) async fn relay(calls: &ServerCalls, uid: Uid, row: &OfflineOpRow) -> Relayed {
     let mail = match OfflineOp::decode(&row.payload) {
         Ok(OfflineOp {
             op: Some(offline_op::Op::SendMail(send)),
@@ -224,7 +224,7 @@ pub(crate) async fn relay(broker: &Broker, uid: Uid, row: &OfflineOpRow) -> Rela
         ..SendMailReq::default()
     };
 
-    match send(broker, uid, &request).await {
+    match send(calls, uid, &request).await {
         Ok(retcode) if retcode == Retcode::SUCC => Relayed::Inserted,
         Ok(retcode) if refuses(retcode) => {
             Relayed::Refused(format!("multi refused the mail: {}", retcode_name(retcode)))
@@ -234,8 +234,8 @@ pub(crate) async fn relay(broker: &Broker, uid: Uid, row: &OfflineOpRow) -> Rela
     }
 }
 
-async fn send(broker: &Broker, to: Uid, request: &SendMailReq) -> Result<Retcode, String> {
-    let sent = request_part(broker, to, &multi::MAIL_SEND, request).await;
+async fn send(calls: &ServerCalls, to: Uid, request: &SendMailReq) -> Result<Retcode, String> {
+    let sent = calls.request(to, &multi::MAIL_SEND, request).await;
     sent.map(|rsp| Retcode(rsp.retcode))
 }
 

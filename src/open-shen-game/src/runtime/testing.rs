@@ -22,12 +22,13 @@ use open_shen_transport::proto::get_account_req::Key;
 use open_shen_transport::proto::{
     AccountChangedNotify, AccountInfo, AppendOfflineOpReq, AppendOfflineOpRsp, BlockData,
     BlockSaveResult, ClaimMailsReq, ClaimMailsRsp, CommitOutcome, GetAccountReq, GetAccountRsp,
-    GetMailsReq, GetMailsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, ListServersReq, ListServersRsp,
-    LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp, LocatePlayersReq, LocatePlayersRsp,
-    LoginAbortNotify, LoginCommitReq, LoginCommitRsp, OfflineOpData, ParkOfflineOpReq,
-    ParkOfflineOpRsp, PlayerStatus, PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp,
-    SavePlayerReq, SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo,
-    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
+    GetMailsReq, GetMailsRsp, GlobalMailNotify, ListOfflineOpsReq, ListOfflineOpsRsp,
+    ListServersReq, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
+    LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
+    NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
+    PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
+    SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp,
+    TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -40,7 +41,7 @@ use open_shen_transport::{
 };
 use open_shen_types::{ClientSeq, CloseReason, Retcode, SceneId, Uid, UnixMillis, Vec2, Vec3};
 use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
@@ -226,6 +227,7 @@ pub(crate) struct Dbgate {
     /// Joins `offline_ops` once the next list is answered.
     late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     lists: Arc<AtomicUsize>,
+    lists_open: watch::Sender<bool>,
     lister: JoinHandle<()>,
     /// Block rows by id; saves write them at once unless held, loads page through them.
     blocks: BlockRows,
@@ -251,7 +253,9 @@ impl Dbgate {
         let offline_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
         let late_ops = Arc::<Mutex<Vec<OfflineOpData>>>::default();
         let listed = Arc::<AtomicUsize>::default();
-        let lister = answer_lists(lists, offline_ops.clone(), late_ops.clone(), listed.clone());
+        let (lists_open, open) = watch::channel(true);
+        let (queued, late) = (offline_ops.clone(), late_ops.clone());
+        let lister = answer_lists(lists, queued, late, listed.clone(), open);
         let lister = tokio::spawn(lister);
         let block_saves = dbgate.route(&dbgate::BLOCK_SAVE);
         let block_saves = dbgate.serve(&block_saves, group()).await.unwrap();
@@ -279,6 +283,7 @@ impl Dbgate {
             offline_ops,
             late_ops,
             lists: listed,
+            lists_open,
             lister,
             blocks,
             hold_blocks,
@@ -363,7 +368,16 @@ impl Dbgate {
         lock(&self.late_ops).extend(rows.iter().map(op_data));
     }
 
-    /// `offline_op.list` requests answered so far.
+    /// Offline op lists from now on are counted but wait for `release_lists` to be answered.
+    pub(crate) fn hold_lists(&self) {
+        self.lists_open.send_replace(false);
+    }
+
+    pub(crate) fn release_lists(&self) {
+        self.lists_open.send_replace(true);
+    }
+
+    /// `offline_op.list` requests received so far.
     pub(crate) fn lists(&self) -> usize {
         self.lists.load(Ordering::Relaxed)
     }
@@ -460,9 +474,13 @@ async fn answer_lists(
     offline_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     late_ops: Arc<Mutex<Vec<OfflineOpData>>>,
     listed: Arc<AtomicUsize>,
+    mut open: watch::Receiver<bool>,
 ) {
     while let Some(request) = lists.next().await {
         listed.fetch_add(1, Ordering::Relaxed);
+        if open.wait_for(|open| *open).await.is_err() {
+            return;
+        }
         let after = request.message.after_seq;
         let limit = usize::try_from(request.message.limit).unwrap_or(usize::MAX);
         let mut ops: Vec<OfflineOpData> = {
@@ -562,6 +580,7 @@ impl Node {
 
 /// Serves partition 0's `mail.send`, `mail.list` and `mail.claim` on `bus`, answered by the test.
 pub(crate) struct Multi {
+    broker: Broker,
     sends: Service<SendMailReq, SendMailRsp>,
     lists: Service<GetMailsReq, GetMailsRsp>,
     claims: Service<ClaimMailsReq, ClaimMailsRsp>,
@@ -578,7 +597,38 @@ impl Multi {
             sends: multi.serve(&sends, group()).await.unwrap(),
             lists: multi.serve(&lists, group()).await.unwrap(),
             claims: multi.serve(&claims, group()).await.unwrap(),
+            broker: multi,
         }
+    }
+
+    /// `NewMailNotify` on this test game's `push.mail`.
+    pub(crate) async fn push_mail(&self, notify: NewMailNotify) {
+        let route = self.broker.topic_to(&catalogue::game::PUSH_MAIL, GAME);
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    /// `SocialPushNotify` on this test game's `push.social`.
+    pub(crate) async fn push_social(&self, notify: SocialPushNotify) {
+        let route = self.broker.topic_to(&catalogue::game::PUSH_SOCIAL, GAME);
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
+    }
+
+    pub(crate) async fn announce_global_mail(&self, id: u32) {
+        let route = self.broker.topic(&catalogue::game::MAIL_GLOBAL);
+        let notify = GlobalMailNotify {
+            id,
+            ..GlobalMailNotify::default()
+        };
+        self.broker
+            .publish(&route, &notify, &Context::default())
+            .await
+            .unwrap();
     }
 
     pub(crate) async fn next_list(&mut self) -> Request<GetMailsReq, GetMailsRsp> {
@@ -591,6 +641,12 @@ impl Multi {
 
     pub(crate) async fn next_send(&mut self) -> Request<SendMailReq, SendMailRsp> {
         within(self.sends.next()).await.unwrap()
+    }
+
+    /// Fails the test if a list arrives within 100 ms.
+    pub(crate) async fn no_list(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.lists.next()).await;
+        assert!(next.is_err(), "a mail list arrived");
     }
 
     /// Fails the test if a send arrives within 100 ms.

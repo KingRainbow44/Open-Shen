@@ -24,9 +24,11 @@ use super::guard::{PanicWindow, kicks_on_panic, panic_message};
 use super::input::{Deferred, WorldCall};
 use super::stats::{self, throttle};
 use super::{
-    InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldInput, WorldKey, WorldStats, WorldTaskId,
+    InboundPacket, RuntimeEnv, SessionRef, WorldCx, WorldHandle, WorldInput, WorldKey, WorldStats,
+    WorldTaskId,
 };
 use crate::console::Commands;
+use crate::multi::ServerCalls;
 use crate::save::{self, LeaveReason};
 
 const SUMMARY_EVERY: Duration = Duration::from_secs(60);
@@ -54,12 +56,8 @@ enum TaskState {
 }
 
 impl WorldTask {
-    fn new(
-        key: WorldKey,
-        id: WorldTaskId,
-        rx: mpsc::Receiver<WorldInput>,
-        env: RuntimeEnv,
-    ) -> Self {
+    fn new(handle: WorldHandle, rx: mpsc::Receiver<WorldInput>, env: RuntimeEnv) -> Self {
+        let (key, id) = (handle.key(), handle.id());
         let seed = RandomState::new().hash_one(key);
         debug!("world {key:?} seeded with {seed}");
         let init = WorldInit {
@@ -72,6 +70,8 @@ impl WorldTask {
         let parts = env.registry.new_world(&init, &|world| {
             env.preset.insert(world);
             world.insert_resource(Commands(env.commands.clone()));
+            let calls = ServerCalls::new(env.broker.clone(), handle.clone(), env.login.tasks());
+            world.insert_resource(calls);
         });
         let config = &env.config;
         let panics = PanicWindow::new(config.panic_limit, config.panic_window());
@@ -437,14 +437,14 @@ pub(super) fn record_settle(stats: &mut WorldStats, report: SettleReport) {
 
 /// Builds the world and runs it; a panic in either, outside every wake guard, is cleaned up here.
 pub(super) async fn supervise(
-    key: WorldKey,
-    id: WorldTaskId,
+    handle: WorldHandle,
     rx: mpsc::Receiver<WorldInput>,
     env: RuntimeEnv,
 ) {
+    let (key, id) = (handle.key(), handle.id());
     stats::world_started(key.kind);
     let task_env = env.clone();
-    let mut run = pin!(async move { WorldTask::new(key, id, rx, task_env).run().await });
+    let mut run = pin!(async move { WorldTask::new(handle, rx, task_env).run().await });
     let finished = poll_fn(
         |cx| match catch_unwind(AssertUnwindSafe(|| run.as_mut().poll(cx))) {
             Ok(Poll::Pending) => Poll::Pending,
@@ -643,7 +643,7 @@ mod tests {
         let env = env(empty_registry());
         let listed = env.directory.get_or_start(big(1), &env);
         let (tx, rx) = mpsc::channel(1);
-        let mut task = WorldTask::new(big(1), listed.id(), rx, env.clone());
+        let mut task = WorldTask::new(listed, rx, env.clone());
         let (reply, answer) = oneshot::channel();
         let call: WorldCall = Box::new(move |cx| reply.send(cx.key()).unwrap());
         assert!(tx.try_send(WorldInput::Run(call)).is_ok());
