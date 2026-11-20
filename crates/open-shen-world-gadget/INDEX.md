@@ -99,9 +99,10 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** as Kachina in Natlan, drill a glowing phlogiston rock pile
     (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`) with her skill until it breaks; two
     red phlogiston balls (item 2030) drop where it stood and can be picked up.
-  - [ ] **In-game:** in Natlan, fight a Hookwalker Primo (`Monster_Natsaurus_Hookwalker_Primo`)
-    until its fireball explodes (`Monster_Natsaurus_Hookwalker_Primo_FireBall_01`); one red
-    phlogiston ball (item 2030) drops there and can be picked up.
+  - [ ] **In-game:** as Kachina in Natlan, fight a Hookwalker Primo
+    (`Monster_Natsaurus_Hookwalker_Primo`) until its fireball explodes
+    (`Monster_Natsaurus_Hookwalker_Primo_FireBall_01`); one red phlogiston ball (item 2030)
+    drops there and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
