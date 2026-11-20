@@ -27,6 +27,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
 use super::{ServerCalls, calls};
+use crate::coop::judge::{InFlight, guest_can_apply};
 
 /// Multi's cap on the uids of one `brief.get`.
 const BRIEFS_PER_CALL: usize = 100;
@@ -407,7 +408,7 @@ fn publish_brief(world: &mut World, player: Entity) {
         return;
     };
 
-    let mut brief = profile::brief(world, player);
+    let mut brief = brief_of(world, player);
     stamp(world, player, &mut brief);
 
     let notify = UpdatePlayerBriefNotify {
@@ -427,6 +428,14 @@ fn publish_brief(world: &mut World, player: Entity) {
     });
 }
 
+/// Official `fillMpBriefData`: co-op availability as the probe answers it at publish time.
+fn brief_of(world: &World, player: Entity) -> PlayerBrief {
+    PlayerBrief {
+        mp_available: guest_can_apply(world, player, None, InFlight::Ignored).is_ok(),
+        ..profile::brief(world, player)
+    }
+}
+
 /// Strictly after the last publish, so multi orders two publishes made in one tick.
 fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
     let last = world.get::<LastPublished>(player).map_or(0, |last| last.0);
@@ -440,8 +449,10 @@ fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
 mod tests {
     use open_shen_common::proto::ChatMessageBin;
     use open_shen_transport::proto::{ChatReceived, FriendAdded};
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::coop::testing::{self, GUEST, HOST};
 
     const LOW: Uid = Uid(100_000_001);
     const HIGH: Uid = Uid(100_000_002);
@@ -458,6 +469,18 @@ mod tests {
         assert_eq!(log.note(start + WARN_EVERY), Some(2));
         assert_eq!(log.note(start + WARN_EVERY + second), None);
         assert_eq!(log.note(start + 5 * WARN_EVERY), Some(1));
+    }
+
+    #[test]
+    fn the_brief_carries_whether_the_player_could_apply_for_co_op_now() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        assert!(brief_of(&world, host).mp_available);
+        assert_eq!(brief_of(&world, host).uid, HOST.0);
+
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert!(!brief_of(&world, host).mp_available);
     }
 
     #[test]
