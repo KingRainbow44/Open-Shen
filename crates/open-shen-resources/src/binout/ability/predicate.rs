@@ -92,7 +92,7 @@ pub enum PredicateKind {
     HasElement,
     HasFeatureTag,
     HasShield,
-    /// 7.2's `EKFEGIIACOL`, Starlight's `ByHealTag`: the heal's tag is in `healTags`.
+    /// Starlight's `ByHealTag`, `EKFEGIIACOL` unrenamed: the heal's tag is in `healTags`.
     HealTag,
     HitElement,
     Not,
@@ -134,8 +134,8 @@ impl PredicateKind {
     ];
 
     pub fn from_type(name: &str) -> Self {
-        // A renamed pack may carry Starlight's name for the 7.2 `$type`.
-        if name == "ByHealTag" {
+        // A pack built before 018 named it still carries the 7.2 `$type`.
+        if name == "EKFEGIIACOL" {
             return Self::HealTag;
         }
 
@@ -158,7 +158,7 @@ impl PredicateKind {
             Self::HasElement => "ByHasElement",
             Self::HasFeatureTag => "ByHasFeatureTag",
             Self::HasShield => "ByHasShield",
-            Self::HealTag => "EKFEGIIACOL",
+            Self::HealTag => "ByHealTag",
             Self::HitElement => "ByHitElement",
             Self::Not => "ByNot",
             Self::TargetForwardAndSelfPosition => "ByTargetForwardAndSelfPosition",
@@ -641,9 +641,10 @@ mod tests {
     }
 
     #[test]
-    fn the_heal_tag_check_also_parses_under_starlights_type_name() {
+    fn the_heal_tag_check_goes_by_starlights_type_name() {
         let renamed = one(r#"{ "$type": "ByHealTag", "healTags": ["Furina_GoddessStatue"] }"#);
         assert_eq!(renamed.kind, PredicateKind::HealTag);
+        assert_eq!(PredicateKind::HealTag.type_name(), "ByHealTag");
         assert_eq!(
             renamed.params,
             PredicateParams::Names(vec!["Furina_GoddessStatue".to_owned()])
