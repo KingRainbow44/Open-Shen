@@ -69,9 +69,9 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   - [ ] **In-game:** A opens the Paimon menu's co-op screen alone, then again with B in A's
     world; the screen sets up both times, and the server log shows a `GetWorldMpInfoRsp` each
     time.
-  - [ ] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
+  - [x] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
     searches B's UID; B's card shows with B's name, level, head image and the join button.
-  - [ ] **In-game:** A searches a UID that is offline, then one no account has; each shows the
+  - [x] **In-game:** A searches a UID that is offline, then one no account has; each shows the
     client's player-not-found message.
   - [ ] **In-game:** with B alone in B's world and B's co-op setting on anything but "no
     entry", A refreshes the co-op screen's list of nearby players; B is listed. B enters a
