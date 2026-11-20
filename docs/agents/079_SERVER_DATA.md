@@ -472,21 +472,13 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 - **Plans:** `018_RESOURCE_PACK.md`, `058_QUEST_CORE.md` (`open-shen-player-quest`,
   `Server/QuestAccept.json`), listed in `docs/wiki/missing-resources/quest-accept.md`.
-- **Missing:** each sub quest's `acceptCond`, `acceptCondComb`, `beginExec`, `finishCondComb`,
-  `failCondComb` and `gainItems`. The pack's 28,288 rows are a seed from older AstaPS-Resource
-  data; 5,961 of 34,249 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none, so
-  4,395 main quests are blocked with `NoAcceptData` and need a GM `--force`. Some dynamic-load
-  groups, Seelie groups among them, only load through these quests. No other source in reach
-  fills them: the earlier AstaPS-Resource revisions hold the same placeholders, and
-  animegamedata2, AnimeGameDataModels, CustomGCResources, AGS-GC, Grasscutter, Starlight and
-  hk4e-sources (code only) carry no accept data.
-- **Recovered:** pack format 2.2 seeds `gainItems` (official `quest_item_id_list`, granted on
-  finish before the finish execs) on 29 rows from AstaPS-Resource `BinOutput/Quest/`, among them
-  35402's Amber card `1021`, official's only way Amber joins before 35404's bow tutorial (it
-  lands once player-core runs the card's `ITEM_USE_GAIN_AVATAR` on gain); every row names the seed file of each field in `seededFrom`. Trial avatar grants in Acts I to III
-  match the older data: they sit in client `finishExec` or in seeded `beginExec`.
-- **Why server-side:** the 7.2 client's quest data omits accept conds, begin execs, gain items
-  and the combs; official holds them in its quest excel.
+- **Missing:** each sub quest's `acceptCond`, `acceptCondComb`, `beginExec`, `finishCondComb` and
+  `failCondComb`. The pack's 28,288 rows are a seed from older AstaPS-Resource data; 5,961 of
+  34,249 sub quests (4,926 quest 0 placeholders and 1,035 absent) have none, so 4,395 main quests
+  are blocked with `NoAcceptData` and need a GM `--force`. Some dynamic-load groups, Seelie
+  groups among them, only load through these quests.
+- **Why server-side:** the 7.2 client's quest data omits accept conds, begin execs and the
+  combs; official holds them in its quest excel.
 - **Packets:**
   - `QuestListNotify` (down, 7876) at login: every quest's state.
   - `QuestListUpdateNotify` (down, 24303): a quest accepted, started, finished or failed, with
@@ -497,19 +489,28 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `QuestGlobalVarNotify` (down, 2810), `QuestUpdateQuestVarNotify` (down, 2181),
     `OpenStateUpdateNotify` (down, 5804), `GroupSuiteNotify` (down, 22857): the begin execs'
     effects.
-  - `ItemAddHintNotify` (down, 5662) with reason `QUEST_ITEM`, `StoreItemChangeNotify` (down,
-    7608) and, for an avatar card, `AvatarAddNotify` (down, 3231): a step's gain items, sent as
-    it finishes.
 - **Derivation:** the event that comes just before a quest enters `ServerCondMeetQuestList`
   (a parent quest finishing, a level reached, an open state set) is its accept cond; packets that
-  follow a quest's start with no player action between are its begin execs; the `QUEST_ITEM`
-  items that land as a step finishes are its gain items. Several conds firing at once settle the
-  comb. One playthrough per main quest, with a second account of the
+  follow a quest's start with no player action between are its begin execs. Several conds firing
+  at once settle the comb. One playthrough per main quest, with a second account of the
   recorder's ordering prerequisites differently when the comb is ambiguous.
-- **Recoverable:** partial: conds and execs with a visible effect, gain items in full; silent
-  execs and comb logic stay a guess.
-- **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-20-2026]` plan 058, gain items and the
-  source survey.
+- **Recoverable:** partial: conds and execs with a visible effect; silent execs and comb logic
+  stay a guess.
+- **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] plan 058 source survey: no other source in reach holds the 5,961 missing sub
+  quests. The earlier AstaPS-Resource revisions hold the same placeholders; animegamedata2,
+  AnimeGameDataModels, CustomGCResources, AGS-GC, Grasscutter, Starlight and hk4e-sources (code
+  only) carry no accept data.
+- [11-20-2026] plan 058: `gainItems` (official `quest_item_id_list`, granted on finish before the
+  finish execs) is missing too. Pack format 2.2 seeds 29 rows, all FanSeed: AstaPS-Resource hand
+  restorations of `BinOutput/Quest/` (commits 6994005a, 680d8d75, 01c4afc6, 5c4fccd0), unchecked
+  against official. Among them is 35402's Amber card `1021`; it is permanent
+  (`ITEM_USE_GAIN_AVATAR` 10000021), so nothing removes it. Act I to III trial grants keep their
+  removals in client `finishExec` or seeded `beginExec`. `seededFrom` names each field's seed file.
+- [11-20-2026] plan 058: a step's gain items arrive as it finishes, as `ItemAddHintNotify` (down,
+  5662, reason `QUEST_ITEM`), `StoreItemChangeNotify` (down, 7608) and, for an avatar card,
+  `AvatarAddNotify` (down, 3231); recoverable in full. A recording of 35402's finish confirms or
+  replaces the seeded `1021`.
 
 ### Post-3.4 quest, talk and watcher server types
 
