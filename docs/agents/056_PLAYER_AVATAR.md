@@ -1126,17 +1126,15 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 
 ## Open questions
 
-- `AvatarChangeElementTypeRsp`, `AvatarExpeditionAllDataReq` and `AvatarExpeditionCallBackReq`
-  are in base and in this plan's packets but have no v72 mapping (AstaPS gives 8434 and 6802 for
-  the two expedition requests). The 7.2 recovery task covered progression messages only, so
-  whether they belong to it is not settled. Agent recommendation: recover each from the 7.2
-  client with the `depot.rs` and `expedition.rs` task that handles it, golden test first.
-- The 7.2 `AvatarExtraLevelUpgradeReq` (levels 95 to 100) has no recovered cmd id. The 7.2
-  client sends a request at 6735 carrying a guid (9) and one uint32 (4) named like `AvatarInfo`
-  field 29, and receives one at 28743 with a guid, that uint32 and an entity id; AstaPS calls
-  field 29 the extra level tier and 30 the effective max level, and handles the upgrade inside
-  `AvatarPromoteReq`. Agent recommendation: confirm 6735 at runtime (send from the level 90 cap
-  screen, read the gate trace) before mapping it and the two `AvatarInfo` fields.
+- Answered (human, "recover now statically"): the 7.2 client sends `AvatarExpeditionAllDataReq`
+  on 8434, `AvatarExpeditionCallBackReq` on 6802 and the reward request on 20594 (the dump's
+  25701 label is wrong), all mapped in 009. Still open: `AvatarChangeElementTypeRsp`, since its
+  sender module reads four retcode-only responses (21521, 7958, 24165, 34656) and nothing tells
+  them apart.
+- Answered (human, "verify via client"): `AvatarExtraLevelUpgradeReq` is 25701 (`avatar_guid`
+  13), sent from the level break confirm, and its response is 5936; both are base commands 1738
+  and 1739. 6735 and 28743 carry an avatar special state bitmask, which `AvatarInfo` 29 holds too.
+  Still open: `AvatarInfo` 30, which the client stores on the avatar with no reader recovered.
 - Official `foreachTalent` also covers each active skill's proud skill at its current level
   (`skill_talent_map`), whose open configs carry the level's `ModifyAbility` parameters and, in
   7.2, 255 `AddAbility` entries. The `Talent` order above names only the unlocked talents and the
@@ -1607,3 +1605,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card` assert
   `avatar_id` 0, seen failing first; `a_new_avatar_joins_a_current_team_of_exactly_three` pins
   the `enter_saved_team` boundary, seen failing against a `<= 1` threshold.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `AvatarExpeditionAllDataReq` 8434, `AvatarExpeditionCallBackReq` 6802 (`avatar_guid` 8)
+  and `AvatarExpeditionGetRewardReq` 20594 (`avatar_guid` 14; its claim-all bool at 4 has no base
+  field), and the pair `AvatarExtraLevelUpgradeReq` 25701 (`avatar_guid` 13) and `Rsp` 5936, now
+  base commands 1738 and 1739. 6735 and 28743 are an avatar special state bitmask, the same value as
+  `AvatarInfo` 29. Not recovered: `AvatarChangeElementTypeRsp` and `AvatarInfo` 30. The open
+  questions are updated.

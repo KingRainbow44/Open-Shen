@@ -1010,3 +1010,7 @@ None.
   rows in all. The game seam's in-game checks now wait on 067.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `WatcherChangeNotify` 682 carries `new_watcher_list` at 4 and `removed_watcher_list` at 12
+  (AstaPS's 3 is wrong): the client adds the ids at 4 and removes the ids at 12. The design text
+  calling the 7.2 notify empty predates this.

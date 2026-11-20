@@ -1032,3 +1032,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   the group's current suite stays dead. This replaces the 11-18-2026 (22:03:19) "any script
   member" choice and the matching text under Apply; a caught env animal outside the current suite
   is back when its group loads again.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `SceneEntityAiInfo.monster_route` at 9 is confirmed: the field's type is the client's
+  monster route class, and `MonsterPointArrayRouteUpdateNotify` carries the same field.

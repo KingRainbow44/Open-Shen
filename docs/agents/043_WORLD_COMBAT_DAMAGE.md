@@ -1209,3 +1209,8 @@ None.
   wiring stays the seam's in-game check. The dungeon revive already notifies through `revive`, as
   official `revivePlayer`. Not built: `clearAllModifier` on the revived avatars (044). Not run
   in-game.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `SceneEntityDrownRsp` is 21549 (`entity_id` 10, `retcode` 4), by elimination: it is the
+  only unread 7.2 command with exactly those two fields, and the 6.7 client never read the response
+  either. The gate no longer drops the response for 7.2 clients. The 1724 in-game check now drowns a
+  hilichurl near Starfell Lake, since the captured entity was a monster. Not run in-game.

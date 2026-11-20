@@ -1679,3 +1679,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `GetWidgetQuickSlotListReq`. Measured against the 7.2 client, one `openstate all` on a fresh
   account in the opening quests draws 484 of them within 234 ms; gate now follows official's 500
   frames per 5 s and keeps the session on a flood, so `set_many` needs no further batching.
+- [11-20-2026] (11:30:16) Correction to the 11-19-2026 (23:12:04) line, from 009's batch 4:
+  `GetProfilePictureDataRsp.special_profile_picture_list` is 27386's field 14; field 5 is the head
+  frame list, which the client merges with the default frame. v72 now maps the list to 14.
