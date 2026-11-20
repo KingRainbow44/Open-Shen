@@ -85,7 +85,7 @@ pub fn spawn_by_config(
     spawn_member(world, scene, group, group_id, level, vision_type, source)
 }
 
-/// Official `Group::refreshAllMonsterInGroup`, 059's `REFRESH_GROUP_MONSTER`; nothing is killed.
+/// Official `Group::refreshAllMonsterInGroup`, quest exec `REFRESH_GROUP_MONSTER`; kills nothing.
 pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), GroupError> {
     let held = world
         .get::<Group>(group)

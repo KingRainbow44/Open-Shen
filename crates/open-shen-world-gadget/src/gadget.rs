@@ -64,7 +64,7 @@ pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
-/// Official `QuestGadgetComp`: using it raises 059's `INTERACT_GADGET`, then it dies.
+/// Official `QuestGadgetComp`: using it raises quest content `INTERACT_GADGET`, then it dies.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestGadget;
 
