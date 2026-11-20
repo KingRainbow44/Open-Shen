@@ -506,6 +506,13 @@ fn assert_fixture_avatar_rows(resources: &ResourcePack) {
     assert!(depot.extra_abilities.is_empty());
     assert_eq!(depot.leader_talent, 9911);
     assert_eq!(depot.skill_depot_ability_group, "Fixture_AbilityGroup");
+    let sword_skin = avatar.weapon_skins.get(990001).unwrap();
+    assert_eq!(sword_skin.weapon_type, WeaponType::SwordOneHand);
+    let bow_skin = avatar.weapon_skins.get(990005).unwrap();
+    assert_eq!(
+        (bow_skin.item_id, bow_skin.weapon_type),
+        (ItemId(9915), WeaponType::Bow)
+    );
     let skill = avatar.skills.get(SkillId(90102)).unwrap();
     assert_eq!(skill.proud_skill_group_id, 9902);
     assert_eq!(skill.ability_name, "Fixture_ElementalArt");
@@ -1963,6 +1970,12 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
     };
     assert_eq!(third, [extra]);
     assert_eq!(avatar.trace_effects.len(), 25);
+    assert_eq!(avatar.weapon_skins.len(), 26);
+    let skin = avatar.weapon_skins.get(310001).unwrap();
+    assert_eq!(
+        (skin.item_id, skin.weapon_type),
+        (ItemId(341101), WeaponType::SwordOneHand)
+    );
     let jean_trace = avatar.trace_effects.get(ItemId(215001)).unwrap();
     assert_eq!(jean_trace.avatar_id, AvatarId(10000003));
     let opens: usize = avatar
@@ -2187,6 +2200,9 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         let row = item.materials.get(ItemId(id)).unwrap();
         assert_eq!(row.use_on_gain, use_on_gain, "{id}");
     }
+    let skins = item.materials.get(ItemId(341001)).unwrap();
+    assert_eq!(skins.item_use[0].use_op, ItemUseOp::AddWeaponSkin);
+    assert!(skins.item_use[0].use_param[0].starts_with("310001,320001,"));
     let ore = item.materials.get(ItemId(104013)).unwrap();
     assert_eq!(
         (ore.item_type, ore.stack_limit),

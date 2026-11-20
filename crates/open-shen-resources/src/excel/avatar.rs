@@ -192,6 +192,17 @@ pub struct AvatarTraceEffectRow {
     pub avatar_id: AvatarId,
 }
 
+/// A 7.2 weapon skin, keyed by `weaponSkinId`.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AvatarWeaponSkinRow {
+    /// Packs built before 018's name map carry the 7.2 dump's scrambled key.
+    #[serde(alias = "FBONEHOCBGM")]
+    pub weapon_skin_id: u32,
+    pub item_id: ItemId,
+    pub weapon_type: WeaponType,
+}
+
 /// A trial avatar; the client's columns only, the loadout ones are server-side.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -323,6 +334,13 @@ impl Row for AvatarCostumeRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.skin_id
+    }
+}
+
+impl Row for AvatarWeaponSkinRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.weapon_skin_id
     }
 }
 
@@ -492,6 +510,28 @@ mod tests {
         assert_eq!(row.add_props.len(), 1);
         assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
         assert_eq!(row.param_list, [1.5, 0.0]);
+    }
+
+    #[test]
+    fn a_weapon_skin_row_reads_its_id_under_the_name_or_the_scrambled_key() {
+        let rows: Vec<AvatarWeaponSkinRow> = serde_json::from_str(
+            r#"[{"weaponSkinId": 310001, "itemId": 341101, "weaponType": "WEAPON_SWORD_ONE_HAND",
+                 "NJOCABMDBMO": 1001},
+                {"FBONEHOCBGM": 350001, "itemId": 341501, "weaponType": "WEAPON_BOW"}]"#,
+        )
+        .unwrap();
+
+        let read: Vec<_> = rows
+            .iter()
+            .map(|row| (row.weapon_skin_id, row.item_id, row.weapon_type))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                (310001, ItemId(341101), WeaponType::SwordOneHand),
+                (350001, ItemId(341501), WeaponType::Bow),
+            ]
+        );
     }
 
     #[test]

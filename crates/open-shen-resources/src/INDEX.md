@@ -94,8 +94,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
-  level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
-  effect rows; the trial avatar (client columns), trial template and trial reliquary rows;
+  level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
+  effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.

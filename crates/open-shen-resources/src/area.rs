@@ -17,8 +17,9 @@ use crate::binout::world_area::WorldAreaShapes;
 use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, ProudSkillRow,
-    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
+    AvatarWeaponSkinRow, ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow,
+    TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -137,6 +138,7 @@ const AVATAR_HERO_ENTITY_EXCEL: &str = "ExcelBinOutput/AvatarHeroEntityExcelConf
 const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.json";
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
 const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
+const AVATAR_WEAPON_SKIN_EXCEL: &str = "ExcelBinOutput/AvatarWeaponSkinExcelConfigData.json";
 const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
 const TRIAL_AVATAR_EXCEL: &str = "ExcelBinOutput/TrialAvatarExcelConfigData.json";
 const TRIAL_AVATAR_TEMPLATE_EXCEL: &str = "ExcelBinOutput/TrialAvatarTemplateExcelConfigData.json";
@@ -244,6 +246,7 @@ pub struct AvatarTables {
     pub levels: Table<AvatarLevelRow>,
     pub open_configs: OpenConfigTable,
     pub trace_effects: Table<AvatarTraceEffectRow>,
+    pub weapon_skins: Table<AvatarWeaponSkinRow>,
     pub ability_groups: AbilityGroupTable,
     pub trials: Table<TrialAvatarRow>,
     /// Keyed by level; `trial_template` picks one.
@@ -555,6 +558,7 @@ impl AvatarTables {
                 OpenConfigTable::default()
             }),
             trace_effects: load.read_table(AVATAR_TRACE_EFFECT_EXCEL),
+            weapon_skins: load.read_table(AVATAR_WEAPON_SKIN_EXCEL),
             ability_groups: AbilityGroupTable::load(pack).unwrap_or_else(|mut errors| {
                 load.errors.append(&mut errors);
                 AbilityGroupTable::default()
@@ -585,6 +589,7 @@ impl AvatarTables {
             self.levels.len(),
             self.open_configs.len(),
             self.trace_effects.len(),
+            self.weapon_skins.len(),
             self.ability_groups.len(),
             self.trials.len(),
             self.trial_templates.len(),
