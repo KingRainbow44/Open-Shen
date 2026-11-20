@@ -49,8 +49,10 @@ The game server: world tasks, login and save, offline operations.
   `quest-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
-  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail` and `mail.global`
-  subscriptions and the `push.social` one, dropped until feature-social has a hook (`push.rs`).
+  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global` and
+  `push.social` subscriptions (`push.rs`), and with `feature-social` the `SocialCall` executor,
+  the brief publish (once per react pass, each stamped past the last) and the social push shapes
+  (`social.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
@@ -64,6 +66,7 @@ The game server: world tasks, login and save, offline operations.
     servers if the region has them, send a global mail; both mailboxes list it without a relog.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
+  `[game.dungeon]` as world-dungeon's `DungeonConfig`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
   `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from

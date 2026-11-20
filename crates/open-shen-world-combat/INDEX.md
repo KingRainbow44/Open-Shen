@@ -97,7 +97,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
-  `AvatarDied`, `DieRecords` (a second, as official), `original_player`, `DieInvincible` and its
+  `AvatarDied`, `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
   `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official

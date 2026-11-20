@@ -8,6 +8,7 @@ use open_shen_world_ability::{
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
 use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -81,8 +82,9 @@ fn set_by_entity_id(
 /// Official `Scene::findEntity<Creature>`: any creature of the frame's scene, the scene too.
 pub(crate) fn scene_creature(cx: &ScriptCx, entity_id: u32) -> Option<Entity> {
     let id = EntityId::from_raw(entity_id);
-    cx.scene_entity(id)
-        .filter(|&entity| cx.world.get::<SceneRoot>(entity).is_some() || is_creature(id))
+    cx.scene_entity(id).filter(|&entity| {
+        cx.world.get::<SceneRoot>(entity).is_some() || is_creature(cx.world, entity)
+    })
 }
 
 fn set_team(cx: &mut ScriptCx, (uid, key, value): (u32, String, f32)) -> Result<i64, ScriptError> {
@@ -159,9 +161,9 @@ fn not_server_key(key: &str) -> ScriptError {
 }
 
 /// Official's `Creature` subclasses, the scene aside; an NPC or a region holds no ability values.
-fn is_creature(id: EntityId) -> bool {
+fn is_creature(world: &World, entity: Entity) -> bool {
     matches!(
-        id.category(),
+        world.get::<EntityKind>(entity).map(|kind| kind.0),
         Some(
             EntityCategory::Avatar
                 | EntityCategory::Monster
@@ -201,12 +203,15 @@ pub(crate) fn team_entity(cx: &ScriptCx, uid: Uid) -> Result<Entity, ScriptError
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::*;
     use open_shen_world_ability::{ServerGlobalValues, key_hash, set_server_global_value};
     use open_shen_world_group::group::MemberKind;
     use open_shen_world_scene::ids::SCENE_ENTITY_ID;
 
+    use super::*;
     use crate::testing::Harness;
+
+    /// A 7.2 arrow's id as the client sends it: category 4 under the client's top bit.
+    const CLIENT_ARROW: u32 = 0xA030_0444;
 
     fn value(harness: &Harness, entity: Entity, key: &str) -> Option<f32> {
         harness
@@ -251,6 +256,24 @@ mod tests {
         let npc = harness.member(MemberKind::Npc, 3);
         assert_eq!(value(&harness, monster, "SGV_B"), Some(7.0));
         assert_eq!(value(&harness, npc, "SGV_B"), None);
+    }
+
+    #[test]
+    fn by_entity_id_sets_a_7_2_client_gadget() {
+        let mut harness = Harness::new(&format!(
+            "Record(context, ScriptLib.SetEntityServerGlobalValueByEntityId(context, {CLIENT_ARROW}, 'SGV_C', 4))"
+        ));
+        let in_scene = InScene {
+            scene: harness.scene(),
+            id: EntityId::from_raw(CLIENT_ARROW),
+        };
+        let arrow = harness
+            .world
+            .spawn((in_scene, EntityKind(EntityCategory::Gadget)))
+            .id();
+
+        assert_eq!(harness.call(), ["0"]);
+        assert_eq!(value(&harness, arrow, "SGV_C"), Some(4.0));
     }
 
     #[test]

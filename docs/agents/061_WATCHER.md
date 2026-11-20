@@ -1008,3 +1008,5 @@ None.
   achievements; the rest are battle pass mission 75608 (064), activity watchers 1200525 to
   1200527 and H5 activity watchers 5001012 to 5001015, 5003018, 5009013 and 5009014 (062), 25
   rows in all. The game seam's in-game checks now wait on 067.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#post-34-quest-talk-and-watcher-server-types`.

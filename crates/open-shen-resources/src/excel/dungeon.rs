@@ -1,6 +1,74 @@
+use open_shen_types::{DropId, DungeonId, ItemId, SceneId};
 use serde::Deserialize;
 
 use crate::table::Row;
+
+/// The 7.2 export drops zero and false values, so every absent field reads as its default.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonRow {
+    pub id: DungeonId,
+    pub scene_id: SceneId,
+    /// `DUNGEON_FIGHT` and the other official `DungeonType` names; 190 in 7.2.
+    #[serde(rename = "type")]
+    pub dungeon_type: String,
+    pub sub_type: String,
+    pub play_type: String,
+    pub involve_type: String,
+    /// A `DungeonPassExcelConfigData` id; 0 for a dungeon that only a script ends.
+    pub pass_cond: u32,
+    /// Shared by the instance's players; absent is 0, no revive (official `getLeftReviveCount`).
+    pub revive_max_count: u32,
+    pub revive_interval_time: u32,
+    pub is_ban_die_option_revive_after_settle: bool,
+    pub settle_countdown_time: u32,
+    pub fail_settle_countdown_time: u32,
+    pub quit_settle_countdown_time: u32,
+    #[serde(rename = "statueCostID")]
+    pub statue_cost_id: ItemId,
+    pub statue_cost_count: u32,
+    pub statue_drop: DropId,
+    pub level_revise: u32,
+    pub show_level: u32,
+    pub limit_level: u32,
+    pub forbidden_restart: bool,
+    pub pass_jump_dungeon: DungeonId,
+    /// `SETTLE_SHOW_TIME_COST` and the other official names, padded with `SETTLE_SHOW_NONE`.
+    pub settle_shows: Vec<String>,
+    pub is_dynamic_level: bool,
+}
+
+impl Row for DungeonRow {
+    type Key = DungeonId;
+    fn key(&self) -> DungeonId {
+        self.id
+    }
+}
+
+/// `logicType` is absent (official `LOGIC_NONE`, read as and) on all but 10 of 405 7.2 rows.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonPassRow {
+    pub id: u32,
+    pub logic_type: String,
+    /// Padded to four with rows carrying no `condType`.
+    pub conds: Vec<DungeonPassCond>,
+}
+
+impl Row for DungeonPassRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DungeonPassCond {
+    /// `DUNGEON_COND_KILL_MONSTER` and the other official names; empty on padding.
+    pub cond_type: String,
+    pub param: Vec<u32>,
+}
 
 /// The 3.4 settle and hide flags read false on 7.2, whose rows carry no key by those names.
 #[derive(Debug, Default, Deserialize)]
@@ -41,5 +109,41 @@ mod tests {
         assert_eq!(row.record_type, "CHALLENGE_RECORD_TYPE_IN_TIME");
         assert!(row.is_success_when_not_settled);
         assert!(!row.is_settle_when_all_related_player_exit_sight_as_child);
+    }
+
+    #[test]
+    fn a_dungeon_row_reads_absent_fields_as_their_defaults() {
+        let rows: Vec<DungeonRow> = serde_json::from_str(
+            r#"[{"id": 6, "sceneId": 20007, "type": "DUNGEON_FIGHT", "passCond": 21,
+                "involveType": "INVOLVE_ONLY_SINGLE", "reviveMaxCount": 5,
+                "settleCountdownTime": 60, "statueCostID": 106, "statueDrop": 3001,
+                "settleShows": ["SETTLE_SHOW_TIME_COST", "SETTLE_SHOW_NONE"]}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.key(), DungeonId(6));
+        assert_eq!(row.scene_id, SceneId(20007));
+        assert_eq!(row.dungeon_type, "DUNGEON_FIGHT");
+        assert_eq!(row.revive_max_count, 5);
+        assert_eq!(row.fail_settle_countdown_time, 0);
+        assert_eq!(row.statue_cost_id, ItemId(106));
+        assert_eq!(row.statue_drop, DropId(3001));
+        assert_eq!(row.pass_jump_dungeon, DungeonId(0));
+        assert!(!row.is_dynamic_level);
+    }
+
+    #[test]
+    fn a_pass_row_keeps_its_padding_conds_without_a_type() {
+        let rows: Vec<DungeonPassRow> = serde_json::from_str(
+            r#"[{"conds": [{"condType": "DUNGEON_COND_KILL_TYPE_MONSTER", "param": [2, 2, 0]},
+                {"param": [0, 0, 0]}], "id": 4, "logicType": "LOGIC_OR"}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+        assert_eq!(row.key(), 4);
+        assert_eq!(row.logic_type, "LOGIC_OR");
+        assert_eq!(row.conds[0].cond_type, "DUNGEON_COND_KILL_TYPE_MONSTER");
+        assert_eq!(row.conds[0].param, [2, 2, 0]);
+        assert!(row.conds[1].cond_type.is_empty());
     }
 }

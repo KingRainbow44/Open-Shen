@@ -37,6 +37,12 @@ pub enum PackError {
     },
     #[error("{path}: {message}")]
     Zip { path: String, message: String },
+    #[error("{path}: {key}: {message}")]
+    Entry {
+        path: String,
+        key: String,
+        message: String,
+    },
 }
 
 /// Every error from every area of one load; meant to be built non-empty.

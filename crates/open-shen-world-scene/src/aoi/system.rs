@@ -158,13 +158,14 @@ fn sync_view(world: &mut World, player: Entity, uid: Uid) {
     apply_diff(world, player, uid, diff, MEET, MISS);
 }
 
-/// Each active viewer of `scene` gains or loses `entities` and their sight groups by `can_see`.
+/// Each active viewer of `scene` gains or loses `entities` and sight groups; `except` unnotified.
 pub(crate) fn refresh_entities(
     world: &mut World,
     scene: Entity,
     entities: &[Entity],
     gained: VisionContext,
     lost: VisionContext,
+    except: Option<Uid>,
 ) {
     let mut entities = entities.to_vec();
     if let Some(sight) = world.get::<SceneSight>(scene) {
@@ -175,7 +176,18 @@ pub(crate) fn refresh_entities(
     }
     for (player, uid) in active_views(world, Some(scene)) {
         let diff = entity_diff(world, player, uid, scene, &entities);
-        apply_diff(world, player, uid, diff, gained, lost);
+        if except == Some(uid) {
+            apply_diff(world, player, uid, diff, silent(gained), silent(lost));
+        } else {
+            apply_diff(world, player, uid, diff, gained, lost);
+        }
+    }
+}
+
+const fn silent(vision: VisionContext) -> VisionContext {
+    VisionContext {
+        kind: VisionType::REPLACE_NO_NOTIFY,
+        ..vision
     }
 }
 
@@ -266,11 +278,16 @@ pub fn set_visibility(
     if let Some(mut sight) = world.get_mut::<SceneSight>(in_scene.scene) {
         sight.place(entity, in_scene.id, visibility, pos);
     }
-    refresh_entities(world, in_scene.scene, &[entity], vision, vision);
+    refresh_entities(world, in_scene.scene, &[entity], vision, vision, None);
 }
 
 /// Places freshly spawned entities and shows them to whoever sees them.
-pub(crate) fn place_spawned(world: &mut World, spawned: &[Entity], vision: VisionContext) {
+pub(crate) fn place_spawned(
+    world: &mut World,
+    spawned: &[Entity],
+    vision: VisionContext,
+    except: Option<Uid>,
+) {
     let mut by_scene: Vec<(Entity, Vec<Entity>)> = Vec::new();
     for entity in spawned {
         let (Some(in_scene), Some(visibility)) = (
@@ -295,7 +312,7 @@ pub(crate) fn place_spawned(world: &mut World, spawned: &[Entity], vision: Visio
         }
     }
     for (scene, entities) in by_scene {
-        refresh_entities(world, scene, &entities, vision, vision);
+        refresh_entities(world, scene, &entities, vision, vision, except);
     }
 }
 
@@ -304,6 +321,7 @@ pub(crate) fn remove_despawned(
     world: &mut World,
     leaving: &[(Entity, InScene)],
     vision: VisionContext,
+    except: Option<Uid>,
 ) {
     let mut by_scene: Vec<(Entity, Vec<Entity>)> = Vec::new();
     for (entity, in_scene) in leaving {
@@ -319,7 +337,7 @@ pub(crate) fn remove_despawned(
         }
     }
     for (scene, entities) in by_scene {
-        refresh_entities(world, scene, &entities, vision, vision);
+        refresh_entities(world, scene, &entities, vision, vision, except);
     }
 }
 
@@ -424,7 +442,7 @@ pub(crate) fn on_entity_move_room(
     let Some(_) = sight.move_room(entity, notify.dest_room_id) else {
         return;
     };
-    refresh_entities(world, presence.scene, &[entity], MEET, MISS);
+    refresh_entities(world, presence.scene, &[entity], MEET, MISS, None);
 }
 
 #[cfg(test)]

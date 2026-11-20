@@ -1,0 +1,1 @@
+[{"id": 1, "sceneId": 1001, "type": "DUNGEON_FIGHT", "involveType": "INVOLVE_ONLY_SINGLE", "passCond": 1, "reviveMaxCount": 3, "settleCountdownTime": 20, "settleShows": ["SETTLE_SHOW_TIME_COST", "SETTLE_SHOW_NONE"]}]

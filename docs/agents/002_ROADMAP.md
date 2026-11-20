@@ -152,6 +152,19 @@ Last, because they lean on everything else: `062_FEATURE_ACTIVITY` (operator sch
 the registration hook on the game builder), `051_WORLD_PLAY`,
 `052_WORLD_HOME` with `075_FEATURE_HOME`, and the stub plan `073_FEATURE_UGC`.
 
+## Final: the message catalogue
+
+After every milestone above, one last multi-agent step: a systematic, component-by-component
+analysis of which messages the server uses, built into one master artifact that later agents read
+to recover any message from the client. Split the workspace by component (each server binary,
+crate and feature), one agent per component, each listing every message its code sends, handles
+or forwards: name, direction, the 7.2 cmd id and the fields it reads or writes, whether each is
+mapped in `crates/open-shen-proto/v72`, and how it was recovered (or what blocks it). Two
+adversarial reviewers check each component's list against the code, then a separate agent merges
+the lists into the artifact and a final reviewer checks it against the protocol crate for gaps.
+The artifact also names the recovery method per message (cmd id getter, writer tags, sender
+match against an older client, logged packets) so the next recovery is mechanical.
+
 ## Progress
 
 Agents append dated progress lines here, newest last, in the format `docs/agents/README.md` gives.
@@ -173,3 +186,6 @@ Agents append dated progress lines here, newest last, in the format `docs/agents
 - [11-19-2026] (14:42:07) 053's `CloseClimateArea` and `ModifyClimatePolygonParamTable` move
   from M2 to M5 in the catalogue: they need 039's climate areas and meters, which come no earlier
   than M5 (053's "Unbuilt names by milestone").
+- [11-19-2026] (23:11:12) Human request: a final step after M8, the message catalogue (above), a
+  component-by-component multi-agent analysis of the messages the server uses, merged into one
+  master artifact for recovering messages from the client.

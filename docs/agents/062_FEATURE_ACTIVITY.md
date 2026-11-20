@@ -855,3 +855,8 @@ entry, set through admin):
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`.

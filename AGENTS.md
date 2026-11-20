@@ -18,6 +18,7 @@ Read these files only when relevant. Once relevant, they are binding, not advice
 | commit, name a branch or open a pull request   | `.claude/rules/commits.md`            |
 | create or edit an `INDEX.md`                   | `.claude/skills/agent-index/SKILL.md` |
 | write a plan or progress file                  | `docs/agents/README.md`               |
+| meet data that only the official server holds  | `docs/agents/079_SERVER_DATA.md`      |
 
 Claude Code loads the rule files on its own when a matching file is touched. Any other agent has
 to open them.

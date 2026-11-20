@@ -649,9 +649,11 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 - Weapon affix ids are `skillAffix[i] * 10 + refinement` (7.2: 1155020 to 1155024 for 115502).
   Main stat value is the `ReliquaryLevelExcelConfigData.addProps` entry of the main stat's
   `propType` at `(rank, level)`; sub stats sum `propValue` of every append id.
-- `SkillDepot` abilities: first the depot's `abilityGroup` `targetAbilities` (044's
-  `BinOutput/AbilityGroup` table), then the depot's skills' `abilityName`, `extraAbilities`, and
-  the leader talent; `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
+- `SkillDepot` abilities: the current depot's `skillDepotAbilityGroup` `targetAbilities` in
+  order (044's `BinOutput/AbilityGroup` table, official
+  `getCurSkillDepotAbilitiesFromAbilityGroup`); official 3.4 adds no skill `abilityName`,
+  `extraAbilities` or leader talent here (its `getAllSkillDepotExtraAbilities` has no caller);
+  `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
   the inherent proud skills' (level 1, by proud skill id), as above; `EquipAffix`: affix open
   configs; `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on
   this order.
@@ -840,9 +842,9 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
 - `AvatarLevelExcelConfigData`, `AvatarPromoteExcelConfigData` (`costItems`, `scoinCost`,
   `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `AvatarSkillDepotExcelConfigData` (`skills`, `subSkills`, `energySkill`, `talents`,
-  `inherentProudSkillOpens`, `extraAbilities`, `leaderTalent`, `abilityGroup`), with
-  `BinOutput/AbilityGroup` for its `targetAbilities`; the special proud skill list is
-  obfuscated (`LHFOOPMJHBN`).
+  `inherentProudSkillOpens`, `extraAbilities` and `leaderTalent` (loaded, not granted),
+  `skillDepotAbilityGroup`), with `BinOutput/AbilityGroup` for its `targetAbilities`; the special
+  proud skill list is obfuscated (`LHFOOPMJHBN`).
 - `AvatarSkillExcelConfigData` (`proudSkillGroupId`, `abilityName`, `costElemType`,
   `costElemVal`, `maxChargeNum`),
   `ProudSkillExcelConfigData` (`proudSkillGroupId`, `level`, `breakLevel`, `costItems`,
@@ -935,7 +937,12 @@ Unit tests, in the file they cover:
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
   `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
   `a_promotion_grants_the_ability_of_the_passive_it_opens`,
-  `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`.
+  `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`,
+  `depot_abilities_are_the_depot_group_s_targets_in_order`,
+  `an_obtained_avatar_s_depot_group_is_in_the_skill_depot_source`,
+  `a_depot_change_swaps_the_skill_depot_source`,
+  `a_restored_avatar_s_depot_group_is_in_the_skill_depot_source`; `tests/pack.rs` with
+  `OPEN_SHEN_TEST_PACK`: `the_elementless_travelers_get_their_normal_attack_ability`.
 - `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
   `the_burst_sends_one_avatar_data_notify_with_the_roster`,
   `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
@@ -1067,6 +1074,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
+  - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
 - [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
@@ -1377,3 +1385,50 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-19-2026] (06:07:00) M4 second review fixes: the `Talent` source tests now go through
   unlock, promotion and a restore, so dropping any `rebuild_talent` call fails one; the fixture's
   skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
+- [11-19-2026] (21:25:00) `SkillDepot` source, branch `fix/player-core-depot-abilities`, for the
+  human-reported "the Traveler cannot attack": no avatar was granted its depot group, so the
+  client never created `Avatar_PlayerGirl_ExtraAttack_Common`, whose `ButtonHoldChargeMixin`
+  starts the normal attack. Design, against official 3.4 `initTargetAbility` (the common
+  abilities, then `getCurSkillDepotAbilitiesFromAbilityGroup`, then talents, equips and ability
+  groups):
+  - Resources: `AbilityGroupTable` in `AvatarTables.ability_groups` (044's entry of the same
+    time).
+  - `props.rs`: `depot_abilities(tables, depot) -> Vec<AbilityHash>`, the depot row's
+    `skillDepotAbilityGroup` targets by `abilityName`, in order; no group, or an unknown depot,
+    gives none; a group the pack lacks gives none with a `warn!` (official logs
+    `findAbilityGroupConfig fails`). `rebuild_depot(world, avatar)` writes it to
+    `GrantedAbilities` under `SkillDepot`, called on obtain and `Spawned` beside
+    `rebuild_talent`, for every avatar; `depot.rs`'s element change calls it once built. The
+    group's `abilityOverride` is not carried: `GrantedAbilities` is hash-only and official
+    `fillTargetAbilityVec` passes override 0 (`"Default"`) too.
+  - Design above corrected: the `SkillDepot` list is the group alone, as official.
+  - Tests listed under Tests, each seen failing first. In-game: world-ability's `grant.rs`
+    check (each avatar's normal attack combo plays) covers it, left unticked.
+  - Not built: depot `extraAbilities` (official 3.4 never grants them, and every 7.2 depot has
+    none).
+  - 7.2 data gaps for the Pyro, Hydro and Cryo travelers, a client recovery follow-up (human:
+    recover the groups and skill ability names from the 7.2 client in a later task, not an
+    overlay; until then those depots grant nothing):
+    - Depot groups `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}` (depots 502, 503,
+      505, 702, 703, 705) are absent from `BinOutput/AbilityGroup`; the Common group and the
+      four other element groups (Wind, Rock, Electric, Grass) exist.
+    - Their skill and burst rows in `AvatarSkillExcelConfigData` (10097, 10098, 10087, 10088,
+      10127, 10128) carry no `abilityName`; the Anemo rows (10067, 10068) do.
+    - Present: `Avatar_Player{Boy,Girl}_ExtraAttack_{Fire,Water,Ice}`, Boy-only
+      `ElementalArt_Fire` (with `_Click`, `_ElemBall`, `_Hold`, `_Hold_Attack`),
+      `ElementalArt_Water` (with `_ElemBall`), `Fire_ElementalBurst`, `Fire_EmotionControl`,
+      `{Fire,Water}_WeaponHide`; unprefixed, like Anemo's `Avatar_Player_UziExplode`,
+      `Avatar_Player_ElementalArt_Ice`, `Avatar_Player_Ice_ElementalBurst_Initiate` (with
+      `_CameraExit`, `_WeaponDisplay`) and `Avatar_Player_Water_ElementalBurst_Initiate`. Only the
+      links are missing: the groups and the skill rows' `abilityName`.
+    - Talents (51 to 56, 61 to 66, 81 to 86) and proud skill groups (521 and 522, 621 and 622,
+      821 to 823) are present.
+- [11-19-2026] (21:48:33) Depot ability review fixes: a 7.2 ability group entry that carries
+  `abilityGroupTargetType` but fails to parse now fails the load as `PackError::Entry` naming the
+  file and key, instead of being dropped like a stray key (044's table); the Data list names
+  `skillDepotAbilityGroup`, and keeps `extraAbilities` and `leaderTalent`, which the row loads but
+  nothing grants.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#duplicate-character-conversion`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the Pyro,
+  Hydro and Cryo traveler ability groups the pack lacks.

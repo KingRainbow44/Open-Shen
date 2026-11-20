@@ -71,9 +71,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::social`: the server contact (uid 99) first in every friend list; with
   `[game.console] chat`, lines sent to it run as console commands under the player's own
   permissions and are answered as chat lines from it.
-- The `multi` Cargo feature (in `all-servers`) and `open_shen::servers::multi`; the all-in-one
-  does not start multi yet. `[multi]` with `services`, `partitions`, `serve`, `cache_idle_ms` and
-  `max_inflight`, the three numbers refused at 0, and broker subjects
+- The `multi` Cargo feature (in `all-servers`) and `open_shen::servers::multi`. `[multi]` with
+  `services`, `partitions`, `serve`, `cache_idle_ms` and `max_inflight`, the three numbers refused
+  at 0, and broker subjects
   `R.multi.p<n>.<service>.alive`, `R.dbgate.multi.load`, `R.dbgate.multi.save` and
   `R.dbgate.multi.delete`.
 - The `feature-mail` Cargo feature (in `full` through `all-logic`) and plugin, and
@@ -85,10 +85,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   read, starred, deleted and claimed through multi's `mail.list`, `mail.update` and `mail.claim`.
 - The `SendMail` offline op (kind 4): the game relays it to multi's `mail.send` and counts it in
   `open_shen_game_offline_ops_applied_total`; a failed relay holds under the `step` label `relay`.
+- The `feature-tower` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::tower`: the Spiral Abyss schedule, floor records, team select, floor star
+  chests and the record handbook.
 - The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`; the all-in-one
   does not start admin yet. `[admin]` with `listen` (`127.0.0.1:22400`), `max_message_bytes`
   (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
   `[admin.tls]` with `dir` and `names`, required unless `listen` is a loopback address.
+- The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
+  when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
+  every multi service.
 
 ### Removed
 

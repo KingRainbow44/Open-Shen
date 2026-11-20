@@ -92,6 +92,9 @@ pub struct LastDeath {
     pub murderer: Option<Entity>,
 }
 
+/// Official `findTopOwner` gives up past this many owners.
+const MAX_OWNER_HOPS: usize = 10;
+
 /// world-gadget's `Gadget` fields, which this crate can't read; unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks {
@@ -191,12 +194,19 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
     }
 }
 
-/// Official `Creature::findOriginalPlayer`: an owned gadget's uid, else up `ChildOf` to a player.
+/// Official `Creature::findOriginalPlayer`: up the gadget owners, then an owned uid or `ChildOf`.
 pub fn original_player(world: &World, entity: Entity) -> Option<Uid> {
-    if let Some(owned) = world.get::<PlayerOwned>(entity) {
-        return Some(owned.0);
+    let mut current = entity;
+    for _ in 0..=MAX_OWNER_HOPS {
+        if let Some(owned) = world.get::<PlayerOwned>(current) {
+            return Some(owned.0);
+        }
+        match gadget_owner(world, current) {
+            Some(owner) => current = owner,
+            None => return owner_of(world, current).map(|(_, uid)| uid),
+        }
     }
-    owner_of(world, entity).map(|(_, uid)| uid)
+    None
 }
 
 /// Official `getAttackerChangeHpReason`: a gadget by its type, else by its owner's kind.
@@ -354,6 +364,20 @@ mod tests {
 
         let died = scene.events::<CreatureDied>();
         assert_eq!(died[0].killer, Some(OWNER));
+    }
+
+    #[test]
+    fn the_original_player_walks_a_gadgets_owners_up_to_the_avatar() {
+        let mut scene = Scene::new();
+        hooked(&mut scene);
+        let avatar = scene.avatar(props());
+        let monster = scene.monster(props());
+        let field = gadget(&mut scene, 19, Some(avatar));
+        let bullet = gadget(&mut scene, 19, Some(field));
+        let arrow = gadget(&mut scene, 19, Some(monster));
+
+        assert_eq!(original_player(&scene.world, bullet), Some(OWNER));
+        assert_eq!(original_player(&scene.world, arrow), None);
     }
 
     #[derive(Component)]

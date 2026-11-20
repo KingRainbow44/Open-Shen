@@ -1142,3 +1142,5 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-19-2026] (03:36:58) From 045: `[game.ability]` gains `use_server_override_map = false`
   (official `is_use_server_override_map`): evals and the ability sync read the server override
   map first only when it is on.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#vision-level-grid-widths-and-ranges`, `079#gather-respawn-and-gather-point-lists`.

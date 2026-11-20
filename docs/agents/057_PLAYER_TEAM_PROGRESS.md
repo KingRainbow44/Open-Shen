@@ -846,3 +846,8 @@ None.
   `a_transient_dungeons_points_are_not_saved`, seen failing first). They stay in memory until
   logout, so a second run of that dungeon in one login still sees them; clearing them when the
   dungeon despawns needs a world-scene despawn hook from a crate above both (not built).
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the
+  `TeamCounterAvatars` lists. Moon phase avatars are the groups `FeatureTagGroupExcelConfigData`
+  tags with 2001 (`MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`), Hexenzirkel avatars the twelve
+  `HexenzirkelTopicExcelConfigData` `avatarId`s (044's line). Both notifies still lack a 7.2 cmd id,
+  a protocol gap (009's line).

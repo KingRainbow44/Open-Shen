@@ -3,8 +3,8 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::{GadgetScript, ScriptEvent};
 use open_shen_proto::game::{
-    GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo, SceneGadgetInfo,
-    VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
+    ClientGadgetInfo, GadgetBornType, GatherGadgetInfo, LifeStateChangeNotify, SceneEntityInfo,
+    SceneGadgetInfo, VisionType, WorktopInfo, scene_entity_info, scene_gadget_info,
 };
 use open_shen_resources::ChestDropFixRow;
 use open_shen_types::{DropId, EntityCategory, EntityId, GadgetId, LifeState, Uid, Vec3};
@@ -29,6 +29,7 @@ use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::scene::SceneRoot;
 
 use crate::chest::{Chest, opened_start};
+use crate::client::ClientGadget;
 use crate::consts::{GadgetState, GadgetType};
 use crate::death::DieDrop;
 use crate::env_animal;
@@ -480,6 +481,12 @@ pub(crate) fn scene_gadget_info(world: &World, entity: Entity, info: &mut SceneE
             item_id: gather.item.0,
             is_forbid_guest: gather.forbid_guest,
             ..GatherGadgetInfo::default()
+        }))
+    } else if let Some(client) = world.get::<ClientGadget>(entity) {
+        Some(scene_gadget_info::Content::ClientGadget(ClientGadgetInfo {
+            owner_entity_id: entity_id(gadget.owner),
+            target_entity_id: client.target.map_or(0, EntityId::raw),
+            ..ClientGadgetInfo::default()
         }))
     } else {
         world.get::<Worktop>(entity).map(|worktop| {

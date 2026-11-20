@@ -1122,3 +1122,9 @@ In-game checks:
   and `SceneRow::is_transient_dungeon` (a `SCENE_DUNGEON` row without
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`) for 039's tags and 057's points. Fixture, unit and real
   pack tests assert both.
+- [11-19-2026] (21:57:00) 056 now names the depot's group field `skillDepotAbilityGroup`, as 7.2 spells it; the
+  "056's `abilityGroup`" above predates that.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#gadget-and-monster-controllers`, `079#vision-level-grid-widths-and-ranges`, `079#drop-trees`,
+  `079#chest-drop-tags`, `079#chest-drop-fields-in-group-scripts`, `079#scene-point-arrays`,
+  `079#activity-schedules-and-conditions`, `079#gacha-banners-and-pools`.
