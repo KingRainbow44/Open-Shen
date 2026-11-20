@@ -1190,3 +1190,10 @@ None.
   - Tests: param errors and refusals, a grant and remove round trip on the exec pair, the login
     removal; the real-pack `tests/pack.rs` pins 306 to 308 and 394 startable once the opening
     chain branch is merged. The `_AND_LOCK_TEAM` variants stay unbuilt.
+- [11-20-2026] (02:51:05) Trial avatar execs built as designed above on
+  `feat/player-core-trial-avatars`: `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR` in
+  `exec/trial.rs`, moved from `M5_EXECS_WAITING` to `M5_EXECS`, and `clear_ended_trials` on
+  `Login` after the quest refresh.
+  On this branch's main base, quest-report blocks 306 to 308 and 394 only on `ENTER_DUNGEON` and
+  `FAIL_DUNGEON`, which the opening chain branch builds; 20101 also waits on `INTERACT_GADGET`.
+  The real-pack startable test for 306 to 308 and 394 waits on that branch's `tests/pack.rs`.

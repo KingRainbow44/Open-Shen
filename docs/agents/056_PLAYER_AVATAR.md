@@ -1493,3 +1493,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     avatars not saved as formal), item `persist.rs` (trial gear not saved), a real-pack test that
     trials 1, 2, 3, 5 and 11 grant with their weapon and artifacts. In-game: the trial
     character joins the party in 306 to 308's domains and leaves after.
+- [11-20-2026] (02:51:05) Trial avatars built on `feat/player-core-trial-avatars` as designed
+  above, with these names: `trial_avatars` (guid and entity, in place of `trial_guids`),
+  `adjusted_level` (`getAdjustedLevel` over `[min, max, city]`) and `promote_at` (promote level
+  and capped level, used for the weapon too); the dynamic level stays private. `TrialAvatarBin`
+  is `{ guid, trial_id, grant_reason, grant_id }`, the wire's grant record.
+  `DelNotify::{Send, Skip}`.
+  Removal is two-phase: a private `Removing` marker drops the avatar from `trial_avatars` and the
+  team at once, so world-scene takes it off the field first, then a `Phase::Player` react system
+  despawns it with its gear and sends `AvatarDelNotify`. `by_guid_with_trials` finds either kind.
+  The real-pack test in `trial.rs` grants and removes trials 1, 2, 3, 5 and 11. In-game checks
+  are on `src/avatar/INDEX.md`, unticked.

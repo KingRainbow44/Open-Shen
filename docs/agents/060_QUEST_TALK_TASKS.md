@@ -785,3 +785,6 @@ None.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#server-group-block-and-scene-lua`, `079#post-34-quest-talk-and-watcher-server-types`,
   `079#random-tasks-and-encounter-quests`, `079#daily-commission-pools`.
+- [11-20-2026] (02:51:05) No talk exec in the 7.2 data grants or removes a trial avatar; Acts I to
+  III do it through quest execs only, built in 059's `exec/trial.rs` on
+  `feat/player-core-trial-avatars`.

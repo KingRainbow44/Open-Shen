@@ -888,3 +888,7 @@ None.
   `fill_avatar_data` fills `temp_avatar_guid_list`; `change_avatar` and the seam's field check
   find trial avatars too, so the player can switch to one. Presets still take formal avatars
   only. Not built: `TeamMode`, the co-op team and other overrides, the quest lock team.
+- [11-20-2026] (02:51:05) Trial team built as designed above on `feat/player-core-trial-avatars`:
+  `write_active` appends the trial avatars, `lead_with` makes a granted one current,
+  `fill_avatar_data` fills `temp_avatar_guid_list`, and `change_avatar` with the game seam's
+  field check accept a trial avatar. `TeamMode` stays unbuilt; nothing needs it yet.
