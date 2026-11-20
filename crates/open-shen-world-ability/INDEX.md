@@ -25,10 +25,10 @@ authorities read.
   `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
   player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
   player location).
-  - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host use an ability
-    holding a `ReviveDeadAvatar` with `isReviveOtherPlayerAvatar` (range 40) while standing
-    within 40 m of the guest; the guest's avatar returns to the field, and one standing farther
-    away stays down.
+  - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at
+    constellation 6, use her burst while its constellation 6 cooldown is ready, standing within
+    40 m of the guest; the guest's avatar returns to the field, and one standing farther away
+    stays down.
   - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a
     weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it;
     particles drop, and the passive does not proc again until its 12 s cooldown ends.
@@ -87,7 +87,9 @@ authorities read.
   - [ ] **In-game:** with `[game.combat] recompute_damage = true` and
     `open_shen_world_combat=debug`, hit a monster in The Grey's level 3 gallery, whose team
     ability holds `AreaLevelOverrideMixin`; the log says "the team's area level override is not
-    modelled" and the HP bar moves by the client's numbers.
+    modelled" and the HP bar moves by the client's numbers. Waits for a pack defining
+    `AbilityGroup_TheGrey_AreaLevelOverride_Team`, or for the server to apply the gallery's
+    `teamAbilityGroupList`.
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `MixinStates` and `recover_infos` (official
   `fillRecoverInfo`), `AvatarCombatMixin` writing world-combat's `InCombat` (`combat.rs`),

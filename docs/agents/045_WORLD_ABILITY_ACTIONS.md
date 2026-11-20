@@ -366,7 +366,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
 | `CostStaminaMixin` | 39 | S1 | ability | `change_stamina` per invoke (`is_swim`) |
-| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag` |
+| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag` (required); a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
 | `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
@@ -1222,6 +1222,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   version's codec, which 001 rules out ("the game server never sees a client version"). Read a
   raw body through the protocol facade by its `origin`, or leave it unread until a capture shows
   one? Until answered, it is unread.
+- Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
+  Not recovered statically. Until answered, a hit whose actor's team entity holds it keeps the
+  client's damage number.
+- `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
+  layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
+  layout, and does the client send this invoke on top of the `HealHP` the server already
+  converts (which would add the debt twice)? Until answered, a switch holding a heal tag check
+  ignores its invoke and converts only through `HealHP`.
 
 ## Progress
 
@@ -1843,7 +1851,8 @@ the design above, official is built:
     `healTags` and `healTag`. Resources: `HealHpParams::heal_tag` (`healTag`, 7.2
     `AMAHJLOKEIE`), `PredicateKind::HealTag` (`EKFEGIIACOL`) with `Names` from `healTags` (7.2
     `IGECLMHPMKP`). World-ability: `PredicateCtx::heal_tag: Option<&str>`, set by
-    `SwitchHealToHPDebtsMixin`'s check from the `HealHP` tag or the invoke payload's tag. Unit
+    `SwitchHealToHPDebtsMixin`'s check from the `HealHP` tag or the invoke payload's tag (the
+  invoke half was withdrawn at 11:30:29). Unit
     tests for the parse, the check and both switches; a real-pack test.
   - The four uncertain 7.2 mixins, all client-only, no server code: `HPCorrosionMixin` writes
     `initialValue` into a float of an entity display component on add and -1 on remove;
@@ -1883,3 +1892,11 @@ the design above, official is built:
     other-player revive on `exec/actions/`, Clorinde's switch on `exec/mixins/`, the area level
     override on `exec/damage.rs`. The pack defines no ability group granting the override to a
     team entity, so that check may never fire until one does.
+- [11-20-2026] (11:30:29) Review fixes on `feat/world-ability-72-client-reads`.
+  `SwitchHealToHPDebtsMixin`'s invoke no longer runs when the switch holds a heal tag check, and
+  a payload without a tag no longer decodes (tests
+  `a_switch_invoke_under_a_heal_tag_check_stays_inert`,
+  `the_switch_payload_decodes_amount_and_tag`); the heal tag check also parses under Starlight's
+  `ByHealTag`, the name 018 may rename `EKFEGIIACOL` to (test
+  `the_heal_tag_check_also_parses_under_starlights_type_name`). Two Open questions added: the
+  overridden area level in the 7.2 damage formula, and the switch invoke's layout and timing.
