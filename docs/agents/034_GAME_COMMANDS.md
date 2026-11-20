@@ -998,3 +998,6 @@ None.
   the revived one. The Depends on lines name `flag_node`, `team::on_field`, 058's `state` and
   the real return types. Since `heal` does not switch to each avatar as official `REVIVE` does,
   a second unticked check in `console/INDEX.md` covers a fallen member's portrait after `heal`.
+- [11-20-2026] (07:38:23) Second review fix on `feat/game-console-quest-heal`: the comment on
+  `args.rs`'s `lookup` no longer claims every listed id resolves when typed back, since a main
+  with no sub quests is listed as `main <id>`. No behaviour change.
