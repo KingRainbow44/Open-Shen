@@ -224,8 +224,10 @@ mod tests {
     ];
 
     /// Post-3.4 rows recovered from the 7.2 data and their 3.4 siblings.
-    const RECOVERED_CONTENTS: [QuestContentType; 2] = [
+    const RECOVERED_CONTENTS: [QuestContentType; 4] = [
         QuestContentType::ItemNumEqual,
+        QuestContentType::ItemNumGreater,
+        QuestContentType::ItemNumLess,
         QuestContentType::PresentAtSpecificScene,
     ];
 

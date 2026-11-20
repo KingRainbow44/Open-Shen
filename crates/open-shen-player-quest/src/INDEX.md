@@ -64,9 +64,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL` (the held count exactly `params[1]`).
+  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the
+  held count `==`, `>` or `<` `params[1]`, rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
+  - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
+    the step finishes as the item lands in the bag.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each

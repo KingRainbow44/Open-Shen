@@ -83,6 +83,30 @@ pub(super) fn item_num_equal_now(cx: &ContentCx, content: &QuestContent) -> Opti
     item_num_now(cx, content, |held, wanted| held == wanted)
 }
 
+pub(super) fn item_num_greater(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    item_num(content, event, |held, wanted| held > wanted)
+}
+
+pub(super) fn item_num_greater_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    item_num_now(cx, content, |held, wanted| held > wanted)
+}
+
+pub(super) fn item_num_less(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    item_num(content, event, |held, wanted| held < wanted)
+}
+
+pub(super) fn item_num_less_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    item_num_now(cx, content, |held, wanted| held < wanted)
+}
+
 /// Official `rewriteQuestContent` swaps `param` for the `param_str` list: `"120223,120224"`.
 pub(super) fn obtain_various_item(
     _: &ContentCx,
@@ -238,6 +262,39 @@ mod tests {
             change: ItemChange::Obtained(3),
         };
         assert_eq!(item_num_equal(&cx(&harness), &three, &other), None);
+    }
+
+    #[test]
+    fn item_num_greater_and_less_are_strict_and_follow_every_count_change() {
+        let mut harness = Harness::new();
+        let id = i64::from(MATERIAL.0);
+        let above = content(QuestContentType::ItemNumGreater, &[id, 3]);
+        let below = content(QuestContentType::ItemNumLess, &[id, 3]);
+        give(&mut harness, 3);
+        assert_eq!(item_num_greater_now(&cx(&harness), &above), Some(0));
+        assert_eq!(item_num_less_now(&cx(&harness), &below), Some(0));
+
+        give(&mut harness, 1);
+        assert_eq!(item_num_greater_now(&cx(&harness), &above), Some(1));
+        let more = changed(4, ItemChange::Obtained(1));
+        assert_eq!(
+            item_num_greater(&cx(&harness), &above, &more),
+            Some(Step::Set(1))
+        );
+        assert_eq!(
+            item_num_less(&cx(&harness), &below, &more),
+            Some(Step::Set(0))
+        );
+
+        let fewer = changed(2, ItemChange::Lost(2));
+        assert_eq!(
+            item_num_greater(&cx(&harness), &above, &fewer),
+            Some(Step::Set(0))
+        );
+        assert_eq!(
+            item_num_less(&cx(&harness), &below, &fewer),
+            Some(Step::Set(1))
+        );
     }
 
     #[test]
