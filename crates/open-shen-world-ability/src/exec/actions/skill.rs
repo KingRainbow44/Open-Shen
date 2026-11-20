@@ -12,6 +12,15 @@ use crate::exec::{ExecCtx, ExecError, eval};
 /// Official `cost_elem_val` floor below which a skill spends no energy.
 const NO_ENERGY_COST: f32 = 1e-7;
 
+/// Official `AbilityAvatarSkillStartEvent`, which the avatar's owner hears.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AvatarSkillStarted {
+    pub avatar: Entity,
+    pub skill_id: SkillId,
+}
+
+impl Event for AvatarSkillStarted {}
+
 /// Official `avatarSkillStartHandler`; skill cooldowns are stage 4.
 pub(super) fn avatar_skill_start(
     world: &mut World,
@@ -29,6 +38,11 @@ pub(super) fn avatar_skill_start(
         );
         return Ok(());
     }
+    let started = AvatarSkillStarted {
+        avatar,
+        skill_id: SkillId(params.skill_id),
+    };
+    emit(world, started);
     let data = world.resource::<GameData>().0.clone();
     let Some(skill) = data.avatar().skills.get(SkillId(params.skill_id)) else {
         debug!("{avatar}: skill {} has no row", params.skill_id);
