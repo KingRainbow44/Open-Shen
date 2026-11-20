@@ -828,8 +828,9 @@ Unit tests:
   `a_client_added_ability_keeps_its_id`, `removing_an_ability_removes_its_modifiers`.
 - `binout/ability_group.rs` (resources): `a_group_reads_its_target_abilities_in_order`,
   `a_group_without_target_abilities_has_none`, `stray_entries_and_list_files_are_not_groups`,
-  `a_name_in_two_files_keeps_the_first`; with `OPEN_SHEN_TEST_PACK`,
-  `the_real_pack_avatar_rows_match_the_7_2_data` checks depot 701's group and the 748 groups.
+  `a_malformed_group_is_an_error_naming_the_file_and_key`, `a_name_in_two_files_keeps_the_first`;
+  with `OPEN_SHEN_TEST_PACK`, `the_real_pack_avatar_rows_match_the_7_2_data` checks depot 701's
+  group and the 748 groups.
 - `grant.rs`: `avatar_embryo_order_matches_the_documented_sources`,
   `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers`,
   `a_removed_grant_removes_its_instance`, `a_talent_modify_ability_resolves_percent_params`,

@@ -842,9 +842,9 @@ Rows for 017 (`excel/avatar.rs`), named in the 7.2 dump unless marked:
 - `AvatarLevelExcelConfigData`, `AvatarPromoteExcelConfigData` (`costItems`, `scoinCost`,
   `unlockMaxLevel`, `requiredPlayerLevel`, `addProps`).
 - `AvatarSkillDepotExcelConfigData` (`skills`, `subSkills`, `energySkill`, `talents`,
-  `inherentProudSkillOpens`, `extraAbilities`, `leaderTalent`, `abilityGroup`), with
-  `BinOutput/AbilityGroup` for its `targetAbilities`; the special proud skill list is
-  obfuscated (`LHFOOPMJHBN`).
+  `inherentProudSkillOpens`, `extraAbilities` and `leaderTalent` (loaded, not granted),
+  `skillDepotAbilityGroup`), with `BinOutput/AbilityGroup` for its `targetAbilities`; the special
+  proud skill list is obfuscated (`LHFOOPMJHBN`).
 - `AvatarSkillExcelConfigData` (`proudSkillGroupId`, `abilityName`, `costElemType`,
   `costElemVal`, `maxChargeNum`),
   `ProudSkillExcelConfigData` (`proudSkillGroupId`, `level`, `breakLevel`, `costItems`,
@@ -1405,5 +1405,23 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   - Tests listed under Tests, each seen failing first. In-game: world-ability's `grant.rs`
     check (each avatar's normal attack combo plays) covers it, left unticked.
   - Not built: depot `extraAbilities` (official 3.4 never grants them, and every 7.2 depot has
-    none); 7.2 lacks the groups of depots 502, 503, 505, 702, 703 and 705 (the Pyro, Hydro and
-    Cryo travelers), so those depots grant nothing until a pack carries them.
+    none).
+  - 7.2 data gaps for the Pyro, Hydro and Cryo travelers, a client recovery follow-up (human:
+    recover the groups and skill ability names from the 7.2 client in a later task, not an
+    overlay; until then those depots grant nothing):
+    - Depot groups `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}` (depots 502, 503,
+      505, 702, 703, 705) are absent from `BinOutput/AbilityGroup`; the five other element
+      groups exist.
+    - Their skill and burst rows in `AvatarSkillExcelConfigData` (10097, 10098, 10087, 10088,
+      10127, 10128) carry no `abilityName`; the Anemo rows (10067, 10068) do.
+    - Present: `Avatar_Player{Boy,Girl}_ExtraAttack_{Fire,Water,Ice}`, Boy-only
+      `ElementalArt_Fire` (with `_Click`, `_ElemBall`, `_Hold`, `_Hold_Attack`),
+      `ElementalArt_Water` (with `_ElemBall`), `Fire_ElementalBurst`, `Fire_EmotionControl`,
+      `{Fire,Water}_WeaponHide`. No Cryo skill or burst config and no Hydro burst config by name.
+    - Talents (51 to 56, 61 to 66, 81 to 86) and proud skill groups (521 and 522, 621 and 622,
+      821 to 823) are present.
+- [11-19-2026] (21:48:33) Depot ability review fixes: a 7.2 ability group entry that carries
+  `abilityGroupTargetType` but fails to parse now fails the load as `PackError::Entry` naming the
+  file and key, instead of being dropped like a stray key (044's table); the Data list names
+  `skillDepotAbilityGroup`, and keeps `extraAbilities` and `leaderTalent`, which the row loads but
+  nothing grants.
