@@ -78,16 +78,16 @@ crates/open-shen-player-watcher/
   src/table.rs      TriggerHandler, TriggerMode, HANDLERS, handler()
   src/table/        quest.rs item.rs avatar.rs scene.rs
   src/global.rs     global watchers and predicates
-  src/push_tips.rs  PushTips, start, the all-data notify
-  src/client.rs     WatcherEventNotify, the change and all-data notifies
+  src/push_tips.rs  PushTips, start, the all-data notify, GetPushTipsRewardReq
+  src/client.rs     WatcherEventNotify, the change and all-data notifies, the ability grant
   src/persist.rs    the PersistEntry
   src/proto.rs      the generated save messages
-  src/report.rs     TypeReport, report()
+  src/report.rs     TypeReport, report(), render_text, render_json
   src/testing.rs    the test harness
 ```
 
 Not built yet: `table/combat.rs` and `table/dungeon.rs` (no handler of theirs has its event on
-main), `stats.rs` (below), and the read and reward handlers of `push_tips.rs`.
+main), `stats.rs` (below), and the read handler of `push_tips.rs`.
 
 ### Configs and state
 
@@ -294,19 +294,19 @@ use client-mode triggers, and the server has no way to recompute them.
   dropped at `debug!` (official "watcher not exist or is server trigger").
 - Not built: `WatcherEventTypeNotify` (the 7.2 client has no such message, and the
   `param_vec` it is compared with comes from the undecompiled parser), `WatcherEventStageNotify`
-  (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic come from the same parser), and the
-  `COMBAT_CONFIG_COMMON` ability grant: official adds the param to the player's ability group
-  comp (`addNoneFilterAbilityGroup` or the feature tag filter), which world-ability does not
-  have, and the param's split is in the same parser.
-- The design for the three unbuilt parts, kept for when they are built:
+  (`COMBAT_MULTICOND_CONFIG_COMMON`'s stage set and logic come from the same parser).
+- The design for the two unbuilt parts, kept for when they are built:
   - `WatcherEventTypeNotify { watcher_trigger_type, param_list, add_progress }`: every active
     `Client` watcher of that type whose params equal `param_list` steps by `add_progress`.
   - `WatcherEventStageNotify { watcher_id, stage, add_progress }`: same check, staged watchers
     (agent, verify `onWatcherEventStageNotify`).
-  - Client watchers whose type is `COMBAT_CONFIG_COMMON` name `ability:modifier` in param 0;
-    while such a watcher is active its ability is in the player's `GrantedAbilities` under
-    `AbilitySource::Watcher`, which world-ability turns into the level ability the client watches
-    (agent, verify `processAbilityGroupOnAddWatcher`). Until then those watchers never finish.
+- The `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher` and
+  `processAbilityGroupOnDelWatcher`): `params[0]` names the level ability the client watches;
+  `params[1]` an ability group and `params[2]` an avatar feature tag (the split recovered from the
+  7.2 data, see Progress 11-20-2026). While a watcher of the type with a group is in
+  `Watchers.active`, the group's target abilities are in `GrantedAbilities` under
+  `AbilitySource::Watcher` on each formal and trial avatar of the player that holds the tag (any
+  avatar when no tag is given); an empty group grants nothing, as official.
 - `WatcherAllDataNotify { watcher_list }` at login lists every live watcher's bare id once, as
   official `notifyAllData`; `WatcherChangeNotify { new_watcher_list, removed_watcher_list }` on
   add and remove after the burst. The 7.2 client reads the lists at 4 and 12 (009), so it learns of
@@ -340,8 +340,7 @@ predicate stopped holding at login) keeps its progress dormant for a later enabl
    have a row (else 5), a state (else 1505) and not be `Finish` (else -1), or the whole batch is
    refused; `Start` and `Read` both qualify; the rewards are checked together, every tip moves to
    `Finish`, the rewards are granted with `PUSH_TIPS_REWARD`, then one change notify; the
-   response echoes the request's list. Not built: it needs 017's `RewardExcelConfigData` and
-   `reward::items`.
+   response echoes the request's list. An unknown reward id refuses the batch with -1.
 
 ```rust
 pub enum PushTipsState { None = 0, Start = 1, Read = 2, Finish = 3 }
@@ -763,16 +762,16 @@ and the index are runtime only. The messages are entered in the crate's own `pro
   state through player-core's `QuestFinished` and `MainQuestFinished` conds. Not yet: 045's
   `WatcherFinished { uid, watcher_id: u32 }` through a 032 route to `finish_raw` (045 raises no
   such event yet), 060's events.
-- Pushed: none. The `COMBAT_CONFIG_COMMON` ability grant through `GrantedAbilities` (mechanism
-  3) is not built.
+- Pushed: none. The `COMBAT_CONFIG_COMMON` ability grant writes `GrantedAbilities` under
+  `AbilitySource::Watcher` (mechanism 3).
 
 ## Packets
 
 Sent: `WatcherAllDataNotify`, `WatcherChangeNotify`, `PushTipsAllDataNotify`,
-`PushTipsChangeNotify`. Handled: `WatcherEventNotify` (`on_notify`). Burst rank 2400:
-`WatcherAllDataNotify`, then `PushTipsAllDataNotify`. Not built: `WatcherEventTypeNotify` and
-`WatcherEventStageNotify` (client section), `PushTipsReadFinishReq` with its response and
-`GetPushTipsRewardReq` with its response (global watchers and push tips).
+`PushTipsChangeNotify`. Handled: `WatcherEventNotify` (`on_notify`), `GetPushTipsRewardReq` with
+its response. Burst rank 2400: `WatcherAllDataNotify`, then `PushTipsAllDataNotify`. Not built:
+`WatcherEventTypeNotify` and `WatcherEventStageNotify` (client section), `PushTipsReadFinishReq`
+with its response (global watchers and push tips).
 
 ## Data
 
@@ -830,14 +829,20 @@ Unit tests:
 - `client.rs`: `a_server_watcher_ignores_client_progress`,
   `a_client_report_steps_the_client_watcher_whatever_its_kind`,
   `changes_wait_for_the_login_burst_then_are_sent`,
-  `the_login_burst_lists_every_live_watcher_once`.
+  `the_login_burst_lists_every_live_watcher_once`,
+  `a_combat_watcher_grants_its_ability_group_while_live`,
+  `a_feature_tag_limits_the_grant_to_avatars_holding_it`, `an_empty_group_param_grants_nothing`.
 - `global.rs`: `a_global_watcher_is_enabled_when_its_quest_predicate_holds`,
   `a_row_with_no_predicate_is_live_from_login`, `finishing_a_global_watcher_starts_its_push_tips`,
   `a_dormant_global_watcher_at_its_target_retires_on_login`,
   `a_finished_global_watcher_is_never_added_again`, `an_unknown_predicate_keeps_the_row_off`,
   `a_disabled_global_watcher_keeps_its_progress`.
-- `push_tips.rs`: `a_state_code_round_trips`.
-- `report.rs`: `the_report_counts_live_rows_and_marks_unsupported_types`.
+- `push_tips.rs`: `a_state_code_round_trips`, `taking_a_reward_finishes_the_tips_and_grants_once`,
+  `one_bad_tip_refuses_the_whole_batch`.
+- `report.rs`: `the_report_counts_live_rows_and_marks_unsupported_types`,
+  `the_text_report_counts_rows_that_never_progress`,
+  `the_json_report_names_each_type_and_its_provenance`; the game's `watcher_report.rs`:
+  `the_arguments_read_the_pack_and_json_flags`, `a_missing_pack_or_a_stray_argument_is_refused`.
 - `persist.rs`: `watchers_round_trip_through_their_save_bin`,
   `loaded_progress_is_dormant_until_re_added`, `a_dormant_watcher_no_owner_re_adds_is_saved_again`,
   `an_unknown_kind_code_fails_the_part`, `a_push_tip_in_an_unknown_state_loads_finished`.
@@ -847,9 +852,8 @@ Unit tests:
   `a_death_to_a_monster_s_gadget_counts_as_the_monster`.
 - Resources: `a_creature_describe_id_is_the_animal_id_or_the_monster_type_id`, the fixture and
   real-pack monster and watcher row tests.
-- Not built with their code: `a_push_tip_reward_is_granted_once`, `read_moves_start_to_read`,
+- Not built with their code: `read_moves_start_to_read`,
   `event_type_notify_matches_params_exactly`,
-  `a_combat_config_watcher_grants_its_ability_while_active`,
   `window_drops_entries_older_than_its_length`,
   `reaction_kill_count_triggers_at_the_threshold_inside_the_window`.
 
@@ -869,10 +873,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
   waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
 - [ ] **In-game** (the game's `seam/INDEX.md`): finish quest 7104409 (global row 1138, a
   `FINISH_QUEST_AND` watcher on it); tip 1138 enters the tips list with no relog.
-- [ ] **In-game:** once the `COMBAT_CONFIG_COMMON` ability grant exists, finish quest 35101, which
-  gates the first combat tutorial (global row 1001); its tip appears in the tips list.
-- [ ] **In-game:** once `GetPushTipsRewardReq` exists, open a new tip, then claim its reward; the
-  reward reaches the bag and the tip shows as read and claimed after relogging.
+- [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001, a
+  `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips list.
+- [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
+  feature tags include 1055 and one without; achievement 82003's watcher (group
+  `Achievement_Avatar_Shooter`) adds `Avatar_Common_Achievement_Listener` to the first's
+  `AbilityChangeNotify` only.
+- [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
+  open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
+  shows as claimed and its reward cannot be claimed again.
 - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062 exists);
   the progress is unchanged.
 - [ ] **In-game:** for each recovered type, make progress on one goal that uses it (named in its
@@ -908,14 +917,15 @@ In-game checks, on the module entries in `crates/open-shen-player-watcher/src/IN
 - [ ] Handler groups in usage order, each transcribed from its 3.4 classes test-first: quest,
   items and scene built for the types whose events are on main (Progress lists the rest); combat
   and dungeon wait on their events.
-- [ ] `client.rs`: tests, then the three notifies and the ability grant (ask 020 for
-  `AbilitySource::Watcher`). `WatcherEventNotify` and the change and all-data notifies are built.
-- [ ] `global.rs`, `push_tips.rs`: tests, then code and handlers; burst hook. Built except the
-  read and reward handlers.
+- [x] `client.rs`: tests, then `WatcherEventNotify`, the change and all-data notifies and the
+  `COMBAT_CONFIG_COMMON` ability grant under `AbilitySource::Watcher`.
+- [ ] `WatcherEventTypeNotify` and `WatcherEventStageNotify` (no 7.2 message for the first, and
+  both read the undecompiled parser).
+- [x] `global.rs`, `push_tips.rs`: tests, then code, the burst hook and `GetPushTipsRewardReq`.
+- [ ] `PushTipsReadFinishReq` (no command id in the base schema or the 7.2 client).
 - [ ] `stats.rs`: window tests, then collectors and records.
 - [x] `persist.rs`: round-trip tests, then the entry.
-- [ ] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`. `report.rs` is
-  built; the subcommand waits for `quest-report`.
+- [x] `report.rs` and the `watcher-report` subcommand beside 058's `quest-report`.
 - [ ] Recover the post-3.4 types in the work list order: evidence note, test, `Recovered` entry and
   in-game item for each; list every type found ambiguous in this plan, with why.
 - [ ] Ask 018 to replace its duplicate watcher id check with the client-mode bare id check.
@@ -1038,7 +1048,7 @@ None.
     `an_empty_group_param_grants_nothing`.
   - `GetPushTipsRewardReq` (`push_tips.rs`), official `takePushTipsReward`: the response echoes
     the request's list; each id needs a row (else `NOT_FOUND_CONFIG` 5), a state (else
-    `PUSH_TIPS_NOT_FOUND` 1505, added to `Retcode`) and must not be `Finish` (else `FAIL`), or
+    `PUSH_TIPS_NOT_FOUND` 1505) and must not be `Finish` (else `FAIL`), or
     nothing changes; the non-zero reward ids are expanded with `reward::items` (an unknown one is
     `FAIL`) and checked together with `check_grant` under `PUSH_TIPS_REWARD`; then every listed tip
     is `Finish` (a `PushTipsChanged` each), the items are granted and one `PushTipsChangeNotify`
@@ -1049,3 +1059,12 @@ None.
     then one line per trigger type: rows and `Official`, `Recovered` or `unsupported`) or
     `render_json`; exits 2 on bad arguments, 1 on a pack load failure. Tests: `report.rs`
     `the_text_report_counts_rows_that_never_progress`, the binary's argument parse.
+- [11-20-2026] (18:14:00) Built as designed on `feat/player-quest-watcher-tooling`, each test seen
+  failing on a `todo!()` stub first: the ability grant (`client::refresh_ability_groups`, run from
+  `api::insert` and `api::take` for the type and on `AvatarObtained` while a grant is live),
+  `GetPushTipsRewardReq` (`push_tips::on_get_reward`, codes from the protocol's `Retcode`), the
+  report renders and the game's `watcher-report`. A trial avatar granted after the watcher was
+  added misses the grant until the next add or remove of such a watcher, since player-core raises
+  no event for it. `watcher-report` over the 7.2 pack: 853 live global watchers in 43 trigger
+  types, 168 rows of types with no handler. In-game: tip 2009's reward claim, row 1001's tip, and
+  the achievement grant once 067 exists, on `client.rs` and `push_tips.rs`.

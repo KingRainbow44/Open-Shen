@@ -915,8 +915,8 @@ Official 3.4 `script_lib.cpp`, each through player-quest's `state` (the `QuestSt
 - `GetHostQuestState(context, quest_id)`: the frame's scene must be a player scene (official
   `isPlayerScene`: the big world or a room), else -1; then the scene owner (`Scene::getOwnPlayer`,
   the frame's `owner_uid`) in this world, else -1. Official also passes a dungeon whose involve
-  type is `INVOLVE_ONLY_SINGLE`; that waits on 050's `DungeonDef::involve` (resources loads no
-  dungeon excel and a dungeon scene carries no def yet), so every dungeon is -1.
+  type is `INVOLVE_ONLY_SINGLE`, read from the scene's `DungeonScene` def; any other dungeon is
+  -1.
 - `AddQuestProgress(context, key)`: the owner first, then the empty key, as official; then
   player-quest's `lua_notify(world, owner, key)` and 0. `lua_notify` is official
   `onLuaNotifyQuest`'s content half: `ContentEvent::LuaNotify { key }`, which moves a
@@ -1774,7 +1774,7 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [ ] Once 050 raises `EVENT_DUNGEON_REVIVE` in scene 1032, or 058 raises `EVENT_QUEST_FINISH`
   1110204 for group 201032001, run the scene 1032 `unlock_input` check in
   `crates/open-shen-script/INDEX.md`.
-- [ ] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
+- [x] Pass `INVOLVE_ONLY_SINGLE` dungeons in `GetHostQuestState` once 050's dungeon def reaches
   the scene, and flip the `Dungeon` case in
   `get_host_quest_state_reads_the_owner_in_a_player_scene_only` with it.
 - [x] Switch the policy path and the monster list of `KillGroupEntity`, and
@@ -2299,3 +2299,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   dungeon stays -1. The `Dungeon` case of
   `get_host_quest_state_reads_the_owner_in_a_player_scene_only` becomes a single-player dungeon
   answering and a multiplayer one refused.
+- [11-20-2026] (18:14:00) Built as designed on `feat/player-quest-watcher-tooling`, the flipped
+  test seen failing first: `GetHostQuestState` reads world-dungeon's `DungeonScene` (the binding
+  crate now depends on `open-shen-world-dungeon`), renamed
+  `get_host_quest_state_reads_the_owner_in_a_player_scene_or_a_single_player_dungeon`. In-game on
+  the binding crate's `quest.rs`: dungeon 1155's group 220150001 reading quest 300007.

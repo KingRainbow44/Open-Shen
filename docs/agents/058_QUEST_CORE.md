@@ -954,7 +954,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [ ] `random.rs`: resource rows, tests, then code.
 - [x] `gate.rs` and `report.rs`: tests, then code; the `quest-report` subcommand in the game
   binary and the all-in-one.
-- [ ] `report_live` with 059's counters, the `quest-report --live` console command (034) and the
+- [x] `report_live` with 059's counters.
+- [ ] The `quest-report --live` console command (034, needs `SpecKind::Local`) and the
   `quest.report` admin op (035).
 - [x] `force_accept` with `Gate`.
 - [ ] Ask 034 for `--force` and the `command.quest.force` node.
@@ -1202,3 +1203,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   `[{"main", "exec", "count"}]` only when present. Test (`report.rs`):
   `a_live_report_carries_the_failed_exec_counts`. The console's `quest-report --live` needs 034's
   `SpecKind::Local`, which does not exist yet, so it stays open with the admin op.
+- [11-20-2026] (18:14:00) Built as designed on `feat/player-quest-watcher-tooling`, the test seen
+  failing on a `todo!()` stub first: `report_live`, `QuestReport.failed_execs`, the failed exec
+  lines in `render_text` and `render_json`. No console or admin caller exists yet: the
+  `quest-report --live` command waits on 034's `SpecKind::Local`, the admin op on 035. No in-game
+  check: nothing a client does reads the report.

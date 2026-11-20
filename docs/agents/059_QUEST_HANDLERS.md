@@ -464,6 +464,15 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 `SET_MAP_LAYER_UNLOCK_STATE` 87, `SET_IS_GAME_TIME_LOCKED_V2` 58, `BATCH_SET_QUEST_VAR` 50,
 `UNLOCK_AVATAR_TEAM_V2` 44 and `EXIT_VEHICLE` 26, so they are recovered first.
 
+Measured by `quest-report` over the 7.2 pack with this build's handlers (11-20-2026): 4,543 main
+quest rows, 102 startable, 4,441 blocked; mains blocked per reason: `NoAcceptData` 4,395,
+`Unsupported` 778, `NoFinishData` 248, `NoSubQuests` 36; no startable main runs a recovered
+handler. 110 unsupported types block a main; the most: exec `UNLOCK_MIRROR_AVATAR_TEAM` 183,
+content `MAIN_COOP_ENTER_SAVE_POINT` 134, exec `SET_MAP_LAYER_UNLOCK_STATE` 101, exec
+`SET_IS_GAME_TIME_LOCKED_V2` 60, exec `UNLOCK_AVATAR_TEAM_V2` 45, content
+`ACTIVITY_TRIGGER_UPDATE` 34, talk exec `NOTIFY_GROUP_LUA_TALK_FINISH` 27, exec `EXIT_VEHICLE` 26,
+exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 21.
+
 #### Conditions (40 types used by 3.4 code)
 
 | Type | Accept uses | Talk uses | Params | Reads | Stage | Ref |
@@ -993,8 +1002,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] Resources: `QuestCondType`, `QuestContentType`, `QuestExecType` with every 7.2 name and
   `Unknown`; parse tests over a slice of real rows.
 - [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
-- [ ] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups one file at a time,
-  each test-first.
+- [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
+  built, `LUA_NOTIFY` included, each test-first.
+- [ ] The M5 conds with no driver on main: `CUR_CLIMATE`, `PLAYER_ENTER_REGION`,
+  `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -1004,7 +1015,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
-- [ ] Run `quest-report` against the built pack and record the counts in this plan's catalog.
+- [x] Run `quest-report` against the built pack and record the counts in this plan's catalog.
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
@@ -1682,3 +1693,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   no params is false. Tests: `cond.rs` `lua_notify_cond_matches_the_raised_key`; `trigger.rs`
   `a_lua_notify_accepts_quests_waiting_on_its_number_only_while_raised`. The catalog counts are
   refreshed by running `quest-report` over the 7.2 pack once the branch builds.
+- [11-20-2026] (18:14:00) Built as designed on `feat/player-quest-watcher-tooling`, each test
+  seen failing on a `todo!()` stub first: the `LUA_NOTIFY` cond (`Official`, moved from
+  `M5_CONDS_WAITING` to `M5_CONDS`), `cond::LuaNotifyParam`, and `trigger::lua_notify` holding the
+  key as a number around the `LUA_NOTIFY` accept checks; the test pack gains main 920, accepted
+  by key `42`. No in-game check: no 7.2 accept uses the cond and its 3 talk uses are checked by
+  the client. `quest-report` over the 7.2 pack is unchanged by the cond (102 startable, 778
+  blocked by an unsupported type); the catalog records the full counts.
