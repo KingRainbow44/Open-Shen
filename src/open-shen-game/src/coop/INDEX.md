@@ -35,9 +35,9 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   - [x] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
     `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
     A's loading screen clears once in B's world, and no second transfer starts.
-  - [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
-    stays up and that A's client shows the refusal.
-  - [ ] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
+  - [x] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
+    stays up and that A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
+  - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
   - [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
