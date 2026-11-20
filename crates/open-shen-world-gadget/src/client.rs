@@ -236,7 +236,7 @@ fn gadget_row(world: &World, gadget_id: GadgetId) -> Option<(GadgetType, VisionL
     ))
 }
 
-/// Official refuses an id without the client's mark; while none is recovered (0) any id passes.
+/// Official refuses an id whose peer is 0; while no mark is recovered (0) any id passes.
 fn carries_client_mark(raw_id: u32, mark: u32) -> bool {
     mark == 0 || EntityId::from_raw(raw_id).is_client_allocated(mark)
 }
