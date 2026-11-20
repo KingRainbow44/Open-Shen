@@ -186,13 +186,15 @@ fn take_off(world: &mut World, player: Entity, avatars: &[Entity], notify: DelNo
     if avatars.is_empty() {
         return;
     }
+    let mut gone = Vec::with_capacity(avatars.len());
     for avatar in avatars {
         world.entity_mut(*avatar).insert(Removing(notify));
+        gone.extend(world.get::<ObjectGuid>(*avatar).map(|guid| guid.0));
     }
     if notify == DelNotify::Send {
         send_temp_team(world, player);
     }
-    team::write_active(world, player);
+    team::write_active_without(world, player, &gone);
 }
 
 /// Official `notifyTempAvatarTeam`: team 0, which no preset has, so only the temp list.
@@ -728,6 +730,21 @@ mod tests {
         assert!(update.temp_avatar_guid_list.is_empty());
         let deleted = AvatarDelNotify::try_from(sent[1].clone()).unwrap();
         assert_eq!(deleted.avatar_guid_list, [guid.0]);
+    }
+
+    #[test]
+    fn a_removed_leading_trial_avatar_hands_the_lead_to_the_first_formal_one() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        let (guid, _) = granted(&mut harness);
+        let player = harness.player;
+
+        remove(&mut harness.world, player, TRIAL, DelNotify::Send);
+
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        let preset = &teams.presets[&teams.current];
+        assert_eq!(preset.last_current, Some(traveler));
+        assert_ne!(preset.last_current, Some(guid));
     }
 
     #[test]

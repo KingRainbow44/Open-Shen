@@ -95,6 +95,34 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
     }
 }
 
+/// Official `delTrialAvatar`'s replacement: a lead in `gone` hands `last_current` to the new lead.
+pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Guid]) {
+    write_active(world, player);
+
+    let Some(teams) = world.get::<Teams>(player) else {
+        return;
+    };
+    let current = teams.current;
+    let led = teams
+        .presets
+        .get(&current)
+        .and_then(|preset| preset.last_current)
+        .is_some_and(|guid| gone.contains(&guid));
+    if !led {
+        return;
+    }
+
+    let lead = world
+        .get::<ActiveTeam>(player)
+        .and_then(|team| world.get::<ObjectGuid>(team.current))
+        .map(|guid| guid.0);
+    if let Some(mut teams) = world.get_mut::<Teams>(player)
+        && let Some(preset) = teams.presets.get_mut(&current)
+    {
+        preset.last_current = lead;
+    }
+}
+
 /// Official `syncCurAvatarTeamToSceneTeam` targeting `guid`: it leads the selected team.
 pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
     let Some(mut teams) = world.get_mut::<Teams>(player) else {
