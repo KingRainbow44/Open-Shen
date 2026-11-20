@@ -25,14 +25,17 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `guid.rs`: `GuidSeq`, `next_guid`, `raise_past_objects` (object and stack guids).
 - `level.rs`: `apply_exp` and `ExpStep`, the official level walk with its cap and spill;
   `level_limits`, `overflow_items`, `add_exp` and `ExpOutcome`, the world level raise and the
-  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken;
-  `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
+  silent `Login` walk; `LevelRewardsTaken`, the levels whose reward was taken,
+  `take_level_reward` and `TakePlayerLevelRewardReq`; `adjust_world_level`, `AdjustOutcome`, `WorldLevelAdjustRules` and `AdjustWorldLevelReq`, whose
   7.2 command id is unrecovered.
   - [ ] **In-game:** at adventure rank 19 gain enough exp to pass rank 20; the rank-up banner
     shows rank 21 and the paimon menu shows world level 1 without a relog.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
     world level from the paimon menu at adventure rank 45; it shows world level 3, a second
     change is refused until the 24 hour cooldown ends, then restoring shows world level 5.
+  - [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure
+    rank page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice
+    arrive, and after a relog the rank 2 reward shows as claimed.
 - `mod.rs`: `register`, `init_world` with the rules' 7.2 defaults, the `Spawned` and `Login`
   hooks (level walk, then open states, the default name card and the picture repair), a missing
   `Stamina` filled at the limit on `Spawned`,

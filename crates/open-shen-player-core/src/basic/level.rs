@@ -4,15 +4,17 @@ use std::time::Duration;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ActionReasonType, AdjustWorldLevelReq, AdjustWorldLevelRsp, PropChangeReason, Retcode,
+    TakePlayerLevelRewardReq, TakePlayerLevelRewardRsp,
 };
 use open_shen_resources::{ConstValues, LevelLockRow, OverflowTransformRow, PlayerLevelRow, Table};
-use open_shen_types::{ItemCount, ItemId, MainQuestId, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, MainQuestId, RewardId, UnixMillis};
 use tracing::warn;
 
 use super::cond::{self, CondKey, CondKind};
 use super::open_state;
 use super::props::{self, PlayerProp, PropNotify, level, prop, set_prop, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
+use crate::item::{ActionReason, check_grant, grant};
 use crate::team::facts::WorldFacts;
 
 /// The adventure exp item, whose `OverflowTransformExcelConfigData` row converts the spill.
@@ -368,6 +370,56 @@ fn raise_world_level(
     }
 }
 
+/// Official `takePlayerLevelReward`: a reached level's reward, once, after the bag check.
+pub fn take_level_reward(
+    world: &mut World,
+    player: Entity,
+    level: u32,
+) -> Result<RewardId, Retcode> {
+    if level > props::level(world, player) {
+        // Official answers 140 here, which the base enum names `PLAYER_NOT_ONLINE`.
+        return Err(Retcode::PLAYER_NOT_ONLINE);
+    }
+    let taken = world.get::<LevelRewardsTaken>(player);
+    if taken.is_some_and(|taken| taken.0.contains(&level)) {
+        return Err(Retcode::REWARD_HAS_TAKEN);
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let reward_id = data
+        .avatar()
+        .player_levels
+        .get(level)
+        .map_or(RewardId(0), |row| row.reward_id);
+    if reward_id.0 == 0 {
+        return Err(Retcode::FAIL);
+    }
+    let reward = data.drops().rewards.get(reward_id).ok_or(Retcode::FAIL)?;
+    let reason = ActionReason::new(ActionReasonType::PLAYER_UPGRADE_REWARD);
+    check_grant(world, player, &reward.reward_item_list, reason)?;
+
+    let mut entity = world.entity_mut(player);
+    let mut taken = entity.entry::<LevelRewardsTaken>().or_default().into_mut();
+    taken.0.insert(level);
+
+    grant(world, player, &reward.reward_item_list, reason);
+    Ok(reward_id)
+}
+
+/// Official `onTakePlayerLevelRewardReq`: the response echoes the level, never the reward.
+pub(crate) fn on_take_level_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakePlayerLevelRewardReq,
+) -> TakePlayerLevelRewardRsp {
+    let taken = take_level_reward(world, ctx.player, req.level);
+    TakePlayerLevelRewardRsp {
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        level: req.level,
+        ..Default::default()
+    }
+}
+
 /// Official `manualAdjustLevel`: only the limit, or the limit lowered by the pace.
 pub fn adjust_world_level(
     world: &mut World,
@@ -476,7 +528,10 @@ mod tests {
 
     use super::*;
     use crate::basic::open_state::OpenStateId;
-    use crate::basic::testing::{Harness, NOW, PLAYER_EXP_7_2 as EXP_7_2};
+    use crate::basic::testing::{
+        FINE_ORE, Harness, LEVEL_2_REWARD, NOW, PLAYER_EXP_7_2 as EXP_7_2,
+    };
+    use crate::item::count;
 
     const MAX_TOTAL: u32 = 1_880_200;
 
@@ -1077,6 +1132,100 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::SUCC.0);
         assert_eq!(rsp.after_world_level, 3);
         assert_eq!(rsp.cd_over_time, secs(NOW) + DAY_SECS);
+    }
+
+    fn taken(harness: &Harness) -> Vec<u32> {
+        let taken = harness.world.get::<LevelRewardsTaken>(harness.player);
+        taken.map_or(Vec::new(), |taken| taken.0.iter().copied().collect())
+    }
+
+    #[test]
+    fn a_reached_level_s_reward_is_granted_once() {
+        let mut harness = harness_at(2);
+        let player = harness.player;
+
+        let taken_reward = take_level_reward(&mut harness.world, player, 2);
+        assert_eq!(taken_reward, Ok(LEVEL_2_REWARD));
+        assert_eq!(count(&harness.world, player, ItemId(202)), 10_000);
+        assert_eq!(count(&harness.world, player, FINE_ORE), 3);
+        assert_eq!(taken(&harness), [2]);
+        harness.settle();
+        let obtained = harness.events().into_iter().any(|event| {
+            matches!(event, PlayerEventKind::ItemsObtained { reason, .. }
+                if reason == ActionReasonType::PLAYER_UPGRADE_REWARD)
+        });
+        assert!(obtained);
+
+        let again = take_level_reward(&mut harness.world, player, 2);
+        assert_eq!(again, Err(Retcode::REWARD_HAS_TAKEN));
+        assert_eq!(count(&harness.world, player, ItemId(202)), 10_000);
+    }
+
+    #[test]
+    fn a_level_above_the_player_s_answers_the_official_140() {
+        let mut harness = harness_at(1);
+        let player = harness.player;
+        let refused = take_level_reward(&mut harness.world, player, 2);
+        assert_eq!(refused, Err(Retcode(140)));
+        assert!(taken(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_level_without_a_reward_or_its_row_fails() {
+        let mut harness = harness_at(60);
+        let player = harness.player;
+        for level in [0, 1, 4] {
+            let refused = take_level_reward(&mut harness.world, player, level);
+            assert_eq!(refused, Err(Retcode::FAIL), "level {level}");
+        }
+        assert!(taken(&harness).is_empty());
+    }
+
+    #[test]
+    fn a_reward_the_bag_check_refuses_stays_untaken() {
+        let mut harness = harness_at(3);
+        let player = harness.player;
+        let refused = take_level_reward(&mut harness.world, player, 3);
+        assert_eq!(refused, Err(Retcode::RESIN_EXCEED_LIMIT));
+        assert!(taken(&harness).is_empty());
+        assert_eq!(count(&harness.world, player, ItemId(106)), 0);
+    }
+
+    #[test]
+    fn the_take_request_answers_with_the_level_alone() {
+        let mut harness = harness_at(2);
+        let ctx = harness.ctx();
+        let req = TakePlayerLevelRewardReq {
+            level: 2,
+            ..Default::default()
+        };
+        let rsp = on_take_level_reward(&mut harness.world, &ctx, req.clone());
+        let expected = TakePlayerLevelRewardRsp {
+            level: 2,
+            ..Default::default()
+        };
+        assert_eq!(rsp, expected);
+
+        let again = on_take_level_reward(&mut harness.world, &ctx, req);
+        let refused = TakePlayerLevelRewardRsp {
+            retcode: Retcode::REWARD_HAS_TAKEN.0,
+            level: 2,
+            ..Default::default()
+        };
+        assert_eq!(again, refused);
+    }
+
+    #[test]
+    fn a_taken_level_survives_a_save() {
+        let mut harness = harness_at(2);
+        let player = harness.player;
+        take_level_reward(&mut harness.world, player, 2).unwrap();
+        let envelope = harness.snapshot();
+
+        let mut restored = Harness::restored(&envelope, NOW, false);
+        let player = restored.player;
+        let again = take_level_reward(&mut restored.world, player, 2);
+        assert_eq!(again, Err(Retcode::REWARD_HAS_TAKEN));
     }
 
     #[test]

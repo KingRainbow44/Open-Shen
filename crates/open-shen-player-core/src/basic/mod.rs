@@ -69,6 +69,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(open_state::on_set_open_state);
     registrar.on_request(time::on_set_pause);
     registrar.on_request(level::on_adjust_world_level);
+    registrar.on_request(level::on_take_level_reward);
 }
 
 /// The world preset inserts the config-backed rules first; these defaults fill a bare world.
