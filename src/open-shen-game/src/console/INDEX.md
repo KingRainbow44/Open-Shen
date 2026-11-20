@@ -24,7 +24,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     shows as sent and no reply arrives.
   - [x] **In-game:** send the server contact `help`, drop the connection and reconnect before the
     hold ends, then send `help` again; the second line gets a reply too.
-  - [ ] **In-game:** with two accounts online and `command.give.others` granted to the first, the
+  - [x] **In-game:** with two accounts online and `command.give.others` granted to the first, the
     first sends the server contact `give 202 1 @<second uid>`; the second account's Mora rises by
     one.
   - [x] **In-game:** with `command.*` and `-command.give.others`, send the server contact
