@@ -131,8 +131,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     area clears at once, and the area stays open after a relog.
   - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
-- `exec/quest.rs`: the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and values, each a
-  `SET_QUEST_VAR`), `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
+- `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
   `RANDOM_CLOSED_QUEST_VAR`.
