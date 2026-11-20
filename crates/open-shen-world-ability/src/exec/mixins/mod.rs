@@ -16,6 +16,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{AbilityMixinRecoverInfo, ability_mixin_recover_info};
 use open_shen_resources::{ConfigAbility, ConfigMixin, DynamicFloat, MixinKind, Site};
+use open_shen_world_combat::CreatureDied;
 use tracing::debug;
 
 use crate::exec::{ExecCtx, Executors, MixinFn, MixinHooks, eval_with};
@@ -308,8 +309,9 @@ pub(crate) fn slot_config(
     }
 }
 
-/// Official `Creature::onDie`'s `onKill` on each of `entity`'s mixins; its death path calls it.
-pub fn owner_killed(world: &mut World, entity: Entity) {
+/// Official `Creature::onDie`'s `onKill` on each of the dead creature's mixins.
+pub fn owner_killed(world: &mut World, died: &CreatureDied) {
+    let entity = died.entity;
     for slot in mixin_slots(world, entity) {
         let Some(config) = slot_config(world, entity, slot) else {
             continue;
@@ -327,7 +329,7 @@ pub fn owner_killed(world: &mut World, entity: Entity) {
         let Some(ctx) = slot_ctx(world, entity, slot) else {
             continue;
         };
-        if let Err(error) = run(world, &ctx, mixin, slot) {
+        if let Err(error) = run(world, &ctx, mixin, slot, died) {
             debug!(
                 "{entity}: mixin {} kill hook failed: {error}",
                 mixin.type_name
@@ -456,22 +458,28 @@ fn recover_data(kind: MixinKind, state: MixinState) -> Option<Vec<u32>> {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{LocalId, MixinParams};
+    use open_shen_resources::{KillSelfType, LocalId, MixinParams};
     use open_shen_types::FightProp;
+    use open_shen_world_combat::HpReason;
+    use open_shen_world_scene::ids::InScene;
 
     use super::*;
     use crate::exec::testing::{Stage, mixin};
 
     #[derive(Resource, Default)]
-    struct Killed(Vec<MixinSlot>);
+    struct Killed(Vec<(MixinSlot, KillSelfType)>);
 
     fn killed(
         world: &mut World,
         _: &ExecCtx,
         _: &ConfigMixin,
         slot: MixinSlot,
+        died: &CreatureDied,
     ) -> Result<(), crate::exec::ExecError> {
-        world.resource_mut::<Killed>().0.push(slot);
+        world
+            .resource_mut::<Killed>()
+            .0
+            .push((slot, died.kill_self_type));
         Ok(())
     }
 
@@ -510,7 +518,18 @@ mod tests {
         let id = stage.ability_with(monster, sites, &[], 1);
         let key = stage.apply(monster, id, 0, 7);
 
-        owner_killed(&mut stage.harness.world, monster);
+        let scene = stage.harness.world.get::<InScene>(monster).unwrap().scene;
+        let died = CreatureDied {
+            entity: monster,
+            scene,
+            killer: None,
+            killer_entity: None,
+            reason: HpReason::SubKillSelf,
+            attack_tag: None,
+            kill_self_type: KillSelfType::Disappear,
+        };
+
+        owner_killed(&mut stage.harness.world, &died);
 
         let ability = MixinSlot {
             source: MixinSource::Ability(id),
@@ -521,6 +540,7 @@ mod tests {
             local_id: of_modifier.encode(),
         };
         let seen = &stage.harness.world.resource::<Killed>().0;
-        assert_eq!(seen, &[ability, modifier]);
+        let disappear = KillSelfType::Disappear;
+        assert_eq!(seen, &[(ability, disappear), (modifier, disappear)]);
     }
 }

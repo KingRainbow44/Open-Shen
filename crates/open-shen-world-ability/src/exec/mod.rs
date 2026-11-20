@@ -22,7 +22,7 @@ use open_shen_resources::{
     MixinKind, PredicateKind, Site, key_hash,
 };
 use open_shen_types::{AbilityHash, EntityCategory, FightProp, Uid};
-use open_shen_world_combat::{FightProps, Layer};
+use open_shen_world_combat::{CreatureDied, FightProps, Layer};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use open_shen_world_scene::invoke::InvokeCtx;
@@ -42,6 +42,8 @@ use crate::values::{GlobalValues, ServerGlobalValues};
 pub type ActionFn = fn(&mut World, &ExecCtx, &ConfigAction) -> Result<(), ExecError>;
 /// `slot` names the mixin's state in the actor's `MixinStates`.
 pub type MixinFn = fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot) -> Result<(), ExecError>;
+pub type KillFn =
+    fn(&mut World, &ExecCtx, &ConfigMixin, MixinSlot, &CreatureDied) -> Result<(), ExecError>;
 
 /// Official `BaseAbilityMixin` hooks the server runs; a mixin has no tick.
 #[derive(Clone, Copy, Debug, Default)]
@@ -51,7 +53,7 @@ pub struct MixinHooks {
     pub on_added: Option<MixinFn>,
     pub on_removed: Option<MixinFn>,
     /// `onKill`, run on every mixin of a creature as it dies; see `owner_killed`.
-    pub on_owner_killed: Option<MixinFn>,
+    pub on_owner_killed: Option<KillFn>,
 }
 
 impl MixinHooks {
