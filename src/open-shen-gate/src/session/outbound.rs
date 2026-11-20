@@ -111,6 +111,16 @@ impl<'s> Outbound<'s> {
         self.version().ok_or(SessionError::NoVersion)
     }
 
+    /// Responses echo their request; the rest count up, as the 7.2 client drops moves at 0.
+    fn head_seq(&mut self, client_seq: ClientSeq) -> ClientSeq {
+        if client_seq != ClientSeq::NONE {
+            return client_seq;
+        }
+        let pushed = &mut self.session.pushed_seq;
+        *pushed = pushed.wrapping_add(1).max(1);
+        ClientSeq(*pushed)
+    }
+
     fn queue(
         &mut self,
         version: Version,
@@ -120,6 +130,7 @@ impl<'s> Outbound<'s> {
         flush: Flush,
         key: OutboundKey,
     ) {
+        let client_seq = self.head_seq(client_seq);
         let message = seal_frame(&self.session.cipher, cmd_id, body, client_seq, key);
         gate_metrics::count_frame(Direction::Outbound, version.name());
         let conv = self.session.handle.conv;
@@ -284,6 +295,44 @@ mod tests {
         assert_eq!((head.decompressed_len, head.total_chunks_count), (0, 0));
         let decoded = Version::V72.decode(frame.cmd_id, frame.body).unwrap();
         assert_eq!(decoded, rsp);
+    }
+
+    async fn head_seqs(
+        core: &mut SessionCore,
+        commands: &mut mpsc::Receiver<DriverCmd>,
+    ) -> Vec<u32> {
+        core.flush_queued().await.unwrap();
+
+        let mut seqs = Vec::new();
+        while let Ok(DriverCmd::Send { mut message, .. }) = commands.try_recv() {
+            let mut cipher = Cipher::new(region_pad());
+            let frame = cipher.open(&mut message, &LimitsConfig::default()).unwrap();
+            seqs.push(PacketHead::decode(frame.head).unwrap().client_sequence_id);
+        }
+
+        seqs
+    }
+
+    #[tokio::test]
+    async fn pushed_frames_take_increasing_head_seqs_and_responses_echo_theirs() {
+        let (mut core, mut commands) = detected();
+        let mut outbound = Outbound::new(&mut core);
+        let pushed = combat(vec![CombatInvokeEntry::default()]);
+
+        outbound
+            .send(&pushed, ClientSeq::NONE, Flush::Now, OutboundKey::Current)
+            .unwrap();
+        outbound
+            .send_encoded(CmdId(9), &[1], ClientSeq(40), Flush::Now)
+            .unwrap();
+        outbound
+            .send(&pushed, ClientSeq::NONE, Flush::Now, OutboundKey::Current)
+            .unwrap();
+        outbound
+            .send_encoded(CmdId(9), &[1], ClientSeq::NONE, Flush::Now)
+            .unwrap();
+
+        assert_eq!(head_seqs(&mut core, &mut commands).await, [1, 40, 2, 3]);
     }
 
     #[tokio::test]

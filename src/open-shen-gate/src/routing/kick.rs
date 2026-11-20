@@ -381,7 +381,7 @@ mod tests {
         );
         let sent = harness.sent().await;
         let [
-            Sent::Packet(Packet::ServerDisconnectClientNotify(notify), ClientSeq(0)),
+            Sent::Packet(Packet::ServerDisconnectClientNotify(notify), ClientSeq(1)),
             Sent::CloseAfterFlush(reason, at),
         ] = &sent[..]
         else {
