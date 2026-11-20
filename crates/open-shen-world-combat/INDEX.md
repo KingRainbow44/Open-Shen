@@ -157,6 +157,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
     `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
     back; the HP bar shows the same value as before the hits.
+  - [ ] **In-game:** drown with a full-HP team and log out before the revive screen; after logging
+    back in every avatar stands a tenth of its max HP down, not at a third of max.
 - `src/props/mod.rs`: `FightProps` (base, ability, derived, current tables), `PropTable`, `Layer`,
   `DERIVED`, `CUR`, `client_map` and the appear info `appear_map`.
 - `src/props/notify.rs`: `PropDiff`, `diff`, `send_diff`, `fight_prop_pairs`,

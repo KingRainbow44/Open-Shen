@@ -989,3 +989,6 @@ None.
   hit effects, `GenerateElemBall`, energy on pickup) depended on forwarded hits keeping the 7.2
   client's unknown fields, now kept (007's entry). In-game check, not run: the Anemo Traveler's
   skill on a hilichurl drops Anemo particles that each add 3 energy, and the burst becomes usable.
+- [11-20-2026] (12:20:30) From 043's stamina drown: an avatar saved dead keeps its saved HP,
+  clamped to max, as official `Avatar::fromBin`, so a drowned team that relogs gets the no-hurt
+  revive; the test is now `an_avatar_saved_dead_stays_dead_with_its_saved_hp`. Not run in-game.

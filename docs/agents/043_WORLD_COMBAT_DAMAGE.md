@@ -392,9 +392,10 @@ outside this crate. Its callers here are the ones official routes through `Avata
 - `SceneAvatarStaminaStepReq` (`onSceneAvatarStaminaStepReq`).
 
 Item use calls `changeCurStamina` directly and stays on `change_stamina`. The ability
-`deductStaminaHandler` (with `is_force_zero_die` set to its `is_swim`), skill costs and the GM
-`changeStamina` also go through `Avatar::changeStamina`; they live in world-ability and the
-console and are not wired here (Tasks).
+`deductStaminaHandler` and the `AbilityCostStaminaMixin` cost (each with `is_force_zero_die` set
+to its `is_swim`), the skill start cost and the GM `changeStamina` also go through
+`Avatar::changeStamina`; they live in world-ability and the console and are not wired here
+(Tasks).
 
 `drown_team`, as official `allAvatarDie`: no current avatar, or one outside a scene, does
 nothing. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
@@ -971,9 +972,11 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
-- [ ] Route world-ability's `deductStaminaHandler` action (its `is_swim` as `force_zero_die`) and
-  the console's GM stamina change through `change_avatar_stamina`, as official routes both
-  through `Avatar::changeStamina`.
+- [ ] Route the four other official `Avatar::changeStamina` callers through
+  `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
+  `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
+  world-ability's skill start cost (`Skill::onSkillStart`) and the console's GM stamina change,
+  both with `false`. world-ability's local `change_avatar_stamina` helper then calls this one.
 
 ## Open questions
 
@@ -1336,3 +1339,7 @@ None.
   and console callers left as a task. Tests `a_forced_zero_die_cost_drowns_the_team_on_land` and
   `an_avatar_saved_dead_stays_dead_with_its_saved_hp`, seen failing first. The avatar drown
   check no longer watches 1724; the monster drown check does. Not run in-game.
+- [11-20-2026] (12:20:30) Second review: a test that drowning leaves a monster-killed team's
+  `LastDeath` as it was (seen failing without the empty-team return), the Tasks item names all
+  four other `Avatar::changeStamina` callers, and a relog-after-drowning check is on the
+  `props/init.rs` entry. Not run in-game.
