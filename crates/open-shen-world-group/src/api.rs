@@ -9,7 +9,9 @@ use crate::consts::EventType;
 use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::{Group, GroupIndex, GroupKey, GroupMembers, GroupOrigin, MemberKind};
+use crate::group::{
+    Group, GroupIndex, GroupKey, GroupLife, GroupMembers, GroupOrigin, MemberKind,
+};
 use crate::load::{
     UnloadReason, is_dead, is_group_replaceable, load_group, load_strategy_allows, scene_groups,
     unload_group,
@@ -23,6 +25,15 @@ pub fn find_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity
     world
         .resource::<GroupIndex>()
         .get(GroupKey { scene, group })
+}
+
+/// Official `getActiveGroup`: [`find_group`] without a group already unloading.
+pub fn find_active_group(world: &World, scene: Entity, group: GroupId) -> Option<Entity> {
+    find_group(world, scene, group).filter(|found| {
+        world
+            .get::<Group>(*found)
+            .is_some_and(|held| held.life == GroupLife::Active)
+    })
 }
 
 pub fn member(world: &World, group: Entity, kind: MemberKind, config: ConfigId) -> Option<Entity> {

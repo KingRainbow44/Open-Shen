@@ -14,7 +14,8 @@ and the save parts.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
-- `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
+- `src/api.rs`: `find_group`, `find_active_group` (official `getActiveGroup`),
+  `find_or_load_group`, `member`, `spawn_by_config`,
   `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
   monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.

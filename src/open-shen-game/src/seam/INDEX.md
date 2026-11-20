@@ -183,8 +183,8 @@ and info hooks, and the moderation callout.
   `reaches_group` gives the talk exec the same group lookup. `RefreshGroupMonster` alone looks in
   the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
-  `REGISTER_DYNAMIC_GROUP` one then refreshing a loaded group to its init suite, unregister now
-  or once out of range, and a loaded world quest flow group takes its forced flow suite.
+  `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now
+  or once out of range, and an active world quest flow group takes its forced flow suite.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's

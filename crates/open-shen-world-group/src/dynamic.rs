@@ -168,6 +168,7 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
+    use crate::api::find_active_group;
     use crate::group::MemberKind;
     use crate::persist::{BlockStore, collect_dirty_blocks};
     use crate::records::GroupRecords;
@@ -280,6 +281,22 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
         assert_eq!(records.revise_level, 9);
         assert!(records.dead.is_empty());
         assert!(harness.member(again, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn an_active_lookup_skips_the_copy_a_registration_is_unloading() {
+        let (mut harness, scene, group) = loaded_with_a_kill();
+        let unload = Unload::WhenOutOfRange;
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, unload);
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 9).unwrap();
+
+        let unloading = find_active_group(&harness.world, scene, THREE);
+        harness.settle();
+        let fresh = find_active_group(&harness.world, scene, THREE);
+
+        assert_eq!(harness.group(scene, 3), fresh);
+        assert_eq!(unloading, None);
+        assert!(fresh.is_some_and(|fresh| fresh != group));
     }
 
     #[test]

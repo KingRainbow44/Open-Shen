@@ -15,7 +15,7 @@ use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
 use open_shen_world_combat::{EnergyGain, add_energy, zero_energy};
 use open_shen_world_group::api::{
-    find_group, find_or_load_group, notify_lua, refresh_all_monsters,
+    find_active_group, find_group, find_or_load_group, notify_lua, refresh_all_monsters,
 };
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
@@ -82,8 +82,9 @@ fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
         return;
     }
 
+    // An unloading copy is skipped: the fresh one loads later at its init suite anyway.
     let group = scene_entity(world, intent.scene_id)
-        .and_then(|scene| find_group(world, scene, intent.group_id));
+        .and_then(|scene| find_active_group(world, scene, intent.group_id));
     let Some(group) = group else {
         debug!("{intent:?}: the group is not loaded, no refresh");
         return;
@@ -113,14 +114,14 @@ fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
     }
 }
 
-/// Official `execRefreshWorldQuestFlowGroupSuite`: a loaded group of the own world, forced.
+/// Official `execRefreshWorldQuestFlowGroupSuite`: an active group of the own world, forced.
 fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuite) {
     if !own_world(world, intent.uid) {
         debug!("{intent:?} outside the player's own world, ignored");
         return;
     }
     let group = scene_entity(world, intent.scene_id)
-        .and_then(|scene| find_group(world, scene, intent.group_id));
+        .and_then(|scene| find_active_group(world, scene, intent.group_id));
     let Some(group) = group else {
         debug!("{intent:?} names no loaded group, ignored");
         return;
