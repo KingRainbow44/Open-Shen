@@ -41,12 +41,14 @@ pub(crate) const DUNGEON_SCENE: SceneId = SceneId(20007);
 pub(crate) const QUEST: QuestId = QuestId(99902);
 /// Single player, passed by `QUEST`, five revives ten seconds apart, 20 s fail countdown.
 pub(crate) const FIGHT: DungeonId = DungeonId(6);
-/// Co-op, passed by `QUEST`, no revive, success countdown 10 s.
+/// Co-op, passed by `QUEST`, no revive, success countdown 10 s, `forbiddenRestart` set.
 pub(crate) const DAILY: DungeonId = DungeonId(7);
 /// A plot dungeon with a 60 s `InTime` beside `QUEST`.
 pub(crate) const PLOT: DungeonId = DungeonId(8);
 /// A dynamic level trial avatar dungeon passed by `QUEST`, one revive.
 pub(crate) const TRIAL: DungeonId = DungeonId(9);
+/// Co-op, passed by `QUEST`, three revives.
+pub(crate) const COOP: DungeonId = DungeonId(10);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -229,7 +231,10 @@ fn dungeon_tables() -> DungeonTables {
             revive_interval_time: 10,
             ..dungeon(FIGHT, "DUNGEON_FIGHT", "INVOLVE_ONLY_SINGLE")
         },
-        dungeon(DAILY, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE"),
+        DungeonRow {
+            forbidden_restart: true,
+            ..dungeon(DAILY, "DUNGEON_DAILY_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
+        },
         DungeonRow {
             pass_cond: 2,
             ..dungeon(PLOT, "DUNGEON_PLOT", "INVOLVE_ONLY_SINGLE")
@@ -239,6 +244,10 @@ fn dungeon_tables() -> DungeonTables {
             revive_max_count: 1,
             is_dynamic_level: true,
             ..dungeon(TRIAL, "DUNGEON_ACTIVITY", "INVOLVE_ONLY_SINGLE")
+        },
+        DungeonRow {
+            revive_max_count: 3,
+            ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
     ];
     DungeonTables {
@@ -508,14 +517,21 @@ impl Harness {
 
     /// `uid` enters `dungeon` alone and arrives.
     pub fn enter(&mut self, uid: Uid, dungeon: DungeonId) -> Entity {
+        self.enter_together(&[uid], dungeon)
+    }
+
+    /// One plan takes `uids` in, the first the creator, as a candidate team would; all arrive.
+    pub fn enter_together(&mut self, uids: &[Uid], dungeon: DungeonId) -> Entity {
         let plan = crate::EnterPlan {
             dungeon_id: dungeon,
             entry_point: Some((BIG_WORLD, ENTRANCE)),
-            players: vec![self.player(uid)],
+            players: uids.iter().map(|uid| self.player(*uid)).collect(),
         };
         let scene = crate::enter(&mut self.world, plan).unwrap();
         self.settle();
-        self.arrive(uid);
+        for uid in uids {
+            self.arrive(*uid);
+        }
         scene
     }
 

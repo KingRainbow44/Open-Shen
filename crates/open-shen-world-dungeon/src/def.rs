@@ -32,6 +32,20 @@ pub struct DungeonDef {
     pub dynamic_level: bool,
 }
 
+/// The special replay types `DungeonKind` keeps as `Other`.
+const SPECIAL_REPLAY: [&str; 10] = [
+    "DUNGEON_POTION",
+    "DUNGEON_CRYSTAL_LINK",
+    "DUNGEON_MUQADAS_POTION",
+    "DUNGEON_FUNGUS_FIGHTER_TRAINING",
+    "DUNGEON_FUNGUS_FIGHTER_PLOT",
+    "DUNGEON_EFFIGY_CHALLENGE_V2",
+    "DUNGEON_MIST_TRIAL",
+    "DUNGEON_TEAM_CHAIN",
+    "DUNGEON_BRICK_BREAKER",
+    "DUNGEON_DUEL_HEART",
+];
+
 /// The row's `type`; the names this crate reads by name, the other 7.2 values as `Other`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DungeonKind {
@@ -46,6 +60,7 @@ pub enum DungeonKind {
     SummerV2,
     WindField,
     Chess,
+    Dreamland,
     Other(String),
 }
 
@@ -63,7 +78,17 @@ impl DungeonKind {
             "DUNGEON_SUMMER_V2" => Self::SummerV2,
             "DUNGEON_WIND_FIELD" => Self::WindField,
             "DUNGEON_CHESS" => Self::Chess,
+            "DUNGEON_DREAMLAND" => Self::Dreamland,
             other => Self::Other(other.to_owned()),
+        }
+    }
+
+    /// Official `isSpecialReplayDungeon`: the all-dead prompt's replay is refused.
+    pub fn is_special_replay(&self) -> bool {
+        match self {
+            Self::Tower | Self::SummerV2 | Self::WindField => true,
+            Self::Other(name) => SPECIAL_REPLAY.contains(&name.as_str()),
+            _ => false,
         }
     }
 }
@@ -315,6 +340,19 @@ mod tests {
         let def = DungeonDef::resolve(&data(other), DungeonId(6)).unwrap();
 
         assert_eq!(def.kind, DungeonKind::Other("DUNGEON_NEW_PLAY".to_owned()));
+    }
+
+    #[test]
+    fn special_replay_dungeons_follow_the_official_list() {
+        let special = ["DUNGEON_TOWER", "DUNGEON_MIST_TRIAL", "DUNGEON_DUEL_HEART"];
+        let plain = ["DUNGEON_FIGHT", "DUNGEON_PLOT", "DUNGEON_DUEL_HEART_PLOT"];
+
+        for name in special {
+            assert!(DungeonKind::from_name(name).is_special_replay(), "{name}");
+        }
+        for name in plain {
+            assert!(!DungeonKind::from_name(name).is_special_replay(), "{name}");
+        }
     }
 
     #[test]

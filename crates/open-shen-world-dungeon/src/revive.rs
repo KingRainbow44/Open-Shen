@@ -232,9 +232,9 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
+    use crate::events::DungeonLeft;
     use crate::instance::pass_input;
     use crate::pass::PassInput;
-    use crate::events::DungeonLeft;
     use crate::settle::{DungeonOutcome, DungeonSettled, FailReason};
     use crate::testing::*;
 

@@ -14,10 +14,12 @@ use open_shen_world_scene::scene::{
 use open_shen_world_scene::team::on_field;
 use tracing::{debug, warn};
 
+use crate::config::DungeonConfig;
 use crate::def::{DungeonDef, DungeonKind, Involve};
 use crate::error::DungeonError;
 use crate::events::DungeonLeft;
 use crate::instance::{DungeonPhase, DungeonScene, create, dungeon_of, reset};
+use crate::revive::revives_left;
 use crate::settle::{DungeonOutcome, FailReason, settle};
 
 /// Where a quit without a `ReturnPoint` lands, with a warning.
@@ -55,24 +57,29 @@ pub enum RestartReason {
     DailyRestart,
 }
 
-/// World-side checks only: the def exists, the world allows the involve type, all can transfer.
+/// Official `enterDungeon`'s world checks; the first player must be in their own world.
 pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> {
     let id = plan.dungeon_id;
     let refuse = |retcode| Err(DungeonError::Refused(id, retcode));
     let def = DungeonDef::resolve(world.resource::<GameData>(), id)?;
-    if plan.players.is_empty() || !is_dungeon_scene(world, def.scene_id) {
+    let Some(creator) = plan.players.first() else {
+        return refuse(Retcode::DUNGEON_ENTER_FAIL);
+    };
+    if !is_dungeon_scene(world, def.scene_id) {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
     }
-    if def.involve == Involve::OnlySingle && world.resource::<PlayerIndex>().len() > 1 {
-        return match def.kind {
-            DungeonKind::Plot => refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP),
-            _ => refuse(Retcode::DUNGEON_ENTER_FAIL),
-        };
+    let co_op = world.resource::<PlayerIndex>().len() > 1;
+    if co_op && matches!(def.kind, DungeonKind::Plot | DungeonKind::Dreamland) {
+        return refuse(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP);
     }
-    let busy = scene_entity(world, def.scene_id)
-        .and_then(|scene| world.get::<DungeonScene>(scene))
-        .is_some_and(|instance| instance.def.id != id);
-    if busy {
+    let owner = world.resource::<WorldOwner>().uid;
+    if world.get::<PlayerUid>(*creator).map(|uid| uid.0) != Some(owner) {
+        return refuse(Retcode::MP_IN_MP_MODE);
+    }
+    if let Err(retcode) = check_involve(world, &def, plan.players.len(), co_op) {
+        return refuse(retcode);
+    }
+    if !may_join(world, &def) {
         return refuse(Retcode::DUNGEON_ENTER_FAIL);
     }
 
@@ -85,6 +92,39 @@ pub fn check_enter(world: &World, plan: &EnterPlan) -> Result<(), DungeonError> 
         }
     }
     Ok(())
+}
+
+/// Official `isCanMulEnter` for a team; one player may enter any type unless the switch is on.
+fn check_involve(
+    world: &World,
+    def: &DungeonDef,
+    players: usize,
+    co_op: bool,
+) -> Result<(), Retcode> {
+    if def.involve != Involve::OnlySingle {
+        return Ok(());
+    }
+    if players > 1 {
+        return Err(Retcode::FAIL);
+    }
+    if co_op && world.resource::<DungeonConfig>().single_only_in_co_op {
+        return Err(Retcode::DUNGEON_ENTER_FAIL);
+    }
+    Ok(())
+}
+
+/// The scene holds one instance: another dungeon's, or one past running, takes nobody new.
+fn may_join(world: &World, def: &DungeonDef) -> bool {
+    let Some(instance) =
+        scene_entity(world, def.scene_id).and_then(|scene| world.get::<DungeonScene>(scene))
+    else {
+        return true;
+    };
+    instance.def.id == def.id
+        && matches!(
+            instance.phase,
+            DungeonPhase::Created | DungeonPhase::Running
+        )
 }
 
 fn is_dungeon_scene(world: &World, scene_id: SceneId) -> bool {
@@ -109,7 +149,8 @@ pub fn enter(world: &mut World, plan: EnterPlan) -> Result<Entity, DungeonError>
             .get::<PlayerUid>(plan.players[0])
             .map(|uid| uid.0)
             .unwrap_or_default();
-        create(world, scene, def, creator, plan.entry_point);
+        let multi_player = plan.players.len() > 1;
+        create(world, scene, def, creator, plan.entry_point, multi_player);
     }
 
     let mut refused = None;
@@ -326,21 +367,39 @@ fn may_restart(
                     | DungeonKind::WindField
             );
             let succeeded = instance.phase == DungeonPhase::Settled(DungeonOutcome::Success);
-            if !daily || !succeeded || instance.def.forbid_restart {
+            let forbidden =
+                instance.def.forbid_restart && world.resource::<DungeonConfig>().forbid_restart;
+            if !daily || !succeeded || forbidden {
                 return Err(Retcode::FAIL);
             }
         }
-        RestartReason::DieRetry => {
-            let all_dead = instance.players.iter().all(|uid| {
-                world
-                    .resource::<PlayerIndex>()
-                    .get(*uid)
-                    .is_some_and(|member| team_dead(world, member))
-            });
-            if !all_dead {
-                return Err(Retcode::DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE);
-            }
-        }
+        RestartReason::DieRetry => may_replay(world, instance)?,
+    }
+
+    // Checked before the reset, which would leave the run created with nobody arriving.
+    let index = world.resource::<PlayerIndex>();
+    for member in instance.players.iter().filter_map(|uid| index.get(*uid)) {
+        can_transfer(world, member)?;
+    }
+    Ok(())
+}
+
+/// Official `handlePlayerReplayDungeon`'s checks after the leader's.
+fn may_replay(world: &World, instance: &DungeonScene) -> Result<(), Retcode> {
+    if instance.def.kind.is_special_replay() {
+        return Err(Retcode::FAIL);
+    }
+    if instance.multi_player && revives_left(instance) > 0 {
+        return Err(Retcode::DUNGEON_REPLAY_HAS_REVIVE_COUNT);
+    }
+    let all_dead = instance.players.iter().all(|uid| {
+        world
+            .resource::<PlayerIndex>()
+            .get(*uid)
+            .is_some_and(|member| team_dead(world, member))
+    });
+    if !all_dead {
+        return Err(Retcode::DUNGEON_REPLAY_NEED_ALL_PLAYER_DIE);
     }
     Ok(())
 }
@@ -360,6 +419,8 @@ mod tests {
     use open_shen_world_scene::location::SavedPresence;
 
     use super::*;
+    use crate::config::DungeonConfig;
+    use crate::pass::PassInput;
     use crate::testing::*;
 
     fn plan(harness: &Harness, dungeon_id: DungeonId) -> EnterPlan {
@@ -399,8 +460,22 @@ mod tests {
         assert!(harness.world.get::<ReturnPoint>(player).is_none());
     }
 
+    fn code(checked: Result<(), DungeonError>) -> Result<(), Retcode> {
+        checked.map_err(|error| error.retcode())
+    }
+
+    fn code_of<T>(result: Result<T, DungeonError>) -> Retcode {
+        result.map_or_else(|error| error.retcode(), |_| Retcode::SUCC)
+    }
+
+    fn pass(harness: &mut Harness) {
+        let player = harness.player(OWNER);
+        crate::pass_input(&mut harness.world, player, PassInput::QuestFinished(QUEST));
+        harness.settle();
+    }
+
     #[test]
-    fn a_single_player_dungeon_is_refused_in_co_op() {
+    fn only_a_plot_dungeon_is_refused_to_the_host_in_co_op() {
         let mut harness = Harness::new();
         harness.add_guest();
 
@@ -408,10 +483,127 @@ mod tests {
         let plot = check_enter(&harness.world, &plan(&harness, PLOT));
         let daily = check_enter(&harness.world, &plan(&harness, DAILY));
 
-        let code = |checked: Result<(), DungeonError>| checked.map_err(|error| error.retcode());
-        assert_eq!(code(fight), Err(Retcode::DUNGEON_ENTER_FAIL));
+        assert_eq!(code(fight), Ok(()));
         assert_eq!(code(plot), Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
         assert_eq!(code(daily), Ok(()));
+    }
+
+    #[test]
+    fn the_co_op_switch_refuses_a_single_player_dungeon() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let config = DungeonConfig {
+            single_only_in_co_op: true,
+            ..DungeonConfig::default()
+        };
+        harness.world.insert_resource(config);
+
+        let fight = check_enter(&harness.world, &plan(&harness, FIGHT));
+        let daily = check_enter(&harness.world, &plan(&harness, DAILY));
+
+        assert_eq!(code(fight), Err(Retcode::DUNGEON_ENTER_FAIL));
+        assert_eq!(code(daily), Ok(()));
+    }
+
+    #[test]
+    fn a_guest_cannot_enter_from_the_host_world() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let plan = EnterPlan {
+            players: vec![guest],
+            ..plan(&harness, DAILY)
+        };
+
+        let checked = check_enter(&harness.world, &plan);
+
+        assert_eq!(code(checked), Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn a_single_player_dungeon_takes_no_second_player() {
+        let mut harness = Harness::new();
+        let guest = harness.add_guest();
+        let plan = EnterPlan {
+            players: vec![harness.player(OWNER), guest],
+            ..plan(&harness, FIGHT)
+        };
+
+        let checked = check_enter(&harness.world, &plan);
+
+        assert_eq!(code(checked), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_settled_instance_takes_no_new_entry() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], DAILY);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        quit(&mut harness.world, player, QuitReason::Client).unwrap();
+        harness.settle();
+        harness.arrive(OWNER);
+
+        let again = check_enter(&harness.world, &plan(&harness, DAILY));
+
+        assert_eq!(code(again), Err(Retcode::DUNGEON_ENTER_FAIL));
+    }
+
+    #[test]
+    fn replay_is_refused_while_a_co_op_run_has_revives_left() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        harness.enter_together(&[OWNER, GUEST], COOP);
+        harness.kill_team(OWNER);
+        harness.kill_team(GUEST);
+        let player = harness.player(OWNER);
+
+        let replay = restart(&mut harness.world, player, RestartReason::DieRetry);
+
+        assert_eq!(code_of(replay), Retcode::DUNGEON_REPLAY_HAS_REVIVE_COUNT);
+    }
+
+    #[test]
+    fn forbidden_restart_is_refused_only_with_the_switch() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, DAILY);
+        pass(&mut harness);
+        let config = DungeonConfig {
+            forbid_restart: true,
+            ..DungeonConfig::default()
+        };
+        harness.world.insert_resource(config);
+        let player = harness.player(OWNER);
+
+        let refused = restart(&mut harness.world, player, RestartReason::DailyRestart);
+
+        assert_eq!(code_of(refused), Retcode::FAIL);
+        let succeeded = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, succeeded);
+    }
+
+    #[test]
+    fn a_restart_with_a_member_in_transfer_changes_nothing() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, DAILY);
+        pass(&mut harness);
+        let player = harness.player(OWNER);
+        let born = TransferDest::Born {
+            scene_id: DUNGEON_SCENE,
+        };
+        begin_transfer(
+            &mut harness.world,
+            player,
+            born,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+
+        let refused = restart(&mut harness.world, player, RestartReason::DailyRestart);
+
+        assert_eq!(code_of(refused), Retcode::IN_TRANSFER);
+        let succeeded = DungeonPhase::Settled(DungeonOutcome::Success);
+        assert_eq!(harness.instance().phase, succeeded);
     }
 
     #[test]

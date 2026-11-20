@@ -1,5 +1,6 @@
 //! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
 
+pub mod config;
 pub mod def;
 pub mod enter;
 pub mod error;
@@ -17,6 +18,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
+pub use config::DungeonConfig;
 pub use def::DungeonDef;
 pub use enter::{
     EnterPlan, QuitReason, RestartReason, ReturnPoint, check_enter, enter, quit, restart,
@@ -54,6 +56,7 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<DungeonConfig>();
     world
         .resource_mut::<InfoHooks>()
         .despawning

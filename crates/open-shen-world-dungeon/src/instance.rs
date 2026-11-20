@@ -16,7 +16,7 @@ use open_shen_world_scene::scene::scene_entity;
 use tracing::{debug, warn};
 
 use crate::def::DungeonDef;
-use crate::enter::ReturnPoint;
+use crate::enter::{QuitReason, ReturnPoint, quit};
 use crate::events::DungeonStarted;
 use crate::pass::{PassInput, PassState, PassTracker};
 use crate::points::notify_way_points;
@@ -42,6 +42,8 @@ pub struct DungeonScene {
     pub slip_points: Vec<PointId>,
     pub kills: u32,
     pub timers: InstanceTimers,
+    /// Entered by more than one player at once, official `isMpDungeonMode`.
+    pub multi_player: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +75,7 @@ impl DungeonScene {
             slip_points: Vec::new(),
             kills: 0,
             timers: InstanceTimers::default(),
+            multi_player: false,
         }
     }
 }
@@ -96,15 +99,16 @@ pub(crate) fn create(
     def: DungeonDef,
     creator: Uid,
     entry_point: Option<(SceneId, PointId)>,
+    multi_player: bool,
 ) {
     if def.dynamic_level {
         let level = owner_world_level(world);
         world.entity_mut(scene).insert(DungeonWorldLevel(level));
     }
     debug!("dungeon {} created by {creator}", def.id);
-    world
-        .entity_mut(scene)
-        .insert(DungeonScene::new(def, creator, entry_point));
+    let mut instance = DungeonScene::new(def, creator, entry_point);
+    instance.multi_player = multi_player;
+    world.entity_mut(scene).insert(instance);
     reset_instance_groups(world, scene);
 }
 
@@ -138,25 +142,42 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
 
     let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
     fresh.players = old.players;
+    fresh.multi_player = old.multi_player;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
 }
 
-/// The first arrival starts the instance; every arrival gets the activated way points.
+/// The first arrival starts the instance, every arrival gets the way points, a closing one leaves.
 pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinished) {
     let Some(scene) = scene_entity(world, finished.scene_id) else {
         return;
     };
-    let Some(instance) = world.get::<DungeonScene>(scene) else {
+    let Some(phase) = world
+        .get::<DungeonScene>(scene)
+        .map(|instance| instance.phase)
+    else {
         return;
     };
-    if instance.phase == DungeonPhase::Created {
+    if phase == DungeonPhase::Created {
         start(world, scene);
     }
     if finished.reason == TransferReason::DungeonEnter {
         keep_return_location(world, finished.uid);
     }
     notify_way_points(world, scene, finished.uid);
+    if phase == DungeonPhase::Closing {
+        send_out(world, finished.uid);
+    }
+}
+
+/// A countdown quit refused while the player was in transfer lands here on arrival.
+fn send_out(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if let Err(error) = quit(world, player, QuitReason::CountdownElapsed) {
+        warn!("{uid} stays in the closing dungeon: {error}");
+    }
 }
 
 /// After the join, which wrote `prev_*` from where the player stood, so a logout uses the entrance.
@@ -288,6 +309,7 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
 mod tests {
     use open_shen_types::GroupId;
     use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
+    use open_shen_world_scene::enter::{TransferDest, begin_transfer};
 
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
@@ -397,16 +419,41 @@ mod tests {
     }
 
     #[test]
-    fn a_second_entry_joins_the_running_instance() {
+    fn a_two_player_plan_shares_one_instance() {
         let mut harness = Harness::new();
         harness.add_guest();
-        let scene = harness.enter(OWNER, DAILY);
 
-        let joined = harness.enter(GUEST, DAILY);
+        harness.enter_together(&[OWNER, GUEST], DAILY);
 
-        assert_eq!(joined, scene);
         assert_eq!(harness.instance().players, [OWNER, GUEST]);
+        assert_eq!(harness.instance().creator, OWNER);
         assert_eq!(harness.events::<DungeonStarted>().len(), 1);
+    }
+
+    #[test]
+    fn an_arrival_into_a_closing_instance_is_sent_back_out() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        pass(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+        let born = TransferDest::Born {
+            scene_id: DUNGEON_SCENE,
+        };
+        begin_transfer(
+            &mut harness.world,
+            player,
+            born,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+        harness.advance(Duration::from_secs(10));
+        assert_eq!(harness.instance().phase, DungeonPhase::Closing);
+
+        harness.arrive(OWNER);
+
+        let entering = harness.entering(OWNER).unwrap();
+        assert_eq!(entering.dest.scene_id, BIG_WORLD);
+        assert_eq!(entering.reason, TransferReason::DungeonQuit);
     }
 
     #[test]

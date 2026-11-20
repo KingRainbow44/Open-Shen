@@ -289,8 +289,7 @@ mod tests {
     fn settled_players_keep_entry_order() {
         let mut harness = Harness::new();
         harness.add_guest();
-        harness.enter(OWNER, DAILY);
-        harness.enter(GUEST, DAILY);
+        harness.enter_together(&[OWNER, GUEST], DAILY);
 
         pass(&mut harness, GUEST);
 
