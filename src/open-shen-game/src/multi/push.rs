@@ -108,7 +108,7 @@ mod tests {
     use open_shen_common::proto::{MailAttachmentState, MailBin, MailBody, MailText, mail_body};
     use open_shen_ecs::prelude::{PlayerIndex, Plugin, Registrar, Registry};
     use open_shen_feature_mail::cache::MailboxCache;
-    use open_shen_proto::MessageKind;
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::proto::FriendAsked;
 
     use super::*;
@@ -116,6 +116,8 @@ mod tests {
     use crate::runtime::WorldCx;
     use crate::runtime::testing::{Harness, Multi, until, within};
     use crate::save::offline::tests::{UID, grant_table};
+
+    const OTHER: u32 = UID + 2;
 
     const MAIL_GLUE: Plugin = Plugin {
         name: "test-mail-glue",
@@ -138,14 +140,33 @@ mod tests {
         let multi = harness.multi().await;
         harness.log_in_new(7, UID).await;
         until(|| harness.dbgate.lists() == 2).await;
-        harness.world(UID).run(insert_cache).await.unwrap();
+        harness
+            .world(UID)
+            .run(|cx| insert_cache(cx, UID))
+            .await
+            .unwrap();
         let pushes = start(harness.env.clone(), CancellationToken::new());
         (harness, multi, pushes.await.unwrap())
     }
 
-    fn insert_cache(cx: &mut WorldCx<'_>) {
-        let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+    fn insert_cache(cx: &mut WorldCx<'_>, uid: u32) {
+        let player = cx.world.resource::<PlayerIndex>().get(Uid(uid)).unwrap();
         cx.world.entity_mut(player).insert(MailboxCache::default());
+    }
+
+    fn remove_cache(cx: &mut WorldCx<'_>) {
+        let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+        cx.world.entity_mut(player).remove::<MailboxCache>();
+    }
+
+    fn changed_mail_ids(packets: &[Packet]) -> Vec<u32> {
+        let mut ids = Vec::new();
+        for packet in packets {
+            if let Packet::MailChangeNotify(notify) = packet {
+                ids.extend(notify.mail_list.iter().map(|mail| mail.mail_id));
+            }
+        }
+        ids
     }
 
     fn mail(id: u32) -> MailBin {
@@ -222,6 +243,28 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_new_mail_push_skips_a_player_without_a_mailbox_cache() {
+        let (mut harness, multi, _pushes) = logged_in().await;
+        harness.world(UID).run(remove_cache).await.unwrap();
+
+        multi.push_mail(new_mail(UID, 10)).await;
+        // Paused time only jumps once every task is idle, so the push has run by now.
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        harness
+            .world(UID)
+            .run(|cx| insert_cache(cx, UID))
+            .await
+            .unwrap();
+        multi.push_mail(new_mail(UID, 11)).await;
+
+        lands(&harness, 11).await;
+        let last = MessageKind::ClientNewMailNotify;
+        let packets = harness.gate.packets_until(7, last).await;
+        assert_eq!(changed_mail_ids(&packets), [11]);
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn a_social_push_is_dropped_without_holding_up_the_mail_pushes() {
         let (harness, multi, _pushes) = logged_in().await;
         let asked = SocialPushNotify {
@@ -247,6 +290,28 @@ mod tests {
 
         let list = multi.next_list().await;
         assert_eq!((list.message.uid, list.message.created_ms), (UID, 42));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_global_mail_push_refetches_each_mailbox_once_across_two_worlds() {
+        let (mut harness, mut multi, _pushes) = logged_in().await;
+        harness.log_in_new(8, OTHER).await;
+        until(|| harness.dbgate.lists() == 4).await;
+        harness
+            .world(OTHER)
+            .run(|cx| insert_cache(cx, OTHER))
+            .await
+            .unwrap();
+        assert_ne!(harness.world(UID).id(), harness.world(OTHER).id());
+
+        multi.announce_global_mail(1_795_003_200).await;
+
+        let mut uids =
+            [multi.next_list().await, multi.next_list().await].map(|list| list.message.uid);
+        uids.sort_unstable();
+        assert_eq!(uids, [UID, OTHER]);
+        multi.no_list().await;
         harness.shutdown().await;
     }
 }

@@ -626,6 +626,12 @@ impl Multi {
         within(self.sends.next()).await.unwrap()
     }
 
+    /// Fails the test if a list arrives within 100 ms.
+    pub(crate) async fn no_list(&mut self) {
+        let next = timeout(Duration::from_millis(100), self.lists.next()).await;
+        assert!(next.is_err(), "a mail list arrived");
+    }
+
     /// Fails the test if a send arrives within 100 ms.
     pub(crate) async fn no_send(&mut self) {
         let next = timeout(Duration::from_millis(100), self.sends.next()).await;
