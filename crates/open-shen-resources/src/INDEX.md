@@ -10,8 +10,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
-- `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables`,
-  `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`),
+- `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
+  `trial_template` (official `findTrialAvatarTemplateConfig`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `TowerTables` with the checked schedule override) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
@@ -91,7 +91,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   as official).
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`) and 7.2 trace
-  effect rows;
+  effect rows; the trial avatar (client columns), trial template and trial reliquary rows;
   `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.

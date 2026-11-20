@@ -18,7 +18,7 @@ use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow, ProudSkillRow,
-    QualityType,
+    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -137,6 +137,9 @@ const AVATAR_COSTUME_EXCEL: &str = "ExcelBinOutput/AvatarCostumeExcelConfigData.
 const PROUD_SKILL_EXCEL: &str = "ExcelBinOutput/ProudSkillExcelConfigData.json";
 const AVATAR_TRACE_EFFECT_EXCEL: &str = "ExcelBinOutput/AvatarTraceEffectExcelConfigData.json";
 const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.json";
+const TRIAL_AVATAR_EXCEL: &str = "ExcelBinOutput/TrialAvatarExcelConfigData.json";
+const TRIAL_AVATAR_TEMPLATE_EXCEL: &str = "ExcelBinOutput/TrialAvatarTemplateExcelConfigData.json";
+const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
@@ -239,6 +242,10 @@ pub struct AvatarTables {
     pub open_configs: OpenConfigTable,
     pub trace_effects: Table<AvatarTraceEffectRow>,
     pub ability_groups: AbilityGroupTable,
+    pub trials: Table<TrialAvatarRow>,
+    /// Keyed by level; `trial_template` picks one.
+    pub trial_templates: Table<TrialAvatarTemplateRow>,
+    pub trial_reliquaries: Table<TrialReliquaryRow>,
 }
 
 #[derive(Debug, Default)]
@@ -548,6 +555,9 @@ impl AvatarTables {
                 load.errors.append(&mut errors);
                 AbilityGroupTable::default()
             }),
+            trials: load.read_table(TRIAL_AVATAR_EXCEL),
+            trial_templates: load.read_table(TRIAL_AVATAR_TEMPLATE_EXCEL),
+            trial_reliquaries: load.read_table(TRIAL_RELIQUARY_EXCEL),
         };
         load.finish(tables)
     }
@@ -572,7 +582,18 @@ impl AvatarTables {
             self.open_configs.len(),
             self.trace_effects.len(),
             self.ability_groups.len(),
+            self.trials.len(),
+            self.trial_templates.len(),
+            self.trial_reliquaries.len(),
         ]
+    }
+
+    /// Official `findTrialAvatarTemplateConfig`: the highest template level at or below `level`.
+    pub fn trial_template(&self, level: u32) -> Option<&TrialAvatarTemplateRow> {
+        self.trial_templates
+            .iter()
+            .take_while(|row| row.trial_avatar_level <= level)
+            .last()
     }
 }
 
@@ -1139,6 +1160,32 @@ mod tests {
 
     fn parse<R: DeserializeOwned>(json: &str) -> Vec<R> {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_trial_template_is_the_highest_level_at_or_below_the_trial_level() {
+        let tables = AvatarTables {
+            trial_templates: Table::from_rows(
+                "templates",
+                parse(
+                    r#"[{"TrialAvatarLevel": 10}, {"TrialAvatarLevel": 1},
+                          {"TrialAvatarLevel": 20}]"#,
+                ),
+            )
+            .unwrap(),
+            ..AvatarTables::default()
+        };
+        let level = |trial| {
+            tables
+                .trial_template(trial)
+                .map(|row| row.trial_avatar_level)
+        };
+
+        assert_eq!(level(0), None);
+        assert_eq!(level(1), Some(1));
+        assert_eq!(level(5), Some(1));
+        assert_eq!(level(10), Some(10));
+        assert_eq!(level(26), Some(20));
     }
 
     #[test]

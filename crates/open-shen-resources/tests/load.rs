@@ -192,6 +192,12 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(resources.client_version(), "7.2.0");
     assert!(resources.avatar().avatars.contains(AvatarId(10000901)));
     assert_eq!(resources.avatar().promotes.get(901).len(), 2);
+    let trial = resources.avatar().trials.get(1).unwrap();
+    assert_eq!((trial.avatar_id(), trial.level()), (AvatarId(10000901), 5));
+    let template = resources.avatar().trial_template(5).unwrap();
+    assert_eq!(template.trial_reliquary_list, [1]);
+    let relic = resources.avatar().trial_reliquaries.get(1).unwrap();
+    assert_eq!(relic.reliquary_id, ItemId(90001));
     assert!(resources.weapon().weapons.contains(ItemId(11901)));
     let const_values = &resources.item().const_values;
     assert_eq!(const_values.u32("CONST_VALUE_GAME_TIME_PER_DAY"), Some(24));

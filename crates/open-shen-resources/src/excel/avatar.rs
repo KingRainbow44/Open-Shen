@@ -192,6 +192,49 @@ pub struct AvatarTraceEffectRow {
     pub avatar_id: AvatarId,
 }
 
+/// A trial avatar; the client's columns only, the loadout ones are server-side.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TrialAvatarRow {
+    pub trial_avatar_id: u32,
+    /// `[avatar_id, level]`.
+    pub trial_avatar_param_list: Vec<u32>,
+    pub is_dynamic_level: bool,
+    /// 0 for the avatar row's depot; the avatar id itself means the traveler's current one.
+    pub trial_skill_depot_id: u32,
+}
+
+impl TrialAvatarRow {
+    pub fn avatar_id(&self) -> AvatarId {
+        AvatarId(self.trial_avatar_param_list.first().copied().unwrap_or(0))
+    }
+
+    pub fn level(&self) -> u32 {
+        self.trial_avatar_param_list.get(1).copied().unwrap_or(0)
+    }
+}
+
+/// The loadout of trial avatars from `trial_avatar_level` up to the next template's level.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct TrialAvatarTemplateRow {
+    pub trial_avatar_level: u32,
+    pub trial_avatar_skill_level: u32,
+    pub trial_reliquary_list: Vec<u32>,
+    /// 1-based positions in the depot's `talents`.
+    pub trial_talent_list: Vec<u32>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "PascalCase", default)]
+pub struct TrialReliquaryRow {
+    pub id: u32,
+    pub reliquary_id: ItemId,
+    pub level: u32,
+    pub main_prop_id: u32,
+    pub append_prop_list: Vec<u32>,
+}
+
 /// One level of a proud skill group; the official map is keyed by `proudSkillId`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -287,6 +330,27 @@ impl Row for AvatarTraceEffectRow {
     type Key = ItemId;
     fn key(&self) -> ItemId {
         self.item_id
+    }
+}
+
+impl Row for TrialAvatarRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.trial_avatar_id
+    }
+}
+
+impl Row for TrialAvatarTemplateRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.trial_avatar_level
+    }
+}
+
+impl Row for TrialReliquaryRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -428,5 +492,44 @@ mod tests {
         assert_eq!(row.add_props.len(), 1);
         assert_eq!(row.add_props[0].prop_type, FightProp::AttackPercent);
         assert_eq!(row.param_list, [1.5, 0.0]);
+    }
+
+    #[test]
+    fn a_trial_row_reads_its_avatar_and_level_from_the_param_list() {
+        let row: TrialAvatarRow = serde_json::from_str(
+            r#"{"isDynamicLevel": true, "trialAvatarId": 1,
+                "trialAvatarParamList": [10000021, 5], "LPGHPBEMBKH": true}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.trial_avatar_id, 1);
+        assert_eq!(row.avatar_id(), AvatarId(10000021));
+        assert_eq!(row.level(), 5);
+        assert!(row.is_dynamic_level);
+        assert_eq!(row.trial_skill_depot_id, 0);
+        let short: TrialAvatarRow = serde_json::from_str(r#"{"trialAvatarId": 2}"#).unwrap();
+        assert_eq!((short.avatar_id(), short.level()), (AvatarId(0), 0));
+    }
+
+    #[test]
+    fn trial_template_and_reliquary_rows_read_their_pascal_case_keys() {
+        let template: TrialAvatarTemplateRow = serde_json::from_str(
+            r#"{"TrialAvatarLevel": 10, "TrialAvatarSkillLevel": 1,
+                "TrialReliquaryList": [11, 12, 13, 14, 15], "TrialTalentList": [1]}"#,
+        )
+        .unwrap();
+        let relic: TrialReliquaryRow = serde_json::from_str(
+            r#"{"AppendPropList": [501021], "Id": 1, "Level": 1, "MainPropId": 12001,
+                "ReliquaryId": 20002}"#,
+        )
+        .unwrap();
+
+        assert_eq!(template.trial_avatar_level, 10);
+        assert_eq!(template.trial_avatar_skill_level, 1);
+        assert_eq!(template.trial_reliquary_list, [11, 12, 13, 14, 15]);
+        assert_eq!(template.trial_talent_list, [1]);
+        assert_eq!(relic.reliquary_id, ItemId(20002));
+        assert_eq!((relic.id, relic.level, relic.main_prop_id), (1, 1, 12001));
+        assert_eq!(relic.append_prop_list, [501021]);
     }
 }
