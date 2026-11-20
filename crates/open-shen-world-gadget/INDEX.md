@@ -56,8 +56,8 @@ monster weapons and the monster death pipeline.
   gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
   under the client's own entity id with `Gadget::owner` and abilities, seen by every viewer but
   its creator (`Visibility::AllBut`, official), forwarded by `forward_type`;
-  `EvtDestroyGadgetNotify` from the creator only, the creator's `LeftScene`, and a `ByOwner`
-  gadget's owner dying despawn them.
+  `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
+  creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them.
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner

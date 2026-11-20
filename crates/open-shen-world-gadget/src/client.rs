@@ -133,25 +133,26 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
-/// Official `onEvtDestroyGadgetNotify`: only the creator destroys its gadget.
+/// Official `onEvtDestroyGadgetNotify`, forwarded even when gone; only its creator despawns it.
 pub(crate) fn on_destroy(world: &mut World, ctx: &HandlerCtx, notify: EvtDestroyGadgetNotify) {
     let Some(scene) = world.get::<ScenePresence>(ctx.player).map(|at| at.scene) else {
         return;
     };
-    let created = find(world, scene, notify.entity_id).filter(|gadget| {
-        world
-            .get::<ClientGadget>(*gadget)
-            .is_some_and(|client| client.creator == ctx.uid)
-    });
-    let Some(gadget) = created else {
-        debug!(
-            "{} destroys gadget {} it did not create, dropped",
-            ctx.uid, notify.entity_id
-        );
-        return;
-    };
 
-    despawn_entities(world, &[gadget], MISS);
+    if let Some(gadget) = find(world, scene, notify.entity_id) {
+        let created = world
+            .get::<ClientGadget>(gadget)
+            .is_some_and(|client| client.creator == ctx.uid);
+        if !created {
+            debug!(
+                "{} destroys gadget {} it did not create, dropped",
+                ctx.uid, notify.entity_id
+            );
+            return;
+        }
+        despawn_entities(world, &[gadget], MISS);
+    }
+
     forward(world, ctx.uid, notify.forward_type, notify);
 }
 
@@ -595,6 +596,37 @@ mod tests {
 
         field.harness.notify(OWNER, destroy.clone());
         assert_eq!(field.gadget(ARROW), None);
+        assert_eq!(
+            field.harness.sent::<EvtDestroyGadgetNotify>(),
+            [(Recipient::Players(vec![GUEST]), destroy)]
+        );
+    }
+
+    #[test]
+    fn a_destroy_for_a_gadget_already_gone_is_still_forwarded() {
+        let mut field = field();
+        field.harness.add_guest();
+        field.harness.enter(GUEST, field.scene, AT);
+        let mut by_owner = field.arrow(ARROW);
+        by_owner.is_true_life_time_by_owner = true;
+        field.harness.notify(OWNER, by_owner);
+        field.harness.give_hp(field.monster, 100.0);
+        kill(
+            &mut field.harness.world,
+            field.monster,
+            HpReason::SubGm,
+            None,
+        );
+        field.harness.settle();
+        field.harness.sent_kinds();
+        let destroy = EvtDestroyGadgetNotify {
+            entity_id: ARROW,
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..EvtDestroyGadgetNotify::default()
+        };
+
+        field.harness.notify(OWNER, destroy.clone());
+
         assert_eq!(
             field.harness.sent::<EvtDestroyGadgetNotify>(),
             [(Recipient::Players(vec![GUEST]), destroy)]
