@@ -1103,3 +1103,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `SetCoopChapterViewedReq` 29066 (13) and `TakeCoopRewardReq` 2646 (`reward_config_id` at 9),
     each told apart by its callers as in 6.7. `SaveCoopDialogReq` stays open (question 4, with
     a candidate); the requests no handler takes are open question 5.
+- [11-20-2026] (16:08:11) `fix/proto-v72-mp-requests` review fixes: `JoinPlayerSceneReq` is 5840,
+  `target_uid` at 1, the request the guest's client sends after an agreed apply. Its sender
+  matches the 6.7 client's mp module sender instruction for instruction and is called from the
+  matches of the 6.7 handlers of `PlayerApplyEnterMpResultNotify` and
+  `PlayerMatchAgreedResultNotify`; 5538 stays the dump's `Rsp`. Golden test seen failing first.
+  The hangout check is split into one item per request.
