@@ -60,7 +60,7 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
     Some(node)
 }
 
-/// The op's node, plus `<node>.others` when the target is not the caller's own uid.
+/// The op's node, plus `<node>.others` when it acts on a uid other than the caller's own.
 pub fn required_nodes(
     caller: &Caller,
     op: &admin_op::Op,
@@ -70,8 +70,9 @@ pub fn required_nodes(
         return Vec::new();
     };
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
+    let untargeted = matches!(op, admin_op::Op::OnlineCount(_) | admin_op::Op::Announce(_));
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
-    if target.is_none() || own {
+    if target.is_none() || own || untargeted {
         return vec![node];
     }
 
@@ -203,6 +204,7 @@ mod tests {
         let token = Caller::Token("ops".to_owned());
         for (op, node) in untargeted_ops() {
             assert_eq!(texts(&required_nodes(&token, &op, None)), [node]);
+            assert_eq!(texts(&required_nodes(&token, &op, Some(OTHER))), [node]);
         }
     }
 
