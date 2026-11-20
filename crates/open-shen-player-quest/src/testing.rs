@@ -108,6 +108,9 @@ const DUNGEON_MAIN: MainQuestId = MainQuestId(914);
 /// Accepted once `DUNGEON_QUEST` finished and the level cond holds; finishes on dungeon 1001.
 pub(crate) const DUNGEON_AFTER: QuestId = QuestId(91501);
 const DUNGEON_AFTER_MAIN: MainQuestId = MainQuestId(915);
+/// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
+pub(crate) const GAIN_QUEST: QuestId = QuestId(91601);
+const GAIN_MAIN: MainQuestId = MainQuestId(916);
 
 /// A material of the test pack.
 pub(crate) const MATERIAL: ItemId = ItemId(100305);
@@ -357,6 +360,21 @@ pub(crate) fn test_tables() -> QuestTables {
         ..content(QuestContentType::AddQuestProgress, &[100005, 0])
     }];
     subs.push(progress);
+    let mut gain = sub(
+        GAIN_QUEST,
+        GAIN_MAIN,
+        1,
+        state(QuestId(4242), QuestState::Finished),
+    );
+    gain.finish_exec = vec![QuestExec {
+        kind: TypeName::Known(QuestExecType::DelPackItem),
+        params: vec![MATERIAL.0.to_string().into(), "1".into()],
+    }];
+    gain.gain_items = vec![ItemCount {
+        item: MATERIAL,
+        count: 2,
+    }];
+    subs.push(gain);
     subs.extend(dungeon_subs(&state, &level));
     subs.extend(task_subs(&state, &level));
 
@@ -382,6 +400,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(PROGRESS_MAIN, PlayMode::All),
         main_row(DUNGEON_MAIN, PlayMode::All),
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
+        main_row(GAIN_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
         main_row(LINE_MAIN, PlayMode::All),

@@ -169,7 +169,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
-  update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
+  update), finish (the step's gain items as `QUEST_ITEM` before its finish execs) and fail with
+  post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
   them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step,
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
@@ -181,6 +182,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     log lists the Prologue's first quest with its objective shown.
   - [ ] **In-game:** on a fresh account, play Prologue Act I from the first quest; each step
     advances to the next through 357's domain (306 to 308 wait on trial avatars).
+  - [ ] **In-game:** blocked until player-core runs the `ITEM_USE_GAIN_AVATAR` on-gain op; then
+    on a fresh account play Act I to 354 and finish the talk with Amber (35402); Amber joins the
+    roster, so 35404's "switch to Amber" tutorial can be played with her.
   - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; it waits
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
