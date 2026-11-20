@@ -270,7 +270,7 @@ fn target_scene(
     scene_entity(world, target).ok_or("scene not loaded")
 }
 
-/// Official `findNpcEntity` then `createNpc`; an NPC already there is respawned, not moved.
+/// Official `findNpcEntity` then `createNpc`; respawned rather than moved, the old kept on failure.
 fn create_npc(
     world: &mut World,
     owner: Uid,
@@ -280,10 +280,7 @@ fn create_npc(
     pos: Vec3,
     rot: Vec3,
 ) -> Result<Entity, &'static str> {
-    if let Some(old) = quest_npc(world, owner, npc, parent) {
-        despawn_entities(world, &[old], MISS);
-    }
-
+    let old = quest_npc(world, owner, npc, parent);
     let spawn = NpcSpawn {
         entity: None,
         scene,
@@ -297,6 +294,10 @@ fn create_npc(
     world
         .entity_mut(entity)
         .insert(QuestNpc { owner, npc, parent });
+
+    if let Some(old) = old {
+        despawn_entities(world, &[old], MISS);
+    }
 
     Ok(entity)
 }
