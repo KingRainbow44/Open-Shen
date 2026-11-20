@@ -1345,9 +1345,9 @@ None.
     `TrifleComp::start` sets no timer for a gadget without `timer.life_time` (the tear's 70300038
     has none). Test `a_trifle_without_a_lifetime_outlives_the_default_one`.
   - Disconnect: official `destroyEntityWhenDisconnect` runs on every disconnect and logout, but a
-    disconnect inside `reconnect_grace` only holds the player here, so `destroy_created` also runs
-    on `PlayerPhase::Login`; a relogin finds no tear and the client's rewind asks again. Pack test
-    `a_login_removes_the_tear_its_creator_left_behind`.
+    disconnect inside `reconnect_grace` only holds the player here, so `save::hold` calls
+    `destroy_created` too; a relogin finds no tear and the client's rewind asks again. Pack test
+    `leaving_removes_the_tear_its_creator_left_behind`.
   - Quest NPC fields: `Npc` and `NpcSpawn` gain `parent_quest: MainQuestId` (0 for group NPCs),
     set from the resolved parent, and `SceneNpcInfo` sends it with `room_id`, read from the room
     sight (0 outside a room scene). The 7.2 client numbers `SceneNpcInfo` as shared `define.proto`
@@ -1361,6 +1361,12 @@ None.
     failing spawn of a known NPC cannot be staged.
   - Built test-first. Seen failing first: `a_trifle_without_a_lifetime_outlives_the_default_one`,
     `a_quest_npc_reports_its_parent_and_the_room_it_stands_in`,
-    `a_login_removes_the_tear_its_creator_left_behind` and the parent assertion in
+    `leaving_removes_the_tear_its_creator_left_behind` and the parent assertion in
     `destroying_a_created_quest_npc_removes_only_that_parents_one`. New unticked in-game checks
     on `quest_entity.rs`: the tear outlives 10 minutes, a relogin inside the grace shows one tear.
+- [11-20-2026] (05:50:01) Review fix: official `onDisconnect` runs `destroyEntityWhenDisconnect`
+  at once, so `save::hold` now calls `destroy_created` before detaching (guarded on the seam being
+  registered) and the `PlayerPhase::Login` hook is gone; it ran after `attach` and sent the tear's
+  disappear ahead of `PlayerLoginRsp`. The hold call is wiring; the pack test is now
+  `leaving_removes_the_tear_its_creator_left_behind`, seen failing with the `Leaving` hook unset.
+  The relogin in-game check on `quest_entity.rs` stays unticked.
