@@ -220,6 +220,15 @@ pub struct InitConfig {
     pub rand_suite: bool,
     /// Official `GroupIOType`: 0 default, 1 flow.
     pub io_type: u32,
+    pub sub_flow_type: SubFlowType,
+}
+
+/// Official `GroupSubFlowType`; Lua writes 1 for a world quest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SubFlowType {
+    #[default]
+    Default,
+    WorldQuest,
 }
 
 /// Official `GROUP_IO_TYPE_FLOW`.
@@ -260,6 +269,7 @@ pub(crate) fn extract_group(id: GroupId, root: &TableReader) -> Result<GroupScri
             end_suite: config.opt("end_suite")?.unwrap_or_default(),
             rand_suite: config.flag("rand_suite")?,
             io_type: config.opt("io_type")?.unwrap_or_default(),
+            sub_flow_type: sub_flow_type(&config)?,
         },
         None => InitConfig::default(),
     };
@@ -509,6 +519,13 @@ fn variable_type(reader: &TableReader) -> Result<u32, LuaError> {
     match reader.opt::<u32>("variable_type")?.unwrap_or_default() {
         kind @ (0 | 1) => Ok(kind),
         other => Err(reader.error("variable_type", format!("invalid variable_type {other}"))),
+    }
+}
+
+fn sub_flow_type(reader: &TableReader) -> Result<SubFlowType, LuaError> {
+    match reader.opt::<u32>("sub_flow_type")? {
+        Some(1) => Ok(SubFlowType::WorldQuest),
+        _ => Ok(SubFlowType::Default),
     }
 }
 
@@ -791,6 +808,7 @@ function condition_EVENT_ENTER_REGION_4007(context, evt) return true end
                 end_suite: 2,
                 rand_suite: false,
                 io_type: 0,
+                sub_flow_type: SubFlowType::Default,
             }
         );
         assert_eq!(group.garbage_gadgets[0].config_id, ConfigId(4900));
@@ -1035,7 +1053,7 @@ gadgets = {
 }
 regions = { { config_id = 4, pos = { x = 0, y = 0, z = 0 } } }
 triggers = { { config_id = 5, name = "GADGET_CREATE_5", event = 1 } }
-init_config = { io_type = 1, suite = 1, end_suite = 2, rand_suite = false }
+init_config = { io_type = 1, sub_flow_type = 1, suite = 1, end_suite = 2, rand_suite = false }
 suite_disk = {
 	[1] = {
 		gadgets = {
@@ -1059,9 +1077,10 @@ suite_disk = {
 "#;
 
     #[test]
-    fn a_flow_group_reads_its_io_type_and_suite_disk() {
+    fn a_flow_group_reads_its_io_type_sub_flow_type_and_suite_disk() {
         let group = load(FLOW).unwrap();
         assert!(group.init_config.is_flow());
+        assert_eq!(group.init_config.sub_flow_type, SubFlowType::WorldQuest);
         assert!(group.suites.is_empty());
         assert_eq!(group.suite_disk.keys().copied().collect::<Vec<_>>(), [1, 3]);
 

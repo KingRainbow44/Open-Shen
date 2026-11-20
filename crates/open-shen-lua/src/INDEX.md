@@ -13,8 +13,8 @@ reader read, and a `Vm` only loads bytecode from memory.
   inlining, cached compile failures, extracted `GroupScript` sharing, `evict_idle`, failures
   logged once per path and memory failures throttled apart) and `CompiledScript`.
 - `config/group.rs`: `GroupScript` and its parts (monsters, npcs, gadgets, regions, points,
-  triggers, variables, suites, `InitConfig`, garbage gadgets, flow `suite_disk`); suite and
-  duplicate id cleanup; `MonsterPoolScript` from a scene's `monster.pool.lua`.
+  triggers, variables, suites, `InitConfig` with its `SubFlowType`, garbage gadgets, flow
+  `suite_disk`); suite and duplicate id cleanup; `MonsterPoolScript` from a scene's `monster.pool.lua`.
   - [ ] **In-game:** walk to a hilichurl camp whose group writes `monsters = { [94009] = {..} }`
     (scene 1 group 111101094, or scene 3 group 133002118's gadgets); its members spawn.
 - `config/scene.rs`: `SceneScript`, `DummyPointScript` (a `scene<N>_dummy_points.lua` entry),
