@@ -10,7 +10,10 @@ use open_shen_types::{ItemId, UnixMillis};
 
 use super::global::{GlobalMail, GlobalMailId, Window};
 
-const MAX_ITEMS: usize = 50;
+/// Agent cap: official `addRedisMailByGame` checks none.
+const MAX_GAME_ITEMS: usize = 50;
+/// Official `addRedisMailByMuip`, so admin and global mails.
+const MAX_ADMIN_ITEMS: usize = 20;
 /// Under `BlobStore`'s 1 MiB by enough for a later read and claim mark on every mail.
 const MAX_MAILBOX_BYTES: usize = 960 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -61,6 +64,15 @@ pub(crate) enum MailSource {
     Game,
     Admin,
     Global(GlobalMailId),
+}
+
+impl MailSource {
+    fn max_items(self) -> usize {
+        match self {
+            Self::Game => MAX_GAME_ITEMS,
+            Self::Admin | Self::Global(_) => MAX_ADMIN_ITEMS,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -117,7 +129,7 @@ pub(crate) struct Claim {
 pub(crate) enum MailError {
     #[error("mailbox is full")]
     Full,
-    #[error("mail carries {0} attachments, over 50")]
+    #[error("mail carries {0} attachments, over its sender's cap")]
     TooManyItems(usize),
     #[error("mail title is {0} bytes, over 300")]
     TitleTooLong(usize),
@@ -145,7 +157,7 @@ impl NewMail {
         source: MailSource,
         default_days: u32,
     ) -> Result<Self, MailError> {
-        if body.items.len() > MAX_ITEMS {
+        if body.items.len() > source.max_items() {
             return Err(MailError::TooManyItems(body.items.len()));
         }
         if let Some(mail_body::Content::Text(text)) = &body.content {
@@ -548,7 +560,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_body_takes_its_expire_days_or_the_default_and_refuses_over_fifty_items() {
+    fn a_body_takes_its_expire_days_or_the_default() {
         let attachment = MailAttachment {
             item: Some(ItemCount {
                 item: 201,
@@ -585,13 +597,34 @@ pub(crate) mod tests {
         };
         let mail = NewMail::from_body(defaulted, MailSource::Admin, 30).unwrap();
         assert_eq!(mail.lifetime, DAY * 30);
+    }
 
-        let crowded = MailBody {
-            items: vec![attachment; 51],
-            ..body
+    #[test]
+    fn an_admin_or_global_mail_carries_at_most_20_items_and_a_game_mail_50() {
+        let attachment = MailAttachment {
+            item: Some(ItemCount {
+                item: 201,
+                count: 1,
+                ..ItemCount::default()
+            }),
+            ..MailAttachment::default()
         };
-        let refused = NewMail::from_body(crowded, MailSource::Admin, 30);
-        assert_eq!(refused, Err(MailError::TooManyItems(51)));
+        let carrying = |count| MailBody {
+            items: vec![attachment.clone(); count],
+            ..MailBody::default()
+        };
+        let global = MailSource::Global(GlobalMailId(NonZeroU32::new(1).unwrap()));
+        let parse = |count, source| NewMail::from_body(carrying(count), source, 30).map(|_| ());
+
+        for source in [MailSource::Admin, global] {
+            assert_eq!(parse(20, source), Ok(()));
+            assert_eq!(parse(21, source), Err(MailError::TooManyItems(21)));
+        }
+        assert_eq!(parse(50, MailSource::Game), Ok(()));
+        assert_eq!(
+            parse(51, MailSource::Game),
+            Err(MailError::TooManyItems(51))
+        );
     }
 
     #[test]

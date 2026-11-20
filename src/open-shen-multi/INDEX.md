@@ -59,8 +59,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
-  limits, the cap, the byte budget and making room, expiry, global delivery with its cursor,
-  updates, the claim states and `insert_from_op`.
+  limits, the item caps (20 for admin and global mails as official muip, 50 for game mails), the
+  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates,
+  the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
   revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
@@ -80,6 +81,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     login, and an account created afterwards does not.
   - [ ] **In-game:** create an account and log in, then before its first save send it a text mail
     through admin; the send succeeds and the mailbox lists it.
+  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with
+    `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
