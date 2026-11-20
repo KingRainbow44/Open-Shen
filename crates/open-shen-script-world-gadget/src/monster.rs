@@ -815,13 +815,13 @@ fn tide_status(done: bool, index: u32) -> Result<i64, ScriptError> {
 mod tests {
     use std::time::Duration;
 
-    use open_shen_ecs::prelude::Entity;
+    use open_shen_ecs::prelude::{ChildOf, Entity};
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::{
         MonsterBornType, ServerGlobalValueChangeNotify, scene_entity_info,
     };
     use open_shen_resources::key_hash;
-    use open_shen_types::{ConfigId, SceneId, Vec3};
+    use open_shen_types::{ConfigId, EntityCategory, EntityId, SceneId, Vec3};
     use open_shen_world_ability::dynamic_value;
     use open_shen_world_gadget::Monster;
     use open_shen_world_group::consts::EventType;
@@ -832,6 +832,7 @@ mod tests {
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::{AreaId, InScene};
     use open_shen_world_scene::info::build_entity_info;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
     use crate::testing::{AMBUSH_AREA, HILI, Harness, PLAIN};
 
@@ -1260,9 +1261,8 @@ mod tests {
         assert_eq!(born(13), MonsterBornType::DEFAULT);
     }
 
-    /// Owner in level-1 area `area`; runs `CreateMonsterFaceAvatar(context, {entity_id = g, ..})`
-    /// for each `call`, `g` being gadget 1's entity id.
-    fn face_avatar(area: u32, calls: &[&str]) -> (Harness, Entity) {
+    /// Owner in level-1 area `area` with `avatar` current; a `call` may name `g`, gadget 1's id.
+    fn face_avatar(area: u32, avatar: Option<Transform>, calls: &[&str]) -> (Harness, Entity) {
         let body: Vec<String> = calls
             .iter()
             .map(|call| {
@@ -1281,6 +1281,13 @@ mod tests {
         };
         let player = harness.player();
         harness.world.entity_mut(player).insert(area);
+        if let Some(transform) = avatar {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, 1).unwrap();
+            let field = OnField { slot: 0, weapon_id };
+            let avatar = (field, CurrentAvatar, transform, ChildOf(player));
+            harness.world.spawn(avatar);
+        }
+
         harness.notify(own);
         (harness, own)
     }
@@ -1289,6 +1296,7 @@ mod tests {
     fn create_monster_face_avatar_places_each_monster_in_front_of_the_entity() {
         let (mut harness, own) = face_avatar(
             AMBUSH_AREA,
+            None,
             &["entity_id = g, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
         );
 
@@ -1318,9 +1326,41 @@ mod tests {
     }
 
     #[test]
+    fn entity_zero_places_the_monsters_in_front_of_the_owners_current_avatar() {
+        let from = Vec3::new(100.0, 5.0, 100.0);
+        let avatar = Transform {
+            pos: from,
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        let (mut harness, own) = face_avatar(
+            AMBUSH_AREA,
+            Some(avatar),
+            &["entity_id = 0, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
+        );
+
+        assert_eq!(harness.log(), ["0"]);
+        for config in [13, 14] {
+            let monster = harness.monster(own, config).unwrap();
+            let placed = *harness.world.get::<Transform>(monster).unwrap();
+            let (dx, dz) = (placed.pos.x - from.x, placed.pos.z - from.z);
+            let length = dx.hypot(dz);
+            assert!((5.0..10.0).contains(&length), "{config} at {length}");
+            assert_eq!(placed.pos.y, from.y);
+            // The avatar faces +x at yaw 90, so each monster stands east of it, turned west.
+            assert!(dx > 0.0, "{config} at dx {dx}");
+            assert!(
+                (225.0..315.0).contains(&placed.rot.y),
+                "{config} yaw {}",
+                placed.rot.y
+            );
+        }
+    }
+
+    #[test]
     fn create_monster_face_avatar_answers_official_codes() {
         let (mut harness, own) = face_avatar(
             AMBUSH_AREA,
+            None,
             &[
                 "monsters = { 13 }, ranges = { 5, 10 }, angle = 90",
                 "entity_id = 0, monsters = { 13 }, ranges = { 5, 10 }, angle = 90",
@@ -1341,6 +1381,7 @@ mod tests {
 
         let (mut harness, own) = face_avatar(
             AMBUSH_AREA + 1,
+            None,
             &["entity_id = g, monsters = { 13, 14 }, ranges = { 5, 10 }, angle = 90"],
         );
         assert_eq!(harness.log(), ["-4"]);
