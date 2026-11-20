@@ -192,7 +192,7 @@ authorities read.
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
   HP, special float argument, override params, global values, add and remove ability, modifier
   apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps the
-  stored durability), pose parameter.
+  stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
   - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
 - `src/modifier.rs`: `AppliedModifier`, `Modifiers` keyed by scope and id, `AbilityConfig` (the

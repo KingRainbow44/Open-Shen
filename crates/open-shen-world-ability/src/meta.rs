@@ -6,8 +6,10 @@ use open_shen_proto::game::{
     AbilityMetaModifierChange, ModifierAction, ability_invoke_entry::AbilityData,
 };
 use open_shen_resources::{AbilityKey, DynamicFloat};
-use open_shen_types::AbilityHash;
-use open_shen_world_combat::{ServerBuffUid, record_modifier_added};
+use open_shen_types::{AbilityHash, EntityId};
+use open_shen_world_combat::{
+    ReactionReport, ReactionType, ServerBuffUid, record_modifier_added, record_reaction,
+};
 use open_shen_world_scene::invoke::InvokeCtx;
 use tracing::debug;
 
@@ -158,6 +160,15 @@ fn handle_state(
             if let Some(modifier) = modifier_mut(world, entity, &head) {
                 modifier.is_durability_zero = zero.is_zero;
             }
+            Ok(())
+        }
+        AbilityData::AbilityMetaTriggerElementReaction(trigger) => {
+            let report = ReactionReport {
+                target: entity,
+                trigger: EntityId::from_raw(trigger.trigger_entity_id),
+                reaction: ReactionType(trigger.element_reaction_type),
+            };
+            record_reaction(world, report);
             Ok(())
         }
         AbilityData::AbilityMetaSetPoseParameter(pose) => {
@@ -413,13 +424,16 @@ mod tests {
     use open_shen_proto::game::{
         AbilityAppliedAbility, AbilityMetaDurabilityIsZero, AbilityMetaModifierDurabilityChange,
         AbilityMetaReInitOverrideMap, AbilityMetaSetModifierApplyEntityId,
-        AbilityMetaSetPoseParameter, AbilityMetaSpecialFloatArgument, AbilityScalarValueEntry,
-        AbilityString, AnimatorParameterValueInfoPair, ModifierProperty,
-        ability_scalar_value_entry, ability_string,
+        AbilityMetaSetPoseParameter, AbilityMetaSpecialFloatArgument,
+        AbilityMetaTriggerElementReaction, AbilityScalarValueEntry, AbilityString,
+        AnimatorParameterValueInfoPair, ModifierProperty, ability_scalar_value_entry,
+        ability_string,
     };
     use open_shen_resources::{AbilityState, key_hash};
     use open_shen_types::Vec3;
-    use open_shen_world_combat::{AvatarBuff, HpGuards, ServerBuffs, add_avatar_buff};
+    use open_shen_world_combat::{
+        AvatarBuff, ElementReactionTriggered, HpGuards, ServerBuffs, add_avatar_buff,
+    };
 
     use super::*;
     use crate::instance::add_ability;
@@ -1098,6 +1112,38 @@ mod tests {
         .unwrap();
 
         assert!(meta.modifier(7).unwrap().is_durability_zero);
+    }
+
+    #[test]
+    fn trigger_element_reaction_records_the_reaction() {
+        let mut meta = Meta::new();
+        let scene = meta.harness.big_world();
+        let monster = meta.harness.monster(scene, OWNER);
+        let trigger = AbilityMetaTriggerElementReaction {
+            trigger_entity_id: meta.harness.entity_id(meta.avatar),
+            element_reaction_type: 3,
+            ..AbilityMetaTriggerElementReaction::default()
+        };
+        let entry = AbilityInvokeEntry {
+            head: Some(on(0)),
+            ability_data: AbilityData::AbilityMetaTriggerElementReaction(trigger),
+            entity_id: meta.harness.entity_id(monster),
+            ..AbilityInvokeEntry::default()
+        };
+
+        handle_state(&mut meta.harness.world, &meta.sender, monster, &entry).unwrap();
+        meta.harness.settle();
+
+        let triggered = ElementReactionTriggered {
+            target: monster,
+            source: meta.avatar,
+            reaction: ReactionType(3),
+            source_uid: Some(OWNER),
+        };
+        assert_eq!(
+            meta.harness.events::<ElementReactionTriggered>(),
+            [triggered]
+        );
     }
 
     #[test]
