@@ -958,9 +958,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
 - [11-20-2026] (08:10:39) `fix/proto-v72-batch-3`, from static analysis of the 7.2 client unless
   said otherwise; each mapping's evidence is in `overrides.json`.
   - `ToTheMoonQueryPathReq` is 6111: nine of base's ten fields mapped (`use_full_neighbor` has no
-    7.2 field; the class's only bool is `refined` at 7), the repeated Vector and repeated int32
-    stay out (no base field). The pathfinding seam already answers it like `QueryPathReq`, so no
-    handler change.
+    7.2 field; the class's only bool is `refined` at 7); the repeated int32 at 13 stays out (no
+    base field); the repeated Vector at 10 and option 2 were added in the review fixes below.
   - `QueryPathReq.OptionType` 3 is `OPTION_FIRST_CAN_GO_SUCCESS_ONLY` (the 7.2 version dump),
     added to base. Official 3.4 lacks it; the seam still answers it `FAIL`.
   - `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id: every cmd id getter of the 7.2 client has
@@ -1002,4 +1001,8 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - `GetAvatarRecommendationReq` and the reliquary recommendation request left base and v72 under
     the Base gaps rule, since no current plan handles them; base command ids 1736 and 1737 stay
     reserved in the lock.
-  - The `ChangeGameTimeReq` in-game check names its trigger, the Paimon menu clock's time slider.
+  - The `ChangeGameTimeReq` in-game check names its trigger, the Paimon menu clock.
+- [11-20-2026] (08:58:27) Second review fixes on `fix/proto-v72-batch-3`: the `ChangeGameTimeReq`
+  check now says to turn the clock's hour hand, which reaches the sender through
+  `GlobalActor.ChangeDay24TimeClock`; the time slider class belongs to an environment editor view.
+  The batch 3 `ToTheMoonQueryPathReq` line and 079's scene nav entry match the code again.
