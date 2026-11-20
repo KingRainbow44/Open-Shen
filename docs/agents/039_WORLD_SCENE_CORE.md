@@ -1788,3 +1788,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   041's `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`, and
   the six `cutscene.rs` tests. Item 2 of the answers (`SetWeatherAreaState` per scene) was
   already on main from `feat/world-scene-weather-areas`; nothing changed for it.
+- [11-20-2026] (01:34:26) First review fixes on `feat/world-scene-terrain-reload`: official
+  `onPlayerEnter` is built as `player_entered`, run on every `SceneInitFinishReq`, so a same-scene
+  jump (this branch's terrain reload among them) counts a waited player finished or, for the last
+  one, replays the cutscene (Cutscenes). Tests
+  `a_waited_player_jumping_in_the_scene_counts_as_finished` and
+  `the_last_waited_player_jumping_in_the_scene_replays_the_cutscene`, seen failing on an empty
+  stub first. 059's `isNotInSceneRange` now logs a range with no centre, as its text said.

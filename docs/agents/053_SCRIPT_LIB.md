@@ -836,8 +836,8 @@ Per class, how a binding reaches the state and why (001 section 5):
 - **Stateless client notifies** (`ShowReminder*`, `BeginCameraSceneLook*`,
   `ShowClientTutorial`, `ShowClientGuide`, `sendShowCommonTipsToClient`,
   `sendCloseCommonTipsToClient`): sent by this crate through `Outbox` (`fns/client.rs`) to the
-  frame's scene players or the named uid; no world state changes. `PlayCutScene*` goes the same
-  way from `fns/scene.rs` (see "M5 scene calls in the core").
+  frame's scene players or the named uid; no world state changes. `PlayCutScene*` is not one of
+  them: a waiting cutscene keeps state in 039's `cutscene.rs` (see "M5 scene calls in the core").
 
 Which bindings a server has is which binding crates 022's `script-<provider>` features compile
 in; the stock build turns on all of them (`all-scripts`).
