@@ -52,7 +52,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Mail partition Partition(0)" and the first stays live.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
-- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player find) that
+- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
   refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
   the `Fixture` around a `MailService`; the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
@@ -68,15 +68,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in
     again; the items are in the bag once and the mail shows as claimed.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
-  through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` and
-  the mail limit retcodes, offline op duplicates), global send (refusing a copy no mailbox can
-  hold) and tombstone revoke, write-through saves and `NewMailNotify` pushes.
+  through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
+  dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
+  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke,
+  write-through saves and `NewMailNotify` pushes.
   - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
     badge appears without relogging, and claiming adds both items to the bag.
   - [ ] **In-game:** claim an unstarred mail's items, then reopen the mailbox; the mail shows as
     read and the unread badge drops; a starred mail stays unread.
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
     login, and an account created afterwards does not.
+  - [ ] **In-game:** create an account and log in, then before its first save send it a text mail
+    through admin; the send succeeds and the mailbox lists it.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.

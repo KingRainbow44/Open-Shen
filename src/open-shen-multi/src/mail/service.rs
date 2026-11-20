@@ -8,10 +8,10 @@ use open_shen_data::{DataVersion, OfflineOpRequestId};
 use open_shen_transport::catalogue::{dbgate, game, multi};
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::{
-    ClaimMailsReq, ClaimMailsRsp, FindPlayerReq, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
+    ClaimMailsReq, ClaimMailsRsp, GetMailsReq, GetMailsRsp, GlobalMailChangedNotify,
     GlobalMailNotify, GrantItems, MailUpdateOp, NewMailNotify, OfflineOp, OfflineOpNotify,
     RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp, SendMailReq,
-    SendMailRsp, UpdateMailsReq, UpdateMailsRsp, find_player_req, offline_op,
+    SendMailRsp, UidReq, UpdateMailsReq, UpdateMailsRsp, offline_op,
 };
 use open_shen_transport::{Broker, Context, FailStatus, Sender, ServiceKind};
 use open_shen_types::{Retcode, Uid, UnixMillis};
@@ -425,12 +425,13 @@ impl MailService {
         Ok(mailbox.deliver_global(&globals, created, now, self.caps))
     }
 
+    /// Official muip `isUidExist`: the uid's row, which a player has before its first save.
     async fn player_exists(&self, uid: Uid) -> Result<bool, Fail> {
-        let request = FindPlayerReq {
-            by: Some(find_player_req::By::Uid(uid.0)),
-            ..FindPlayerReq::default()
+        let request = UidReq {
+            uid: uid.0,
+            ..UidReq::default()
         };
-        let route = self.broker.route(&dbgate::PLAYER_FIND);
+        let route = self.broker.route(&dbgate::PLAYER_EXISTS);
         let reply = self
             .broker
             .request(&route, &request, &Context::default())
@@ -438,12 +439,12 @@ impl MailService {
             .map_err(StoreError::from)?;
         if Retcode(reply.retcode) != Retcode::SUCC {
             return Err(internal(format!(
-                "dbgate answered player.find with retcode {}",
+                "dbgate answered player.exists with retcode {}",
                 reply.retcode
             )));
         }
 
-        Ok(!reply.players.is_empty())
+        Ok(reply.exists)
     }
 
     pub(super) fn stuck_uids(&self) -> Vec<Uid> {
