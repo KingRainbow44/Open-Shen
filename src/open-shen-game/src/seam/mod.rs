@@ -9,6 +9,7 @@ mod interact;
 mod item;
 mod monster_drop;
 mod quest;
+mod quest_entity;
 mod quest_exec;
 mod revive;
 mod routes;
@@ -50,6 +51,9 @@ fn build(r: &mut Registrar) {
         quest_exec::register(r);
         if r.has(open_shen_world_group::PLUGIN.name) {
             quest_exec::register_groups(r);
+            if r.has(open_shen_world_gadget::PLUGIN.name) {
+                quest_entity::register(r);
+            }
         }
     }
     if r.has(open_shen_player_watcher::PLUGIN.name) {
