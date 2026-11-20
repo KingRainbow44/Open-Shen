@@ -20,6 +20,11 @@ and shells on the host.
     the CLI prints the game's line and Mora rises by 1000 in the open bag.
   - [ ] **In-game:** with the player logged out, `open-shen-cli player give <uid> 202 1000`
     prints "queued for next login"; after logging in, Mora is 1000 higher.
+  - [ ] **In-game:** on an account at the end of main quest 353, `open-shen-cli player quest
+    <uid> accept 35501`, then `player quest <uid> finish <its running step>`, then let a team
+    member fall and run `player heal <uid>`; each prints the console's line (`accepted quest`,
+    `finished quest`, `healed <n> avatars`) and the quest log and HP bars change as they do for
+    the console's `quest` and `heal`.
   - [ ] **In-game:** `open-shen-cli player kick <uid>` while the player is in the world; the
     client shows the disconnect prompt.
   - [ ] **In-game:** `open-shen-cli server announce 60 "Maintenance soon"`; every logged-in

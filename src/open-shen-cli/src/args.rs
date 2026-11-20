@@ -116,6 +116,17 @@ pub enum PlayerCommand {
         #[arg(allow_negative_numbers = true)]
         value: i64,
     },
+    Quest {
+        uid: u32,
+        action: QuestAction,
+        quest_id: u32,
+        /// Accept past the startability gate; refused on a finish.
+        #[arg(long)]
+        force: bool,
+    },
+    Heal {
+        uid: u32,
+    },
     Kick {
         uid: u32,
     },
@@ -167,6 +178,12 @@ pub enum ServerCommand {
 pub enum SpawnKind {
     Monster,
     Gadget,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub enum QuestAction {
+    Accept,
+    Finish,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -316,6 +333,42 @@ mod tests {
             panic!("not a tp");
         };
         assert_eq!((x, z, scene), (-1000.5, -3.0, 3));
+    }
+
+    #[test]
+    fn quest_parses_uid_action_id_and_force() {
+        let args = ["player", "quest", "100000001", "accept", "35501", "--force"];
+        let Command::Player(PlayerCommand::Quest {
+            uid,
+            action,
+            quest_id,
+            force,
+        }) = parse(&args).command
+        else {
+            panic!("not a quest");
+        };
+        assert_eq!(
+            (uid, action, quest_id),
+            (100_000_001, QuestAction::Accept, 35_501)
+        );
+        assert!(force);
+
+        let args = ["player", "quest", "100000001", "finish", "35501"];
+        let Command::Player(PlayerCommand::Quest { action, force, .. }) = parse(&args).command
+        else {
+            panic!("not a quest");
+        };
+        assert_eq!((action, force), (QuestAction::Finish, false));
+    }
+
+    #[test]
+    fn heal_parses_the_uid() {
+        let Command::Player(PlayerCommand::Heal { uid }) =
+            parse(&["player", "heal", "100000001"]).command
+        else {
+            panic!("not a heal");
+        };
+        assert_eq!(uid, 100_000_001);
     }
 
     #[test]
