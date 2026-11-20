@@ -89,6 +89,7 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
+    r.on_player(PlayerPhase::Leaving, dynamic::drop_registrations);
     r.on_request(packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);

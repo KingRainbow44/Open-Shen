@@ -163,6 +163,19 @@ pub fn clear_unregistered_dynamic_saves(world: &mut World) {
     }
 }
 
+/// `PlayerPhase::Leaving`: a reused world starts the next login with none of the player's.
+pub(crate) fn drop_registrations(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    // Saves stay: the next login's cleanup drops the ones nobody registers again.
+    world.resource_mut::<DynamicGroups>().0.retain(|_, entry| {
+        entry.owners.remove(&uid);
+        !entry.owners.is_empty()
+    });
+}
+
 /// 060's `RegisterDailyTaskGroups`: dynamic groups owned by the uid.
 pub fn register_daily_task_groups(
     world: &mut World,
@@ -339,6 +352,26 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
 
         assert!(kept_while_registered);
         assert!(!saved(&harness));
+    }
+
+    #[test]
+    fn a_login_on_the_world_a_player_left_clears_the_save_their_registration_kept() {
+        let (mut harness, scene, _) = loaded_with_a_kill();
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(Duration::from_secs(20));
+        let registry = harness.registry().clone();
+
+        let envelope = registry.extract_player(&mut harness.world, OWNER).unwrap();
+        let role = WorldRole::Owner;
+        registry
+            .restore_player(&mut harness.world, OWNER, &envelope, role)
+            .unwrap();
+        clear_unregistered_dynamic_saves(&mut harness.world);
+        harness.enter(OWNER, scene, NEAR);
+        harness.settle();
+
+        assert!(!saved(&harness));
+        assert!(harness.group(scene, 3).is_none());
     }
 
     #[test]
