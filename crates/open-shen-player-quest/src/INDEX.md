@@ -194,8 +194,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
     completed tab.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
-  `QuestOps`, `push` and `push_all`, `is_queued`, the official `QuestOperator` queue and guard
-  with its 2000 op drain cap.
+  `QuestOps`, `push` and `push_all`, `guarded`, `is_queued`, the official `QuestOperator` queue
+  and guard with its 2000 op drain cap.
 - `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles (a
   dungeon still unsettled saved as failed, which the next login refresh reads); quests whose row
   vanished are dropped, progress counters are fitted to the row.

@@ -160,6 +160,21 @@ mod tests {
     }
 
     #[test]
+    fn a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle() {
+        let mut harness = Harness::new();
+        accept_by_gm(&mut harness, DUNGEON_QUEST);
+        settled(&mut harness, TEMPLE, DungeonSettle::Finished);
+
+        harness.login();
+
+        let finished = state(&harness.world, harness.player, DUNGEON_QUEST);
+        let after = harness.book().quest(DUNGEON_AFTER).unwrap();
+        assert_eq!(finished, QuestState::Finished);
+        assert_eq!(after.state, QuestState::Unfinished);
+        assert_eq!(after.finish_progress, [0]);
+    }
+
+    #[test]
     fn dungeon_contents_count_their_own_dungeon_and_event() {
         let harness = Harness::new();
         let enter = content(QuestContentType::EnterDungeon, &[1001, 20]);
