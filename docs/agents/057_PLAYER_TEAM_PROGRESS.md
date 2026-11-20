@@ -165,9 +165,10 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
   trimmed name is checked by official `checkStrUtf8Len`: empty is `FAIL`, a control char or a
   4-byte char `NICKNAME_UTF8_ERROR`, past `name_max_chars` `NICKNAME_TOO_LONG`. It answers the
   trimmed name and sends no notify. `TEAM_NAME_ILLEGAL` comes only from the word filter, not built.
-- Deleting the selected backup team is `FAIL`.
-- `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is `FAIL`.
-  `del_backup` of an id that is not a backup team is `FAIL`.
+- Deleting the selected backup team is `BACKUP_TEAM_IS_CUR_TEAM`.
+- `add_backup` takes the lowest free id from `default_teams + 1`; at `max_teams` it is
+  `FULL_BACKUP_TEAM`. `del_backup` of an id that is not a backup team is
+  `BACKUP_TEAM_ID_NOT_VALID`.
 - Custom teams are the 7.2 client's name for backup teams: `AddCustomTeamReq` and
   `RemoveCustomTeamReq` call `add_backup` and `del_backup`, as the base
   `AddBackupAvatarTeamReq` and `DelBackupAvatarTeamReq` do. Each change sends
