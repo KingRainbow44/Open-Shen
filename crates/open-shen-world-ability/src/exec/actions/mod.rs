@@ -1,6 +1,7 @@
 //! Stage 1 actions the server runs itself.
 
 mod affix;
+mod buff;
 mod debt;
 mod hp;
 mod log;
@@ -19,8 +20,9 @@ use open_shen_resources::ActionKind;
 use crate::exec::{ActionFn, Executors};
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(ActionKind, ActionFn); 24] = [
+    let own: [(ActionKind, ActionFn); 25] = [
         (ActionKind::AddHpDebts, debt::add_hp_debts),
+        (ActionKind::AddServerBuff, buff::add_server_buff),
         (ActionKind::AttackByEnergy, hp::attack_by_energy),
         (ActionKind::AvatarSkillStart, skill::avatar_skill_start),
         (ActionKind::DebugLog, log::log),
