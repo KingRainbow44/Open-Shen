@@ -329,8 +329,9 @@ client-internal region id, and `Ec2b::for_region(server.region)` is the region's
 or seed exists in `[gate]`. `packets_per_window` and `window_ms` are official
 `Root.PacketConf` `max_count` and `check_interval` defaults (500 per 5000 ms, hk4e-sources
 `config.cpp`). The other limits are agent picks; they stay at these values until the in-game
-checks have measured real peaks, and are then tightened from those peaks; the peak rate is logged
-and exported for that purpose.
+checks have measured real peaks, and are then tightened from the peak body sizes the gate logs.
+The peak frame rate is logged and exported to show how close real traffic comes to the official
+limit.
 
 ### Frame codec (`frame.rs`)
 
