@@ -48,7 +48,8 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
     high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
-- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`,
+- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
+  HP), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits

@@ -263,7 +263,7 @@ pub(crate) fn write_hp(
     if let Some(reason) = reason {
         send_hp_reason(world, entity, delta, reason);
     }
-    publish(world, entity, new, max_hp);
+    publish(world, entity, old, new, max_hp);
     delta
 }
 
@@ -286,7 +286,7 @@ fn send_hp_reason(world: &mut World, entity: Entity, delta: f32, reason: HpReaso
     send(world, Recipient::Players(viewers), notify);
 }
 
-fn publish(world: &mut World, entity: Entity, cur_hp: f32, max_hp: f32) {
+fn publish(world: &mut World, entity: Entity, old_hp: f32, cur_hp: f32, max_hp: f32) {
     match avatar_owner(world, entity) {
         Some((guid, uid)) => emit(
             world,
@@ -302,6 +302,9 @@ fn publish(world: &mut World, entity: Entity, cur_hp: f32, max_hp: f32) {
             HpRatioChanged {
                 entity,
                 ratio: hp_ratio(cur_hp, max_hp),
+                old_hp,
+                cur_hp,
+                max_hp,
             },
         ),
     }
@@ -745,6 +748,9 @@ mod tests {
             [HpRatioChanged {
                 entity: monster,
                 ratio: 0.75,
+                old_hp: 1000.0,
+                cur_hp: 750.0,
+                max_hp: 1000.0,
             }]
         );
     }
