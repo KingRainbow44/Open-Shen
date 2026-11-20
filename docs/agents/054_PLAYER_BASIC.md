@@ -1672,3 +1672,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   moved to field 17 (main took 16 for `mp_available`). The `profile.rs` in-game check is split
   into three, none gated; the real-pack tests pass on both 7.2 packs (`FBFBNKHLFAO` and
   `unlockType`).
+- [11-20-2026] (02:31:16) `basic/time.rs`'s `FirstLogin` hook sets `IS_GAME_TIME_LOCKED` and
+  `IS_WEATHER_LOCKED` to 1, silently (official `PlayerBasicComp::onFirstLogin`); world-scene locks
+  the clock and weather to match.

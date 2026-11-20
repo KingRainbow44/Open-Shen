@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeGameTimeReq, ChangeGameTimeRsp, PlayerGameTimeNotify, SceneTimeNotify,
 };
+use open_shen_resources::ConstValues;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
@@ -11,7 +12,8 @@ use crate::enter::ScenePresence;
 use crate::error::SceneError;
 use crate::events::{GameHourPassed, GameTimeChanged};
 use crate::scene::SceneRoot;
-use crate::world::{WorldMode, WorldState, owned_world, owned_world_mut};
+use crate::weather::WeatherLock;
+use crate::world::{OwnedWorld, WorldMode, WorldState, owned_world, owned_world_mut};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TimeLock {
@@ -201,6 +203,33 @@ pub(crate) fn restore_game_clock(world: &mut World) {
     sync_clocks(world);
 }
 
+const INIT_GAME_TIME: &str = "CONST_VALUE_INIT_GAME_TIME";
+
+/// Official `PlayerBasicComp::onFirstLogin`: the init game time, with time and weather locked.
+pub(crate) fn on_first_login(world: &mut World, player: Entity) {
+    let owner = world.resource::<WorldState>().owner;
+    if world.get::<PlayerUid>(player).map(|uid| uid.0) != Some(owner) {
+        return;
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let minutes = init_game_minutes(&data.item().const_values);
+
+    let mut entity = world.entity_mut(player);
+    let mut owned = entity.entry::<OwnedWorld>().or_default().into_mut();
+    owned.game_ms = u64::from(minutes) * GAME_MS_PER_MINUTE;
+    owned.game_lock = TimeLock::Locked;
+    owned.weather_lock = WeatherLock::Locked;
+    restore_game_clock(world);
+}
+
+/// `(int)(hours * 60)`, as official; 0 for a pack without the row.
+fn init_game_minutes(consts: &ConstValues) -> u32 {
+    let hours = consts
+        .get(INIT_GAME_TIME)
+        .and_then(|slots| slots.first()?.parse::<f32>().ok());
+    hours.map_or(0, |hours| (hours * 60.0) as u32)
+}
+
 const GAME_HOUR_MS: u64 = 60 * GAME_MS_PER_MINUTE;
 
 #[derive(Resource, Default)]
@@ -315,9 +344,11 @@ fn notify_scene_time(world: &mut World) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::ConstValueRow;
+
     use super::*;
     use crate::testing;
-    use crate::world::set_mode;
+    use crate::world::{OwnedWorld, set_mode};
 
     fn advance(world: &mut World, ms: u64) {
         let now = world.resource::<WallClock>().now().0;
@@ -571,6 +602,34 @@ mod tests {
         assert_eq!(game_minutes(&harness.world), 90);
         advance(&mut harness.world, 60_000);
         assert_eq!(game_minutes(&harness.world), 90);
+    }
+
+    #[test]
+    fn a_new_owner_starts_at_the_init_game_time_with_time_and_weather_locked() {
+        let mut harness = testing::harness();
+        let owner = harness.player(harness.owner);
+
+        on_first_login(&mut harness.world, owner);
+        advance(&mut harness.world, 60_000);
+
+        assert_eq!(game_minutes(&harness.world), 438);
+        let owned = harness.world.get::<OwnedWorld>(owner).unwrap();
+        assert_eq!(owned.game_ms, 438_000);
+        assert_eq!(owned.game_lock, TimeLock::Locked);
+        assert_eq!(owned.weather_lock, WeatherLock::Locked);
+    }
+
+    #[test]
+    fn the_init_game_time_reads_fractional_hours() {
+        let row = |value: &str| ConstValueRow {
+            name: INIT_GAME_TIME.to_owned(),
+            value: vec![value.to_owned()],
+        };
+        let consts = |rows| ConstValues::from_rows("consts", rows).unwrap();
+
+        assert_eq!(init_game_minutes(&consts(vec![row("7.31")])), 438);
+        assert_eq!(init_game_minutes(&consts(vec![row("x")])), 0);
+        assert_eq!(init_game_minutes(&consts(vec![])), 0);
     }
 
     #[test]

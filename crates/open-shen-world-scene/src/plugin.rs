@@ -64,6 +64,7 @@ fn build(r: &mut Registrar) {
     r.on_request::<EnterSceneDoneReq, EnterSceneDoneRsp>(on_enter_scene_done);
     r.on_request::<PostEnterSceneReq, PostEnterSceneRsp>(on_post_enter_scene);
     r.on_player(PlayerPhase::Spawned, on_spawned);
+    r.on_player(PlayerPhase::FirstLogin, time::on_first_login);
     r.on_player(PlayerPhase::Leaving, leave_world);
     r.persist(persist::PRESENCE);
     r.persist(persist::OWNED_WORLD);

@@ -342,9 +342,16 @@ fn pack() -> ResourcePack {
             .map(str::to_owned)
             .to_vec(),
     };
+    let init_time = ConstValueRow {
+        name: "CONST_VALUE_INIT_GAME_TIME".to_owned(),
+        value: ["7.31", "", "", "", "", ""].map(str::to_owned).to_vec(),
+    };
     pack.set_item(ItemTables {
-        const_values: ConstValues::from_rows("ConstValueExcelConfigData.json", vec![speed])
-            .unwrap(),
+        const_values: ConstValues::from_rows(
+            "ConstValueExcelConfigData.json",
+            vec![speed, init_time],
+        )
+        .unwrap(),
         ..ItemTables::default()
     });
     pack

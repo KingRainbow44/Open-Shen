@@ -1445,3 +1445,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   depots grant nothing. The skill rows' missing `abilityName` is normal and
   not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
   official 3.4 adds no skill `abilityName` to the `SkillDepot` list.
+- [11-20-2026] (01:37:55) `avatar/depot.rs` built for the `CHANGE_AVATAR_ELEMET` quest exec: the current avatar
+  moves to the candidate depot of the asked element (official `Avatar::changeElemType`, `FAIL`
+  when none matches as official's -1, `SKILL_DEPOT_IS_THE_SAME` (911) when already there) and the
+  scene gets `AvatarSkillDepotChangeNotify`. Not built: the 7.2 `unlocked_skill_depot_id_list`.
+  `trial.rs` is still unbuilt and now blocks Prologue mains 306 to 308, 20101 and 394.
+- [11-20-2026] (02:31:16) `avatar/depot.rs`: `AvatarSkillDepotChangeNotify` goes to the avatar's scene, or to
+  its owner off field (official `notifyAllPlayer` or `notifySelf`), through a new
+  `WorldAvatarView::scene` reader; `DepotPlan::avatar` lets the game seam zero the old element's
+  energy before `change_element`, so the energy reset is built.

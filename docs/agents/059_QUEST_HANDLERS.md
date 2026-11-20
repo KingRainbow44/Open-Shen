@@ -1197,3 +1197,95 @@ None.
   `a_named_scene_range_centres_on_the_scenes_dummy_point`,
   `a_leave_scene_range_on_a_named_point_is_startable` and the seam's
   `the_dummy_point_read_finds_the_scenes_named_point`, seen failing on a `todo!()` stub first.
+- [11-20-2026] (01:27:00) Opening chain design on `feat/player-quest-opening-chain`, each official
+  3.4. The Prologue chain in story order is 351, 352, 353, 355, 354, 360, 356, 357, 358, 306 to
+  308, 309, 311 (Act I, series 1001), then Act II from 370 and Act III from 397. `quest-report`
+  blocks 351 on `LOCK_POINT`, 352 on `CHANGE_AVATAR_ELEMET`, 353 on `SKILL` and
+  `ADD_CUR_AVATAR_ENERGY`, 357 on `ENTER_DUNGEON`, 306 to 308 on the dungeon contents and the
+  trial avatar execs, 309 on `FINISH_DUNGEON`. Types, in that order:
+  - `LOCK_POINT` (`exec/player.rs`): `params[0]` scene, `params[1]` a `,` list; player-core's
+    `lock_points` locks them in order and sends one `ScenePointUnlockNotify` with the list; the
+    first point with no config refuses the exec and sends nothing (official
+    `PlayerSceneComp::lockPoint` stops at the first failure and skips the notify).
+  - `ADD_CUR_AVATAR_ENERGY` (`exec/world.rs`): no params; pushes `FillCurAvatarEnergy { uid }`,
+    which the seam executes as official `changeCurEnergy(getMaxEnergy)` on the player's current
+    scene avatar through world-combat's `add_energy`; nothing happens with no current avatar.
+  - `SKILL` (`content/player.rs`): event content, `params[0]` the skill id, `ADD 1` on
+    `QuestTrigger::Skill { skill_id }`. Two drivers, as official: world-combat's
+    `EvtDoSkillSuccNotify` handler emits `SkillSucceeded { uid, caster, skill_id }` for an avatar
+    caster (official `SkillEvent` to the sender), and world-ability's `AvatarSkillStart` action
+    emits `AvatarSkillStarted { avatar, skill_id }` (official `AbilityAvatarSkillStartEvent` to
+    the avatar's owner). The seam drops the first, like official, when the skill is the caster's
+    current depot's first skill (the normal attack, `Avatar::getFirstSkillId`).
+  - Dungeon contents (`content/dungeon.rs`): `ENTER_DUNGEON` adds 1 on `EnterDungeon
+    { dungeon_id }`, raised from 041's `EnteredScene` when the scene is a dungeon (official
+    `triggerEnterSceneEvent`, which also checks the enter type is dungeon; `EnteredScene`
+    carries no enter type, and no login lands in a dungeon here). `FINISH_DUNGEON` and `FAIL_DUNGEON` add 1 on `DungeonSettled` per settled player,
+    success finishing and any other outcome failing (official `playerSettle`), and record the
+    outcome in `QuestBook::last_dungeon_settle` (official `last_dungeon_settle_map_`, saved as
+    `QuestCompBin.last_dungeon_settle`, cleared at the end of the login refresh). Their refresh
+    reads 1 when the record says so and the player is not in that dungeon now (official
+    `isLastDungeonFinished`, `isLastDungeonFailed`, `getCurDungeonId` through a new
+    `WorldReads::cur_dungeon`), only in the login refresh: official skips the record when the
+    quest was just created (`refreshProgress`'s `is_new_created`), so the refresh reads the
+    record only while the login refresh's `Refreshing` marker is on the player.
+  - `CHANGE_AVATAR_ELEMET` (player-core `avatar/depot.rs`, 056's design): `check_change_element_to`
+    and `change_element` on the current avatar (`ActiveTeam.current`): the depot of
+    `candSkillDepotIds` whose energy skill's `costElemType` is the element, refused `FAIL` with
+    none (official -1) and `SKILL_DEPOT_IS_THE_SAME` (911) for the current one. The exec only
+    checks and pushes `ChangeAvatarElement`; the seam zeroes the old element's energy through
+    world-combat's `zero_energy`, then player-core's `change_element` opens the new depot's
+    state, rebuilds the depot, talent and base sources, and sends `AvatarSkillDepotChangeNotify`
+    to the avatar's scene, or its owner off field (official `changeSkillDepotId`).
+  - `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR`: need 056's `trial.rs` and 057's trial team;
+    built after the above if the batch allows, else reported.
+  - Time of day (039, 054): a fresh owner's `OwnedWorld` is created at `FirstLogin` with
+    `CONST_VALUE_INIT_GAME_TIME` hours (7.31 in 7.2, so 438 minutes, official
+    `PlayerBasicComp::onFirstLogin`'s `(int)(hours * 60)`), with game time and weather locked
+    and `IS_GAME_TIME_LOCKED` and `IS_WEATHER_LOCKED` at 1, as the same official function sets
+    them. The opening stays at 07:18 until 357's `SET_IS_GAME_TIME_LOCKED 0`, and the weather
+    holds until 360's `SET_IS_WEATHER_LOCKED 0`.
+  - Accept path: official accepts at login (`PlayerQuestComp::onLogin`, `refreshQuestComp`,
+    `tryAcceptQuestByCond` then `tryStartAllQuest`), before the born screen; ours runs the same
+    `Login` refresh, so once 351 is startable 35104 (no accept conds) is accepted with no change
+    to the born code.
+  - Tests: one per exec and content; the dungeon settle record and its refresh; the seam's skill
+    filter; world-scene's first login clock; player-core's element change; a real-pack test
+    (`tests/pack.rs`, `OPEN_SHEN_TEST_PACK`) that a fresh player's first login accepts 35104 and
+    that Act I's mains are startable. In-game: the items the brief lists, in the seam and quest
+    indexes.
+- [11-20-2026] (01:37:34) Opening chain built as designed above on
+  `feat/player-quest-opening-chain`, each test seen failing on a `todo!()` first: `LOCK_POINT`,
+  `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`, the seam's `add_energy` of the max on
+  world-scene's current avatar), `CHANGE_AVATAR_ELEMET` (player-core `avatar/depot.rs`), `SKILL`
+  (world-combat `SkillSucceeded`, world-ability `AvatarSkillStarted`), `ENTER_DUNGEON`,
+  `FINISH_DUNGEON` and `FAIL_DUNGEON` with the saved `last_dungeon_settle`; all `Official`. The
+  real-pack test `tests/pack.rs` pins 35104's accept at a first login and Act I's startability.
+  `quest-report` now: Act I's 306, 307 and 308 blocked only on `GRANT_TRIAL_AVATAR` and
+  `REMOVE_TRIAL_AVATAR`, so Act I is partial; Act II's 20101 on those and `INTERACT_GADGET`; Act
+  III's 394 on the trial pair and 388 on `REFRESH_GROUP_MONSTER`; every other Act I to III main
+  startable.
+  Not built, each a task of its own: trial avatars (official `setUpTrialAvatarInTeam` creates
+  the avatar with template gear and a dynamic level, compares combat force with a formal one,
+  puts it in the temp team and syncs the scene team; 056 `trial.rs` and 057's overrides are
+  unbuilt); `INTERACT_GADGET` (no driver); `REFRESH_GROUP_MONSTER` (official
+  `Group::refreshAllMonsterInGroup` has no world-group counterpart); the 7.2
+  `unlocked_skill_depot_id_list`. No Act I to III step lacks accept data, so 079 gains
+  nothing.
+- [11-20-2026] (02:31:16) Review fixes on `feat/player-quest-opening-chain`: a new owner starts with game
+  time and weather locked and both lock props at 1 (official `onFirstLogin`; 35104's seeded begin
+  exec no longer carries the lock alone); `LOCK_POINT` sends one notify for its list and none on a
+  failure; `CHANGE_AVATAR_ELEMET` zeroes the old element's energy before the swap (the exec
+  pushes `ChangeAvatarElement`, the seam runs world-combat's `zero_energy` then player-core's
+  `change_element`) and the notify goes to the avatar's scene; a dungeon the player is in when
+  the quest book is saved is saved as a failed settle, so a logout inside a running domain fails
+  its `FAIL_DUNGEON` steps at the next login (official `last_unsettled_dungeon_id`, set by
+  `ENTER_DUNGEON`'s trigger and cleared by the settle or the next scene entry). Tests: the login
+  refresh finishing a quest from a recorded settle, a quest started inside that refresh ignoring
+  it, the unsettled save failing its quest at login, and the real-pack test now runs the born
+  step. Act I stays partial: 306 to 308 wait on trial avatars.
+- [11-20-2026] (02:50:18) Second review fixes on `feat/player-quest-opening-chain`, after merging
+  main: the login refresh holds the op queue across `refresh_all` and the settle clear (official
+  `refreshAllQuestProgress` under one `QuestOperatorGuard`), so a quest a refresh finish or fail
+  accepts starts after the record is cleared and reads 0. Test
+  `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, seen failing first.

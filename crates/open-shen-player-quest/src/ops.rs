@@ -103,6 +103,26 @@ pub(crate) fn push_all(world: &mut World, player: Entity, ops: impl IntoIterator
     push_with(world, player, ops, crate::lifecycle::run);
 }
 
+/// Official `QuestOperatorGuard` held over `body`: the ops it pushes run once it returns.
+pub(crate) fn guarded(world: &mut World, player: Entity, body: impl FnOnce(&mut World)) {
+    let Some(mut queue) = world.get_mut::<QuestOps>(player) else {
+        body(world);
+        return;
+    };
+    let outer = queue.draining == Draining::Busy;
+    queue.draining = Draining::Busy;
+
+    body(world);
+    if outer {
+        return;
+    }
+
+    if let Some(mut queue) = world.get_mut::<QuestOps>(player) {
+        queue.draining = Draining::Idle;
+    }
+    push_all(world, player, []);
+}
+
 /// Whether `op` still waits in the queue of the drain now running.
 pub(crate) fn is_queued(world: &World, player: Entity, op: QuestOp) -> bool {
     world

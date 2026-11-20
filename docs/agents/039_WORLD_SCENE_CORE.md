@@ -1803,3 +1803,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-20-2026] (02:21:49) The `tags.rs` in-game check no longer changes the scene 5 level tag "by an
   admin command": no stock command does. It now names the level tag admin command it waits on,
   official's GM `LEVEL_TAG CHANGE`, and stays unticked.
+- [11-20-2026] (01:37:55) `time.rs` starts a new owner's game clock at `CONST_VALUE_INIT_GAME_TIME` hours on the
+  first login (official `PlayerBasicComp::onFirstLogin`), so a fresh account opens at 07:18
+  instead of midnight.
+- [11-20-2026] (02:31:16) `time.rs`'s first login also locks the new owner's game time and weather
+  (official `PlayerBasicComp::onFirstLogin` sets both locks), so the opening holds 07:18 and its
+  weather until the Prologue's quest execs unlock them.

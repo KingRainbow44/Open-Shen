@@ -148,6 +148,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItem, items::del_pack_item),
     official(QuestExecType::UnlockPoint, player::unlock_point),
     official(QuestExecType::UnlockArea, player::unlock_area),
+    official(
+        QuestExecType::ChangeAvatarElemet,
+        player::change_avatar_elemet,
+    ),
     official(QuestExecType::SetIsFlyable, player::set_is_flyable),
     official(
         QuestExecType::SetIsWeatherLocked,
@@ -164,6 +168,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::RollbackQuest, quest::rollback_quest),
     official(QuestExecType::NotifyGroupLua, world::notify_group_lua),
     official(QuestExecType::SetOpenState, player::set_open_state),
+    official(QuestExecType::LockPoint, player::lock_point),
     official(QuestExecType::DelPackItemBatch, items::del_pack_item_batch),
     official(QuestExecType::RefreshGroupSuite, world::refresh_group_suite),
     official(QuestExecType::SetGameTime, world::set_game_time),
@@ -190,6 +195,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::SetDailyTaskVar, daily::set_daily_task_var),
     official(QuestExecType::IncDailyTaskVar, daily::inc_daily_task_var),
     official(QuestExecType::DecDailyTaskVar, daily::dec_daily_task_var),
+    official(
+        QuestExecType::AddCurAvatarEnergy,
+        world::add_cur_avatar_energy,
+    ),
     official(QuestExecType::StartBargain, bargain::start_bargain),
     official(QuestExecType::StopBargain, bargain::stop_bargain),
     official(

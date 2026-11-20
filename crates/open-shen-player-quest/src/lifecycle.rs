@@ -677,12 +677,22 @@ pub(crate) fn refresh_on_login(world: &mut World, player: Entity) {
     }
     world.entity_mut(player).insert(Refreshing);
 
-    refresh_all(world, player);
+    crate::ops::guarded(world, player, |world| {
+        refresh_all(world, player);
+        clear_last_dungeon_settle(world, player);
+    });
     accept_by_cond(world, player);
     crate::cond_meet::check_all(world, player);
     start_all(world, player);
 
     world.entity_mut(player).remove::<Refreshing>();
+}
+
+/// Official `clearLastDungeonSettleMap`, before any op the login's progress refresh queued.
+fn clear_last_dungeon_settle(world: &mut World, player: Entity) {
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.last_dungeon_settle.clear();
+    }
 }
 
 /// Official `refreshAllQuestProgress`: every live quest's refresh, silent like the rest.

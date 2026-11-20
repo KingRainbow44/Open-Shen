@@ -1,11 +1,15 @@
 //! World events into quest triggers and daily progress; the quest's world reads and range intents.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::AvatarDepots;
 use open_shen_player_quest::daily::{self, DailyEvent};
 use open_shen_player_quest::intent::{RegisterQuestSceneRange, UnregisterQuestSceneRange};
 use open_shen_player_quest::{Entered, QuestTrigger, WorldReads, trigger};
-use open_shen_resources::SceneTables;
-use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
+use open_shen_resources::{AvatarTables, SceneTables};
+use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, SkillId, Uid, Vec3};
+use open_shen_world_ability::AvatarSkillStarted;
+use open_shen_world_combat::SkillSucceeded;
+use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
 use open_shen_world_gadget::GadgetDied;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::monster::death::MonsterDied;
@@ -41,6 +45,9 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(level_tag_changed);
     r.on_event(game_hour_passed);
     r.on_event(game_time_changed);
+    r.on_event(skill_succeeded);
+    r.on_event(avatar_skill_started);
+    r.on_event(dungeon_settled);
     r.on_intent(register_scene_range);
     r.on_intent(unregister_scene_range);
 }
@@ -54,8 +61,16 @@ fn world_reads() -> WorldReads {
         group_scene,
         cur_avatar_on_scene: super::equip::cur_avatar_on_scene,
         reaches_group: super::quest_exec::reaches_group,
+        cur_dungeon,
         dummy_point: dummy_point_pos,
     }
+}
+
+fn cur_dungeon(world: &World, player: Entity) -> Option<DungeonId> {
+    let scene = dungeon_of(world, player)?;
+    world
+        .get::<DungeonScene>(scene)
+        .map(|dungeon| dungeon.def.id)
 }
 
 fn dummy_point_pos(world: &World, scene_id: SceneId, name: &str) -> Option<Vec3> {
@@ -104,8 +119,58 @@ fn enter_trigger(event: &EnteredScene) -> QuestTrigger {
     }
 }
 
+/// Official `triggerEnterSceneEvent` also raises `EnterDungeonEvent` for a dungeon scene.
 fn entered_scene(world: &mut World, event: &EnteredScene) {
     to_player(world, event.uid, enter_trigger(event));
+    if event.kind != SceneKind::Dungeon {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+        return;
+    };
+    if let Some(dungeon_id) = cur_dungeon(world, player) {
+        trigger(world, player, QuestTrigger::EnterDungeon { dungeon_id });
+    }
+}
+
+/// Official `playerSettle`: success finishes the dungeon for each player, anything else fails it.
+fn dungeon_settled(world: &mut World, event: &DungeonSettled) {
+    let dungeon_id = event.dungeon_id;
+    let settled = match event.result.outcome {
+        DungeonOutcome::Success => QuestTrigger::FinishDungeon { dungeon_id },
+        DungeonOutcome::Fail(_) | DungeonOutcome::Cancel => {
+            QuestTrigger::FailDungeon { dungeon_id }
+        }
+    };
+    for player in &event.players {
+        to_player(world, player.uid, settled);
+    }
+}
+
+/// Official `onEvtDoSkillSuccNotify` raises `SkillEvent` for any skill but the normal attack.
+fn skill_succeeded(world: &mut World, event: &SkillSucceeded) {
+    let data = world.resource::<GameData>().0.clone();
+    let depots = world.get::<AvatarDepots>(event.caster);
+    if first_skill(data.avatar(), depots) == Some(event.skill_id) {
+        return;
+    }
+    let skill_id = event.skill_id;
+    to_player(world, event.uid, QuestTrigger::Skill { skill_id });
+}
+
+/// Official `Avatar::getFirstSkillId`: the current depot's first skill.
+fn first_skill(tables: &AvatarTables, depots: Option<&AvatarDepots>) -> Option<SkillId> {
+    let depot = tables.skill_depots.get(depots?.current)?;
+    depot.skills.first().copied()
+}
+
+/// Official `AbilityAvatarSkillStartEvent`, to the avatar's owner.
+fn avatar_skill_started(world: &mut World, event: &AvatarSkillStarted) {
+    let Some((player, _)) = owner_of(world, event.avatar) else {
+        return;
+    };
+    let skill_id = event.skill_id;
+    trigger(world, player, QuestTrigger::Skill { skill_id });
 }
 
 fn left_quest_scene_range(world: &mut World, event: &LeftQuestSceneRange) {
@@ -277,12 +342,40 @@ fn unregister_scene_range(world: &mut World, intent: UnregisterQuestSceneRange) 
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use open_shen_resources::{Table, TriggerRow};
+    use open_shen_resources::{AvatarSkillDepotRow, Table, TriggerRow};
+    use open_shen_types::SkillDepotId;
     use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints};
 
     use super::*;
+
+    #[test]
+    fn the_normal_attack_is_the_current_depot_s_first_skill() {
+        let wind = AvatarSkillDepotRow {
+            id: SkillDepotId(504),
+            skills: vec![SkillId(100543), SkillId(10067)],
+            energy_skill: SkillId(10068),
+            ..AvatarSkillDepotRow::default()
+        };
+        let empty = AvatarSkillDepotRow {
+            id: SkillDepotId(501),
+            ..AvatarSkillDepotRow::default()
+        };
+        let tables = AvatarTables {
+            skill_depots: Table::from_rows("depots", vec![empty, wind]).unwrap(),
+            ..AvatarTables::default()
+        };
+        let on = |depot| AvatarDepots {
+            current: SkillDepotId(depot),
+            depots: BTreeMap::new(),
+        };
+
+        assert_eq!(first_skill(&tables, Some(&on(504))), Some(SkillId(100543)));
+        assert_eq!(first_skill(&tables, Some(&on(501))), None);
+        assert_eq!(first_skill(&tables, None), None);
+    }
 
     fn entered(kind: SceneKind, owner: u32) -> EnteredScene {
         EnteredScene {

@@ -1,7 +1,7 @@
 //! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, GroupId, SceneId, Uid, Vec3};
+use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid, Vec3};
 
 /// Reads answer "unknown" (the two checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
@@ -19,6 +19,8 @@ pub struct WorldReads {
     pub cur_avatar_on_scene: fn(&World, Entity) -> bool,
     /// The group is loaded in a scene the player's group execs reach; yes until installed.
     pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
+    /// Official `getCurDungeonId`: the dungeon the player stands in, if any.
+    pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
     /// Official `SceneScriptConfig::findDummyPointScriptConfig`: a named point's position.
     pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
 }
@@ -33,6 +35,7 @@ impl Default for WorldReads {
             group_scene: |_, _| None,
             cur_avatar_on_scene: |_, _| true,
             reaches_group: |_, _, _, _| true,
+            cur_dungeon: |_, _| None,
             dummy_point: |_, _, _| None,
         }
     }

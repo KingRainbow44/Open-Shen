@@ -6,8 +6,8 @@ use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    AreaState, ChangeLevelTag, NotifyGroupLua, QuestLuaEvent, RefreshGroupSuite, SetGameTime,
-    SetSceneTag, SetWeatherArea, TagOp,
+    AreaState, ChangeLevelTag, FillCurAvatarEnergy, NotifyGroupLua, QuestLuaEvent,
+    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
 };
 use crate::state::{QuestBook, QuestState};
 
@@ -138,6 +138,11 @@ pub(super) fn modify_weather_area(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     Ok(())
 }
 
+pub(super) fn add_cur_avatar_energy(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    request(cx.world, FillCurAvatarEnergy { uid: cx.uid });
+    Ok(())
+}
+
 pub(super) fn set_game_time(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     request_game_time(cx.world, cx.uid, ExecParams::of(exec))
 }
@@ -210,6 +215,16 @@ mod tests {
             suite,
         };
         format!("{refresh:?}")
+    }
+
+    #[test]
+    fn add_cur_avatar_energy_asks_the_world_to_fill_the_current_avatar() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, add_cur_avatar_energy, &[]).unwrap();
+
+        let fill = FillCurAvatarEnergy { uid: UID };
+        assert_eq!(harness.intents(), [format!("{fill:?}")]);
     }
 
     #[test]

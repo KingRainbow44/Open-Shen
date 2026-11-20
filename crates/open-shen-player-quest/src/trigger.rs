@@ -5,13 +5,15 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind, ProfileField};
 use open_shen_player_core::item;
 use open_shen_resources::QuestCondType;
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId,
+    ConfigId, DungeonId, GadgetId, GroupId, ItemId, MainQuestId, MonsterId, QuestId, SceneId,
+    SkillId,
 };
 
 use crate::content::{ContentEvent, ItemChange};
 use crate::gate::Gate;
 use crate::lifecycle;
 use crate::ops::{AcceptSource, QuestOp, push, push_all};
+use crate::state::{DungeonSettle, QuestBook};
 use crate::tables;
 
 /// What the game seam builds from a world event, for the player the official server tells.
@@ -62,6 +64,22 @@ pub enum QuestTrigger {
     },
     /// The whole team died outside a dungeon.
     TeamDead,
+    /// Official `SkillEvent` and `AbilityAvatarSkillStartEvent`; never the normal attack.
+    Skill {
+        skill_id: SkillId,
+    },
+    /// Official `EnterDungeonEvent` with enter type dungeon, to each entering player.
+    EnterDungeon {
+        dungeon_id: DungeonId,
+    },
+    /// Official `playerSettle` on success, to each settled player.
+    FinishDungeon {
+        dungeon_id: DungeonId,
+    },
+    /// Official `playerSettle` on any other outcome.
+    FailDungeon {
+        dungeon_id: DungeonId,
+    },
     /// Group Lua's `NotifyQuestWorktopSelection`, to the context's player.
     WorktopSelect {
         scene_id: SceneId,
@@ -80,10 +98,43 @@ pub enum Entered {
 
 /// Queues the trigger's content update, after the accept checks official runs first.
 pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
-    if let QuestTrigger::LevelTag { .. } = trigger {
-        accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
+    match trigger {
+        QuestTrigger::LevelTag { .. } => {
+            accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
+        }
+        QuestTrigger::EnterScene { .. } => set_unsettled(world, player, None),
+        QuestTrigger::EnterDungeon { dungeon_id } => set_unsettled(world, player, Some(dungeon_id)),
+        QuestTrigger::FinishDungeon { dungeon_id } => {
+            set_unsettled(world, player, None);
+            record_settle(world, player, dungeon_id, DungeonSettle::Finished);
+        }
+        QuestTrigger::FailDungeon { dungeon_id } => {
+            set_unsettled(world, player, None);
+            record_settle(world, player, dungeon_id, DungeonSettle::Failed);
+        }
+        _ => {}
     }
     update(world, player, ContentEvent::World(trigger));
+}
+
+/// Official toBin's unsettled run; written only on a change, so a save is not redone for nothing.
+fn set_unsettled(world: &mut World, player: Entity, dungeon: Option<DungeonId>) {
+    let unchanged = world
+        .get::<QuestBook>(player)
+        .is_none_or(|book| book.unsettled_dungeon == dungeon);
+    if unchanged {
+        return;
+    }
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.unsettled_dungeon = dungeon;
+    }
+}
+
+/// Official `onFinishDungeon` and `onFailDungeon`: the last settle, kept until the login refresh.
+fn record_settle(world: &mut World, player: Entity, dungeon: DungeonId, settle: DungeonSettle) {
+    if let Some(mut book) = world.get_mut::<QuestBook>(player) {
+        book.last_dungeon_settle.insert(dungeon, settle);
+    }
 }
 
 /// Official `onLuaNotifyQuest`, the content half: `LUA_NOTIFY` contents whose key is `key`.

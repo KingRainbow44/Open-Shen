@@ -1776,3 +1776,6 @@ the design above, official is built:
   holder is inferred from the name.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#gadget-and-monster-controllers`.
+- [11-20-2026] (02:31:16) The `AvatarSkillStart` action emits `AvatarSkillStarted { avatar, skill_id }`
+  (official `AbilityAvatarSkillStartEvent`), which the game seam routes to the quest `SKILL`
+  content of the avatar's owner.

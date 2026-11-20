@@ -1510,3 +1510,8 @@ None.
   mechanism (001 section 5, **Reads**); the scope, the module layout note and a "Mechanism 8:
   reads" section say so, and the agent pick wording on the `GameTimeChanged` route and the fact
   cache list is dropped.
+- [11-20-2026] (02:31:16) New routes on `feat/player-quest-opening-chain`: `SkillSucceeded` and
+  `AvatarSkillStarted` to the quest `Skill` trigger, a dungeon scene's `EnteredScene` to
+  `EnterDungeon`, `DungeonSettled` to `FinishDungeon` or `FailDungeon` per settled player,
+  `WorldReads::cur_dungeon`, and the quest intents `FillCurAvatarEnergy` and
+  `ChangeAvatarElement`; `WorldAvatarView` gains the avatar's scene reader.

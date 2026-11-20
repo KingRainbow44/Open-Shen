@@ -582,8 +582,12 @@ fn avatar_rows() -> Vec<AvatarRow> {
         initial_weapon: ItemId(42),
         ..avatar(UNARMED_AVATAR, 9003)
     };
+    let aether = AvatarRow {
+        cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
+        ..avatar(AETHER, 9001)
+    };
     vec![
-        avatar(AETHER, 9001),
+        aether,
         avatar(LUMINE, 9002),
         avatar(OTHER_AVATAR, 9003),
         unarmed,
@@ -611,11 +615,15 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
+    let wind = AvatarSkillDepotRow {
+        energy_skill: SkillId(90041),
+        ..traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind")
+    };
     vec![
         traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
         traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
         other,
-        traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind"),
+        wind,
     ]
 }
 
@@ -664,6 +672,11 @@ fn skill_rows() -> Vec<AvatarSkillRow> {
         },
         energy,
         skill(90034, 0),
+        AvatarSkillRow {
+            cost_elem_type: ElementType::Wind,
+            cost_elem_val: 60.0,
+            ..skill(90041, 0)
+        },
     ]
 }
 

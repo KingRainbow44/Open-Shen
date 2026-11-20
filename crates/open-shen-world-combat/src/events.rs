@@ -1,7 +1,7 @@
 //! Facts this crate publishes; world-side subscribers register directly.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{Guid, LifeState, Uid};
+use open_shen_types::{Guid, LifeState, SkillId, Uid};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LifeStateChanged {
@@ -32,3 +32,13 @@ pub struct AvatarHpChanged {
 }
 
 impl Event for AvatarHpChanged {}
+
+/// Official `SkillEvent`: the sender's `EvtDoSkillSuccNotify` for an avatar caster.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SkillSucceeded {
+    pub uid: Uid,
+    pub caster: Entity,
+    pub skill_id: SkillId,
+}
+
+impl Event for SkillSucceeded {}
