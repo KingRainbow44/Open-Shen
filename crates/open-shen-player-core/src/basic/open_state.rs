@@ -38,28 +38,48 @@ pub struct OpenStateRules {
 
 /// For item use `ITEM_USE_SET_OPEN_STATE` and admin commands; the only way to close a state.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
-    let Some(mut states) = world.get_mut::<OpenStates>(player) else {
+    set_many(world, player, [(id, value)]);
+}
+
+/// One `OpenStateChangeNotify` holding only the states that changed; none when nothing did.
+pub fn set_many(
+    world: &mut World,
+    player: Entity,
+    states: impl IntoIterator<Item = (OpenStateId, u32)>,
+) {
+    let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return;
     };
-    if states.get(id) == value {
+    let mut changed = BTreeMap::new();
+    for (id, value) in states {
+        if open_states.get(id) != value {
+            open_states.0.insert(id, value);
+            changed.insert(id, value);
+        }
+    }
+    if changed.is_empty() {
         return;
     }
-    states.0.insert(id, value);
+
     if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        let open_state_map = changed.iter().map(|(id, value)| (id.0, *value)).collect();
         send(
             world,
             Recipient::Player(uid),
             OpenStateChangeNotify {
-                open_state_map: BTreeMap::from([(id.0, value)]),
+                open_state_map,
                 ..Default::default()
             },
         );
     }
-    emit_player(
-        world,
-        player,
-        PlayerEventKind::OpenStateChanged { id, value },
-    );
+
+    for (id, value) in changed {
+        emit_player(
+            world,
+            player,
+            PlayerEventKind::OpenStateChanged { id, value },
+        );
+    }
 }
 
 /// Opens each closed state whose conds mention `kind` and all hold, one change notify each.
@@ -290,6 +310,34 @@ mod tests {
         let kind = CondKind::CityReputationLevel;
         cond::register_cond(&mut harness.world, kind, city_one_at_level_two);
         assert_eq!(recheck(&mut harness.world, player, kind), ids(&[1404]));
+    }
+
+    #[test]
+    fn set_many_sends_one_notify_holding_only_the_changed_states() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        set(&mut harness.world, player, OpenStateId(1), 1);
+        harness.settle();
+        harness.sent();
+
+        let states = [(1, 1), (30, 1), (31, 2)].map(|(id, value)| (OpenStateId(id), value));
+        set_many(&mut harness.world, player, states);
+        harness.settle();
+
+        let changed = BTreeMap::from([(30, 1), (31, 2)]);
+        assert_eq!(change_notifies(&mut harness), [changed]);
+        assert!(is_open(&harness, 30) && is_open(&harness, 31));
+        let events = harness.events();
+        let opened = |id, value| PlayerEventKind::OpenStateChanged {
+            id: OpenStateId(id),
+            value,
+        };
+        assert!(events.contains(&opened(30, 1)) && events.contains(&opened(31, 2)));
+        assert_eq!(events.iter().filter(|e| **e == opened(1, 1)).count(), 1);
+
+        set_many(&mut harness.world, player, states);
+        harness.settle();
+        assert!(change_notifies(&mut harness).is_empty());
     }
 
     #[test]
