@@ -2161,8 +2161,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     revise_level: u32)`; `unregister_dynamic_group(.., unload: Unload)` with
     `pub enum Unload { Now, WhenOutOfRange }`. Registrations stay runtime only, but the 058
     `Spawned` re-push the rules name is not built: official `GroupsReplacementMgr` keeps
-    `reg_groups_map_` in memory only, so only the quest begin execs a login rollback reruns
-    register again.
+    `reg_groups_map_` in memory only, so only the login hooks register again: quest rollbacks
+    and starts, and daily scene tasks.
 - [11-20-2026] (07:38:23) Review fixes for 059's slice B, each test seen failing first:
   - `find_active_group` (official `getActiveGroup`): `find_group` without a group already
     unloading. The quest seam's `REGISTER_DYNAMIC_GROUP` refresh and flow suite refresh use it, so

@@ -441,7 +441,8 @@ official 3.4 reads) is that point's `pos` in the content's scene, found through 
 `SceneRange::getPosFromConfig`, the name untrimmed). A name the scene lacks registers no range and
 `isNotInSceneRange` reads it as unmet, both logged (official `addQuestSceneRange fail`). The gate
 lets both forms through. No group effect is remembered in `QuestBook`: dynamic registrations are
-runtime only in 046, as official, and only the begin execs a login rollback reruns register again.
+runtime only in 046, as official, and only the login hooks register again (quest rollbacks and
+starts, daily scene tasks).
 
 Intents run after the quest notify that caused them, in the same settle, so their appear notifies
 follow it in the batch (058 ordering summary).
@@ -696,7 +697,8 @@ Notes on the exec table (agent):
   single-mode quests.
 - `REFRESH_GROUP_SUITE` params are `scene id` and a `group,suite;group,suite` list; one intent per
   pair. The dynamic group execs record nothing: official saves no registration, so only the
-  begin execs a login rerun register again (see Progress, 11-20-2026 06:57:02).
+  login hooks register again, quest rollbacks and starts and daily scene tasks (see Progress,
+  11-20-2026 06:57:02).
 - `DEL_PACK_ITEM` with too few items removes what is held (official `subItem` clamps), so it runs
   `check_cost(Cost(vec![(item, min(held, count))]), QUEST_ACTION)` and `pay`; it never fails the
   exec. 055 has no remove primitive; every removal is this pair.

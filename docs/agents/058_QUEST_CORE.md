@@ -1130,8 +1130,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   repeating timer as official instead of a deadline timer. `QuestBook.dynamic_groups`,
   `DynamicGroupBin` and the `Spawned` re-push are not built: official `GroupsReplacementMgr`
   keeps `reg_groups_map_` in memory only and `afterPlayerLogin` clears the saves of groups no
-  login registration re-registered, so only the begin execs a login rollback reruns register
-  again. Contract changes against the design above, for this plan's owner to fold in:
+  login registration re-registered, so only the login hooks register again: quest rollbacks
+  and starts, and daily scene tasks. Contract changes against the design above, for this plan's
+  owner to fold in:
   - `QuestBook` has no `dynamic_groups`, `DynamicGroupReg` and `DynamicGroupBin` do not exist,
     and `QuestCompBin` field 5 is unused.
   - `ParentQuest.time_vars_secs` is `time_vars` (key 0 to 9 to unix second); the notify leaves
