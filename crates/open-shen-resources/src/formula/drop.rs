@@ -7,6 +7,7 @@ use tracing::warn;
 
 use crate::load::ResourcePack;
 use crate::server::drop::{CountRange, DropEntry, DropRow};
+use crate::table::Table;
 
 const MAX_ROLL_COUNT: u32 = 100;
 const MAX_NODE_COUNT: u32 = 99;
@@ -53,6 +54,42 @@ pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId> {
         }
     }
     items
+}
+
+/// Rows a walk reaches again while still under them, official `checkIsDropTreeHasLoop`'s refusal.
+pub fn cycles(drops: &Table<DropRow>) -> BTreeSet<DropId> {
+    let mut closing = BTreeSet::new();
+    let mut done = BTreeSet::new();
+    for root in drops.iter() {
+        if done.contains(&root.id) {
+            continue;
+        }
+
+        let mut path = vec![(root, 0)];
+        let mut on_path = BTreeSet::from([root.id]);
+        while let Some(top) = path.last_mut() {
+            let (row, next) = *top;
+            top.1 += 1;
+            let Some(entry) = row.entries.get(next) else {
+                on_path.remove(&row.id);
+                done.insert(row.id);
+                path.pop();
+                continue;
+            };
+
+            let child = DropId(entry.id);
+            if on_path.contains(&child) {
+                closing.insert(child);
+            } else if !done.contains(&child)
+                && let Some(child_row) = drops.get(child)
+            {
+                on_path.insert(child);
+                path.push((child_row, 0));
+            }
+        }
+    }
+
+    closing
 }
 
 /// Items in id order; `below(n)` must be uniform in `0..n`. Needs the Item, Weapon and Drop areas.
@@ -195,7 +232,6 @@ mod tests {
     use crate::area::{DropTables, ItemTables, WeaponTables};
     use crate::excel::item::{FurnitureRow, MaterialRow, ReliquaryRow};
     use crate::excel::weapon::WeaponRow;
-    use crate::table::Table;
 
     const MORA: u32 = 202;
     const ORE: u32 = 104011;
@@ -578,5 +614,43 @@ mod tests {
             [ItemId(MORA), ItemId(RELIC), ItemId(ORE), ItemId(CHAIR)]
         );
         assert!(reachable_items(&pack, DropId(404)).is_empty());
+    }
+
+    fn cycles_of(drops: Vec<DropRow>) -> Vec<u32> {
+        let table = Table::from_rows("Server/DropTable.json", drops).unwrap();
+        cycles(&table).into_iter().map(|drop| drop.0).collect()
+    }
+
+    #[test]
+    fn a_drop_tree_that_shares_a_row_has_no_cycle() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1), fixed(3, 1, 1)]),
+            row(2, RANDOM_EACH, vec![fixed(4, 1, 1)]),
+            row(3, RANDOM_EACH, vec![fixed(4, 1, 1), fixed(MORA, 1, 1)]),
+            row(4, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(404, 1, 1)]),
+        ];
+
+        assert!(cycles_of(drops).is_empty());
+    }
+
+    #[test]
+    fn a_drop_row_naming_itself_is_a_cycle() {
+        let drops = vec![row(1, RANDOM_EACH, vec![fixed(MORA, 1, 1), fixed(1, 1, 1)])];
+
+        assert_eq!(cycles_of(drops), [1]);
+    }
+
+    #[test]
+    fn a_loop_through_several_rows_is_named_by_the_row_that_closes_it() {
+        let drops = vec![
+            row(1, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(2, RANDOM_BY_WEIGHT, vec![fixed(3, 1, 1)]),
+            row(3, RANDOM_EACH, vec![fixed(1, 1, 1)]),
+            row(4, RANDOM_EACH, vec![fixed(2, 1, 1)]),
+            row(5, RANDOM_EACH, vec![fixed(6, 1, 1)]),
+            row(6, RANDOM_EACH, vec![fixed(5, 1, 1)]),
+        ];
+
+        assert_eq!(cycles_of(drops), [1, 5]);
     }
 }
