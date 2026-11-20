@@ -1489,3 +1489,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   a revive dish revives at 1 HP, not 0, since world-combat's `revive` keeps at least 1; the dish's
   buff heals from there. The item index's Sweet Madame check now expects the heal, and the seam
   index carries the revive dish check.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#item-output-limits`, `079#artifact-stat-weights`,
+  `079#strongbox-output-pools`.

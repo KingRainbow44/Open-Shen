@@ -1377,3 +1377,5 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-19-2026] (06:07:00) M4 second review fixes: the `Talent` source tests now go through
   unlock, promotion and a restore, so dropping any `rebuild_talent` call fails one; the fixture's
   skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#duplicate-character-conversion`.

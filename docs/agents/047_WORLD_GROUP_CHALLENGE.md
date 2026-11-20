@@ -743,3 +743,5 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   133001575, and the maintainer-supplied 7.2 version dump has no command carrying a difficulty
   (its command list lacks even `SelectAsterMidDifficultyReq`), so the request the 7.2 client
   sends at gadget 575010 cannot be recovered.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#challenge-settle-and-counting`.

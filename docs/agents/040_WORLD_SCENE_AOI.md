@@ -794,3 +794,5 @@ spawn command to have entities to see):
   `VISION_LEVEL_HALF_REMOTE = 6` (`VISION_LEVEL_NUM = 7`). Its per level distance table holds five
   entries and returns a default past them, and the client carries no server grid width or range,
   so `VisionLevel` gains no variant yet and 046's `half_remote_level` stays.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#vision-level-grid-widths-and-ranges`.

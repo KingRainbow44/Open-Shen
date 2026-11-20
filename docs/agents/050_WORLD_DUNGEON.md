@@ -852,3 +852,6 @@ None.
   in a dungeon scene. A dungeon whose `DungeonExcelConfigData` row sets `isDynamicLevel` must
   instead adjust its monsters by the scene's created world level (official
   `DungeonScene::getGroupInitWorldLevel` returning `getCreatedWorldLevel`); this plan builds that.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#common-lua-module-bodies`, `079#drop-trees`,
+  `079#boss-and-blossom-chests`.

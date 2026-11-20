@@ -1283,3 +1283,5 @@ None.
 - [11-19-2026] (14:32:20) E35c orders `mixin_recover_infos` as official `foreachMixin`: abilities,
   then server buff modifiers, then ability modifiers; E20's `HealHP` runs every held switch, and a
   switch is inert on 7.2 (045's 14:32:20 entry).
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#team-counter-avatars`, `079#unobservable-server-constants`.

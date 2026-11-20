@@ -866,3 +866,5 @@ None.
 - [11-18-2026] (18:27:35) Review fixes: the `world-home/scene` payload drops the per module
   seeds, and the groups text says the `SceneBin` in `HomeSceneBin` never carries group state
   because the home `saveGroupToBin` is a no-op.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#server-group-block-and-scene-lua`.

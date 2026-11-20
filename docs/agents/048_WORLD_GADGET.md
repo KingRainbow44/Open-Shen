@@ -2109,3 +2109,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   one-off (official `createGadget`), so a kill and create of it in one action leaves it dead.
   1 test added, seen failing first. 032's event routes and the chest drop line now match the
   built `GadgetDied` and `monster_drop` route.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#gadget-and-monster-controllers`, `079#drop-trees`, `079#chest-drop-tags`,
+  `079#chest-drop-fields-in-group-scripts`, `079#boss-and-blossom-chests`, `079#subfield-drops`,
+  `079#drop-landing-and-spread-constants`, `079#gather-respawn-and-gather-point-lists`,
+  `079#gear-start-and-stop-values`, `079#unobservable-server-constants`.

@@ -1080,3 +1080,5 @@ None.
 - [11-19-2026] (15:05:17) On `feat/script-m5-scene-calls`: `TransferReason::LuaSkipUi` (official
   `ENTER_REASON_LUA_SKIP_UI`) for 053's `TransPlayerToPos` with `is_skip_ui`. `avatar_route.rs`
   is still not built, so 053's `MoveAvatarByPointArray` and its template variant stay unbound.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#scene-point-arrays`.

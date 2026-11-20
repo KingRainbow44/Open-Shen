@@ -1933,3 +1933,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Tests `unregistering_a_dynamic_group_nobody_registered_still_drops_its_save`,
   `a_save_before_an_unregistered_group_unloads_leaves_it_out` and the game's
   `a_logout_saves_the_blocks_its_leaving_hooks_queued_changes_to`, each seen failing first.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#common-lua-module-bodies`,
+  `079#vision-level-grid-widths-and-ranges`, `079#post-34-scriptlib-and-region-behaviour`,
+  `079#activity-schedules-and-conditions`.

@@ -1663,3 +1663,5 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_transient_dungeons_tags_need_the_owner_inside_and_end_with_the_instance` and
   `owned_world_round_trips_without_a_transient_dungeons_tag_ops`, seen failing first. The
   missing terrain reload is under Open questions.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#room-positions-in-world`.

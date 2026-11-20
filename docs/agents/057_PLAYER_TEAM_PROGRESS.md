@@ -846,3 +846,5 @@ None.
   `a_transient_dungeons_points_are_not_saved`, seen failing first). They stay in memory until
   logout, so a second run of that dungeon in one login still sees them; clearing them when the
   dungeon despawns needs a world-scene despawn hook from a crate above both (not built).
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#team-counter-avatars`.
