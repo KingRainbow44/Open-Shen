@@ -120,12 +120,17 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
 - `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
-  answering `SUCC` with no nav data loaded; `QueryPathReq` and `ToTheMoonQueryPathReq` stay
-  unanswered.
-  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; with debug logging on,
-    the server log has no `no handler for PathfindingEnterSceneReq` or `ToTheMoonEnterSceneReq`
-    line.
-  - [ ] **In-game:** on quest 35106, press V; the quest navigation shows.
+  answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
+  answered with a straight line from the source to the first destination (`079#scene-nav-data`).
+  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
+    gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
+    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, with
+    matching client seq.
+  - [ ] **In-game:** on quest 35106, press V; the quest navigation shows, and any `QueryPathReq`
+    on 2302 in the gate trace is answered by `QueryPathRsp` on 2377 with its `query_id`.
+  - [ ] **In-game:** after entering a scene, pull a group of monsters; they still chase the avatar
+    and path around obstacles as before, and the gate trace shows no `QueryPathReq` or
+    `ToTheMoonQueryPathReq` left unanswered.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a

@@ -1519,9 +1519,20 @@ None.
   two requests the 7.2 client sends on every scene entry, `PathfindingEnterSceneReq` (2375) with
   `PathfindingEnterSceneRsp` (2340) and `ToTheMoonEnterSceneReq` (6191) with
   `ToTheMoonEnterSceneRsp` (6179), both `SUCC`. Official 3.4 answers them from its pathfinding and
-  tothemoon services: retcode 0 once the scene's nav mesh or voxel data is loaded for the player,
-  -1 when it is not; with no nav data here, only the success reply is kept. No unit test: there is
-  no logic beyond the reply. Not built: `QueryPathReq` and `ToTheMoonQueryPathReq`, which official
-  answers from a real path query over that nav data, not trivially. 6949 stays unmapped: official
-  3.4's gate builds `PathfindingPingNotify` and `ToTheMoonPingNotify` itself from each `PingReq`
-  and the client never sends them, and 009 already names 6949 a widget request.
+  tothemoon services: retcode 0 once the scene's nav data is loaded for the player; with none,
+  `PathfindingEnterSceneRsp` carries 6001 `RETCODE_PATHFINDING_DATA_NOT_EXIST` and
+  `ToTheMoonEnterSceneRsp` -1. `SUCC` is kept on purpose, as the task asked, until the 7.2
+  client's handling of a failed retcode is recovered. No unit test: there is no logic beyond the
+  reply. 6949 stays unmapped: official 3.4's gate builds `PathfindingPingNotify` and
+  `ToTheMoonPingNotify` itself from each `PingReq` and the client never sends them, and 009
+  already names 6949 a widget request.
+- [11-20-2026] (03:29:47) Review fixes on `feat/game-pathfinding-enter-scene`: `pathfinding.rs`
+  also answers `QueryPathReq` (2302) with `QueryPathRsp` (2377) and `ToTheMoonQueryPathReq` with
+  `ToTheMoonQueryPathRsp`, so a client told `SUCC` on entry never waits on a path query. Official
+  walks the scene nav mesh or voxel data (`079#scene-nav-data`); here both echo `query_id` and
+  answer `SUCC` with corners `[source, first destination]`, as Grasscutter and AstaPS do, and a
+  `QueryPathReq` with no destination gets official's 6002
+  `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST`. Unit tested: the two reply builders. The 7.2
+  version dump maps no `ToTheMoonQueryPathReq`, so only older clients reach that handler. The
+  scene-entry in-game check now needs the replies in the gate trace, and a monster pathing check
+  is added.
