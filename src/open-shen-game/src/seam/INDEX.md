@@ -184,7 +184,9 @@ and info hooks, and the moderation callout.
   the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
   `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now
-  or once out of range, and an active world quest flow group takes its forced flow suite.
+  or once out of range, and an active world quest flow group takes its forced flow suite. The
+  owner's login, not a relogin, queues world-group's `clear_unregistered_dynamic_saves` behind
+  the registrations its quest rollbacks pushed.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's

@@ -19,8 +19,8 @@ use open_shen_world_group::api::{
 };
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
-    Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
-    unregister_dynamic_group,
+    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    unregister_daily_task_groups, unregister_dynamic_group,
 };
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::GroupIndex;
@@ -38,6 +38,8 @@ use open_shen_world_scene::weather::{
 };
 use open_shen_world_scene::world::WorldState;
 use tracing::{debug, warn};
+
+use crate::login::{LoginInfo, LoginKind};
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(set_scene_tag);
@@ -59,6 +61,33 @@ pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(register_dynamic);
     r.on_intent(unregister_dynamic);
     r.on_intent(refresh_world_quest_flow);
+    r.on_player(PlayerPhase::Login, queue_dynamic_save_cleanup);
+    r.on_intent(clear_dynamic_saves);
+}
+
+/// Queued behind the registrations a login's quest rollbacks pushed, which official runs inline.
+#[derive(Debug)]
+struct ClearDynamicSaves;
+
+impl Intent for ClearDynamicSaves {}
+
+/// Official `afterPlayerLogin`, which a relogin skips; the seam's hook runs after player-quest's.
+fn queue_dynamic_save_cleanup(world: &mut World, player: Entity) {
+    let relogin = world
+        .get::<LoginInfo>(player)
+        .is_some_and(|info| info.kind == LoginKind::Relogin);
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    if relogin || !own_world(world, uid) {
+        return;
+    }
+
+    request(world, ClearDynamicSaves);
+}
+
+fn clear_dynamic_saves(world: &mut World, _: ClearDynamicSaves) {
+    clear_unregistered_dynamic_saves(world);
 }
 
 /// Official `execRefreshDynamicGroupsAndSetInitSuite` and the `_ONLY` exec, own world only.
