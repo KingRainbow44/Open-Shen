@@ -10,7 +10,7 @@ use open_shen_ecs::prelude::{
     Repeat, SaveEnvelope, SchemaVersion, TimerId, TimerSpec, WallClock, World, changed_on_root,
     schedule,
 };
-use open_shen_player_core::item::{ActionReason, check_grant, grant};
+use open_shen_player_core::item::{self, ActionReason, Currency, check_grant, grant};
 use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::dbgate;
@@ -18,7 +18,7 @@ use open_shen_transport::proto::{
     ListOfflineOpsReq, OfflineOp, OfflineOpNotify, ParkOfflineOpReq, TrimOfflineOpsReq, offline_op,
 };
 use open_shen_transport::{Broker, Context};
-use open_shen_types::{ItemCount, Retcode, Uid, UnixMillis};
+use open_shen_types::{ItemCount, ItemId, Retcode, Uid, UnixMillis};
 use tracing::{debug, warn};
 
 use super::queue::AfterAck;
@@ -693,6 +693,29 @@ pub(crate) fn grant_items(
     Ok(())
 }
 
+/// `ChargeBack`: the currency past 0 into debt; one that carries no debt parks the op.
+pub(crate) fn charge_back(
+    world: &mut World,
+    player: Entity,
+    op: &OfflineOp,
+) -> Result<(), OfflineOpRejected> {
+    let Some(offline_op::Op::ChargeBack(charge)) = &op.op else {
+        return Err(OfflineOpRejected("not a charge back".to_owned()));
+    };
+    let Some(currency) = Currency::from_item(ItemId(charge.currency)) else {
+        return Err(OfflineOpRejected(format!(
+            "item {} is no currency",
+            charge.currency
+        )));
+    };
+    // Official `subCoinNegativeOp` skips a zero amount, so no prop notify goes out.
+    if charge.amount == 0 {
+        return Ok(());
+    }
+    item::charge_back(world, player, currency, charge.amount)
+        .map_err(|error| OfflineOpRejected(error.to_string()))
+}
+
 pub fn describe_metrics() {
     describe_counter!(
         "open_shen_game_offline_ops_applied_total",
@@ -716,11 +739,12 @@ pub(crate) mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::prelude::{GameData, PlayerIndex, spawn_player};
+    use open_shen_player_core::item::{CurrencyDebt, count};
     use open_shen_resources::ResourcePack;
     use open_shen_transport::proto::{
-        GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
+        ChargeBack, GrantItems, ParkOfflineOpRsp, SavePlayerRsp, SaveResult, TrimOfflineOpsRsp,
     };
-    use open_shen_types::{CloseReason, ItemId};
+    use open_shen_types::CloseReason;
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -992,6 +1016,51 @@ pub(crate) mod tests {
         let unknown = grant_of(ItemId(999_999), 5, 0);
         let rejected = grant_items(&mut world, player, &unknown);
         assert!(rejected.is_err());
+    }
+
+    fn charge_back_of(currency: u32, amount: u32) -> OfflineOp {
+        let charge = ChargeBack {
+            currency,
+            amount,
+            ..ChargeBack::default()
+        };
+        OfflineOp {
+            op: Some(offline_op::Op::ChargeBack(charge)),
+            ..OfflineOp::default()
+        }
+    }
+
+    fn debt(world: &World, player: Entity, currency: Currency) -> u32 {
+        world
+            .get::<CurrencyDebt>(player)
+            .map_or(0, |debt| debt.get(currency))
+    }
+
+    #[test]
+    fn a_charge_back_op_owes_what_the_player_does_not_hold() {
+        let (mut world, player) = world_on(fixture_pack());
+        let op = charge_back_of(Currency::Primogem.item_id().0, 100);
+        charge_back(&mut world, player, &op).unwrap();
+        assert_eq!(debt(&world, player, Currency::Primogem), 100);
+        assert_eq!(count(&world, player, Currency::Primogem.item_id()), 0);
+    }
+
+    #[test]
+    fn a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected() {
+        let (mut world, player) = world_on(fixture_pack());
+        for item in [Currency::Resin.item_id().0, 102, 999_999] {
+            let rejected = charge_back(&mut world, player, &charge_back_of(item, 5));
+            assert!(rejected.is_err(), "{item}");
+        }
+        assert!(world.get::<CurrencyDebt>(player).is_none());
+    }
+
+    #[test]
+    fn a_charge_back_op_of_nothing_applies_and_owes_nothing() {
+        let (mut world, player) = world_on(fixture_pack());
+        let op = charge_back_of(Currency::Mora.item_id().0, 0);
+        charge_back(&mut world, player, &op).unwrap();
+        assert_eq!(debt(&world, player, Currency::Mora), 0);
     }
 
     #[test]
