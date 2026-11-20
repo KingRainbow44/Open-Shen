@@ -35,6 +35,7 @@ unbound name.
   `ShowReminderRadius` (to players whose current avatar is inside the radius); the common tips
   and `ShowCommonPlayerTips` (to the owner), `ShowClientGuide`, `ShowClientTutorial`,
   `ShowTemplateReminder`, `AssignPlayerShowTemplateReminder` (to each listed uid in the scene),
+  `RevokePlayerShowTemplateReminder` (`is_revoke`; the whole scene without a `uid_vec` key),
   `SendServerMessageByLuaKey` (always -1, no lua key map), `ScenePlaySound`,
   `NotifyAllPlayerPerformOperation`,
   `SetPlayerInteractOption`, `SetEnvironmentEffectState` and the two camera looks, a delayed
@@ -73,8 +74,8 @@ unbound name.
     condition fails until it is bound).
   - [ ] **In-game:** in the scene 20154 boss dungeon, stand outside region 1008 of group
     220154001 (28 m around x 0, z -1.5) when monster 1001 starts its battle; warning reminder
-    214 shows, and walking into region 1008 clears it. Waits on the 7.2 `is_revoke` field of
-    `ShowTemplateReminderNotify` and the `RevokePlayerShowTemplateReminder` binding.
+    214 shows, and walking into region 1008 clears it at once (`RevokePlayerShowTemplateReminder`,
+    `is_revoke` at 15 on 23631, sent to the whole scene).
   - [ ] **In-game:** let a seelie of group 133001004 reach its last point; its action calls
     `ShowReminder` and the reminder shows. Waits on 048's platforms (the trigger is
     `EVENT_PLATFORM_REACH_POINT`) and on its quest: the group is `dynamic_load` and loads only

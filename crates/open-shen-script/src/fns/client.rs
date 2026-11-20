@@ -52,6 +52,12 @@ pub(super) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
         lua,
         lib,
+        "RevokePlayerShowTemplateReminder",
+        revoke_player_show_template_reminder,
+    )?;
+    bind(
+        lua,
+        lib,
         "SendServerMessageByLuaKey",
         send_server_message_by_lua_key,
     )?;
@@ -184,6 +190,49 @@ fn assign_player_show_template_reminder(
             send(cx.world, Recipient::Player(uid), notify.clone());
         } else {
             debug!("template reminder {template_reminder_id}: player {uid} is not in the scene");
+        }
+    }
+
+    Ok(0)
+}
+
+/// No `uid_vec` (every 7.2 call passes a bare list) reaches the whole scene, as official.
+fn revoke_player_show_template_reminder(
+    cx: &mut ScriptCx,
+    (template_reminder_id, params): (u32, Option<Table>),
+) -> Result<i64, ScriptError> {
+    let listed = params.and_then(|params| optional::<mlua::Value>(&params, "uid_vec"));
+    let uids: Vec<u32> = match listed {
+        Some(mlua::Value::Table(table)) => table
+            .sequence_values()
+            .collect::<mlua::Result<_>>()
+            .map_err(|error| bad("uid_vec", &error))?,
+        Some(_) => {
+            return Err(ScriptError::BadArgument {
+                name: "uid_vec",
+                message: "not a list".into(),
+            });
+        }
+        None => Vec::new(),
+    };
+    let notify = ShowTemplateReminderNotify {
+        template_reminder_id,
+        is_revoke: true,
+        ..ShowTemplateReminderNotify::default()
+    };
+    if uids.is_empty() {
+        send(cx.world, whole_scene(cx), notify);
+        return Ok(0);
+    }
+
+    let scene = cx.frame.scene;
+    for uid in uids.into_iter().map(Uid) {
+        if in_scene(cx.world, scene, uid) {
+            send(cx.world, Recipient::Player(uid), notify.clone());
+        } else {
+            debug!(
+                "template reminder {template_reminder_id} revoke: player {uid} is not in the scene"
+            );
         }
     }
 
@@ -845,6 +894,38 @@ gadgets = { { config_id = 5, gadget_id = 5, pos = { x = 150, y = 0, z = 150 }, l
         };
         assert_eq!(log, ["7 -1", "7 -1", "7 -1", "7 -1", "7 -1", "7 0"]);
         assert_eq!(sent, [to_owner(reminder)]);
+    }
+
+    #[test]
+    fn revoke_template_reminder_goes_to_the_scene_or_the_listed_uids() {
+        let (harness, log, sent) = sent(
+            "Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 214, { 1 }))\n\
+             Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 204, {}))\n\
+             Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 212, \
+             { uid_vec = { 3, 2 } }))\n\
+             Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 199, \
+             { uid_vec = { \"x\" } }))\n\
+             Record(context, ScriptLib.RevokePlayerShowTemplateReminder(context, 199, \
+             { uid_vec = 5 }))",
+        );
+        let scene = Recipient::Scene {
+            scene: harness.scene,
+            except: None,
+        };
+        let revoke = |template_reminder_id| ShowTemplateReminderNotify {
+            template_reminder_id,
+            is_revoke: true,
+            ..ShowTemplateReminderNotify::default()
+        };
+        assert_eq!(log, ["7 0", "7 0", "7 0", "7 -1", "7 -1"]);
+        assert_eq!(
+            sent,
+            [
+                outbound(scene.clone(), revoke(214)),
+                outbound(scene, revoke(204)),
+                outbound(Recipient::Player(GUEST), revoke(212)),
+            ]
+        );
     }
 
     #[test]
