@@ -122,9 +122,11 @@ authorities read.
   `init_monster_abilities` and
   `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `GadgetEntityType` on
   gadgets; official `getAllCommonAbility` order; none for a monster or moving
-  gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, as 7.2 does, nor for a gadget
-  whose move type 7.2 obfuscates), the embryo diff
+  gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, nor for a gadget whose move
+  type 7.2 obfuscates), the embryo diff
   `reconcile` and its once-per-hash warning for an ability the pack lacks.
+  - [ ] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight
+    it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config
     abilities (a wind current or a puzzle gadget) and let it act; the server log has no
     `AbilityInvocationFailNotify` "no instance" line for it.
@@ -215,3 +217,5 @@ authorities read.
   `dynamic_value` (client values, then server ones, official's single map),
   `send_global_value_update` (a `ServerUpdateGlobalValueNotify` add or set the server does not
   keep) and the server-side global value writes the value actions share.
+- `tests/pack.rs`: With `OPEN_SHEN_TEST_PACK`: a 7.2 hilichurl's embryos (the non-humanoid list,
+  then its config abilities).
