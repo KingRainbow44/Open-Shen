@@ -116,7 +116,8 @@ monster weapons and the monster death pipeline.
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
-  gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
+  gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
+  `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks.

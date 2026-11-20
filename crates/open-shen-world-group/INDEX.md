@@ -104,8 +104,12 @@ and the save parts.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
-  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_oneoff_death`,
-  `group_cleared`.
+  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_deleted` (official
+  `addDeletedEntityRecord`: only a current-suite monster or gadget stays dead),
+  `record_oneoff_death`, `group_cleared`.
+  - [ ] **In-game:** at a camp whose script adds a monster suite as an extra suite again once its
+    monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
+    again.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
