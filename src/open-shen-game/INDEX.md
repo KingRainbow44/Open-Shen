@@ -115,3 +115,6 @@ The game server: world tasks, login and save, offline operations.
   hand-written pack: a camp's chest unlocking after its monsters die, a group keeping its
   state through a block save, the block codec and a fresh world, and a room group keeping its
   opened chest after the room despawns.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the prologue group
+  133003901's Paimon region finishing quest 35100 through the seam, and every global constant
+  table the pack scripts read being installed in the group VM.
