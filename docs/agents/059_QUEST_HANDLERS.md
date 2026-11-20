@@ -1269,9 +1269,8 @@ None.
   the avatar with template gear and a dynamic level, compares combat force with a formal one,
   puts it in the temp team and syncs the scene team; 056 `trial.rs` and 057's overrides are
   unbuilt); `INTERACT_GADGET` (no driver); `REFRESH_GROUP_MONSTER` (official
-  `Group::refreshAllMonsterInGroup` has no world-group counterpart); the element change's
-  energy reset (official `setCurEnergy(0)`, a world-combat write player-core cannot make) and
-  the 7.2 `unlocked_skill_depot_id_list`. No Act I to III step lacks accept data, so 079 gains
+  `Group::refreshAllMonsterInGroup` has no world-group counterpart); the 7.2
+  `unlocked_skill_depot_id_list`. No Act I to III step lacks accept data, so 079 gains
   nothing.
 - [11-20-2026] (02:31:16) Review fixes on `feat/player-quest-opening-chain`: a new owner starts with game
   time and weather locked and both lock props at 1 (official `onFirstLogin`; 35104's seeded begin
