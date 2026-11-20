@@ -1,0 +1,251 @@
+//! The co-op directory publish: each player's `MpListingBin` on multi's `mp.status` topics.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
+    PlayerPhase, PlayerUid, Registrar, Repeat, TimerSpec, With, World, schedule,
+};
+use open_shen_proto::game::MpSettingType;
+use open_shen_protobuf::Message;
+use open_shen_transport::PartitionTopic;
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::proto::{
+    MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
+};
+use open_shen_types::Uid;
+use open_shen_world_scene::enter::LeavingWorld;
+use open_shen_world_scene::world::WorldState;
+use tracing::warn;
+
+use super::ServerCalls;
+
+/// Well inside multi's 180 s listing expiry.
+const REFRESH: Duration = Duration::from_secs(60);
+
+static FAILURES: AtomicU32 = AtomicU32::new(0);
+
+/// Runtime only: the listing this player last published.
+#[derive(Component)]
+struct LastListing(MpListingBin);
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_player(PlayerPhase::Login, on_login);
+    r.on_player(PlayerPhase::Leaving, on_leaving);
+    r.react(|schedule| {
+        schedule.add_systems(publish_changed.in_set(Phase::Player));
+    });
+}
+
+/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` without a card.
+pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
+    let PlayerUid(uid) = *world.get::<PlayerUid>(player)?;
+    let card = &world.get::<PlayerCard>(player)?.0;
+    let owner = world.resource::<WorldState>().owner;
+    let picture = card.profile_picture.clone().unwrap_or_default();
+    let (guests, host_uid) = if uid == owner {
+        (guests(world, owner), 0)
+    } else {
+        (Vec::new(), owner.0)
+    };
+
+    Some(MpListingBin {
+        uid: uid.0,
+        nickname: card.nickname.clone(),
+        level: card.player_level,
+        world_level: card.world_level,
+        head_avatar_id: picture.avatar_id,
+        head_costume_id: picture.costume_id,
+        head_picture_id: picture.picture_id,
+        name_card_id: card.name_card_id,
+        signature: card.signature.clone(),
+        setting: setting(card.mp_setting_type),
+        guests,
+        host_uid,
+        blacklist: blacklist(world, player),
+        ..MpListingBin::default()
+    })
+}
+
+/// The player's own blacklist, sorted; empty without the social feature or before its cache fills.
+pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
+    #[cfg(feature = "feature-social")]
+    {
+        let blocked = open_shen_feature_social::cache::blacklist(world, player);
+        let mut uids: Vec<u32> = blocked.into_iter().map(|uid| uid.0).collect();
+        uids.sort_unstable();
+        uids
+    }
+    #[cfg(not(feature = "feature-social"))]
+    {
+        let _ = (world, player);
+        Vec::new()
+    }
+}
+
+fn guests(world: &World, owner: Uid) -> Vec<u32> {
+    let players = world.resource::<PlayerIndex>().iter();
+    let mut guests: Vec<u32> = players
+        .map(|(uid, _)| uid.0)
+        .filter(|&uid| uid != owner.0)
+        .collect();
+    guests.sort_unstable();
+    guests
+}
+
+fn setting(setting: MpSettingType) -> MpSettingKind {
+    match setting {
+        MpSettingType::ENTER_FREELY => MpSettingKind::FREE,
+        MpSettingType::ENTER_AFTER_APPLY => MpSettingKind::ASK,
+        _ => MpSettingKind::REFUSE,
+    }
+}
+
+fn on_login(world: &mut World, player: Entity) {
+    if let Some(listing) = listing(world, player) {
+        publish(world, player, listing);
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: REFRESH,
+        repeat: Repeat::Every(REFRESH),
+        owner: player,
+        callback: refresh,
+        payload: 0,
+    };
+    if let Err(error) = schedule(world, spec) {
+        warn!("mp status refresh not scheduled: {error}");
+    }
+}
+
+fn refresh(world: &mut World, fired: Fired) {
+    if let Some(listing) = listing(world, fired.owner) {
+        publish(world, fired.owner, listing);
+    }
+}
+
+/// A transfer's target world lists the player at its login, and a removal could overtake that.
+fn on_leaving(world: &mut World, player: Entity) {
+    if world.get::<LeavingWorld>(player).is_some() {
+        return;
+    }
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+
+    let removed = RemoveMpStatusNotify {
+        uid: uid.0,
+        ..RemoveMpStatusNotify::default()
+    };
+    send(world, uid, &multi::MP_STATUS_REMOVE, removed);
+}
+
+/// Once per react pass: a setting, role, level or profile change goes out at once.
+fn publish_changed(world: &mut World) {
+    let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
+    let players: Vec<Entity> = players.iter(world).collect();
+    for player in players {
+        let Some(listing) = listing(world, player) else {
+            continue;
+        };
+        let last = world.get::<LastListing>(player);
+        if last.is_none_or(|last| last.0 != listing) {
+            publish(world, player, listing);
+        }
+    }
+}
+
+fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
+    world
+        .entity_mut(player)
+        .insert(LastListing(listing.clone()));
+
+    let uid = Uid(listing.uid);
+    let notify = UpdateMpStatusNotify {
+        listing: Some(listing),
+        ..UpdateMpStatusNotify::default()
+    };
+    send(world, uid, &multi::MP_STATUS_UPDATE, notify);
+}
+
+/// A world without `ServerCalls` is a test world with no broker, so it publishes nothing.
+fn send<M>(world: &World, uid: Uid, topic: &'static PartitionTopic<M>, message: M)
+where
+    M: Message + Send + Sync + 'static,
+{
+    let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
+        return;
+    };
+
+    let sender = calls.clone();
+    let publish = async move { sender.publish_region(uid, topic, &message).await };
+    calls.spawn_then(publish, move |_, sent| {
+        let Err(error) = sent else {
+            return;
+        };
+        let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+        if count == 1 || count.is_power_of_two() {
+            warn!("mp status of {uid} not published ({count} so far): {error}");
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_world_scene::kind::SceneKind;
+
+    use super::*;
+    use crate::coop::testing::{self, GUEST, HOST, set_mp_setting};
+
+    #[test]
+    fn a_solo_owner_is_listed_with_its_card() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        let card = world.get::<PlayerCard>(host).unwrap().0.clone();
+
+        let listed = listing(&world, host).unwrap();
+        assert_eq!(listed.uid, HOST.0);
+        assert_eq!(listed.nickname, card.nickname);
+        assert_eq!(listed.level, card.player_level);
+        assert_eq!(listed.world_level, card.world_level);
+        assert_eq!(listed.setting, MpSettingKind::FREE);
+        assert!(listed.guests.is_empty());
+        assert_eq!(listed.host_uid, 0);
+    }
+
+    #[test]
+    fn the_owner_lists_its_guests_and_a_guest_its_host() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+
+        let hosting = listing(&world, host).unwrap();
+        assert_eq!(hosting.guests, [GUEST.0]);
+        assert_eq!(hosting.host_uid, 0);
+        let visiting = listing(&world, guest).unwrap();
+        assert!(visiting.guests.is_empty());
+        assert_eq!(visiting.host_uid, HOST.0);
+    }
+
+    #[test]
+    fn a_changed_listing_replaces_the_last_one() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+
+        publish_changed(&mut world);
+        let last = &world.get::<LastListing>(host).unwrap().0;
+        assert_eq!(last.setting, MpSettingKind::ASK);
+
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        publish_changed(&mut world);
+        let last = &world.get::<LastListing>(host).unwrap().0;
+        assert_eq!(last.setting, MpSettingKind::REFUSE);
+    }
+}

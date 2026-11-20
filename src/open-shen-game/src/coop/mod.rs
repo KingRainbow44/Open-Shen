@@ -113,6 +113,7 @@ fn build(r: &mut Registrar) {
     apply::register(r);
     leave::register(r);
     home::register(r);
+    crate::multi::mp::register(r);
 }
 
 /// Onto the player's session at once: the leave that follows detaches it before the next flush.
