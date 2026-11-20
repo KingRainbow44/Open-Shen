@@ -172,7 +172,7 @@ pub fn current_level_tags(world: &World) -> Vec<LevelTagId> {
     current
 }
 
-/// Intent `ChangeLevelTag`, official `changeToTargetLevelTag`: only its subgroup's tag gives way.
+/// Official `changeToTargetLevelTag`: its subgroup's tag gives way, a tag in no series drops none.
 pub fn change_level_tag(
     world: &mut World,
     scene_id: SceneId,
@@ -189,9 +189,7 @@ pub fn change_level_tag(
         .get(tag.0)
         .filter(|row| row.scene_id == scene_id)
         .ok_or(foreign)?;
-    let subgroup = tables
-        .level_tag_subgroup(tag.0)
-        .ok_or(SceneError::SerieslessLevelTag(tag))?;
+    let subgroup = tables.level_tag_subgroup(tag.0);
 
     if owned_world(world).is_none() {
         debug!("level tag {tag:?} with the owner away, ignored");
@@ -204,7 +202,7 @@ pub fn change_level_tag(
     }
     let removed: Vec<LevelTagId> = current
         .into_iter()
-        .filter(|active| tables.level_tag_subgroup(active.0) == Some(subgroup))
+        .filter(|active| subgroup.is_some() && tables.level_tag_subgroup(active.0) == subgroup)
         .collect();
 
     let added = row
@@ -667,14 +665,25 @@ mod tests {
     }
 
     #[test]
-    fn a_level_tag_in_no_series_is_refused() {
+    fn a_level_tag_in_no_series_applies_and_leaves_the_others_alone() {
         let mut harness = testing::harness();
         harness.entered_owner();
+        change_level_tag(&mut harness.world, SceneId(3), testing::NIGHT).unwrap();
 
-        let refused = change_level_tag(&mut harness.world, SceneId(3), testing::SERIESLESS);
+        change_level_tag(&mut harness.world, SceneId(3), testing::SERIESLESS).unwrap();
 
-        assert!(matches!(refused, Err(SceneError::SerieslessLevelTag(_))));
-        assert!(owned_world(&harness.world).unwrap().level_tags.is_empty());
+        let owned = owned_world(&harness.world).unwrap();
+        assert_eq!(
+            owned.level_tags,
+            [testing::NIGHT, testing::SERIESLESS].into()
+        );
+        let current = [testing::NIGHT, testing::SERIESLESS, testing::CLEAR];
+        assert_eq!(current_level_tags(&harness.world), current);
+        let tags = active_scene_tags(&harness.world, SceneId(3));
+        assert_eq!(tags, [testing::OPTIONAL_TAG]);
+        harness.settle();
+        let changed = harness.events::<LevelTagChanged>();
+        assert!(changed.last().unwrap().removed.is_empty());
     }
 
     #[test]

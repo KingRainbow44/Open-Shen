@@ -75,7 +75,7 @@ pub(crate) const DAY: LevelTagId = LevelTagId(2);
 /// Series 2 with `CLEAR`, its initial tag; neither touches a scene tag.
 pub(crate) const RAIN: LevelTagId = LevelTagId(3);
 pub(crate) const CLEAR: LevelTagId = LevelTagId(4);
-/// Scene 3's, in no series.
+/// Scene 3's, in no series; removes `COND_TAG`.
 pub(crate) const SERIESLESS: LevelTagId = LevelTagId(5);
 /// Scene 3's level 1 area and its level 2 child.
 pub(crate) const AREA: u32 = 1;
@@ -286,7 +286,7 @@ fn pack() -> ResourcePack {
         level_tag(DAY, &[], &[COND_TAG]),
         level_tag(RAIN, &[], &[]),
         level_tag(CLEAR, &[], &[]),
-        level_tag(SERIESLESS, &[], &[]),
+        level_tag(SERIESLESS, &[], &[COND_TAG]),
     ];
     let series = |id, tags: [LevelTagId; 2]| LevelTagGroupsRow {
         id,

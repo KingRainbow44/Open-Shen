@@ -35,8 +35,6 @@ pub enum SceneError {
     ForeignLevelTag { scene: SceneId, tag: LevelTagId },
     #[error("level tag {0:?} is already active")]
     LevelTagActive(LevelTagId),
-    #[error("level tag {0:?} is in no level tag series")]
-    SerieslessLevelTag(LevelTagId),
     #[error("weather area {0:?} has no row")]
     UnknownWeatherArea(WeatherAreaId),
     #[error("weather area {0:?} is already open")]
