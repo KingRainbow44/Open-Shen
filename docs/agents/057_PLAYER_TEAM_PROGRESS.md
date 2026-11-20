@@ -926,3 +926,76 @@ None.
   writes `WorldFacts` and `FieldAvatars`; `FieldAvatars` follows world-scene's `SceneTeamChanged`
   (and `SceneInitFinished`), not `ActiveTeamChanged` or `CurrentAvatarChanged`. `WorldFacts`
   gained `world_mp`, folded into `in_mp()`, so a home owner or a matched host alone reads co-op.
+- [11-20-2026] (17:30:00) Design on `feat/player-core-team-scene-progress`, each part official 3.4
+  unless marked, correcting the design above where they differ:
+  - 017 (`excel/scene.rs`, `SceneTables`): `TeamResonanceRow` (`teamResonanceId`,
+    `teamResonanceGroupId`, `level`, the seven `<element>AvatarCount`, `cond` as
+    `TeamResonanceCond`, `openConfig`, `paramList`, `minTotalPromoteLevel`, absent in 7.2 so 0);
+    `HexenzirkelTopicRow` keyed by `avatarId`; `SceneRow.is_allow_map_mark_point`
+    (`isAllowMapMarkPoint`, 12 rows in 7.2). 7.2 rows carry no `addProps`, so resonance writes
+    no `PropSources[Team]`.
+  - `team/resonance.rs`: `active_resonances(rows, field)` is official
+    `getSatisfiedTeamResonances`: elementless avatars do not count, fewer than four counted
+    gives none, a group holds when every listed count is met (and, for
+    `TEAM_RESONANCE_COND_ALL_DIFFERENT`, no element twice), and the group's row is the highest
+    `minTotalPromoteLevel` at or under the field's summed promote levels. `rebuild` runs in the
+    react schedule when `FieldAvatars` changes: every field avatar gets
+    `GrantedTalents[TeamResonance]` (open config and `paramList`) and
+    `GrantedAbilities[TeamResonance]` (the config's `AddAbility` names), every other avatar loses
+    them. An avatar's element is its current depot's energy skill `costElemType`.
+    `TeamResonanceChangeNotify` is not sent: the 7.2 dump's `AvatarTeamResonanceInfo` lacks the
+    add and del lists (protocol gap).
+  - `team/lock.rs`, replacing `TeamLockBy`: official keeps one quest lock team per player,
+    unsaved (`quest_lock_team_avatar_guid_vec_` is in no bin). `QuestTeamLock(Vec<Guid>)`;
+    `lock_avatar_ids(world, player, &[AvatarId])` is `lockTeamAvatarByQuest` (each id names the
+    formal avatar, the player's trial avatar of that id when there is no formal one or it
+    outweighs it, else the born avatar; repeats dropped; none is `FAIL`), `lock_guids` the
+    trial grants' form, `unlock(world, player) -> bool` (`unlockTeamAvatarByQuest`, false
+    without a lock) and `is_locked`. While locked, `ActiveTeam` is the lock team led by its first
+    avatar; the dead are not revived (no `ReviveAvatar` executor yet).
+  - `team/active.rs`: `TeamMode { Preset(TeamId), Mp, QuestLock }` and `mode`, in that
+    priority: quest lock, then the co-op team while `WorldFacts::in_mp`, then the preset.
+    Official stores no co-op team; `ChangeMpTeamAvatarReq` writes the scene team share. Here
+    `MpTeam(Vec<Guid>)`, unsaved, is that share: `set_mp_team(world, player, guids, current,
+    allowed, alive)` is `onChangeMpTeamAvatarReq` (not in co-op or more than `min(allowed, 4)`
+    is `FAIL`, a current avatar not listed `AVATAR_NOT_EXIST_IN_TEAM`, then the formal, field and
+    switch checks of `presets.rs`). Leaving co-op drops `MpTeam`. The lead in every mode is the
+    preset's `last_current` when listed, else the first, so `change_avatar` keeps working;
+    locking and `set_mp_team` set `last_current` to their lead.
+  - `team/counters.rs`: `TeamCounterAvatars` from 7.2 tables (moon phase: avatar ids whose
+    feature tag group holds 2001; Hexenzirkel: the topic rows' avatars), inserted by
+    `init_world`, and `counter_levels`. No notify: neither has a 7.2 cmd id.
+  - `scene_progress/`: `ScenePoints.unlocked` and `forces` (unlocked force ids), saved as
+    `ScenePointsBin` 7 and 8. `unlock_scene` and `lock_scene` (`unlockPlayerWorldScene`,
+    `lockPlayerWorldScene`): a `SCENE_WORLD` row is needed and scene 3, the main world scene,
+    cannot be locked, else false; the same state again is true and emits nothing; a change
+    emits `SceneUnlocked` or `SceneLocked`. `set_forces(.., &[u32], ForceState)` (`lockForce`,
+    `unlockForce` over the list) emits `ForceChanged` per change; the force config check is not
+    built, the 7.2 pack has no scene config. `open_all` opens every `MapAreaConfigData` row not
+    open with one `MapAreaChangeNotify` and returns how many.
+  - `scene_progress/marks.rs`: `MapMarks(Vec<MapMark>)`, saved as
+    `SceneProgressCompBin.marks` (3, `MapMarkBin`); `mark_map(world, player, MarkOp)` is
+    `onMarkMapReq` without the word filter: an add or modify name past
+    `CONST_VALUE_MAP_MARK_MAX_LENGTH` is `MARK_NAME_TOO_LONG`, a bad char `MARK_NAME_ILLEGAL`
+    (an empty name passes, as official); a scene whose row does not allow marks is
+    `MARK_INVALID_SCENE_ID`; an add at `MAX_MAP_MARKS` (350) is `MARK_OVERFLOW`, an exact repeat
+    `MARK_ALREADY_EXISTS`; delete and modify match the whole mark exactly (official compares the
+    serialised message), else `MARK_NOT_EXISTS`; success answers every mark in `MarkMapRsp`.
+    `notify_all_marks` sends `AllMarkPointNotify`; official sends it on entering a dungeon scene,
+    not at login, and the client asks with `MarkMapReq` `GET`. `isDeleteMapMarkPoint` is
+    obfuscated in 7.2 and not read.
+  - Tests: resonance (`two_pyro_avatars_activate_the_fire_resonance`,
+    `four_different_elements_activate_protective_canopy`, `three_avatars_activate_nothing`,
+    `one_resonance_per_group_is_active`, `rebuild_grants_the_resonance_talent_to_field_avatars_only`),
+    lock (`a_quest_lock_team_replaces_the_active_team`, `unlock_restores_the_selected_team`,
+    `a_lock_id_without_an_avatar_takes_the_born_avatar`, `a_locked_team_still_allows_switching`),
+    active (`the_co_op_team_applies_only_in_co_op`, `a_co_op_team_past_the_share_is_refused`,
+    `leaving_co_op_drops_the_co_op_team`), counters
+    (`counter_levels_count_only_listed_team_avatars`,
+    `the_counter_lists_come_from_the_feature_tags_and_topics`), scene progress
+    (`lock_scene_emits_scene_locked`, `the_main_world_scene_cannot_be_locked`,
+    `set_force_twice_with_one_state_emits_once`, `open_all_opens_every_row_with_one_notify`,
+    `scene_progress_round_trips_every_set`), marks
+    (`a_mark_name_over_one_hundred_chars_is_refused`, `the_three_hundred_fifty_first_mark_is_refused`,
+    `modify_and_delete_match_the_whole_mark`, `a_scene_without_marks_is_refused`), the seam's
+    quest lock refusal. In-game: resonance, team lock, co-op team, map pins, scene lock.

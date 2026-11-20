@@ -1673,3 +1673,26 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     70061 x2, test main 800). `ITEM_NUM_LESS`: 1 use (test main 800).
   - `PRESENT_AT_SPECIFIC_SCENE` cond (132): 2 uses, both talk begin conds.
   - The 75024 in-game check now starts from 7502401, since 7502411 is only accepted after 7502410.
+- [11-20-2026] (17:30:00) Design on `feat/player-core-team-scene-progress` for the last scene and
+  team execs, each official 3.4 `PlayerQuestComp::execAction`, correcting the catalog rows:
+  - `LOCK_FORCE`, `UNLOCK_FORCE` (`exec/player.rs`): `params[0]` the scene, `params[1]` a `,`
+    list of forces; player-core's `set_forces`. Never refused past the params.
+  - `LOCK_PLAYER_WORLD_SCENE`, `UNLOCK_PLAYER_WORLD_SCENE`: `params[0]` the scene; player-core's
+    `lock_scene` or `unlock_scene`, a refusal `FAIL`.
+  - `LOCK_AVATAR_TEAM` (`exec/trial.rs`): every param is an avatar id (7.2: `['10000026']`,
+    `['0']`), the catalog's "none" is wrong; empty or unreadable params are skipped and repeats
+    dropped, as official; player-core's `lock_avatar_ids`. `UNLOCK_AVATAR_TEAM` calls `unlock`.
+    Official also flags the parent so cancelling it unlocks (`ParentQuest::setIsLockTeam`, read
+    only by `cancel`); that flag lives in the quest state outside this change and is not built.
+  - `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM`: as `GRANT_TRIAL_AVATAR`, then the granted avatar (the
+    formal one when it outweighs the trial) is the whole lock team.
+    `GRANT_TRIAL_AVATAR_BATCH_AND_LOCK_TEAM`: `params[0]` a `,` list of trial ids, `params[1]`
+    the optional force flag; every grant must hold, else the ones granted go again and the exec
+    fails (official `setUpTrialAvatarVecInTeamAndLockTeam`); then all of them are the lock team.
+  - `CHANGE_SKILL_DEPOT` (`exec/player.rs`): `params[0]` is an index into the current avatar's
+    `candSkillDepotIds` (7.2: `['3']` in 2001), not an avatar and depot id. The depot at that
+    index goes through `check_change_element_to` of its energy element, which picks the same
+    depot for the traveler (one depot per element; agent pick, player-core has no depot plan by
+    index), and the seam's `ChangeAvatarElement` executor swaps it. A missing row or index past
+    the list is `FAIL`.
+  - Tests: one per exec against the harness. In-game: the team lock and scene lock execs.
