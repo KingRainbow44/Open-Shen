@@ -74,7 +74,9 @@ pub(crate) fn guest_can_apply(
             Retcode::MP_NOT_IN_MY_WORLD
         });
     }
-    if world.resource::<PlayerIndex>().len() > 1 {
+    // Official `isInMpMode` reads the world flag, which outlives the last guest.
+    let multi = world.resource::<WorldState>().mode == WorldMode::Multi;
+    if multi || world.resource::<PlayerIndex>().len() > 1 {
         return Err(Retcode::MP_IN_MP_MODE);
     }
     if in_flight == InFlight::Refused && world.get::<Applying>(guest).is_some() {
@@ -410,6 +412,13 @@ mod tests {
         let (registry, mut world, host) = host_world();
         testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         assert_eq!(apply(&world, host, Uid(40001)), Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn applying_alone_from_your_own_multiplayer_world_is_refused() {
+        let (_, mut world, host) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        assert_eq!(apply(&world, host, GUEST), Err(Retcode::MP_IN_MP_MODE));
     }
 
     #[test]
