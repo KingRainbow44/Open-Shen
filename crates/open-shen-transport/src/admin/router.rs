@@ -566,7 +566,8 @@ impl AdminRouter {
 /// The first locate and one more after a `NotHere`.
 const LOCATE_ATTEMPTS: usize = 2;
 
-fn op_name(op: Option<&admin_op::Op>) -> &'static str {
+/// The op's name in audit rows.
+pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
     match op {
         Some(admin_op::Op::GrantItems(_)) => "grant_items",
         Some(admin_op::Op::Teleport(_)) => "teleport",

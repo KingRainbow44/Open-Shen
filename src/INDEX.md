@@ -14,6 +14,8 @@ User-exposed code: the server binaries and the root `open-shen` crate, one folde
   - [ ] **In-game:** from the repository root, `OPEN_SHEN_PACK=$PWD/pack/7.2 docker compose -f
     src/docker-compose.yml up --build`, point the patched client at `http://127.0.0.1:8080` and
     log in; the avatar spawns.
+- `open-shen-admin/`: The admin server: the region's operator gRPC API, bearer tokens with
+  permission sets, TLS with a generated certificate, calls handed to the admin router.
 - `open-shen-client/`: The patch DLL `openshen.dll` the 7.2 client loads in place of its
   `Astrolabe.dll`: server key swap, signature check, SDK key, HTTP redirect.
 - `open-shen-dbgate/`: The dbgate server: the region's only door to player, block and home rows,

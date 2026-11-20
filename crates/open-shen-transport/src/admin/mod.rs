@@ -13,7 +13,7 @@ pub use crate::proto::{
     ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op, caller_info,
 };
 pub use nodes::{AdminNode, check_grant, op_node, required_nodes};
-pub use router::AdminRouter;
+pub use router::{AdminRouter, op_name};
 
 use crate::identity::{Region, ServerId};
 
