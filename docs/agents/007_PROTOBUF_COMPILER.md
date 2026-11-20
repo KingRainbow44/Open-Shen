@@ -348,8 +348,9 @@ base numbering a tunnel or `GamePayload` carries is the same in every build that
 `correlate.rs` works on a small view (names, numbers, shapes, options) that is built from the IR at
 build time and from a base descriptor set at runtime, so the runtime loader pairs by exactly these
 rules. 006's descriptors carry what the view needs beyond names and shapes: `MessageDescriptor::
-command` (the stable command id) and `FieldDescriptor::alts`. Shared messages are the ones the
-base crate's `SHARED_FILES` define (agent).
+command` (the stable command id), `MessageDescriptor::shared` (`Role::Shared`, so the reflective
+codec passes its unknown fields raw as the shared codec does) and `FieldDescriptor::alts`. Shared
+messages are the ones the base crate's `SHARED_FILES` define (agent).
 
 Missing things are not errors (warnings, counted in the summary):
 
@@ -1326,3 +1327,7 @@ Numbering is kept so the references above and in the progress notes stay valid.
   a 7.2 hit through decode, the tunnel both ways, the invoke router and encode, and was seen
   failing on the old codec. Byte identity holds for input in our encoder's field order with the
   unknown fields last; a client writing another order gets the same fields back, reordered.
+- [11-20-2026] (06:12:00) Review fix: `emit/dynamic.rs` emits `shared` on every `MessageDescriptor`
+  (the runtime loader copies it from the compiled set, version-only messages get false), so the
+  reflective path no longer tags a shared message's unknown fields with a version origin or wraps
+  them in `CARRIER_FIELD` (006).

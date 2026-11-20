@@ -85,6 +85,8 @@ impl WireType {
 }
 
 pub const MAX_FIELD_NUMBER: u32 = (1 << 29) - 1;
+/// Where the base codec carries a version's unknown fields, with the origin that numbered them.
+pub const CARRIER_FIELD: u32 = MAX_FIELD_NUMBER - 1;   // (agent)
 /// Deeper nesting is rejected; a hostile client could otherwise overflow the gate's stack.
 pub const RECURSION_LIMIT: u32 = 100;
 
@@ -192,6 +194,14 @@ impl UnknownFields {
     pub fn push(&mut self, field: UnknownField);
     pub fn encode(&self, out: &mut Vec<u8>);
     pub fn encoded_len(&self) -> usize;
+    // The version origin of the captured fields, 0 for base or a single numbering (agent).
+    pub fn origin(&self) -> u16;
+    pub fn set_origin(&mut self, origin: u16);
+    pub fn encode_for(&self, origin: u16, out: &mut Vec<u8>);
+    pub fn encoded_len_for(&self, origin: u16) -> usize;
+    pub fn encode_carried(&self, out: &mut Vec<u8>);
+    pub fn carried_len(&self) -> usize;
+    pub fn merge_carried(&mut self, r: &mut Reader<'_>) -> Result<(), DecodeError>;
 }
 ```
 
@@ -305,6 +315,7 @@ pub struct DescriptorSet {
 pub struct MessageDescriptor {
     pub name: Cow<'static, str>,          // base proto name, "SceneEntityInfo"
     pub command: Option<u16>,             // base command id, None off commands (agent)
+    pub shared: bool,                     // one numbering everywhere: unknowns pass raw (agent)
     pub fields: Cow<'static, [FieldDescriptor]>,
 }
 
@@ -754,3 +765,10 @@ None.
   `an_empty_set_takes_no_origin_and_base_fields_reach_no_version`,
   `carried_unknown_fields_come_back_with_their_origin`,
   `a_carried_origin_past_16_bits_fails_the_decode`, each seen failing on a `todo!()` stub first.
+- [11-20-2026] (06:12:00) Review fixes on the same branch: `MessageDescriptor` gained `shared`
+  (emitted from the compiler's `Role::Shared`, false for loaded version-only messages), and the
+  reflective codec neither tags, carries nor drops a shared message's unknown fields: it writes
+  them raw under every numbering, as the generated shared codec does. Before, a runtime-loaded
+  command holding a `Vector` sent the client field `CARRIER_FIELD` in place of the fields it
+  sent. The design blocks now show `CARRIER_FIELD`, the new `UnknownFields` methods and `shared`.
+  Test `shared_message_unknown_fields_cross_the_reflective_base_path_raw`, seen failing first.
