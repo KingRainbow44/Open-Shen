@@ -646,6 +646,9 @@ parent ability: no `remove_ability` sweep reaches it, and sync sends `parent_abi
   `delAvatarAndWeaponEntity`) runs official `clearAbilityComp`: every modifier goes through
   `remove_modifier`, `PoseParameters` and client instances are dropped, `init = Pending`, and the
   embryos are rebuilt from 1; `GlobalValues` and `ServerGlobalValues` stay, as official `init`.
+  Each removal pops its state, so all four guards (invincible slot 1, lock HP, no heal and limbo
+  slot 0) clear as their last state goes, as official `clearAllModifier`, whose
+  `ActorModifier::detach` calls `removeAbilityState` for each modifier.
 
 ### Sync to clients (`sync.rs`)
 
@@ -1318,3 +1321,15 @@ None.
   ten avatar groups (10000116, 10000119 to 10000122, 10000124 to 10000127, 10000130), and
   `HexenzirkelTopicExcelConfigData` lists twelve `avatarId`s. Also the unnamed ability key behind
   the `Hexenzirkel` condition (above).
+- [11-20-2026] (00:58:40) Human answer "match official (clear guard slots 1 and 0 only, not all
+  four)" checked against official 3.4; the code is unchanged and the question is reported back.
+  `clearAllModifier` calls `ActorModifier::detach` on every applied modifier, and `detach` calls
+  `removeAbilityState(state)` on the modifier's owner whenever the config has a state, the same
+  call `attach` made. `removeAbilityState` clears `is_invincible` slot 1, `is_lock_hp` slot 0 and
+  `is_lock_heal_hp` slot 0 when a count reaches 0, so a held `NoHeal` is cleared on leave too.
+  The two `containsState` checks after the loop (invincible slot 1, lock HP slot 0) only catch a
+  state whose modifier had no owner to detach from; `clearAbilityComp` then empties
+  `state_count_map_`, so `Limbo`, which official reads as a state, ends as well. Popping each
+  modifier's state, as `clear_abilities` does, is therefore already official, and the 04:25:05
+  line's "official clears only the invincible and lock HP slots" was a misreading. Clearing only
+  slots 1 and 0 would leave a `NoHeal` lock that official releases.
