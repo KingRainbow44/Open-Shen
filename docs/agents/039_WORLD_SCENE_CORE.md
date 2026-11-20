@@ -1075,7 +1075,7 @@ pub fn change_level_tag(world: &mut World, scene_id: SceneId, tag: LevelTagId)
 /// Official `SceneMiscComp`'s waiting cutscene, on the scene entity while it plays.
 #[derive(Component, Clone, Debug)]
 pub struct CutSceneWait { pub cutscene_id: u32, pub group_id: GroupId, pub waiting: BTreeSet<Uid>,
-                          timer: TimerId }
+                          pub wait: Duration, timer: TimerId }
 pub struct CutScene { pub group_id: GroupId, pub cutscene_id: u32, pub wait: Duration,
                       pub extra_param_list: Vec<CutSceneExtraParam> }
 pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
@@ -1098,10 +1098,12 @@ pub fn play_cut_scene(world: &mut World, scene: Entity, cutscene: CutScene)
   that group, loading it if registered (official `Scene::findGroup`): `param1` the cutscene id,
   `param2` 1 when finished and 0 on the timer, `source_name` the cutscene id (the 7.2 scripts
   filter `source = "790271301"` and test `evt.param2 == 1`).
-- Not built: official `onPlayerEnter`, which replays the cutscene for a player entering while
-  still waited on (alone) or counts them finished. Here `leave_scene` already counts a leaving
-  player finished, so only a player re-entering without leaving could hit it; the timer still
-  ends such a wait.
+- Every `SceneInitFinishReq`, a same-scene jump included (a terrain reload, a waypoint in the same
+  map), runs `player_entered` after the burst (official `Scene::playerEnter` calling
+  `SceneMiscComp::onPlayerEnter`). A player the wait still holds counts as finished, unless it is
+  the only one left: then the wait and its timer go and `play_cut_scene` runs again with the same
+  group, cutscene and wait and no extra params, so the scene gets a new `CutSceneBeginNotify` and
+  a fresh timer.
 
 ### Fixed-rate work
 
@@ -1353,7 +1355,9 @@ Unit tests:
   `the_timer_ends_a_waiting_cutscene_as_failed`,
   `another_cutscene_is_refused_while_one_waits`,
   `a_finish_for_another_cutscene_or_player_is_ignored`,
-  `a_player_leaving_the_scene_counts_as_finished`.
+  `a_player_leaving_the_scene_counts_as_finished`,
+  `a_waited_player_jumping_in_the_scene_counts_as_finished`,
+  `the_last_waited_player_jumping_in_the_scene_replays_the_cutscene`.
 - `persist.rs`: `owned_world_round_trips_through_its_part`,
   `moving_does_not_dirty_owned_world_but_is_saved`, `presence_round_trips_the_resume_flag`,
   `schema_matches_the_lock_file`.

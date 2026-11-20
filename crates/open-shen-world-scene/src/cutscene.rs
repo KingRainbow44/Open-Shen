@@ -21,6 +21,7 @@ pub struct CutSceneWait {
     pub cutscene_id: u32,
     pub group_id: GroupId,
     pub waiting: BTreeSet<Uid>,
+    pub wait: Duration,
     timer: TimerId,
 }
 
@@ -82,6 +83,7 @@ pub fn play_cut_scene(
         cutscene_id: cutscene.cutscene_id,
         group_id: cutscene.group_id,
         waiting: players_in_scene(world, scene).into_iter().collect(),
+        wait: cutscene.wait,
         timer,
     };
     world.entity_mut(scene).insert(wait);
@@ -113,6 +115,40 @@ pub(crate) fn player_left(world: &mut World, scene: Entity, uid: Uid) {
         return;
     };
     finish(world, scene, uid, cutscene_id);
+}
+
+/// Official `onPlayerEnter`, same-scene jumps included: the last one waited on replays it.
+pub(crate) fn player_entered(world: &mut World, scene: Entity, uid: Uid) {
+    let Some(wait) = world.get::<CutSceneWait>(scene) else {
+        return;
+    };
+    if !wait.waiting.contains(&uid) {
+        return;
+    }
+    if wait.waiting.len() > 1 {
+        let cutscene_id = wait.cutscene_id;
+        finish(world, scene, uid, cutscene_id);
+        return;
+    }
+
+    let wait = world
+        .entity_mut(scene)
+        .take::<CutSceneWait>()
+        .expect("the wait was read just above");
+    cancel(world, wait.timer);
+
+    let replay = CutScene {
+        group_id: wait.group_id,
+        cutscene_id: wait.cutscene_id,
+        wait: wait.wait,
+        extra_param_list: Vec::new(),
+    };
+    if let Err(error) = play_cut_scene(world, scene, replay) {
+        debug!(
+            "{uid} entered, but cutscene {} did not replay: {error}",
+            wait.cutscene_id
+        );
+    }
 }
 
 /// Official -1 for another cutscene or a player not waited on; nothing is sent either way.
@@ -170,6 +206,7 @@ mod tests {
     use open_shen_types::SceneId;
 
     use super::*;
+    use crate::tags::{SceneTagOp, TagOp, set_scene_tag};
     use crate::testing::{self, Harness};
 
     const CUTSCENE: u32 = 790_271_301;
@@ -329,6 +366,64 @@ mod tests {
         let wait = harness.world.get::<CutSceneWait>(scene).unwrap();
         assert_eq!(wait.waiting, [testing::OWNER].into());
         assert!(harness.sent::<CutSceneEndNotify>().is_empty());
+    }
+
+    fn reload_terrain(harness: &mut Harness) {
+        let loading = SceneTagOp {
+            tag: testing::LOADING_TAG,
+            op: TagOp::Add,
+        };
+        set_scene_tag(&mut harness.world, SceneId(3), loading).unwrap();
+        harness.clear_sent();
+    }
+
+    #[test]
+    fn a_waited_player_jumping_in_the_scene_counts_as_finished() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        harness.add_player(GUEST);
+        harness.arrive_until_init(GUEST);
+        harness.done_and_post(GUEST);
+        let scene = harness.big_world();
+        play_cut_scene(&mut harness.world, scene, cutscene(60)).unwrap();
+        reload_terrain(&mut harness);
+
+        harness.ready_and_init(testing::OWNER);
+        let wait = harness.world.get::<CutSceneWait>(scene).unwrap();
+        assert_eq!(wait.waiting, [GUEST].into());
+        assert!(harness.sent::<CutSceneBeginNotify>().is_empty());
+        finish(&mut harness, GUEST, CUTSCENE);
+
+        ended(&mut harness, scene, CutSceneOutcome::Finished);
+    }
+
+    #[test]
+    fn the_last_waited_player_jumping_in_the_scene_replays_the_cutscene() {
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let scene = harness.big_world();
+        play_cut_scene(&mut harness.world, scene, cutscene(60)).unwrap();
+        advance(&mut harness.world, Duration::from_secs(30));
+        reload_terrain(&mut harness);
+
+        harness.ready_and_init(testing::OWNER);
+
+        let begin = CutSceneBeginNotify {
+            cutscene_id: CUTSCENE,
+            is_wait_others: true,
+            ..CutSceneBeginNotify::default()
+        };
+        let to = Recipient::Scene {
+            scene,
+            except: None,
+        };
+        assert_eq!(harness.sent::<CutSceneBeginNotify>(), [(to, begin)]);
+        let wait = harness.world.get::<CutSceneWait>(scene).unwrap();
+        assert_eq!(wait.waiting, [testing::OWNER].into());
+        advance(&mut harness.world, Duration::from_secs(59));
+        assert!(harness.sent::<CutSceneEndNotify>().is_empty());
+        advance(&mut harness.world, Duration::from_secs(1));
+        ended(&mut harness, scene, CutSceneOutcome::TimedOut);
     }
 
     #[test]
