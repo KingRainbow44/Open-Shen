@@ -763,10 +763,10 @@ mod tests {
 
     #[test]
     fn a_preset_world_carries_the_team_limits() {
-        let game = sections("[player.teams]\ndefault_teams = 3\nmax_teams = 10\n");
+        let game = sections("[player.teams]\nmax_teams = 10\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
         let expected = TeamLimits {
-            default_teams: 3,
+            default_teams: 4,
             max_teams: 10,
         };
         assert_eq!(resource::<TeamLimits>(&preset), expected);

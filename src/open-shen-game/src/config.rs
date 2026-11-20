@@ -787,8 +787,10 @@ fn check_teams(section: TeamsSection) -> Result<(), ConfigError> {
         key,
         detail,
     };
-    if section.default_teams == 0 {
-        return Err(invalid("default_teams", "must be at least 1".into()));
+    // Official `isFormalTeam` is `team_id <= 4`, and saves keep the born presets.
+    if section.default_teams != 4 {
+        let detail = "formal teams are fixed at 4".into();
+        return Err(invalid("default_teams", detail));
     }
     if section.max_teams < section.default_teams {
         let detail = format!("{} is below default_teams", section.max_teams);
@@ -1197,14 +1199,16 @@ check_every_ms = 5000
     }
 
     #[test]
-    fn the_team_section_refuses_no_formal_team_and_fewer_teams_than_formal() {
+    fn the_team_section_refuses_other_than_four_formal_teams_and_fewer_teams_than_formal() {
         let refused = |extra: &str| match load(extra) {
             Err(ConfigError::Invalid { path, key, .. }) => (path, key),
             other => panic!("expected an invalid team section, got {other:?}"),
         };
-        let zero = refused("[game.player.teams]\ndefault_teams = 0\n");
-        assert_eq!(zero, ("game.player.teams".into(), "default_teams"));
-        let short = refused("[game.player.teams]\ndefault_teams = 5\nmax_teams = 4\n");
+        for formal in [0, 3, 5] {
+            let odd = refused(&format!("[game.player.teams]\ndefault_teams = {formal}\n"));
+            assert_eq!(odd, ("game.player.teams".into(), "default_teams"));
+        }
+        let short = refused("[game.player.teams]\nmax_teams = 3\n");
         assert_eq!(short, ("game.player.teams".into(), "max_teams"));
         assert!(load("[game.player.teams]\ndefault_teams = 4\nmax_teams = 4\n").is_ok());
     }
