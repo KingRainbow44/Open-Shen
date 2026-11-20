@@ -927,16 +927,19 @@ pub enum TideState { Running, Paused, Finished }
 pub fn start_tide(world: &mut World, group: Entity, index: u32, configs: Vec<ConfigId>,
     total: u32, min_alive: u32, max_alive: u32) -> Result<(), GroupError>;
 /// The plan also returns the advanced round-robin cursor (agent: skipped ids move it too).
-pub(crate) struct TidePlan { pub configs: Vec<ConfigId>, pub next: usize }
+pub(crate) struct TidePlan { pub configs: Vec<ConfigId>, pub next: usize, pub finish: bool }
 pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan;   // pure, tested
 ```
 
 `tide_spawn_plan` (official `checkAndAddTideMonster`): when running and `alive < min_alive`, take
-config ids round-robin from `next`, skipping ids already alive, until `alive == max_alive` or
-`created == total`, at most 100 per call. Each spawn raises `MONSTER_TIDE_CREATE { source_name:
-index, param1: config id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index,
-param1: killed }` and refills; when `killed == total` the tide finishes and raises
-`MONSTER_TIDE_OVER { source_name: index }`. Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
+config ids round-robin from `next`, skipping ids already alive, until `alive == max_alive`, at
+most 100 per call; reaching `created == total` (total not 0) below `max_alive` sets `finish`
+instead of spawning. Each spawn raises `MONSTER_TIDE_CREATE { source_name: index, param1: config
+id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index, param1: killed }`, and
+a running tide refills. A fill whose plan says `finish` (after its spawns) calls `finish_tide`
+with `end_type` 0, as official: so `MONSTER_TIDE_OVER` comes once the last of the total has
+spawned and the live count drops below `min_alive`, possibly with members still alive (human,
+2026-11-19: official timing). Pool tides (`EVENT_POOL_MONSTER_TIDE_*`) are later
 (M7+, activity content).
 
 A tide is "held" until it is finished with no member alive (official deletes it then, through
@@ -1416,7 +1419,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_failed_build_despawns_the_seeded_placeholder`.
 - `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
   `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
-  `a_tide_finishes_when_every_monster_is_killed`.
+  `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min`,
+  `a_tide_finishes_when_every_monster_is_killed`,
+  `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
   `a_monster_entering_a_source_2_region_raises_no_enter`,
@@ -1948,3 +1953,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `DynamicGroups` registrations stay. Tests
   `a_reset_reloads_a_wanted_instance_group_without_its_state` and
   `a_reset_recovers_only_the_groups_dead_in_its_scene`.
+- [11-20-2026] (00:41:10) On `fix/world-group-official-batch`, human answer (2026-11-19) "official
+  timing" for the tide finish: `tide_spawn_plan` sets `finish` where official
+  `checkAndAddTideMonster` calls `finishMonsterTide(index, 0)` (total spawned, live count below
+  `min_alive` and `max_alive`), and the fill calls `finish_tide`; a death no longer finishes on
+  `killed == total`. Tests
+  `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min` and
+  `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`, seen failing first.
+  Found, not changed: official `MONSTER_TIDE_CREATE` carries `param1` the created count and
+  `param2` the fill count, not the config id.
