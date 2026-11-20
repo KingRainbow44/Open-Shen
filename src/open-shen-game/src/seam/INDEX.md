@@ -32,7 +32,7 @@ and info hooks, and the moderation callout.
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
-  - [ ] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
+  - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
