@@ -217,12 +217,14 @@ refused the text (official handlers). A birthday can be set once
 (`BIRTHDAY_CANNOT_BE_SET_TWICE`). The head image must be an owned avatar (any avatar id the roster
 holds, 056 `avatar::by_id`; official `PlayerSocialComp::onSetPlayerHeadImage`, else
 `CAN_NOT_FIND_AVATAR`; an avatar 056 hides counts as not owned), with that avatar's costume and
-the picture kept; base `SetPlayerHeadImageReq` carries only the avatar id (the official 3.4 field),
-so no picture is checked here. The modern request carries only `profile_picture_id`
-(Starlight-Protocol V70: command 1163, field 4); the 7.2 request's command id and field number are
-unrecovered, and base has no `profile_picture_id` field, so that path waits on the protocol
-repository. Any profile
-change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
+the picture kept. The modern request carries only `profile_picture_id` (Starlight-Protocol V70:
+command 1163, field 4; the 7.2 client: command 22526, field 3), which base
+`SetPlayerHeadImageReq` holds as field 2 beside the 3.4 `avatar_id`; the handler reads only
+`avatar_id` today, so a 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR` until the picture
+path (official `setProfilePicture`) is built. The special pictures the profile picture page lists
+come from `GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and
+27386, list at 5), which nothing answers yet. Any profile change rebuilds `PlayerCard` and emits
+`PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
@@ -1562,3 +1564,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   in `basic/mod.rs` (agent pick, kept): official 3.4 keeps `cur_persist_stamina_` in
   `PlayerBasicComp` and starts it at `getMaxStamina` in `onFirstLogin`, and world-combat's
   `set_limit` runs only after the login burst has read `Stamina`.
+- [11-19-2026] (23:12:04) From 009's third static recovery and its review fixes: base
+  `SetPlayerHeadImageReq` gains `profile_picture_id` (2), which the 7.2 client sends alone on 22526
+  at 3, and base gains `GetProfilePictureDataReq` and `GetProfilePictureDataRsp` (1734, 1735; 7.2
+  21907 and 27386, `special_profile_picture_list` at 5). Not built here: `on_set_head_image` still
+  reads only `avatar_id`, so every 7.2 picture change is refused with `CAN_NOT_FIND_AVATAR`, and
+  nothing answers `GetProfilePictureDataReq`; both belong to the profile picture work in
+  player-core. The design above is corrected to match.
