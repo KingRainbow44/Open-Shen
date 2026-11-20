@@ -341,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_arriving_resumes_the_hosts_paused_clock() {
+    fn a_spawned_guest_resumes_the_hosts_paused_clock() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
@@ -373,6 +373,37 @@ mod tests {
 
     fn fielded(world: &World) -> &[Entity] {
         &world.resource::<FieldAvatars>().0
+    }
+
+    #[test]
+    fn a_scene_team_change_reaches_the_field_through_the_route() {
+        let (registry, mut world, host) = settled_host();
+        let avatar = field(&mut world, host, 0);
+        emit(&mut world, SceneTeamChanged { uid: HOST });
+        testing::emitted::<SceneTeamChanged>(&mut world, &registry);
+
+        assert!(fielded(&world).contains(&avatar));
+    }
+
+    #[test]
+    fn leaving_a_scene_drops_the_players_field_through_the_route() {
+        let (registry, mut world, host) = settled_host();
+        let avatar = field(&mut world, host, 0);
+        emit(&mut world, SceneTeamChanged { uid: HOST });
+        testing::emitted::<SceneTeamChanged>(&mut world, &registry);
+        assert!(fielded(&world).contains(&avatar));
+
+        world.despawn(avatar);
+        world.entity_mut(host).remove::<ScenePresence>();
+
+        let left = LeftScene {
+            uid: HOST,
+            scene_id: SceneId(3),
+        };
+        emit(&mut world, left);
+        testing::emitted::<LeftScene>(&mut world, &registry);
+
+        assert!(!fielded(&world).contains(&avatar));
     }
 
     #[test]
