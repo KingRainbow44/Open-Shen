@@ -6,6 +6,7 @@ use tokio::time::MissedTickBehavior;
 use tracing::debug;
 
 use super::service::{MailService, bins, loaded};
+use crate::metrics;
 use crate::service::Fail;
 
 /// Resends the appends of claims left `Claiming` every `every`, until each settles.
@@ -25,6 +26,7 @@ pub(super) async fn settle_stuck(service: &MailService) {
             debug!("stuck mail claim of uid {} stays: {}", uid.0, fail.reason);
         }
     }
+    metrics::claims_waiting(service.stuck_uids().len());
 }
 
 /// One try per round; a uid leaves the set once its stored mailbox holds no `Claiming` mail.
@@ -37,6 +39,7 @@ async fn settle(service: &MailService, uid: Uid) -> Result<(), Fail> {
     service.save_if_changed(uid, &mut guard, mailbox).await?;
     if !claiming {
         service.unstick(uid);
+        metrics::claim_settled();
     }
 
     let mut changed = settled.confirmed;

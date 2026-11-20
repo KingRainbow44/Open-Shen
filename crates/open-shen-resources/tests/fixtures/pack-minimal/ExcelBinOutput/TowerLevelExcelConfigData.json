@@ -1,0 +1,1 @@
+[{"conds": [{"argumentList": [1, 60], "towerCondType": "TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN"}], "dungeonId": 901, "levelGroupId": 91, "levelId": 9101, "levelIndex": 1, "monsterLevel": 10, "towerBuffConfigStrList": ["1:100"]}]

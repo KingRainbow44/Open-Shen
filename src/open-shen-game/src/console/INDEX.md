@@ -28,8 +28,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     one.
   - [ ] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
-- `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`)
-  and their parsers into `AdminOp`.
+- `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
+  `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command.
+  - [ ] **In-game:** on an account still in the opening quests, run `openstate all`; the Paimon
+    menu, chat and the menu's other buttons show at once, and stay after a relog.
   - [ ] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [ ] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count

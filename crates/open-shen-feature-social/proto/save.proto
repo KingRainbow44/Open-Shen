@@ -1,0 +1,9 @@
+syntax = "proto3";
+package open_shen.feature_social;
+
+// The `feature-social/showcase` part; both lists keep the client's display order.
+message ShowcaseCompBin {
+  repeated uint32 avatars = 1;
+  bool show_avatar_details = 2;
+  repeated uint32 name_cards = 3;
+}

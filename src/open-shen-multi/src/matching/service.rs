@@ -1,0 +1,372 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+use open_shen_transport::catalogue::game;
+use open_shen_transport::proto::{
+    AddMatchUnitReq, AddMatchUnitRsp, ConfirmMatchReq, ConfirmMatchRsp, MatchMemberNotify,
+    MatchResultNotify, RemoveMatchUnitReq, RemoveMatchUnitRsp, SyncMatchUnitReq, SyncMatchUnitRsp,
+};
+use open_shen_transport::{Broker, Context, ServerId};
+use open_shen_types::{Retcode, Uid, UnixMillis};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+use tracing::{debug, warn};
+
+use super::bin::{Clock, notifies};
+use super::pool::{MatchEffect, MatchError, Pool, RemoveReason};
+use super::unit::{GcgUnit, MatchKind, MatchPlayer, MatchUnit, PoolRules};
+use crate::config::MatchConfig;
+use crate::service::Fail;
+
+/// The pools of every match kind and the game each queued player is on.
+pub(super) struct MatchService {
+    broker: Broker,
+    config: MatchConfig,
+    pools: BTreeMap<MatchKind, Pool>,
+    games: HashMap<Uid, ServerId>,
+    rng: StdRng,
+}
+
+impl MatchService {
+    pub(super) fn new(broker: Broker, config: MatchConfig) -> Self {
+        Self {
+            broker,
+            config,
+            pools: BTreeMap::new(),
+            games: HashMap::new(),
+            rng: StdRng::seed_from_u64(rand::random()),
+        }
+    }
+
+    pub(super) fn add(
+        &mut self,
+        request: AddMatchUnitReq,
+        game: ServerId,
+    ) -> Result<AddMatchUnitRsp, Fail> {
+        let Some(kind) = MatchKind::from_bin(request.kind, request.target_id) else {
+            return Err(Fail::bad_request(format!("match kind {:?}", request.kind)));
+        };
+        let mut players: Vec<MatchPlayer> = request
+            .players
+            .into_iter()
+            .map(|info| MatchPlayer::from_bin(info, game))
+            .collect();
+        if players.is_empty() {
+            return Err(Fail::bad_request("a match unit without players"));
+        }
+        let distinct: HashSet<Uid> = players.iter().map(|player| player.uid).collect();
+        if distinct.contains(&Uid(0)) || distinct.len() < players.len() {
+            return Err(Fail::bad_request(
+                "a match unit with a zero or repeated uid",
+            ));
+        }
+        let Some(rules) = self.rules(kind) else {
+            return Ok(refused(Retcode::MP_MATCH_PLAY_NOT_OPEN));
+        };
+        if let Some(queued) = self.queued(&players) {
+            debug!("{queued} is already matching");
+            return Ok(refused(Retcode::MATCH_ALREADY_IN_MATCH));
+        }
+
+        let now = now();
+        let host = players.remove(0);
+        let mut unit = MatchUnit::new(kind, host, players, request.wants_host, now);
+        unit.gcg = request.gcg.map(|deck| GcgUnit {
+            deck: deck.deck,
+            ai_deck: Some(deck.ai_deck_id).filter(|&id| id != 0),
+            ai_after: None,
+        });
+        let uids: Vec<(Uid, ServerId)> = unit.players.iter().map(|p| (p.uid, p.game)).collect();
+        let pool = self
+            .pools
+            .entry(kind)
+            .or_insert_with(|| Pool::new(kind, rules));
+        let effects = match pool.add(unit, now) {
+            Ok(effects) => effects,
+            Err(error) => return Ok(refused(retcode(&error))),
+        };
+
+        self.games.extend(uids);
+        let estimate = effects.iter().find_map(|effect| match effect {
+            MatchEffect::Started { estimate, .. } => Some(*estimate),
+            _ => None,
+        });
+        Ok(AddMatchUnitRsp {
+            estimate_ms: estimate.map_or(0, millis),
+            ..AddMatchUnitRsp::default()
+        })
+    }
+
+    pub(super) async fn remove(
+        &mut self,
+        request: RemoveMatchUnitReq,
+    ) -> Result<RemoveMatchUnitRsp, Fail> {
+        let Some(reason) = RemoveReason::from_bin(request.reason) else {
+            return Err(Fail::bad_request(format!(
+                "remove reason {:?}",
+                request.reason
+            )));
+        };
+
+        let uid = Uid(request.uid);
+        let removed = self.in_pool(uid, |pool, _| pool.remove(uid, reason)).await;
+        Ok(RemoveMatchUnitRsp {
+            retcode: removed.0,
+            ..RemoveMatchUnitRsp::default()
+        })
+    }
+
+    pub(super) async fn confirm(&mut self, request: ConfirmMatchReq) -> ConfirmMatchRsp {
+        let uid = Uid(request.uid);
+        let agree = request.agree;
+        let confirmed = self
+            .in_pool(uid, |pool, now| pool.confirm(uid, agree, now))
+            .await;
+
+        ConfirmMatchRsp {
+            retcode: confirmed.0,
+            ..ConfirmMatchRsp::default()
+        }
+    }
+
+    pub(super) fn member(&mut self, notify: &MatchMemberNotify) {
+        let (host, uid) = (Uid(notify.host_uid), Uid(notify.uid));
+        let Some(pool) = self.pools.values_mut().find(|pool| pool.has_unit(host)) else {
+            debug!("member report for {uid} in {host}'s world, which is not matching");
+            return;
+        };
+
+        if let Err(error) = pool.member(host, uid, notify.joined) {
+            debug!("member report for {uid} dropped: {error}");
+            return;
+        }
+        if let Some(&game) = self.games.get(&host).filter(|_| notify.joined) {
+            self.games.insert(uid, game);
+        }
+    }
+
+    pub(super) fn sync(&mut self, request: SyncMatchUnitReq, game: ServerId) -> SyncMatchUnitRsp {
+        let uid = Uid(request.uid);
+        let players: Vec<MatchPlayer> = request
+            .players
+            .into_iter()
+            .map(|info| MatchPlayer::from_bin(info, game))
+            .collect();
+        let Some(pool) = self.pools.values_mut().find(|pool| pool.has_unit(uid)) else {
+            return SyncMatchUnitRsp {
+                retcode: Retcode::MATCH_NOT_IN_MATCH.0,
+                ..SyncMatchUnitRsp::default()
+            };
+        };
+
+        let uids: Vec<Uid> = players.iter().map(|player| player.uid).collect();
+        if let Err(error) = pool.sync(uid, players, now()) {
+            warn!("sync for {uid} refused: {error}");
+        }
+        for uid in uids {
+            if let Some(known) = self.games.get_mut(&uid) {
+                *known = game;
+            }
+        }
+
+        SyncMatchUnitRsp::default()
+    }
+
+    /// Each unit node reports offline leaves its pool as `Logout`.
+    pub(super) async fn offline(&mut self, uids: Vec<Uid>) {
+        for uid in uids {
+            if self.pools.values().any(|pool| pool.has_unit(uid)) {
+                self.in_pool(uid, |pool, _| pool.remove(uid, RemoveReason::Logout))
+                    .await;
+            }
+        }
+    }
+
+    /// One official `dealMatch` pass over every pool.
+    pub(super) async fn tick(&mut self) {
+        let now = now();
+        let mut effects = Vec::new();
+        for (&kind, pool) in &mut self.pools {
+            let ticked = pool.tick(now, &mut self.rng);
+            effects.extend(ticked.into_iter().map(|effect| (kind, effect)));
+        }
+
+        self.push(effects, now).await;
+        self.pools.retain(|_, pool| !pool.is_idle());
+        self.forget_unqueued();
+    }
+
+    /// Keeps a game only for players a pool still holds; a pass's own pushes already went out.
+    fn forget_unqueued(&mut self) {
+        let held: HashSet<Uid> = self.pools.values().flat_map(Pool::players).collect();
+        self.games.retain(|uid, _| held.contains(uid));
+    }
+
+    /// Runs `operate` on the pool holding `uid`'s unit and pushes what it caused.
+    async fn in_pool(
+        &mut self,
+        uid: Uid,
+        operate: impl FnOnce(&mut Pool, Instant) -> Result<Vec<MatchEffect>, MatchError>,
+    ) -> Retcode {
+        let now = now();
+        let Some((&kind, pool)) = self.pools.iter_mut().find(|(_, pool)| pool.has_unit(uid)) else {
+            return Retcode::MATCH_NOT_IN_MATCH;
+        };
+
+        match operate(pool, now) {
+            Ok(effects) => {
+                let effects = effects.into_iter().map(|effect| (kind, effect)).collect();
+                self.push(effects, now).await;
+                Retcode::SUCC
+            }
+            Err(error) => {
+                debug!("match call for {uid} refused: {error}");
+                retcode(&error)
+            }
+        }
+    }
+
+    /// Publishes each notify to the player's game.
+    async fn push(&mut self, effects: Vec<(MatchKind, MatchEffect)>, now: Instant) {
+        let clock = Clock {
+            now,
+            unix: UnixMillis::now(),
+        };
+        for (kind, effect) in effects {
+            for notify in notifies(&effect, kind, clock) {
+                self.publish(Uid(notify.uid), &notify).await;
+            }
+        }
+    }
+
+    async fn publish(&self, uid: Uid, notify: &MatchResultNotify) {
+        let Some(&game) = self.games.get(&uid) else {
+            debug!("no game known for {uid}; match result dropped");
+            return;
+        };
+
+        let route = self.broker.topic_to(&game::MATCH_RESULT, game);
+        let published = self
+            .broker
+            .publish(&route, notify, &Context::for_player(uid))
+            .await;
+        if let Err(error) = published {
+            warn!("match result for {uid} not published: {error}");
+        }
+    }
+
+    /// The first player found in any pool already.
+    fn queued(&self, players: &[MatchPlayer]) -> Option<Uid> {
+        let uids = players.iter().map(|player| player.uid);
+        uids.into_iter()
+            .find(|&uid| self.pools.values().any(|pool| pool.holds(uid)))
+    }
+
+    /// Dungeons only: the other kinds need table data multi does not load, or a duel host.
+    fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
+        let MatchKind::Dungeon(_) = kind else {
+            return None;
+        };
+
+        let config = &self.config;
+        Some(PoolRules {
+            max_players: DUNGEON_PLAYERS,
+            guest_confirm: Duration::from_millis(config.guest_confirm_ms),
+            rematch_limit: config.rematch_limit,
+            slot: Duration::from_millis(config.slot_ms),
+            host_timeout: Duration::from_millis(config.host_timeout_ms),
+            sync_timeout: Duration::from_millis(config.sync_timeout_ms),
+            team_confirm: Duration::from_millis(config.gcg_team_confirm_ms),
+            new_player: None,
+        })
+    }
+}
+
+/// Official `DungeonMatchUnit::initMaxPlayers` for any dungeon but a `DUNGEON_CHESS` one.
+const DUNGEON_PLAYERS: u8 = 4;
+
+fn now() -> Instant {
+    tokio::time::Instant::now().into_std()
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+fn refused(retcode: Retcode) -> AddMatchUnitRsp {
+    AddMatchUnitRsp {
+        retcode: retcode.0,
+        ..AddMatchUnitRsp::default()
+    }
+}
+
+fn retcode(error: &MatchError) -> Retcode {
+    match error {
+        MatchError::TooManyPlayers(..) => Retcode::MP_MATCH_FULL,
+        MatchError::AlreadyQueued(_) => Retcode::MATCH_ALREADY_IN_MATCH,
+        MatchError::NoSuchUnit(_) => Retcode::MATCH_NOT_IN_MATCH,
+        MatchError::NotConfirming(_) | MatchError::NotHosting(_) => Retcode::FAIL,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo, MatchRemoveReason};
+    use open_shen_transport::{FailStatus, InProcessBus, ServiceKind};
+
+    use super::*;
+    use crate::mail::fake::broker;
+
+    fn service() -> MatchService {
+        let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
+        MatchService::new(multi, MatchConfig::default())
+    }
+
+    fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
+        let players = uids
+            .iter()
+            .map(|&uid| MatchPlayerInfo {
+                uid,
+                ..MatchPlayerInfo::default()
+            })
+            .collect();
+        AddMatchUnitReq {
+            kind: MatchKindBin::DUNGEON,
+            target_id,
+            players,
+            ..AddMatchUnitReq::default()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_unit_with_a_repeated_or_zero_uid_is_a_bad_request() {
+        let mut service = service();
+        let game = ServerId::new(4).unwrap();
+
+        for uids in [&[1, 1][..], &[0][..], &[1, 0][..]] {
+            let added = service.add(dungeon(uids, 5101), game);
+            assert!(
+                matches!(&added, Err(fail) if fail.status == FailStatus::BadRequest),
+                "{uids:?}: {added:?}"
+            );
+        }
+        assert!(service.pools.is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_pass_drops_pools_left_without_units_or_wait_samples() {
+        let mut service = service();
+        let game = ServerId::new(4).unwrap();
+        service.add(dungeon(&[1], 5101), game).unwrap();
+        service.add(dungeon(&[2, 3, 4, 5, 6], 5102), game).unwrap();
+
+        let cancel = RemoveMatchUnitReq {
+            uid: 1,
+            reason: MatchRemoveReason::CANCELLED,
+            ..RemoveMatchUnitReq::default()
+        };
+        service.remove(cancel).await.unwrap();
+        service.tick().await;
+        assert!(service.pools.is_empty(), "{:?}", service.pools.keys());
+    }
+}

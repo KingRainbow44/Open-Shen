@@ -33,6 +33,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_mail::PLUGIN,
         #[cfg(feature = "feature-social")]
         open_shen_feature_social::PLUGIN,
+        #[cfg(feature = "feature-tower")]
+        open_shen_feature_tower::PLUGIN,
     ]
 }
 

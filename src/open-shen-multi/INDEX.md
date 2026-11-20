@@ -25,16 +25,27 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     events list, and once the entry is removed it is gone.
 - `src/blobs.rs`: `BlobStore`, the typed client for dbgate's `R.dbgate.multi.*` (load, load all,
   save at `version + 1`, delete, the 1 MiB cap); `BlobKind`, `Versioned`, `StoreError`.
+- `src/blueprint/index.rs`: `ShareCode` (ten ASCII digits, zero padded, the record key) and the
+  256 KiB layout cap.
+- `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup` and
+  `blueprint.delete` on partition 0.
+- `src/blueprint/service.rs`: `BlueprintService`: publish (a random free key, redrawn when taken,
+  deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`) and
+  owner-only delete over `BlobKind::Blueprint`, no cache.
+  - [ ] **In-game:** once the game glue sends blueprint calls, publish a home blueprint on
+    account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
-  cap), `[multi.mail]` (`MailConfig`) and `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps, chat history and text limit, `friend_caps_at_ask`), `load_config` and its checks; `[broker]
+  cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
+  blacklist caps, chat history and text limit, `friend_caps_at_ask`) and `[multi.match]`
+  (`MatchConfig`: the official match timings), `load_config` and its checks; `[broker]
   heartbeat_interval_ms` as `heartbeat_interval`.
   - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
     7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
     (`200, 50, 50, 30, 50, 10`) it matches.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail, social
-  and offline services, the calendar on partition 0, node presence with the `services` and
-  `partitions` endpoints) and `MultiError`.
+  and offline services, the calendar, the blueprint index, the co-op directory and the match
+  pools on partition 0, node presence with the `services` and `partitions` endpoints) and
+  `MultiError`.
   - [ ] **In-game:** start the region and a multi with `services = ["mail"]`, log in; node's
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
@@ -67,6 +78,35 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
     login, and an account created afterwards does not.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
+- `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
+  and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
+- `src/matching/mod.rs`: `start`: serves the `match.unit.*` subjects on partition 0 through one
+  actor with a 1 s match pass.
+- `src/matching/pool.rs`: `Pool`, one official match pool: host and guest placement (world level,
+  room, blacklists, the 20-host sample, official 3.4's new player comparator), slots, finish,
+  timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general and
+  card game) with their confirm, dismissal and AI seat; `MatchEffect`, `RemoveReason`,
+  `MatchError`.
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, the other kinds
+  refused until their table data or duel host exists; a pool left idle dropped after each pass),
+  unit checks (players, distinct non-zero uids), the game of each queued player, and
+  `MatchResultNotify` pushes to it.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Clients A, B, C each start co-op matching for the same domain; one becomes the host and the
+    other two get the confirm prompt; after they accept, they load into the host's world, the
+    host opens the domain team at the entrance, and all three enter together.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription. In
+    the same setup, C declines; C's matching stops and the host keeps matching.
+- `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
+  `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
+- `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and
+  partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
+  service and partition, pushes and the calendar revision.
+- `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample, expiry) and `start`, the
+  `mp.status.*` actor on partition 0.
+  - [ ] **In-game:** waits on 033's mp status publish. Set world to "enter freely" on client A;
+    client B opens the co-op list and sees A with the right level and name card; B joins and A's
+    world shows two players.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
@@ -79,11 +119,12 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/partition.rs`: The served partition list and the count check against node's server list.
 - `src/proto.rs`: Includes the generated `open_shen.multi.rs`; lock and golden-byte tests.
 - `src/push.rs`: `Pusher` and `Pushed`: one `R.node.player.locate`, then a publish to the game the
-  player is online on; saving and pending players count as offline.
+  player is online on; saving and pending players count as offline, a refused locate as a drop.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
-  `serve_rpc` (a partition subject served under the in-flight cap) and `serve_topic` (a
-  queue-group topic that waits for a permit).
+  `serve_rpc` (a partition subject served under the in-flight cap), `serve_topic` (a
+  queue-group topic that waits for a permit) and `serve_topic_in_order` (one message at a time,
+  in delivery order).
 - `src/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
   load on miss, `lock_pair` in key order, the idle sweep.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
@@ -101,7 +142,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/social/service.rs`: `SocialService`: the partition owner check, pair operations (the
   higher half locally or through `peer.apply` resent on a timeout, the lower record saved last),
   remark, unblock, briefs with `brief.peek`, chat send, pull and read (friends only)
-  and recent with `chat.peek`, write-through saves and `SocialPushNotify` pushes.
+  and recent with `chat.peek`, a brief older than the stored one dropped, write-through saves and
+  `SocialPushNotify` pushes.
   - [ ] **In-game:** with two clients on two game servers, A asks B to be friends; B sees the
     request at once, accepts, and both friend lists show each other online.
   - [ ] **In-game:** with A and B friends on different game servers, A sends B a private
@@ -116,6 +158,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
     partitions become friends and chat; both lists and both histories match, and after
     restarting one multi both still do.
+- `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
+  and its offline players sent to the directory and the pools.
 - `tests/run.rs`: `run` on the in-process broker against a stub node: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
   partitions only.

@@ -9,6 +9,8 @@ in `src/`.
 
 ---
 
+- `open-shen-admin-api/`: The admin server's gRPC schema, `open_shen.admin.v1`, with its prost
+  and tonic code; shared by the admin server and the CLI only.
 - `open-shen-bootstrap/`: Process plumbing every server binary shares: TOML config with
   environment overlay, logging, metrics, signal shutdown, HTTP serving.
 - `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to
@@ -22,8 +24,10 @@ in `src/`.
   forge points, combine and conversion.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
-- `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
-  chat to it and its history.
+- `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the
+  showcase and private chat through multi, and the server contact in every friend list.
+- `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,
+  the monthly rollover, team select, floor star chests, the record handbook.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.

@@ -885,6 +885,42 @@ mod tests {
     }
 
     #[test]
+    fn a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        grant(&mut harness, avatar, AbilitySource::Talent, vec![SHIELD]);
+        grant(&mut harness, avatar, AbilitySource::SkillDepot, vec![SWORD]);
+        harness.world.get_mut::<Abilities>(avatar).unwrap().init = InitState::Finished;
+
+        grant(
+            &mut harness,
+            avatar,
+            AbilitySource::SkillDepot,
+            vec![GRANTED],
+        );
+
+        assert_eq!(
+            names(&harness, avatar),
+            [
+                (1, AVATAR_CONFIG_ABILITY, Origin::Config),
+                (2, DEFAULT_AVATAR_ABILITY, Origin::Default),
+                (3, SHIELD, Origin::Granted),
+                (5, GRANTED, Origin::Granted)
+            ]
+        );
+        let sent = harness.sent::<AbilityChangeNotify>();
+        assert_eq!(sent.len(), 1);
+        let embryos = &sent[0]
+            .1
+            .ability_control_block
+            .as_ref()
+            .unwrap()
+            .ability_embryo_list;
+        assert_eq!(embryos.last().unwrap().ability_name_hash, GRANTED.0);
+    }
+
+    #[test]
     fn a_removed_grant_removes_its_instance() {
         let mut harness = Harness::new();
         let avatar = harness.avatar(OWNER);

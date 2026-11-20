@@ -14,8 +14,8 @@ required-features = ["all-servers"]
 [features]
 default = ["full"]
 full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres"]
-all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi"]
-all-logic = ["player-quest", "feature-craft", "feature-mail", "feature-social"]
+all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
+all-logic = ["player-quest", "feature-craft", "feature-mail", "feature-social", "feature-tower"]
 all-scripts = ["script-player-quest", "script-world-ability", "script-world-gadget"]
 
 sdk = ["dep:open-shen-sdk"]
@@ -25,6 +25,7 @@ node = ["dep:open-shen-node"]
 game = ["dep:open-shen-game", "dep:open-shen-world-scene", "dep:open-shen-player-core"]
 dbgate = ["dep:open-shen-dbgate"]
 multi = ["dep:open-shen-multi"]
+admin = ["dep:open-shen-admin"]
 
 world-group = ["game", "open-shen-game/world-group"]
 world-gadget = ["world-group", "open-shen-game/world-gadget"]
@@ -34,6 +35,7 @@ player-quest = ["game", "open-shen-game/player-quest"]
 feature-craft = ["game", "open-shen-game/feature-craft", "dep:open-shen-feature-craft"]
 feature-mail = ["game", "open-shen-game/feature-mail", "dep:open-shen-feature-mail"]
 feature-social = ["game", "open-shen-game/feature-social", "dep:open-shen-feature-social"]
+feature-tower = ["game", "open-shen-game/feature-tower", "dep:open-shen-feature-tower"]
 
 script-player-quest = ["world-group", "player-quest", "open-shen-game/script-player-quest",
                        "dep:open-shen-script-player-quest"]
@@ -47,6 +49,7 @@ postgres = ["open-shen-data/postgres"]
 
 [dependencies]
 metrics = { workspace = true }
+open-shen-admin = { workspace = true, optional = true }
 open-shen-bootstrap = { workspace = true }
 open-shen-crypto = { workspace = true }
 open-shen-data = { workspace = true }
@@ -56,6 +59,7 @@ open-shen-ecs = { workspace = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true, optional = true }
 open-shen-feature-social = { workspace = true, optional = true }
+open-shen-feature-tower = { workspace = true, optional = true }
 open-shen-game = { workspace = true, optional = true }
 open-shen-gate = { workspace = true, optional = true }
 open-shen-multi = { workspace = true, optional = true }

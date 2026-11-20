@@ -2,8 +2,12 @@
 
 mod activity;
 mod blobs;
+mod blueprint;
 mod config;
 mod mail;
+mod matching;
+mod metrics;
+mod mp;
 mod offline;
 mod partition;
 pub mod proto;
@@ -11,6 +15,7 @@ mod push;
 mod service;
 mod slots;
 mod social;
+mod status;
 
 use std::num::NonZeroU16;
 
@@ -23,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::{error, info, warn};
 
 pub use crate::blobs::{BlobKind, BlobStore, StoreError, Versioned};
-pub use crate::config::{MailConfig, MultiConfig, SocialConfig, load_config};
+pub use crate::config::{MailConfig, MatchConfig, MultiConfig, SocialConfig, load_config};
 pub use crate::push::{Pushed, Pusher};
 pub use crate::service::MultiService;
 pub use crate::slots::{Slot, SlotGuard, Slots};
@@ -115,6 +120,10 @@ async fn serve(
     if assignments.contains(&(MultiService::Activity, PartitionMap::REGION)) {
         activity::start(broker, config, &mut tasks).await?;
     }
+    if assignments.contains(&(MultiService::Blueprint, PartitionMap::REGION)) {
+        blueprint::start(broker, config, &mut tasks).await?;
+    }
+    start_players_actors(broker, config, assignments, &mut tasks).await?;
 
     let endpoints = vec![services_endpoint(assignments), map.endpoint(served)];
     info!(
@@ -155,6 +164,30 @@ fn services_endpoint(assignments: &[(MultiService, Partition)]) -> Endpoint {
         name: SERVICES_ENDPOINT.into(),
         address: labels.join(","),
         ..Endpoint::default()
+    }
+}
+
+/// The directory and the pools, fed by one subscription to node's offline players.
+async fn start_players_actors(
+    broker: &Broker,
+    config: &MultiConfig,
+    assignments: &[(MultiService, Partition)],
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+) -> Result<(), BrokerError> {
+    let mut sinks = Vec::new();
+    let mut first = None;
+    if assignments.contains(&(MultiService::Mp, PartitionMap::REGION)) {
+        sinks.push(mp::start(broker, config, tasks).await?);
+        first = first.or(Some(MultiService::Mp));
+    }
+    if assignments.contains(&(MultiService::Match, PartitionMap::REGION)) {
+        sinks.push(matching::start(broker, config, tasks).await?);
+        first = first.or(Some(MultiService::Match));
+    }
+
+    match first {
+        Some(service) => status::follow_offline(broker, service, sinks, tasks).await,
+        None => Ok(()),
     }
 }
 
@@ -218,7 +251,17 @@ async fn follow_presence(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_transport::catalogue::{game, multi, node};
+    use open_shen_transport::proto::{
+        AddMatchUnitReq, GetMpStatusReq, MatchKindBin, MatchPlayerInfo, MatchRemoveReason,
+        MpListingBin, MpSettingKind, PlayerPresence, PlayerStatus, PlayerStatusNotify,
+        UpdateMpStatusNotify, match_result_notify,
+    };
+    use open_shen_transport::{Context, Delivery, InProcessBus, ServerId, ServiceKind};
+    use open_shen_types::Retcode;
+
     use super::*;
+    use crate::mail::fake::broker;
 
     #[tokio::test(start_paused = true)]
     async fn a_finished_alive_task_stops_the_run() {
@@ -234,5 +277,76 @@ mod tests {
             ),
             "{stopped:?}"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn node_offline_status_removes_queued_units_and_directory_listings() {
+        let bus = InProcessBus::new();
+        let mut tasks = JoinSet::new();
+        let multi_broker = broker(&bus, ServiceKind::Multi, 1);
+        let config = MultiConfig::default();
+        let both = [
+            (MultiService::Mp, PartitionMap::REGION),
+            (MultiService::Match, PartitionMap::REGION),
+        ];
+        start_players_actors(&multi_broker, &config, &both, &mut tasks)
+            .await
+            .unwrap();
+        let game = broker(&bus, ServiceKind::Game, 4);
+        let results = game.topic_to(&game::MATCH_RESULT, ServerId::new(4).unwrap());
+        let mut results = game.subscribe(&results, Delivery::Fanout).await.unwrap();
+        let listing = MpListingBin {
+            uid: 1,
+            setting: MpSettingKind::FREE,
+            ..MpListingBin::default()
+        };
+        let update = UpdateMpStatusNotify {
+            listing: Some(listing),
+            ..UpdateMpStatusNotify::default()
+        };
+        let route = game.topic_part(&multi::MP_STATUS_UPDATE, 0);
+        game.publish(&route, &update, &Context::default())
+            .await
+            .unwrap();
+        let unit = AddMatchUnitReq {
+            kind: MatchKindBin::DUNGEON,
+            target_id: 5101,
+            players: vec![MatchPlayerInfo {
+                uid: 1,
+                ..MatchPlayerInfo::default()
+            }],
+            ..AddMatchUnitReq::default()
+        };
+        let add = game.route_part(&multi::MATCH_UNIT_ADD, 0);
+        game.request(&add, &unit, &Context::default())
+            .await
+            .unwrap();
+
+        let offline = PlayerStatus {
+            uid: 1,
+            presence: PlayerPresence::OFFLINE,
+            ..PlayerStatus::default()
+        };
+        let notify = PlayerStatusNotify {
+            players: vec![offline],
+            ..PlayerStatusNotify::default()
+        };
+        let status = game.topic(&node::PLAYER_STATUS);
+        game.publish(&status, &notify, &Context::default())
+            .await
+            .unwrap();
+
+        let removed = results.next().await.unwrap().message;
+        let Some(match_result_notify::Event::Removed(removed)) = removed.event else {
+            panic!("the unit should be removed");
+        };
+        assert_eq!(removed.reason, MatchRemoveReason::LOGOUT);
+        let get = game.route_part(&multi::MP_STATUS_GET, 0);
+        let request = GetMpStatusReq {
+            uid: 1,
+            ..GetMpStatusReq::default()
+        };
+        let got = game.request(&get, &request, &Context::default()).await;
+        assert_eq!(Retcode(got.unwrap().retcode), Retcode::PLAYER_NOT_ONLINE);
     }
 }

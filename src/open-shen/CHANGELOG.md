@@ -85,6 +85,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   read, starred, deleted and claimed through multi's `mail.list`, `mail.update` and `mail.claim`.
 - The `SendMail` offline op (kind 4): the game relays it to multi's `mail.send` and counts it in
   `open_shen_game_offline_ops_applied_total`; a failed relay holds under the `step` label `relay`.
+- The `feature-tower` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::tower`: the Spiral Abyss schedule, floor records, team select, floor star
+  chests and the record handbook.
+- The `admin` Cargo feature (in `all-servers`) and `open_shen::servers::admin`; the all-in-one
+  does not start admin yet. `[admin]` with `listen` (`127.0.0.1:22400`), `max_message_bytes`
+  (64 MiB, refused at 0) and `[[admin.tokens]]` (`name`, `token` or `token_env`, `permissions`);
+  `[admin.tls]` with `dir` and `names`, required unless `listen` is a loopback address.
 
 ### Removed
 
