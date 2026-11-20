@@ -25,7 +25,9 @@ pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted};
 pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
-pub use revive::{DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left};
+pub use revive::{
+    DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
+};
 pub use settle::{
     DungeonOutcome, DungeonSettled, FailReason, PlayerSettle, PlayerStats, SettleResult, settle,
 };

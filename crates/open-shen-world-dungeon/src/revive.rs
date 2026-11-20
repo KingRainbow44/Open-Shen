@@ -7,7 +7,7 @@ use open_shen_types::{EntityId, LifeState, PlayerDieType, Retcode, Uid, UnixMill
 use open_shen_world_combat::{HpReason, Life, ReviveHp, ReviveRules, revive};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
-use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer};
+use open_shen_world_scene::enter::{TransferDest, TransferReason, begin_transfer, can_transfer};
 use open_shen_world_scene::team::on_field;
 use tracing::debug;
 
@@ -15,7 +15,10 @@ use crate::def::PlayType;
 use crate::enter::{QuitReason, RestartReason, quit, restart, team_dead};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of};
-use crate::settle::{DungeonOutcome, FailReason, settle};
+
+const REVIVE_WAIT_TIME: &str = "CONST_VALUE_DUNGEON_REVIVE_WAIT_TIME";
+/// The 7.2 value, for a pack without the row.
+const DEFAULT_REVIVE_WAIT_SECS: u32 = 30;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReviveState {
@@ -50,33 +53,55 @@ impl DieOption {
     }
 }
 
-/// Official `getLeftReviveCount`: one pool for the whole instance.
-pub fn revives_left(instance: &DungeonScene) -> u32 {
-    let used: u32 = instance.revive.values().map(|state| state.used).sum();
-    instance.def.revive.max.saturating_sub(used)
+/// Official `getAllPlayerReviveCount`, what the die prompt shows.
+pub fn revives_used(instance: &DungeonScene) -> u32 {
+    instance.revive.values().map(|state| state.used).sum()
 }
 
-/// The seam calls it when a player's whole team died in a running instance.
+/// Official `getLeftReviveCount`: one pool for the whole instance.
+pub fn revives_left(instance: &DungeonScene) -> u32 {
+    instance
+        .def
+        .revive
+        .max
+        .saturating_sub(revives_used(instance))
+}
+
+/// Official `getDungeonReviveWaitTime`, the prompt's wait; the row's interval is the real cooldown.
+fn revive_wait_secs(world: &World) -> u32 {
+    world
+        .resource::<GameData>()
+        .0
+        .item()
+        .const_values
+        .u32(REVIVE_WAIT_TIME)
+        .unwrap_or(DEFAULT_REVIVE_WAIT_SECS)
+}
+
+/// The seam calls it when a player's whole team died; a repeat before the revive is ignored.
 pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDeath) {
     let now = world.resource::<WallClock>().now();
+    let wait_time = revive_wait_secs(world);
     let Some(mut instance) = world.get_mut::<DungeonScene>(scene) else {
         return;
     };
     if instance.phase != DungeonPhase::Running {
         return;
     }
-    instance.revive.entry(uid).or_default().dead_since = Some(now);
+    let state = instance.revive.entry(uid).or_default();
+    if state.dead_since.is_some() {
+        return;
+    }
+    state.dead_since = Some(now);
     let notify = DungeonPlayerDieNotify {
-        revive_count: revives_left(&instance),
-        wait_time: u32::try_from(instance.def.revive.interval.as_secs()).unwrap_or(u32::MAX),
+        revive_count: revives_used(&instance),
+        wait_time,
         dungeon_id: instance.def.id.0,
         die_type: ProtoDieType(death.die_type.code() as i32),
         murderer_entity_id: death.murderer.map_or(0, EntityId::raw),
         ..DungeonPlayerDieNotify::default()
     };
     let source_name = instance.def.id.0.to_string();
-    let out_of_revives = revives_left(&instance) == 0;
-    let players = instance.players.clone();
 
     let evt = ScriptEvent {
         uid: Some(uid),
@@ -90,16 +115,6 @@ pub fn on_all_dead(world: &mut World, scene: Entity, uid: Uid, death: DungeonDea
     );
     raise(world, event);
     send(world, Recipient::Player(uid), notify);
-
-    let everyone_dead = players.iter().all(|other| {
-        world
-            .resource::<PlayerIndex>()
-            .get(*other)
-            .is_some_and(|player| team_dead(world, player))
-    });
-    if out_of_revives && everyone_dead {
-        settle(world, scene, DungeonOutcome::Fail(FailReason::AllDead));
-    }
 }
 
 /// `Replay` restarts and `Cancel` quits; `Revive` is refused with no revive left or too early.
@@ -127,15 +142,21 @@ fn revive_on_way_point(world: &mut World, player: Entity) -> Result<(), DungeonE
         .ok_or(DungeonError::NotInDungeon)?;
     let id = instance.def.id;
     let refuse = |retcode| Err(DungeonError::Refused(id, retcode));
-    let state = instance.revive.get(&uid).copied().unwrap_or_default();
-    let Some(dead_since) = state.dead_since else {
-        return refuse(Retcode::DUNGEON_REVIVE_FAIL);
-    };
     if revives_left(instance) == 0 {
         return refuse(Retcode::DUNGEON_REVIVE_EXCEED_MAX_COUNT);
     }
-    if now < dead_since.saturating_add(instance.def.revive.interval) {
+    if !team_dead(world, player) {
+        return refuse(Retcode::FAIL);
+    }
+    let state = instance.revive.get(&uid).copied().unwrap_or_default();
+    let cooling = state
+        .dead_since
+        .is_none_or(|since| now < since.saturating_add(instance.def.revive.interval));
+    if cooling {
         return refuse(Retcode::DUNGEON_REVIVE_FAIL);
+    }
+    if let Err(retcode) = can_transfer(world, player) {
+        return refuse(retcode);
     }
     let dest = match instance.way_points.last() {
         Some(point_id) => TransferDest::Point {
@@ -211,6 +232,8 @@ mod tests {
     use open_shen_types::Vec3;
 
     use super::*;
+    use crate::instance::pass_input;
+    use crate::pass::PassInput;
     use crate::settle::DungeonSettled;
     use crate::testing::*;
 
@@ -225,12 +248,15 @@ mod tests {
         harness.settle();
     }
 
-    fn revive(harness: &mut Harness) -> i32 {
-        let req = DungeonDieOptionReq {
+    fn revive_req() -> DungeonDieOptionReq {
+        DungeonDieOptionReq {
             die_option: PlayerDieOption::OPT_REVIVE,
             ..DungeonDieOptionReq::default()
-        };
-        let rsp: DungeonDieOptionRsp = harness.request(OWNER, req);
+        }
+    }
+
+    fn revive(harness: &mut Harness) -> i32 {
+        let rsp: DungeonDieOptionRsp = harness.request(OWNER, revive_req());
         rsp.retcode
     }
 
@@ -243,16 +269,42 @@ mod tests {
     }
 
     #[test]
-    fn the_die_notify_names_the_revives_left_and_the_wait() {
+    fn the_die_notify_and_option_count_the_revives_used_and_wait_the_const_time() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
 
         all_dead(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+        let rsp: DungeonDieOptionRsp = harness.request(OWNER, revive_req());
+        harness.arrive(OWNER);
+        all_dead(&mut harness, OWNER);
 
         let sent = harness.sent::<DungeonPlayerDieNotify>();
         assert_eq!(sent[0].0, Recipient::Player(OWNER));
-        assert_eq!((sent[0].1.revive_count, sent[0].1.wait_time), (5, 10));
+        assert_eq!((sent[0].1.revive_count, sent[0].1.wait_time), (0, 30));
         assert_eq!(sent[0].1.dungeon_id, FIGHT.0);
+        assert_eq!((rsp.retcode, rsp.revive_count), (0, 1));
+        assert_eq!(sent[1].1.revive_count, 1);
+    }
+
+    #[test]
+    fn a_repeated_all_dead_report_is_ignored() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+        let first = harness.instance().revive[&OWNER].dead_since;
+        harness.advance(Duration::from_secs(5));
+
+        let scene = harness.dungeon_scene().unwrap();
+        let death = DungeonDeath {
+            die_type: PlayerDieType::KillByMonster,
+            murderer: None,
+        };
+        on_all_dead(&mut harness.world, scene, OWNER, death);
+        harness.settle();
+
+        assert_eq!(harness.sent::<DungeonPlayerDieNotify>().len(), 1);
+        assert_eq!(harness.instance().revive[&OWNER].dead_since, first);
     }
 
     #[test]
@@ -283,15 +335,50 @@ mod tests {
     }
 
     #[test]
-    fn everyone_dead_without_revives_fails_the_dungeon() {
+    fn everyone_dead_without_revives_leaves_the_dungeon_running() {
         let mut harness = Harness::new();
         harness.enter(OWNER, DAILY);
 
         all_dead(&mut harness, OWNER);
 
-        let settled = harness.events::<DungeonSettled>();
-        let all_dead = DungeonOutcome::Fail(FailReason::AllDead);
-        assert_eq!(settled[0].result.outcome, all_dead);
+        assert!(harness.events::<DungeonSettled>().is_empty());
+        assert_eq!(harness.instance().phase, DungeonPhase::Running);
+    }
+
+    #[test]
+    fn revive_is_refused_once_the_team_lives_again() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+        pass_input(&mut harness.world, player, PassInput::QuestFinished(QUEST));
+        harness.advance(Duration::from_secs(10));
+
+        assert_eq!(revive(&mut harness), Retcode::FAIL.0);
+        assert_eq!(revives_used(harness.instance()), 0);
+    }
+
+    #[test]
+    fn a_refused_transfer_spends_no_revive() {
+        let mut harness = Harness::new();
+        harness.enter(OWNER, FIGHT);
+        all_dead(&mut harness, OWNER);
+        harness.advance(Duration::from_secs(10));
+        let player = harness.player(OWNER);
+        let born = TransferDest::Born {
+            scene_id: DUNGEON_SCENE,
+        };
+        begin_transfer(
+            &mut harness.world,
+            player,
+            born,
+            TransferReason::DungeonEnter,
+        )
+        .unwrap();
+
+        assert_eq!(revive(&mut harness), Retcode::IN_TRANSFER.0);
+        assert_eq!(revives_used(harness.instance()), 0);
+        assert!(field_hp(&harness).iter().all(|hp| *hp == 0.0));
     }
 
     #[test]

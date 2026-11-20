@@ -9,7 +9,7 @@ use open_shen_types::Retcode;
 
 use crate::enter::{QuitReason, RestartReason, quit, restart};
 use crate::instance::{DungeonScene, dungeon_of};
-use crate::revive::{DieOption, die_option, revives_left};
+use crate::revive::{DieOption, die_option, revives_used};
 
 fn retcode<T>(result: Result<T, crate::DungeonError>) -> Retcode {
     result.map_or_else(|error| error.retcode(), |_| Retcode::SUCC)
@@ -56,7 +56,7 @@ pub(crate) fn on_die_option(
     };
     let revive_count = dungeon_of(world, ctx.player)
         .and_then(|scene| world.get::<DungeonScene>(scene))
-        .map_or(0, revives_left);
+        .map_or(0, revives_used);
     DungeonDieOptionRsp {
         revive_count,
         retcode: retcode.0,
