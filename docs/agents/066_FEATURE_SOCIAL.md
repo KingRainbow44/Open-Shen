@@ -244,18 +244,17 @@ costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind b
 Official asks each player component and none of them looks at the world's player count, whose
 world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
 guest in another world and a player with no scene yet (login) are all available, so it is not the
-applicant check `guest_can_apply`. Built: `PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or
-`DUNGEON_DREAMLAND` dungeon, and in a dungeon official `isBanMpModeDungeon` bans (its type mask
-`0x2004040000`: `DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so
-never refusing yet: the `IsMpOpen` const switch, the same checks on the destination dungeon,
-`PlayerSceneComp`'s started gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene,
-`PlayerMpComp`'s MP block (official counts `MP_IS_BLOCK`, 1226, as available anyway),
-`PlayerQuestComp`'s co-op blocking quests, `PlayerAvatarComp`'s locked team and
+applicant check `guest_can_apply`. Built: `PlayerQuestComp`'s co-op blocking quests (033), and
+`PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or `DUNGEON_DREAMLAND` dungeon and in a dungeon
+official `isBanMpModeDungeon` bans (its type mask `0x2004040000`: `DUNGEON_ROGUELIKE`,
+`DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so never refusing yet: the `IsMpOpen`
+const switch, the same checks on the destination dungeon, `PlayerSceneComp`'s started gallery and
+`SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene, `PlayerMpComp`'s MP block (official counts
+`MP_IS_BLOCK`, 1226, as available anyway), `PlayerAvatarComp`'s locked team and
 `PlayerActivityComp`'s running activity plays. Official refreshes it on the events that can move
-it; here 033 keeps it as prop `IS_MP_MODE_AVAILABLE`, refreshed on a scene change and on quest
-state changes, and the prop's `PropChanged` marks the brief for the pass's publish, so entering
-or leaving a plot dungeon reaches the friend list. 033 also built `PlayerQuestComp`'s co-op
-blocking quests.
+it; here 033 keeps it as prop `IS_MP_MODE_AVAILABLE`, refreshed on a scene change and on a quest
+book change, and the prop's `PropChanged` marks the brief for the pass's publish, so entering or
+leaving a plot dungeon reaches the friend list.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and

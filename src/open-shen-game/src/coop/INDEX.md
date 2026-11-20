@@ -35,7 +35,7 @@ the host's kick, the dissolve, and the home claim matching.
     in its own world.
   - [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
-  login burst send at `RANK_MP`, the refresh on a scene change and on quest state changes, sent
+  login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
   only when it flips.
   - [ ] **In-game:** log in fresh; the Paimon menu's Co-Op Mode button is active, with no red
     badge.
@@ -45,9 +45,9 @@ the host's kick, the dissolve, and the home claim matching.
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` (official
-  `checkMpModeAvailability` as far as built: a plot, dreamland or `isBanMpModeDungeon` dungeon
-  refuses, and so does a started `isMpBlock` sub quest);
+  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` and its
+  `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest
+  refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
   before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).

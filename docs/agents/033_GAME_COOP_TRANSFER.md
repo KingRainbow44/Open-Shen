@@ -621,27 +621,39 @@ Official `PlayerMpComp` keeps `mp_mode_availability_`, the retcode of
 (10018) = (retcode == 0). The 7.2 client greys out the Paimon menu's Co-Op Mode button while the
 prop reads 0 and sends nothing on a click, so a server that never sends it shuts co-op off.
 
-- The check stays `judge::mp_mode_available`. Built besides the dungeon part: official
-  `PlayerQuestComp::checkMpModeAvailability`, `RET_MP_QUEST_BLOCK_MP` while `mp_block_quest_set_`
-  is not empty. Official adds a sub quest to the set in `Quest::onStart` and in `emplaceQuest`
-  (a loaded `UNFINISHED` one) when its row has `isMpBlock`, and drops it on finish, fail and
-  remove, so the set is the live sub quests in `Unfinished` whose `SubQuestRow.is_mp_block` is
-  set; it is read from 058's `QuestBook`, not kept twice. The GM bypass (`is_gm_talk_open` with
-  GM value 12) is not built.
+- The check stays `judge::mp_mode_available`, now `Result<(), MpRefusal>` with
+  `MpRefusal { retcode, params }`, official's `pair<retcode, param_list>`. Official asks the
+  components in construction order and the first refusal wins, so the quest check (component 7)
+  runs before the dungeon's (component 10). Built besides the dungeon part: official
+  `PlayerQuestComp::checkMpModeAvailability`, `RET_MP_QUEST_BLOCK_MP` (1206) with the set's quest
+  ids while `mp_block_quest_set_` is not empty. Official adds a sub quest to the set in
+  `Quest::onStart` and in `emplaceQuest` (a loaded `UNFINISHED` one) when its row has
+  `isMpBlock`, and drops it on finish, fail and remove, so the set is the live sub quests in
+  `Unfinished` whose `SubQuestRow.is_mp_block` is set; it is read from 058's `QuestBook` (ordered
+  by id, as official's `std::set`), not kept twice. The GM bypass (`is_gm_talk_open` with GM value
+  12) is not built. The dungeon part answers `RET_MP_ENTER_MAIN_PLAYER_IN_PLOT` (1217) in a plot or
+  dreamland dungeon and `RET_MP_PLAYER_IN_DUNGEON` (1236) in an `isBanMpModeDungeon` one, each
+  with the dungeon id.
+- `GetPlayerMpModeAvailabilityReq` answers official `onGetPlayerMpModeAvailabilityReq`: a refusal
+  of `mp_mode_available` as `mp_ret` with its `param_list`. Official answers nothing else; this
+  build still answers `guest_can_apply`'s retcode (no params) when the check passes, as before.
+  `PlayerApplyEnterMpReq` refuses on the check's retcode where official `onPlayerApplyEnterMpReq`
+  does, inside `guest_can_apply` after the self check.
 - The store is player-core's `PlayerProps` entry for `IsMpModeAvailable` (a `Basic` prop), so
   `prop` and the console read it. It is saved with the props; every login overwrites it.
-- Login: a login burst hook at `RANK_MP` (1200, official `PlayerMpComp` is component 11, after
-  `PlayerBoredComp`) computes it, writes it without queuing a notify and sends one
+- Login: a login burst hook at `RANK_MP` (1200, official `PlayerMpComp` is the 12th component,
+  after `PlayerBoredComp`) computes it, writes it without queuing a notify and sends one
   `PlayerPropNotify` carrying 10018 whatever the old value, as official `notifyAllData` does.
-  Player-core gains `set_prop_and_notify` for this. Official sends 10017 and 10028 in the same
-  hook; 10017 already rides in `PlayerDataNotify`, 10028 is not built.
+  Player-core gains `set_prop_and_notify` for this. Official sends 10017 and 10024 in the same
+  hook; 10017 already rides in `PlayerDataNotify`, 10024 is not built.
 - Refresh (official `refreshMpModeAvailability`): recompute and `set_prop`, whose settle-time
   `PlayerPropNotify` goes out only when the value flips. It waits for the login send (a runtime
   `Sent` marker): before it the stored value is the saved one, and official starts it at 0
-  (available) on every load, so a refresh during login must not send a flip from the save. Called on
-  a changed `ScenePresence` (official `beginEnterScene`; `postEnterScene` refreshes again with
-  nothing new to read here) and on 058's `QuestStateChanged` and `ParentQuestStateChanged` (official
-  `acceptQuest`, `finishQuest`, `failQuest`, `removeQuest`, `refreshQuestComp`). Not wired, as
+  (available) on every load, so a refresh during login must not send a flip from the save.
+  Called from one react system on a changed `ScenePresence` (official `beginEnterScene`;
+  `postEnterScene` refreshes again with nothing new to read here) or a changed `QuestBook`
+  (official `acceptQuest`, `finishQuest`, `failQuest`, `removeQuest`, `refreshQuestComp`); not on
+  058's quest events, since a removed or rolled back sub quest raises none. Not wired, as
   nothing they read exists here: `onMpUpdateTimer` (it catches the MP block's end time), the avatar
   team unlock, the GM quest command, the gallery start and the music game.
 - The social brief (066) keeps computing `mp_mode_available` at each publish and republishes on
@@ -649,9 +661,13 @@ prop reads 0 and sends nothing on a click, so a server that never sends it shuts
 
 Tests (`availability.rs`, on the co-op test world): `the_login_burst_sends_mp_mode_available`,
 `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`,
-`an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`; `judge.rs`:
-`a_started_mp_block_quest_makes_mp_mode_unavailable`. In-game (`coop/INDEX.md`): the Co-Op Mode
-button after a fresh login, and inside and after a story domain.
+`an_unchanged_availability_sends_no_notify`, `nothing_is_sent_before_the_login_burst`,
+`a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back`; `judge.rs`:
+`a_started_mp_block_quest_makes_mp_mode_unavailable` (the blocking ids),
+`a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable` (retcode and dungeon id),
+`applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`; `apply.rs`:
+`the_availability_probe_answers_the_refusal_with_its_params`. In-game (`coop/INDEX.md`): the
+Co-Op Mode button after a fresh login, and inside and after a story domain.
 
 ## Persistence
 
@@ -675,7 +691,8 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Packets
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
-`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
+`GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params, else
+`guest_can_apply` without a target),
 `BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
 and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
@@ -877,6 +894,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 - [x] `availability.rs`: prop `IS_MP_MODE_AVAILABLE` at login and on a flip, with the quest
   check in `mp_mode_available`; tests first.
+- [x] `mp_mode_available` returns official's retcode and `param_list`; the availability probe and
+  the apply answer it; the refresh watches the `QuestBook`; tests first.
 
 ## Open questions
 
@@ -997,14 +1016,15 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   Paimon menu's Co-Op Mode button (no packet on a click) because nothing sent prop
   `IS_MP_MODE_AVAILABLE` (10018); setting it by console made the button active at once. Design under
   "Multiplayer availability" above: `availability.rs` sends it in the login burst at `RANK_MP`
-  (1200, official component 11) through player-core's new `set_prop_and_notify`, and refreshes it
-  with `set_prop` (a notify only on a flip) on a changed `ScenePresence` and on `QuestStateChanged`
-  and `ParentQuestStateChanged`. `mp_mode_available` gained official `PlayerQuestComp`'s check (a
-  live `Unfinished` sub quest whose row has `isMpBlock`, read from the `QuestBook`). The social
+  (1200, official's 12th component) through player-core's new `set_prop_and_notify`, and refreshes
+  it with `set_prop` (a notify only on a flip) on a changed `ScenePresence` and on
+  `QuestStateChanged` and `ParentQuestStateChanged`. `mp_mode_available` gained official
+  `PlayerQuestComp`'s check (a live `Unfinished` sub quest whose row has `isMpBlock`, read from the
+  `QuestBook`). The social
   brief republishes on the prop's change instead of watching scenes itself (066). With it, a new
   player's first login sets `MpSettingType` to `ENTER_AFTER_APPLY` as official
   `PlayerMpComp::onFirstLogin` (054). Not built: `onMpUpdateTimer` and the other official refresh
-  sites whose inputs do not exist here, the quest check's GM bypass, and prop 10028
+  sites whose inputs do not exist here, the quest check's GM bypass, and prop 10024
   (`IS_ONLY_MP_WITH_PS_PLAYER`), which official sends in the same hook. Tests, each seen failing
   first: `the_login_burst_sends_mp_mode_available`,
   `a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back`,
@@ -1013,3 +1033,17 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_started_mp_block_quest_makes_mp_mode_unavailable`. In-game checks added unticked on
   `availability.rs` in `coop/INDEX.md`: the Co-Op Mode button after a fresh login, and inside and
   after a story domain. Not run.
+- [11-20-2026] (12:39:32) Review fixes on `fix/game-mp-mode-available`: the refresh now runs
+  from one react system on a changed `ScenePresence` or `QuestBook`, since a removed or rolled back
+  sub quest raises no quest event and left the prop at 0. `mp_mode_available` returns
+  `Result<(), MpRefusal>` with official's retcode and `param_list` (1206 with the blocking quest
+  ids, then 1217 or 1236 with the dungeon id), `GetPlayerMpModeAvailabilityReq` answers it as
+  `mp_ret` and `param_list`, and `guest_can_apply` refuses on it after the self check, so the
+  probe, the apply and the prop agree. The prop official sends beside 10018 is 10024, not 10028;
+  `PlayerMpComp` is official's 12th component (`RANK_MP` 1200). The availability tests keep one
+  react schedule, since a fresh one reads every component as changed. Tests, each seen failing
+  first: `a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back`,
+  `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`,
+  `the_availability_probe_answers_the_refusal_with_its_params`, and the retcode and params in
+  `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable` and
+  `a_started_mp_block_quest_makes_mp_mode_unavailable`. Not built: the destination dungeon check.
