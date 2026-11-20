@@ -49,6 +49,8 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::Teleport(_) => "command.tp",
         admin_op::Op::Spawn(_) => "command.spawn",
         admin_op::Op::SetProp(_) => "command.setprop",
+        admin_op::Op::Quest(_) => "command.quest",
+        admin_op::Op::Heal(_) => "command.heal",
         admin_op::Op::Kick(_) => "command.kick",
         admin_op::Op::OnlineCount(_) => "command.list",
         admin_op::Op::Announce(_) => "command.announce",
@@ -58,6 +60,14 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::Custom(_) => return None,
     };
     Some(node)
+}
+
+/// The node a flag of the op adds on top of the op's own: a forced quest accept's.
+pub fn flag_node(op: &admin_op::Op) -> Option<&'static str> {
+    match op {
+        admin_op::Op::Quest(quest) if quest.force => Some("command.quest.force"),
+        _ => None,
+    }
 }
 
 /// The op's node, plus `<node>.others` when it acts on a uid other than the caller's own.
@@ -72,14 +82,16 @@ pub fn required_nodes(
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
     let untargeted = matches!(op, admin_op::Op::OnlineCount(_) | admin_op::Op::Announce(_));
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
-    if target.is_none() || own || untargeted {
-        return vec![node];
+    let mut nodes = vec![node.clone()];
+    if target.is_some() && !own && !untargeted {
+        let others = format!("{}.others", node.as_str());
+        nodes.push(PermissionNode::parse(&others).expect("op nodes leave room for .others"));
+    }
+    if let Some(flag) = flag_node(op) {
+        nodes.push(PermissionNode::parse(flag).expect("flag nodes are valid nodes"));
     }
 
-    let others = format!("{}.others", node.as_str());
-    let others = PermissionNode::parse(&others).expect("op nodes leave room for .others");
-
-    vec![node, others]
+    nodes
 }
 
 /// The grant guard: `held` covers both the set handed out and the set it replaces.
@@ -109,8 +121,8 @@ fn single(node: &PermissionNode) -> PermissionSet {
 mod tests {
     use super::*;
     use crate::admin::{
-        AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, KickOp, OnlineCountOp, SendMailOp,
-        SetPropOp, SpawnOp, TeleportOp,
+        AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction,
+        QuestOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp,
     };
     use crate::identity::ServerId;
 
@@ -146,6 +158,8 @@ mod tests {
                 admin_op::Op::Godmode(GodmodeOp::default()),
                 "command.godmode",
             ),
+            (admin_op::Op::Quest(QuestOp::default()), "command.quest"),
+            (admin_op::Op::Heal(HealOp::default()), "command.heal"),
         ]
     }
 
@@ -184,6 +198,33 @@ mod tests {
             assert_eq!(texts(&own), [node]);
             assert_eq!(texts(&other), [node.to_owned(), format!("{node}.others")]);
         }
+    }
+
+    #[test]
+    fn a_forced_quest_accept_also_needs_the_force_node() {
+        let player = Caller::Player(OWN);
+        let accept = |force| {
+            admin_op::Op::Quest(QuestOp {
+                action: QuestAction::ACCEPT,
+                quest_id: 35501,
+                force,
+                ..QuestOp::default()
+            })
+        };
+
+        assert_eq!(flag_node(&accept(false)), None);
+        assert_eq!(flag_node(&accept(true)), Some("command.quest.force"));
+        let own = required_nodes(&player, &accept(true), Some(OWN));
+        let other = required_nodes(&player, &accept(true), Some(OTHER));
+        assert_eq!(texts(&own), ["command.quest", "command.quest.force"]);
+        assert_eq!(
+            texts(&other),
+            [
+                "command.quest",
+                "command.quest.others",
+                "command.quest.force"
+            ]
+        );
     }
 
     #[test]

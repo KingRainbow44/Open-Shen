@@ -61,7 +61,9 @@ pub fn exec(world: &mut World, player: Entity, op: &AdminOp) -> Result<Vec<Strin
         Some(admin_op::Op::Custom(op)) => custom(world, player, op),
         Some(admin_op::Op::Godmode(op)) => godmode(world, player, op),
         Some(
-            admin_op::Op::Kick(_)
+            admin_op::Op::Quest(_)
+            | admin_op::Op::Heal(_)
+            | admin_op::Op::Kick(_)
             | admin_op::Op::OnlineCount(_)
             | admin_op::Op::Announce(_)
             | admin_op::Op::SendMail(_),

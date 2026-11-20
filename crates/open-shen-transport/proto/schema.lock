@@ -56,6 +56,8 @@ message AdminOp
   field 2 teleport TeleportOp implicit oneof op
   field 3 spawn SpawnOp implicit oneof op
   field 4 set_prop SetPropOp implicit oneof op
+  field 5 quest QuestOp implicit oneof op
+  field 6 heal HealOp implicit oneof op
   field 7 kick KickOp implicit oneof op
   field 8 online_count OnlineCountOp implicit oneof op
   field 9 announce AnnounceOp implicit oneof op
@@ -336,6 +338,7 @@ message GrantItems
   field 2 reason uint32 implicit
 message GrantItemsOp
   field 1 items open_shen.common.ItemCount repeated
+message HealOp
 message HoldLoginsReq
   field 1 uid uint32 implicit
   field 2 hold_ms uint32 implicit
@@ -725,6 +728,10 @@ message PutSettingReq
   field 3 updated_by string implicit
 message PutSettingRsp
   field 1 retcode int32 implicit
+message QuestOp
+  field 1 action QuestAction implicit
+  field 2 quest_id uint32 implicit
+  field 3 force bool implicit
 message ReadPrivateChatNotify
   field 1 uid uint32 implicit
   field 2 peer uint32 implicit
@@ -1125,6 +1132,10 @@ enum PlayerPresence
   value 2 PLAYER_PRESENCE_SAVE_WAIT
   value 3 PLAYER_PRESENCE_OFFLINE
   value 4 PLAYER_PRESENCE_PENDING
+enum QuestAction
+  value 0 QUEST_ACTION_NONE
+  value 1 QUEST_ACTION_ACCEPT
+  value 2 QUEST_ACTION_FINISH
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST

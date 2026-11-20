@@ -43,6 +43,21 @@ message SetPropOp {
   int64 value = 2;
 }
 
+enum QuestAction {
+  QUEST_ACTION_NONE = 0;
+  QUEST_ACTION_ACCEPT = 1;
+  QUEST_ACTION_FINISH = 2;
+}
+
+// force: accept past the startability gate
+message QuestOp {
+  QuestAction action = 1;
+  uint32 quest_id = 2;
+  bool force = 3;
+}
+
+message HealOp {}
+
 message KickOp {}
 
 message OnlineCountOp {}
@@ -69,13 +84,15 @@ message GodmodeOp {
   bool on = 1;
 }
 
-// 5, 6, 12, 13 and 15 to 17 belong to ops not built yet; never reuse them.
+// 12, 13 and 15 to 17 belong to ops not built yet; never reuse them.
 message AdminOp {
   oneof op {
     GrantItemsOp grant_items = 1;
     TeleportOp teleport = 2;
     SpawnOp spawn = 3;
     SetPropOp set_prop = 4;
+    QuestOp quest = 5;
+    HealOp heal = 6;
     KickOp kick = 7;
     OnlineCountOp online_count = 8;
     AnnounceOp announce = 9;
