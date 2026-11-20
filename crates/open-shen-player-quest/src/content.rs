@@ -335,6 +335,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         Some(items::item_num_equal_now),
     ),
     recovered(
+        QuestContentType::ItemNumGreater,
+        items::item_num_greater,
+        Some(items::item_num_greater_now),
+    ),
+    recovered(
+        QuestContentType::ItemNumLess,
+        items::item_num_less,
+        Some(items::item_num_less_now),
+    ),
+    recovered(
         QuestContentType::PresentAtSpecificScene,
         scene::present_at_specific_scene,
         Some(scene::present_at_specific_scene_now),

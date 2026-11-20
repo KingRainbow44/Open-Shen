@@ -85,6 +85,22 @@ pub(super) fn set_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), Exe
     write_var(cx, exec, |_, value| value)
 }
 
+/// Recovered: `"1,2,3"` indexes and `"0,0,92"` values, each pair a `SET_QUEST_VAR` in order.
+pub(super) fn batch_set_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let indexes = params.list(0, &[','])?;
+    let values = params.signed_list(1, &[','])?;
+    if indexes.len() != values.len() {
+        return Err(params.bad(1, "one value per index"));
+    }
+
+    for (index, value) in indexes.into_iter().zip(values) {
+        set_var(cx, index, value)?;
+    }
+
+    Ok(())
+}
+
 pub(super) fn inc_quest_var(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     write_var(cx, exec, i32::wrapping_add)
 }
@@ -167,14 +183,16 @@ pub(crate) fn change_global_var(
 mod tests {
     use std::collections::BTreeSet;
 
+    use open_shen_proto::game as wire;
+
     use super::*;
     use crate::api::state;
     use crate::gate::Gate;
     use crate::ops::{AcceptSource, QuestOp};
-    use crate::state::{QuestBook, QuestState};
+    use crate::state::{QUEST_VAR_COUNT, QuestBook, QuestState};
     use crate::testing::{
         Harness, MAIN, NEXT, PROGRESS_MAIN, PROGRESS_QUEST, QUEST, REWIND, REWIND_MAIN,
-        REWIND_NEXT, run_exec,
+        REWIND_NEXT, of, run_exec,
     };
     use crate::vars::{quest_global_var, quest_var};
     use open_shen_types::MainQuestId;
@@ -233,6 +251,48 @@ mod tests {
         assert!(matches!(orphan, Err(ExecError::Refused(_))));
         let past = run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["40", "1"]);
         assert!(matches!(past, Err(ExecError::Refused(_))));
+    }
+
+    #[test]
+    fn batch_set_quest_var_sets_each_pair_in_order_with_a_notify_each() {
+        let mut harness = Harness::with_live_quest();
+        harness.sent();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            batch_set_quest_var,
+            &["1,2,1", "4,-3,92"],
+        )
+        .unwrap();
+
+        let var = |index| quest_var(&harness.world, harness.player, MAIN, index);
+        assert_eq!((var(1), var(2)), (Some(92), Some(-3)));
+        let notifies: Vec<wire::QuestUpdateQuestVarNotify> = of(&harness.sent());
+        let seqs: Vec<u32> = notifies
+            .iter()
+            .map(|notify| notify.parent_quest_var_seq)
+            .collect();
+        assert_eq!(seqs, [1, 2, 3]);
+    }
+
+    #[test]
+    fn batch_set_quest_var_writes_nothing_on_a_bad_list_and_stops_at_a_refused_index() {
+        let mut harness = Harness::with_live_quest();
+        let mut batch =
+            |params: &[&str]| run_exec(&mut harness, QUEST, MAIN, batch_set_quest_var, params);
+        let past = QUEST_VAR_COUNT.to_string();
+
+        let uneven = batch(&["1,2", "8"]);
+        let bad = batch(&["1,x", "8,8"]);
+        let refused = batch(&[&format!("0,{past},1"), "6,6,6"]);
+
+        assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(refused, Err(ExecError::Refused(_))));
+        let var = |index| quest_var(&harness.world, harness.player, MAIN, index);
+        assert_eq!((var(0), var(1), var(2)), (Some(6), Some(0), Some(0)));
     }
 
     #[test]

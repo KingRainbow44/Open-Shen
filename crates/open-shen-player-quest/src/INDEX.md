@@ -28,7 +28,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   (an unknown or unsupported cond is false).
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
-  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`.
+  born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
+  `PRESENT_AT_SPECIFIC_SCENE` (the player's scene is `params[0]`).
 - `cond/state.rs`: `STATE_EQUAL`, `STATE_NOT_EQUAL` (a quest never accepted reads `None`).
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
@@ -64,9 +65,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     vanishes, the step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
-  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL` (the held count exactly `params[1]`).
+  `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL`, `ITEM_NUM_GREATER` and `ITEM_NUM_LESS` (the
+  held count `==`, `>` or `<` `params[1]`, rewritten on every change of the item).
   - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
     items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
+  - [ ] **In-game:** once main 40162 is startable, reach step 4016230 and pick up item 121007;
+    the step finishes as the item lands in the bag.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each
@@ -77,9 +81,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `param_str` carries, read by `placed_point`, or the scene dummy point it names),
   `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`,
   `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
-  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
+  `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh; leaving
+  never resets it).
   - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
     20343; the step finishes as the scene loads.
+  - [ ] **In-game:** once main 10003 is startable, play to step 1000315, which starts while the
+    player is still in scene 20299; it finishes at once, without leaving and entering again.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -137,8 +144,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
-  execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
-  `RANDOM_CLOSED_QUEST_VAR`.
+  execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded),
+  `RANDOM_CLOSED_QUEST_VAR` and the recovered `BATCH_SET_QUEST_VAR` (`,` lists of indexes and
+  values, each pair a `SET_QUEST_VAR` with its own notify, the first refusal ending it).
+  - [ ] **In-game:** once main 75024 is startable, finish step 7502401 (var 1 -> 1) and step
+    7502409; the quest var notify carries var 1 back at 0, and when 7502410 later finishes, step
+    7502411 finishes as soon as it starts.
 - `exec/trial.rs`: `GRANT_TRIAL_AVATAR` (player-core's `trial::grant` for the parent and
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), `UNLOCK_AVATAR_TEAM` (nothing, as no quest team lock
@@ -310,7 +321,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with a first check at once.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
-  scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s
+  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts), `lua_notify` (official `onLuaNotifyQuest`'s
   content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,

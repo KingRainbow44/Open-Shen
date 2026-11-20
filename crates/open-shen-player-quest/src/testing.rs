@@ -120,6 +120,9 @@ pub(crate) const BEGIN_TRIAL_END: QuestId = QuestId(91602);
 /// Accepted only by a GM: its finish grants two `MATERIAL`, then its exec takes one back.
 pub(crate) const GAIN_QUEST: QuestId = QuestId(91801);
 const GAIN_MAIN: MainQuestId = MainQuestId(918);
+/// Accepted while standing in scene 20299; only the built conds accept it.
+pub(crate) const PRESENT_QUEST: QuestId = QuestId(91901);
+const PRESENT_MAIN: MainQuestId = MainQuestId(919);
 /// Accepted only by a GM: finishes once `TIME_MAIN`'s time var 0 is an hour old.
 pub(crate) const TIME_QUEST: QuestId = QuestId(91701);
 pub(crate) const TIME_MAIN: MainQuestId = MainQuestId(917);
@@ -371,6 +374,8 @@ pub(crate) fn test_tables() -> QuestTables {
         &[i64::from(MATERIAL.0)],
     )];
     subs.push(sub(HISTORY_QUEST, HISTORY_MAIN, 1, history));
+    let present = vec![cond(QuestCondType::PresentAtSpecificScene, &[20299, 0])];
+    subs.push(sub(PRESENT_QUEST, PRESENT_MAIN, 1, present));
     let mut progress = sub(PROGRESS_QUEST, PROGRESS_MAIN, 1, level());
     progress.finish_cond = vec![QuestContent {
         count: 2,
@@ -421,6 +426,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(DUNGEON_AFTER_MAIN, PlayMode::All),
         main_row(BEGIN_TRIAL_MAIN, PlayMode::All),
         main_row(GAIN_MAIN, PlayMode::All),
+        main_row(PRESENT_MAIN, PlayMode::All),
         main_row(TIME_MAIN, PlayMode::All),
         main_row(DAILY_MAIN, PlayMode::All),
         main_row(DAILY_CITY_MAIN, PlayMode::All),
