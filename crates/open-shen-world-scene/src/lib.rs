@@ -4,6 +4,7 @@ pub mod aoi;
 pub mod area;
 pub mod authority;
 pub mod config;
+pub mod cutscene;
 pub mod enter;
 pub mod entity;
 pub mod error;

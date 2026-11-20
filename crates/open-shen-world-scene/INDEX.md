@@ -62,6 +62,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
+- `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
+  its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`, and the end
+  (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
+  - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
+    z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
+    `7902713finished` (the quest moves on).
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
   - [ ] **In-game:** change the scene 3 level tag by an admin command, then relog; the scene
     loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).
@@ -121,8 +127,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
 - `src/events.rs`: `GameTimeChanged`, `GameHourPassed`, `LeftQuestSceneRange`, `SpeedKick`,
-  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, and the enter and
-  team events (`EnteredScene`, `TransferFinished` and others).
+  `WorldFullKick`, `WorldAreaEntered`, `SceneTagChanged`, `LevelTagChanged`, `CutSceneEnded`,
+  and the enter and team events (`EnteredScene`, `TransferFinished` and others).
 - `src/ids.rs`: `EntityIdAlloc` (one counter per scene, rewind with skip), `InScene` and its
   `EntityIndex` hooks, `entity_by_id` (official `SCENE_ENTITY_ID` names the scene root),
   `CLIENT_ID_BIT` (the top bit the 7.2 client sets on its own ids) and `unmarked`, which

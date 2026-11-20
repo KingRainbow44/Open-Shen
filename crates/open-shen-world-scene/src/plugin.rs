@@ -1,9 +1,9 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
     ChangeGameTimeReq, ChangeGameTimeRsp, CombatInvocationsNotify, CombatTypeArgument,
-    EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq, EnterSceneReadyRsp,
-    EnterWorldAreaReq, EnterWorldAreaRsp, EntityMoveRoomNotify, PostEnterSceneReq,
-    PostEnterSceneRsp, SceneInitFinishReq, SceneInitFinishRsp,
+    CutSceneFinishNotify, EnterSceneDoneReq, EnterSceneDoneRsp, EnterSceneReadyReq,
+    EnterSceneReadyRsp, EnterWorldAreaReq, EnterWorldAreaRsp, EntityMoveRoomNotify,
+    PostEnterSceneReq, PostEnterSceneRsp, SceneInitFinishReq, SceneInitFinishRsp,
 };
 use open_shen_types::SceneId;
 use tracing::warn;
@@ -12,6 +12,7 @@ use crate::aoi::{AoiStats, ViewHooks, VisionTable, on_entity_move_room, update_s
 use crate::area::{on_enter_world_area, resend_unlock_facts};
 use crate::authority::refresh_authority;
 use crate::config::WorldSceneConfig;
+use crate::cutscene::on_cut_scene_finish;
 use crate::enter::handlers::{
     on_enter_scene_done, on_enter_scene_ready, on_post_enter_scene, on_scene_init_finish,
 };
@@ -55,6 +56,7 @@ fn build(r: &mut Registrar) {
     });
     r.on_notify::<CombatInvocationsNotify>(on_combat_invocations);
     r.on_notify::<EntityMoveRoomNotify>(on_entity_move_room);
+    r.on_notify::<CutSceneFinishNotify>(on_cut_scene_finish);
     r.on_request::<ChangeGameTimeReq, ChangeGameTimeRsp>(on_change_game_time);
     r.on_request::<EnterWorldAreaReq, EnterWorldAreaRsp>(on_enter_world_area);
     r.on_request::<EnterSceneReadyReq, EnterSceneReadyRsp>(on_enter_scene_ready);
