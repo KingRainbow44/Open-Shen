@@ -181,7 +181,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   promote (cost, cap, player level) and weapon level rows.
 - `formula/drop.rs`: `drop::roll`, official `processDropNode` over the drop overlays with the
   randomness passed in, so tests script each draw; `DropError` for official's failed rolls,
-  `reachable_items`, every item a drop can give, and `cycles`, the rows that close a loop.
+  `reachable_items`, every item a drop can give, and `cycles`, the ids that close a loop, walked
+  through chest materials like official.
 - `formula/prop.rs`: `BaseProps`, `avatar_base_props` and `weapon_base_props` from curves and
   promote rows, `monster_base_props` from the monster curves.
   - [ ] **In-game:** log in with a fresh account and open the character screen; the main

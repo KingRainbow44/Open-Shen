@@ -136,10 +136,10 @@ impl ResourcePack {
         if dangling > 0 {
             warn!("resources: {dangling} references to rows that do not exist");
         }
-        let cycles = resources
-            .drop
-            .as_ref()
-            .map_or(0, |tables| drop::cycles(&tables.drops).len());
+        let cycles = match (&resources.drop, &resources.item) {
+            (Some(drop), Some(item)) => drop::cycles(&drop.drops, &item.materials).len(),
+            _ => 0,
+        };
         if cycles > 0 {
             warn!("resources: {cycles} drop rows close a cycle, which official refuses to load");
         }
