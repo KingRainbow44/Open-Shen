@@ -602,8 +602,10 @@ Algorithm of `add_exp`:
    (`PLAYER_NOT_ONLINE` in the base enum), a taken one `REWARD_HAS_TAKEN`, a level with no row or
    reward 0 `FAIL`, then `checkGrantReward`'s code (055 `check_grant`, no mail); only then the
    level is inserted and the reward granted. The response carries only `level`, and no
-   `PlayerLevelRewardUpdateNotify` follows: official sends it in the login burst only. Not built:
-   it needs 017's `RewardExcelConfigData` and `reward::items`.
+   `PlayerLevelRewardUpdateNotify` follows: official sends it in the login burst only. The items
+   are the `RewardRow.reward_item_list` of 017's `DropTables.rewards` (its exp and currency
+   columns folded in as items); a reward id with no row is `FAIL` (agent: official
+   `checkGrantReward` fails on it too).
 6. World level: after each walk the limit from `level_limits` is compared with the stored
    `WorldLevelLimit`. Only a higher limit acts (official `tryUpgradeWorldLevel` compares with
    `last_world_level_limit_`): it sets `WorldLevelLimit`, raises `WorldLevel` to the new limit
@@ -805,9 +807,16 @@ state. Rules:
   the 7.2 one is unrecovered, so the type is no `Command`; a protocol repository mapping comes
   first.
 - Gated by open state `OPEN_STATE_RESIN` (45, the official resin proxy's open state; the 7.2 row
-  is `defaultState`) when the pack names it (`RESIN_OPENSTATE_OFF`). Official also stops regen
-  while the state is closed and restarts it on the open state change; that half is not built
-  (agent), since the 7.2 state is open from the start.
+  is `defaultState`) when the pack names it (`RESIN_OPENSTATE_OFF`). Regen follows the state too,
+  as official `AutoRecoverItemProxy`: `on_changed` starts no deadline while it is closed
+  (`onSubValue`), and the timer and the `Spawned` catch-up regen nothing then and drop the
+  deadline (`onRefresh`, `onLogin`; agent: official `onLogin` keeps the stale deadline in the
+  save, here it is dropped so `ResinChangeNotify` never shows one that will not fire). Closing
+  the state stops nothing at once. On `OpenStateChanged` to a non-zero value, official
+  `onOpenStateChange` grants `regen_cap` resin with `QUEST_REWARD`, unchecked, unless the held
+  resin plus `regen_cap` passes `hard_max`; the grant's `on_changed` sends the change. A first
+  login's `recheck_all` opens the 7.2 default state, so a new account starts with 200 resin;
+  older saves already hold the state and get nothing.
 - Timer tests advance the `WallClock` and run 020's `fire_due`, as the daily reset tests do:
   020's timers read the `WallClock`, not tokio time, so paused tokio time would not move them.
 
@@ -1157,8 +1166,15 @@ Handled here with `on_request` (all touch only player-core):
 `SetPlayerNameReq`, `SetPlayerSignatureReq`, `SetPlayerHeadImageReq`, `SetNameCardReq`,
 `SetPlayerBirthdayReq`, `GetAllUnlockNameCardReq`, `GetProfilePictureDataReq`, `SetOpenStateReq`,
 `TakePlayerLevelRewardReq`, `AdjustWorldLevelReq`, `BuyResinReq`, `PlayerSetPauseReq`; `SetPlayerNameReq` and
-`SetPlayerSignatureReq` go through `audit::submit`. `SetPlayerPropReq`
-answers `Retcode::FAIL` and changes nothing (agent: the client may not set server props).
+`SetPlayerSignatureReq` go through `audit::submit`. `SetPlayerPropReq` is official
+`onSetPlayerPropReq`: a request naming `IS_SPRING_AUTO_USE` or `SPRING_AUTO_USE_PERCENT` while
+the player is not in its own world is `NOT_IN_SELF_SCENE` (512) and sets nothing; then, in list
+order, `PLAYER_MP_SETTING_TYPE` is set with `set_prop` (its notify queued only on a change, as
+official `setMpSettingType`; the shared profile rebuild stands in for `updateMpPlayerInfo`), the
+spring switch (as 0 or 1) and percent are set and their `PlayerPropNotify` sent at once, changed
+or not, and any other prop is ignored; the answer is `SUCC`. The values keep the bounds table's
+clamp (agent: official stores them unchecked). Official's `MATCH_ALREADY_IN_MATCH` (1562) on the
+co-op permission while matching is left out until 071 has match state.
 `SetPlayerBornDataReq` is 031's; `ChangeGameTimeReq` is 039's. `GetAllUnlockNameCardReq` is 7.2
 command 812 (009).
 
@@ -1271,7 +1287,11 @@ Unit tests, in the file they cover:
   `only_the_limit_and_the_pace_below_it_are_accepted`,
   `a_limit_below_the_min_limit_plus_the_pace_cannot_be_adjusted`,
   `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`,
-  `world_level_adjust_rules_read_the_7_2_const_values`, `a_level_reward_is_granted_once`.
+  `world_level_adjust_rules_read_the_7_2_const_values`, `a_reached_level_s_reward_is_granted_once`,
+  `a_level_above_the_player_s_answers_the_official_140`,
+  `a_level_without_a_reward_or_its_row_fails`, `a_reward_the_bag_check_refuses_stays_untaken`,
+  `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`; real pack
+  (`tests/pack.rs`): `every_7_2_level_reward_item_classifies`.
 - `cond.rs`: `an_unregistered_cond_kind_is_false`, `a_second_evaluator_for_a_kind_is_ignored`.
 - `open_state.rs`: `default_states_open_on_first_login`,
   `a_state_with_level_and_quest_conds_opens_only_when_both_hold`,
@@ -1290,7 +1310,11 @@ Unit tests, in the file they cover:
   `the_login_burst_sends_the_restored_deadline_and_buy_count_after_the_store`,
   `buying_needs_the_resin_open_state`,
   `buying_past_the_hard_max_is_refused_and_charges_nothing`,
-  `a_short_purchase_is_refused_with_hcoin_not_enough`.
+  `a_short_purchase_is_refused_with_hcoin_not_enough`, `a_closed_resin_state_starts_no_regen`,
+  `a_timer_fired_after_the_state_closed_stops_the_regen`,
+  `a_login_while_the_state_is_closed_catches_nothing_up`,
+  `opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward`,
+  `opening_grants_nothing_past_the_hard_max_less_the_cap`.
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
   `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
@@ -1333,6 +1357,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   and the menu shows the regen timer at once.
 - [ ] **In-game:** buy resin with primogems from the resin menu; 60 resin is added and the price
   shown for the next purchase rises to 100.
+- [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
+  resin and no regen timer.
+- [ ] **In-game:** at adventure rank 2 or above, claim the rank 2 reward from the adventure rank
+  page of the paimon menu; 10000 Mora, 3 Fine Enhancement Ore and 5 Wanderer's Advice arrive, and
+  after a relog the rank 2 reward shows as claimed.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AdjustWorldLevelReq`, lower the
   world level from the paimon menu at adventure rank 45; it shows world level 3, a second change
   is refused until the 24 hour cooldown ends, then restoring shows world level 5.
@@ -1399,10 +1428,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   the `AuditResult` offline op handler and the `[game.audit]` rules; hand 032 the `SubmitAudit`
   and `BornAudit` contracts, 031 the born sequence and 035 the verdict command.
 - [ ] `cond.rs`, `open_state.rs`: tests, then code and `SetOpenStateReq`.
-- [ ] `level.rs`: golden table tests, then `apply_exp`, `overflow_items`, `level_limits`,
+- [x] `level.rs`: golden table tests, then `apply_exp`, `overflow_items`, `level_limits`,
   `add_exp`, rewards, world level adjust; 018 name map entry for `transformBaseCount`.
 - [ ] `resin.rs`: pure `regen` tests, timer tests on the `WallClock` with `fire_due`, then code
   (needs 055's `grant` and `pay`; stub them with `todo!()` until 055 lands).
+  - [x] Regen, the wall timer, `on_changed`, `buy`, and the regen's stop and restart on
+    `OPEN_STATE_RESIN` with the opening gift. The `BuyResinReq` handler waits on its 7.2 id.
 - [ ] `daily.rs`, `time.rs`: tests, then code and handlers.
 - [ ] `persist.rs`: golden test, then `BASIC`; `notify.rs`; `born.rs`.
 - [ ] Record the in-game items; run the full gate.
@@ -1719,3 +1750,23 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   saves). Test `an_empty_blob_loads_first_login_defaults` extended and seen failing first. In-game
   check added unticked on `persist.rs`: a fresh account's co-op screen reads "Join after approval".
   Not run.
+- [11-20-2026] (16:35:59) `feat/player-core-level-reward-and-charge-back`, test-first, written into
+  the design above. Built: `take_level_reward` and the `TakePlayerLevelRewardReq` handler (v72
+  8154) after official `takePlayerLevelReward`, the reward read from 017's
+  `DropTables.rewards`; every 7.2 level reward's items classify (real pack test). Resin regen now
+  follows `OPEN_STATE_RESIN` as official `AutoRecoverItemProxy`: no deadline while closed, a timer
+  or login while closed drops it, and opening the state grants `regen_cap` resin with
+  `QUEST_REWARD` if it fits under `hard_max` (official `onOpenStateChange`); a fresh account
+  therefore starts with 200 resin, since its first login opens the 7.2 default state. The resin
+  test fixture keeps state 45 shut, so the resin tests open it without the event. Still not
+  built: `BuyResinReq` and `AdjustWorldLevelReq` handlers on their 7.2 ids (unrecovered). In-game
+  checks recorded unticked in `src/basic/INDEX.md`; not run.
+- [11-20-2026] (16:43:10) Coordinator request on the same branch, from an in-game report: the 7.2
+  client sends `SetPlayerPropReq { PLAYER_MP_SETTING_TYPE: 2 }` for "Join After Approval", got -1,
+  and co-op requests were then refused. The handler is now official `onSetPlayerPropReq`, written
+  into Packets above, test-first: `the_client_sets_its_co_op_permission_and_hears_it_back`,
+  `spring_props_are_set_and_sent_even_unchanged`,
+  `spring_props_away_from_home_refuse_the_whole_request`,
+  `a_prop_the_client_may_not_set_is_ignored_and_answered_succ`, each seen failing first.
+  Correction: the earlier "client may not set server props" pick was wrong. In-game check recorded
+  unticked on `props.rs` in `src/basic/INDEX.md`; not run.
