@@ -75,8 +75,9 @@ and the save parts.
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
-  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, the flow
-  group save, and the saved live monsters respawned outside the suite at load.
+  `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
+  `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
+  flow group save, and the saved live monsters respawned outside the suite at load.
   - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
     (a camp's reinforcement wave); walk away until the group unloads and come back; the created
     monster is there again unless it was killed.
