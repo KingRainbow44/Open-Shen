@@ -1,7 +1,7 @@
 # Index of `coop/`
 
 Co-op: applying to and joining another player's world, the transfer target admission, leaving,
-the host's kick, the dissolve, and the home claim matching.
+the host's kick, the dissolve, the home claim matching, and the co-op screen's player search.
 
 ## Notes
 
@@ -62,6 +62,22 @@ the host's kick, the dissolve, and the home claim matching.
   - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
     two minutes, and A logging in again within that time lands back in B's world.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins.
+- `search.rs`: `GetWorldMpInfoReq` (in co-op from the world mode), and `GetOnlinePlayerInfoReq`
+  and `GetOnlinePlayerListReq`, answered from multi's co-op directory (`mp.status.get`,
+  `mp.status.list`): the target's retcode in official order and the `OnlinePlayerInfo` card built
+  from a listing.
+  - [ ] **In-game:** A opens the Paimon menu's co-op screen alone, then again with B in A's
+    world; the screen sets up both times, and the server log shows a `GetWorldMpInfoRsp` each
+    time.
+  - [ ] **In-game:** with accounts A and B online, A opens the Paimon menu's co-op screen and
+    searches B's UID; B's card shows with B's name, level, head image and the join button.
+  - [ ] **In-game:** A searches a UID that is offline, then one no account has; each shows the
+    client's player-not-found message.
+  - [ ] **In-game:** with B alone in B's world and B's co-op setting on anything but "no
+    entry", A refreshes the co-op screen's list of nearby players; B is listed. B enters a
+    domain alone; within a few seconds A's search for B shows the not-found message.
+  - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or
+    quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the `Coop` harness (one game or two on

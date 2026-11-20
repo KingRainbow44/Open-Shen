@@ -224,6 +224,7 @@ message MpListingBin {
   repeated uint32 guests = 10;     // a host's guests, itself left out
   uint32 host_uid = 11;            // a guest's host; 0 for anyone else
   repeated uint32 blacklist = 12;  // the listed player's own blacklist
+  uint32 head_picture_id = 13;     // the card's ProfilePicture.picture_id
 }
 message UpdateMpStatusNotify { MpListingBin listing = 1; }
 message RemoveMpStatusNotify { uint32 uid = 1; }

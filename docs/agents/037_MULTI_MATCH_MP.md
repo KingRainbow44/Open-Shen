@@ -157,7 +157,7 @@ impl MpDirectory {
     pub fn get(&self, uid: Uid) -> Option<&MpListing>;
     pub fn host_of(&self, uid: Uid) -> Option<Uid>;
     /// Hosts the viewer may join: not the viewer, setting not Refuse, not a guest, fewer than
-    /// four players, no blacklist either way; a random sample of at most `limit`.
+    /// four players, not in the viewer's blacklist; a random sample of at most `limit`.
     pub fn joinable(&self, viewer: Uid, viewer_blacklist: &[Uid], limit: usize,
         below: &mut dyn FnMut(u32) -> u32) -> Vec<&MpListing>;
     /// Drops listings not refreshed within `ttl`.
@@ -166,8 +166,11 @@ impl MpDirectory {
 ```
 
 - The game publishes `UpdateMpStatusNotify` (topic) after login, on every change of setting,
-  role, level or profile, and every 60 s; `RemoveMpStatusNotify` on logout. Listings expire after
-  180 s without a refresh (agent), and a node `PLAYER_PRESENCE_OFFLINE` status removes one at once.
+  role, level or profile, and every 60 s; `RemoveMpStatusNotify` on any non-transfer leave of a
+  listed player (logout, kick, grace expiry, shutdown, foreign write), and while a player stops
+  passing 033's listing condition (co-op not unlocked, or alone in a dungeon in single mode),
+  relisted with an update when it passes again. Listings expire after 180 s without a refresh
+  (agent), and a node `PLAYER_PRESENCE_OFFLINE` status removes one at once.
 - `mp.status.list` (`GetMpStatusListReq { viewer, blacklist }`) answers `joinable` with
   `limit = 20` (agent; the client list holds about that many).
 - `mp.status.get` (`GetMpStatusReq { uid }`) answers one listing, with its host if it is a
@@ -763,7 +766,7 @@ per `GCGMessagePackNotify` and `GCGHeartBeatNotify` repeats the latest.
 
 Unit tests:
 
-- `joinable_excludes_refusing_guests_full_worlds_and_blacklists_both_ways`
+- `joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist`
 - `updating_a_host_rebuilds_host_of_for_its_guests`
 - `listings_expire_after_the_ttl_without_a_refresh`
 - `a_unit_of_two_players_becomes_a_host`
@@ -818,6 +821,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
   sees A with the right level and name card; B joins and A's world shows two players.
+- [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and sees
+  B, and A's join attempt shows the client's blacklist message without B receiving a request.
 - [ ] **In-game:** clients A, B, C each start co-op matching for the same domain; one becomes the
   host and the other two get the confirm prompt; after they accept, they load into the host's
   world, the host opens the domain team at the entrance, and all three enter together.
@@ -950,3 +955,14 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `DUNGEON_CHESS` dungeon's pool takes 2 players (`DungeonPlayers`, official `initMaxPlayers`),
   asserted against the 7.2 pack; the sub type and the other match tables stay unloaded. New tests
   were seen failing first.
+- [11-20-2026] (12:27:38) From 033 (`feat/game-coop-player-search`): the game publishes the mp
+  status now (`multi/mp.rs` in the game), and `MpListingBin` gained `head_picture_id` (13), the
+  card's `ProfilePicture.picture_id`, which `MpListing` keeps; the directory's in-game check no
+  longer waits on the publish.
+- [11-20-2026] (12:57:10) From 033 review (`feat/game-coop-player-search`): `joinable` no longer
+  drops a host whose own blacklist holds the viewer. Official `onGetPlayerMpStatusListRsp`
+  filters only the viewer and the viewer's blacklist; the card's `blacklist_uid_list` lets the
+  client refuse. The game now sends each world's updates and removes in the order it issued
+  them, but multi serves the two topics apart, so the order holds per topic only and an update
+  can still overtake a removal (Open questions 1). It removes a listing once a non-transfer leave
+  goes ahead (an aborted, re-entered leave sends nothing).

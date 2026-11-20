@@ -2,6 +2,7 @@
 
 pub(crate) mod mail;
 pub(crate) mod mailbox;
+pub(crate) mod mp;
 pub(crate) mod push;
 #[cfg(feature = "feature-social")]
 pub(crate) mod social;
@@ -13,7 +14,7 @@ use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::ListServersReq;
-use open_shen_transport::{Broker, Context, PartitionRpc, ServiceKind};
+use open_shen_transport::{Broker, Context, PartitionRpc, PartitionTopic, ServiceKind};
 use open_shen_types::{Retcode, Uid};
 use tokio_util::task::TaskTracker;
 use tracing::debug;
@@ -93,6 +94,32 @@ impl ServerCalls {
         let route = self.broker.route_part(rpc, partition.0);
         let reply = self.broker.request(&route, request, &context).await;
         reply.map_err(|error| error.to_string())
+    }
+
+    /// `request` to the region-wide partition, as `caller`'s context.
+    pub(crate) async fn request_region<Q: Message, R: Message>(
+        &self,
+        caller: Uid,
+        rpc: &PartitionRpc<Q, R>,
+        request: &Q,
+    ) -> Result<R, String> {
+        let context = Context::for_player(caller);
+        let route = self.broker.route_part(rpc, PartitionMap::REGION.0);
+        let reply = self.broker.request(&route, request, &context).await;
+        reply.map_err(|error| error.to_string())
+    }
+
+    /// `message` on `topic` of the region-wide partition, as `caller`'s context.
+    pub(crate) async fn publish_region<M: Message>(
+        &self,
+        caller: Uid,
+        topic: &PartitionTopic<M>,
+        message: &M,
+    ) -> Result<(), String> {
+        let context = Context::for_player(caller);
+        let route = self.broker.topic_part(topic, PartitionMap::REGION.0);
+        let sent = self.broker.publish(&route, message, &context).await;
+        sent.map_err(|error| error.to_string())
     }
 
     /// `message` on `topic` of the partition that owns `owner`, as `caller`'s context.

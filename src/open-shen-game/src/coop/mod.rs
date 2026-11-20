@@ -7,6 +7,7 @@ mod home;
 pub(crate) mod judge;
 mod leave;
 mod matchjoin;
+mod search;
 mod service;
 #[cfg(test)]
 pub(crate) mod testing;
@@ -115,6 +116,8 @@ fn build(r: &mut Registrar) {
     availability::register(r);
     leave::register(r);
     home::register(r);
+    search::register(r);
+    crate::multi::mp::register(r);
 }
 
 /// Onto the player's session at once: the leave that follows detaches it before the next flush.

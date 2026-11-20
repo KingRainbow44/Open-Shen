@@ -588,6 +588,7 @@ message MpListingBin
   field 10 guests uint32 repeated
   field 11 host_uid uint32 implicit
   field 12 blacklist uint32 repeated
+  field 13 head_picture_id uint32 implicit
 message MultiBlob
   field 1 kind uint32 implicit
   field 2 owner uint32 implicit

@@ -1,0 +1,467 @@
+//! The co-op directory publish: each player's `MpListingBin` on multi's `mp.status` topics.
+
+use std::future::Future;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
+
+use open_shen_ecs::prelude::{
+    Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
+    PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, schedule,
+};
+use open_shen_player_core::basic::is_open;
+use open_shen_proto::game::MpSettingType;
+use open_shen_protobuf::Message;
+use open_shen_transport::PartitionTopic;
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::proto::{
+    MpListingBin, MpSettingKind, RemoveMpStatusNotify, UpdateMpStatusNotify,
+};
+use open_shen_types::Uid;
+use open_shen_world_scene::enter::in_dungeon;
+use open_shen_world_scene::world::{WorldMode, WorldState};
+use tokio::sync::oneshot;
+use tracing::warn;
+
+use super::ServerCalls;
+use crate::coop::judge::OPEN_STATE_MULTIPLAYER;
+use crate::save::LeaveReason;
+
+/// Well inside multi's 180 s listing expiry.
+const REFRESH: Duration = Duration::from_secs(60);
+
+static FAILURES: AtomicU32 = AtomicU32::new(0);
+
+/// Runtime only: the listing this player last published.
+#[derive(Component)]
+struct LastListing(MpListingBin);
+
+/// Runtime only: a rebind reruns the `Login` hooks, which must not start a second refresh.
+#[derive(Component)]
+struct RefreshTimer;
+
+/// Runtime only: the world's last mp status publish, which the next one waits for.
+#[derive(Resource, Default)]
+struct LastPublish(Option<oneshot::Receiver<()>>);
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_player(PlayerPhase::Login, on_login);
+    r.react(|schedule| {
+        schedule.add_systems(publish_changed.in_set(Phase::Player));
+    });
+}
+
+/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` to be unlisted.
+pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin> {
+    if !enterable(world, player) {
+        return None;
+    }
+    let PlayerUid(uid) = *world.get::<PlayerUid>(player)?;
+    let card = &world.get::<PlayerCard>(player)?.0;
+    let owner = world.resource::<WorldState>().owner;
+    let picture = card.profile_picture.clone().unwrap_or_default();
+    let (guests, host_uid) = if uid == owner {
+        (guests(world, owner), 0)
+    } else {
+        (Vec::new(), owner.0)
+    };
+
+    Some(MpListingBin {
+        uid: uid.0,
+        nickname: card.nickname.clone(),
+        level: card.player_level,
+        world_level: card.world_level,
+        head_avatar_id: picture.avatar_id,
+        head_costume_id: picture.costume_id,
+        head_picture_id: picture.picture_id,
+        name_card_id: card.name_card_id,
+        signature: card.signature.clone(),
+        setting: setting(card.mp_setting_type),
+        guests,
+        host_uid,
+        blacklist: blacklist(world, player),
+        ..MpListingBin::default()
+    })
+}
+
+/// The player's own blacklist, sorted; empty without the social feature or before its cache fills.
+pub(crate) fn blacklist(world: &World, player: Entity) -> Vec<u32> {
+    #[cfg(feature = "feature-social")]
+    {
+        let blocked = open_shen_feature_social::cache::blacklist(world, player);
+        let mut uids: Vec<u32> = blocked.into_iter().map(|uid| uid.0).collect();
+        uids.sort_unstable();
+        uids
+    }
+    #[cfg(not(feature = "feature-social"))]
+    {
+        let _ = (world, player);
+        Vec::new()
+    }
+}
+
+/// Official `checkMpSceneEnterable` as built: `MP_OPEN_STATE_FAIL` and `MP_PLAYER_IN_DUNGEON`.
+fn enterable(world: &World, player: Entity) -> bool {
+    let single = world.resource::<WorldState>().mode == WorldMode::Single;
+    is_open(world, player, OPEN_STATE_MULTIPLAYER) && !(single && in_dungeon(world, player))
+}
+
+fn guests(world: &World, owner: Uid) -> Vec<u32> {
+    let players = world.resource::<PlayerIndex>().iter();
+    let mut guests: Vec<u32> = players
+        .map(|(uid, _)| uid.0)
+        .filter(|&uid| uid != owner.0)
+        .collect();
+    guests.sort_unstable();
+    guests
+}
+
+fn setting(setting: MpSettingType) -> MpSettingKind {
+    match setting {
+        MpSettingType::ENTER_FREELY => MpSettingKind::FREE,
+        MpSettingType::ENTER_AFTER_APPLY => MpSettingKind::ASK,
+        _ => MpSettingKind::REFUSE,
+    }
+}
+
+fn on_login(world: &mut World, player: Entity) {
+    if let Some(listing) = listing(world, player) {
+        publish(world, player, listing);
+    }
+    if world.get::<RefreshTimer>(player).is_some() {
+        return;
+    }
+
+    let spec = TimerSpec {
+        clock: Clock::Wall,
+        delay: REFRESH,
+        repeat: Repeat::Every(REFRESH),
+        owner: player,
+        callback: refresh,
+        payload: 0,
+    };
+    match schedule(world, spec) {
+        Ok(_) => {
+            world.entity_mut(player).insert(RefreshTimer);
+        }
+        Err(error) => warn!("mp status refresh not scheduled: {error}"),
+    }
+}
+
+fn refresh(world: &mut World, fired: Fired) {
+    if let Some(listing) = listing(world, fired.owner) {
+        publish(world, fired.owner, listing);
+    }
+}
+
+/// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
+pub(crate) fn is_listed(world: &World, player: Entity) -> bool {
+    world.get::<LastListing>(player).is_some()
+}
+
+/// A transfer stays listed: its target world lists the player again at login.
+pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason) {
+    if !matches!(reason, LeaveReason::Transfer(_)) {
+        remove(world, uid);
+    }
+}
+
+/// Once per react pass: a change goes out at once, and a player no longer listable is removed.
+fn publish_changed(world: &mut World) {
+    let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
+    let players: Vec<Entity> = players.iter(world).collect();
+    for player in players {
+        let listing = listing(world, player);
+        let last = world.get::<LastListing>(player).map(|last| &last.0);
+        if last == listing.as_ref() {
+            continue;
+        }
+
+        match listing {
+            Some(listing) => publish(world, player, listing),
+            None => unlist(world, player),
+        }
+    }
+}
+
+fn unlist(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    world.entity_mut(player).remove::<LastListing>();
+    remove(world, uid);
+}
+
+fn remove(world: &mut World, uid: Uid) {
+    let removed = RemoveMpStatusNotify {
+        uid: uid.0,
+        ..RemoveMpStatusNotify::default()
+    };
+    send(world, uid, &multi::MP_STATUS_REMOVE, removed);
+}
+
+fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
+    world
+        .entity_mut(player)
+        .insert(LastListing(listing.clone()));
+
+    let uid = Uid(listing.uid);
+    let notify = UpdateMpStatusNotify {
+        listing: Some(listing),
+        ..UpdateMpStatusNotify::default()
+    };
+    send(world, uid, &multi::MP_STATUS_UPDATE, notify);
+}
+
+/// A world without `ServerCalls` is a test world with no broker, so it publishes nothing.
+fn send<M>(world: &mut World, uid: Uid, topic: &'static PartitionTopic<M>, message: M)
+where
+    M: Message + Send + Sync + 'static,
+{
+    let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
+        return;
+    };
+
+    let (done, finished) = oneshot::channel();
+    let mut last = world.get_resource_or_insert_with(LastPublish::default);
+    let previous = last.0.replace(finished);
+
+    let sender = calls.clone();
+    let publish = async move { sender.publish_region(uid, topic, &message).await };
+    calls.spawn_then(in_turn(previous, publish, done), move |_, sent| {
+        let Err(error) = sent else {
+            return;
+        };
+        let count = FAILURES.fetch_add(1, Ordering::Relaxed) + 1;
+        if count == 1 || count.is_power_of_two() {
+            warn!("mp status of {uid} not published ({count} so far): {error}");
+        }
+    });
+}
+
+/// Runs `publish` once the one before it has finished; `done` drops when this one has.
+async fn in_turn<T>(
+    previous: Option<oneshot::Receiver<()>>,
+    publish: impl Future<Output = T>,
+    done: oneshot::Sender<()>,
+) -> T {
+    if let Some(previous) = previous {
+        let _ = previous.await;
+    }
+
+    let sent = publish.await;
+    drop(done);
+
+    sent
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use open_shen_ecs::prelude::{GameData, WallClock, fire_due};
+    use open_shen_player_core::basic::open_state;
+    use open_shen_proto::game::PlayerLogoutReq;
+    use open_shen_resources::{AvatarTables, OpenStateRow, Table};
+    use open_shen_types::UnixMillis;
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::world::set_mode;
+
+    use super::*;
+    use crate::coop::testing::{self, Coop, GUEST, HOST, set_mp_setting};
+    use crate::runtime::testing::fixture_pack;
+
+    #[test]
+    fn a_solo_owner_is_listed_with_its_card() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_FREELY);
+        let card = world.get::<PlayerCard>(host).unwrap().0.clone();
+
+        let listed = listing(&world, host).unwrap();
+        assert_eq!(listed.uid, HOST.0);
+        assert_eq!(listed.nickname, card.nickname);
+        assert_eq!(listed.level, card.player_level);
+        assert_eq!(listed.world_level, card.world_level);
+        assert_eq!(listed.setting, MpSettingKind::FREE);
+        assert!(listed.guests.is_empty());
+        assert_eq!(listed.host_uid, 0);
+    }
+
+    #[test]
+    fn the_owner_lists_its_guests_and_a_guest_its_host() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+
+        let hosting = listing(&world, host).unwrap();
+        assert_eq!(hosting.guests, [GUEST.0]);
+        assert_eq!(hosting.host_uid, 0);
+        let visiting = listing(&world, guest).unwrap();
+        assert!(visiting.guests.is_empty());
+        assert_eq!(visiting.host_uid, HOST.0);
+    }
+
+    #[test]
+    fn a_changed_listing_replaces_the_last_one() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+
+        publish_changed(&mut world);
+        let last = &world.get::<LastListing>(host).unwrap().0;
+        assert_eq!(last.setting, MpSettingKind::ASK);
+
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        publish_changed(&mut world);
+        let last = &world.get::<LastListing>(host).unwrap().0;
+        assert_eq!(last.setting, MpSettingKind::REFUSE);
+    }
+
+    fn stand_in(world: &mut World, player: Entity, kind: SceneKind) {
+        world.get_mut::<ScenePresence>(player).unwrap().kind = kind;
+    }
+
+    #[test]
+    fn a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+
+        stand_in(&mut world, host, SceneKind::Dungeon);
+        publish_changed(&mut world);
+        assert!(!is_listed(&world, host));
+
+        stand_in(&mut world, host, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+    }
+
+    #[test]
+    fn a_dungeon_in_co_op_keeps_the_listing() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mode(&mut world, WorldMode::Multi);
+
+        stand_in(&mut world, host, SceneKind::Dungeon);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+    }
+
+    /// 7.2's closed row; the fixture pack has none, which reads as open.
+    fn close_co_op(world: &mut World) {
+        let closed = OpenStateRow {
+            id: OPEN_STATE_MULTIPLAYER.0,
+            ..OpenStateRow::default()
+        };
+        let avatars = AvatarTables {
+            open_states: Table::from_rows("open states", vec![closed]).unwrap(),
+            ..AvatarTables::default()
+        };
+        let mut pack = fixture_pack();
+        pack.set_avatar(avatars);
+        world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    #[test]
+    fn a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+
+        close_co_op(&mut world);
+        publish_changed(&mut world);
+        assert!(!is_listed(&world, host));
+
+        open_state::set(&mut world, host, OPEN_STATE_MULTIPLAYER, 1);
+        publish_changed(&mut world);
+        assert!(is_listed(&world, host));
+    }
+
+    /// Timers fired one refresh after `logins` logins of a host alone in its world.
+    fn fired_a_refresh_after(logins: usize) -> u32 {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        for _ in 0..logins {
+            on_login(&mut world, host);
+        }
+
+        let refresh = u64::try_from(REFRESH.as_millis()).unwrap();
+        let later = UnixMillis(testing::NOW.0 + refresh);
+        world.resource_mut::<WallClock>().set(later);
+
+        fire_due(&mut world, &mut |_| {})
+    }
+
+    #[test]
+    fn a_second_login_keeps_the_one_refresh_timer() {
+        assert_eq!(fired_a_refresh_after(2), fired_a_refresh_after(1));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_publish_waits_for_the_one_before_it() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let record = |step: u32, delay: Duration| {
+            let order = order.clone();
+            async move {
+                tokio::time::sleep(delay).await;
+                order.lock().unwrap().push(step);
+            }
+        };
+        let (first_done, first_finished) = oneshot::channel();
+        let (second_done, _) = oneshot::channel();
+
+        let second = in_turn(Some(first_finished), record(2, Duration::ZERO), second_done);
+        let second = tokio::spawn(second);
+        let first = in_turn(None, record(1, Duration::from_millis(50)), first_done);
+        let first = tokio::spawn(first);
+        first.await.unwrap();
+        second.await.unwrap();
+
+        assert_eq!(*order.lock().unwrap(), [1, 2]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_logout_takes_the_player_off_the_directory() {
+        let coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        let logout = PlayerLogoutReq::default().into();
+        coop.harness.gate.send_packet(7, logout, 10);
+        assert_eq!(removals.next().await, HOST.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_host_entering_a_dungeon_alone_leaves_the_directory() {
+        let coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        let entering = coop.on(HOST, |world| {
+            let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+            stand_in(world, host, SceneKind::Dungeon);
+        });
+        entering.await;
+        assert_eq!(removals.next().await, HOST.0);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_guest_moving_to_the_host_stays_listed() {
+        let mut coop = Coop::pair(MpSettingType::ENTER_FREELY).await;
+        let mut removals = coop.harness.mp_removals().await;
+
+        coop.join().await;
+        removals.none().await;
+        coop.shutdown().await;
+    }
+}

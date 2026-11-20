@@ -27,9 +27,9 @@ use open_shen_transport::proto::{
     ListServersReq, ListServersRsp, LoadBlocksReq, LoadBlocksRsp, LoadPlayerReq, LoadPlayerRsp,
     LocatePlayersReq, LocatePlayersRsp, LoginAbortNotify, LoginCommitReq, LoginCommitRsp,
     NewMailNotify, OfflineOpData, ParkOfflineOpReq, ParkOfflineOpRsp, PlayerStatus,
-    PlayerStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq, SavePlayerRsp, SaveResult,
-    SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify, TrimOfflineOpsReq, TrimOfflineOpsRsp,
-    TunnelSessionOpen,
+    PlayerStatusNotify, RemoveMpStatusNotify, SaveBlocksReq, SaveBlocksRsp, SavePlayerReq,
+    SavePlayerRsp, SaveResult, SendMailReq, SendMailRsp, ServerInfo, SocialPushNotify,
+    TrimOfflineOpsReq, TrimOfflineOpsRsp, TunnelSessionOpen,
 };
 use open_shen_transport::tunnel::{
     DEFAULT_MAX_HANDSHAKES, OutFrame, OutboundBatch, SessionId, SessionKey, Tunnel,
@@ -658,6 +658,33 @@ impl Multi {
     }
 }
 
+/// Multi's side of the co-op directory's `mp.status.remove` on partition 0.
+pub(crate) struct MpRemovals {
+    _broker: Broker,
+    removes: Subscription<RemoveMpStatusNotify>,
+}
+
+impl MpRemovals {
+    pub(crate) async fn subscribe(bus: &InProcessBus) -> Self {
+        let multi = broker(bus, ServiceKind::Multi, 1);
+        let removes = multi.topic_part(&catalogue::multi::MP_STATUS_REMOVE, 0);
+        Self {
+            removes: multi.subscribe(&removes, Delivery::Fanout).await.unwrap(),
+            _broker: multi,
+        }
+    }
+
+    pub(crate) async fn next(&mut self) -> u32 {
+        within(self.removes.next()).await.unwrap().message.uid
+    }
+
+    /// Fails the test if a removal arrives within a second.
+    pub(crate) async fn none(&mut self) {
+        let next = timeout(Duration::from_secs(1), self.removes.next()).await;
+        assert!(next.is_err(), "an mp status removal arrived");
+    }
+}
+
 /// Serves sdk's `account.get` on `bus`, in the global scope sdk runs in.
 pub(crate) struct Sdk {
     broker: Broker,
@@ -863,6 +890,10 @@ impl Harness {
 
     pub(crate) async fn multi(&self) -> Multi {
         Multi::serve(&self.bus).await
+    }
+
+    pub(crate) async fn mp_removals(&self) -> MpRemovals {
+        MpRemovals::subscribe(&self.bus).await
     }
 
     /// Answers node's `player.locate` with `answer` for as long as the task runs.

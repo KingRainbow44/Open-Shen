@@ -52,6 +52,6 @@ packets to it, dispatch, settle and the flush back to the gates.
   once unless held and loaded a row a page, `block.load` requests counted), `Node` (a server list
   naming one multi partition), `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and
   `mail.claim`, answered by the test, and the `push.mail`, `push.social` and `mail.global`
-  publishes) services, the login `Harness` (`with_world` for real plugins, `with_offline_ops` for a
-  handler table, `start` for both, `multi` for the fake multi, `serve_locate`, `peer` for a second
+  publishes) services, `MpRemovals` (partition 0's `mp.status.remove`), the login `Harness` (`with_world` for real plugins, `with_offline_ops` for a
+  handler table, `start` for both, `multi` for the fake multi, `mp_removals`, `serve_locate`, `peer` for a second
   game on the bus as `Peer`) and the `LEVEL` saved test component.

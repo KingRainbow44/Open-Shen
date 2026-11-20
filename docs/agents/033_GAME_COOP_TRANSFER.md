@@ -130,6 +130,7 @@ src/open-shen-game/src/coop/
   leave.rs    BackMyWorldReq, SceneKickPlayerReq, dissolve
   home.rs     EnterHome executor, HomeEnterReq serve, home world start and stop, kicked visitors
   matchjoin.rs  set_world_mp_mode, pre_approve; SetWorldMpMode, PreApproveGuests, JoinHostWorld
+  search.rs   GetWorldMpInfoReq; GetOnlinePlayerInfoReq, GetOnlinePlayerListReq: cards from multi
 proto: game.proto in open-shen-transport (messages below)
 ```
 
@@ -673,6 +674,132 @@ Tests (`availability.rs`, on the co-op test world): `the_login_burst_sends_mp_mo
 `applying_from_a_plot_dungeon_is_refused_as_mp_mode_unavailable`; `apply.rs`:
 `the_availability_probe_answers_the_refusal_with_its_params`. In-game (`coop/INDEX.md`): the
 Co-Op Mode button after a fresh login, and inside and after a story domain.
+### Searching and listing online players (`search.rs`, `multi/mp.rs`)
+
+The 7.2 co-op screen (Paimon menu) sends `GetWorldMpInfoReq` (3966) from its setup,
+`GetOnlinePlayerListReq` (22361) from its refresh and `GetOnlinePlayerInfoReq` (22360) to search
+a UID; the ids are 009's client recovery. Official 3.4 answers the two player requests from
+multiserver's `mp_player_map`, filled by each game's `UpdateMpStatusNotify`
+(`PlayerMiscHandler::onGetOnlinePlayerInfoReq` and `onGetOnlinePlayerListReq`, multiserver's
+`onGetPlayerMpStatusInfoReq` and `onGetPlayerMpStatusListReq`). Here that map is 037's co-op
+directory, `mp.status.get` and `mp.status.list`, and this plan publishes to it.
+
+The publish, `multi/mp.rs`, as 037 states it:
+
+```rust
+/// Runtime only: what this player's listing last said; present only while it is listed.
+#[derive(Component)]
+struct LastListing(MpListingBin);
+
+/// Runtime only: a rebind reruns the `Login` hooks, which must not start a second refresh.
+#[derive(Component)]
+struct RefreshTimer;
+
+/// Runtime only: the world's last mp status publish, which the next one waits for.
+#[derive(Resource, Default)]
+struct LastPublish(Option<oneshot::Receiver<()>>);
+
+/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` to be unlisted.
+pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin>;
+
+/// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
+pub(crate) fn is_listed(world: &World, player: Entity) -> bool;
+
+/// A transfer stays listed: its target world lists the player again at login.
+pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason);
+```
+
+- The card gives nickname, level, world level, the head image (`head_avatar_id`,
+  `head_costume_id`, and `head_picture_id`, a new `MpListingBin` field 13 for the 7.x profile
+  picture), name card, signature and the mp setting (`NO_ENTER` to `REFUSE`, `ENTER_FREELY` to
+  `FREE`, `ENTER_AFTER_APPLY` to `ASK`). The world's owner lists the other players as `guests`
+  (sorted); anyone else names the owner as `host_uid`. The blacklist is 066's
+  `cache::blacklist`, sorted, empty without `feature-social`.
+- Published at login, at the end of every react pass in which it differs from `LastListing`
+  (setting, role, level or profile changed), and every 60 s from a repeating wall timer the
+  player owns, started once per player (`RefreshTimer`; a rebind reruns the `Login` hooks).
+  Region subjects go to partition 0 through `ServerCalls::request_region` and `publish_region`.
+- Each world sends its mp statuses in order: every publish waits for the one before it
+  (`LastPublish`). Multi serves the update and remove topics on separate tasks, so the order
+  holds per topic only (update after update, remove after remove): a quick setting change or a
+  refresh racing a change lands in order, but an update still in flight can reach multi after a
+  later removal and relist the player until the 180 s expiry. That is 037 open question 1, hit by
+  the logout removal and by the dungeon unlist below. Worlds are not ordered against each other
+  either: an update from a transfer's source world still in flight can land after the target
+  world's login publish and stay until the next change or refresh.
+- `RemoveMpStatusNotify` from `save::leave` once the leave goes ahead (an aborted, re-entered
+  leave sends nothing; a kick, a held or failed extract and a foreign write still unlist), for a
+  player that was listed, except `LeaveReason::Transfer` (the target world publishes at its
+  login, and a removal could overtake that update, 037 open question 1). Not from a `Leaving`
+  hook: world-scene's hook strips `LeavingWorld` before later hooks run, and an aborted leave
+  keeps the player, so nothing goes out until the leave is certain.
+- Official lists a player only while `PlayerMpComp::checkMpSceneEnterable(0)` passes
+  (`updateMpPlayerInfo`, also run from a 10 s timer), and sends `DelMpStatusNotify` when it stops
+  passing, except for `MP_PLAYER_NOT_ENTERABLE` (1205, setting `NO_ENTER`), which keeps the last
+  listing. Built, each removing the listing in the react pass where it starts failing and
+  republishing when it passes again: `MP_OPEN_STATE_FAIL` (1223, `OPEN_STATE_MULTIPLAYER` not
+  open) and `MP_PLAYER_IN_DUNGEON` (1236, in a dungeon while the world is in single mode).
+  Not built (open task below), the rest in official order: `checkMpSceneEnterable`'s multistage,
+  gallery and transfer guard blocks (1240, 1233, 1251) and a `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE`
+  scene (1248); then `checkMyWorldEnterable`'s mp block (1226), a scene the player does not own
+  (-1, a guest), mp mode unavailable (1204), `NO_ENTER` (1205: a player who logs in with it is
+  never listed, since nothing passed to send an update), a full world (1208), an unconnected
+  player (1210), 1212, 1215, a battle with a direct type (1227), a draft (1235) and a world that
+  forbids other players (1233, `isForbidOtherPlayerEnter`). Until then a search finds a guest, a
+  full host or a `NO_ENTER` player, which official answers `PLAYER_NOT_ONLINE`, and multi's
+  `joinable` keeps refusing players, guests and full worlds out of the list.
+
+The handlers, `search.rs`, both `on_notify`, answered once multi replies:
+
+- `GetOnlinePlayerInfoReq`, the target in official order: a `psn_id` answers `PSN_ID_NOT_FOUND`
+  (7036; the directory holds no PSN ids, and official answers the same for a blank one); an
+  `online_id` answers `ONLINE_ID_NOT_FOUND` (28) when blank after trimming spaces, else
+  `ONLINE_ID_NOT_EXISTS` (7023; no online ids either); a `target_uid` of 0 answers
+  `UID_NOT_EXIST` (2001); no id at all answers `FAIL`. Then `mp.status.get`: an unlisted uid
+  answers `PLAYER_NOT_ONLINE` (140) with `target_uid` set, a listed one its card.
+- `GetOnlinePlayerListReq`: `mp.status.list { viewer, blacklist }` (the viewer's own blacklist),
+  one card per listing. Official `onGetPlayerMpStatusListRsp` drops only the viewer and the uids
+  in the viewer's blacklist after multi answers; a host that blacklists the viewer stays listed,
+  and its card's `blacklist_uid_list` lets the client refuse. Multi's `joinable` drops the same
+  two, plus refusing players, guests and full worlds, which official keeps out by not listing
+  them (above).
+- A card is `OnlinePlayerInfo` from a listing: the profile fields, `blacklist_uid_list`, and
+  `cur_player_num_in_world` from the role (1 alone, 1 plus the guests as host, 1 plus the host's
+  guests from `GetMpStatusRsp.host` as a guest, 0 when that host is unlisted).
+- Multi unreachable or failing answers `FAIL` (official's initial retcode), logged on a
+  power-of-two throttle.
+- Not built: `MP_IS_BLOCK` (1226, no mp block exists), `FEATURE_CLOSED` (142, no feature switch),
+  and official's `FAIL` for a requester missing from the directory (a requester alone in a
+  dungeon is unlisted here and still gets the list).
+
+`GetWorldMpInfoReq` (3966), `on_request` in `search.rs`, as official
+`PlayerSceneComp::onGetWorldMpInfoReq`: `is_in_mp_mode` from `WorldState.mode` (`Multi`), and
+`quit_mp_valid_time` only in co-op with more than one player, where official answers
+`getQuitMpValidTime`, the world's latest reward point reservation time. No reward point is ever
+reserved on this server, so it stays 0. Official reads the player's own world; here it is the
+world the player is in, since a guest's own world is not loaded while it visits.
+
+`GetPlayerMpModeAvailabilityReq` (3902) keeps `apply.rs`'s handler; its rework waits on
+`fix/game-mp-mode-available` (open task below).
+
+Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
+`a_blank_online_id_answers_online_id_not_found`, `an_online_id_answers_online_id_not_exists`,
+`a_psn_id_answers_psn_id_not_found`, `no_player_id_answers_fail`, `a_target_uid_is_searched`,
+`an_unlisted_target_answers_player_not_online`, `an_unreachable_multi_answers_fail`,
+`a_listed_target_answers_its_card`, `a_card_carries_the_listing_profile`,
+`a_cards_world_count_follows_the_role`, `the_list_answers_one_card_per_listing`,
+`the_world_info_answers_whether_the_world_is_in_co_op`), `multi/mp.rs`
+(`a_solo_owner_is_listed_with_its_card`, `the_owner_lists_its_guests_and_a_guest_its_host`,
+`a_changed_listing_replaces_the_last_one`, `a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`,
+`a_dungeon_in_co_op_keeps_the_listing`,
+`a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`,
+`a_second_login_keeps_the_one_refresh_timer`, `a_publish_waits_for_the_one_before_it`, and on the
+in-process broker `a_logout_takes_the_player_off_the_directory`,
+`a_host_entering_a_dungeon_alone_leaves_the_directory` and
+`a_guest_moving_to_the_host_stays_listed`),
+multi's `mp.rs` (`the_head_picture_survives_the_bin`,
+`joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist`). The client's screens
+are in-game checks.
 
 ## Persistence
 
@@ -700,6 +827,10 @@ Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterM
 else),
 `BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
 and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
+`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
+`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`,
+and with `on_notify`, answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq`
+is 075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
 
 Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
@@ -895,7 +1026,21 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
-- [ ] Multi co-op directory publishes once 037 defines the fields.
+- [x] Multi co-op directory publishes once 037 defines the fields.
+- [x] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
+  publish and the two handlers.
+- [x] `search.rs`: `GetWorldMpInfoReq` (3966), its test first.
+- [x] `multi/mp.rs`: the ordered publish, the removal from `save::leave`, one refresh timer, and
+  the 1236 listing condition, each test seen failing first.
+- [x] `multi/mp.rs`: the 1223 listing condition (`OPEN_STATE_MULTIPLAYER`), its test seen failing
+  first.
+- [ ] `multi/mp.rs`: the rest of official `checkMpSceneEnterable` as the listing condition
+  (multistage 1240, gallery 1233, transfer guard 1251, single-player scene 1248, mp block 1226,
+  guest -1, mp mode unavailable 1204, `NO_ENTER` from login 1205, full world 1208, unconnected
+  1210, 1212, 1215, direct battle 1227, draft 1235, world forbidding entry 1233), then make
+  multi's `joinable` drop only the viewer and its blacklist.
+- [ ] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
+  `fix/game-mp-mode-available` builds. Blocked until that branch is on main.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 - [x] `availability.rs`: prop `IS_MP_MODE_AVAILABLE` at login and on a flip, with the quest
   check in `mp_mode_available`; tests first.
@@ -1067,3 +1212,29 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_host_with_a_blocking_quest_takes_no_guests` (`availability.rs`),
   `a_host_whose_mp_mode_is_unavailable_answers_without_judging` and
   `the_availability_probe_ignores_the_applicant_checks` (`apply.rs`).
+- [11-20-2026] (12:16:44) Design for `feat/game-coop-player-search` (the 7.2 co-op screen's search
+  got no reply): under "Searching and listing online players", the mp status publish this plan
+  owed 037, `search.rs` for `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, and
+  `MpListingBin.head_picture_id`. The cmd ids are 009's (22361, 3902, 3966).
+- [11-20-2026] (12:27:38) Built on `feat/game-coop-player-search` as designed: `multi/mp.rs` (the
+  publish, `ServerCalls::request_region` and `publish_region`), `search.rs`, the retcodes
+  `ONLINE_ID_NOT_FOUND`, `UID_NOT_EXIST`, `ONLINE_ID_NOT_EXISTS` and `PSN_ID_NOT_FOUND`, and
+  `MpListingBin.head_picture_id` with multi keeping it. Every new test was seen failing on a
+  `todo!()` stub first. `GetPlayerMpModeAvailabilityReq` is only mapped (3902); `apply.rs`'s
+  handler and `judge.rs` are untouched for `fix/game-mp-mode-available`. `GetWorldMpInfoReq`
+  stays unhandled. Three in-game checks added on `search.rs`, unrun.
+- [11-20-2026] (12:57:10) Review fixes on `feat/game-coop-player-search`: each world's mp status
+  publishes wait for the one before (`LastPublish`); the removal moved from a `Leaving` hook to
+  `save::leave` after a successful extract (world-scene's hook stripped `LeavingWorld`, so every
+  transfer unlisted the player); a rebind no longer starts a second refresh timer
+  (`RefreshTimer`); a player alone in a dungeon is unlisted (official 1236) and relisted after;
+  `GetWorldMpInfoReq` (3966) is answered; multi's list keeps hosts that blacklist the viewer, as
+  official. Every new test was seen failing first. The rest of the official listing condition
+  and the 3902 rework are open tasks.
+- [11-20-2026] (13:13:56) Second review fixes on `feat/game-coop-player-search`: a player without
+  `OPEN_STATE_MULTIPLAYER` open is unlisted (official 1223) and relisted once it opens; a broker
+  test asserts the dungeon unlist reaches multi as a removal (seen failing with the removal
+  deleted); the publish order is worded per topic, an update can still overtake a removal (037
+  open question 1); the leave removal goes out once the leave goes ahead; the rest of the
+  official listing condition is listed case by case; an unticked check for a host that
+  blacklists the viewer.

@@ -33,7 +33,7 @@ The game server: world tasks, login and save, offline operations.
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
 - `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, the home
-  claim matching, indexed in `src/coop/INDEX.md`.
+  claim matching, the player search, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
   idle group script eviction timer, the world preset, saver, the co-op service, multi's push
   subscriptions, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds,
@@ -49,7 +49,11 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
-  partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
+  partition lookup and the region partition (`mod.rs`), the co-op directory publish (`mp.rs`:
+  each player's `MpListingBin` at login, on change and every 60 s, unlisted without co-op
+  unlocked or alone in a dungeon, each world's publishes in order, removed by a non-transfer
+  leave), the mail executors, durable
+  append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global` and
   `push.social` subscriptions (`push.rs`), and with `feature-social` the `SocialCall` executor,
   the brief publish (once per react pass, each stamped past the last, carrying

@@ -121,9 +121,11 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   service and partition, pushes and the calendar revision.
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample, expiry) and `start`, the
   `mp.status.*` actor on partition 0.
-  - [ ] **In-game:** waits on 033's mp status publish. Set world to "enter freely" on client A;
-    client B opens the co-op list and sees A with the right level and name card; B joins and A's
-    world shows two players.
+  - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
+    sees A with the right level and name card; B joins and A's world shows two players.
+  - [ ] **In-game:** B, alone and entering freely, blacklists A; A refreshes the co-op list and
+    sees B, and A's join attempt shows the client's blacklist message without B receiving a
+    request.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
