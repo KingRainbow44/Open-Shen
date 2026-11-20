@@ -1118,10 +1118,13 @@ pub fn snapshot_groups(world: &mut World, scene: Entity) -> Result<GroupSeeds, G
 #[derive(Component, Clone, Debug, Default)]
 pub struct InstanceSeeds(pub GroupSeeds);
 pub fn load_instance_groups(world: &mut World, scene: Entity, seeds: &GroupSeeds);
+/// Empty seeds, every group unloaded unsaved to reload fresh, the scene's `DeadGroups` dropped.
+pub fn reset_instance_groups(world: &mut World, scene: Entity);
 ```
 
-  050 calls them for persistent dungeons (a plain dungeon passes empty seeds, so its groups are
-  runtime only, as official); 052 keeps one `GroupSeeds` per home scene in its module state.
+  050 calls them for persistent dungeons (a plain dungeon only gets `reset_instance_groups`, so
+  its groups are runtime only, as official); 052 keeps one `GroupSeeds` per home scene in its
+  module state.
 
 ### Errors
 
@@ -1251,7 +1254,8 @@ Result<Entity, GroupError>`, `remove_by_config(world, group, MemberKind, ConfigI
 bool`, `notify_lua(world, GroupTarget, ScriptEvent)` (032 `NotifyGroupLua` and
 `EVENT_LUA_NOTIFY`; no scene argument, since `GroupTarget` already names it; the event type is
 `evt.event_type`), `group_cleared(world, group) -> bool` (no living monster and no running
-tide; 047 and 050), `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, and for 053 the
+tide; 047 and 050), `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
+`reset_instance_groups` (050's create and restart), and for 053 the
 `CurrentCall` and `VmInstallers` resources. For 030: `ScriptInputs`, `load_scene_scripts` with
 `MemberLevels` and `RowLevel`, `SceneScripts` and `GroupLoadConfig`. For 031:
 `insert_loaded_blocks`, `collect_dirty_blocks`, `mark_block_dirty`, `DirtyBlock`. For 050 and
@@ -1933,3 +1937,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Tests `unregistering_a_dynamic_group_nobody_registered_still_drops_its_save`,
   `a_save_before_an_unregistered_group_unloads_leaves_it_out` and the game's
   `a_logout_saves_the_blocks_its_leaving_hooks_queued_changes_to`, each seen failing first.
+- [11-19-2026] (22:20:52) On `feat/world-dungeon-core`, for 050: `reset_instance_groups(world,
+  scene)` in `persist.rs` starts a dungeon instance over: empty `InstanceSeeds`, every group
+  unloaded as `Replaced` without a save (`UnregisterCleared`), and the world owner's `DeadGroups`
+  entry for the scene dropped (official keeps the dead set on the scene); quest-held
+  `DynamicGroups` registrations stay. Tests
+  `a_reset_reloads_a_wanted_instance_group_without_its_state` and
+  `a_reset_recovers_only_the_groups_dead_in_its_scene`.

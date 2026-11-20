@@ -66,7 +66,7 @@ the seam).
 - 046 and 047 world-group: `raise(world, GroupEvent { kind: EventType::DungeonSettle, target:
   GroupTarget::Scene(scene), evt })` with `param1` = 1 on success, 0 on failure, and the same
   shape for `DungeonRewardGet`, `DungeonAllAvatarDie`, `DungeonAvatarSlipDie`, `DungeonRevive`;
-  `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, `unload_group`, `group_cleared`;
+  `GroupSeeds`, `snapshot_groups`, `load_instance_groups`, `reset_instance_groups`, `group_cleared`;
   events `ChallengeFinished { scene_id, group_id, index, challenge_id: ChallengeId, result, .. }`,
   `GroupMonstersCleared { scene_id, group_id, .. }`; `finish_scene_challenges(world, scene,
   result, FinishReason::DungeonSettled)`, `SceneDungeonType` on a scene (047, asked by this plan;
@@ -288,8 +288,9 @@ pub enum RestartReason { DieRetry, DailyRestart }   // base DungeonRestartReason
 creating), insert `DungeonScene` and 047's `SceneDungeonType` (the row's `type`, for the challenge
 rules of `DUNGEON_EFFIGY` and `DUNGEON_CHAR_AMUSEMENT`), insert the scene's `SpawnLevelOverride`
 when the dungeon fixes monster levels (049 reads it for monsters, 048 for client gadgets whose
-config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), load its groups (046
-`load_instance_groups`, from persistent seeds when the dungeon is persistent, else empty seeds),
+config `levelOption` is 1, the official `AbilityComp::getDungeonReviseLevel`), start its groups
+over (046 `reset_instance_groups`; slice B's persistent dungeons then `load_instance_groups` with
+the stored seeds),
 `set_team_override` per player when a `DungeonTeam` is given, store `ReturnPoint` on each player
 (its current scene position, or the entry point's `tranPos` when given, then also
 `set_return_location` so a logout returns there), then
@@ -337,7 +338,8 @@ pub fn die_option(world: &mut World, player: Entity, option: DieOption) -> Resul
 pub enum DieOption { Revive, Replay, Cancel }   // PlayerDieOption 3, 1, 2
 ```
 
-- `AllAvatarsDead` in a `Running` instance (a repeat while `dead_since` is set is ignored):
+- `AllAvatarsDead` in a `Running` instance (a repeat while `dead_since` is set is ignored; a
+  player joining the instance again starts with it cleared, `used` kept):
   record `dead_since`, raise `GroupEvent::DungeonAllAvatarDie` (89 trigger uses in the 7.1
   scripts), send `DungeonPlayerDieNotify { revive_count, wait_time, dungeon_id, die_type,
   murderer_entity_id }` to the player, where `revive_count` is the revives used by every player
@@ -952,3 +954,9 @@ None.
     `open-shen-script-world-dungeon` (official: -1 outside a dungeon scene, 0 otherwise, `settle`
     with success or fail unless already settled). Until then the 1,204 rows without pass
     conditions settle only by give up or quit.
+- [11-19-2026] (22:20:52) Second review fixes on slice A: a player joining a running instance
+  again starts with `dead_since` cleared (`used` kept, the pool is shared), so a later team wipe
+  sends the die prompt again; `multi_player` counts the players the creating `enter` actually
+  joined, not the plan. 046 now lists `reset_instance_groups`. Tests
+  `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again` and
+  `a_run_only_one_player_joined_is_single_player`, each seen failing first.
