@@ -57,7 +57,7 @@ the avatar save part and the avatar login notifies.
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
   granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the
   `ITEM_USE_GAIN_AVATAR` card (initial level raised, the card's `AddNoGachaAvatarCardNotify`).
-  - [ ] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain
+  - [x] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain
     items loaded, and finish the talk with Amber (35402); Amber joins the current team as slot 2,
     and 35404's switch to Amber tutorial is playable.
   - [x] **In-game:** finish main quest 307 with fewer than four in the current team; Kaeya joins
