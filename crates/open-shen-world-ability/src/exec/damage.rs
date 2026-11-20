@@ -678,6 +678,18 @@ mod tests {
         assert_eq!(recompute(&mut stage, delay), Some(100.0));
     }
 
+    /// Gives `holder` a modifier holding mixin `name`, where the 7.2 pack puts these kinds.
+    fn in_modifier(stage: &mut Stage, holder: Entity, name: &str) {
+        let site = LocalId::ModifierMixin {
+            modifier: 0,
+            mixin: 0,
+            config: 0,
+            action: 0,
+        };
+        let ability = stage.ability_with(holder, vec![(site, named(name))], &[], 1);
+        stage.apply(holder, ability, 0, 1);
+    }
+
     #[test]
     fn every_7_2_defender_mixin_without_a_3_4_hook_keeps_the_client_damage() {
         let audited = [
@@ -695,8 +707,13 @@ mod tests {
         for name in audited {
             let mut stage = stage();
             let ability = abilities(&mut stage, Vec::new(), vec![named(name)]);
-
             assert_eq!(recompute(&mut stage, ability), None, "{name}");
+
+            let mut stage = self::stage();
+            let ability = abilities(&mut stage, Vec::new(), Vec::new());
+            let monster = stage.monster;
+            in_modifier(&mut stage, monster, name);
+            assert_eq!(recompute(&mut stage, ability), None, "{name} in a modifier");
         }
     }
 
@@ -711,8 +728,13 @@ mod tests {
         for name in audited {
             let mut stage = stage();
             let ability = abilities(&mut stage, vec![named(name)], Vec::new());
-
             assert_eq!(recompute(&mut stage, ability), None, "{name}");
+
+            let mut stage = self::stage();
+            let ability = abilities(&mut stage, Vec::new(), Vec::new());
+            let avatar = stage.avatar;
+            in_modifier(&mut stage, avatar, name);
+            assert_eq!(recompute(&mut stage, ability), None, "{name} in a modifier");
         }
     }
 
