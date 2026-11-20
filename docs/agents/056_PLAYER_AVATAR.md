@@ -649,9 +649,11 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 - Weapon affix ids are `skillAffix[i] * 10 + refinement` (7.2: 1155020 to 1155024 for 115502).
   Main stat value is the `ReliquaryLevelExcelConfigData.addProps` entry of the main stat's
   `propType` at `(rank, level)`; sub stats sum `propValue` of every append id.
-- `SkillDepot` abilities: first the depot's `abilityGroup` `targetAbilities` (044's
-  `BinOutput/AbilityGroup` table), then the depot's skills' `abilityName`, `extraAbilities`, and
-  the leader talent; `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
+- `SkillDepot` abilities: the current depot's `skillDepotAbilityGroup` `targetAbilities` in
+  order (044's `BinOutput/AbilityGroup` table, official
+  `getCurSkillDepotAbilitiesFromAbilityGroup`); official 3.4 adds no skill `abilityName`,
+  `extraAbilities` or leader talent here (its `getAllSkillDepotExtraAbilities` has no caller);
+  `Talent`: unlocked talents' `AddAbility` entries in talent id order, then
   the inherent proud skills' (level 1, by proud skill id), as above; `EquipAffix`: affix open
   configs; `Trial`: none beyond the avatar's own. Embryo ids are positional, so 044 relies on
   this order.
@@ -935,7 +937,12 @@ Unit tests, in the file they cover:
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
   `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
   `a_promotion_grants_the_ability_of_the_passive_it_opens`,
-  `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`.
+  `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`,
+  `depot_abilities_are_the_depot_group_s_targets_in_order`,
+  `an_obtained_avatar_s_depot_group_is_in_the_skill_depot_source`,
+  `a_depot_change_swaps_the_skill_depot_source`,
+  `a_restored_avatar_s_depot_group_is_in_the_skill_depot_source`; `tests/pack.rs` with
+  `OPEN_SHEN_TEST_PACK`: `the_elementless_travelers_get_their_normal_attack_ability`.
 - `info.rs`: `avatar_info_carries_the_level_props_and_the_starting_glider`,
   `the_burst_sends_one_avatar_data_notify_with_the_roster`,
   `an_avatar_missing_from_the_pack_is_kept_and_hidden`,
@@ -1067,6 +1074,7 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [ ] `mod.rs`, `equip/mod.rs` types; `props.rs` pure functions with golden tests first.
   - [x] M4: `EquipSlot`, `WearPlan`, `TakeoffPlan`; `equip_props` (weapon refinement affix,
     artifact main and sub stats, set bonuses), `active_set_affixes`, `rebuild_equip`.
+  - [x] The `SkillDepot` source: `depot_abilities`, `rebuild_depot` on obtain and `Spawned`.
 - [ ] `obtain.rs`: tests, then `obtain`, `add_talent_material`; unstub 055's use-on-gain call.
 - [ ] `level.rs`: golden tests, then upgrade, promote, rewards and handlers.
   - [x] M4: exp walk, `check_upgrade` and `upgrade`, `check_promote` and `promote`, the
@@ -1377,3 +1385,25 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-19-2026] (06:07:00) M4 second review fixes: the `Talent` source tests now go through
   unlock, promotion and a restore, so dropping any `rebuild_talent` call fails one; the fixture's
   skill 90032 has `maxChargeNum` 1, so its constellation charge test expects 2.
+- [11-19-2026] (21:25:00) `SkillDepot` source, branch `fix/player-core-depot-abilities`, for the
+  human-reported "the Traveler cannot attack": no avatar was granted its depot group, so the
+  client never created `Avatar_PlayerGirl_ExtraAttack_Common`, whose `ButtonHoldChargeMixin`
+  starts the normal attack. Design, against official 3.4 `initTargetAbility` (the common
+  abilities, then `getCurSkillDepotAbilitiesFromAbilityGroup`, then talents, equips and ability
+  groups):
+  - Resources: `AbilityGroupTable` in `AvatarTables.ability_groups` (044's entry of the same
+    time).
+  - `props.rs`: `depot_abilities(tables, depot) -> Vec<AbilityHash>`, the depot row's
+    `skillDepotAbilityGroup` targets by `abilityName`, in order; no group, or an unknown depot,
+    gives none; a group the pack lacks gives none with a `warn!` (official logs
+    `findAbilityGroupConfig fails`). `rebuild_depot(world, avatar)` writes it to
+    `GrantedAbilities` under `SkillDepot`, called on obtain and `Spawned` beside
+    `rebuild_talent`, for every avatar; `depot.rs`'s element change calls it once built. The
+    group's `abilityOverride` is not carried: `GrantedAbilities` is hash-only and official
+    `fillTargetAbilityVec` passes override 0 (`"Default"`) too.
+  - Design above corrected: the `SkillDepot` list is the group alone, as official.
+  - Tests listed under Tests, each seen failing first. In-game: world-ability's `grant.rs`
+    check (each avatar's normal attack combo plays) covers it, left unticked.
+  - Not built: depot `extraAbilities` (official 3.4 never grants them, and every 7.2 depot has
+    none); 7.2 lacks the groups of depots 502, 503, 505, 702, 703 and 705 (the Pyro, Hydro and
+    Cryo travelers), so those depots grant nothing until a pack carries them.

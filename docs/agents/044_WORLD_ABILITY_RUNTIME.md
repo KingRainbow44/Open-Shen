@@ -46,7 +46,8 @@ and props (042, 043); which talents, constellations, affixes and resonances a pl
   `AbilitySource`), both written by 056 and 057 and read here, `AbilitySource`, `Avatar`,
   `ActiveTeam`, `Outbox`, `HandlerCtx`, `Registrar`, `Phase`, `GameData`, `WorldRng`.
 - 017_RESOURCES_TABLES: `binout/ability.rs` is the container; this plan defines its contents,
-  plus `AbilityGroups` (`BinOutput/AbilityGroup`), `TalentConfigs` (`BinOutput/Talent`),
+  plus `AbilityGroupTable` (`BinOutput/AbilityGroup`, held in `AvatarTables.ability_groups`
+  beside the open configs, as player-core reads it), `TalentConfigs` (`BinOutput/Talent`),
   `ConfigAvatar.abilities`, `ConfigGlobalCombat.defaultAbilities` (keys read as spelt in the
   client data, so the elite key is `monterEliteAbilityName`), `AbilityPropRow`
   (`AbilityPropExcelConfigData`), `TeamResonanceRow`, `AvatarTalentRow`, `ProudSkillRow`,
@@ -307,7 +308,7 @@ player side owns (056).
    3. avatars only: `ConfigGlobalCombat.defaultAbilities.defaultAvatarAbilities`,
       `Origin::Default`;
    4. `GrantedAbilities` in `AbilitySource` order, `Origin::Granted`. 056 writes `SkillDepot`
-      starting with the depot's `abilityGroup` `targetAbilities`, and `Talent` as talent
+      as the depot's `skillDepotAbilityGroup` `targetAbilities`, and `Talent` as talent
       `AddAbility` entries by talent id, then proud skill `openConfig` abilities (level 1, by
       proud skill id); `EquipAffix` holds the weapon affix's.
 2. Diff against instances with `Origin::Default`, `Config` or `Granted`: add missing, remove
@@ -825,7 +826,12 @@ Unit tests:
   Bennett's `UNIQUE_WarmField_AttackUp` duration, property and `isLimitedProperties`).
 - `instance.rs`: `embryos_get_ids_one_to_n_in_embryo_order`,
   `a_client_added_ability_keeps_its_id`, `removing_an_ability_removes_its_modifiers`.
+- `binout/ability_group.rs` (resources): `a_group_reads_its_target_abilities_in_order`,
+  `a_group_without_target_abilities_has_none`, `stray_entries_and_list_files_are_not_groups`,
+  `a_name_in_two_files_keeps_the_first`; with `OPEN_SHEN_TEST_PACK`,
+  `the_real_pack_avatar_rows_match_the_7_2_data` checks depot 701's group and the 748 groups.
 - `grant.rs`: `avatar_embryo_order_matches_the_documented_sources`,
+  `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers`,
   `a_removed_grant_removes_its_instance`, `a_talent_modify_ability_resolves_percent_params`,
   `an_unlock_talent_param_lands_in_talent_params`,
   `an_unknown_ability_hash_is_skipped_with_a_warning`,
@@ -972,6 +978,8 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] `init.rs`, `sync.rs`: tests, then implementation; hand `ability_sync_state` to 039, 040, 041.
 - [ ] `team.rs`, `group.rs`: tests, then implementation; register `init_server_entity_abilities`
   in `InfoHooks::spawned`; hand `set_allow_use_skill` to 053 for `SetIsAllowUseSkill` (M3).
+  - [x] Resources: `AbilityGroupTable` from `BinOutput/AbilityGroup`, read by 056's
+    `SkillDepot` writer.
 - [ ] Tell 056 the `SkillDepot` and `Talent` grant order step 1 relies on.
 - [ ] `crates/open-shen-world-ability/INDEX.md` with the in-game items; run the full gate.
 
@@ -1283,3 +1291,20 @@ None.
 - [11-19-2026] (14:32:20) E35c orders `mixin_recover_infos` as official `foreachMixin`: abilities,
   then server buff modifiers, then ability modifiers; E20's `HealHP` runs every held switch, and a
   switch is inert on 7.2 (045's 14:32:20 entry).
+- [11-19-2026] (21:25:00) Depot ability groups, branch `fix/player-core-depot-abilities`, for the
+  human-reported "the Traveler cannot attack" (056's entry of the same time has the writer):
+  - Resources: `AbilityGroupTable` (`binout/ability_group.rs`) from every
+    `BinOutput/AbilityGroup/**` file, `AbilityGroup { target_type, target_abilities:
+    Vec<EntityAbility> }` (official `ConfigAbilityGroup`'s target abilities are entity ability
+    entries), `get(name)`. 7.2 mixes other data into the folder (four files are lists, and stray
+    keys such as `BFEAKGELHBP`, `events` and `cdGroupConfigMap` sit beside groups), so a file
+    that is not an object is skipped, and so is an entry without `abilityGroupTargetType`, which
+    every group carries; a name in two files keeps the first in path order. 7.2 loads 748
+    groups. Agent pick: the table sits in `AvatarTables.ability_groups`, not the ability area,
+    because player-core reads it and runs without the ability area, as with `open_configs`; it is
+    named `AbilityGroupTable` because `AbilityGroups` is `group.rs`'s player component.
+  - World-ability needed no change: `sync_granted_abilities` already reconciles a `SkillDepot`
+    swap and refreshes the viewers. The test
+    `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers` pins that and passed on
+    its first run, as it exercises existing code.
+  - Not built: `targetTalents` (two 7.2 groups have them; `group.rs` reads them when built).
