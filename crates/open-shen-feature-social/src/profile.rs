@@ -3,6 +3,7 @@
 use open_shen_common::proto::{BriefStat, PlayerBrief, ShowAvatar};
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
+use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::profile::Profile;
 use open_shen_proto::game::{
     Birthday, FriendBrief, FriendOnlineState, GetPlayerSocialDetailReq, GetPlayerSocialDetailRsp,
@@ -16,6 +17,7 @@ use crate::showcase::{Showcase, Visibility};
 
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
 pub const SHOW_AVATAR_DETAILS: u32 = 1;
+const MAX_DAYS_OFFLINE: u32 = 31;
 
 /// What multi stores and other players see of `player`; the game publishes it on each change.
 pub fn brief(world: &World, player: Entity) -> PlayerBrief {
@@ -75,7 +77,22 @@ fn show_avatars(world: &World, player: Entity, ids: &[AvatarId]) -> Vec<ShowAvat
     shown
 }
 
-pub(crate) fn friend_brief(brief: &PlayerBrief, online: bool, remark: &str) -> FriendBrief {
+/// Offline, `param` is the days since the last publish, as official `fillFriendBriefData` sets it.
+pub(crate) fn friend_brief(
+    world: &World,
+    brief: &PlayerBrief,
+    online: bool,
+    remark: &str,
+) -> FriendBrief {
+    let rules = world.get_resource::<DailyRules>().copied();
+    let now = world.resource::<WallClock>().now();
+    let last_active = UnixMillis(brief.last_active_ms);
+    let param = if online {
+        0
+    } else {
+        days_offline(last_active, now, rules.unwrap_or_default())
+    };
+
     FriendBrief {
         uid: brief.uid,
         nickname: brief.nickname.clone(),
@@ -84,7 +101,8 @@ pub(crate) fn friend_brief(brief: &PlayerBrief, online: bool, remark: &str) -> F
         world_level: brief.world_level,
         signature: brief.signature.clone(),
         online_state: online_state(online),
-        last_active_time: contact::seconds(UnixMillis(brief.last_active_ms)),
+        param,
+        last_active_time: contact::seconds(last_active),
         name_card_id: brief.name_card_id,
         remark_name: remark.to_owned(),
         show_avatar_info_list: show_avatar_infos(brief),
@@ -92,6 +110,15 @@ pub(crate) fn friend_brief(brief: &PlayerBrief, online: bool, remark: &str) -> F
         is_game_source: true,
         ..FriendBrief::default()
     }
+}
+
+/// Local midnights since `last_active`, capped, as official `getPlayerOnlineStatus` counts them.
+pub(crate) fn days_offline(last_active: UnixMillis, now: UnixMillis, rules: DailyRules) -> u32 {
+    let midnight = DailyRules {
+        reset_hour: 0,
+        ..rules
+    };
+    boundaries_crossed(last_active, now, midnight).min(MAX_DAYS_OFFLINE)
 }
 
 /// For a notify whose brief multi could not find: the client still learns the uid.
@@ -353,6 +380,36 @@ mod tests {
         let detail = detail_rsp(&mut world).detail_data.unwrap();
         assert_eq!((detail.uid, detail.nickname.as_str()), (99, "Server"));
         assert!(detail.is_friend);
+    }
+
+    #[test]
+    fn days_offline_count_local_midnights_up_to_31() {
+        const DAY_MS: u64 = 86_400_000;
+        let last_active = UnixMillis(100 * DAY_MS + 15 * 3_600_000);
+        let two_hours_later = UnixMillis(last_active.0 + 2 * 3_600_000);
+        let asia = DailyRules {
+            utc_offset_minutes: 8 * 60,
+            ..DailyRules::default()
+        };
+        let utc = DailyRules::default();
+
+        assert_eq!(days_offline(last_active, two_hours_later, asia), 1);
+        assert_eq!(days_offline(last_active, two_hours_later, utc), 0);
+        let forty_days_later = UnixMillis(last_active.0 + 40 * DAY_MS);
+        assert_eq!(days_offline(last_active, forty_days_later, utc), 31);
+    }
+
+    #[test]
+    fn only_an_offline_friend_brief_carries_its_days_offline() {
+        let (world, _) = world_with_player();
+        let mut found = entry(100_000_002, "Aether", true);
+        found.brief.last_active_ms = 1_795_003_200_000 - 3 * 86_400_000;
+
+        let offline = friend_brief(&world, &found.brief, false, "");
+        let online = friend_brief(&world, &found.brief, true, "");
+
+        assert_eq!(offline.param, 3);
+        assert_eq!(online.param, 0);
     }
 
     #[test]

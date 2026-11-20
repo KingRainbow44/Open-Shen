@@ -5,7 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use tracing::debug;
 
-use crate::{chat, friends, profile};
+use crate::{cache, chat, friends, profile};
 
 /// The game executes it through multi and answers with `on_social_reply`.
 #[derive(Clone, Debug)]
@@ -19,7 +19,10 @@ impl Intent for SocialCall {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SocialRequest {
-    FetchRecord,
+    /// Stale once the cache's `generation` moves past it.
+    FetchRecord {
+        generation: u64,
+    },
     Ask {
         to: Uid,
     },
@@ -71,7 +74,6 @@ pub enum BriefPurpose {
     FriendList,
     Blacklist,
     Detail,
-    Accepted,
     Blocked,
 }
 
@@ -145,7 +147,9 @@ pub fn on_social_reply(
     reply: Result<SocialReply, Retcode>,
 ) {
     match request {
-        SocialRequest::FetchRecord => friends::on_record(world, player, ctx, reply),
+        SocialRequest::FetchRecord { generation } => {
+            friends::on_record(world, player, ctx, generation, reply);
+        }
         SocialRequest::Ask { to } => friends::on_asked(world, ctx, to, reply),
         SocialRequest::Deal { from, deal } => {
             friends::on_dealt(world, player, ctx, from, deal, reply)
@@ -191,7 +195,6 @@ fn on_briefs(
         BriefPurpose::FriendList => friends::on_friend_briefs(world, player, ctx, entries),
         BriefPurpose::Blacklist => friends::on_blacklist_briefs(world, ctx, entries),
         BriefPurpose::Detail => profile::on_detail_brief(world, ctx, entries),
-        BriefPurpose::Accepted => friends::on_accepted_brief(world, player, ctx, uids, entries),
         BriefPurpose::Blocked => friends::on_blocked_brief(world, ctx, uids, entries),
     }
 }
@@ -211,8 +214,9 @@ pub(crate) fn done(reply: Result<SocialReply, Retcode>) -> Result<(), Retcode> {
     expect(reply, |reply| (reply == SocialReply::Done).then_some(()))
 }
 
-/// Pushes `request` for the player whose request `ctx` waits on.
+/// Pushes `request` for the player whose request `ctx` waits on, after any record retry.
 pub(crate) fn call(world: &mut World, ctx: &HandlerCtx, request: SocialRequest) {
+    cache::retry(world, ctx.player);
     let call = SocialCall {
         uid: ctx.uid,
         ctx: Some(*ctx),

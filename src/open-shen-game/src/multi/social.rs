@@ -63,7 +63,7 @@ fn owner(uid: Uid, request: &SocialRequest) -> Uid {
         | SocialRequest::SendChat { to: other, .. }
         | SocialRequest::PullChat { peer: other, .. }
         | SocialRequest::ReadChat { peer: other } => uid.min(*other),
-        SocialRequest::FetchRecord
+        SocialRequest::FetchRecord { .. }
         | SocialRequest::Unblock { .. }
         | SocialRequest::Remark { .. }
         | SocialRequest::Briefs { .. }
@@ -78,7 +78,7 @@ async fn send(
 ) -> Result<SocialReply, Retcode> {
     let at = owner(uid, request);
     match request {
-        SocialRequest::FetchRecord => {
+        SocialRequest::FetchRecord { .. } => {
             let request = GetFriendsReq {
                 uid: uid.0,
                 ..GetFriendsReq::default()
@@ -373,7 +373,7 @@ mod tests {
             SocialRequest::ReadChat { peer: LOW },
         ];
         let own = [
-            SocialRequest::FetchRecord,
+            SocialRequest::FetchRecord { generation: 0 },
             SocialRequest::Unblock { other: LOW },
             SocialRequest::Remark {
                 other: LOW,

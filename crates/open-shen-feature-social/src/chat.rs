@@ -29,9 +29,6 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
     if to == SERVER_CONTACT_UID {
         return to_contact(world, ctx, req.content);
     }
-    if cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&to)) {
-        return respond(world, ctx, Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
-    }
 
     let body = match req.content {
         Some(Content::Text(text)) => match trimmed(&text, |text| text.len() > TEXT_MAX_BYTES) {
@@ -41,6 +38,10 @@ pub(crate) fn on_private_chat(world: &mut World, ctx: &HandlerCtx, req: PrivateC
         Some(Content::Icon(icon)) => ChatBody::Icon(icon),
         None => return respond(world, ctx, Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE),
     };
+    if cache::ready(world, ctx.player).is_some_and(|cache| !cache.friends.contains(&to)) {
+        return respond(world, ctx, Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
+    }
+
     call::call(world, ctx, SocialRequest::SendChat { to, body });
 }
 
@@ -474,6 +475,19 @@ mod tests {
         on_private_chat(&mut world, &ctx(player), line);
 
         let refused = rsp(Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND);
+        assert_eq!(sent(&mut world), [refused]);
+        assert!(calls(&mut world).is_empty());
+    }
+
+    #[test]
+    fn a_blank_line_to_a_non_friend_is_refused_for_its_text_first() {
+        let (mut world, player) = world_with_player();
+        ready(&mut world, player, &[FRIEND.0], &[]);
+        let line = say(Uid(100_000_009), Content::Text("  ".to_owned()));
+
+        on_private_chat(&mut world, &ctx(player), line);
+
+        let refused = rsp(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE);
         assert_eq!(sent(&mut world), [refused]);
         assert!(calls(&mut world).is_empty());
     }

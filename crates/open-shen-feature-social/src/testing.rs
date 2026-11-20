@@ -66,7 +66,7 @@ pub(crate) fn ready(world: &mut World, player: Entity, friends: &[u32], asks: &[
         state: CacheState::Ready,
         friends: friends.iter().copied().map(Uid).collect(),
         asks: asks.iter().copied().map(Uid).collect(),
-        blacklist: Default::default(),
+        ..SocialCache::default()
     };
     world.entity_mut(player).insert(cache);
 }

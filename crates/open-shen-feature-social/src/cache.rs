@@ -12,6 +12,8 @@ use crate::contact::SERVER_CONTACT_UID;
 #[derive(Component, Debug, Default)]
 pub struct SocialCache {
     pub(crate) state: CacheState,
+    /// Bumped by each local edit and push; a record fetched at an older one is stale.
+    pub(crate) generation: u64,
     pub(crate) friends: BTreeSet<Uid>,
     /// Players whose request this one has not dealt with yet.
     pub(crate) asks: BTreeSet<Uid>,
@@ -64,21 +66,39 @@ pub(crate) fn ready(world: &World, player: Entity) -> Option<&SocialCache> {
 
 /// Runtime only, so a co-op transfer starts from an empty cache too.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
+    world.entity_mut(player).insert(SocialCache::default());
+    fetch(world, player, None);
+}
+
+/// A `Ready` cache stays `Ready` while the record is fetched, so local checks keep working.
+pub(crate) fn fetch(world: &mut World, player: Entity, ctx: Option<HandlerCtx>) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
-    let cache = SocialCache {
-        state: CacheState::Loading,
-        ..SocialCache::default()
-    };
-    world.entity_mut(player).insert(cache);
+    let mut cache = cache_mut(world, player);
+    if cache.state != CacheState::Ready {
+        cache.state = CacheState::Loading;
+    }
 
-    let call = SocialCall {
-        uid,
-        ctx: None,
-        request: SocialRequest::FetchRecord,
+    let request = SocialRequest::FetchRecord {
+        generation: cache.generation,
     };
-    request(world, call);
+    open_shen_ecs::prelude::request(world, SocialCall { uid, ctx, request });
+}
+
+/// A cache whose last fetch failed is fetched again on the player's next social request.
+pub(crate) fn retry(world: &mut World, player: Entity) {
+    let failed = world.get::<SocialCache>(player);
+    if failed.is_some_and(|cache| cache.state == CacheState::Failed) {
+        fetch(world, player, None);
+    }
+}
+
+/// For a local edit or a push, so a record fetched before it is dropped as stale.
+pub(crate) fn edit(world: &mut World, player: Entity) -> Mut<'_, SocialCache> {
+    let mut cache = cache_mut(world, player);
+    cache.generation += 1;
+    cache
 }
 
 pub(crate) fn cache_mut(world: &mut World, player: Entity) -> Mut<'_, SocialCache> {
@@ -95,7 +115,7 @@ mod tests {
     use super::*;
     use crate::call::{SocialReply, on_social_reply};
     use crate::contact::tests::{UID, world_with_player};
-    use crate::testing::calls;
+    use crate::testing::{calls, ctx};
 
     #[test]
     fn spawning_fetches_the_record_and_the_reply_fills_the_cache() {
@@ -112,7 +132,7 @@ mod tests {
         on_social_reply(&mut world, player, None, call.request.clone(), reply);
 
         assert_eq!((call.uid, call.ctx.is_none()), (UID, true));
-        assert_eq!(call.request, SocialRequest::FetchRecord);
+        assert_eq!(call.request, SocialRequest::FetchRecord { generation: 0 });
         let cache = world.get::<SocialCache>(player).unwrap();
         assert_eq!(cache.state(), CacheState::Ready);
         assert!(is_friend(&world, player, Uid(100_000_002)));
@@ -128,7 +148,8 @@ mod tests {
         calls(&mut world);
 
         let failed = Err(open_shen_types::Retcode::SVR_ERROR);
-        on_social_reply(&mut world, player, None, SocialRequest::FetchRecord, failed);
+        let fetch = SocialRequest::FetchRecord { generation: 0 };
+        on_social_reply(&mut world, player, None, fetch, failed);
 
         assert_eq!(
             world.get::<SocialCache>(player).unwrap().state(),
@@ -138,5 +159,24 @@ mod tests {
         assert!(!is_friend(&world, player, Uid(100_000_002)));
         assert!(blacklist(&world, player).is_empty());
         assert!(ready(&world, player).is_none());
+    }
+
+    #[test]
+    fn a_failed_spawn_fetch_is_retried_on_the_next_social_request() {
+        let (mut world, player) = world_with_player();
+        on_spawned(&mut world, player);
+        let [spawn] = calls(&mut world).try_into().unwrap();
+        let failed = Err(open_shen_types::Retcode::SVR_ERROR);
+        on_social_reply(&mut world, player, None, spawn.request.clone(), failed);
+
+        let other = Uid(100_000_002);
+        crate::call::call(&mut world, &ctx(player), SocialRequest::Unblock { other });
+        let [retry, unblock] = calls(&mut world).try_into().unwrap();
+
+        assert_eq!(retry.request, SocialRequest::FetchRecord { generation: 0 });
+        assert!(retry.ctx.is_none());
+        assert_eq!(unblock.request, SocialRequest::Unblock { other });
+        let cache = world.get::<SocialCache>(player).unwrap();
+        assert_eq!(cache.state(), CacheState::Loading);
     }
 }
