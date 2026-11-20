@@ -131,15 +131,18 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   granting sub quest, `params[1]` the force flag, a refusal ending the exec) and
   `REMOVE_TRIAL_AVATAR` (0 skipped), and `clear_ended_trials` (official
   `checkAndClearInvalidTrialAvatar`: a trial avatar stays while its granting step is finished in
-  a running main), run with notifies after each quest op drain and silently at `Login`.
+  a running main, or unfinished when its begin exec granted it), run with notifies after each
+  quest op drain and silently at `Login`.
   - [ ] **In-game:** on a fresh account, reach the domain of main quest 306; the trial character
     the quest grants is in the party, and once the quest removes it the party is back to the
     traveler.
-  - [ ] **In-game:** with a trial character in the party, log out mid-quest and back in; it is
-    still in the party, with the same weapon.
+  - [ ] **In-game:** in Act II's 20101, once the step that brings Diluc into the party starts,
+    log out and back in; Diluc is still in the party, with the same weapon, until the quest
+    removes him.
+  - [ ] **In-game:** in 306's domain with Amber in the party, log out and back in; you return
+    outside with Amber gone from the party, and entering the domain grants her again.
   - [ ] **In-game:** in 306's domain, let the party fall so the domain fails; once outside, Amber
     has left the party, and entering the domain again grants her again.
-  - [ ] **In-game:** finish main quest 394; Venti leaves the party without a relog.
 - `exec/world.rs`: The world intents of `REFRESH_GROUP_SUITE`, `REFRESH_GROUP_SUITE_RANDOM` (an
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
@@ -261,7 +264,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** with a quest step that waits on an NPC talk, talk to the NPC; the dialogue
     plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
-  and the built content table, two trial avatar rows, the world intents it logs, and `run_exec`.
+  and the built content table, two trial avatar rows and a step whose begin exec grants one, the
+  world intents it logs, and `run_exec`.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
   scene clears it), `lua_notify` (official `onLuaNotifyQuest`'s

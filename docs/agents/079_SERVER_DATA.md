@@ -875,9 +875,11 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   recording relogs in).
 - **Recorded:** `[11-20-2026]` plans 056 and 059, `feat/player-core-trial-avatars`.
 - `[11-20-2026]` 059: the keep rule's stand-in is now the granting sub quest still finished in
-  a running main (`TrialAvatarBin.grant_quest`), checked with notifies after every quest op
-  drain (official `afterQuestOpProcessed` calls `checkAndClearInvalidTrialAvatar`) and silently
-  at login (official `checkAndClearInvalidInformalAvatarOnLogin`), not only at login. For
+  a running main, or still unfinished when its begin exec granted it (20101's 2010102, the one
+  begin exec grant in the 7.2 data) (`TrialAvatarBin.grant_quest`), checked with notifies after
+  every quest op drain (official `afterQuestOpProcessed` calls `checkAndClearInvalidTrialAvatar`)
+  and silently at login (official `checkAndClearInvalidInformalAvatarOnLogin`), not only at
+  login. For
   `trialAvatarList`, also note when `AvatarDelNotify` (down, unmapped) arrives without a
   `REMOVE_TRIAL_AVATAR` step: the step that ended is the last one in the list.
 

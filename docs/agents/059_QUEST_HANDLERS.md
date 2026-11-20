@@ -1360,3 +1360,8 @@ None.
     check that keeps a trial avatar moves to 20101's trial 11 after 2010102.
   - Test: a step whose begin exec grants a trial avatar keeps it through the drain and a login,
     and a later step's `REMOVE_TRIAL_AVATAR` takes it back.
+- [11-20-2026] (05:42:04) Trial avatar begin exec fix built as designed above on
+  `feat/player-core-trial-avatars`: `is_kept` keeps an `Unfinished` granting step whose begin
+  execs grant that trial id. Test
+  `a_begin_exec_grant_stays_while_its_step_runs_until_a_remove_exec`, seen failing first; the
+  relog and 394 in-game checks in `src/INDEX.md` reworded to match.
