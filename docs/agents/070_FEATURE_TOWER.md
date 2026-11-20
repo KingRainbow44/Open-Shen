@@ -119,6 +119,7 @@ pub struct TowerProgress {
     pub teams: Vec<Vec<Guid>>,                // one per half, from TowerTeamSelectReq
     pub buffs: Vec<TowerBuffId>,
     pub state: RunState,
+    pub reset_pending: bool,                  // a rollover found the run inside a level
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -188,8 +189,8 @@ pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloor
 ```rust
 pub fn refresh_schedule(records: &mut TowerRecords, run: &mut TowerProgress,
     current: Option<TowerScheduleId>, entrance: &[TowerFloorId]) -> ScheduleChange;
-/// Resets a run outside a level whose floor left `lineup`; true when it did.
-pub fn reset_stale_run(run: &mut TowerProgress, lineup: &[TowerFloorId]) -> bool;
+/// Resets a run a rollover found inside a level, once it is out of it; true when it did.
+pub fn reset_stale_run(run: &mut TowerProgress) -> bool;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScheduleChange { Unchanged, Started(TowerScheduleId), Ended(TowerScheduleId) }
@@ -201,10 +202,10 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
 
 1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
 2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
-3. `TowerProgress` resets to `Idle`. A run inside a level is left for 050's settle; every
-   refresh, changed or not, then runs `reset_stale_run`, which resets it once it is out of the
-   level and its floor is no longer in the lineup (official never resets it; agent). A run on an
-   entrance floor stays valid and is kept.
+3. `TowerProgress` resets to `Idle`. A run inside a level is left for 050's settle and marked
+   `reset_pending` (saved); every refresh, changed or not, then runs `reset_stale_run`, which
+   resets a pending run once it is out of the level, whatever its floor: 7.2 schedules share
+   floor ids, so the lineup cannot tell a stale run (official never resets it; agent).
 4. `schedule = current`, `first_interact_done` clears, an empty summary is inserted for it,
    `summaries` is trimmed to 12 (lowest ids first, never the one just started), and the first
    entrance floor gets a record (official `internalStartSchedule`).
@@ -311,6 +312,8 @@ dungeons send `DungeonSettleNotify`).
    `FINISH_TOWER_LEVEL` on success, `DONE_TOWER_UNHURT` when 050 reports no damage. On success
    also `player_quest::trigger(QuestTrigger::TowerLevel { floor, level })`.
 5. `TowerFloorRecordChangeNotify` and `TowerCurLevelRecordChangeNotify` go before the end notify.
+6. Then `record::refresh_and_notify`, so a run a rollover marked `reset_pending` during the level
+   resets in session, not at the next login.
 
 ### Rewards (`reward.rs`)
 
@@ -358,7 +361,8 @@ message MonthlySummaryBin { uint32 schedule_id = 1; uint32 best_floor_index = 2;
                             uint32 best_level_index = 3; uint32 total_stars = 4;
                             FightSummaryBin combat = 5; }
 message TowerProgressBin { uint32 floor_id = 1; uint32 level_index = 2; repeated TeamBin teams = 3;
-                           repeated uint32 buffs = 4; reserved 5; uint32 state = 6; }
+                           repeated uint32 buffs = 4; reserved 5; uint32 state = 6;
+                           bool reset_pending = 7; }
 message TeamBin { repeated uint64 avatar_guids = 1; }
 ```
 
@@ -426,7 +430,9 @@ Unit tests:
 - `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
   `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`,
   `the_trim_never_drops_the_summary_just_started`,
-  `a_run_left_in_a_level_at_rollover_resets_once_out_of_it`.
+  `a_run_left_in_a_level_at_rollover_resets_once_out_of_it` (on a floor both schedules list),
+  `a_pending_reset_waits_for_the_level_to_end`,
+  `a_chosen_run_with_no_rollover_survives_every_refresh`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
   `team_select_starts_the_run_at_the_first_level`.
@@ -447,8 +453,9 @@ In-game checks, recorded in the crate's `INDEX.md`:
   and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
 - [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
   and the chest shows claimed after a relog.
-- [ ] **In-game:** with three stars only, claim the 3-star chest and relog; the 6- and 9-star
-  chests still show unclaimed.
+- [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog; the
+  3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only the
+  6-star reward.
 - [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
   entered again.
 - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
@@ -488,7 +495,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [x] `record.rs`: refresh tests, then `refresh_schedule` and the schedule timer.
 - [x] `team.rs`: tests, then `check_teams` and `TowerTeamSelectReq`.
 - [x] `reward.rs`: tests, then lookups and `TowerGetFloorStarRewardReq`.
-- [ ] `progress.rs`, `settle.rs`: tests, then `EnterTowerLevel`, surrender, `on_dungeon_settled`.
+- [ ] `progress.rs`, `settle.rs`: tests, then `EnterTowerLevel`, surrender, `on_dungeon_settled`
+  (ending with `record::refresh_and_notify`, settle step 6).
 - [ ] Report to the lead for 032: the `EnterTowerLevel` executor (builds `TowerLevelPlan`), the
   `SurrenderTowerLevel` executor, the `TowerEnterFailed` route and the `TowerSettle` mapping.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
@@ -548,3 +556,8 @@ None.
   lowest ids but never the schedule just started; `reset_stale_run` resets, on any refresh, a run
   left in a level at rollover once it is out of the level and its floor has left the lineup.
   003's `retcodes!` list now shows the six codes named above.
+- [11-19-2026] (22:08:10) Second review fixes: 7.2 schedules share floor ids, so a rollover now
+  marks a run it finds inside a level `reset_pending` (saved as `TowerProgressBin` field 7) and
+  `reset_stale_run` resets it once out of the level whatever its floor; the entrance floor
+  exception is dropped (agent). Settle step 6 makes slice B refresh after a level. The chest
+  in-game check now reaches six stars after the 3-star claim, so it catches a wrong progress scale.

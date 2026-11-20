@@ -23,12 +23,13 @@ the monthly rollover, team select, floor star chests and the record handbook.
   ids `TowerScheduleId`, `TowerFloorId`, `TowerBuffId` and `StarMask`.
 - `src/persist.rs`: The `feature-tower/tower` save part; a run saved inside a level loads with
   its teams chosen.
-- `src/progress.rs`: `TowerProgress` (official `cur_level_record`) and `RunState`.
+- `src/progress.rs`: `TowerProgress` (official `cur_level_record`, plus the saved
+  `reset_pending`) and `RunState`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
   `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
-  `reset_stale_run` (a run left in a level at rollover, reset once out of it) and the wall timer
-  at `schedule::next_change`.
+  `reset_stale_run` (a run a rollover marked pending, reset once out of its level) and the wall
+  timer at `schedule::next_change`.
   - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
     rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or
@@ -36,8 +37,9 @@ the monthly rollover, team select, floor star chests and the record handbook.
   the official chest index 1 to 3.
   - [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
     and the chest shows claimed after a relog.
-  - [ ] **In-game:** with three stars only, claim the 3-star chest and relog; the 6- and 9-star
-    chests still show unclaimed.
+  - [ ] **In-game:** claim the 3-star chest, then reach six stars on the same floor and relog;
+    the 3-star chest shows claimed, the 6-star chest is claimable, and claiming it grants only
+    the 6-star reward.
 - `src/schedule.rs`: `current` (override window first, then the highest excel id open),
   `next_change`, `entrance`, `lineup`, `check_floor_enterable` (official order and retcodes),
   `is_finished_entrance_floor`.
