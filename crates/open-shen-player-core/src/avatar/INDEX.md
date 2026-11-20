@@ -41,7 +41,7 @@ the avatar save part and the avatar login notifies.
   the `AvatarLevelUp` and `AvatarPromoted`
   events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a promotion opens an
   inherent proud skill.
-  - [ ] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
+  - [x] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
     bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the
     bag.
   - [ ] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
@@ -62,11 +62,11 @@ the avatar save part and the avatar login notifies.
     and 35404's switch to Amber tutorial is playable.
   - [x] **In-game:** finish main quest 307 with fewer than four in the current team; Kaeya joins
     the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
-  - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item
+  - [x] **In-game:** obtain an avatar through a command, then again; a constellation item
     appears in the bag and the card screen shows it as the transfer item.
   - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
     Masterless Stella Fortuna appears in the bag and its tutorial tip shows.
-  - [ ] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
+  - [x] **In-game:** obtain a duplicate of a four-star avatar already at constellation six; no
     item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
@@ -103,7 +103,7 @@ the avatar save part and the avatar login notifies.
     screen and the traveler's talents page shows the normal attack at level 1.
   - [ ] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents
     page shows level 2 and the materials and Mora leave the bag.
-  - [ ] **In-game:** unlock an avatar's first three constellations; the constellation screen
+  - [x] **In-game:** unlock an avatar's first three constellations; the constellation screen
     lights each one, and after the third the boosted talent shows +3 on the talents page.
   - [ ] **In-game:** unlock Sucrose's first constellation with her on the field; her elemental
     skill shows two charges without a relog.
