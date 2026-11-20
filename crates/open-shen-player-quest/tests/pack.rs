@@ -2,12 +2,14 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::set_born_data;
 use open_shen_player_quest::state::{QuestBook, QuestState};
 use open_shen_player_quest::{BlockReason, HandlerKind, PLUGIN, Startability, startability};
 use open_shen_resources::{Area, QuestExecType, ResourcePack, ResourcesConfig};
-use open_shen_types::{MainQuestId, QuestId, Uid, UnixMillis};
+use open_shen_types::{AvatarId, MainQuestId, QuestId, Uid, UnixMillis};
 
 const UID: Uid = Uid(10001);
+const AETHER: AvatarId = AvatarId(10000005);
 
 /// The opening cutscene step of main 351, the one quest with no accept conds in the chain.
 const OPENING: QuestId = QuestId(35104);
@@ -28,8 +30,13 @@ fn real_pack() -> Option<Arc<ResourcePack>> {
     Some(Arc::new(ResourcePack::load(&config, &areas).unwrap()))
 }
 
+fn settled(world: &mut World, registry: &Registry, react: &mut Schedule) {
+    let report = settle(world, registry.routes(), react, SettleLimits::default());
+    assert!(report.tripped.is_none());
+}
+
 #[test]
-fn a_new_player_s_first_login_accepts_the_opening_quest() {
+fn a_new_player_keeps_the_opening_quest_from_the_first_login_through_the_born_step() {
     let Some(data) = real_pack() else {
         return;
     };
@@ -51,17 +58,18 @@ fn a_new_player_s_first_login_accepts_the_opening_quest() {
         .unwrap();
     registry.run_player_hooks(&mut world, PlayerPhase::FirstLogin, player);
     registry.run_player_hooks(&mut world, PlayerPhase::Login, player);
-    let report = settle(
-        &mut world,
-        registry.routes(),
-        &mut react,
-        SettleLimits::default(),
-    );
+    settled(&mut world, &registry, &mut react);
+    let accepted = opening_state(&world, player);
+    set_born_data(&mut world, player, AETHER, "Aether").unwrap();
+    settled(&mut world, &registry, &mut react);
 
-    assert!(report.tripped.is_none());
-    let book = world.get::<QuestBook>(player).unwrap();
-    let opening = book.quest(OPENING).map(|quest| quest.state);
-    assert_eq!(opening, Some(QuestState::Unfinished));
+    assert_eq!(accepted, Some(QuestState::Unfinished));
+    assert_eq!(opening_state(&world, player), Some(QuestState::Unfinished));
+}
+
+fn opening_state(world: &World, player: Entity) -> Option<QuestState> {
+    let book = world.get::<QuestBook>(player)?;
+    book.quest(OPENING).map(|quest| quest.state)
 }
 
 /// Prologue Act I in story order, the hidden chapter opener 363 first.
