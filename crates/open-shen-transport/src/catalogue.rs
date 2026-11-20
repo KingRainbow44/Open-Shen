@@ -71,8 +71,8 @@ pub mod game {
     use crate::proto::{
         ActivityChangedNotify, AdminCommandReq, AdminCommandRsp, DropHomeNotify, GlobalMailNotify,
         HomeEnterReq, HomeEnterRsp, KickPlayerNotify, MatchResultNotify, MpApplyReq,
-        MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq, RunCommandRsp, ServerAnnounce,
-        SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
+        MpApplyResultNotify, MpApplyRsp, NewMailNotify, OfflineOpNotify, RunCommandReq,
+        RunCommandRsp, ServerAnnounce, SocialPushNotify, TunnelOpenReq, TunnelOpenRsp,
     };
     use crate::typed::{InstanceRpc, InstanceTopic, Topic};
 
@@ -142,13 +142,13 @@ pub mod multi {
     use crate::identity::ServiceKind;
     use crate::proto::{
         AddBlacklistReq, AddBlacklistRsp, AddMatchUnitReq, AddMatchUnitRsp, AddOfflineOpReq,
-        AddOfflineOpRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp,
-        ConfirmMatchReq, ConfirmMatchRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq,
-        DeleteFriendRsp, GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp,
-        GetMailsReq, GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq,
-        GetMpStatusRsp, GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify,
-        MatchMemberNotify, PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq,
-        PeerEditRsp, PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
+        AddOfflineOpRsp, AskFriendReq, AskFriendRsp, ClaimMailsReq, ClaimMailsRsp, ConfirmMatchReq,
+        ConfirmMatchRsp, DealFriendReq, DealFriendRsp, DeleteFriendReq, DeleteFriendRsp,
+        GetFriendsReq, GetFriendsRsp, GetGlobalActivityReq, GetGlobalActivityRsp, GetMailsReq,
+        GetMailsRsp, GetMpStatusListReq, GetMpStatusListRsp, GetMpStatusReq, GetMpStatusRsp,
+        GetPlayerBriefsReq, GetPlayerBriefsRsp, GlobalMailChangedNotify, MatchMemberNotify,
+        PeekBriefsReq, PeekBriefsRsp, PeekChatsReq, PeekChatsRsp, PeerEditReq, PeerEditRsp,
+        PullPrivateChatReq, PullPrivateChatRsp, PullRecentChatReq, PullRecentChatRsp,
         ReadPrivateChatNotify, RemoveBlacklistReq, RemoveBlacklistRsp, RemoveCalendarEntriesReq,
         RemoveCalendarEntriesRsp, RemoveMatchUnitReq, RemoveMatchUnitRsp, RemoveMpStatusNotify,
         RevokeGlobalMailReq, RevokeGlobalMailRsp, SendGlobalMailReq, SendGlobalMailRsp,
