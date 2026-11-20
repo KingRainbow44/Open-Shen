@@ -534,8 +534,8 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   `MonsterMultiPlayerExcelConfigData` row whose `PropValue[players - 2]` for `HP_MP_PERCENT` and
   `ATTACK_MP_PERCENT` goes into `PropSource::Extra` (the multiplicative factor in `max_hp` and
   `cur_attack`). When the world's player count changes, monsters already spawned rescale in M6
-  through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every monster of the
-  world (official `Monster::refreshMpProp`, called from `PlayerWorld::onPlayerCountChange`
+  through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every group monster
+  in the world's big world scenes (official `Monster::refreshMpProp`, called from `PlayerWorld::onPlayerCountChange`
   through `Group::refreshMonsterMpProp`): it swaps the `PropSource::Extra` percents for the new
   count, recalculates, keeps the HP ratio (`cur_hp = max_hp * old_ratio`, 1 if that is below
   1e-7) and sends `MAX_HP`, `CUR_ATTACK` and `CUR_HP` in `EntityFightPropUpdateNotify`.

@@ -332,7 +332,7 @@ event that crosses and is not here is a defect, and a new one is added here with
   `HomeSummonFinished { owner, avatar, event }` (052): `companion::on_summon_finished`.
 - `PlayerJoinedWorld`, `PlayerLeftWorld` (033): `facts::match_facts` (071's `MatchFacts`:
   `world_host`, `world_members`), then 071 `match_state::on_member_joined(world, host, uid)` and
-  `on_member_left(world, host, uid)`.
+  `on_member_left(world, host, uid)`; both also call world-gadget's `rescale_monsters` (049).
 - `CityLevelChanged`, `ReputationRequestChanged`, `AranaraStateChanged` (069): the `QuestFacts`
   writers of `city_levels`, `reputation_requests` and `aranara_states`.
 - `ActivityCondChanged { uid, activity_id, cond_id, state }` (062): `QuestFacts.activity_conds`;

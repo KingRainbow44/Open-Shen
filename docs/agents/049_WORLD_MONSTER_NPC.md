@@ -311,10 +311,12 @@ pub fn spawn_level(world: &World, scene: Entity, base_level: u32, policy: LevelP
   official formula and pins it with a golden test; this plan only calls it.
 - Co-op: 042 applies `MonsterMultiPlayerExcelConfigData` (7.2: 5 rows of HP and ATK percents per
   extra player) at spawn from 042's `MpScale { players }`, the count of `players_in_scene`.
-  When the world's player count changes, every monster already in its scenes rescales to the new
-  count (official `PlayerWorld::onPlayerCountChange`, `Group::refreshMonsterMpProp`,
-  `Monster::refreshMpProp`), through 042's `refresh_mp_props`. Built in M6 with the co-op
-  transfer; before M6 only spawn-time scaling exists.
+  When the world's player count changes, every group monster already in its big world scenes
+  rescales to the new count (official `PlayerWorld::onPlayerCountChange` walks `SCENE_WORLD`
+  scenes only, then `Group::refreshMonsterMpProp`, `Monster::refreshMpProp`), through 042's
+  `refresh_mp_props`: `level::rescale_monsters`, which the game seam calls on 033's
+  `PlayerJoinedWorld` and `PlayerLeftWorld`. The count is `PlayerIndex`'s, held guests included,
+  as at spawn. Built in M6 with the co-op transfer.
 
 ### Affixes (`affix.rs`)
 
@@ -663,7 +665,8 @@ Unit tests:
   `a_disappear_kill_emits_no_boss_killed_by_hate_but_still_drops`,
   `both_death_events_carry_the_die_reason`, `a_script_kill_takes_a_monster_with_hp_to_zero_first`;
   open `a_fall_death_is_not_natural`.
-- `level.rs`: `a_player_count_change_rescales_monsters_in_the_scene` (M6).
+- `level.rs` (M6, built): `a_player_count_change_rescales_monsters_in_the_scene`,
+  `a_player_count_change_leaves_dungeon_monsters_alone`.
 - `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
   `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
 - `hp_drop.rs` (built): `each_hp_threshold_drops_once`,
@@ -761,7 +764,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
-- [ ] M6: rescale on player count change through 042's `refresh_mp_props`.
+- [x] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
 - [ ] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
   `HpRatioChanged` carries cur and max HP.
@@ -986,3 +989,15 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   and `a_group_ignoring_the_world_level_still_takes_its_revise_level`, seen failing on a
   `todo!()` stub first. In-game check recorded unticked on `monster/level.rs` (commission 10106 at
   adventure rank 12 to 15); not run.
+- [11-19-2026] (18:10:00) M6 on `feat/world-gadget-mp-rescale`: `level::rescale_monsters`
+  rescales the group monsters of big world scenes through 042's `refresh_mp_props` at
+  `mp_scale`, `PlayerIndex`'s count clamped to 1..=4 that `spawn_monster` now reads too; the game
+  seam's `routes.rs` calls it on 033's `PlayerJoinedWorld` and `PlayerLeftWorld` when world-gadget
+  is registered. Corrections from official 3.4 `PlayerWorld::onPlayerCountChange`: only
+  `SCENE_WORLD` scenes and only group members rescale, so dungeon and non-group monsters keep their
+  spawn scale. Official's per-group skip when the count is unchanged (`init_param_.mp_players`) is
+  not kept: each event follows a real join or leave. Tests
+  `a_player_count_change_rescales_monsters_in_the_scene` and
+  `a_player_count_change_leaves_dungeon_monsters_alone`, seen failing on a `todo!()` stub first.
+  In-game check on `monster/level.rs` (a guest joins, the HP bar shows the rescaled maximum)
+  recorded unticked; not run.
