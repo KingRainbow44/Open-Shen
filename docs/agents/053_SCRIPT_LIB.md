@@ -73,9 +73,11 @@ binding calls (their owning plans); constant tables (`EventType`, `GadgetState`,
 - 044_WORLD_ABILITY_RUNTIME: `set_allow_use_skill(&mut World, Entity, bool) -> bool`.
 - 057_PLAYER_TEAM_PROGRESS: `set_point_hidden(world, player, scene, point, PointVisibility)` and
   `lock_point(world, player, scene, point) -> bool` (player-core's `scene_progress`).
-- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { entity, group_id, function:
-  Arc<str>, param: i64 }`, event `AbilityLuaReturned { entity, function, value: i64 }`; the
-  `Executors` registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
+- 045_WORLD_ABILITY_ACTIONS (`exec/lua.rs`): intent `AbilityLuaCall { call_type, scene, src:
+  Option<LuaCallSrc { entity_id, config, owner_uid }>, source_id, target_id, ability, function,
+  params, param_num, call_param_list, uid }`, resolved when the action runs, since a later
+  `KillSelf` may despawn `src` before the intent settles (no result event); the `Executors`
+  registry, where `script-world-gadget` registers `ExecuteGadgetLua`.
 - 048_WORLD_GADGET: `GearTicked`, the context-gadget providers, 017's `GadgetController` rows.
 - 050, 051, 052: the dungeon, play and home APIs named in the class table.
 - 003_TYPES: `Uid`, `GroupId`, `ConfigId`, `SceneId`, `QuestId`, `EntityId`, `Vec3`, `Retcode`.
@@ -674,7 +676,10 @@ its source, swapped for its owner under `OwnerGadget`. Under `lua_call_type` `Ga
 default when `luaCallType` is absent) or `OwnerGadget`, a `src` that is no gadget logs and returns
 -1. Otherwise `src` resolves through `script-world-gadget`'s `gadget_call`, and the context holds
 the scene and world owner, `src` as context gadget, `src`'s group and the invoking player's uid
-(0 without one).
+(0 without one). 045 resolves `src`, its owner swap included, when the action runs and hands it
+over as `AbilityLuaCall::src` (entity id, group and config id, ancestry owner uid), with the
+sender's uid and the source and target entity ids: a `KillSelf` later in the same action list
+may despawn `src` before the intent settles.
 
 - `ServerLuaCall` runs `funcName(context, p1..p_param_num)` on `src`'s controller
   (`Gadget::getScript`); no controller or no such function logs and skips it. `param_num` is 0
@@ -1606,7 +1611,7 @@ None. Group variables and timers belong to 046; nothing in a call frame outlives
 ## Events and intents
 
 - Executes intents: `AbilityLuaCall` (045). Trigger bodies run in 046.
-- Publishes: `AbilityLuaReturned` (045's event, the result for the pusher).
+- Publishes: nothing for `AbilityLuaCall`; a non-zero return only logs, as official.
 - Subscribes: 048's `GearTicked` (`script-world-gadget`, the controller's `OnTimer`).
 - Registers the `ExecuteGadgetLua` ability action executor (`script-world-gadget`).
 - Through bindings it causes owners' events (quest progress, gadget state changes, dungeon
@@ -2293,3 +2298,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   is marked unconfirmed (009). New tests seen failing first:
   `an_initial_tag_is_already_active_and_records_no_cooldown`; the entity 0 test was seen failing
   with the avatar lookup broken on purpose, since the code it covers already existed.
+- [11-20-2026] (18:33:55) 045 knock-on: `AbilityLuaCall` is resolved when the action
+  runs (`LuaCallSrc`, entity ids, ability hash, the sender's uid) and has no result event; the
+  dependency line and the gadget half say so.

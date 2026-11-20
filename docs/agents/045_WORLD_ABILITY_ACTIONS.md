@@ -243,19 +243,44 @@ Planned with server triggers: `Trigger`, a `PredicateCtx` and a `TalentCtx` (`op
 ### Lua intents and results (`exec/lua.rs`)
 
 An intent lives in the lowest crate that pushes it (032), so world-ability defines the ability Lua
-call and the event that carries its result back; 053 executes the intent and emits the event.
+call; 053 executes it. There is no result event: official only logs a non-zero Lua return.
 `ExecuteGadgetLua` is no intent: 053 registers its action executor and runs the gadget
 controller at once, as official `executeGadgetLuaHandler` does.
 
+The intent runs at the next settle, after every entry of the notify, so a `KillSelf` later in
+the same action list may already have despawned `src`. Everything official
+`getLuaCallScriptAndCtxVec` reads from the creatures is therefore resolved when the action runs,
+and the intent holds no entity handle but the scene's.
+
 ```rust
-#[derive(Clone, Debug)]
-pub struct AbilityLuaCall { pub entity: Entity, pub group_id: GroupId, pub function: Arc<str>,
-    pub param: i64 }
-#[derive(Clone, Debug)]
-pub struct AbilityLuaReturned { pub entity: Entity, pub function: Arc<str>, pub value: i64 }
+pub struct AbilityLuaCall {
+    pub call_type: LuaCallType,
+    pub scene: Entity,                  // the invoking entity's scene
+    pub src: Option<LuaCallSrc>,        // None: gone, or no owner under an Owner call type
+    pub source_id: EntityId,            // context.source_entity_id, the invoking entity
+    pub target_id: Option<EntityId>,    // context.target_entity_id, 0 when None
+    pub ability: Option<AbilityHash>,   // AbilityGroupSourceGroup's lookup key
+    pub function: String,
+    pub params: [f32; 3],               // all three evaluated under a non-zero param_num
+    pub param_num: u32,
+    pub call_param_list: Vec<u32>,      // SpecificGroup's groups
+    pub uid: Option<Uid>,               // the invoke's sender, official context.uid
+}
+pub struct LuaCallSrc {
+    pub entity_id: EntityId,
+    pub config: Option<ConfigRef>,      // Entity::getGroup and the config id, group entities
+    pub owner_uid: Option<Uid>,         // getAncestryOwnerPlayer, CurGalleryControlGroup's uid
+}
 ```
 
-The two calls are `Intent`s, the two results `Event`s (020).
+`src` is the target under `isTarget`, else the invoking entity; under `OwnerGadget` and
+`OwnerFromGroup` it is that entity's owner (official `Creature::getOwner`), here gadgets only,
+through world-combat's `KillHooks::gadget_owner`. `owner_uid` is world-combat's
+`original_player`. `uid` comes from `ExecCtx::sender`, which `run_site` and `run_lose_hp` fill
+with the invoke's sender and server hooks leave `None`, as official's null `from_player_ptr`.
+A gadget created by an ability has no `ConfigRef`; once it is despawned, 053 has no way to its
+controller for a `Gadget` or `OwnerGadget` call, since world-ability cannot read world-gadget's
+`gadget_id`.
 
 ### World-ability components used by predicates and actions
 
@@ -263,9 +288,9 @@ The two calls are `Intent`s, the two results `Event`s (020).
 /// Config feature tags; inserted by 044's `init_creature_abilities` from `ConfigEntity`.
 #[derive(Component, Clone, Debug, Default)]
 pub struct FeatureTags(pub BTreeSet<AbilityHash>);
-/// Entity tags set by `ChangeTag`; sent with `EntityTagChangeNotify`.
+/// Entity tags set by `ChangeTag`; strings, as `EntityTagChangeNotify` and `tag_list` carry them.
 #[derive(Component, Clone, Debug, Default)]
-pub struct EntityTags(pub BTreeSet<AbilityHash>);
+pub struct EntityTags(pub BTreeSet<String>);
 ```
 
 `run_action(world, ctx, action)`:
@@ -342,11 +367,11 @@ Actions:
 | `GetFightProperty` | 179 | S1 | ability | the `fightProp` of `fightPropSourceTarget` (`Self` or absent the invoke's own entity, `Target`, `Caster`, `CasterOriginOwner`; any other source, or one without fight props, stays relayed) into the target's `GlobalValues`, the server override map and `ServerGlobalValues` under `globalValueKey`; `ServerGlobalValueChangeNotify` to every player of the scene (Starlight (kitkat-multiverse), 7.0) |
 | `SetGlobalValueV2` | 3,098 | S1 | ability | set the target's `GlobalValues` entry, clamped into `minValue..maxValue` under `useLimitRange`; `ServerUpdateGlobalValueNotify` (`UPDATE_TYPE_SET`) to every player of the scene (Starlight (kitkat-multiverse), 7.0); a `randomInRange` site is the client's roll and stays relayed |
 | `DebugLog`, `ServerMonsterLog` | 1,881, 360 | S1 | ability | `trace!` with the entity |
-| `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, `EntityTagChangeNotify` to viewers |
+| `ChangeTag` | 784 | S2 | ability | `EntityTags` on the target, then `EntityTagChangeNotify` to every player in its scene (none off any scene); the config's `entityTags.initTags`, which official inserts at spawn without a notify, are not read yet (048 and 049); 7.2's hidden `LKDEJCOIJIA` flag, true on 55 of 1,062 sites (`PARKOUR_COIN`, `FuelDoor`, `SpiritDoor`), is unread, client recovery |
 | `CreateGadget`, `CreateMovingPlatform`, `Summon`, `KillServerGadget`, `ChangeGadgetState`, `DropSubfield` | 1,847, 2, 65, 65, 1,174, 22 | S2 | gadget (048) | server gadgets and summons, gadget state, subfield drops; `CreateGadget` runs only when `byServer`, `ownerIsTarget` makes the target the owner, `campTargetType` maps Alliance 1, Enemy 2, Self 3, SelfCamp 4, All 5, AllExceptSelf 6, AllianceIncludeSelf 7 (Starlight (kitkat-multiverse), 7.0) |
 | `TriggerDropEquipParts`, `TriggerThrowEquipPart`, `TriggerCreateGadgetToEquipPart` | 6, 9, 16 | S2 | monster (049) | monster equipment parts |
 | `ExecuteGadgetLua` | 527 | S2 | script (053) | the controller of the ability's own gadget (`ExecCtx::entity`, not the target) `OnClientExecuteReq(param1, param2, modifier owner id)`, registered by `script-world-gadget`, run at once as official `executeGadgetLuaHandler` (agent, inferred: the decompile hides the cast source; 900 of the 7.2 pack's 963 leave `target` unset, the rest name `Applier` 31, `Target` 11, `Caster` 10, `Owner` 9, `SelfAttackTarget` 1, `OriginOwner` 1) |
-| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall` with the owner's group (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through `script-world-gadget`'s `gadget_call` and 053's `call_gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
+| `ServerLuaCall` | 1,761 | S2 | ability | intent `AbilityLuaCall`, resolved as the Lua intents section says (053 runs it); `lua_call_type` `Gadget` (the default when `luaCallType` is absent) and `OwnerGadget` instead run `funcName(context, p1..p_param_num)` on the controller of `src` (the target when `is_target`, else the source; its owner under `OwnerGadget`) with the evaluated float params and a context holding the invoking uid and the source and target entity ids, and read the int it returns, through `script-world-gadget`'s `gadget_call` and 053's `call_gadget` (053 lists what `call_gadget` still lacks); `call_param_list` is never passed, as official `Scene::handleAbilityLuaCall` |
 | `ServerLuaTriggerEvent` | 562 | S2 | group (046) | raise the configured group event; under `Gadget` and `OwnerGadget` no controller function runs: `src` resolves as for `ServerLuaCall`, must have a controller (none: logs and drops the event), and the event goes to `src`'s group, as official `Scene::handleAbilityLuaTriggerEvent` |
 | `UseItem` | 2 | S3 | seam | intent to player-core (item use from an ability) |
 | `RequestEscoffierFood` | 1 | S3 | ability, then seam | Escoffier's cook progress reaching 150; when it reaches the server inside an ability invoke (recovered from the 7.2 client, 068's task), emit `AbilityCookRequested { uid, avatar: AvatarId }`, which 032 routes to 068's `cook::ability_cook(world, player, AbilityCook { avatar })`; if the client sends it as its own command instead, the executor never runs |
@@ -373,7 +398,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | `AvatarCombatMixin` | 41 | S1 | ability | combat flag on the avatar (042's `InCombat`, not read yet) |
 | `AvatarSteerByCameraMixin`, `DebugMixin` | 58, 1 | S1 | ability | mirror only, `trace!` |
 | `ServerCreateGadgetOnKillMixin` | 90 | S2 | gadget (048) | `on_owner_killed`: create the configured gadget |
-| `ServerFinishWatcherMixin` | 58 | S2 | ability | emit `WatcherFinished { uid, watcher_id }` for the seam to route to 061 |
+| `ServerFinishWatcherMixin` | 58 | S2 | ability | `on_owner_killed`, official `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its predicates run on the killer; emit `WatcherFinished { uid, watcher_id }` for the seam to route to 061 |
 | `FieldEntityCountChangeMixin`, `ScenePropSyncMixin`, `MoveStateMixin`, `WindSeedSpawnerMixin` | 79, 12, 1, 0 | S2 | gadget (048) | field entity counts, scene prop sync, move state, wind seeds |
 | `ResistClimateMixin` | 29 | blocked | none | climate resistance; no climate plan (039); relayed |
 | `FireworksLauncherMixin`, `UGCTimeControlMixin`, `DeathZoneRegionalPlayMixin`, `EraseBrickActivityMixin`, `BreakoutMixin` | 1, 4, 1, 1, 1 | relay only | none | stub-only area (UGC, activities): never executed |
@@ -411,7 +436,7 @@ state.
 - Intents pushed (executed by the plans named): `SpawnTrifles { scene, item: ItemId, count,
   pos, rot, owner_uids: Vec<Uid> }` (048), `UseItemFromAbility { uid, item: ItemId, count }`
   (seam to 055), `AbilityLuaCall` (defined here, 053).
-- Events defined here: `AbilityLuaReturned` (emitted by 053).
+- Events defined here: none.
 - Events emitted: `WatcherFinished { uid, watcher_id }`, 043's `ShieldAbsorbed`,
   `AbilityCookRequested { uid, avatar: AvatarId }` (`RequestEscoffierFood`; 032 routes it to
   068's `cook::ability_cook`, mechanism 1);
@@ -422,7 +447,7 @@ state.
 Sent by executors: `EvtBeingHealedNotify` (`HealHP` on a non-avatar, to the target's viewers;
 an avatar heal follows 043's debt order), `ServerGlobalValueChangeNotify` (`GetFightProperty`),
 `ServerUpdateGlobalValueNotify` (`SetGlobalValueV2`),
-`EntityTagChangeNotify` (`ChangeTag`, to the target's viewers), plus whatever 042
+`EntityTagChangeNotify` (`ChangeTag`, to every player in the target's scene), plus whatever 042
 and 043 send for the changes (fight prop, life state, buff notifies). Handled: none directly;
 044's handlers call in.
 
@@ -1205,8 +1230,16 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   hook and `LimitHpDebtsByTagMixin`.
 - [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
 - [x] S2: `exec/lua.rs` types, then `ServerLuaCall` (the `AbilityLuaCall` intent;
-  `ExecuteGadgetLua` is 053's), and `ChangeTag` with `EntityTags`; the rest are tasks of 046,
-  048 and 049, registered from their crates.
+  `ExecuteGadgetLua` is 053's), and `ChangeTag` with `EntityTags`. The gadget, group and monster
+  kinds are tasks of 046, 048 and 049, registered from their crates.
+- [ ] S2: `ServerFinishWatcherMixin` on `on_owner_killed`, as official
+  `AbilityServerFinishWatcherMixin::onKill`: a monster only, not a `Disappear` kill, its
+  predicates run on the killer, then `WatcherFinished { uid, watcher_id }` (a 032 seam event)
+  for 061; needs the `MixinKind` and its params read.
+- [ ] Subscribe `exec::owner_killed` to world-combat's `CreatureDied` in world-ability's
+  `PLUGIN` (`r.on_event(exec::owner_killed)`). World-ability registers before world-gadget, so
+  the hooks run ahead of its death pipeline and despawn. Until then no `on_owner_killed` hook
+  runs.
 - [ ] S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here. Tell 053
   the Lua intent (`exec::lua::AbilityLuaCall`, no result type); tell 032 and 068 the
   `AbilityCookRequested` shape.
@@ -1460,11 +1493,13 @@ unless it names `GlobalValues` (official `createOrSetDynamicValue`).
 - In-game (unticked): an `EquipAffixStart` weapon passive (for example Favonius) procs and the
   weapon's cooldown icon counts down from its CD.
 
-Open question: official `CopyGlobalValueImpl::doAction` copies only when
+Answered (11-20-2026 brief): official `CopyGlobalValueImpl::doAction` copies only when
 `security_config.is_use_server_dynamic_value` is on, only into the target's server dynamic value
-map (which 044 does not model), and only for a `dstKey` ending in the reaction damage suffix from
-an `Applier` source; the plan's `copy_global_value_copies_between_entities` copies global values
-instead. Model the server dynamic value map behind an off switch, or keep it relayed?
+map, and only for a `dstKey` ending in the reaction damage suffix from an `Applier` source; it
+is built behind that switch, off by default, and not as the plan's
+`copy_global_value_copies_between_entities`. Still blocked (17:25:00): `values.rs` has no
+no-notify writer for the server dynamic value map, and `ElementDefine::SUFFIX_REACTION_DAMAGE`
+is not recovered.
 
 [11-19-2026] (10:40:11) Built on `feat/world-ability-s1-actions` as designed at 10:23:16: the
 eleven kinds in resources with their 7.2 site counts pinned, their executors in `actions/hp.rs`,
@@ -1511,7 +1546,7 @@ the design above, official is built:
   S2 and S4 hooks that will read them.
 - Official mixins have no tick: `ReviveElemEnergyMixin` adds `baseEnergy * ratio` per client
   invoke (`handleMixinInvokeEntry`), `period` unread. No `on_tick`; `on_owner_killed` waits for
-  048's `ServerCreateGadgetOnKillMixin`, its only user.
+  048's `ServerCreateGadgetOnKillMixin` and this plan's `ServerFinishWatcherMixin`.
 - Resources: `binout/ability/predicate.rs` with `PredicateKind` (the 16 S1 kinds, `Other`),
   `ConfigPredicate { kind, type_name, target, params }` and `PredicateParams`; `ActionTarget` is
   official `AbilityTargetting` (23 names, `Unknown` for 7.2's additions); `RelationalOperator`
@@ -1987,7 +2022,8 @@ the design above, official is built:
     `src` is the target under `isTarget`, else the invoke's entity; the three params are
     evaluated only when `paramNum` is non-zero (else 0); a `paramNum` above 3 logs and pushes
     nothing. `ExecCtx` names no sender, so `uid` is the player owning the invoke's entity (agent
-    pick, as `GetTeamTotalMaxEnergyToOverridemap`). `AbilityLuaReturned` is not built: official
+    pick, as `GetTeamTotalMaxEnergyToOverridemap`; superseded by the review fixes below: `uid`
+    is the sender, through `ExecCtx::sender`). `AbilityLuaReturned` is not built: official
     only logs a non-zero return.
   - Not built, with reasons: `RemoveServerBuff`'s executor (world-combat keeps its buff removal
     private); `AvatarShareCDSkillStart`'s (017's `AvatarSkillRow` has no `shareCDID`, which 7.2
@@ -2029,6 +2065,25 @@ the design above, official is built:
   `EntityTags` and the `tag_list` info hook (`actions/tag.rs`), and `ServerLuaCall` into the
   `AbilityLuaCall` intent (`exec/lua.rs`). Until 053 registers an executor for that intent, each
   call is dropped with the throttled "no executor" warning instead of the unimplemented count.
-  Agent picks: `uid` is the player owning the invoke's entity, and `EntityTags` holds strings,
-  not hashes. The load is timed in a debug test build (whole 7.2 pack 9.4 s, ability area 7.7 s);
-  the five kinds absent from ability files appear nowhere in the 7.2 `BinOutput`.
+  Agent picks: `uid` is the player owning the invoke's entity (since replaced by the sender's),
+  and `EntityTags` holds strings, not hashes. `EntityTags` starts empty: the config's
+  `entityTags.initTags`, which official `Gadget` and `Monster` init insert without a notify, are
+  left to 048 and 049. The load is timed in a debug test build (whole 7.2 pack 9.4 s, ability
+  area 7.7 s); the five kinds absent from ability files appear nowhere in the 7.2 `BinOutput`.
+- [11-20-2026] (18:33:55) Review fixes on `feat/world-ability-actions-rest`.
+  `ExecCtx` carries the invoke's `sender` (none in server hooks), and `AbilityLuaCall` is
+  resolved when the action runs, as the Lua intents section now shows: `uid` is the sender, as
+  official `context.uid`, and no creature handle survives into the intent, since a `KillSelf`
+  later in the same action list may despawn `src` first. `LuaCallType` reads 3.4's
+  `AbilityGroupSourceGroup`. `ChangeTag` keeps the tag on an entity off any scene and skips only
+  the notify. `owner_killed` takes the `CreatureDied` and hands it to each `KillFn` hook; nothing
+  subscribes it yet (open task, `lib.rs` is outside this branch). `ServerFinishWatcherMixin` is an
+  open task, the `CopyGlobalValue` question is answered, the design blocks match what was built,
+  and the in-game `ChangeTag` check now watches `tag_list` and the notifies. Tests
+  `a_monster_server_lua_call_requests_the_call_with_the_sender_uid` (through the invoke stream
+  and `exec::init`), `server_lua_call_resolves_a_group_src_and_its_owner_player`,
+  `server_lua_call_from_an_avatar_names_its_player`,
+  `server_lua_call_under_an_owner_type_without_an_owner_has_no_src`,
+  `change_tag_off_any_scene_keeps_the_tag_and_sends_nothing` and
+  `add_server_buff_on_a_player_owned_gadget_does_nothing`, each seen failing first (the last
+  with the avatar guard removed, since the guard already existed). Not run in-game.

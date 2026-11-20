@@ -94,7 +94,7 @@ crates/open-shen-world-ability/src/
                   set_allow_use_skill
   sync.rs         ability_control_block, ability_sync_state, send_ability_change, PoseParameters
 crates/open-shen-resources/src/binout/ability.rs   ConfigAbility, ConfigModifier, LocalId, sites,
-                                                   AbilityState, Stacking, AbilityKey, key_hash
+                                                   AbilityState, AbilityKey, key_hash
 crates/open-shen-resources/src/binout/entity.rs    ConfigEntity
 ```
 
@@ -120,7 +120,6 @@ pub struct ConfigAbility {
 pub struct ConfigModifier {
     pub name: String,
     pub duration: Option<DynamicFloat>,
-    pub stacking: Stacking,
     pub state: Option<AbilityState>,
     pub element: Option<(ElementType, DynamicFloat)>,    // elementType, elementDurability
     pub properties: Vec<(String, DynamicFloat)>,         // Actor_* keys
@@ -140,8 +139,6 @@ pub enum InvokeSite<'a> { Action(&'a ConfigAction), Mixin(&'a ConfigMixin) }
 /// per name in the 7.2 configs, `Other(AbilityHash)` for the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AbilityState { /* 7.2 names */ Other(AbilityHash) }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Stacking { Unique, Multiple, RefreshUniqueDurability, /* 7.2 names */ }
 
 /// Key as the client sends it: AbilityString is either a hash or a string, hashed on arrival.
 /// Here, not in world-ability, because 045's `DynamicFloat` (resources) names it.
@@ -1411,3 +1408,5 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `MultipleRefresh` 169, `MultipleRefreshNoRemove` 147, `Overlap` 31, `Prolong` 30,
   `RefreshAndAddDurability` 15, `GlobalUnique` 5, `OverlapRefreshDuration` 4; 3.4's default is
   `Refresh`.
+- [11-20-2026] (18:33:55) `Stacking` is out of the `ConfigModifier` design, matching
+  the 17:43:52 entry (`feat/world-ability-actions-rest` review fix).
