@@ -1306,8 +1306,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** set the time to 18:00 from the clock menu; the sky turns to evening and the
     menu shows the new time after reopening it.
 - `tags.rs`:
-  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
-    scene reloads in night lighting.
+  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
+    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
+    reloads in night lighting.
 - `area.rs`:
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing.
   - [ ] **In-game:** with `[game.world] area_polygon_check = true`, walk from Mondstadt into
@@ -1688,3 +1689,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which
   `findRoomPositionInWorld` reads. The 7.2 scene point binouts carry those points (scene 3 has 71
   with `tranSceneId` set, point 1035 to room 1087), so room weather can be built from them.
+- [11-20-2026] (02:21:49) The `tags.rs` in-game check no longer changes the scene 5 level tag "by an
+  admin command": no stock command does. It now names the level tag admin command it waits on,
+  official's GM `LEVEL_TAG CHANGE`, and stays unticked.

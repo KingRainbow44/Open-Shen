@@ -171,8 +171,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `LevelTagDataNotify`.
   - [ ] **In-game:** log in with a fresh account and open the map; every map layer a fresh
     official account shows is there, those of default tags with a cond included.
-  - [ ] **In-game:** with the scene 5 level tag changed by an admin command from day to night, the
-    scene reloads in night lighting.
+  - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
+    GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
+    reloads in night lighting.
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes).
