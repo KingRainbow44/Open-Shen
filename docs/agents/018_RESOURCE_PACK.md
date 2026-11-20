@@ -482,13 +482,13 @@ Initial tables:
 | `ChestDropFix` | `sceneId`, `groupId`, `configId` | none: hand-authored, community-collected (human); `chestDropId` or `dropTag` per chest, read by 048 over the script's fields | seeded empty | 017 Drop area, 048 |
 | `DropMaterial` | `itemId` | AstaPS-Resource `Server/DropMaterialExcelConfigData.json` (`id` written as `itemId`, only `autoPick` kept, rows without a 7.2 material row left out) | seed available; read for `autoPick` (row `{"itemId": 221001, "autoPick": true}`), the stand-in for the hidden `autoEnterBag` until the name map locates it; the 7.2.0 pack does not carry it yet | 048, M3 |
 | `MonsterDrop` | `monsterId` | AstaPS-Resource `Server/DropSubfieldMapping.json`, `SubfieldMapping.json` | seed available, needs review | M3 |
-| `GadgetController` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` (fan-made, rows as they are: `{"gadgetId", "serverController"}`) | seed available, the 7.2.0 pack does not carry it yet; official `server_script`, which no 7.2 excel or config carries; it holds no drop tag, so `ChestDrop` carries the chest tags | 048, 053, M2 |
+| `GadgetController` | `gadgetId` | AstaPS-Resource `Server/GadgetMapping.json` (fan-made, rows as they are: `{"gadgetId", "serverController"}`) | seeded (pack format 2.3); official `server_script`, which no 7.2 excel or config carries; it holds no drop tag, so `ChestDrop` carries the chest tags | 048, 053, M2 |
 | `MonsterDropTag` | `dropTag`, `minLevel` | AstaPS `src/main/resources/defaults/data/MonsterDrop.json` (fan-made; `index` written as `dropTag`), the official `findMonsterDropConfig` shape; AstaPS-Resource `MonsterMapping.json` holds no tag | seeded | 049, M3 |
 | `QuestAccept` | `subId` | AstaPS-Resource `ExcelBinOutput/QuestExcelConfigData.json` and `BinOutput/Quest/` (fan-made accept conds, begin execs and combs, written by `seed-quest-accept`, which 058's Data section details; quest 0 placeholders left out) | seeded | 058, 059, M5 |
 | `DailyTaskPool` | `id` | none | optional; blocked, seedable | 060 |
 | `TeamCounterAvatars` | `counter` | AstaPS moon phase and hexenzirkel avatar id lists (fan-made) | seed available | 057, M4 |
 | `ReliquarySubStatWeight` | `affixId` | AstaPS-Resource `ExcelBinOutput/ReliquaryAffixExcelConfigData.json` `weight`, `upgradeWeight` (older client; `id` written as `affixId`) | seeded | 055, M2 |
-| `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seed available | 055, M4 |
+| `ReliquaryPowerupWeight` | `multiple` | Grasscutter's 90, 9, 1 per hundred (fan-made) | seeded (pack format 2.3) | 055, M4 |
 | `ReliquaryMainStatWeight` | `mainPropId` | AstaPS-Resource `ExcelBinOutput/ReliquaryMainPropExcelConfigData.json` `weight` (older client; `id` written as `mainPropId`) | seeded | 055, M2 |
 | `MaterialDelete` | `id` | rows recovered from the 7.2 client under the 3.4 columns, marked recovered; the 3.4 table was server-side | blocked: recovered | 055, M4 |
 | `WorldSpawns` | `sceneId`, `groupId` | Grasscutter `Spawns.json`, `GadgetSpawns.json` (fan-made) | seed available; read only behind 049's switch, off by default | 046, 049 |

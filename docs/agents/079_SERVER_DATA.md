@@ -247,6 +247,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: item lists and count ranges; weights are estimates and the tree's
   inner nodes are a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] Re-checked CustomGCResources and the AstaPS drop snapshot: none of the 1,409 empty
+  rows (1000100 included) is filled in any allowed source.
 
 ### Chest drop tags
 
@@ -286,6 +288,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   ambiguous.
 - **Recoverable:** partial: most chests settle on a tag; unique drop ids stay a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] Re-checked every AstaPS-Resource commit and branch and the CustomGCResources scene
+  dump: none gives a drop for the 3,674 bare chests; `ChestDropFix` stays empty.
 
 ### Monster drop tags
 
@@ -435,6 +439,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   one hints at the guarantee. Thousands of artifacts for usable estimates.
 - **Recoverable:** partial: estimated weights; the guarantee's rule is a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] `ReliquaryPowerupWeight` is seeded with Grasscutter's 90, 9, 1 per hundred (pack
+  format 2.3), so power ups roll; still fan-made, not official.
 
 ### Strongbox output pools
 
@@ -578,6 +584,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: weights are estimates; tags and conds are a guess unless a task only
   ever appears after one event.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- [11-20-2026] No allowed source carries the stripped columns (AstaPS-Resource in any commit,
+  AstaPS, Grasscutter, AGS-GC, CustomGCResources); the overlay stays unseeded and open-shen has no
+  `Server/DailyTaskPool.json` reader yet.
 
 ### Challenge settle and counting
 
