@@ -594,9 +594,7 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   `addItem` runs the item use). Official also raises `TrifleEvent` (watcher); not built.
 - Expiry: `TRIFLE_LIFETIME` on the wall clock, then dead and `VISION_DIE`, as official's timer
   callback. Official reads the lifetime from the gadget config's `timer.life_time` and keeps a
-  trifle with none; gadget configs are not read yet, so 600 s stands in (agent) for drops and
-  element balls. `spawn_trifle` takes the lifetime as `Option<Duration>`; 059's quest items pass
-  `None`, since their gadgets (Dvalin's tear, 70300038) have no timer.
+  trifle with none; gadget configs are not read yet, so 600 s stands in (agent).
 - Runtime only: trifles are never saved (official `TrifleComp` has no bin), so a relog or a
   world unload drops them.
 
@@ -2256,3 +2254,6 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   current avatar is strictly within the range in 3D gets a separate roll seen by them only, the
   same way the owners loop of `drop_for` already does; callers are `Monster::dropDie`,
   `Monster::dropChangeHp`, `Gadget::dropDie` and `ChestComp::interact` (dungeons only).
+- [11-20-2026] (05:46:36) 059's quest entity requests: `spawn_trifle` takes the lifetime as
+  `Option<Duration>`. Drops and element balls pass `Some(TRIFLE_LIFETIME)`; quest items pass
+  `None`, since their gadgets (Dvalin's tear, 70300038) have no timer.
