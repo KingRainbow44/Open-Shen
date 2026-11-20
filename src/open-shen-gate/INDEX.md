@@ -142,8 +142,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each
     press logs one `undecodable client packet` line with the same `cmd_id`.
   - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-    compressed and chunked frame counters stay at 0, and the peak packet rate the gate logs at
-    `debug!` stays under `packets_per_window`.
+    compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit`
+    line.
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no
     frame is dropped as undecodable and no rate-limit close happens.
   - [ ] **In-game:** with `[gate.limits] packets_per_window = 50`, run `openstate all` on an

@@ -326,11 +326,11 @@ included, is dropped until a pending session sends its first segment or idles ou
 
 `[crypto] keys_dir` (004) and `[server] region` (022) are read too; the region name is the
 client-internal region id, and `Ec2b::for_region(server.region)` is the region's key. No Ec2b key
-or seed exists in `[gate]`. Limit defaults are agent picks with no
-official values found except the knob names (`Root.PacketConf check_interval, max_count,
-max_size`). They stay at these values (300 client frames per second) until the in-game checks
-have measured real peaks, and are then tightened from those peaks; the peak rate is logged and
-exported for that purpose.
+or seed exists in `[gate]`. `packets_per_window` and `window_ms` are official
+`Root.PacketConf` `max_count` and `check_interval` defaults (500 per 5000 ms, hk4e-sources
+`config.cpp`). The other limits are agent picks; they stay at these values until the in-game
+checks have measured real peaks, and are then tightened from those peaks; the peak rate is logged
+and exported for that purpose.
 
 ### Frame codec (`frame.rs`)
 
@@ -906,8 +906,9 @@ Unit tests:
   `the_load_watch_follows_inserts_and_lease_drops`.
 - `inbound.rs` (calls `process_inbound` and checks the returned actions):
   `oversized_message_is_dropped_and_the_session_stays`,
-  `rate_over_the_window_closes_with_packet_freq_too_high`,
-  `union_entries_count_towards_the_rate`, `eight_bad_frames_in_a_row_close_the_session`,
+  `a_flood_keeps_the_session_by_default`,
+  `a_flood_closes_with_packet_freq_too_high_when_asked_to`, `a_union_counts_once_towards_the_rate`,
+  `a_frame_that_does_not_open_is_not_counted`, `eight_bad_frames_in_a_row_close_the_session`,
   `compressed_frame_is_dropped_and_counted`, `chunked_frame_is_dropped_and_counted`,
   `every_ping_is_forwarded`, `union_is_split_in_list_order`,
   `nested_union_entry_is_dropped`, `union_over_the_entry_limit_is_dropped`,
@@ -929,7 +930,11 @@ Unit tests:
   `read_commands_applies_each_line_until_the_end_of_input`,
   `a_remap_request_maps_to_a_remap_command`,
   `broker_requests_for_an_unknown_version_are_answered_fail`.
-- `limits.rs`: `rate_window_slides`, `rate_window_resets_after_idle`.
+- `limits.rs`: `a_burst_inside_the_window_is_not_judged_until_a_frame_lands_past_its_end`,
+  `the_frame_past_the_end_judges_the_window_it_closes`,
+  `the_limit_is_pro_rated_to_how_long_the_window_ran`,
+  `a_window_under_the_limit_restarts_at_the_judging_frame`,
+  `after_a_flood_the_next_frame_judges_a_fresh_window_from_the_old_start`.
 - `table.rs`: `session_ids_start_at_one_and_skip_ids_in_use_on_wrap`.
 - `udp.rs` (loopback socket, real KCP from 005, scripted client):
   `messages_of_one_session_reach_the_session_task_in_order`,
@@ -949,8 +954,8 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   message appears both ways with its direction, union entries marked, in the order the client
   saw them.
 - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-  compressed and chunked frame counters stay at 0, and the peak packet rate the gate logs at
-  `debug!` stays under `packets_per_window`.
+  compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit`
+  line.
 - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no frame
   is dropped as undecodable and no rate-limit close happens.
 - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace lines
