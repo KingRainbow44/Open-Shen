@@ -275,7 +275,7 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::testing::{Harness, Multi, until, within};
-    use crate::save::offline::tests::{UID, grant_op, grant_table, state};
+    use crate::save::offline::tests::{UID, grant_op, grant_table, row, state};
 
     const MAILBOX_GLUE: Plugin = Plugin {
         name: "test-mailbox-glue",
@@ -494,6 +494,42 @@ mod tests {
         asked.reply(&claimed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_past_a_gap_marks_the_mail_claimed_only_once_the_listed_grants_apply() {
+        let (harness, mut multi) = logged_in().await;
+        let grant = grant_op(3, 0);
+        let rows = [
+            row(1, &grant_op(1, 0)),
+            row(2, &grant_op(1, 0)),
+            row(3, &grant),
+        ];
+        harness.dbgate.queue_offline_ops(&rows);
+        harness.dbgate.hold_lists();
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        let claimed = ClaimMailsRsp {
+            claimed: vec![bin(4, MailAttachmentState::CLAIMED)],
+            seq: 3,
+            op: Some(grant),
+            ..ClaimMailsRsp::default()
+        };
+        multi.next_claim().await.reply(&claimed).await.unwrap();
+        until(|| harness.dbgate.lists() == 3).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(cached(&harness, 4).await.1, None);
+        harness.dbgate.release_lists();
+        settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
+        assert_eq!(state(&harness).await, (5, OfflineOpSeq(3)));
+        assert_eq!(harness.dbgate.lists(), 3);
         harness.shutdown().await;
     }
 
