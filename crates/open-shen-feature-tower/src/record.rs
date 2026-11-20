@@ -117,6 +117,19 @@ pub fn refresh_schedule(
     ScheduleChange::Started(started)
 }
 
+/// Resets a run outside a level whose floor left `lineup`; true when it did.
+pub fn reset_stale_run(run: &mut TowerProgress, lineup: &[TowerFloorId]) -> bool {
+    let stale =
+        run.state != RunState::InLevel && run.floor.is_some_and(|floor| !lineup.contains(&floor));
+    if stale {
+        *run = TowerProgress {
+            last_team_select: run.last_team_select,
+            ..TowerProgress::default()
+        };
+    }
+    stale
+}
+
 /// The schedule the tables name for now, against the saved one; nothing while the tower is closed.
 pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     if !basic::is_open(world, player, OPEN_STATE) {
@@ -127,6 +140,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     let now = world.resource::<WallClock>().now();
     let tables = data.tower();
     let (sched, entrance) = lookup(tables, rules, now);
+    let lineup = schedule::lineup(&entrance, sched.as_ref());
 
     let mut records = world
         .get::<TowerRecords>(player)
@@ -138,7 +152,8 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
         .unwrap_or_default();
     let current = sched.as_ref().map(CurrentSchedule::id);
     let change = refresh_schedule(&mut records, &mut run, current, &entrance);
-    if change != ScheduleChange::Unchanged {
+    let reset = reset_stale_run(&mut run, &lineup);
+    if change != ScheduleChange::Unchanged || reset {
         world.entity_mut(player).insert((records, run));
     }
     arm_timer(world, player, schedule::next_change(tables, rules, now));
@@ -146,16 +161,16 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     change
 }
 
-/// `refresh`, then the brief and run notifies the change calls for.
+/// `refresh`, then the brief for a changed schedule and the run notify for a reset run.
 pub(crate) fn refresh_and_notify(world: &mut World, player: Entity) {
-    let run_before = world.get::<TowerProgress>(player).map(|run| run.floor);
-    if refresh(world, player) == ScheduleChange::Unchanged {
-        return;
-    }
+    let run_before = world.get::<TowerProgress>(player).and_then(|run| run.floor);
+    let change = refresh(world, player);
+    let run_after = world.get::<TowerProgress>(player).and_then(|run| run.floor);
 
-    handlers::notify_brief(world, player);
-    let run_after = world.get::<TowerProgress>(player).map(|run| run.floor);
-    if run_before.flatten().is_some() && run_after.flatten().is_none() {
+    if change != ScheduleChange::Unchanged {
+        handlers::notify_brief(world, player);
+    }
+    if run_before.is_some() && run_after.is_none() {
         handlers::notify_cur_level(world, player);
     }
 }
@@ -390,6 +405,35 @@ mod tests {
         assert_eq!(records.summaries.len(), MAX_SUMMARIES);
         assert!(records.summaries.contains_key(&TowerScheduleId(112)));
         assert!(!records.summaries.contains_key(&TowerScheduleId(200)));
+    }
+
+    #[test]
+    fn a_run_left_in_a_level_at_rollover_resets_once_out_of_it() {
+        let mut harness = Harness::new();
+        let in_level = TowerProgress {
+            floor: Some(TowerFloorId(921)),
+            state: RunState::InLevel,
+            ..chosen()
+        };
+        let mut player = harness.world.entity_mut(harness.player);
+        player.insert((with_floors(PREVIOUS_SCHEDULE), in_level));
+
+        refresh_and_notify(&mut harness.world, harness.player);
+        let mut run = harness
+            .world
+            .get_mut::<TowerProgress>(harness.player)
+            .unwrap();
+        let kept = run.state;
+        run.state = RunState::TeamsChosen;
+        harness.sent();
+        refresh_and_notify(&mut harness.world, harness.player);
+
+        assert_eq!(kept, RunState::InLevel);
+        let run = harness.world.get::<TowerProgress>(harness.player).unwrap();
+        assert_eq!((run.floor, run.state), (None, RunState::Idle));
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1);
+        assert!(TowerCurLevelRecordChangeNotify::try_from(sent[0].clone()).is_ok());
     }
 
     #[test]
