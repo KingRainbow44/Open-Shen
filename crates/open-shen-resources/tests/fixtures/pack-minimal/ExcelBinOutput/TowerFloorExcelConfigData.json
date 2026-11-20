@@ -1,0 +1,5 @@
+[
+  {"floorId": 901, "floorIndex": 1, "levelGroupId": 91, "teamNum": 1, "unlockStarCount": 3},
+  {"floorId": 902, "floorIndex": 2, "levelGroupId": 92, "teamNum": 1, "unlockStarCount": 3},
+  {"floorId": 909, "floorIndex": 3, "levelGroupId": 99, "teamNum": 2, "unlockStarCount": 3}
+]
