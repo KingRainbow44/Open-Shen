@@ -21,7 +21,7 @@ use open_shen_resources::{
     AbilityKey, ActionKind, ConfigAbility, ConfigAction, ConfigMixin, ConfigTypeName, DynamicFloat,
     MixinKind, PredicateKind, Site, key_hash,
 };
-use open_shen_types::{AbilityHash, EntityCategory, FightProp};
+use open_shen_types::{AbilityHash, EntityCategory, FightProp, Uid};
 use open_shen_world_combat::{FightProps, Layer};
 use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
@@ -149,6 +149,8 @@ pub struct ExecCtx<'a> {
     pub ability: InstancedAbilityId,
     pub modifier: Option<ModifierKey>,
     pub payload: &'a AbilityData,
+    /// The invoke's sender, official `from_player_ptr`; None from a server hook.
+    pub sender: Option<Uid>,
 }
 
 pub(crate) fn init(world: &mut World) {
@@ -201,6 +203,7 @@ pub(crate) fn run_site(
         ability,
         modifier,
         payload: &entry.ability_data,
+        sender: Some(sender.uid),
     };
     let executors = world.resource::<Executors>();
     match site {
@@ -318,6 +321,7 @@ pub(crate) fn run_lose_hp(
         ability,
         modifier: Some(key),
         payload: &entry.ability_data,
+        sender: Some(sender.uid),
     };
     match world.resource::<Executors>().actions[ActionKind::LoseHp as usize] {
         Some(run) => run(world, &ctx, action),

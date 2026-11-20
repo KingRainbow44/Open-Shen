@@ -247,7 +247,7 @@ static NO_PAYLOAD: AbilityData = AbilityData::Raw {
     bytes: Vec::new(),
 };
 
-/// A server hook's context: the actor is both the entity and the target, with no payload.
+/// A server hook's context: the actor is both the entity and the target, with no payload or sender.
 pub(crate) fn hook_ctx(
     actor: Entity,
     caster: Entity,
@@ -261,6 +261,7 @@ pub(crate) fn hook_ctx(
         ability,
         modifier,
         payload: &NO_PAYLOAD,
+        sender: None,
     }
 }
 

@@ -265,6 +265,7 @@ fn check(
         ability: ctx.ability,
         modifier: ctx.modifier,
         payload: ctx.payload,
+        sender: ctx.sender,
     };
     let predicate_ctx = PredicateCtx {
         exec: &exec,

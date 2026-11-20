@@ -295,6 +295,7 @@ mod tests {
             ability: InstancedAbilityId(1),
             modifier,
             payload: &payload,
+            sender: None,
         };
         let modifier = Some((ModifierScope::Ability, InstancedModifierId(1)));
 

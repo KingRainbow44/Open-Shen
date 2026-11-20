@@ -250,6 +250,7 @@ mod tests {
                 ability: InstancedAbilityId(1),
                 modifier: None,
                 payload,
+                sender: None,
             };
             generate_elem_ball(&mut self.harness.world, &ctx, action).unwrap();
         }
