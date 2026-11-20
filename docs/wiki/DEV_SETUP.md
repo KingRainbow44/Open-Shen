@@ -52,6 +52,10 @@ To use private keys, keep a folder with the same layout as `resources/keys/` out
 repository and point `crypto.keys_dir` at it. The patch fetches the public halves from sdk when
 the game starts, so it needs no rebuild.
 
+In the dev stack, export `OPEN_SHEN_KEYS` as the absolute path of that folder and add
+`resources/dev-keys-override.yml` with a second `-f`. It mounts the folder in sdk, dispatch and
+gate, which read the keys, and the containers' user (uid 10001) must be able to read it.
+
 ## Running
 
 The all-in-one binary runs every server in one process, on the in-process broker, with SQLite
@@ -78,6 +82,51 @@ service is healthy.
 
 Set `PUBLIC_IP` to the IP the client reaches your machine on if it isn't `127.0.0.1`. It must be
 an IP, not a host name.
+
+## Running one server from `cargo run`
+
+To debug one server under a debugger or with a fresh build, run it on your machine against the
+rest of the dev stack. The hub socket normally sits in a Docker volume that only root can reach,
+so start the stack with `resources/dev-hub-override.yml`: it bind-mounts a folder of yours in
+place of the `hub` volume and runs the containers in your group, which is what lets your process
+and theirs open each other's sockets. This needs rootful Docker on Linux: rootless Docker and
+Podman map the containers' ids to other host ids, and Docker Desktop's VM does not pass a Unix
+socket through a bind mount.
+
+```sh
+export OPEN_SHEN_PACK=$PWD/pack/7.2 OPEN_SHEN_GID=$(id -g)
+export OPEN_SHEN_HUB_DIR=${XDG_STATE_HOME:-$HOME/.local/state}/open-shen-hub
+mkdir -p "$OPEN_SHEN_HUB_DIR" && chmod 770 "$OPEN_SHEN_HUB_DIR"
+docker compose -f resources/dev-compose.yml -f resources/dev-hub-override.yml up --build -d
+```
+
+Keep the folder out of `/tmp`: the stack restarts after a reboot, and the override refuses to
+start when the folder is missing rather than let Docker create it owned by root. Every later
+`docker compose` command on the stack repeats both `-f` and needs the three variables.
+
+Then stop the server's container and start it from `cargo run` with the stack's settings. For the
+game:
+
+```sh
+docker compose -f resources/dev-compose.yml -f resources/dev-hub-override.yml stop game
+OPEN_SHEN__BROKER__KIND=hub \
+OPEN_SHEN__BROKER__HUB__ADDRESS=unix:$OPEN_SHEN_HUB_DIR/hub.sock \
+OPEN_SHEN__SERVER__REGION=dev OPEN_SHEN__SERVER__ID=1 \
+OPEN_SHEN__RESOURCES__PATH=$OPEN_SHEN_PACK \
+OPEN_SHEN__GAME__TUNNEL__LISTEN=unix:$OPEN_SHEN_HUB_DIR/game-1.sock \
+OPEN_SHEN__GAME__TUNNEL__ADVERTISE=unix:/run/open-shen/game-1.sock \
+    cargo run -p open-shen-game -- --config resources/open-shen.compose.toml
+```
+
+The game listens on the host path but advertises the path the gate container sees. The other
+servers that work this way take the same broker variables plus whatever their container paths
+were: multi `OPEN_SHEN__RESOURCES__PATH`, dbgate an `OPEN_SHEN__DBGATE__DATABASE__URL` on your
+machine (an empty database), and node `OPEN_SHEN__BROKER__HUB__SERVE=true` to host the hub. sdk
+and dispatch don't, since the proxy only reaches their containers, and neither does the gate,
+since the game container advertises its tunnel at a path that exists only inside the containers.
+
+`docker compose -f resources/dev-compose.yml -f resources/dev-hub-override.yml start game` puts
+the container back once your process has stopped.
 
 ## Connecting the 7.2 client
 

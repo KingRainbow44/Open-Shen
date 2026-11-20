@@ -155,8 +155,9 @@ pub enum ActionParams {
     #[default]
     None,
     Invalid,
-    /// `HealHP`, and the revive kinds that derive from it.
+    /// `HealHP`, and `ReviveAvatar`, which derives from it.
     HealHp(Box<HealHpParams>),
+    ReviveDead(Box<ReviveDeadParams>),
     LoseHp(Box<LoseHpParams>),
     SkillStart(SkillStartParams),
     /// `value` of `ReviveElemEnergy`, `ReviveStamina` and `DeductStamina`.
@@ -196,6 +197,8 @@ pub struct HealHpParams {
     pub mute_heal_effect: bool,
     pub heal_ratio: f32,
     pub ignore_ability_property: bool,
+    #[serde(alias = "AMAHJLOKEIE")]
+    pub heal_tag: String,
 }
 
 impl Default for HealHpParams {
@@ -209,6 +212,27 @@ impl Default for HealHpParams {
             mute_heal_effect: false,
             heal_ratio: 1.0,
             ignore_ability_property: false,
+            heal_tag: String::new(),
+        }
+    }
+}
+
+/// `ReviveDeadAvatar`; `skillID` and `cdRatio` wait for skill cooldowns and are not read.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReviveDeadParams {
+    #[serde(flatten)]
+    pub heal: HealHpParams,
+    pub is_revive_other_player_avatar: bool,
+    pub range: f32,
+}
+
+impl Default for ReviveDeadParams {
+    fn default() -> Self {
+        Self {
+            heal: HealHpParams::default(),
+            is_revive_other_player_avatar: false,
+            range: 50.0,
         }
     }
 }
@@ -330,14 +354,12 @@ pub enum DropElemBallType {
     ForceDrop,
 }
 
-/// 7.2 obfuscates `banDrop`; its `hideEntity` and `doOffStage` are not in 3.4 and not read.
+/// Unread: `hideEntity`, `doOffStage` (official), `configIdArray` (7.2 client), hidden `banDrop`.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct KillSelfParams {
     pub duration: f32,
     pub kill_self_type: KillSelfType,
-    /// 7.2 only, meaning unrecovered; read as the gadget or monster ids it may kill.
-    pub config_id_array: Vec<u32>,
 }
 
 /// Official `KillSelfType`; the code is `ANY_MONSTER_DIE`'s `param2`.
@@ -502,8 +524,11 @@ impl ActionParams {
     /// A server kind whose fields fail to parse is `Invalid`; every other kind is `None`.
     pub fn parse(kind: ActionKind, object: &Value) -> Self {
         let parsed = match kind {
-            ActionKind::HealHp | ActionKind::ReviveAvatar | ActionKind::ReviveDeadAvatar => {
+            ActionKind::HealHp | ActionKind::ReviveAvatar => {
                 typed(object).map(|params| Self::HealHp(Box::new(params)))
+            }
+            ActionKind::ReviveDeadAvatar => {
+                typed(object).map(|params| Self::ReviveDead(Box::new(params)))
             }
             ActionKind::LoseHp => typed(object).map(|params| Self::LoseHp(Box::new(params))),
             ActionKind::AvatarSkillStart => typed(object).map(Self::SkillStart),
@@ -850,7 +875,6 @@ mod tests {
         let expected = KillSelfParams {
             duration: 1.5,
             kill_self_type: KillSelfType::Disappear,
-            ..KillSelfParams::default()
         };
         assert_eq!(params, ActionParams::KillSelf(expected));
         assert_eq!(KillSelfType::Disappear.code(), 2);
@@ -859,18 +883,19 @@ mod tests {
     }
 
     #[test]
-    fn kill_self_reads_its_config_id_array() {
+    fn kill_self_reads_none_of_its_7_2_display_and_preload_fields() {
         let params = ActionParams::parse(
             ActionKind::KillSelf,
             &object(
                 r#"{ "$type": "KillSelf", "configIdArray": [80001024, 70290001],
-                     "hideEntity": true, "doOffStage": true }"#,
+                     "hideEntity": true, "doOffStage": true, "duration": 0.5 }"#,
             ),
         );
-        let ActionParams::KillSelf(params) = params else {
-            panic!("{params:?}");
+        let expected = KillSelfParams {
+            duration: 0.5,
+            ..KillSelfParams::default()
         };
-        assert_eq!(params.config_id_array, [80001024, 70290001]);
+        assert_eq!(params, ActionParams::KillSelf(expected));
     }
 
     #[test]
@@ -1163,17 +1188,40 @@ mod tests {
             ActionKind::ReviveDeadAvatar,
             &object(
                 r#"{ "$type": "ReviveDeadAvatar", "cdRatio": 1, "doOffStage": false,
-                     "amountByTargetMaxHPRatio": 0.5, "skillID": 10355, "range": 40 }"#,
+                     "amountByTargetMaxHPRatio": 0.5, "skillID": 10355, "range": 40,
+                     "isReviveOtherPlayerAvatar": true }"#,
             ),
         );
-        let ActionParams::HealHp(heal) = params else {
+        let ActionParams::ReviveDead(revive) = params else {
             panic!("{params:?}");
         };
-        assert_eq!(heal.amount_by_target_max_hp_ratio, DynamicFloat::Const(0.5));
-        assert_eq!(heal.heal_ratio, 1.0);
         assert_eq!(
-            ActionKind::from_type("ReviveAvatar"),
-            ActionKind::ReviveAvatar
+            revive.heal.amount_by_target_max_hp_ratio,
+            DynamicFloat::Const(0.5)
         );
+        assert_eq!(revive.heal.heal_ratio, 1.0);
+        assert!(revive.is_revive_other_player_avatar);
+        assert_eq!(revive.range, 40.0);
+        let plain = ActionParams::parse(ActionKind::ReviveDeadAvatar, &object("{}"));
+        let ActionParams::ReviveDead(plain) = plain else {
+            panic!("{plain:?}");
+        };
+        assert!(!plain.is_revive_other_player_avatar);
+        assert_eq!(plain.range, 50.0);
+        let revive = ActionParams::parse(ActionKind::ReviveAvatar, &object("{}"));
+        assert!(matches!(revive, ActionParams::HealHp(_)));
+    }
+
+    #[test]
+    fn heal_hp_reads_its_7_2_heal_tag() {
+        let named = r#"{ "$type": "HealHP", "healTag": "Clorinde_ElementalArt_Heal" }"#;
+        let hidden = r#"{ "$type": "HealHP", "AMAHJLOKEIE": "Clorinde_ElementalArt_Heal" }"#;
+        for json in [named, hidden] {
+            let params = ActionParams::parse(ActionKind::HealHp, &object(json));
+            let ActionParams::HealHp(heal) = params else {
+                panic!("{params:?}");
+            };
+            assert_eq!(heal.heal_tag, "Clorinde_ElementalArt_Heal");
+        }
     }
 }

@@ -92,6 +92,8 @@ pub enum PredicateKind {
     HasElement,
     HasFeatureTag,
     HasShield,
+    /// 7.2's `EKFEGIIACOL`, Starlight's `ByHealTag`: the heal's tag is in `healTags`.
+    HealTag,
     HitElement,
     Not,
     TargetForwardAndSelfPosition,
@@ -107,7 +109,7 @@ pub enum PredicateKind {
 impl PredicateKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 20] = [
+    pub const SERVER: [Self; 21] = [
         Self::And,
         Self::Any,
         Self::AttackTags,
@@ -119,6 +121,7 @@ impl PredicateKind {
         Self::HasElement,
         Self::HasFeatureTag,
         Self::HasShield,
+        Self::HealTag,
         Self::HitElement,
         Self::Not,
         Self::TargetForwardAndSelfPosition,
@@ -131,6 +134,11 @@ impl PredicateKind {
     ];
 
     pub fn from_type(name: &str) -> Self {
+        // A renamed pack may carry Starlight's name for the 7.2 `$type`.
+        if name == "ByHealTag" {
+            return Self::HealTag;
+        }
+
         Self::SERVER
             .into_iter()
             .find(|kind| kind.type_name() == name)
@@ -150,6 +158,7 @@ impl PredicateKind {
             Self::HasElement => "ByHasElement",
             Self::HasFeatureTag => "ByHasFeatureTag",
             Self::HasShield => "ByHasShield",
+            Self::HealTag => "EKFEGIIACOL",
             Self::HitElement => "ByHitElement",
             Self::Not => "ByNot",
             Self::TargetForwardAndSelfPosition => "ByTargetForwardAndSelfPosition",
@@ -194,7 +203,7 @@ pub enum PredicateParams {
     CompareWithTarget(CompareWithTargetParams),
     LayoutArea(LayoutAreaParams),
     Forward(ForwardParams),
-    /// `attackTags` of `ByAttackTags`.
+    /// `attackTags` of `ByAttackTags`, `healTags` of the heal tag check.
     Names(Vec<String>),
     /// `attackType`, `element` or `reactionType` of the other hit predicates.
     Name(String),
@@ -391,6 +400,13 @@ struct AttackTags {
     attack_tags: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct HealTags {
+    #[serde(default, alias = "IGECLMHPMKP")]
+    heal_tags: Vec<String>,
+}
+
 /// Every 7.2 use names its field; an absent one reads official's `None` default.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -442,6 +458,7 @@ impl PredicateParams {
             PredicateKind::AttackTags => {
                 typed(object).map(|it: AttackTags| Self::Names(it.attack_tags))
             }
+            PredicateKind::HealTag => typed(object).map(|it: HealTags| Self::Names(it.heal_tags)),
             PredicateKind::AttackType
             | PredicateKind::ElementReactionType
             | PredicateKind::HitElement => {
@@ -603,6 +620,34 @@ mod tests {
             panic!("{compare:?}");
         };
         assert_eq!(compare.property, "HPRatio");
+    }
+
+    #[test]
+    fn the_7_2_heal_tag_check_reads_its_tag_list() {
+        let hidden =
+            one(r#"{ "$type": "EKFEGIIACOL", "IGECLMHPMKP": ["Clorinde_ElementalArt_Heal"] }"#);
+        assert_eq!(hidden.kind, PredicateKind::HealTag);
+        assert_eq!(
+            hidden.params,
+            PredicateParams::Names(vec!["Clorinde_ElementalArt_Heal".to_owned()])
+        );
+        let named = one(r#"{ "$type": "EKFEGIIACOL", "healTags": ["Furina_GoddessStatue"] }"#);
+        assert_eq!(
+            named.params,
+            PredicateParams::Names(vec!["Furina_GoddessStatue".to_owned()])
+        );
+        let bare = one(r#"{ "$type": "EKFEGIIACOL" }"#);
+        assert_eq!(bare.params, PredicateParams::Names(Vec::new()));
+    }
+
+    #[test]
+    fn the_heal_tag_check_also_parses_under_starlights_type_name() {
+        let renamed = one(r#"{ "$type": "ByHealTag", "healTags": ["Furina_GoddessStatue"] }"#);
+        assert_eq!(renamed.kind, PredicateKind::HealTag);
+        assert_eq!(
+            renamed.params,
+            PredicateParams::Names(vec!["Furina_GoddessStatue".to_owned()])
+        );
     }
 
     #[test]

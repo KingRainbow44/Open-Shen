@@ -2174,3 +2174,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [11-20-2026] (06:58:34) For 046's dynamic group and flow suite changes: the Lua `InitConfig` reads
   `sub_flow_type` (`SubFlowType::Default` or `WorldQuest`), which world quest flow suites need,
   and `fns/group.rs`'s tests call `register_dynamic_group` with a revise level instead of a suite.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `ShowTemplateReminderNotify` reads `is_revoke` at 15 (set, the client closes the shown
+  reminder) and `is_need_cache` at 12. Not recovered: `StopReminderNotify` (4838, a lone reminder id
+  with no client reader, is a candidate by elimination only; 5471 is a show) and
+  `SetLimitOptimizationNotify` (no 7.2 command carries a lone `is_active`). Left to bind in a later
+  batch: `RevokePlayerShowTemplateReminder` and the `is_need_cache` argument of
+  `AssignPlayerShowTemplateReminder`, now unblocked, and `StopReminder` and `SetLimitOptimization`
+  once their messages are recovered. The binding table rows citing a missing 7.2 `is_revoke` predate
+  this.

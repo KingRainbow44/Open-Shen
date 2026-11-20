@@ -410,9 +410,8 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
    `CHANGE_HP_SUB_SUMMON`): each living monster whose `Summoned { summoner, alive_by_owner }`
    names it with `alive_by_owner` goes through world-combat's `kill`. Nothing writes `Summoned`
    until 045's summon action (official `summonHandler`, `alive_by_owner` from the action).
-6. Challenge input: 047 `challenge::on_monster_died(world, &MonsterDeath { cause, .. })`, `cause`
-   `DeathCause::Unnatural` when `DieReason` is fall or drown (feeds `UnnaturalCount`), else
-   `Natural`.
+6. Challenge input: 047 `challenge::on_monster_died(world, &MonsterDeath { .. })`. Official
+   records no death cause for challenges; its `UnnaturalCount` is never composed (047).
 7. Raise `MONSTER_DIE_BEFORE_LEAVE_SCENE { param1: config_id, param2: killer uid, param3:
    die reason, param4: monster type code, source_eid }`, with no `uid`.
 8. Leave the scene at once: `despawn_entities(.., VisionContext { kind: VISION_DIE, .. })` for the
@@ -766,8 +765,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   (`isLogIgnored`); waits for the AI config data.
 - [x] `death.rs` M2: order tests, then the pipeline without drops.
 - [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
-  what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 6's
-  `DeathCause` and step 4's controller `OnDie`.
+  what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
+  controller `OnDie`.
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
@@ -1032,3 +1031,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   the group's current suite stays dead. This replaces the 11-18-2026 (22:03:19) "any script
   member" choice and the matching text under Apply; a caught env animal outside the current suite
   is back when its group loads again.
+- [11-20-2026] (11:47:15) Step 6's `DeathCause` dropped: 047 traced `UnnaturalCount` to an
+  official condition no challenge type composes, so the death carries no cause for challenges.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `SceneEntityAiInfo.monster_route` at 9 is confirmed: the field's type is the client's
+  monster route class, and `MonsterPointArrayRouteUpdateNotify` carries the same field.

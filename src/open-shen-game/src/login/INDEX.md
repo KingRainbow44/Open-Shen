@@ -55,7 +55,7 @@ node bookkeeping, kicks, ping and the client language.
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
   - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
-  - [ ] **In-game:** log in on the same account from a second client; the first client shows the
+  - [x] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.
 - `hotfix.rs`: `with_versions`, `PlayerLoginRsp`'s version and resource fields from the session's
   `[[dispatch.hotfix]]` entry, on a successful login only.

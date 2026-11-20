@@ -185,7 +185,7 @@ pub(super) fn get_team_total_max_energy(
 }
 
 /// Official `foreachAvatarInSceneTeam`: the field avatars of every player in `player`'s scene.
-fn big_team(world: &World, player: Entity) -> Vec<Entity> {
+pub(super) fn big_team(world: &World, player: Entity) -> Vec<Entity> {
     let Some(presence) = world.get::<ScenePresence>(player) else {
         return Vec::new();
     };

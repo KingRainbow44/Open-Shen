@@ -62,9 +62,26 @@ the patch fetches the public halves from the server's sdk when the game starts, 
 no rebuilt patch.
 
 In the compose stacks that folder has to be inside the containers. sdk, dispatch and every gate
-read keys: mount the folder into each of them read-only, readable by the containers' user (uid
-10001), and set `OPEN_SHEN__CRYPTO__KEYS_DIR` to its path there. No compose file does this for
-you yet.
+read keys, so each stack has an override that mounts it read-only at `/keys` in its own servers
+and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there. Export `OPEN_SHEN_KEYS` as the folder's absolute
+path, or put it in the env file, and make the folder readable by the containers' user (uid
+10001):
+
+```sh
+docker compose -f resources/deploy-compose.yml -f resources/deploy-keys-override.yml \
+    --env-file resources/deploy.env up -d
+docker compose -p open-shen-eu -f resources/region-compose.yml \
+    -f resources/region-keys-override.yml --env-file resources/eu.env up -d
+```
+
+`dev-keys-override.yml` does the same for `dev-compose.yml`. Like the registration override, a
+key override goes on every later command on its project: an `up -d` without it puts the
+community keys back, with no warning. A `gate-2` copied into `region-compose.yml` needs its own
+line in `region-keys-override.yml`.
+
+`src/docker-compose.yml` has no override: add `${OPEN_SHEN_KEYS}:/keys:ro` to its service's
+volumes and `OPEN_SHEN__CRYPTO__KEYS_DIR: /keys` to its environment by hand. The image sets that
+variable to the community keys, so `crypto.keys_dir` in the TOML file alone is ignored.
 
 ## Accounts
 

@@ -1298,6 +1298,13 @@ None.
   `Creature::onDie`. Test `a_monster_without_hp_goes_through_the_death_pipeline`, seen failing
   first. The monster check in world-combat's index now waits on 009 mapping
   `SceneEntityDrownRsp`. Not run in-game.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`): `SceneEntityDrownRsp` is
+  mapped to 21549 (`entity_id` 10, `retcode` 4) by elimination, not from a client reader: of the six
+  7.2 commands holding only an entity id and a retcode, 3800 and 20461 are other messages and 26119,
+  1003 and 28220 have readers. The client registers no reader for the response (nor did 6.7), so
+  sending it cannot end the 1724 resends; only the monster's death or despawn can. The monster
+  drown check in world-combat's index should not wait on this mapping. The 1724 in-game check now
+  drowns a hilichurl near Starfell Lake, since the captured entity was a monster. Not run in-game.
 - [11-20-2026] (11:39:24) Design for the avatar's drowning on `feat/world-combat-stamina-drown`,
   from official 3.4 `Avatar::changeStamina` and `PlayerAvatarComp::allAvatarDie`: the Team
   drowning block under Kills. Tests: stamina reaching zero in a swim state drowns every field

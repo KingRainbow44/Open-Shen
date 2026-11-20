@@ -805,3 +805,6 @@ None.
   recovered 7.2 fields, and the `forge.rs` task is ticked.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#strongbox-output-pools`.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `TakeCompoundOutputReq.is_claim_all` is 7.2 field 10, set by the claim all button with no
+  group or compound; base gains it at 3 beside the old fields. The handler does not read it yet.

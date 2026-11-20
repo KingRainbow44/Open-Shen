@@ -366,7 +366,7 @@ Mixins (all reached through `on_invoke` unless noted):
 | Kind | Abilities | Stage | Owner | Server behaviour |
 |---|---|---|---|---|
 | `CostStaminaMixin` | 39 | S1 | ability | `change_stamina` per invoke (`is_swim`) |
-| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag` |
+| `SwitchHealToHPDebtsMixin` | 2 | S1 | ability | hook in `HealHP` before the heal: when its predicate matches the heal tag, 043 `change_hp_debts(+heal * ratio)` and no HP is healed; its invoke payload (not in the dump) is decoded by hand, field 1 float `heal_amount`, field 2 string `heal_tag`; a switch holding a heal tag check ignores its invoke, since that layout is unverified on 7.2 |
 | `LimitHpDebtsByTagMixin` | 1 | S1 | ability | `on_added`: 043 `set_hp_debt_limit(maxHpDebtRatio, hpDebtTags, modifier)`; `on_removed`: `clear_hp_debt_limit` |
 | `ReviveElemEnergyMixin` | 16 | S1 | ability | periodic `add_energy` (`on_tick`) |
 | `ElementShieldMixin`, `EliteShieldMixin`, `GlobalMainShieldMixin`, `GlobalSubShieldMixin`, `ShieldBarMixin` | 192, 11, 38, 33, 223 | S1 | ability | shield value mirror for late joiners (`mixin_recover_infos`); a drop of an avatar's shield value emits 043's `ShieldAbsorbed { uid, amount }` |
@@ -447,10 +447,10 @@ and has no name is blocked until then.
 
 Blocked data for S1: only `GenerateElemBall`'s `LevelControl` check, which reads the level
 entity config and waits for 018's 7.2 `LevelEntity` rename table (until then nothing is
-skipped), and two debt configs: in 7.2 `LimitHpDebtsByTagMixin`'s ratio and tag list are
-obfuscated (`LEKFLPFPKLC`, `GLMIOJMEJMA`) and `SwitchHealToHPDebtsMixin`'s heal tag predicate is
-the obfuscated `EKFEGIIACOL`, so until 018's name map names them the cap stays at the default and
-the switch matches no heal. S2 needs 048's gadget configs and 046's Lua (019 notes the 7.2
+skipped), and one debt config: in 7.2 `LimitHpDebtsByTagMixin`'s ratio and tag list are
+obfuscated (`LEKFLPFPKLC`, `GLMIOJMEJMA`), so until 018's name map names them the cap stays at
+the default. `SwitchHealToHPDebtsMixin`'s heal tag predicate, the obfuscated `EKFEGIIACOL`, is
+read from the 7.2 client (11-20-2026 entry). S2 needs 048's gadget configs and 046's Lua (019 notes the 7.2
 scripts are 7.1-era). S4 needs the attack configs that `AttackResult` refers to, which are inside
 the ability files already.
 
@@ -1207,10 +1207,6 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 
 ## Open questions
 
-- 7.2 `KillSelf` carries `configIdArray` (gadget ids, mostly the owner's own), `hideEntity` and
-  `doOffStage`, none of them in 3.4. Is `configIdArray` a filter on the target's id, as on
-  `ByTargetConfigID`, and what do the other two do? Until answered, a `configIdArray` without
-  the target's id skips the action and the other two are not read.
 - Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
   (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
   `GenerateElemBall` invoke ever arrives. Both server-side candidates are fixed on
@@ -1226,6 +1222,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   version's codec, which 001 rules out ("the game server never sees a client version"). Read a
   raw body through the protocol facade by its `origin`, or leave it unread until a capture shows
   one? Until answered, it is unread.
+- Does the 7.2 client's damage formula read the area level `AreaLevelOverrideMixin` overrides?
+  Not recovered statically. Until answered, a hit whose actor's team entity holds it keeps the
+  client's damage number.
+- `SwitchHealToHPDebtsMixin`'s invoke payload: the 7.2 dump has no message for it, and the
+  layout read (field 1 float amount, field 2 string tag) is Starlight's 7.0 one. Is it the 7.2
+  layout, and does the client send this invoke on top of the `HealHP` the server already
+  converts (which would add the debt twice)? Until answered, a switch holding a heal tag check
+  ignores its invoke and converts only through `HealHP`.
 
 ## Progress
 
@@ -1819,3 +1823,85 @@ the design above, official is built:
   server. Two server causes are fixed: forwarded invokes lost the client's unknown hit effect
   fields (007's entry), and 7.2 monsters held no ability instances (044's entry). The particle
   drop itself is an in-game check on world-scene `src/invoke.rs`, not run.
+- [11-20-2026] (09:12:40) Design for five client-read questions on
+  `feat/world-ability-72-client-reads`, each read from the 7.2 client's config class first.
+  - `ReviveDeadAvatar` other-player switch: the 7.2 client's config (a `ReviveAvatar` subclass,
+    itself a `HealHP` subclass) adds a dynamic float, a float, a uint and one bool beyond `HealHP`,
+    which is official's `skillID`, `cdRatio`, `range` and `isReviveOtherPlayerAvatar`; the 7.2
+    pack names the bool `isReviveOtherPlayerAvatar` (one use, `range` 40). `KGHOMBBGBDI` was a 7.1
+    client token. Resources: `ActionParams::ReviveDead(Box<ReviveDeadParams>)` with the `HealHP`
+    fields flattened, `is_revive_other_player_avatar` and `range` (official default 50).
+    Executor as official `reviveDeadAvatarHandler`: the switch picks every player's field avatars
+    in the target player's scene (`foreachAvatarInSceneTeam`) or the target player's own
+    (`foreachMyAvatarInSceneTeam`); a dead avatar revives only when its player's location is
+    within `range` of the target player's (official `getPlayerLocation` on both; no location for
+    the target player revives nobody). Unit tests, in-game check for the co-op revive.
+  - `KillSelf` 7.2 fields: the 7.2 client's `KillSelf` class fills `configIdArray` when it
+    loads and copies it, and none of its run paths reads it, so it is no filter; 3.4 has no such
+    field. The filter is removed and the field no longer read (test: a `KillSelf` carrying
+    `configIdArray`, `hideEntity` and `doOffStage` parses to its official fields only).
+    `hideEntity` is 3.4 `KillSelf::hide_entity` and `doOffStage` 3.4's base action
+    `do_off_stage`; official `killSelfHandler` reads neither, and the client reads one `KillSelf`
+    bool in its own kill path to call an entity display method. Nothing else changes.
+  - Heal tag: the 7.2 client's `EKFEGIIACOL` check passes only for a heal event context whose
+    tag field (token `AMAHJLOKEIE`, the same token as `HealHP`'s) is in its string list
+    (`IGECLMHPMKP`), ordinal compare, and fails outside a heal. The pack's `HealHP` tags are
+    exactly the listed names (`Clorinde_ElementalArt_Heal`, `Arlecchino_ElementalBurst_Heal`,
+    `Charlotte_ElementalBurst_Heal`, `Furina_GoddessStatue`). Starlight names them `ByHealTag`,
+    `healTags` and `healTag`. Resources: `HealHpParams::heal_tag` (`healTag`, 7.2
+    `AMAHJLOKEIE`), `PredicateKind::HealTag` (`EKFEGIIACOL`) with `Names` from `healTags` (7.2
+    `IGECLMHPMKP`). World-ability: `PredicateCtx::heal_tag: Option<&str>`, set by
+    `SwitchHealToHPDebtsMixin`'s check from the `HealHP` tag or the invoke payload's tag. Unit
+    tests for the parse, the check and both switches; a real-pack test.
+  - The four uncertain 7.2 mixins, all client-only, no server code: `HPCorrosionMixin` writes
+    `initialValue` into a float of an entity display component on add and -1 on remove;
+    `CalamityCrystalHitMixin` runs its `onBeingHit` actions after its predicates on up to four
+    hits and plays a particle at the hit position; `RogueBallShieldGVMixin` sets the four side
+    global values on its holder, rotating them every `PCIFCKKEDFA` seconds;
+    `DamageSourceMixin` registers its holder's entity id with two client managers by its two
+    flags. None changes, absorbs or rejects a hit.
+  - `AreaLevelOverrideMixin`: the 7.2 client pushes it into its level manager's override list
+    (flag `IAMCMEKCMII`) and the last override's uint (`DIBHNMPHEKA`, 20) replaces the area level
+    its entity level lookup returns; whether its damage reads that level is not recovered. Built
+    as official `AbilityGlobalSubShieldMixin::onBeingHit` walks the avatar's player's team entity:
+    `run_mixins` on `HittingOther` and `BeingHit` also walks the actor's team entity, and a held
+    `AreaLevelOverrideMixin` keeps the client number. Unit test with a team entity; in-game check
+    stays on `exec/damage.rs`.
+- [11-20-2026] (10:45:37) Built as the 09:12:40 design on `feat/world-ability-72-client-reads`.
+  Every new test was seen failing on a `todo!()` stub first.
+  - `ReviveDeadAvatar` reads `isReviveOtherPlayerAvatar` and `range` (`ReviveDeadParams`); tests
+    `revive_dead_avatar_revives_every_dead_avatar_of_the_targets_player` (the guest stays dead
+    without the switch), `revive_dead_avatar_reaches_other_players_in_range_behind_its_switch`
+    and `revive_dead_avatar_revives_nobody_without_the_target_players_location`.
+  - `KillSelf` no longer reads `configIdArray` and spares nobody; test
+    `kill_self_reads_none_of_its_7_2_display_and_preload_fields`. This corrects the open
+    question's premise: `hideEntity` and `doOffStage` are 3.4 fields official never reads.
+  - The heal tag is read: `HealHP`'s tag reaches `switch_heal`, the invoke's tag reaches its own
+    switch, and Clorinde's and Arlecchino's switches spare only their own heal. Tests
+    `heal_hp_reads_its_7_2_heal_tag`, `the_7_2_heal_tag_check_reads_its_tag_list`,
+    `the_heal_tag_check_passes_only_a_listed_heal_tag`,
+    `a_switch_spares_the_heal_its_tag_check_lists`,
+    `a_switch_invoke_checks_the_tag_its_payload_carries` and the real-pack
+    `the_real_pack_heal_tags_and_revive_switch_match_the_7_2_data` (four tag checks, every listed
+    tag a real `HealHP` tag, one other-player revive at range 40).
+  - The four uncertain mixins are recorded client-only above; none is listed.
+  - `AreaLevelOverrideMixin` on the actor's team entity keeps the client number; test
+    `a_team_area_level_override_keeps_the_client_damage`.
+  - In-game checks (all unticked) in `crates/open-shen-world-ability/INDEX.md`: the co-op
+    other-player revive on `exec/actions/`, Clorinde's switch on `exec/mixins/`, the area level
+    override on `exec/damage.rs`. The pack defines no ability group granting the override to a
+    team entity, so that check may never fire until one does.
+- [11-20-2026] (11:30:29) Review fixes on `feat/world-ability-72-client-reads`.
+  `SwitchHealToHPDebtsMixin`'s invoke no longer runs when the switch holds a heal tag check, and
+  a payload without a tag no longer decodes (tests
+  `a_switch_invoke_under_a_heal_tag_check_stays_inert`,
+  `the_switch_payload_decodes_amount_and_tag`); the heal tag check also parses under Starlight's
+  `ByHealTag`, the name 018 may rename `EKFEGIIACOL` to (test
+  `the_heal_tag_check_also_parses_under_starlights_type_name`). Two Open questions added: the
+  overridden area level in the 7.2 damage formula, and the switch invoke's layout and timing.
+- [11-20-2026] (12:05:00) Second review fixes: a switch payload without a tag decodes again with
+  an empty tag (proto3 leaves an empty string off the wire), so a switch with no heal tag check
+  keeps its tagless heals; the 11:30:29 "a payload without a tag no longer decodes" is withdrawn.
+  The invoke half of the 09:12:40 design is withdrawn for switches holding a heal tag check (see
+  11:30:29); `a_switch_invoke_checks_the_tag_its_payload_carries` was replaced by
+  `a_switch_invoke_under_a_heal_tag_check_stays_inert`.

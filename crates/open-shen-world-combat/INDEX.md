@@ -30,9 +30,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
   `kill`ed under `SubDrawn` (die type `DRAWN`), one without HP sent straight to the death
   pipeline (`CreatureDied` under `SubDrawn`), bosses (`KillHooks::monster_is_boss`), avatars and
   gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
-  - [ ] **In-game:** once `SceneEntityDrownRsp` has a 7.2 cmd id (009), `tp` to Starfell Lake
-    in scene 3 and lure a hilichurl into deep water; it plays its drown animation and
-    disappears, and the gate log stops showing 1724 for it.
+  - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
+    plays its drown animation and disappears, and the gate log stops showing 1724 for it.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and

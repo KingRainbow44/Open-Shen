@@ -175,8 +175,9 @@ rejects the dump or the AstaPS tree, fall back to a line scanner like Starlight-
    - 056_PLAYER_AVATAR: `AvatarChangeWeaponSkinReq`/`Rsp`, `AvatarWeaponSkinDataNotify`,
      `AvatarChangeTraceEffectReq`/`Rsp`, `AvatarChangeTraceEffectNotify`,
      `AvatarGainTraceEffectNotify`, `AvatarExtraLevelUpgradeReq`/`Rsp`; the new `AvatarInfo`
-     fields for the trace effect, the weapon skin, the extra level tier and the effective max
-     level. Names and fields from the dump. The owned trace effect list is base's existing
+     fields for the trace effect, the weapon skin and the extra level state. Names and fields
+     from the dump; which `AvatarInfo` field holds the extra level state is open question 3,
+     since batch 4 found 29 is an avatar special state bitmask, not the extra level tier. The owned trace effect list is base's existing
      `AvatarDataNotify.owned_trails_list`, which v72 maps at 14.
    - 057_PLAYER_TEAM_PROGRESS: `AddCustomTeamReq`/`Rsp`, `RemoveCustomTeamReq`/`Rsp`, `CustomTeamListNotify`.
    - 068_FEATURE_CRAFT: `TakeAllForgeOutputReq` (no fields) and `TakeAllForgeOutputRsp`
@@ -265,6 +266,11 @@ Made by hand under the "Base gaps" rule, with the lock blessed (human):
   obfuscated names (v65 `DLIPFDELMII`, v66 `FCKJJGAHHLI`, v70 `BGICEPHCGEO` 904); the port
   dropped or left these, and they stay so until open question 1 is answered. v66's `template_loading_id` 344 and `dungeon_difficulty_type` 1292 are written
   unmasked, as Starlight V66 has them.
+- Batch 4 (`fix/proto-v72-batch-4`), each owned by a plan and recovered from the 7.2 client:
+  `WeaponAwakenReq` gains the 7.2 shape's `item_guid_list` 4 and `awaken_material_count` 5 beside
+  the old fields (055); `TakeCompoundOutputReq` gains `is_claim_all` 3 (068);
+  `AvatarExtraLevelUpgradeReq` and `AvatarExtraLevelUpgradeRsp` become commands 1738 and 1739
+  (056); `DailyTaskFilterCityReq` becomes command 1740 (060).
 
 ### Entity ids
 
@@ -600,6 +606,11 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
    `Retcode` does not list. Do the unpaired types stay shared until shown to differ, and does an
    enum number 7.2 lacks move the enum (and every shared type using it) to base? Nothing moves
    until answered.
+3. Which `AvatarInfo` field carries the extra level state that the `AvatarExtraLevelUpgradeReq`
+   handler (056) must update? 29 is an avatar special state bitmask, the value 6735 and 28743
+   carry, not AstaPS's extra level tier; 30 is stored on the avatar with no reader recovered.
+   Agent recommendation: capture an `AvatarInfo` before and after a level break past 90 and
+   diff it. 056's extra level handler waits on this.
 
 ## Progress
 
@@ -1006,3 +1017,42 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   check now says to turn the clock's hour hand, which reaches the sender through
   `GlobalActor.ChangeDay24TimeClock`; the time slider class belongs to an environment editor view.
   The batch 3 `ToTheMoonQueryPathReq` line and 079's scene nav entry match the code again.
+- [11-20-2026] (11:31:00) `fix/proto-v72-batch-4`, from static analysis of the 7.2 client; each
+  mapping's evidence is in `overrides.json`, each with a golden test seen failing first.
+  - Confirmed as pinned: `SceneEntityAiInfo.monster_route` 9 (049) and `ReliquaryUpgradeRsp`
+    `old_level` 7 and `cur_level` 15 (055).
+  - `ShowTemplateReminderNotify` `is_revoke` 15 and `is_need_cache` 12 (053).
+  - `WeaponAwakenReq` 21900 (`target_weapon_guid` 3, `item_guid_list` 8, `awaken_material_count`
+    10; 055).
+  - Expeditions (056): `AvatarExpeditionAllDataReq` 8434, `AvatarExpeditionCallBackReq` 6802
+    (`avatar_guid` 8), and `AvatarExpeditionGetRewardReq` 20594 (`avatar_guid` 14). The dump's
+    `AvatarExpeditionGetRewardReq` label on 25701 is wrong.
+  - `AvatarExtraLevelUpgradeReq` 25701 (`avatar_guid` 13), sent from the level break confirm, and
+    `AvatarExtraLevelUpgradeRsp` 5936 (`old_level` 8, `cur_level` 13; 056). 6735 and 28743 are not
+    it: they carry an avatar special state bitmask, the same value as `AvatarInfo` 29.
+  - `DailyTaskFilterCityReq` 4468 (`city_id` 14; 060).
+  - `WatcherChangeNotify` 682: `new_watcher_list` 4, `removed_watcher_list` 12 (AstaPS has 3; 061).
+  - `TakeCompoundOutputReq.is_claim_all` 10 (068).
+  - `SceneEntityDrownRsp` 21549 (`entity_id` 10, `retcode` 4; 043), picked by elimination, not
+    read from a client reader: of the six 7.2 commands holding only an entity id and a retcode,
+    3800 and 20461 are mapped to other messages and 26119, 1003 and 28220 have client readers.
+    The 6.7 client never read the response either.
+  - Not recovered: `StopReminderNotify` (4838 is a candidate by elimination only),
+    `SetLimitOptimizationNotify` (no 7.2 command carries a lone `is_active`),
+    `AvatarChangeElementTypeRsp` (one of 21521, 7958, 24165 and 34656, retcode-only responses the
+    client does not tell apart), `SaveCoopDialogReq` and `Rsp`, and `AvatarInfo` 30. The 20594
+    claim-all bool at 4 has no base field.
+  - The 1724 drown check now lures a hilichurl near Starfell Lake, since the captured entity id was
+    a monster's.
+- [11-20-2026] (11:31:00) Correction to the 11-19-2026 (23:12:50) entry: `GetProfilePictureDataRsp`
+  27386 carries `special_profile_picture_list` at 14, not 5. The client's profile picture dialog
+  merges field 5 with the default frame const into its frame set and builds its picture set from
+  14, so 5 is the head frame list. v72 now maps the list to 14; `names.toml` and the in-game check
+  match.
+- [11-20-2026] (11:54:52) Review fixes on `fix/proto-v72-batch-4`: the `SceneEntityDrownRsp` 21549
+  line above and its v72 in-game check name the six candidates it was picked from by elimination;
+  043 says the client has no reader for it, so it cannot end the 1724 resends. The Base gaps 056
+  "extra level tier" premise is disproved for `AvatarInfo` 29 (a special state bitmask); which
+  field carries the extra level state is open question 3. The `WatcherChangeNotify` check names
+  quest 35725 and row 1026; 054, 061, the player-watcher index and `on_filter_city`'s doc
+  comment match the batch 4 mappings.

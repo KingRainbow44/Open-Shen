@@ -41,6 +41,8 @@ pub struct PredicateCtx<'a> {
     pub attack_angle: Option<f32>,
     /// The hit a damage mixin checks; every hit predicate is false without one.
     pub hit: Option<&'a HitCalc>,
+    /// The heal's tag, `None` outside a heal, where the heal tag check is false.
+    pub heal_tag: Option<&'a str>,
 }
 
 /// The excel feature tags of an avatar or monster, as official `TxtConfigMgr` keeps them.
@@ -52,7 +54,7 @@ pub struct FeatureTags(pub BTreeSet<u32>);
 pub struct GadgetEntityType(pub String);
 
 pub(super) fn register(executors: &mut Executors) {
-    let own: [(PredicateKind, PredicateFn); 20] = [
+    let own: [(PredicateKind, PredicateFn); 21] = [
         (PredicateKind::And, by_and),
         (PredicateKind::Any, by_any),
         (PredicateKind::AttackTags, by_attack_tags),
@@ -64,6 +66,7 @@ pub(super) fn register(executors: &mut Executors) {
         (PredicateKind::HasElement, by_has_element),
         (PredicateKind::HasFeatureTag, by_has_feature_tag),
         (PredicateKind::HasShield, by_has_shield),
+        (PredicateKind::HealTag, by_heal_tag),
         (PredicateKind::HitElement, by_hit_element),
         (PredicateKind::Not, by_not),
         (
@@ -132,7 +135,7 @@ fn resolve_target(world: &World, ctx: &PredicateCtx, target: ActionTarget) -> Op
 }
 
 /// The team entity of the player owning `entity`, in `entity`'s scene.
-fn team_of(world: &World, entity: Entity) -> Option<Entity> {
+pub(crate) fn team_of(world: &World, entity: Entity) -> Option<Entity> {
     let (_, uid) = owner_of(world, entity)?;
     let scene = world.get::<InScene>(entity)?.scene;
     let mut teams = world.try_query::<(Entity, &TeamEntity, &InScene)>()?;
@@ -435,6 +438,14 @@ fn by_attack_tags(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) ->
     tags.contains(&hit.attack.attack_tag)
 }
 
+/// The 7.2 client's check: false outside a heal, ordinal match on the heal's tag.
+fn by_heal_tag(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
+    let (Some(tag), PredicateParams::Names(tags)) = (ctx.heal_tag, &predicate.params) else {
+        return false;
+    };
+    tags.iter().any(|listed| listed == tag)
+}
+
 fn by_attack_type(_: &World, ctx: &PredicateCtx, predicate: &ConfigPredicate) -> bool {
     let (Some(hit), PredicateParams::Name(attack_type)) = (ctx.hit, &predicate.params) else {
         return false;
@@ -540,6 +551,7 @@ mod tests {
             target,
             attack_angle,
             hit: None,
+            heal_tag: None,
         };
         run_predicates(world, &ctx, list)
     }
@@ -594,6 +606,7 @@ mod tests {
             target: Some(stage.monster),
             attack_angle: None,
             hit: Some(&hit),
+            heal_tag: None,
         };
         run_predicates(&stage.harness.world, &ctx, list)
     }
@@ -604,6 +617,32 @@ mod tests {
 
     fn name(name: &str) -> PredicateParams {
         PredicateParams::Name(name.to_owned())
+    }
+
+    fn on_heal(stage: &Stage, tag: Option<&str>, list: &[ConfigPredicate]) -> bool {
+        let exec = hook_ctx(stage.avatar, stage.avatar, InstancedAbilityId(1), None);
+        let ctx = PredicateCtx {
+            exec: &exec,
+            target: Some(stage.avatar),
+            attack_angle: None,
+            hit: None,
+            heal_tag: tag,
+        };
+        run_predicates(&stage.harness.world, &ctx, list)
+    }
+
+    #[test]
+    fn the_heal_tag_check_passes_only_a_listed_heal_tag() {
+        let stage = stage();
+        let check = [predicate(
+            PredicateKind::HealTag,
+            names(&["Clorinde_ElementalArt_Heal"]),
+        )];
+
+        assert!(on_heal(&stage, Some("Clorinde_ElementalArt_Heal"), &check));
+        assert!(!on_heal(&stage, Some("ReHPFoodHeal"), &check));
+        assert!(!on_heal(&stage, Some(""), &check));
+        assert!(!on_heal(&stage, None, &check));
     }
 
     #[test]
