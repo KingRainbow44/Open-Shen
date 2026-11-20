@@ -45,21 +45,27 @@ pub(crate) fn status(
     }
 }
 
-/// Published at once, one status per notify, off the caller's task.
+/// Published at once, one status per notify, off the caller's task, on a fresh player trace.
 pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
-    let broker = env.broker.clone();
-    env.login
-        .spawn(async move { publish(&broker, status).await });
+    let context = Context::for_player(Uid(status.uid));
+    publish_status_on(env, status, &context);
 }
 
-async fn publish(broker: &Broker, status: PlayerStatus) {
+/// `publish_status` on a trace the caller already has, such as a failed login's.
+pub(crate) fn publish_status_on(env: &RuntimeEnv, status: PlayerStatus, context: &Context) {
+    let broker = env.broker.clone();
+    let context = context.clone();
+    env.login
+        .spawn(async move { publish(&broker, status, &context).await });
+}
+
+async fn publish(broker: &Broker, status: PlayerStatus, context: &Context) {
     let route = broker.topic(&node::PLAYER_STATUS);
     let notify = PlayerStatusNotify {
         players: vec![status],
         ..PlayerStatusNotify::default()
     };
-    let context = Context::for_player(Uid(notify.players[0].uid));
-    if let Err(error) = broker.publish(&route, &notify, &context).await {
+    if let Err(error) = broker.publish(&route, &notify, context).await {
         warn!(
             "player status for {} not published: {error}",
             notify.players[0].uid
@@ -72,8 +78,9 @@ pub(crate) fn went_offline(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
     let transfer = env.login.take_transfer(uid);
     let (broker, sessions) = (env.broker.clone(), env.sessions.clone());
     let status = status(uid, PlayerPresence::OFFLINE, epoch, None);
+    let context = Context::for_player(uid);
     env.login.spawn(async move {
-        publish(&broker, status).await;
+        publish(&broker, status, &context).await;
         if let Some(transfer) = transfer {
             send_transfer(&sessions, uid, transfer);
         }

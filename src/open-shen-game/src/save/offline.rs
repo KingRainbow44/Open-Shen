@@ -246,11 +246,12 @@ pub(crate) fn cursor_in(envelope: &SaveEnvelope) -> OfflineOpSeq {
     OfflineOpSeq(OfflineOpCursorBin::decode(&part.data).map_or(0, |cursor| cursor.seq))
 }
 
-/// Every op queued past `after`, a page of 100 at a time.
+/// Every op queued past `after`, a page of 100 at a time, each page on `context`.
 pub(crate) async fn list(
     broker: &Broker,
     uid: Uid,
     mut after: OfflineOpSeq,
+    context: &Context,
 ) -> Result<Vec<OfflineOpRow>, LoginError> {
     let route = broker.route(&dbgate::OFFLINE_OP_LIST);
     let mut rows = Vec::new();
@@ -261,9 +262,7 @@ pub(crate) async fn list(
             limit: LIST_PAGE,
             ..ListOfflineOpsReq::default()
         };
-        let rsp = broker
-            .request(&route, &request, &Context::for_player(uid))
-            .await?;
+        let rsp = broker.request(&route, &request, context).await?;
         if rsp.retcode != Retcode::SUCC.0 {
             return Err(LoginError::LoadRefused(rsp.retcode));
         }
@@ -592,7 +591,8 @@ pub async fn deliver_offline_ops(env: RuntimeEnv, uid: Uid, seq: OfflineOpSeq) {
         Ok(Err(error)) => return debug!("offline op push for {uid} dropped: {error}"),
         Err(error) => return debug!("offline op push for {uid} dropped: {error}"),
     };
-    let rows = match list(&env.broker, uid, after).await {
+    let context = Context::for_player(uid);
+    let rows = match list(&env.broker, uid, after, &context).await {
         Ok(rows) => rows,
         Err(error) => return warn!("offline ops of {uid} not listed after a push: {error}"),
     };
@@ -751,7 +751,7 @@ pub(crate) mod tests {
     use crate::login::born::tests::saved_offline;
     use crate::runtime::WorldHandle;
     use crate::runtime::testing::{
-        Harness, fixture_pack, login_registry, test_pack, until, within,
+        Harness, fixture_pack, game_broker, login_registry, test_pack, until, within,
     };
     use crate::save::{LeaveReason, leave_world, save_now};
 
@@ -1061,6 +1061,39 @@ pub(crate) mod tests {
         let op = charge_back_of(Currency::Mora.item_id().0, 0);
         charge_back(&mut world, player, &op).unwrap();
         assert_eq!(debt(&world, player, Currency::Mora), 0);
+    }
+
+    #[tokio::test]
+    async fn every_list_page_carries_the_context_it_was_given() {
+        use open_shen_transport::{
+            BrokerConfig, Delivery, Identity, QueueGroup, Region, Scope, ServerId, ServiceKind,
+            TraceId,
+        };
+
+        let (bus, game) = game_broker();
+        let scope = Scope::Region(Region::new("dev").unwrap());
+        let server = ServerId::new(1).unwrap();
+        let identity = Identity::new(scope, ServiceKind::Dbgate, server).unwrap();
+        let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
+        let dbgate_broker = Broker::in_process(&bus, identity, &config);
+        let route = dbgate_broker.route(&dbgate::OFFLINE_OP_LIST);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Dbgate));
+        let mut lists = dbgate_broker.serve(&route, group).await.unwrap();
+        let login = Context {
+            trace: TraceId::new(0x0A0B),
+            uid: Some(Uid(UID)),
+        };
+
+        let listing =
+            tokio::spawn(async move { list(&game, Uid(UID), OfflineOpSeq(0), &login).await });
+        let request = within(lists.next()).await.unwrap();
+        assert_eq!(request.context.trace, TraceId::new(0x0A0B));
+        let empty = open_shen_transport::proto::ListOfflineOpsRsp {
+            retcode: Retcode::SUCC.0,
+            ..Default::default()
+        };
+        request.reply(&empty).await.unwrap();
+        assert!(listing.await.unwrap().unwrap().is_empty());
     }
 
     #[test]
