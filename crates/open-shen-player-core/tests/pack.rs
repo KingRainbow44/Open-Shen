@@ -1,7 +1,7 @@
 use open_shen_player_core::avatar::props::depot_abilities;
 use open_shen_player_core::item::{ItemClass, classify};
 use open_shen_resources::formula::drop::reachable_items;
-use open_shen_resources::{Area, ItemUseOp, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, ItemUseOp, MaterialType, ResourcePack, ResourcesConfig};
 use open_shen_types::{AbilityHash, AvatarId, ItemId, SkillDepotId};
 
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
@@ -72,7 +72,9 @@ fn the_act_one_avatar_cards_classify_and_name_their_avatars() {
     for (card, avatar) in [(1021, 10_000_021), (1015, 10_000_015), (1006, 10_000_006)] {
         let card = ItemId(card);
         assert_eq!(classify(&data, card), Some(ItemClass::UsedOnGain), "{card}");
-        let uses = &data.item().materials.get(card).unwrap().item_use;
+        let row = data.item().materials.get(card).unwrap();
+        assert_eq!(row.material_type, MaterialType::Avatar, "{card}");
+        let uses = &row.item_use;
         assert_eq!(uses.len(), 1);
         assert_eq!(uses[0].use_op, ItemUseOp::GainAvatar);
         assert_eq!(uses[0].use_param[0], avatar.to_string());
