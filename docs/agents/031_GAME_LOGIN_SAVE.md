@@ -1263,7 +1263,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
 - [ ] **In-game:** log in on a new account; the character choice screen appears; pick a traveler
   and a name; the intro plays to its end and the avatar spawns in the world with that name,
   without a reconnect and without the intro being cut short.
-- [ ] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
+- [x] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
   choice screen appears, the client goes from the login door straight into the world as Aether
   named Traveler, and the party shows him with his starting sword.
 - [ ] **In-game:** walk somewhere new, close the client, log in within five seconds; the avatar is

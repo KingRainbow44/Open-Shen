@@ -22,7 +22,7 @@ node bookkeeping, kicks, ping and the client language.
   deferred born nickname audit, `set_born_data`, then the burst and the scene entry before the
   response, then the offline ops the born screen held; `AutoBorn` (`[game.debug] auto_born`) and
   `auto_born`, the same born as Aether named `AUTO_BORN_NICKNAME` inside the login, no audit.
-  - [ ] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
+  - [x] **In-game:** with `[game.debug] auto_born = true`, log in on a new account; no character
     choice screen appears, the client goes from the login door straight into the world as Aether
     named Traveler, and the party shows him with his starting sword.
   - [x] **In-game:** log in on a new account; the character choice screen appears; pick a
