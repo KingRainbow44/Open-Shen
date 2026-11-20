@@ -11,6 +11,7 @@ use tracing::debug;
 use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise};
 use crate::group::FromGroup;
+use crate::spawn::MemberBuilders;
 
 /// Official `onExecuteGroupTriggerReq` lets a member's request through once per this many seconds.
 const EXECUTE_TRIGGER_GAP_SECS: u64 = 5;
@@ -90,11 +91,11 @@ pub(crate) fn on_client_script_event(
     notify: ClientScriptEventNotify,
 ) {
     let source = EntityId::from_raw(notify.source_entity_id);
-    let from = world
+    let member = world
         .get::<ScenePresence>(ctx.player)
-        .and_then(|presence| entity_by_id(world, presence.scene, source))
-        .and_then(|member| world.get::<FromGroup>(member).copied());
-    let Some(from) = from else {
+        .and_then(|presence| entity_by_id(world, presence.scene, source));
+    let from = member.and_then(|member| Some((member, *world.get::<FromGroup>(member)?)));
+    let Some((member, from)) = from else {
         debug!(
             "{}: client script event on non-group entity {source:?}",
             ctx.uid
@@ -103,8 +104,12 @@ pub(crate) fn on_client_script_event(
     };
 
     let kind = EventType::from_code(notify.event_type.into());
-    let Some(kind @ (EventType::ClientExecute | EventType::AvatarNearPlatform)) = kind else {
-        // Official `PLATFORM_ARRIVAL` reads the monster's route, held by world-gadget above us.
+    let Some(
+        kind @ (EventType::ClientExecute
+        | EventType::AvatarNearPlatform
+        | EventType::PlatformArrival),
+    ) = kind
+    else {
         debug!(
             "{}: client script event type {} dropped",
             ctx.uid, notify.event_type
@@ -126,11 +131,26 @@ pub(crate) fn on_client_script_event(
     if kind == EventType::AvatarNearPlatform {
         evt.param1 = from.config_id.0.into();
     }
+    if kind == EventType::PlatformArrival {
+        let Some((point_array_id, point_id)) = arrival_point(world, member, evt.param1) else {
+            debug!("{}: platform arrival off a route reach point", ctx.uid);
+            return;
+        };
+        evt.param1 = from.config_id.0.into();
+        evt.param2 = point_array_id.into();
+        evt.param3 = point_id.into();
+    }
 
     raise(
         world,
         GroupEvent::new(kind, GroupTarget::Group(from.group), evt),
     );
+}
+
+/// Official `Monster::getMonsterRoute`, held by world-gadget above this crate.
+fn arrival_point(world: &World, member: Entity, index: i64) -> Option<(u32, u32)> {
+    let builders = *world.get_resource::<MemberBuilders>()?;
+    (builders.arrival_point)(world, member, index)
 }
 
 #[cfg(test)]
@@ -158,7 +178,7 @@ init_config = { suite = 1 }
 suites = { { gadgets = { 3 }, triggers = { "near", "client", "arrival", "create" }, rand_weight = 100 } }
 function action_near(context, evt) Record(context, "near " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.source_name .. " " .. evt.uid) end
 function action_client(context, evt) Record(context, "client " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3 .. " " .. evt.target_eid) end
-function action_arrival(context, evt) Record(context, "arrival " .. evt.param1) end
+function action_arrival(context, evt) Record(context, "arrival " .. evt.param1 .. " " .. evt.param2 .. " " .. evt.param3) end
 function action_create(context, evt) Record(context, "create " .. evt.param1) end
 "#;
 
@@ -266,7 +286,14 @@ function action_create(context, evt) Record(context, "create " .. evt.param1) en
     }
 
     #[test]
-    fn platform_arrival_is_dropped_while_no_monster_follows_a_route() {
+    fn platform_arrival_takes_the_route_point_the_member_builders_name() {
+        let (mut harness, gadget) = harness();
+        send(&mut harness, EventType::PlatformArrival, gadget, &[2, 8, 7]);
+        assert_eq!(harness.log(), ["7 arrival 3 40 41"]);
+    }
+
+    #[test]
+    fn platform_arrival_off_a_reach_event_point_is_dropped() {
         let (mut harness, gadget) = harness();
         send(&mut harness, EventType::PlatformArrival, gadget, &[1]);
         assert!(harness.log().is_empty());

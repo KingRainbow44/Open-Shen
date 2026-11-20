@@ -4,6 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::ConfigId;
 use open_shen_world_group::group::{FromGroup, Group, GroupMembers, Handling, MemberKind};
+use open_shen_world_group::pool_tide::FromMonsterPool;
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::suite::SuiteState;
 use open_shen_world_group::{member, spawn_by_config};
@@ -220,11 +221,14 @@ fn monsters_changed(cx: &DirtyCx) -> bool {
     changed_on_entities::<DroppedHpPercent>(cx, &members)
 }
 
-/// Official `Group::toBin` keeps every live monster; one at 100 restores to the same default.
+/// Official `Group::toBin` keeps each live non-pool monster; one at 100 restores the default.
 fn save_monsters(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let world = cx.world();
     let mut bin = GroupMonstersCompBin::default();
     for monster in member_monsters(cx.root()) {
+        if world.get::<FromMonsterPool>(monster).is_some() {
+            continue;
+        }
         let (Some(from), Some(dropped)) = (
             world.get::<FromGroup>(monster),
             world.get::<DroppedHpPercent>(monster),
@@ -917,6 +921,80 @@ mod tests {
         let records = restarted.world.get::<GroupRecords>(group).unwrap();
         assert!(records.gather_refresh.contains_key(&ConfigId(1)));
         assert!(records.opened_chests.contains(&ConfigId(2)));
+    }
+
+    #[test]
+    fn a_pool_monster_is_not_saved() {
+        use std::sync::Arc;
+
+        use open_shen_lua::{MonsterPoolScript, MonsterScript};
+        use open_shen_world_group::persist::GROUP_STATE;
+        use open_shen_world_group::pool_tide::{
+            MonsterPools, PointFilter, PoolFill, PoolTideSpec, start_pool_tide,
+        };
+        use open_shen_world_group::proto::GroupStateCompBin;
+
+        let source = "points = { { config_id = 21, pos = { x = 150, y = 0, z = 150 }, tag = 2 } }\n\
+             init_config = { suite = 1 }\n\
+             suites = { { rand_weight = 100 } }\n";
+        let mut harness = Harness::new(&[(7, AT, source)]);
+        let slime = MonsterScript {
+            config_id: ConfigId(1),
+            monster_id: SLIME,
+            pos: AT,
+            rot: Vec3::ZERO,
+            level: 1,
+            area_id: None,
+            drop_id: None,
+            drop_tag: None,
+            pose_id: None,
+            affix: Vec::new(),
+            is_oneoff: false,
+            persistent: false,
+            disable_wander: false,
+            is_elite: false,
+            is_light_config: false,
+            title_id: None,
+            special_name_id: None,
+            ai_config_id: None,
+            vision_level: None,
+            tag: 2,
+        };
+        let pool = MonsterPoolScript {
+            pool_id: 5,
+            monsters: vec![slime],
+        };
+        let pools = MonsterPools(Arc::new(BTreeMap::from([(5, pool)])));
+        harness.world.insert_resource(pools);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        let spec = PoolTideSpec {
+            pool: 5,
+            affix: Vec::new(),
+            filter: PointFilter::Tag(2),
+            ordered: false,
+            total: 1,
+            min_alive: 1,
+            max_alive: 1,
+            values: BTreeMap::new(),
+            fill: PoolFill::OnDeath,
+        };
+        start_pool_tide(&mut harness.world, group, 1, spec).unwrap();
+        harness.settle();
+        let monster = harness.monster(group, 21).unwrap();
+        harness
+            .world
+            .entity_mut(monster)
+            .insert(DroppedHpPercent(75.0));
+
+        let blocks = collect_dirty_blocks(&mut harness.world).unwrap();
+
+        let envelope = &blocks[0].groups[&GroupId(7)];
+        let part = |tag: &str| envelope.components[tag].data.clone();
+        let monsters = GroupMonstersCompBin::decode(&part(MONSTER_PARTS.tag)[..]).unwrap();
+        let state = GroupStateCompBin::decode(&part(GROUP_STATE.tag)[..]).unwrap();
+        assert!(monsters.monsters.is_empty());
+        assert!(state.persistent_extra.is_empty());
     }
 
     #[test]

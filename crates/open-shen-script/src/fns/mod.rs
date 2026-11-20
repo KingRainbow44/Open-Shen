@@ -17,6 +17,8 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use crate::cx::ScriptCx;
 use crate::error::ScriptError;
 
+pub(crate) use scene::on_cut_scene_ended;
+
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     log::install(lua, lib)?;
     authority::install(lua, lib)?;

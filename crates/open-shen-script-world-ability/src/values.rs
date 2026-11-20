@@ -1,6 +1,6 @@
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, IntoLua, Lua, Table, Value};
-use open_shen_script::{Ret, ScriptCx, ScriptError, bind};
+use open_shen_script::{OrZero, Ret, ScriptCx, ScriptError, bind};
 use open_shen_types::{ConfigId, EntityCategory, EntityId, GroupId, Uid};
 use open_shen_world_ability::{
     add_server_global_value, dynamic_value, key_hash, set_server_global_value,
@@ -31,6 +31,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetTeamServerGlobalValue", get_team)?;
     bind(lua, lib, "GetTeamAbilityFloatValue", get_team)?;
     bind(lua, lib, "GetGadgetAbilityFloatValue", get_gadget)?;
+    bind(lua, lib, "GetGadgetAbilityUIntValue", get_gadget_uint)?;
+    bind(lua, lib, "GetTeamAbilityUIntValue", get_team_uint)?;
     bind(lua, lib, "GetMonsterAbilityFloatValue", get_monster)
 }
 
@@ -114,6 +116,20 @@ fn get_gadget(
         _ => group_member(cx, group_id, MemberKind::Gadget, config_id)?,
     };
     Ok(ability_value(cx, gadget, &key))
+}
+
+/// Official reads a `UINT` typed dynamic value; 044 keeps floats only, so it casts (human pick).
+fn get_gadget_uint(cx: &mut ScriptCx, args: (u32, u32, String)) -> Result<OrZero, ScriptError> {
+    get_gadget(cx, args).map(as_uint)
+}
+
+fn get_team_uint(cx: &mut ScriptCx, args: (u32, String)) -> Result<OrZero, ScriptError> {
+    get_team(cx, args).map(as_uint)
+}
+
+/// Saturating: a negative or NaN value reads 0, where C++'s cast would be undefined.
+fn as_uint(value: FloatOrZero) -> OrZero {
+    OrZero(i64::from(value.0 as u32))
 }
 
 /// As `get_gadget`, but no frame carries official's context monster, so config id 0 misses.
@@ -369,6 +385,25 @@ mod tests {
         let team = harness.enter_owner();
         set_server_global_value(&mut harness.world, team, "SGV_T", 3.5);
         assert_eq!(harness.call(), ["3.5", "0"]);
+    }
+
+    #[test]
+    fn uint_getters_cast_the_held_float_and_0_on_a_miss() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.GetGadgetAbilityUIntValue(context, 7, 2, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityUIntValue(context, 0, 2, 'SGV_N'))\n\
+             Record(context, ScriptLib.GetGadgetAbilityUIntValue(context, 7, 1, 'SGV_A'))\n\
+             Record(context, ScriptLib.GetTeamAbilityUIntValue(context, 1, 'SGV_T'))\n\
+             Record(context, ScriptLib.GetTeamAbilityUIntValue(context, 2, 'SGV_T'))",
+        );
+        let gadget = harness.member(MemberKind::Gadget, 2);
+        set_server_global_value(&mut harness.world, gadget, "SGV_A", 2.9);
+        set_server_global_value(&mut harness.world, gadget, "SGV_N", -3.0);
+        assert_eq!(harness.call(), ["2", "0", "0", "0", "0"]);
+
+        let team = harness.enter_owner();
+        set_server_global_value(&mut harness.world, team, "SGV_T", 7.5);
+        assert_eq!(harness.call(), ["2", "0", "0", "7", "0"]);
     }
 
     #[test]

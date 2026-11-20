@@ -107,6 +107,7 @@ fn init(world: &mut World, _: &WorldInit) {
         alive: is_alive,
         state: state::gadget_state,
         set_state: set_member_state,
+        arrival_point: monster::route::arrival_point,
     });
     world
         .resource_mut::<VmInstallers>()
@@ -168,7 +169,8 @@ fn build_member(world: &mut World, spec: &SpawnSpec) -> Result<Entity, GroupSpaw
         SpawnSource::Gadget(script) => gadget::build_member(world, spec, script),
         SpawnSource::Monster(script)
         | SpawnSource::ScriptMonster { script, .. }
-        | SpawnSource::TideMonster { script, .. } => monster::build_member(world, spec, script),
+        | SpawnSource::TideMonster { script, .. }
+        | SpawnSource::PoolMonster(script) => monster::build_member(world, spec, script),
         SpawnSource::Npc(script) => npc::build_member(world, spec, script),
         SpawnSource::Region(_) => Err(GroupSpawnError::NoBuilders),
     }

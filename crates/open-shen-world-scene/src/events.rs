@@ -1,6 +1,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, Guid, PointId, QuestId, SceneId, Uid};
 
+use crate::cutscene::CutSceneOutcome;
 use crate::enter::{CrossWorldDest, TransferReason};
 use crate::ids::{AreaId, LevelTagId, SceneTagId};
 use crate::kind::SceneKind;
@@ -35,6 +36,17 @@ pub struct LevelTagChanged {
 }
 
 impl Event for LevelTagChanged {}
+
+/// Official `playCutSceneEnd`; 053 raises `EVENT_CUTSCENE_END` on the group.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CutSceneEnded {
+    pub scene: Entity,
+    pub group_id: GroupId,
+    pub cutscene_id: u32,
+    pub outcome: CutSceneOutcome,
+}
+
+impl Event for CutSceneEnded {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GameTimeChanged {

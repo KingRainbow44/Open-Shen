@@ -6,11 +6,14 @@ use std::time::Duration;
 
 use open_shen_ecs::prelude::World;
 use open_shen_feature_mail::system::MailSettings;
-use open_shen_lua::{LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits};
+use open_shen_lua::{
+    DummyPointScript, LuaError, SandboxSpec, SceneScript, ScriptCache, Vm, VmLimits,
+};
 use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
+use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::QuestExecFailures;
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
@@ -22,17 +25,19 @@ use open_shen_world_gadget::interact::InteractLogLimit;
 use open_shen_world_gadget::trifle::DropConfig;
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::load::GroupLoadConfig;
+use open_shen_world_group::pool_tide::{MonsterPools, load_monster_pools};
 use open_shen_world_group::scripts::{MemberLevels, RowLevel, SceneScripts, load_scene_scripts};
 use open_shen_world_scene::aoi::{AoiError, VisionLevel, VisionSpec, VisionTable};
 use open_shen_world_scene::config::{SpeedCheckConfig, WorldSceneConfig};
-use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
+use open_shen_world_scene::scene::{DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts};
 use tracing::warn;
 
 use crate::config::{
-    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, VisionLevelName,
-    WorldSection,
+    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, TeamsSection,
+    VisionLevelName, WorldSection,
 };
 use crate::coop::CoopTimes;
+use crate::login::born::{AUTO_BORN_AVATAR, AutoBorn};
 use crate::login::ping::PingChecks;
 use crate::seam::audit::AuditCallout;
 
@@ -55,6 +60,7 @@ pub struct WorldPreset {
     region: RegionId,
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
+    teams: TeamLimits,
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
@@ -63,17 +69,20 @@ pub struct WorldPreset {
     quest_exec_failures: QuestExecFailures,
     mail: MailSettings,
     coop: CoopTimes,
+    auto_born: AutoBorn,
     #[cfg(feature = "feature-social")]
     contact: open_shen_feature_social::contact::ContactProfile,
     #[cfg(feature = "feature-social")]
     chat: crate::console::chat::ChatFrontend,
 }
 
-/// The shared script cache and every scene's groups, built once at pack load.
+/// The shared script cache, every scene's groups and dummy points, built once at pack load.
 #[derive(Clone)]
 pub struct GroupScripts {
     pub inputs: ScriptInputs,
     pub scenes: SceneScripts,
+    pub pools: MonsterPools,
+    pub dummy_points: SceneDummyPoints,
 }
 
 impl WorldPreset {
@@ -116,6 +125,7 @@ impl WorldPreset {
             region: RegionId(game.region_id),
             bag: bag_overrides(&game.player.bag),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
+            teams: team_limits(game.player.teams),
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
@@ -139,12 +149,22 @@ impl WorldPreset {
             quest_exec_failures: QuestExecFailures::default(),
             mail: crate::multi::mail::settings(&game.mail),
             coop: CoopTimes::from(&game.coop),
+            auto_born: AutoBorn(game.debug.auto_born.then_some(AUTO_BORN_AVATAR)),
             #[cfg(feature = "feature-social")]
             contact: crate::console::chat::contact_profile(&game.console),
             #[cfg(feature = "feature-social")]
             chat: crate::console::chat::ChatFrontend {
                 enabled: game.console.chat,
             },
+        }
+    }
+
+    /// The fixture pack has no Aether, so born tests auto born its hero instead.
+    #[cfg(test)]
+    pub(crate) fn with_auto_born(self, avatar_id: open_shen_types::AvatarId) -> Self {
+        Self {
+            auto_born: AutoBorn(Some(avatar_id)),
+            ..self
         }
     }
 
@@ -165,10 +185,13 @@ impl WorldPreset {
         if let Some(scripts) = &self.scripts {
             world.insert_resource(scripts.inputs.clone());
             world.insert_resource(scripts.scenes.clone());
+            world.insert_resource(scripts.pools.clone());
+            world.insert_resource(scripts.dummy_points.clone());
         }
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
+        world.insert_resource(self.teams);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
@@ -177,6 +200,7 @@ impl WorldPreset {
         world.insert_resource(self.quest_exec_failures.clone());
         world.insert_resource(self.mail.clone());
         world.insert_resource(self.coop);
+        world.insert_resource(self.auto_born);
         #[cfg(feature = "feature-social")]
         world.insert_resource(self.contact.clone());
         #[cfg(feature = "feature-social")]
@@ -244,11 +268,46 @@ pub fn group_scripts(
     };
     let cache = ScriptCache::preload(scripts);
     let mut vm = Vm::new(cache.clone(), &sandbox, limits).map_err(SceneScriptError::Vm)?;
+    let dummy_points = dummy_points(&mut vm, scenes)?;
     let scenes = load_scene_scripts(&mut vm, scenes, levels, vision, config);
+    let pools = load_monster_pools(&mut vm);
     Ok(GroupScripts {
         inputs: ScriptInputs { cache, limits },
         scenes,
+        pools,
+        dummy_points,
     })
+}
+
+/// Official `loadAllDummyPointsScript`: a scene may have none, but a broken file stops the start.
+fn dummy_points(vm: &mut Vm, scenes: &[SceneId]) -> Result<SceneDummyPoints, SceneScriptError> {
+    let mut points = HashMap::new();
+    let mut broken = Vec::new();
+    for &scene in scenes {
+        // A failed script is already logged once by `load_dummy_points`.
+        match vm.load_dummy_points(scene) {
+            Ok(found) if found.is_empty() => {}
+            Ok(found) => {
+                points.insert(scene, found.into_iter().map(dummy_point).collect());
+            }
+            Err(_) => broken.push(scene),
+        }
+    }
+
+    if broken.is_empty() {
+        Ok(SceneDummyPoints(Arc::new(points)))
+    } else {
+        broken.sort_unstable();
+        Err(SceneScriptError::BrokenDummyPoints(broken))
+    }
+}
+
+fn dummy_point(script: DummyPointScript) -> (Arc<str>, DummyPoint) {
+    let point = DummyPoint {
+        pos: script.pos,
+        rot: script.rot,
+    };
+    (Arc::from(script.name), point)
 }
 
 fn world_scene_config(section: &WorldSection) -> WorldSceneConfig {
@@ -274,6 +333,13 @@ fn bag_overrides(section: &BagSection) -> BagOverrides {
         relics: limit(section.relics),
         material_kinds: limit(section.material_kinds),
         furniture_kinds: limit(section.furniture_kinds),
+    }
+}
+
+fn team_limits(section: TeamsSection) -> TeamLimits {
+    TeamLimits {
+        default_teams: section.default_teams,
+        max_teams: section.max_teams,
     }
 }
 
@@ -369,6 +435,8 @@ pub enum SceneScriptError {
     Vm(LuaError),
     #[error("scene meta scripts failed for scenes {0:?}")]
     Broken(Vec<SceneId>),
+    #[error("scene dummy point scripts failed for scenes {0:?}")]
+    BrokenDummyPoints(Vec<SceneId>),
 }
 
 /// Any broken meta script refuses the start, as official `loadAllSceneScript` does.
@@ -469,6 +537,8 @@ mod tests {
                 limits: VmLimits::default(),
             },
             scenes: SceneScripts::default(),
+            pools: MonsterPools::default(),
+            dummy_points: SceneDummyPoints::default(),
         }
     }
 
@@ -646,6 +716,51 @@ mod tests {
         assert_eq!(world.resource::<SceneScripts>().0.len(), 1);
     }
 
+    fn scripts_with(dummy_points: &str) -> Result<GroupScripts, SceneScriptError> {
+        let sources = [
+            ("Scene/3/scene3.lua", SCENE_3),
+            ("Scene/3/scene3_dummy_points.lua", dummy_points),
+            (
+                "Scene/5/scene5_dummy_points.lua",
+                "dummy_points = { a = 1 }",
+            ),
+            ("Scene/groups_replacement.lua", "replacements = {}"),
+        ]
+        .map(|(path, source)| (path.to_owned(), source.as_bytes().to_vec()))
+        .to_vec();
+        group_scripts(
+            sources,
+            &[SceneId(3), SceneId(7)],
+            &MemberLevels::default(),
+            &seed_table(),
+            &GroupLoadConfig::default(),
+            VmLimits::default(),
+        )
+    }
+
+    #[test]
+    fn dummy_points_load_for_scenes_with_a_meta_script_and_a_broken_file_stops_the_start() {
+        let points = "dummy_points = { Q10101BookRoute2 = { pos = { x = 1, y = 2, z = 3 }, \
+                      rot = { x = 0, y = 90, z = 0 } } }";
+
+        let scripts = scripts_with(points).unwrap();
+
+        let game = sections("");
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), scripts);
+        let loaded = resource::<SceneDummyPoints>(&preset);
+        let point = DummyPoint {
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        };
+        assert_eq!(loaded.0[&SceneId(3)].get("Q10101BookRoute2"), Some(&point));
+        assert_eq!(loaded.0.len(), 1);
+        let broken = scripts_with("dummy_points = { a = { pos = { x = 1, y = 2, z = 3 } } }");
+        assert!(matches!(
+            broken,
+            Err(SceneScriptError::BrokenDummyPoints(scenes)) if scenes == [SceneId(3)]
+        ));
+    }
+
     #[test]
     fn a_normal_row_gadget_far_from_its_group_pos_loads_the_group_around_it() {
         let block = "groups = { { id = 7, pos = { x = 0, y = 0, z = 0 } } }";
@@ -738,6 +853,17 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_world_carries_the_auto_born_avatar() {
+        let on = sections("[debug]\nauto_born = true\n");
+        let preset = WorldPreset::without_vision(&on, SceneLayouts::default());
+        let aether = open_shen_types::AvatarId(10000005);
+        assert_eq!(resource::<AutoBorn>(&preset), AutoBorn(Some(aether)));
+
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<AutoBorn>(&unset), AutoBorn(None));
+    }
+
+    #[test]
     fn a_preset_world_carries_the_bag_store_overrides() {
         let game = sections("[player.bag]\nrelics = { soft = 10, hard = 20 }\n");
         let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
@@ -748,6 +874,19 @@ mod tests {
         assert_eq!(resource::<BagOverrides>(&preset), expected);
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<BagOverrides>(&unset), BagOverrides::default());
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_team_limits() {
+        let game = sections("[player.teams]\nmax_teams = 10\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let expected = TeamLimits {
+            default_teams: 4,
+            max_teams: 10,
+        };
+        assert_eq!(resource::<TeamLimits>(&preset), expected);
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<TeamLimits>(&unset), TeamLimits::default());
     }
 
     #[test]

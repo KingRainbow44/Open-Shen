@@ -53,7 +53,7 @@ message MailBody {
     MailTemplate template = 1;
     MailText text = 2;
   }
-  repeated MailAttachment items = 3; // at most 50
+  repeated MailAttachment items = 3; // at most 20 from admin or a global mail, 50 from a game
   uint32 expire_days = 4;            // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
 }
@@ -130,6 +130,8 @@ message PlayerBrief {
   uint64 last_active_ms = 13;
   uint32 mp_setting = 14;          // the client's MpSettingType
   repeated BriefStat stats = 15;
+  bool mp_available = 16;          // official PlayerMpBriefData.is_mp_avaliable at publish time
+  uint32 head_picture_id = 17;
 }
 
 message FriendBin { uint32 uid = 1; uint64 since_ms = 2; string remark = 3; }

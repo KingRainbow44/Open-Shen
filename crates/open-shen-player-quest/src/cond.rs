@@ -145,7 +145,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 content rows whose driver is built.
-    const M5_CONTENTS: [QuestContentType; 38] = [
+    const M5_CONTENTS: [QuestContentType; 39] = [
         QuestContentType::CompleteTalk,
         QuestContentType::LuaNotify,
         QuestContentType::CompleteAnyTalk,
@@ -184,10 +184,11 @@ mod tests {
         QuestContentType::AddQuestProgress,
         QuestContentType::DestroyGadget,
         QuestContentType::Skill,
+        QuestContentType::WorktopSelect,
     ];
 
     /// Plan 059's M5 content rows with no driver on main, or not recovered without a guess.
-    const M5_CONTENTS_WAITING: [QuestContentType; 9] = [
+    const M5_CONTENTS_WAITING: [QuestContentType; 8] = [
         QuestContentType::TimeVarGtEq,
         QuestContentType::TimeVarPassDay,
         QuestContentType::InteractGadget,
@@ -196,7 +197,6 @@ mod tests {
         QuestContentType::OpenChestWithGadgetId,
         QuestContentType::PatternGroupClearMonster,
         QuestContentType::UnlockTransPointWithType,
-        QuestContentType::WorktopSelect,
     ];
 
     /// Plan 060's slice A rows beyond 059's M5 lists.

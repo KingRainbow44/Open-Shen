@@ -34,15 +34,17 @@ use crate::enter::{
 };
 use crate::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
 use crate::events::{
-    AvatarSwitched, CrossWorldTransfer, EnteredScene, GameHourPassed, GameTimeChanged,
-    LeftQuestSceneRange, LeftScene, LevelTagChanged, SceneEnterDone, SceneInitFinished,
-    SceneTagChanged, SceneTeamChanged, SpeedKick, TransPointUnlocked, TransferFinished,
-    WorldAreaEntered, WorldFullKick,
+    AvatarSwitched, CrossWorldTransfer, CutSceneEnded, EnteredScene, GameHourPassed,
+    GameTimeChanged, LeftQuestSceneRange, LeftScene, LevelTagChanged, SceneEnterDone,
+    SceneInitFinished, SceneTagChanged, SceneTeamChanged, SpeedKick, TransPointUnlocked,
+    TransferFinished, WorldAreaEntered, WorldFullKick,
 };
 use crate::ids::{InScene, LevelTagId, SceneTagId, WeatherAreaId};
 use crate::kind::SceneKind;
 use crate::movement::place_player;
-use crate::scene::{SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind};
+use crate::scene::{
+    DummyPoint, SceneDummyPoints, SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
 use crate::team::{CurrentAvatar, OnField};
 use crate::weather::{MeshCell, WeatherCells};
 
@@ -62,6 +64,8 @@ pub(crate) const LOCKED_WORLD: SceneId = SceneId(5);
 pub(crate) const DEFAULT_TAG: SceneTagId = SceneTagId(101);
 pub(crate) const COND_TAG: SceneTagId = SceneTagId(102);
 pub(crate) const OPTIONAL_TAG: SceneTagId = SceneTagId(103);
+/// Scene 3's, off by default, and the only tag without `isSkipLoading`.
+pub(crate) const LOADING_TAG: SceneTagId = SceneTagId(104);
 pub(crate) const LOCKED_WORLD_TAG: SceneTagId = SceneTagId(201);
 pub(crate) const DUNGEON_TAG: SceneTagId = SceneTagId(301);
 /// Adds `OPTIONAL_TAG`, removes `DEFAULT_TAG`.
@@ -84,6 +88,16 @@ pub(crate) const ROOM_WEATHER: WeatherAreaId = WeatherAreaId(4);
 pub(crate) const RAINY_ABOVE: WeatherAreaId = WeatherAreaId(201);
 /// `RAINY`'s shape: x and z from -100 to 100, y from -100 to 50, the born position inside.
 pub(crate) const RAINY_TOP: f32 = 50.0;
+
+/// Scene 3's only dummy point, at `dummy_point()`.
+pub(crate) const DUMMY_POINT: &str = "Q10101BookRoute2";
+
+pub(crate) fn dummy_point() -> DummyPoint {
+    DummyPoint {
+        pos: Vec3::new(20.0, 30.0, 40.0),
+        rot: Vec3::new(0.0, 45.0, 0.0),
+    }
+}
 
 /// Scene 3's layout in tests: a 2 km square around the origin.
 pub(crate) fn layout() -> SceneLayout {
@@ -137,6 +151,7 @@ const RECORDER: Plugin = Plugin {
         r.on_event(record::<WorldAreaEntered>);
         r.on_event(record::<SceneTagChanged>);
         r.on_event(record::<LevelTagChanged>);
+        r.on_event(record::<CutSceneEnded>);
     },
 };
 
@@ -215,7 +230,7 @@ fn pack() -> ResourcePack {
                 ..SceneTagCond::default()
             })
             .collect(),
-        ..SceneTagRow::default()
+        is_skip_loading: true,
     };
     let tags = vec![
         tag(DEFAULT_TAG.0, SceneId(3), true, ""),
@@ -226,6 +241,10 @@ fn pack() -> ResourcePack {
             "SCENE_TAG_COND_TYPE_ACTIVITY_OPEN",
         ),
         tag(OPTIONAL_TAG.0, SceneId(3), false, ""),
+        SceneTagRow {
+            is_skip_loading: false,
+            ..tag(LOADING_TAG.0, SceneId(3), false, "")
+        },
         tag(LOCKED_WORLD_TAG.0, LOCKED_WORLD, true, ""),
         tag(DUNGEON_TAG.0, DUNGEON, false, ""),
     ];
@@ -359,7 +378,12 @@ fn new_world(registry: &Arc<Registry>) -> (World, Schedule, Schedule) {
         data: Arc::new(pack()),
         now: START,
     };
-    let mut parts = registry.new_world(&init, &|world| world.insert_resource(seed_table()));
+    let preset = |world: &mut World| {
+        world.insert_resource(seed_table());
+        let points = [(Arc::from(DUMMY_POINT), dummy_point())].into();
+        world.insert_resource(SceneDummyPoints(Arc::new([(SceneId(3), points)].into())));
+    };
+    let mut parts = registry.new_world(&init, &preset);
     parts
         .world
         .insert_resource(WeatherCells(Some(weather_cell)));

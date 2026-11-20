@@ -11,7 +11,7 @@ use open_shen_transport::proto::{
     AppendOfflineOpReq, BlockData, DeleteBlocksReq, FindPlayerRsp, GetPlayerUidReq,
     HeartbeatResult, HoldLoginsRsp, ListGachaRecordsReq, LoadBlocksReq, LoadPlayerReq,
     RegisterServerRsp, SaveBlocksReq, SavePlayerReq, SaveResult, ServerHeartbeatRsp,
-    TrimOfflineOpsReq,
+    TrimOfflineOpsReq, UidReq,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, BrokerError, Context, Delivery, FailStatus, Identity, InProcessBus,
@@ -206,6 +206,48 @@ async fn an_undecodable_request_is_answered_with_bad_request() {
             ..
         })
     ));
+    shutdown.cancel();
+    served.await.unwrap().unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_uid_exists_from_its_allocation_before_any_save() {
+    let (bus, db, shutdown) = (InProcessBus::new(), TempDb::new(), CancellationToken::new());
+    let served = start(&bus, 1, &db, &shutdown);
+    let (gate, multi) = (
+        broker(&bus, ServiceKind::Gate, 1),
+        broker(&bus, ServiceKind::Multi, 1),
+    );
+    let account = GetPlayerUidReq {
+        account_id: 1,
+        ..GetPlayerUidReq::default()
+    };
+    let uid = once_served(&gate, &dbgate::PLAYER_UID, &account)
+        .await
+        .unwrap()
+        .uid;
+
+    let ask = |uid| UidReq {
+        uid,
+        ..UidReq::default()
+    };
+    let found = once_served(&multi, &dbgate::PLAYER_EXISTS, &ask(uid)).await;
+    let found = found.unwrap();
+    assert_eq!(
+        (Retcode(found.retcode), found.exists),
+        (Retcode::SUCC, true)
+    );
+    let other = once_served(&multi, &dbgate::PLAYER_EXISTS, &ask(uid + 1)).await;
+    assert!(!other.unwrap().exists);
+    let refused = once_served(&gate, &dbgate::PLAYER_EXISTS, &ask(uid)).await;
+    assert!(matches!(
+        refused,
+        Err(BrokerError::Remote {
+            status: FailStatus::BadRequest,
+            ..
+        })
+    ));
+
     shutdown.cancel();
     served.await.unwrap().unwrap();
 }

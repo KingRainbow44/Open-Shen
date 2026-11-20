@@ -10,9 +10,9 @@ pub mod dbgate {
         ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq, ListGachaRecordsRsp,
         ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp, LoadHomeReq,
         LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
-        ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-        SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-        TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+        ParkOfflineOpReq, ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp,
+        SaveHomeReq, SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp,
+        TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
     };
     use crate::typed::Rpc;
 
@@ -24,6 +24,8 @@ pub mod dbgate {
         Rpc::new(ServiceKind::Dbgate, "player.save");
     pub const PLAYER_FIND: Rpc<FindPlayerReq, FindPlayerRsp> =
         Rpc::new(ServiceKind::Dbgate, "player.find");
+    pub const PLAYER_EXISTS: Rpc<UidReq, PlayerExistsRsp> =
+        Rpc::new(ServiceKind::Dbgate, "player.exists");
     pub const PLAYER_IMPORT: Rpc<ImportPlayerReq, ImportPlayerRsp> =
         Rpc::new(ServiceKind::Dbgate, "player.import");
     pub const PLAYER_BAN: Rpc<BanUidReq, UidStandingRsp> =
@@ -492,6 +494,7 @@ mod tests {
             dbgate::PLAYER_LOAD.to(&dev).unwrap().subject,
             dbgate::PLAYER_SAVE.to(&dev).unwrap().subject,
             dbgate::PLAYER_FIND.to(&dev).unwrap().subject,
+            dbgate::PLAYER_EXISTS.to(&dev).unwrap().subject,
             dbgate::PLAYER_IMPORT.to(&dev).unwrap().subject,
             dbgate::PLAYER_BAN.to(&dev).unwrap().subject,
             dbgate::PLAYER_UNBAN.to(&dev).unwrap().subject,

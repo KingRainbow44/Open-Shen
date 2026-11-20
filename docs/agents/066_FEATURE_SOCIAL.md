@@ -110,11 +110,9 @@ nickname is configurable and defaults to "Server" (034 fills it). The contact is
 the friend list, always online, never deletable or blockable (`CANNOT_ADD_TARGET_FRIEND` for ask,
 block or delete on it), and has no showcase. A `PrivateChatReq` to it never reaches multi:
 
-1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`. The text is trimmed, as the
-   official 3.4 `onPrivateChatReq` does: empty is `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500
-   characters `PRIVATE_CHAT_CONTENT_TOO_LONG` (agent cap: the official limit is
-   `MpChatTextMaxLen`, whose `CONST_VALUE_MP_CHAT_PARAM` slot is not recovered). A refused line
-   is neither kept nor pushed.
+1. Text only; an icon gets `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`. The text is trimmed and checked
+   as the official 3.4 `onPrivateChatReq` does for every target (common's `check_chat_text`,
+   below under Private chat). A refused line is neither kept nor pushed.
 2. Append the player's line to `ContactChat`, send `PrivateChatNotify` echoing it, respond
    `PrivateChatRsp`, then push `ContactMessage { uid, text }`.
 3. 034 runs the command in the same settle and calls `reply`, which appends and sends
@@ -148,7 +146,7 @@ so 034's chat commands work before multi's social services exist. Built:
 - Tests: `the_contact_uid_is_below_the_first_player_uid`,
   `a_chat_to_the_contact_is_echoed_answered_then_pushed` (no `SocialCall` exists yet),
   `an_icon_to_the_contact_is_not_supported`, `a_blank_line_to_the_contact_is_refused`,
-  `a_line_past_500_characters_is_too_long_after_the_trim`,
+  `a_line_past_80_characters_is_too_long_after_the_trim`,
   `reading_the_contacts_chat_succeeds_and_another_uid_is_not_a_friend`,
   `a_chat_to_another_uid_is_not_a_friend`,
   `contact_replies_follow_the_echo_and_the_response`, `contact_history_keeps_the_last_100_lines`,
@@ -237,8 +235,26 @@ The response echoes the stored lists.
 `last_active_ms`, and `Showcase`: each shown avatar with its 056 `AvatarCore.level` and the
 costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind built, 1
 (`SHOW_AVATAR_DETAILS`, below).
-`PlayerBrief` has no head picture id, so a 7.2 profile picture other than an avatar does not
-reach other players yet.
+`head_picture_id` carries the worn 7.2 profile picture (054's `HeadImage.picture`); briefs fill
+`ProfilePicture` with the avatar, costume and picture ids.
+
+`PlayerBrief.mp_available` (field 16, human answer: an additive field) is official
+`fillMpBriefData`'s `is_mp_avaliable`: the game's glue sets it at each publish from
+`coop::judge::mp_mode_available`, official 3.4 `Player::checkMpModeAvailability` as far as built.
+Official asks each player component and none of them looks at the world's player count, whose
+world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
+guest in another world and a player with no scene yet (login) are all available, so it is not the
+applicant check `guest_can_apply`. Built: `PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or
+`DUNGEON_DREAMLAND` dungeon, and in a dungeon official `isBanMpModeDungeon` bans (its type mask
+`0x2004040000`: `DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so
+never refusing yet: the `IsMpOpen` const switch, the same checks on the destination dungeon,
+`PlayerSceneComp`'s started gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene,
+`PlayerMpComp`'s MP block (official counts `MP_IS_BLOCK`, 1226, as available anyway),
+`PlayerQuestComp`'s co-op blocking quests, `PlayerAvatarComp`'s locked team and
+`PlayerActivityComp`'s running activity plays. Official refreshes it on the events that can move
+it; here a scene change (a changed `ScenePresence`) whose availability differs from the last
+published one (`LastPublished.mp_available`) marks the brief for the pass's publish, so entering
+or leaving a plot dungeon reaches the friend list.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -337,9 +353,9 @@ and answer at once.
   from its `remark`, and for an offline player `param` the local midnights since its
   `last_active_ms`, at most 31, as official `fillFriendBriefData` and `getPlayerOnlineStatus` set
   it (official counts from the brief's `last_login_time`, which `fillBasicBriefData` sets to now
-  on every brief publish, as `last_active_ms` is here). `is_mp_mode_available` stays unset:
-  official reads the player's live co-op availability, which the brief does not carry (task
-  below). The client polls this list, so each poll also
+  on every brief publish, as `last_active_ms` is here). `is_mp_mode_available` is the brief's
+  `mp_available`, as official `fillFriendBriefData` reads `PlayerMpBriefData.is_mp_avaliable`.
+  The client polls this list, so each poll also
   heals a cache a missed push left behind (agent). A failed fetch over a `Ready` cache still lists
   the cached friends and askers; without multi at all (a cache never filled, or a failed briefs
   call) the answer is `SUCC` with the contact alone, so the console keeps working where no multi
@@ -389,8 +405,8 @@ without any presence push or node subscription.
   `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
   birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
   `remark_name`, online state, and offline the days offline in `param` as the friend list counts
-  them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` stays unset
-  (task below). No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
+  them, as official `onServerGetSocialDetailReq` sets it). `is_mp_mode_available` is the brief's
+  `mp_available`, as that function reads it. No entry is `PLAYER_NOT_EXIST`. `is_show_avatar` rides in the
   brief as a `BriefStat` of kind 1 (`SHOW_AVATAR_DETAILS`, value 1 when shown, agent), so
   multi's schema stays as built.
 - `GetFriendShowAvatarInfoReq`: not built. Its answer is the full `ShowAvatarInfo` of each shown
@@ -402,9 +418,12 @@ without any presence push or node subscription.
 ### Private chat
 
 - `PrivateChatReq { target_uid, text | icon }`: the contact path above; otherwise local checks, the
-  content first as official `onPrivateChatReq` and multi's `chat_send` do: the text is trimmed as
-  for the contact, empty is `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, past 500 bytes
-  `PRIVATE_CHAT_CONTENT_TOO_LONG` (036's `chat_text_max_bytes`); then a `Ready` cache without that
+  content first as official `onPrivateChatReq` does: the text is trimmed, then
+  `open_shen_common::check_chat_text`, official `checkStrUtf8Len` with `MpChatTextMaxLen`, which
+  multi's `chat_send` repeats (human answer: the two agree): empty is
+  `RPIVATE_CHAT_INVALID_CONTENT_TYPE`, a control character (`U+001F` or below) or one of four
+  UTF-8 bytes (an emoji) `PRIVATE_CHAT_CONTENT_NOT_SUPPORTED`, past `CHAT_TEXT_MAX_CHARS` (80)
+  characters `PRIVATE_CHAT_CONTENT_TOO_LONG`; then a `Ready` cache without that
   friend is `PRIVATE_CHAT_TARGET_IS_NOT_FRIEND` (a friend is never blocked, 036); then `SendChat`.
   The reply sends `PrivateChatNotify` with the stored line (sequence and time from multi) to the
   sender, then `PrivateChatRsp`.
@@ -482,7 +501,10 @@ and the asker `AddFriendNotify` (official `onServerDealAddFriend`, `notifyAddFri
 ## Data
 
 None read here directly. Showcase validation goes through 056 (owned avatars) and 054 (unlocked
-name cards). Friend, request and blacklist caps are multi's (036, `[multi.social]`).
+name cards). Friend, request and blacklist caps are multi's (036: slots 0 to 2 of the pack's
+`CONST_VALUE_SOCIAL_CONFIG`, overridable in `[multi.social]`). The chat length is
+`CHAT_TEXT_MAX_CHARS` in `open-shen-common` (80, slot 1 of the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
+row, pinned by multi's real-pack test).
 
 ## Tests
 
@@ -501,7 +523,9 @@ Unit tests:
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`, `an_unknown_uid_has_no_detail`,
   `days_offline_count_local_midnights_up_to_31`,
-  `only_an_offline_friend_brief_carries_its_days_offline`.
+  `only_an_offline_friend_brief_carries_its_days_offline`,
+  `friends_and_profile_cards_show_the_worn_picture_and_costume`,
+  `a_friend_brief_and_a_detail_carry_the_published_co_op_availability`.
 - `friends.rs` (in-process world, intents captured): `asking_yourself_answers_at_once`,
   `the_contact_cannot_be_asked_deleted_or_blocked`,
   `a_remark_over_twenty_characters_is_refused`,
@@ -518,13 +542,20 @@ Unit tests:
 - `chat.rs`: `a_chat_to_the_contact_pushes_a_contact_message_and_no_social_call`,
   `chat_to_a_non_friend_is_refused_locally`,
   `a_blank_line_to_a_non_friend_is_refused_for_its_text_first`,
-  `chat_text_over_500_bytes_is_too_long`,
+  `chat_text_over_80_characters_or_with_an_emoji_is_refused`,
   `a_sent_line_is_echoed_before_the_response`, `a_pushed_line_reaches_the_recipient`,
   `the_recent_list_holds_the_contact_then_each_conversation`, and the M2 contact tests.
 - `save.rs`: `showcase_round_trips`, `showcase_matches_golden_bytes`,
   `a_save_without_the_part_loads_an_empty_hidden_showcase`.
 - Game glue (`multi/social.rs`): `a_pair_call_goes_to_the_lower_uids_partition`,
-  `brief_entries_and_recent_chats_reach_the_feature_shape`.
+  `brief_entries_and_recent_chats_reach_the_feature_shape`,
+  `a_login_brief_before_any_scene_and_a_hosts_with_guests_are_available`,
+  `only_a_published_availability_that_no_longer_holds_has_moved`.
+- Game co-op (`coop/judge.rs`):
+  `mp_mode_stays_available_before_a_scene_in_co_op_and_in_another_world`,
+  `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable`.
+- `open-shen-common`: `a_chat_line_counts_characters_up_to_the_cap`,
+  `control_and_four_byte_characters_are_not_supported`.
 
 In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 
@@ -548,6 +579,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   ways; each line appears once on each side, and after a relog the history pulls back in order.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the signature
   with a friend online; the friend reopens this profile and sees the new signature.
+- [ ] **In-game:** change the profile picture with a friend online; the friend's list and this
+  profile card show the new picture.
 
 ## References
 
@@ -583,10 +616,12 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
   protocol repository.
-- [ ] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
-- [ ] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available`: official sets
-  them from the player's live co-op availability (`fillMpBriefData`,
-  `onServerGetSocialDetailReq`), which 036's `PlayerBrief` does not carry.
+- [x] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
+- [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
+  players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
+- [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
+  `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, so the own
+  detail answers it unset until the game hands it over.
 
 ## Open questions
 
@@ -653,9 +688,40 @@ None.
   longer resets it. Kept: days offline count from the last publish, since official
   `fillBasicBriefData` refreshes `last_login_time` on every publish too. New tests were seen
   failing first; the reworded in-game check is unticked.
+- [11-19-2026] (22:30:00) From 054 (`fix/player-core-profile-pictures`): `PlayerBrief` gains
+  `head_picture_id` (field 17, additive), filled from `HeadImage.picture`, so friend briefs and
+  profile cards carry the worn picture with the avatar and costume. Test
+  `friends_and_profile_cards_show_the_worn_picture_and_costume`, seen failing first; the new
+  in-game check is unticked.
 - [11-19-2026] (22:38:47) Client recovery, kept out of 079 (the 7.2 client holds it): the 7.2 cmd
   ids still unmapped for `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq`, `PlayerReportReq`,
   `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and `GetFriendShowNameCardInfoReq`,
   read from the 7.2 client's cmd id getter as `GetPlayerFriendListReq`'s was, for 009 to map.
+- [11-19-2026] (23:15:41) 009 mapped the 22:38:47 requests (009's 22:23:51 and 23:12:50 entries):
+  `AskAddFriendReq` 29876, `DeleteFriendReq` 29990, `AddBlacklistReq` 27219,
+  `RemoveBlacklistReq` 20093, `GetPlayerBlacklistReq` 20276, `UpdatePlayerShowAvatarListReq`
+  21087, `GetChatEmojiCollectionReq` 27745, `GetRecentMpPlayerListReq` 3402, `PlayerReportReq`
+  27416, `GetPlayerAskFriendListReq` 21795 and `GetFriendShowAvatarInfoReq` 5651.
+  `GetPlayerFriendListReq` moved from 20856 to 1684 (20856 is `GetMapMarkTipsReq`), which
+  corrects the 01:14:31 entry. `GetFriendShowNameCardInfoReq` stays unmapped: the 7.2 client never
+  sends it and never handles its response.
+- [11-20-2026] (01:03:16) Answer batch (human, 2026-11-19): `PlayerBrief.mp_available` (field 16) carries
+  the co-op probe's answer at each publish, filling `FriendBrief.is_mp_mode_available` and other
+  players' `SocialDetail.is_mp_mode_available` as official `fillMpBriefData` does; the own
+  detail stays unset (new task). Chat text, to the contact and to players alike, is checked by
+  common's `check_chat_text` as official `onPrivateChatReq` and `checkStrUtf8Len` do: 80
+  characters (`CONST_VALUE_MP_CHAT_PARAM` slot 1), no control character or emoji; multi runs
+  the same check. Friend, ask and blacklist caps come from the pack (036). New tests were seen
+  failing first; four in-game checks added, unrun.
+- [11-20-2026] (01:52:14) Fix review, against official 3.4: `mp_available` is
+  `coop::judge::mp_mode_available`, official `checkMpModeAvailability` as far as built (a plot or
+  dreamland dungeon refuses), no longer the applicant check `guest_can_apply`, which refused a host
+  with guests, a guest in another world and every login brief (published before the scene exists).
+  A scene change that moves it republishes the brief. Tests rewritten to the official meaning and
+  seen failing first; the friend list in-game check is reworded, unrun.
+- [11-20-2026] (02:09:12) Second fix review: `mp_mode_available` also refuses in a dungeon official
+  `isBanMpModeDungeon` bans (`DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`, its
+  type mask `0x2004040000`), test extended and seen failing first; the game glue test list names
+  the current tests. No in-game check added: those dungeons open only with their activities.

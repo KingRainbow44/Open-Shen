@@ -1,7 +1,9 @@
 //! Contents on where the player is: scenes entered and left, quest ranges, level tags, game time.
 
+use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestContent;
 use open_shen_types::{SceneId, Vec3};
+use tracing::warn;
 
 use super::{ContentCx, ContentEvent, Step, first_is};
 use crate::reads::WorldReads;
@@ -77,17 +79,27 @@ pub struct SceneRange {
     pub radius: f32,
 }
 
-/// `[3_14832:2449.336,194.600,-2011.861]`, optionally followed by a rotation that is ignored.
-pub fn scene_range(content: &QuestContent) -> Option<SceneRange> {
+/// `[3_14832:2449.336,194.600,-2011.861]` (a rotation may follow), or a dummy point's name.
+pub fn scene_range(world: &World, content: &QuestContent) -> Option<SceneRange> {
     let [scene, radius] = content.params[..] else {
         return None;
     };
-    let inner = content
-        .param_str
-        .trim()
-        .strip_prefix('[')?
-        .strip_suffix(']')?;
-    let (_, coords) = inner.split_once(':')?;
+    let scene_id = SceneId(u32::try_from(scene).ok()?);
+    let center = match content.param_str.trim().strip_prefix('[') {
+        Some(placed) => placed_center(placed)?,
+        None => (WorldReads::of(world).dummy_point)(world, scene_id, &content.param_str)?,
+    };
+
+    Some(SceneRange {
+        scene_id,
+        center,
+        radius: radius as f32,
+    })
+}
+
+/// The part after `[`: `3_14832:2449.336,194.600,-2011.861]`.
+fn placed_center(placed: &str) -> Option<Vec3> {
+    let (_, coords) = placed.strip_suffix(']')?.split_once(':')?;
     let axes: Vec<f32> = coords
         .split(',')
         .map(|axis| axis.trim().parse().ok())
@@ -96,11 +108,7 @@ pub fn scene_range(content: &QuestContent) -> Option<SceneRange> {
         return None;
     };
 
-    Some(SceneRange {
-        scene_id: SceneId(u32::try_from(scene).ok()?),
-        center: Vec3 { x, y, z },
-        radius: radius as f32,
-    })
+    Some(Vec3 { x, y, z })
 }
 
 pub(super) fn leave_scene_range(
@@ -111,13 +119,19 @@ pub(super) fn leave_scene_range(
     let ContentEvent::World(QuestTrigger::LeaveQuestSceneRange { quest }) = *event else {
         return None;
     };
-    scene_range(content)?;
+    scene_range(cx.world, content)?;
     (quest == cx.quest).then_some(Step::Set(1))
 }
 
 /// Official `isNotInSceneRange`: another scene is outside, no scene or a transfer is neither.
 pub(super) fn leave_scene_range_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
-    let range = scene_range(content)?;
+    let Some(range) = scene_range(cx.world, content) else {
+        warn!(
+            "quest {}: no scene range at {:?}, read as unmet",
+            cx.quest, content.param_str
+        );
+        return None;
+    };
     let (scene_id, pos) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
     let outside = scene_id != range.scene_id || pos.distance(range.center) > range.radius;
     outside.then_some(1)
@@ -253,6 +267,7 @@ mod tests {
 
     #[test]
     fn a_scene_range_reads_its_centre_from_param_str() {
+        let world = Harness::new().world;
         let content = QuestContent {
             kind: TypeName::Known(QuestContentType::LeaveSceneRange),
             params: vec![3, 420],
@@ -260,7 +275,7 @@ mod tests {
             ..QuestContent::default()
         };
 
-        let range = scene_range(&content).unwrap();
+        let range = scene_range(&world, &content).unwrap();
 
         assert_eq!(range.scene_id, SceneId(3));
         assert_eq!(range.radius, 420.0);
@@ -277,7 +292,7 @@ mod tests {
             ..content.clone()
         };
         assert_eq!(
-            scene_range(&rotated).map(|range| range.center),
+            scene_range(&world, &rotated).map(|range| range.center),
             Some(Vec3 {
                 x: 2384.473,
                 y: 204.613,
@@ -294,7 +309,37 @@ mod tests {
                 param_str: refused.into(),
                 ..content.clone()
             };
-            assert_eq!(scene_range(&other), None, "{refused}");
+            assert_eq!(scene_range(&world, &other), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_named_scene_range_centres_on_the_scenes_dummy_point() {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            dummy_point: |_, scene_id, name| {
+                let found = scene_id == SceneId(3) && name == "Q10101BookRoute2";
+                found.then_some(Vec3::new(2375.924, 261.85, -1464.116))
+            },
+            ..WorldReads::default()
+        });
+        let named = |scene, name: &str| QuestContent {
+            kind: TypeName::Known(QuestContentType::LeaveSceneRange),
+            params: vec![scene, 15],
+            param_str: name.into(),
+            ..QuestContent::default()
+        };
+
+        let range = scene_range(&harness.world, &named(3, "Q10101BookRoute2"));
+
+        let expected = SceneRange {
+            scene_id: SceneId(3),
+            center: Vec3::new(2375.924, 261.85, -1464.116),
+            radius: 15.0,
+        };
+        assert_eq!(range, Some(expected));
+        for (scene, name) in [(3, "Q10101BookRoute9"), (5, "Q10101BookRoute2")] {
+            assert_eq!(scene_range(&harness.world, &named(scene, name)), None);
         }
     }
 

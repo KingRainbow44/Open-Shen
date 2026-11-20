@@ -299,7 +299,7 @@ pub enum QuestTrigger {
     /// From 048's `GadgetDied`.
     GadgetDestroyed { group_id: GroupId, config_id: ConfigId },
     OpenChest { gadget_id: GadgetId },
-    WorktopSelect { group_id: GroupId, config_id: ConfigId, option: u32 },
+    WorktopSelect { scene_id: SceneId, group_id: GroupId, config_id: ConfigId },
     GroupTrigger { group_id: GroupId, config_id: ConfigId },
     GroupCleared { group_id: GroupId },
     GameHour { day: u32, hour: u32 },
@@ -430,8 +430,12 @@ Scene ranges are the `LEAVE_SCENE_RANGE` contents' own params: scene id, radius,
 such as `[3_14832:2449.336,194.600,-2011.861]` holding the centre, which 210 uses follow with
 a rotation that is ignored (`[3_13678:2384.473,204.613,-1142.478,0.000,106.232,0.000]`);
 registered on start, dropped on finish, fail and remove (official `SceneRangeHelper`). A
-`param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses) registers no
-range until a dummy point table exists. Group effects are remembered
+`param_str` naming a scene dummy point (`Q10101BookRoute2`, 237 of the 1,004 uses, the only form
+official 3.4 reads) is that point's `pos` in the content's scene, found through `WorldReads`'
+`dummy_point`, which the game seam installs over 039's `SceneDummyPoints` (official
+`SceneRange::getPosFromConfig`, the name untrimmed). A name the scene lacks registers no range and
+`isNotInSceneRange` reads it as unmet, both logged (official `addQuestSceneRange fail`). The gate
+lets both forms through. Group effects are remembered
 in `QuestBook` only for dynamic groups, which 046 drops on unload and 058 re-pushes on `Spawned`.
 
 Intents run after the quest notify that caused them, in the same settle, so their appear notifies
@@ -549,7 +553,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `PATTERN_GROUP_CLEAR_MONSTER` | 0 | Event | pattern group id | `GroupCleared` on a pattern group | M5 | - |
 | `UNLOCK_AREA` | 0 | State | scene id, area id | 054 `AreaUnlocked` | M5 | GA |
 | `UNLOCK_TRANS_POINT_WITH_TYPE` | 0 | State | scene id, point type | `UnlockTransPoint`; 057 point list | M5 | - |
-| `WORKTOP_SELECT` | 0 | Event | config id, `param_str` option | `WorktopSelect { config_id, option }` (048) | M5 | GA |
+| `WORKTOP_SELECT` | 0 | Event | `param[0]` 0, `param_str` `"scene,group,config"` | `WorktopSelect { scene_id, group_id, config_id }` (053's `NotifyQuestWorktopSelection`) | M5 | GA |
 | `MAIN_COOP_ENTER_SAVE_POINT` | 665 | State | coop id, save point | 060 hangout (internal) | M5+ | - |
 | `FINISH_ITEM_GIVING` | 596 | Event | giving id | 060 giving (internal) | M5+ | GA |
 | `MAIN_COOP_ENTER_ANY_SAVE_POINT` | 32 | Event | coop id | 060 hangout (internal) | M5+ | - |
@@ -847,8 +851,8 @@ state of the crates they call.
 
 - Consumed: `QuestTrigger` through `trigger` (032 routes, leaves); `PlayerEvent` (054,
   `ItemsObtained`, `ItemsLost`, `ItemUsed`, `LevelUp`, `OpenStateChanged`, `AreaUnlocked`,
-  `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); `QuestFacts`
-  changes (mechanism 6).
+  `PointUnlocked`, `DungeonFinished`, `ProfileChanged`, `CurrentAvatarChanged`); world state
+  read through `WorldReads` (mechanism 8).
 - Pushed: the intents above; 054 `AddAvatarEnergy`, `ReviveAvatar`, `TransferPlayer`.
 - Published: nothing beyond 058's events.
 
@@ -929,7 +933,9 @@ Unit tests, each in the file of the handler group:
   `lock_avatar_team_is_released_when_the_parent_ends`.
 - `content/group.rs`: `destroy_gadget_matches_its_gadget_id`; `content/quest.rs`:
   `add_quest_progress_adds_its_count_to_the_matching_id`; `gate.rs`:
-  `a_leave_scene_range_on_a_named_point_blocks_as_unsupported`.
+  `a_leave_scene_range_on_a_named_point_is_startable`; `content/scene.rs`:
+  `a_named_scene_range_centres_on_the_scenes_dummy_point`.
+- `seam/quest.rs` in the game crate: `the_dummy_point_read_finds_the_scenes_named_point`.
 - `seam/quest_exec.rs` in the game crate:
   `a_group_exec_reaches_its_own_world_or_the_dungeon_the_player_is_in`,
   `a_failed_quest_notifies_its_groups_as_finished_with_param2_zero`.
@@ -1173,6 +1179,24 @@ None.
   and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#post-34-quest-talk-and-watcher-server-types`.
+- [11-20-2026] (00:52:18) Human decision: the slice A agent pick stands; `WorldReads` instead of
+  058's `QuestFacts` is crossing mechanism 8 (001 section 5, 032, 058).
+- [11-20-2026] (01:04:07) `WORKTOP_SELECT` content built for 053's `NotifyQuestWorktopSelection`
+  (human, 2026-11-19, bound in script-world-gadget): `QuestTrigger::WorktopSelect { scene_id,
+  group_id, config_id }` to the context player, matched as official `onWorktopSelect` and
+  `isParamMatch` (`param[0]` 0, `param_str` `"scene,group,config"`); `SelectWorktopOptionReq`
+  drives nothing here, as official. Test
+  `worktop_select_matches_param_0_and_the_scene_group_config_string`, seen failing on a `todo!()`
+  stub. The table row above is corrected (official carries no option).
+- [11-20-2026] (01:58:03) On `feat/world-scene-terrain-reload`, from the human's answer of
+  2026-11-19 (build 039's dummy point table, ungate the named ranges): `scene_range` takes the
+  world and reads a named `param_str` through `WorldReads::dummy_point`, which the game seam
+  installs over 039's `SceneDummyPoints` (official `SceneRange::getPosFromConfig`); a range with
+  no centre is logged and not registered. The gate no longer blocks the 237 named uses; all 237
+  names are found in the 7.2 pack's dummy point files. Tests
+  `a_named_scene_range_centres_on_the_scenes_dummy_point`,
+  `a_leave_scene_range_on_a_named_point_is_startable` and the seam's
+  `the_dummy_point_read_finds_the_scenes_named_point`, seen failing on a `todo!()` stub first.
 - [11-20-2026] (01:27:00) Opening chain design on `feat/player-quest-opening-chain`, each official
   3.4. The Prologue chain in story order is 351, 352, 353, 355, 354, 360, 356, 357, 358, 306 to
   308, 309, 311 (Act I, series 1001), then Act II from 370 and Act III from 397. `quest-report`

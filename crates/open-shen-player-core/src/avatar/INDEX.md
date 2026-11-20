@@ -43,11 +43,11 @@ the avatar save part and the avatar login notifies.
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
+  `ids`, `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
   summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and
   repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
-  granted and worn, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
+  granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
   granted for a duplicate with `AddNoGachaAvatarCardNotify`.
   - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item

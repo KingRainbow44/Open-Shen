@@ -87,6 +87,8 @@ message PlayerBrief
   field 13 last_active_ms uint64 implicit
   field 14 mp_setting uint32 implicit
   field 15 stats BriefStat repeated
+  field 16 mp_available bool implicit
+  field 17 head_picture_id uint32 implicit
 message ShowAvatar
   field 1 avatar_id uint32 implicit
   field 2 level uint32 implicit

@@ -21,6 +21,8 @@ pub struct WorldReads {
     pub reaches_group: fn(&World, Uid, SceneId, GroupId) -> bool,
     /// Official `getCurDungeonId`: the dungeon the player stands in, if any.
     pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
+    /// Official `SceneScriptConfig::findDummyPointScriptConfig`: a named point's position.
+    pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
 }
 
 impl Default for WorldReads {
@@ -34,6 +36,7 @@ impl Default for WorldReads {
             cur_avatar_on_scene: |_, _| true,
             reaches_group: |_, _, _, _| true,
             cur_dungeon: |_, _| None,
+            dummy_point: |_, _, _| None,
         }
     }
 }

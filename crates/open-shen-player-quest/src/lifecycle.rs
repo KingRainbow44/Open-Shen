@@ -2,9 +2,11 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::cond::CondKind;
-use open_shen_player_core::basic::open_state;
+use open_shen_player_core::basic::{open_state, profile};
 use open_shen_player_core::team::facts::WorldFacts;
-use open_shen_resources::{LogicType, PlayMode, QuestContent, QuestContentType, SubQuestRow};
+use open_shen_resources::{
+    LogicType, PlayMode, ProfilePictureUnlockType, QuestContent, QuestContentType, SubQuestRow,
+};
 use open_shen_types::{MainQuestId, QuestId};
 use tracing::{debug, warn};
 
@@ -288,12 +290,21 @@ fn register_scene_ranges(world: &mut World, player: Entity, quest: QuestId) {
     let Some(row) = data.quest().subs.get(quest) else {
         return;
     };
-    let ranges = row
+    let contents = row
         .finish_cond
         .iter()
         .chain(&row.fail_cond)
-        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange))
-        .filter_map(scene_range);
+        .filter(|content| content.kind.known() == Some(QuestContentType::LeaveSceneRange));
+    let mut ranges = Vec::new();
+    for content in contents {
+        match scene_range(world, content) {
+            Some(range) => ranges.push(range),
+            None => warn!(
+                "quest {quest}: no scene range at {:?}, not registered",
+                content.param_str
+            ),
+        }
+    }
     for range in ranges {
         let register = RegisterQuestSceneRange {
             uid,
@@ -437,6 +448,7 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
 
     notify::send_parent_update(world, player, main);
     reward::grant(world, player, main);
+    unlock_picture(world, player, main);
     emit_parent_state(world, player, main, ParentQuestState::Finished);
     open_state::recheck(world, player, CondKind::MainQuestFinished);
     let removes = children.into_iter().map(|(quest, _)| QuestOp::Remove {
@@ -446,6 +458,28 @@ fn finish_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result
     });
     push_all(world, player, removes);
     Ok(())
+}
+
+/// The 7.2 pictures of every finished parent, for a save from before they were unlocked.
+pub(crate) fn unlock_finished_pictures(world: &mut World, player: Entity) {
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return;
+    };
+    let mut finished = Vec::new();
+    for parent in book.parents() {
+        if parent.state == ParentQuestState::Finished {
+            finished.push(parent.id);
+        }
+    }
+
+    for main in finished {
+        unlock_picture(world, player, main);
+    }
+}
+
+fn unlock_picture(world: &mut World, player: Entity, main: MainQuestId) {
+    let by_parent = ProfilePictureUnlockType::ByParentQuest;
+    profile::unlock_pictures(world, player, by_parent, main.0);
 }
 
 /// Official `internalFailParentQuest` and `internalCancelParentQuest`: no record is kept.
@@ -767,6 +801,7 @@ fn players(world: &World, player: Entity) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_player_core::basic::profile::Profile;
     use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
@@ -774,9 +809,9 @@ mod tests {
     use super::*;
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST,
-        Harness, MAIN, MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN,
-        REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE,
-        kinds, of,
+        Harness, MAIN, MAIN_PICTURE, MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND,
+        REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND,
+        WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -965,6 +1000,32 @@ mod tests {
 
         let states = updates(&harness.sent());
         assert_eq!(states, [(QUEST.0, 3), (NEXT.0, 1), (NEXT.0, 2)]);
+    }
+
+    fn pictures(harness: &Harness) -> Vec<u32> {
+        let profile = harness.world.get::<Profile>(harness.player).unwrap();
+        profile.pictures.iter().map(|picture| picture.0).collect()
+    }
+
+    #[test]
+    fn finishing_a_parent_unlocks_its_profile_picture() {
+        let harness = Harness::with_finished_parent();
+        assert_eq!(pictures(&harness), [MAIN_PICTURE]);
+    }
+
+    #[test]
+    fn login_unlocks_the_pictures_of_parents_finished_before() {
+        let mut harness = Harness::with_finished_parent();
+        let player = harness.player;
+        harness
+            .world
+            .get_mut::<Profile>(player)
+            .unwrap()
+            .pictures
+            .clear();
+
+        harness.login();
+        assert_eq!(pictures(&harness), [MAIN_PICTURE]);
     }
 
     #[test]

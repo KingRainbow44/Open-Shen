@@ -3,8 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::GadgetScript;
 use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_player_quest::{QuestTrigger, trigger};
 use open_shen_script::{ScriptCx, ScriptError, bind};
-use open_shen_types::{ConfigId, EntityId, GroupId, Vec3};
+use open_shen_types::{ConfigId, EntityId, GroupId, SceneId, Vec3};
+use open_shen_world_gadget::worktop::Worktop;
 use open_shen_world_gadget::{
     Gadget, GadgetError, Gear, Interactable, del_option, gadget_state, reset_state,
     set_interactable, set_options, set_state, set_talk_state,
@@ -13,6 +15,7 @@ use open_shen_world_group::group::{FromGroup, Group, GroupMembers, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn::{SpawnSource, spawn_member_with_values};
 use open_shen_world_group::{GroupError, member, spawn_by_config};
+use open_shen_world_scene::scene::SceneRoot;
 
 use crate::monster::required;
 
@@ -88,6 +91,12 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     )?;
     bind(lua, lib, "SetWorktopOptions", set_worktop_options)?;
     bind(lua, lib, "DelWorktopOption", del_worktop_option)?;
+    bind(
+        lua,
+        lib,
+        "NotifyQuestWorktopSelection",
+        notify_quest_worktop_selection,
+    )?;
     bind(lua, lib, "GetGadgetConfigId", get_gadget_config_id)?;
     bind(lua, lib, "GetNpcConfigId", get_npc_config_id)?;
     bind(
@@ -346,6 +355,42 @@ fn del_worktop_option_by_group_id(
     Ok(0)
 }
 
+/// Official checks the context player and a worktop gadget, then tells that player's quests.
+fn notify_quest_worktop_selection(
+    cx: &mut ScriptCx,
+    (group_id, config_id): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let Some(uid) = cx.frame.uid else {
+        return Err(ScriptError::BadArgument {
+            name: "context",
+            message: "no uid".into(),
+        });
+    };
+    let player = cx
+        .world
+        .resource::<PlayerIndex>()
+        .get(uid)
+        .ok_or(ScriptError::NoPlayer(uid))?;
+    let gadget = find_gadget(cx, group_id, config_id)?;
+    if cx.world.get::<Worktop>(gadget).is_none() {
+        let error = GadgetError::NotAWorktop(gadget);
+        return Err(refused(cx, group_id, config_id, error));
+    }
+
+    let scene_id = cx
+        .world
+        .get::<SceneRoot>(cx.frame.scene)
+        .map_or(SceneId(0), |root| root.id);
+    let selected = QuestTrigger::WorktopSelect {
+        scene_id,
+        group_id: GroupId(group_id),
+        config_id: ConfigId(config_id),
+    };
+    trigger(cx.world, player, selected);
+
+    Ok(0)
+}
+
 /// `{group_id, gadget_id = {..}}`; without `gadget_id` every gadget member counts.
 fn check_remain_gadget_count_by_group_id(
     cx: &mut ScriptCx,
@@ -589,7 +634,7 @@ mod tests {
     use open_shen_world_scene::entity::Transform;
     use open_shen_world_scene::ids::InScene;
 
-    use crate::testing::{FLOWER, FLOWER_POINT, GEAR, Harness, PLAIN, WORKTOP};
+    use crate::testing::{FLOWER, FLOWER_POINT, GEAR, Harness, OWNER, PLAIN, WORKTOP};
 
     fn own_group(body: &str) -> String {
         format!(
@@ -963,6 +1008,25 @@ mod tests {
         );
         let gadget = harness.gadget(own, 1).unwrap();
         assert_eq!(gadget_state(&harness.world, gadget), Some(201));
+    }
+
+    #[test]
+    fn notify_quest_worktop_selection_needs_the_context_player_and_a_worktop() {
+        let mut harness = harness(
+            "Record(context, ScriptLib.NotifyQuestWorktopSelection(context, 0, 2))\n\
+             Record(context, ScriptLib.NotifyQuestWorktopSelection(context, 0, 1))\n\
+             Record(context, ScriptLib.NotifyQuestWorktopSelection(context, 0, 9))",
+        );
+        let own = harness.load(7);
+        let evt = ScriptEvent {
+            uid: Some(OWNER),
+            ..ScriptEvent::default()
+        };
+        harness.raise(own, EventType::LuaNotify, evt);
+        assert_eq!(harness.log(), ["0", "-1", "-1"]);
+
+        harness.notify(own);
+        assert_eq!(harness.log(), ["-1", "-1", "-1"]);
     }
 
     #[test]

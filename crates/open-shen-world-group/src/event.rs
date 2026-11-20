@@ -48,6 +48,17 @@ pub fn raise(world: &mut World, event: GroupEvent) {
     emit(world, GroupDispatch(event));
 }
 
+/// `raise`, but run now unless a Lua call is running, as official `Group::handleEvent`.
+pub fn raise_now(world: &mut World, event: GroupEvent) {
+    if let GroupTarget::Group(group) = event.target
+        && !accepts_events(world, group)
+    {
+        trace!("{:?} for {group} dropped: unloading or muted", event.kind);
+        return;
+    }
+    handle_now(world, event);
+}
+
 /// Runs now unless a Lua call is running, then queues; ignores the unloading and muted filter.
 pub(crate) fn handle_now(world: &mut World, event: GroupEvent) {
     if crate::vm::lua_running(world) {

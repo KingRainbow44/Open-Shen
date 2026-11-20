@@ -16,10 +16,11 @@ use open_shen_resources::{
     DailyTaskLevelRow, DailyTaskRewardRow, DailyTaskRow, DailyTaskTables, DailyTaskType,
     DropTables, InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow, ItemTables, LevelLockRow, LogicType, MainCoopRow,
-    MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode, QuestCond,
-    QuestCondType, QuestContent, QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow,
-    QuestTables, ResourcePack, RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables,
-    SubQuestRow, Table, TypeName, WeaponTables,
+    MainQuestRow, MaterialRow, OpenStateRow, OverlaySource, PersonalLineRow, PlayMode,
+    ProfilePictureRow, ProfilePictureUnlockType, QuestCond, QuestCondType, QuestContent,
+    QuestContentType, QuestExec, QuestExecType, QuestGlobalVarRow, QuestTables, ResourcePack,
+    RewardRow, ScenePoint, ScenePointKind, ScenePoints, SceneTables, SubQuestRow, Table, TypeName,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ChapterId, ClientSeq, ElementType, ItemCount, ItemId, ItemType, MainQuestId, PointId,
@@ -52,6 +53,8 @@ pub(crate) const QUEST: QuestId = QuestId(90101);
 /// Accepted once `QUEST` is finished; finishes the parent.
 pub(crate) const NEXT: QuestId = QuestId(90102);
 pub(crate) const CHAPTER: ChapterId = ChapterId(9001);
+/// Made up: the profile picture `MAIN` unlocks.
+pub(crate) const MAIN_PICTURE: u32 = 990_901;
 /// `MAIN`'s reward: this much Mora.
 pub(crate) const REWARD: RewardId = RewardId(90001);
 pub(crate) const REWARD_MORA: u32 = 10;
@@ -752,12 +755,18 @@ fn test_pack() -> ResourcePack {
         unlock_main_quest_id: MainQuestId(0),
     };
     let (traveler, depots, skills) = traveler_rows();
+    let picture = ProfilePictureRow {
+        id: MAIN_PICTURE,
+        unlock_type: ProfilePictureUnlockType::ByParentQuest,
+        unlock_param: MAIN.0,
+    };
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", vec![personal_line]).unwrap(),
         level_locks: Table::from_rows("level locks", vec![level_lock]).unwrap(),
         avatars: Table::from_rows("avatars", vec![traveler]).unwrap(),
         skill_depots: Table::from_rows("depots", depots).unwrap(),
         skills: Table::from_rows("skills", skills).unwrap(),
+        profile_pictures: Table::from_rows("pictures", vec![picture]).unwrap(),
         ..AvatarTables::default()
     });
     pack.set_weapon(WeaponTables::default());

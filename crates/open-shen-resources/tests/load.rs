@@ -1479,6 +1479,26 @@ fn the_real_pack_player_rows_match_the_7_2_data() {
         avatar.profile_pictures.get(11).unwrap().unlock_param,
         200501
     );
+    let mut unlock_types = BTreeMap::new();
+    for row in avatar.profile_pictures.iter() {
+        *unlock_types
+            .entry(format!("{:?}", row.unlock_type))
+            .or_insert(0) += 1;
+    }
+    let unlock_types: Vec<(&str, u32)> = unlock_types
+        .iter()
+        .map(|(kind, count)| (kind.as_str(), *count))
+        .collect();
+    assert_eq!(
+        unlock_types,
+        [
+            ("ByAvatar", 126),
+            ("ByCostume", 30),
+            ("ByDefault", 2),
+            ("ByItem", 3),
+            ("ByParentQuest", 30)
+        ]
+    );
     let overflow = avatar.overflow_transforms.get(ItemId(102)).unwrap();
     assert_eq!(overflow.transform_base_count, 1);
     assert_eq!(
@@ -2089,6 +2109,13 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
     assert_eq!(heros_wit.item_use.len(), 1);
     assert_eq!(heros_wit.item_use[0].use_op, ItemUseOp::AddExp);
     assert_eq!(heros_wit.item_use[0].use_param[0], "20000");
+    let name_card = item.materials.get(ItemId(210001)).unwrap();
+    assert!(name_card.use_on_gain);
+    assert_eq!(name_card.item_use[0].use_op, ItemUseOp::GainNameCard);
+    let picture = item.materials.get(ItemId(320001)).unwrap();
+    assert!(picture.use_on_gain);
+    assert_eq!(picture.item_use[0].use_op, ItemUseOp::UnlockProfilePicture);
+    assert_eq!(picture.item_use[0].use_param[0], "99999");
     let ring = item.reliquaries.get(ItemId(51110)).unwrap();
     assert_eq!(
         (ring.equip_type, ring.rank_level, ring.set_id),

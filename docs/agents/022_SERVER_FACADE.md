@@ -209,8 +209,9 @@ check_hit_sender = false
 # max_hit_damage = 100000000.0   unset: no cap
 recompute_damage = false
 abyss_kill_limbo_monster = true
-[game.ability]                # 044
-# max_instanced_modifier_id = 2000   unset: no bound
+[game.ability]                # 044, 045
+max_instanced_modifier_id = 2000   # official default; 4294967295 lifts it
+use_server_override_map = false
 [game.groups]                 # 046 GroupLoadConfig, 049 SpawnTableMode
 [game.audit]                  # 054, executed by 032
 # url = "https://moderation.example/audit"   unset: audit off
@@ -545,8 +546,8 @@ Rules:
    addressed by instance (011).
 5. `load_config` does every check that can fail without the network, so the all-in-one fails
    before it starts anything. Game's `load_config` reads `[game]` and `[resources]`; multi's reads
-   `[multi]` and `[resources]` and loads `ResourcePack::load(&resources, &[Area::Gcg, Area::Item])`
-   for the card game (037, 076) and the mail caps and mail rows (036).
+   `[multi]` and `[resources]`, and multi's `run`, like the game's, loads the pack: `Area::Item`
+   for the mail and social caps (036); 037's card game adds `Area::Gcg` with its duel host.
 6. Each server's config type takes defaults with `#[serde(default)]`, so an empty section is valid
    wherever the server can run on defaults.
 7. Every `[game.*]` section is a field of 030's `GameConfig`, listed with its keys, defaults and
@@ -1411,3 +1412,15 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
 - [11-19-2026] (23:05:43) Known gap: a `[multi]` whose `serve` omits partition 0 while listing only
   region-wide services passes the config check, then multi's `run` ends with `NoServices` (exit 1,
   not 2).
+- [11-20-2026] (00:47:02) Human answer applied: the `[game.ability]` lines of the TOML sample show
+  the modifier cap `max_instanced_modifier_id = 2000` (official default, on), replacing the stale
+  commented line noted at 01:42:12, and 045's `use_server_override_map = false`.
+- [11-20-2026] (01:03:16) From 036's answer batch: multi's `load_config` now reads `[resources]` (a file
+  without it fails to load) and its `run` loads `Area::Item`; the compose files mount the pack in
+  multi. `a_multi_section_listing_no_service_is_bad_config` gains a `[resources]` section.
+- [11-20-2026] (02:21:49) `http.rs`'s two connecting tests could hang: each freed a port-0 probe,
+  then retried `connect` forever while `serve_http` rebound it, and a parallel process taking the
+  port first left them waiting. `serve_http` now binds, then hands the listener to a private
+  `serve_listener`, which the tests call with a listener they keep bound, so they connect once.
+  No behaviour change. The workspace's other free-port tests (the all-in-one's edge test, the sdk's
+  `start` tests, the admin service tests) bound their retries, so a lost port fails them instead.

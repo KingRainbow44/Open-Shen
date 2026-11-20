@@ -143,6 +143,7 @@ fn on_login(world: &mut World, player: Entity) {
     let now = world.resource::<WallClock>().now();
     audit::auto_pass(world, player, now);
     profile::grant_default_name_card(world, player);
+    profile::backfill_pictures(world, player);
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ monster weapons and the monster death pipeline.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_gadget` with `InternalBuild`.
 - `examples/missing_chest_drops.rs`: Writes `docs/wiki/missing-resources/` from a pack: common
   chests with no drop (after the pack's `Server/ChestDropFix` rows), chests on an empty drop row,
-  and the empty drop rows by table. Prints and
+  the empty drop rows by table, and the script gadgets with no level the server refuses. Prints and
   counts each script that fails to load; stops on a Lua memory failure.
 - `proto/save.proto`: Save parts `GroupGadgetsCompBin` and `GroupMonstersCompBin`; pinned by
   `proto/schema.lock`.
@@ -106,13 +106,17 @@ monster weapons and the monster death pipeline.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `GadgetStateComp`, `StateBeginTime` (written at spawn),
-  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (props from world-combat's
+  `Interactable`, `TalkState`, `GadgetSpawn`, `spawn_gadget` (a script gadget whose prop row has
+  no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
   gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks.
+  - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
+    basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
+    `GadgetCurveExcelConfigData` row for level 0.
   - [ ] **In-game:** walk up to the gadget at scene 1 group 111101079 config 79001
     (`talk_state = 6800004`); it offers the talk that state names, not its default one.
   - [ ] **In-game:** walk towards a group of gadgets and away again; they appear as you approach
@@ -257,7 +261,11 @@ monster weapons and the monster death pipeline.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
-  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`.
+  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`; `arrival_point`, 046's
+  `MemberBuilders` hook for a client `PLATFORM_ARRIVAL` (a route point with a reach event only).
+  - [ ] **In-game:** at group 133301512 below, once the fungus walks its route to a reach event
+    point, the server log shows the group's `PLATFORM_ARRIVAL` trigger with the point array id
+    and point id; a client arrival at another point raises nothing.
   - [ ] **In-game:** alone in group 133301512 (scene 3, near x -858, y 235, z 3897), walk into
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.
@@ -273,7 +281,8 @@ monster weapons and the monster death pipeline.
   saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
-  as official `GroupMonsterBin`, restored to the monster the load's spawn creates.
+  as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
+  monsters are not saved.
   - [ ] **In-game:** hit a hilichurl below 60 percent HP without killing it, leave until its camp
     unloads, return and hit it below 60 percent again; no second particle drops.
   - [ ] **In-game:** at a group whose script creates a persistent gadget outside its suites
@@ -281,9 +290,11 @@ monster weapons and the monster death pipeline.
     gadget is there in the changed state.
 - `src/platform.rs`: `Platform`, `PlatformKind`, `RouteType`, `start`, `stop`, `set_route`,
   `set_point_array`, `build_route`, `platform_info` and the first sight start. A `Config` platform's
-  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`), simulated on the scene
+  route is 017's `SceneRoutes` row (an undefined one is `UnknownRoute`, one failing official init
+  is kept half built), simulated on the scene
   clock as official `PlatformComp`: the gadget moves with it, a reach timer raises
-  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group and stops at `reachStop` points. A one
+  `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` to the group, run before the stop notify, and stops
+  at `reachStop` points. A one
   way end stops it only on its first `reachStop` arrival: restarted there (its reach is then
   ignored), or ending on a point without one, it stays started at its last point, as official. Each
   view entry, and each exit while still in the scene's sight (not a despawn), runs an update, which
@@ -320,9 +331,10 @@ monster weapons and the monster death pipeline.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
   `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
-- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route: reversed,
-  reciprocated, leg times by the next point's velocity; `from_point_array`, official
-  `ArrayRoutePoint::initByPointArray`, with pace and turn) and the pure simulation: `simulate`
+- `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
+  failed init: reversed, reciprocated, leg times by the next point's velocity;
+  `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
+  pure simulation: `simulate`
   (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),

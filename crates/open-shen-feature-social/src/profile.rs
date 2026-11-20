@@ -44,6 +44,7 @@ pub fn brief(world: &World, player: Entity) -> PlayerBrief {
         name_card_id: profile.name_card.0,
         head_avatar_id: profile.head_image.avatar_id.0,
         head_costume_id: profile.head_image.costume_id,
+        head_picture_id: profile.head_image.picture.0,
         show_avatars: show_avatars(world, player, &showcase.avatars),
         show_name_cards: showcase.name_cards.iter().map(|card| card.0).collect(),
         birthday_month: profile.birthday.map_or(0, |birthday| birthday.month()),
@@ -100,6 +101,7 @@ pub(crate) fn friend_brief(
         show_avatar_info_list: show_avatar_infos(brief),
         profile_picture: Some(picture(brief)),
         is_game_source: true,
+        is_mp_mode_available: brief.mp_available,
         ..FriendBrief::default()
     }
 }
@@ -159,6 +161,7 @@ pub(crate) fn social_detail(world: &World, entry: &BriefEntry) -> SocialDetail {
         show_avatar_info_list: show_avatar_infos(brief),
         show_name_card_id_list: brief.show_name_cards.clone(),
         profile_picture: Some(picture(brief)),
+        is_mp_mode_available: brief.mp_available,
         ..SocialDetail::default()
     }
 }
@@ -259,6 +262,7 @@ fn picture(brief: &PlayerBrief) -> ProfilePicture {
     ProfilePicture {
         avatar_id: brief.head_avatar_id,
         costume_id: brief.head_costume_id,
+        picture_id: brief.head_picture_id,
         ..ProfilePicture::default()
     }
 }
@@ -273,7 +277,9 @@ fn online_state(online: bool) -> FriendOnlineState {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_player_core::basic::profile::{Birthday as ProfileBirthday, HeadImage};
+    use open_shen_player_core::basic::profile::{
+        Birthday as ProfileBirthday, HeadImage, ProfilePictureId,
+    };
     use open_shen_proto::Packet;
     use open_shen_types::ItemId;
 
@@ -329,6 +335,38 @@ mod tests {
         assert_eq!(brief.show_name_cards, [210_003, 210_001, 210_002]);
         assert_eq!(brief.last_active_ms, 1_795_003_200_000);
         assert!(shows_avatar_details(&brief));
+    }
+
+    #[test]
+    fn friends_and_profile_cards_show_the_worn_picture_and_costume() {
+        let (mut world, player) = world_with_player();
+        let profile = Profile {
+            head_image: HeadImage {
+                avatar_id: AvatarId(10_000_007),
+                costume_id: 3,
+                picture: ProfilePictureId(1),
+            },
+            ..Profile::default()
+        };
+        world.entity_mut(player).insert(profile);
+
+        let brief = brief(&world, player);
+        let entry = BriefEntry {
+            brief: brief.clone(),
+            ..BriefEntry::default()
+        };
+
+        let expected = ProfilePicture {
+            avatar_id: 10_000_007,
+            costume_id: 3,
+            picture_id: 1,
+            ..ProfilePicture::default()
+        };
+        assert_eq!(brief.head_picture_id, 1);
+        let friend = friend_brief(&world, &brief, true, "");
+        assert_eq!(friend.profile_picture, Some(expected.clone()));
+        let detail = social_detail(&world, &entry);
+        assert_eq!(detail.profile_picture, Some(expected));
     }
 
     #[test]
@@ -415,6 +453,19 @@ mod tests {
 
         assert_eq!(offline.param, 3);
         assert_eq!(online.param, 0);
+    }
+
+    #[test]
+    fn a_friend_brief_and_a_detail_carry_the_published_co_op_availability() {
+        let (world, _) = world_with_player();
+        let mut open = entry(100_000_002, "Aether", true);
+        open.brief.mp_available = true;
+        let closed = entry(100_000_003, "Lumine", true);
+
+        assert!(friend_brief(&world, &open.brief, true, "").is_mp_mode_available);
+        assert!(social_detail(&world, &open).is_mp_mode_available);
+        assert!(!friend_brief(&world, &closed.brief, true, "").is_mp_mode_available);
+        assert!(!social_detail(&world, &closed).is_mp_mode_available);
     }
 
     #[test]

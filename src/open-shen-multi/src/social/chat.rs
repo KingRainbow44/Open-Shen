@@ -41,18 +41,15 @@ pub(crate) struct Conversation {
 pub(crate) enum ChatError {
     #[error("not friends")]
     NotFriend,
-    #[error("empty message")]
-    Empty,
-    #[error("text is {0} bytes, over the limit")]
-    TooLong(usize),
+    #[error("text refused with {0:?}")]
+    Text(Retcode),
 }
 
 impl ChatError {
     pub(crate) const fn retcode(self) -> Retcode {
         match self {
             Self::NotFriend => Retcode::PRIVATE_CHAT_TARGET_IS_NOT_FRIEND,
-            Self::Empty => Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE,
-            Self::TooLong(_) => Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG,
+            Self::Text(retcode) => retcode,
         }
     }
 }
@@ -79,11 +76,11 @@ impl ChatKey {
     }
 }
 
-pub(crate) fn check_body(body: &ChatBody, max_bytes: usize) -> Result<(), ChatError> {
+/// The game's own check again, so a line no client could send is never stored.
+pub(crate) fn check_body(body: &ChatBody) -> Result<(), ChatError> {
     match body {
-        ChatBody::Text(text) if text.is_empty() => Err(ChatError::Empty),
-        ChatBody::Text(text) if text.len() > max_bytes => Err(ChatError::TooLong(text.len())),
-        ChatBody::Text(_) | ChatBody::Icon(_) => Ok(()),
+        ChatBody::Text(text) => open_shen_common::check_chat_text(text).map_err(ChatError::Text),
+        ChatBody::Icon(_) => Ok(()),
     }
 }
 
@@ -236,14 +233,19 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_or_too_long_text_is_refused_and_an_icon_passes() {
-        assert_eq!(check_body(&text(""), 4), Err(ChatError::Empty));
-        assert_eq!(check_body(&text("hello"), 4), Err(ChatError::TooLong(5)));
-        assert_eq!(check_body(&text("hell"), 4), Ok(()));
-        assert_eq!(check_body(&ChatBody::Icon(1), 4), Ok(()));
-        assert_eq!(
-            ChatError::TooLong(5).retcode(),
-            Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG
-        );
+    fn a_text_is_checked_as_the_game_checks_it_and_an_icon_passes() {
+        let refused = |retcode| Err(ChatError::Text(retcode));
+        let longest = "é".repeat(open_shen_common::CHAT_TEXT_MAX_CHARS);
+        let over = "a".repeat(open_shen_common::CHAT_TEXT_MAX_CHARS + 1);
+
+        assert_eq!(check_body(&text(&longest)), Ok(()));
+        assert_eq!(check_body(&ChatBody::Icon(1)), Ok(()));
+        let empty = check_body(&text(""));
+        assert_eq!(empty, refused(Retcode::RPIVATE_CHAT_INVALID_CONTENT_TYPE));
+        let long = check_body(&text(&over));
+        assert_eq!(long, refused(Retcode::PRIVATE_CHAT_CONTENT_TOO_LONG));
+        let tab = check_body(&text("a\tb"));
+        assert_eq!(tab, refused(Retcode::PRIVATE_CHAT_CONTENT_NOT_SUPPORTED));
+        assert_eq!(ChatError::Text(Retcode::FAIL).retcode(), Retcode::FAIL);
     }
 }

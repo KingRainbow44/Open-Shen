@@ -31,8 +31,7 @@ future recovery tool reads this file as its spec.
   quest scripts), server-only excel columns and tables, drop and reward tables the client never
   receives, server timers and schedules, and anything else no client file carries.
 - **Not here:** data the 7.2 client holds in its binary or assets, even when the supplied pack
-  lacks it (the Pyro, Hydro and Cryo traveler ability groups, plan 056). Recover that from the
-  client and record the gap in the owning plan.
+  lacks it. Recover that from the client and record the gap in the owning plan.
 - **Not here:** pack rows that are merely empty or absent but could be filled by hand from known
   game data; `docs/wiki/missing-resources/` lists those.
 
@@ -69,6 +68,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   moved to 047 and 018; the lua key, gear, boss chest, gather, activity cond and auto-pick drop
   fields corrected (053 told of its lua key row); tower cmd ids and fields and social cmd ids
   recorded as client recovery in 070 and 066.
+- [11-20-2026] (01:02:31) The Pyro, Hydro and Cryo traveler ability groups are server-side after
+  all (no 7.2 client file holds them; the client gets avatar abilities from the server): entry
+  added, and the "Not here" example that named them dropped.
 
 ## Entries
 
@@ -365,6 +367,12 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   Tens of split drops, a few co-op kills at growing distances.
 - **Recoverable:** full for `MAX_SPLIT_COUNT`; the ranges partial.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` 048: the two ranges are one. Official `Scene::getDropSurroundPlayers(pos)` takes
+  `ConstValueExcelConfigMgr::getKillDropSightRange()` and keeps each scene player whose current
+  avatar is strictly closer than it in 3D (`getAvatarsInRange`, a dead avatar included). The
+  getter's body and member are not in the 3.4 decompile, no 3.4 `CONST_VALUE_*` name matches, and
+  no 7.2 `ConstValueExcelConfigData` row holds it, so the value comes only from the recording
+  above. Surround drops wait on it.
 
 ### Item output limits
 
@@ -801,3 +809,36 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
   in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+
+### Traveler Pyro, Hydro and Cryo ability groups
+
+- **Plans:** `056_PLAYER_AVATAR.md`, `044_WORLD_ABILITY_RUNTIME.md` (`open-shen-player-core`
+  `props.rs` `depot_abilities`, the resources `AbilityGroupTable`).
+- **Missing:** `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}`, the
+  `skillDepotAbilityGroup` of depots 502, 503, 505, 702, 703 and 705, with their
+  `targetAbilities`. Those depots grant no `SkillDepot` abilities today, so the client is never
+  sent the abilities the groups list.
+- **Why server-side:** the 7.2 client's
+  `BinOutput/AbilityGroup/AbilityGroup_Other_PlayerElementAbility` holds the same 10 groups it has
+  since 6.7 (Common, Wind, Rock, Electric and Grass per gender),
+  and the client receives an avatar's ability list from the server, so only the official server
+  holds these three per gender.
+- **Packets:** with a traveler of the element on the team, `SceneTeamUpdateNotify` (down, 1144),
+  sent on scene entry and team change: `scene_team_avatar_list[].ability_control_block`
+  (`ability_embryo_list` of `ability_id`, `ability_name_hash`, `ability_override_name_hash`) for
+  the traveler's entry; `PlayerEnterSceneInfoNotify` (down, 21761):
+  `avatar_enter_info[].avatar_ability_info.applied_abilities` (instanced id and name hash), as a
+  cross-check; `AbilityChangeNotify` (down, 3232): `entity_id` and `ability_control_block`, sent
+  for the traveler after switching to the element at a Statue of The Seven
+  (`AvatarChangeElementTypeReq`, up, 9279).
+- **Derivation:** take the traveler's embryo list from the recording and the list this server
+  builds for the same avatar, constellations, weapon and depot (where the group adds nothing);
+  the embryos only the recording has, in recorded order at the `SkillDepot` position, are the
+  group's `targetAbilities`. Resolve each `ability_name_hash` by hashing every ability name in the
+  7.2 client's `BinOutput/Ability` configs (056 lists the traveler ones present); each
+  `ability_override_name_hash` should be `"Default"`'s, as official passes override 0 for depot
+  groups. `abilityGroupTargetType` follows the four other element groups. One recording per
+  element and gender: six.
+- **Recoverable:** full when every hash resolves to a client ability name; partial otherwise (a
+  hash can still be granted, `GrantedAbilities` is hash-only, but the server has no config for it).
+- **Recorded:** `[11-20-2026]` plan 056, `fix/player-core-answer-batch`.

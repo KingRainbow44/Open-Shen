@@ -11,10 +11,11 @@ use open_shen_resources::{
     DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, FurnitureRow,
     InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow,
     MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
-    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
+    SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow, WeaponPromoteRow,
+    WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -22,7 +23,7 @@ use open_shen_types::{
 };
 
 use super::cond::{self, CondKind};
-use super::profile::{DefaultNameCard, NameLimits};
+use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
 use crate::avatar::TraceEffectId;
@@ -132,6 +133,19 @@ pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
     10750, 11725, 12725, 13775, 14875,
 ];
+/// The 7.2 travelers' pictures, unlocked by their avatar ids.
+pub(crate) const AETHER_PICTURE: ProfilePictureId = ProfilePictureId(1);
+pub(crate) const LUMINE_PICTURE: ProfilePictureId = ProfilePictureId(2);
+/// Made up, unlocked by `OTHER_AVATAR`.
+pub(crate) const OTHER_PICTURE: ProfilePictureId = ProfilePictureId(990_001);
+/// The 7.2 `PROFILE_PICTURE_UNLOCK_BY_DEFAULT` picture with an icon.
+pub(crate) const DEFAULT_PICTURE: ProfilePictureId = ProfilePictureId(900_003);
+/// The 7.2 picture of `PICTURE_ITEM`.
+pub(crate) const ITEM_PICTURE: ProfilePictureId = ProfilePictureId(99_999);
+/// The 7.2 item that unlocks `ITEM_PICTURE` on gain.
+pub(crate) const PICTURE_ITEM: ItemId = ItemId(320_001);
+/// A 7.2 name card item, `ITEM_USE_GAIN_NAME_CARD` on gain.
+pub(crate) const NAME_CARD_ITEM: ItemId = ItemId(210_002);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
 /// A made-up virtual furniture item, no `stackLimit`, as the 7.2 rows have.
@@ -201,6 +215,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
         ..Default::default()
     });
@@ -355,6 +370,27 @@ fn affix_rows() -> Vec<ReliquaryAffixRow> {
     ]
 }
 
+fn profile_picture_rows() -> Vec<ProfilePictureRow> {
+    let picture = |id: ProfilePictureId, unlock_type, unlock_param| ProfilePictureRow {
+        id: id.0,
+        unlock_type,
+        unlock_param,
+    };
+    let by_avatar =
+        |id, avatar: AvatarId| picture(id, ProfilePictureUnlockType::ByAvatar, avatar.0);
+    vec![
+        by_avatar(AETHER_PICTURE, AETHER),
+        by_avatar(LUMINE_PICTURE, LUMINE),
+        by_avatar(OTHER_PICTURE, OTHER_AVATAR),
+        picture(DEFAULT_PICTURE, ProfilePictureUnlockType::ByDefault, 0),
+        picture(
+            ITEM_PICTURE,
+            ProfilePictureUnlockType::ByItem,
+            PICTURE_ITEM.0,
+        ),
+    ]
+}
+
 fn material_rows() -> Vec<MaterialRow> {
     let material = |id, stack_limit, use_on_gain| MaterialRow {
         id,
@@ -450,6 +486,20 @@ fn material_rows() -> Vec<MaterialRow> {
         material(PROMOTE_ORE, 2000, false),
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainNameCard,
+                use_param: Vec::new(),
+            }],
+            ..material(NAME_CARD_ITEM, 1000, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::UnlockProfilePicture,
+                use_param: vec![ITEM_PICTURE.0.to_string()],
+            }],
+            ..material(PICTURE_ITEM, 1000, true)
+        },
         material(GEM, 2000, false),
         material(CONSTELLATION, 2000, false),
         material(STELLA, 2000, false),

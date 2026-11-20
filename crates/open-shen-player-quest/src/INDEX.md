@@ -54,7 +54,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
-  `LUA_NOTIFY` (its `param_str` key).
+  `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
   - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the
@@ -69,9 +69,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
-  `param_str` carries), `ENTER_MY_WORLD`, `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`,
-  `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`, `GAME_TIME_TICK` (official
-  `isGameTimeTickParamMatch`).
+  `param_str` carries, or the scene dummy point it names), `ENTER_MY_WORLD`,
+  `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
+  `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`).
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -136,8 +136,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     already charged when the step starts.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point; a talk the main
-  owns counts its finish execs.
+  needs a plugin this build lacks; a talk the main owns counts its finish execs.
 - `giving.rs`: Quest givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `deactivate`, pure `check_offer` (exact, group and vague group), `ItemGivingReq` in official
   order (each item line checked for a repeat, then a zero count), the `ITEM_GIVING_ACTIVED` and
@@ -164,17 +163,18 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
-- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
+- `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh and picture repair,
+  the daily reset of
   `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of
   personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
 - `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
-  update), finish and fail with post quests and the chapter end, remove (its scene range
-  dropped), parent finish with the child states recorded, parent fail and cancel that drop the
-  parent, rollback of a rewind step, `settle` (official `checkAndUpdateState`), every state change
-  as a content event, and the `Login` refresh that refreshes contents, clears the last dungeon
-  settles, accepts entrances and children whose conds hold, and `start_all` (official
-  `tryStartAllQuest`, at login and on every level-up).
+  update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
+  child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
+  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step,
+  `settle` (official `checkAndUpdateState`), every state change as a content event, and the
+  `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
+  `start_all` (official `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
   - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest
@@ -222,7 +222,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene, group reach and current dungeon reads the seam installs.
+  current avatar on scene, group reach, current dungeon and dummy point reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.

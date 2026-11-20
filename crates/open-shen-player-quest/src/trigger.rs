@@ -80,6 +80,12 @@ pub enum QuestTrigger {
     FailDungeon {
         dungeon_id: DungeonId,
     },
+    /// Group Lua's `NotifyQuestWorktopSelection`, to the context's player.
+    WorktopSelect {
+        scene_id: SceneId,
+        group_id: GroupId,
+        config_id: ConfigId,
+    },
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.

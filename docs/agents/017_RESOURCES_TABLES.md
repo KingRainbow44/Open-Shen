@@ -539,8 +539,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `world_level` with key 0 valid, the official map key, holding `player_level_upper_limit`,
   `unlock_player_level` and `unlock_main_quest_id` (the world level 9 row's obfuscated
   `BAGMALDCNHD: true` is not read, rule 3; its meaning is unknown, 054); `ProfilePictureRow` `id`,
-  `unlock_param` (the unlock type is the obfuscated `FBFBNKHLFAO`, not read until 018's map names
-  it, so `unlock_param` is never read alone: the two default pictures carry none);
+  `unlock_type` (`ProfilePictureUnlockType`) and `unlock_param`; the 7.2 dump keeps the unlock type
+  under the obfuscated `FBFBNKHLFAO`, read through a serde alias until 018's map names it
+  `unlockType` (an exception to rule 3, agent: its values are the self-naming
+  `PROFILE_PICTURE_UNLOCK_BY_*`);
   `OverflowTransformRow` keyed by `transform_id` (an `ItemId`) with `transform_base_count` (018's
   `LMHOIAPIKIF`) and `transform_results` as `ItemCount`s, empty entries dropped as the official
   loader does; `AvatarHeroEntityRow` `avatar_id`.
@@ -1122,6 +1124,11 @@ In-game checks:
   and `SceneRow::is_transient_dungeon` (a `SCENE_DUNGEON` row without
   `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`) for 039's tags and 057's points. Fixture, unit and real
   pack tests assert both.
+- [11-19-2026] (21:48:50) From 054 (`fix/player-core-profile-pictures`): `ProfilePictureRow`
+  gains `unlock_type` (`ProfilePictureUnlockType`), read from the obfuscated `FBFBNKHLFAO` through
+  a serde alias as the rule 3 exception written above, and `ItemUseOp` gains `GainNameCard` and
+  `UnlockProfilePicture`. Tests: `a_7_2_profile_picture_row_reads_its_obfuscated_unlock_type`, and
+  the real pack player and material tests (the 7.2 counts by unlock type, 210001 and 320001).
 - [11-19-2026] (21:57:00) 056 now names the depot's group field `skillDepotAbilityGroup`, as 7.2 spells it; the
   "056's `abilityGroup`" above predates that.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries

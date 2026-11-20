@@ -215,7 +215,9 @@ pub fn scene_gadget_info(world: &World, gadget: Entity) -> Option<SceneGadgetInf
 
 `spawn_gadget`:
 
-1. `GadgetRow` must exist (`SpawnError::UnknownGadget`).
+1. `GadgetRow` must exist (`SpawnError::UnknownGadget`). A script gadget whose
+   `GadgetPropExcelConfigData` row has no curve at its level is refused
+   (`SpawnError::NoGadgetCurve`, official `Gadget::init` failing in `assignProp`).
 2. Spawn the entity with `Gadget`, `GadgetStateComp`, `Interactable`, `CreatureLevel` and the
    kind component from the classification above.
 3. `spawn_entities(world, vec![(Some(entity), SpawnSpec { scene, category: Gadget, transform,
@@ -854,10 +856,18 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `(int)(1000 * waitTime)`, each point's `to_next_ms` is `(int)(distance * 1000 / velocity)` of
   the next point (the next index wraps), and `total_ms` sums `wait + to_next` over every point of a
   `Loop` or `Reciprocate` route and over all but the last of a `OneWay` one. A waypoint below
-  `targetVelocity` 1.19e-7 fails official's init; that route, or one with no points, is treated as
-  undefined here (agent: official keeps the half-built route, which never advances, and no 7.1-era
-  platform script or `SetPlatformRouteId` names such a route). A `Config` platform has a route
-  only when the row exists: `route_id` 0, an undefined id or a failed init is `UnknownRoute`; the
+  `targetVelocity` 1.19e-7 fails official's init, and so does a route with no points; official
+  keeps that route half built (human, 2026-11-19: "follow official"), and so does `SimRoute`
+  (`half_built`): only the points before the failing one, unreversed and unmirrored, every
+  `to_next_ms` and `total_ms` 0, so a start still travels the temp route to point `start_index`
+  and then stays there. A simulation whose `start_index` is not a point fails (`failed`): an update
+  then writes and moves nothing and arms no timer, and a stop still stops and sends its notify
+  without touching index, times or position. A half built route keeps `route_id` in
+  `platform_info`; `set_route` to one keeps the id and the route but is refused with nothing sent
+  (official `initRouteState` returns -1 there); `last_point` does not move to it; and
+  `set_route_index_to_next` sets 0 (a half built point's `route_index`), or refuses on no next
+  point. A `Config` platform has a route
+  only when the row exists: `route_id` 0 or an undefined id is `UnknownRoute`; the
   route is looked up by the gadget's scene on each use, not kept on `Platform`. `from` starts at
   the script position; a restored platform with a saved route, or a flow disk platform under
   `MOVING_PLATFORM_USE_CONFIG`, spawns at point `route_index` of its scene route (official
@@ -888,8 +898,11 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   (official `checkReachTriggerAndCheckStop`), then stops the platform when a `reachStop` point was
   reached; `first_trigger_remains` clears once anything was recorded or stopped. Both events go to
   the gadget's group: `source_eid`, `source_name` the config id as text, `param1` the config id,
-  `param2` the route id, `param3` the point index (official `triggerReachEvent`), queued, so the
-  stop notify goes out before the triggers' effects (agent; official runs the triggers first).
+  `param2` the route id, `param3` the point index (official `triggerReachEvent`), run at once
+  through 046's `raise_now` (official `Group::handleEvent`), so the triggers' effects go out
+  before the stop notify (human, 2026-11-19: official order). Inside a Lua call they still queue,
+  as official queues an event for a group already handling one; for another group official runs
+  it at once, which is not ported.
   Every view entry runs this update, as official `onEnterPlayerView`, so a restored running
   platform arms its reach timer on first view; a view exit runs it too (official
   `onExitPlayerView`), only while the platform is still placed in its scene's sight: a despawn
@@ -974,8 +987,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `target_eid`, `param1` to `param3` from the first three of `param_list`, and the sender's
   `uid`, and goes to the source's group. `AVATAR_NEAR_PLATFORM` overwrites `param1` with the
   source's config id. `PLATFORM_ARRIVAL` needs a monster on a point array route (official
-  `Monster::getMonsterRoute`), which nothing builds yet, so it is dropped with a log, as official
-  drops one whose monster has no route.
+  `Monster::getMonsterRoute`) whose point at `param1` has a reach event, read through 046's
+  `MemberBuilders::arrival_point` (049's `MonsterRoute`); it then carries `param1` the config id,
+  `param2` the point array id and `param3` the point id. Anything else is dropped with a log.
 
 ### Gears (`gear.rs`)
 
@@ -1376,7 +1390,7 @@ Unit tests:
   `interact_distance_reads_both_const_rows`, `interact_distance_falls_back_to_50_without_the_row`,
   `the_reject_log_flushes_on_the_first_record_then_once_per_interval`,
   `the_beyond_log_aggregate_flushes_only_within_its_window_limit`,
-  `plan_changes_nothing_in_the_world`, `a_start_op_plans_no_reward`,
+  `a_start_op_plans_no_reward`,
   `an_unbuilt_interact_condition_refuses_the_interaction`.
 - `chest.rs`: `a_locked_chest_answers_chest_is_locked`, `a_guest_cannot_open_the_hosts_chest`,
   `opening_a_chest_records_it_and_raises_any_gadget_die`,
@@ -1699,9 +1713,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   seelie stays at its first waiting point. Keep official `startMove` (agent, until simulation), or
   treat a client `AVATAR_NEAR_PLATFORM` as the source platform stopped at point `param3`, so the
   next script start sends its start notify from there?
-- `plan_changes_nothing_in_the_world` (Tests): `plan` takes `&World` and no world state here has
-  interior mutability, so the compiler proves it and testing.md says to write nothing for that.
-  Drop it from the Tests list (agent), or write it anyway?
+- Answered (human, 11-19-2026): `plan_changes_nothing_in_the_world` is dropped from the Tests
+  list; the compiler proves it (`plan` takes `&World`).
 - Where does a community-collected drop for a bare chest go? 018's build has no script overlay
   (018 open question), so `docs/wiki/missing-resources/chest-drops.md` names the field to fill
   but no file that survives a pack rebuild.
@@ -2154,7 +2167,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   line above: a group gadget spawns at `group_spawn_level` (official `Group::createGadget` lifts
   the script level by the owner's world level through `getAdjustedLevel`, as monsters), so only
   a level-less gadget at world level 0, in a dungeon or in a group ignoring the world level keeps
-  level 0 and gets no props; the group revise level is still not kept. A gadget death drop rolls
+  level 0 and gets no props (refused since, see 11-20-2026); the group revise level is still not
+  kept. A gadget death drop rolls
   at each owner's level, not the scene owner's (official `dropItemsForPlayers`). A script kill
   followed by a create of the same config in one action no longer records the new gadget dead.
   The ore vein does not break on this branch: its 7.2 config has 99999 HP and breaks when the
@@ -2205,3 +2219,38 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   notify through `InfoHooks::avatar_left`. The 7.2 id allocator was read: the human's 0x300000
   mark is peer 1 plus a networked bit, so no mark is required (Open questions). 4 tests added and
   3 extended, each seen failing first but the destroy's check that its creator gets no disappear.
+- [11-20-2026] (00:45:02) Human answer (2026-11-19): `plan_changes_nothing_in_the_world` is
+  dropped from the Tests list, never written.
+- [11-20-2026] (00:58:10) Human answer (2026-11-19) on the platform reach order, "official
+  order": `check_reach` raises `PLATFORM_REACH_POINT` and `PLATFORM_ARRIVAL` through 046's new
+  `raise_now`, so a reach stop's triggers run before `stop` sends `PlatformStopRouteNotify`. Test
+  `a_reach_stop_runs_its_triggers_before_the_stop_notify` (with a `RecordSent` probe in
+  `testing.rs`), seen failing first.
+- [11-20-2026] (00:59:30) Human answer (2026-11-19) on a route that fails official init, "follow
+  official (keep it half-built)": `SimRoute::new` always builds, half built on a too slow
+  waypoint or no points; `simulate` reports `failed` on a missing point, which `update` and `stop`
+  honour as official; `set_route`, `last_point` and `set_route_index_to_next` follow official
+  `initRouteState` and `getNextPoint`. Tests
+  `a_half_built_route_travels_to_its_point_then_stays_there`,
+  `an_empty_route_starts_and_stops_without_moving` and
+  `a_change_to_a_half_built_route_keeps_it_and_sends_nothing`, seen failing first, and
+  `a_still_waypoint_leaves_the_route_half_built_with_the_points_before_it`.
+- [11-20-2026] (01:02:10) Human answer (2026-11-19) on level-less script gadgets, "follow
+  official, refuse to spawn": official `Gadget::init` fails when `assignProp` finds no
+  `GadgetCurveExcelConfigData` curve at the level for a `GadgetPropExcelConfigData` row
+  ("findCurveInfo hp fails"), so world-combat's `gadget_combat` is now `None` there and
+  `spawn_gadget` refuses a script gadget with `SpawnError::NoGadgetCurve` (046 logs it and the
+  member stays out). Other spawns (drops, client gadgets) still spawn without props, though
+  official refuses those too. The 561 pack gadgets this hits are listed in
+  `docs/wiki/missing-resources/gadget-levels.md`, written by the `missing_chest_drops` example.
+  Test `a_script_gadget_without_a_curve_at_its_level_is_refused`, seen failing first. In-game
+  check recorded unticked on `gadget.rs`; not run.
+- [11-20-2026] (01:05:41) Human answer (2026-11-19) on the drop range: recover official
+  `getDropSurroundPlayers`' range and build surround drops. Not recoverable: it reads
+  `ConstValueExcelConfigMgr::getKillDropSightRange()`, whose body and member the 3.4 decompile
+  lacks, and neither the 3.4 const names nor the 7.2 `ConstValueExcelConfigData` rows hold it.
+  Surround drops are not built (no guessed range); the finding is under
+  `079#drop-landing-and-spread-constants`. Found for when the value lands: each scene player whose
+  current avatar is strictly within the range in 3D gets a separate roll seen by them only, the
+  same way the owners loop of `drop_for` already does; callers are `Monster::dropDie`,
+  `Monster::dropChangeHp`, `Gadget::dropDie` and `ChestComp::interact` (dungeons only).

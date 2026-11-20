@@ -121,10 +121,10 @@ and info hooks, and the moderation callout.
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group, the current avatar on scene, a group in reach, the current dungeon),
-  `EnteredScene` (a dungeon scene's also as `EnterDungeon`), `DungeonSettled` (`FinishDungeon`
-  or `FailDungeon` per player), `SkillSucceeded` (not the caster's normal attack) and
-  `AvatarSkillStarted` (the owner) as `Skill`,
+  scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a
+  scene dummy point's position), `EnteredScene` (a dungeon scene's also as `EnterDungeon`),
+  `DungeonSettled` (`FinishDungeon` or `FailDungeon` per player), `SkillSucceeded` (not the
+  caster's normal attack) and `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),

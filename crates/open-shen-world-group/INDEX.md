@@ -29,8 +29,8 @@ and the save parts.
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
 - `src/error.rs`: `GroupError`.
-- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, and the published
-  events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
+- `src/event.rs`: `GroupEvent`, `GroupTarget`, `raise` and the queued dispatch, `raise_now`
+  (at once outside Lua), and the published events `GroupTriggerFired`, `GroupMonstersCleared`, `GroupsReplaced`, `PlayerEnteredRegion`.
 - `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`.
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`).
@@ -70,19 +70,34 @@ and the save parts.
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
   per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
-  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
-  dropped: a monster's route is held in world-gadget, above this crate).
+  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
+  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
   `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
-  flow group save, and the saved live monsters respawned outside the suite at load.
+  flow group save, and the saved live monsters (pool tide monsters left out, as official
+  `toBin`) respawned outside the suite at load.
   - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
     (a camp's reinforcement wave); walk away until the group unloads and come back; the created
     monster is there again unless it was killed.
   - [ ] **In-game:** open a common chest, walk out of range until its group unloads, return; the
     chest stays opened. Log out and in; it is still opened.
+- `src/pool_tide.rs`: Pool monster tides (official `PoolMonsterTideComp`): `MonsterPools` and
+  `load_monster_pools` (scene 3's pool file), `PoolMonsterTides`, `FromMonsterPool` (no save
+  keeps such a monster), `pool_candidates` (pool monsters bound to free group points by tag),
+  `PoolFill` (official `FILL_ON_DEATH` and `FILL_ON_TIMER`), `PoolFillTimer` (the 1 s check
+  while a timer tide is held), `pool_fill_plan`, `start_pool_tide`, `finish_pool_tide`,
+  `clear_pool_tide`, `pause_pool_tide`, `resume_pool_tide` (a timer tide's pause does not count
+  towards its next fill), pool tide deaths.
+  - [ ] **In-game:** with gallery 12002 open, pick the start option at group 133007088 (scene 3,
+    near x 2856, z -27); each wave's pool monsters appear on the group's tagged points, and
+    killing them brings more until the wave's total has spawned.
+  - [ ] **In-game:** in the mushroom battle activity (scene 47101, group 247101001), reach a wave
+    on pool 36002; three monsters appear, a kill brings none early, and up to three more appear
+    every 60 s until five have spawned. Whether the 7.2 client can open the activity is
+    unverified.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
@@ -101,7 +116,7 @@ and the save parts.
 - `src/scripts.rs`: `SceneScripts`, `SceneGroups`, `GroupLoadMesh` (the official static group
   load mesh, `normal_cell` for weather lookups), `MemberLevels`, `load_scene_scripts` on the
   startup `Vm` and its forks.
-- `src/spawn.rs`: `SpawnSpec`, `SpawnSource`, `MemberBuilders` (048's seam, with gadget state
+- `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
   the appear), `remove_member`; regions are built here.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
@@ -118,10 +133,10 @@ and the save parts.
   - [ ] **In-game:** kill the hilichurls guarding a locked chest; the chest unlocks (state change
     visible) and can be opened.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, Lua probes.
-- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan`, `start_tide` (an index is refused until it
-  finished with no member alive; a total of 0 never ends), `finish_tide` (official
-  `finishMonsterTide`), `kill_tide` (official `delMonsterTide`, members leave without a death),
-  tide deaths.
+- `src/tide.rs`: `MonsterTides`, `tide_spawn_plan` (skips ids any live monster member holds),
+  `start_tide` (an index is refused until it finished with no member alive; a total of 0 never
+  ends), `finish_tide` (official `finishMonsterTide`), `kill_tide` (official `delMonsterTide`,
+  members leave without a death), tide deaths.
 - `src/timer.rs`: `ScriptTimers`, group timers and millisecond time axes on the scene clock.
   - [ ] **In-game:** start a timed puzzle (torch puzzle); the timer gadget expires and the torches
     reset when the time runs out.

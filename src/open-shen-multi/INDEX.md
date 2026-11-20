@@ -36,13 +36,12 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps, chat history and text limit, `friend_caps_at_ask`) and `[multi.match]`
-  (`MatchConfig`: the official match timings), `load_config` and its checks; `[broker]
-  heartbeat_interval_ms` as `heartbeat_interval`.
-  - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
-    7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
-    (`200, 50, 50, 30, 50, 10`) it matches.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail, social
+  blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
+  `friend_caps_at_ask`) and `[multi.match]` (`MatchConfig`: the official match timings),
+  `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
+  `[resources]` as `resources`.
+- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
+  and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, node presence with the `services` and `partitions` endpoints) and
   `MultiError`.
@@ -50,17 +49,26 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
     Mail partition Partition(0)" and the first stays live.
+- `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
+  ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
+  cap `[multi.social]` sets left unread; `MissingConst`; `DungeonPlayers` (2 for a
+  `DUNGEON_CHESS` match, else 4); the real-pack test of the 7.2 caps, the chess size and the chat
+  length.
+  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
+    200 as its cap next to the count.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
-- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player find) that
+- `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
   refuses callers outside dbgate's lists, with failing saves, refused or unanswered appends, and
   the `Fixture` around a `MailService`; the social tests use its dbgate too.
 - `src/mail/global.rs`: `GlobalMail`, its window, creation filter, revoked tombstone and the
   copy a mailbox takes (expiring at the window's end), and `next_id` (above every stored id,
   never behind the clock).
 - `src/mail/mailbox.rs`: The pure mailbox rules: `Mailbox`, `Mail`, `NewMail`, ids, the text
-  limits, the cap, the byte budget and making room, expiry, global delivery with its cursor,
-  updates, the claim states and `insert_from_op`.
+  limits, the item caps (20 for admin and global sends as official muip, 50 for game mails and a
+  stored global reloaded), the
+  mailbox cap, the byte budget and making room, expiry, global delivery with its cursor, updates,
+  the claim states and `insert_from_op`.
 - `src/mail/mod.rs`: `start`: serves the mail subjects of each served partition (global send and
   revoke on partition 0) and runs the global-changed follower, the retry task and the slot sweep.
 - `src/mail/retry.rs`: The stuck-claim task: resends each `Claiming` claim's append under its
@@ -68,15 +76,20 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** claim a mail's items, kill the game server before the next save, log in
     again; the items are in the bag once and the mail shows as claimed.
 - `src/mail/service.rs`: `MailService`: the partition owner check, list, update, claim (append
-  through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` and
-  the mail limit retcodes, offline op duplicates), global send (refusing a copy no mailbox can
-  hold) and tombstone revoke, write-through saves and `NewMailNotify` pushes.
+  through dbgate, retries, put back on a refusal, partial answers), send (`PLAYER_NOT_EXIST` from
+  dbgate's `player.exists`, so a player not yet saved gets the mail, and the mail limit retcodes,
+  offline op duplicates), global send (refusing a copy no mailbox can hold) and tombstone revoke,
+  write-through saves and `NewMailNotify` pushes.
   - [ ] **In-game:** send a mail with two items to an online player through admin; the mail icon
     badge appears without relogging, and claiming adds both items to the bag.
   - [ ] **In-game:** claim an unstarred mail's items, then reopen the mailbox; the mail shows as
     read and the unread badge drops; a starred mail stays unread.
   - [ ] **In-game:** send a global mail through admin; an existing account receives it at next
     login, and an account created afterwards does not.
+  - [ ] **In-game:** create an account and log in, then before its first save send it a text mail
+    through admin; the send succeeds and the mailbox lists it.
+  - [ ] **In-game:** send a mail with 21 items through admin; it is refused with
+    `MAIL_ITEM_NUM_EXCEED`. With 20 items it arrives and claiming adds all twenty.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/matching/bin.rs`: `MatchKind`, `RemoveReason` and `MatchPlayer` from and to `multi.proto`,
   and `notifies`, each effect as one `MatchResultNotify` per player it concerns.
@@ -87,8 +100,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general and
   card game) with their confirm, dismissal and AI seat; `MatchEffect`, `RemoveReason`,
   `MatchError`.
-- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, the other kinds
-  refused until their table data or duel host exists; a pool left idle dropped after each pass),
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, sized by
+  `DungeonPlayers`, the other kinds refused until their table data or duel host exists; a pool
+  left idle dropped after each pass),
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
@@ -97,6 +111,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     host opens the domain team at the entrance, and all three enter together.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription. In
     the same setup, C declines; C's matching stops and the host keeps matching.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Clients A, B, C each start co-op matching for the same `DUNGEON_CHESS` domain; only one guest
+    is offered to the host, and the third player waits for another match.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and
@@ -133,7 +150,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   grouped by owning partition.
 - `src/social/chat.rs`: `ChatKey` (the pair, stored under the lower uid), `ChatSeq`,
   `ChatMessage`, `ChatBody`, `Conversation` (history trim, pages, read marks, unread counts) and
-  the text checks with their retcodes.
+  common's `check_chat_text` again with its retcodes.
 - `src/social/mod.rs`: `start`: serves the social subjects and topics of each served partition
   and runs the slot sweep.
 - `src/social/record.rs`: `SocialRecord`, `SocialLimits`, the per-record `Half` of each pair
@@ -160,6 +177,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     restarting one multi both still do.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
   and its offline players sent to the directory and the pools.
-- `tests/run.rs`: `run` on the in-process broker against a stub node: a second multi on a served
+- `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
+  crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
   partitions only.

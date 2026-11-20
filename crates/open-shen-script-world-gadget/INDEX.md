@@ -32,7 +32,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `SetGadgetTalkByConfigId` (named group only, group id 0 is -1, as official `Scene::findGroup`),
   `CreateGadgetWithGlobalValue` and `CreateGadgetByParamTable` (server global values seeded
   before the appear through world-group's `spawn_member_with_values`; every table key required,
-  at most 100 values).
+  at most 100 values), `NotifyQuestWorktopSelection` (the context player and a worktop gadget,
+  then player-quest's `WORKTOP_SELECT` trigger).
   - [ ] **In-game:** walk into sandworm region 293002 of group 133307293 (scene 3, near x -1462,
     y 60, z 5149), outside region 293003, and stay until the alert fills; `SandwormToolkit.lua`
     calls `CreateGadgetByParamTable` with `SGV_Attack_Times`, and move sandworm 293001 surfaces
@@ -79,7 +80,10 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
   `server_global_value`, seeded before the appear), `AutoMonsterTide` (world-group's
   `start_tide`; official refuses an empty list or a `max_monster_count` above the list's
   length), `PauseAutoMonsterTide`, `ContinueAutoMonster`, `EndMonsterTide` and
-  `KillMonsterTide` (group id 0 is the own group only for the kill).
+  `KillMonsterTide` (group id 0 is the own group only for the kill), and the pool tide calls
+  `AutoPoolMonsterTide` (world-group's `start_pool_tide`, the pool picked at random from the
+  list; a `fill_time` makes a timer tide, a point array is refused), `PauseAutoPoolMonsterTide`,
+  `ResumeAutoPoolMonsterTide`, `EndPoolMonsterTide` and `ClearPoolMonsterTide`.
   - [ ] **In-game:** pick option 40 on worktop 247011 of group 133101247 (scene 3, near x 1437,
     y 231, z 1214); challenge 874 starts and its `AutoMonsterTide` sends slimes three at a time.
     When the challenge ends, won or failed, `KillMonsterTide` takes the slimes still alive away
