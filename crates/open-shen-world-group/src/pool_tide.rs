@@ -10,9 +10,9 @@ use tracing::warn;
 use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::{Group, GroupMembers};
+use crate::group::Group;
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member_with_values};
-use crate::tide::TideState;
+use crate::tide::{TideState, live_monster_configs};
 
 /// Official `findMonsterPoolByPoolId` reads the main world scene's pools only.
 pub const POOL_SCENE: SceneId = SceneId(3);
@@ -135,7 +135,7 @@ pub(crate) fn pool_candidates(
     candidates
 }
 
-/// Official `checkAndAddTideMonster` on a death: round robin past ids any member holds.
+/// Official `checkAndAddTideMonster` on a death: round robin past ids a live monster holds.
 pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>) -> PoolPlan {
     let mut plan = PoolPlan {
         picks: Vec::new(),
@@ -349,11 +349,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     else {
         return;
     };
-    let taken = world
-        .get::<GroupMembers>(group)
-        .map(|members| members.0.keys().map(|(_, config)| *config).collect())
-        .unwrap_or_default();
-    let plan = pool_fill_plan(tide, &taken);
+    let plan = pool_fill_plan(tide, &live_monster_configs(world, group));
     let candidates: Vec<MonsterScript> = plan
         .picks
         .iter()

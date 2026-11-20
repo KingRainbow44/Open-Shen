@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
@@ -8,7 +8,7 @@ use tracing::warn;
 use crate::consts::EventType;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, raise};
-use crate::group::Group;
+use crate::group::{Group, GroupMembers, MemberKind};
 use crate::spawn::{RemoveMode, SpawnSource, remove_member, spawn_member};
 
 /// Official `checkAndAddTideMonster` caps one refill at this many spawns.
@@ -46,8 +46,8 @@ pub(crate) struct TidePlan {
     pub finish: bool,
 }
 
-/// Official `checkAndAddTideMonster`: round robin from `next` past live ids; total 0 is endless.
-pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
+/// Official `checkAndAddTideMonster`: round robin past ids live monsters hold; total 0 is endless.
+pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan {
     let mut plan = TidePlan {
         configs: Vec::new(),
         next: tide.next,
@@ -65,7 +65,7 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
             plan.finish = true;
             break;
         }
-        let Some(index) = next_free_config(tide, &plan) else {
+        let Some(index) = next_free_config(tide, &plan, taken) else {
             break;
         };
         plan.configs.push(tide.configs[index]);
@@ -77,12 +77,18 @@ pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan {
     plan
 }
 
-fn next_free_config(tide: &MonsterTide, plan: &TidePlan) -> Option<usize> {
+fn next_free_config(
+    tide: &MonsterTide,
+    plan: &TidePlan,
+    taken: &BTreeSet<ConfigId>,
+) -> Option<usize> {
     (0..tide.configs.len())
         .map(|delta| (plan.next + delta) % tide.configs.len())
         .find(|index| {
             let config = tide.configs[*index];
-            !tide.alive.contains_key(&config) && !plan.configs.contains(&config)
+            !tide.alive.contains_key(&config)
+                && !taken.contains(&config)
+                && !plan.configs.contains(&config)
         })
 }
 
@@ -230,7 +236,7 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     else {
         return;
     };
-    let plan = tide_spawn_plan(tide);
+    let plan = tide_spawn_plan(tide, &live_monster_configs(world, group));
     let Some(group_ref) = world.get::<Group>(group) else {
         return;
     };
@@ -295,6 +301,19 @@ fn fill(world: &mut World, group: Entity, index: u32) {
     }
 }
 
+/// Official `findEntityByConfigId<Monster>`: ids a live monster member holds, a tide's own too.
+pub(crate) fn live_monster_configs(world: &World, group: Entity) -> BTreeSet<ConfigId> {
+    world
+        .get::<GroupMembers>(group)
+        .map(|members| {
+            members
+                .of_kind(MemberKind::Monster)
+                .map(|(config, _)| config)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn raise_tide(world: &mut World, group: Entity, kind: EventType, source_name: &str, param1: i64) {
     let evt = ScriptEvent {
         source_name: source_name.to_owned(),
@@ -329,13 +348,17 @@ mod tests {
     #[test]
     fn tide_spawn_plan_fills_up_to_max_alive_when_below_min() {
         let mut running = tide(&[1, 2, 3, 4], 10, 2, 3);
-        let plan = tide_spawn_plan(&running);
+        let plan = tide_spawn_plan(&running, &BTreeSet::new());
         assert_eq!(ids(&plan), [1, 2, 3]);
         assert_eq!(plan.next, 3);
 
         running.alive.insert(ConfigId(1), Entity::PLACEHOLDER);
         running.alive.insert(ConfigId(2), Entity::PLACEHOLDER);
-        assert!(tide_spawn_plan(&running).configs.is_empty());
+        assert!(
+            tide_spawn_plan(&running, &BTreeSet::new())
+                .configs
+                .is_empty()
+        );
     }
 
     #[test]
@@ -343,18 +366,31 @@ mod tests {
         let mut running = tide(&[1, 2, 3], 10, 3, 3);
         running.alive.insert(ConfigId(2), Entity::PLACEHOLDER);
         running.next = 1;
-        let plan = tide_spawn_plan(&running);
+        let plan = tide_spawn_plan(&running, &BTreeSet::new());
         assert_eq!(ids(&plan), [3, 1]);
         assert_eq!(plan.next, 1);
+    }
+
+    #[test]
+    fn tide_spawn_plan_skips_config_ids_another_live_monster_holds() {
+        let running = tide(&[1, 2, 3], 10, 2, 2);
+        let taken = BTreeSet::from([ConfigId(1)]);
+        let plan = tide_spawn_plan(&running, &taken);
+        assert_eq!(ids(&plan), [2, 3]);
+        assert_eq!(plan.next, 0);
     }
 
     #[test]
     fn tide_spawn_plan_stops_at_the_total() {
         let mut running = tide(&[1, 2, 3], 5, 3, 3);
         running.created = 4;
-        assert_eq!(ids(&tide_spawn_plan(&running)), [1]);
+        assert_eq!(ids(&tide_spawn_plan(&running, &BTreeSet::new())), [1]);
         running.state = TideState::Paused;
-        assert!(tide_spawn_plan(&running).configs.is_empty());
+        assert!(
+            tide_spawn_plan(&running, &BTreeSet::new())
+                .configs
+                .is_empty()
+        );
     }
 
     #[test]
@@ -362,22 +398,26 @@ mod tests {
         let mut running = tide(&[1, 2, 3], 3, 2, 2);
         running.created = 2;
         running.alive.insert(ConfigId(1), Entity::PLACEHOLDER);
-        let refill = tide_spawn_plan(&running);
+        let refill = tide_spawn_plan(&running, &BTreeSet::new());
         assert_eq!((ids(&refill), refill.finish), (vec![2], false));
 
         running.created = 3;
-        assert!(tide_spawn_plan(&running).finish);
-        assert!(tide_spawn_plan(&running).configs.is_empty());
+        assert!(tide_spawn_plan(&running, &BTreeSet::new()).finish);
+        assert!(
+            tide_spawn_plan(&running, &BTreeSet::new())
+                .configs
+                .is_empty()
+        );
 
         running.alive.insert(ConfigId(2), Entity::PLACEHOLDER);
-        assert!(!tide_spawn_plan(&running).finish);
+        assert!(!tide_spawn_plan(&running, &BTreeSet::new()).finish);
     }
 
     #[test]
     fn tide_spawn_plan_has_no_cap_when_the_total_is_zero() {
         let mut infinite = tide(&[1, 2], 0, 1, 1);
         infinite.created = 1000;
-        assert_eq!(ids(&tide_spawn_plan(&infinite)), [1]);
+        assert_eq!(ids(&tide_spawn_plan(&infinite, &BTreeSet::new())), [1]);
     }
 
     const GROUP: &str = r#"
