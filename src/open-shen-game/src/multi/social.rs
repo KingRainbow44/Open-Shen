@@ -2,13 +2,17 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use open_shen_ecs::prelude::{Entity, PlayerIndex, PlayerPhase, PlayerUid, Registrar, World};
+use open_shen_ecs::prelude::{
+    Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
+    With, World,
+};
 use open_shen_feature_social::call::{
     self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
     SocialReply, SocialRequest,
 };
 use open_shen_feature_social::profile;
 use open_shen_feature_social::showcase::ShowcaseChanged;
+use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::proto::{
@@ -25,12 +29,19 @@ use super::{ServerCalls, calls};
 /// Multi's cap on the uids of one `brief.get`.
 const BRIEFS_PER_CALL: usize = 100;
 
+/// Runtime only: the brief changed this settle and goes out once after it.
+#[derive(Component)]
+struct BriefChanged;
+
 pub(crate) fn register(r: &mut Registrar) {
     r.on_intent(social_call);
     r.on_event::<ShowcaseChanged>(on_showcase_changed);
     r.on_event::<PlayerEvent>(on_player_event);
     r.on_player(PlayerPhase::Login, publish_brief);
     r.on_player(PlayerPhase::Leaving, publish_brief);
+    r.react(|schedule| {
+        schedule.add_systems(publish_changed_briefs.in_set(Phase::Player));
+    });
 }
 
 fn social_call(world: &mut World, call: SocialCall) {
@@ -318,7 +329,7 @@ pub(crate) fn social_push(push: social_push_notify::Push) -> Option<SocialPush> 
 
 fn on_showcase_changed(world: &mut World, changed: &ShowcaseChanged) {
     if let Some(player) = world.resource::<PlayerIndex>().get(changed.uid) {
-        publish_brief(world, player);
+        mark_changed(world, player);
     }
 }
 
@@ -328,9 +339,28 @@ fn on_player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::ProfileChanged { .. }
             | PlayerEventKind::LevelUp { .. }
             | PlayerEventKind::WorldLevelChanged { .. }
+            | PlayerEventKind::PropChanged {
+                prop: PlayerProp::MpSettingType,
+                ..
+            }
     );
     if republish {
-        publish_brief(world, event.player);
+        mark_changed(world, event.player);
+    }
+}
+
+fn mark_changed(world: &mut World, player: Entity) {
+    if let Ok(mut player) = world.get_entity_mut(player) {
+        player.insert(BriefChanged);
+    }
+}
+
+/// Once per settle, so a level-up and its new world level go out in one brief.
+fn publish_changed_briefs(world: &mut World) {
+    let mut changed = world.query_filtered::<Entity, With<BriefChanged>>();
+    let players: Vec<Entity> = changed.iter(world).collect();
+    for player in players {
+        publish_brief(world, player);
     }
 }
 
@@ -339,6 +369,7 @@ fn publish_brief(world: &mut World, player: Entity) {
     let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
         return;
     };
+    world.entity_mut(player).remove::<BriefChanged>();
     let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
         return;
     };
