@@ -276,6 +276,11 @@ pub struct Boosted {
     pub queues: Vec<CompoundQueueData>,
 }
 
+pub struct CompoundTakeAll {
+    pub taken: Vec<ItemCount>,
+    pub failed: Vec<Retcode>,
+}
+
 pub fn is_unlocked(world: &World, player: Entity, row: &CompoundRow) -> bool;
 pub fn ready(queue: &VecDeque<u32>, now: u32) -> u32;
 pub fn queue_data(compound_id: u32, queue: &VecDeque<u32>, now: u32) -> CompoundQueueData;
@@ -283,7 +288,7 @@ pub fn enqueue(world: &mut World, player: Entity, req: &PlayerCompoundMaterialRe
     -> Result<CompoundQueueData, Retcode>;
 pub fn take(world: &mut World, player: Entity, group_id: u32, compound_id: u32)
     -> Result<Vec<ItemCount>, Retcode>;
-pub fn take_all(world: &mut World, player: Entity) -> Result<Vec<ItemCount>, Retcode>;
+pub fn take_all(world: &mut World, player: Entity) -> Result<CompoundTakeAll, Retcode>;
 pub fn boost(world: &mut World, player: Entity, req: &PlayerCompoundMaterialBoostReq)
     -> Result<Boosted, Retcode>;
 ```
@@ -299,13 +304,14 @@ pub fn boost(world: &mut World, player: Entity, req: &PlayerCompoundMaterialBoos
   `internalTakeCompoundOutput`. Nothing ready: `COMPOUND_NOT_FINISH`. Grants `outputVec * ready`
   (a `COMPOUND_RANDOM_COOK` row instead calls `drop::roll` once with `count` = ready and the
   player's level).
-- `take_all` (`TakeCompoundOutputReq.is_claim_all`, 7.2 only): the same take over every compound
-  the player has queued, all or nothing, so unfinished items stay queued; nothing ready is
-  `COMPOUND_NOT_FINISH`. The flag wins over the group and compound ids, which the 7.2 client
-  leaves 0. Official 3.4 has no claim-all; it reuses `internalTakeCompoundOutput`'s loop, checks
-  and retcodes over the wider id set (agent). Every random row taken rolls its own drop, where
-  official rolls one only when the id set is that single row: a multi-id set would otherwise
-  drain a random queue for nothing (agent; no 7.2 group mixes the two types).
+- `take_all` (`TakeCompoundOutputReq.is_claim_all`, 7.2 only), shaped like the forge `take_all`:
+  `take(0, id)` on each compound with a ready item, in id order, so unfinished items stay queued
+  and a random row is always the lone id official rolls. Each refused take (a full bag, a queued
+  id whose row left the pack) adds its retcode to `CompoundTakeAll::failed`, sent as
+  `TakeCompoundOutputRsp.retcode_list`, and the rest are still taken; the response retcode stays
+  0. Only nothing ready at all is `COMPOUND_NOT_FINISH`. The flag wins over the group and compound
+  ids, which the 7.2 client leaves 0. Official 3.4 has no claim-all, so the loop, the per-compound
+  retcodes and `item_list` merged by item id are agent picks.
 - `boost` (`PlayerCompoundMaterialBoostReq`): needs the `CONST_VALUE_COMPOUND_BOOST_ITEM_ID` key
   item (`COMPOUND_BOOST_ITEM_NOT_EXIST`); the `CompoundBoost` row keyed by the consumed item gives
   `boostTime` seconds per item. Pays `consume_material_count`, subtracts `boostTime * count`
@@ -629,6 +635,8 @@ Unit tests, next to the code:
   `claiming_all_takes_every_finished_output_and_leaves_unfinished_items`,
   `claiming_all_with_nothing_finished_fails_with_not_finish`,
   `claiming_all_rolls_a_ready_random_compound_beside_the_others`,
+  `claiming_all_takes_the_rest_when_one_compound_is_refused`,
+  `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`,
   `an_unknown_group_is_not_found_config`, `boosting_never_moves_an_item_before_now`,
   `a_partial_boost_shortens_the_waiting_items_and_takes_nothing`,
   `boosting_without_the_boost_item_is_refused`,
@@ -692,6 +700,9 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
   shows one ready and one waiting, not the reverse (base field order of `CompoundQueueData`).
 - [ ] **In-game:** at a cooking pot, finish two batches of different processed items and press
   claim all; both outputs enter the bag in one response.
+- [ ] **In-game:** finish a batch of raw meat and one of fowl at the cooking pot, give yourself raw
+  meat up to its stack limit and press claim all; the fowl enters the bag, the raw meat stays
+  ready in the pot and the client shows one bag-full message.
 - [ ] **In-game:** start forging enhancement ores at the blacksmith, log out, wait past the shown
   time, log in; the queue shows finished and claiming grants the ores.
 - [ ] **In-game:** cancel a forge before it finishes; materials and mora come back.
@@ -762,7 +773,13 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 
 ## Open questions
 
-None.
+1. Does the 7.2 client show each `TakeCompoundOutputRsp.retcode_list` entry (7.2 field 11) as a
+   retcode message? It is mapped from the dump name alone, the one
+   `TakeAllForgeOutputRsp.retcode_list` carries; the compound handler was not read. Agent
+   recommendation: the claim-all in-game check with one dish at its stack limit settles it.
+2. Should a claim all also send `CompoundDataNotify`? Official take never does; AstaPS sends one
+   after its claim all. Agent recommendation: not sent; add it only if the claim-all in-game check
+   shows the pot's queues stale afterwards.
 
 ## Progress
 
@@ -829,3 +846,11 @@ None.
   `claiming_all_rolls_a_ready_random_compound_beside_the_others`, seen failing on a `todo!()`
   stub first. A random row now rolls its drop wherever it is taken, not only as the lone id. The
   claim all in-game check is on the `compound.rs` index entry, unticked.
+- [11-20-2026] (12:41:47) Review fixes: `take` is back on the official rule (a random row rolls
+  only as the lone id, no strict check on an empty output, grant order kept). `take_all` now runs
+  `take` per ready compound like the forge `take_all`, returns `CompoundTakeAll` and sends refused
+  compounds' retcodes in `TakeCompoundOutputRsp.retcode_list`, which the protocol now names in
+  base and maps to 7.2 field 11 (009). Tests
+  `claiming_all_takes_the_rest_when_one_compound_is_refused` and
+  `a_lone_random_take_skips_the_strict_check_past_the_soft_kind_limit`, seen failing first. Open
+  questions 1 and 2 added; one more claim-all in-game check on `compound.rs`, unticked.
