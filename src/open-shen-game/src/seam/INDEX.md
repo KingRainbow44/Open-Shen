@@ -119,6 +119,22 @@ and info hooks, and the moderation callout.
     particles fills the burst bars.
   - [ ] **In-game:** in co-op, host and guest both hit a hilichurl until it dies; each player sees
     only their own drops.
+- `pathfinding.rs`: The `PathfindingEnterSceneReq` and `ToTheMoonEnterSceneReq` handlers, both
+  answering `SUCC` with no nav data loaded, and `QueryPathReq` and `ToTheMoonQueryPathReq`,
+  answered, once official's type and destination checks pass, with a straight line from the
+  source to the first destination (`079#scene-nav-data`).
+  - [ ] **In-game:** log in, then teleport to a waypoint in another scene; on each scene entry the
+    gate trace shows `PathfindingEnterSceneRsp` on 2340 and `ToTheMoonEnterSceneRsp` on 6179
+    answering the `PathfindingEnterSceneReq` on 2375 and `ToTheMoonEnterSceneReq` on 6191, with
+    matching client seq.
+  - [ ] **In-game:** on quest 35106, press V; the quest navigation shows, and any `QueryPathReq`
+    on 2302 in the gate trace is answered by `QueryPathRsp` on 2377 with its `query_id`.
+  - [ ] **In-game:** after entering a scene, pull a group of monsters; they still chase the avatar
+    and path around obstacles as before, and every `QueryPathReq` on 2302 in the gate trace is
+    answered by `QueryPathRsp` on 2377.
+  - [ ] **In-game:** pull a flying or swimming monster; while it chases, the gate trace shows no
+    unknown upstream cmd 6111. `ToTheMoonQueryPathReq` is unmapped in 7.2, so it would arrive
+    undecoded and unanswered; its handler can't be checked on 7.2 until it is mapped.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
   scripts hold a group, the current avatar on scene, a group in reach, the current dungeon, a

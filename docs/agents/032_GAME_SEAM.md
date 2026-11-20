@@ -1523,3 +1523,35 @@ None.
 - [11-20-2026] (05:50:01) `save::hold` calls `seam::destroy_created` when the seam is registered,
   so a disconnect inside the reconnect grace removes the entities a player created at once, as
   official `onDisconnect` does. Design in 059.
+- [11-20-2026] (03:14:58) On `feat/game-pathfinding-enter-scene`: `pathfinding.rs` answers the
+  two requests the 7.2 client sends on every scene entry, `PathfindingEnterSceneReq` (2375) with
+  `PathfindingEnterSceneRsp` (2340) and `ToTheMoonEnterSceneReq` (6191) with
+  `ToTheMoonEnterSceneRsp` (6179), both `SUCC`. Official 3.4 answers them from its pathfinding and
+  tothemoon services: retcode 0 once the scene's nav data is loaded for the player; with none,
+  `PathfindingEnterSceneRsp` carries 6001 `RETCODE_PATHFINDING_DATA_NOT_EXIST` and
+  `ToTheMoonEnterSceneRsp` -1. `SUCC` is kept on purpose, as the task asked, until the 7.2
+  client's handling of a failed retcode is recovered. No unit test: there is no logic beyond the
+  reply. 6949 stays unmapped: official 3.4's gate builds `PathfindingPingNotify` and
+  `ToTheMoonPingNotify` itself from each `PingReq` and the client never sends them, and 009
+  already names 6949 a widget request.
+- [11-20-2026] (03:29:47) Review fixes on `feat/game-pathfinding-enter-scene`: `pathfinding.rs`
+  also answers `QueryPathReq` (2302) with `QueryPathRsp` (2377) and `ToTheMoonQueryPathReq` with
+  `ToTheMoonQueryPathRsp`. `QueryPathReq` is answered on every client; `ToTheMoonQueryPathReq`
+  only on v65, v66 and v70, so a 7.2 client told `SUCC` on entry may still wait on it. Official
+  walks the scene nav mesh or voxel data (`079#scene-nav-data`); here both echo `query_id` and
+  answer `SUCC` with corners `[source, first destination]`, as Grasscutter and AstaPS do, once
+  official's type and destination checks pass (next line). Unit tested: the two reply builders.
+  The 7.2 version dump maps no `ToTheMoonQueryPathReq`; AstaPS's 7.2 opcode table names 6111 as
+  the candidate cmd id, unconfirmed against the maintainer-supplied 7.2 version dump. The
+  scene-entry in-game check now needs the replies in the gate trace, and a monster pathing check
+  is added.
+- [11-20-2026] (06:06:57) Second review fixes on `feat/game-pathfinding-enter-scene`: both path
+  queries now branch on `query_type` before any path, as official 3.4 does. `QueryPathReq`:
+  `NORMAL` needs exactly one destination and `FIRST_CAN_GO` at least one, else 6002
+  `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST`; any other type, `NONE` included, gets -1.
+  `ToTheMoonQueryPathReq`: any type but `NORMAL` gets -1; an unset destination is read as the
+  origin, as official reads it. Both failures echo `query_id` with status `FAIL`. The 7.2
+  version dump confirms `query_type` as field 9 and adds `OPTION_FIRST_CAN_GO_SUCCESS_ONLY` (3),
+  which official 3.4 lacks and so answers -1. Unit tested: one case per branch. The monster
+  pathing check now looks for an unanswered unknown cmd 6111 instead of `ToTheMoonQueryPathReq`
+  by name.
