@@ -19,7 +19,7 @@ sets, each call checked and handed to `AdminRouter`.
   `AdminServerError`.
   - [ ] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and
     `[admin.tls] dir` empty; the log shows the generated certificate's fingerprint, and
-    `open-shen-cli --endpoint https://127.0.0.1:22400 --ca <dir>/cert.pem server list` lists
+    `open-shen-cli --endpoint https://localhost:22400 --ca <dir>/cert.pem server list` lists
     the region's servers with admin among them.
 - `src/main.rs`: The binary, `open_shen_bootstrap::main` over `load_config` and `run`.
 - `src/service.rs`: `Admin`, the `AdminService` methods: the token's node check (refusals
