@@ -1,11 +1,12 @@
 //! The co-op directory publish: each player's `MpListingBin` on multi's `mp.status` topics.
 
+use std::future::Future;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use open_shen_ecs::prelude::{
     Clock, Component, Entity, Fired, IntoScheduleConfigs, Phase, PlayerCard, PlayerIndex,
-    PlayerPhase, PlayerUid, Registrar, Repeat, TimerSpec, With, World, schedule,
+    PlayerPhase, PlayerUid, Registrar, Repeat, Resource, TimerSpec, With, World, schedule,
 };
 use open_shen_proto::game::MpSettingType;
 use open_shen_protobuf::Message;
@@ -17,6 +18,7 @@ use open_shen_transport::proto::{
 use open_shen_types::Uid;
 use open_shen_world_scene::enter::LeavingWorld;
 use open_shen_world_scene::world::WorldState;
+use tokio::sync::oneshot;
 use tracing::warn;
 
 use super::ServerCalls;
@@ -29,6 +31,10 @@ static FAILURES: AtomicU32 = AtomicU32::new(0);
 /// Runtime only: the listing this player last published.
 #[derive(Component)]
 struct LastListing(MpListingBin);
+
+/// Runtime only: the world's last mp status publish, which the next one waits for.
+#[derive(Resource, Default)]
+struct LastPublish(Option<oneshot::Receiver<()>>);
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, on_login);
@@ -171,7 +177,7 @@ fn publish(world: &mut World, player: Entity, listing: MpListingBin) {
 }
 
 /// A world without `ServerCalls` is a test world with no broker, so it publishes nothing.
-fn send<M>(world: &World, uid: Uid, topic: &'static PartitionTopic<M>, message: M)
+fn send<M>(world: &mut World, uid: Uid, topic: &'static PartitionTopic<M>, message: M)
 where
     M: Message + Send + Sync + 'static,
 {
@@ -179,9 +185,13 @@ where
         return;
     };
 
+    let (done, finished) = oneshot::channel();
+    let mut last = world.get_resource_or_insert_with(LastPublish::default);
+    let previous = last.0.replace(finished);
+
     let sender = calls.clone();
     let publish = async move { sender.publish_region(uid, topic, &message).await };
-    calls.spawn_then(publish, move |_, sent| {
+    calls.spawn_then(in_turn(previous, publish, done), move |_, sent| {
         let Err(error) = sent else {
             return;
         };
@@ -192,8 +202,26 @@ where
     });
 }
 
+/// Runs `publish` once the one before it has finished; `done` drops when this one has.
+async fn in_turn<T>(
+    previous: Option<oneshot::Receiver<()>>,
+    publish: impl Future<Output = T>,
+    done: oneshot::Sender<()>,
+) -> T {
+    if let Some(previous) = previous {
+        let _ = previous.await;
+    }
+
+    let sent = publish.await;
+    drop(done);
+
+    sent
+}
+
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
@@ -247,5 +275,28 @@ mod tests {
         publish_changed(&mut world);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::REFUSE);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_publish_waits_for_the_one_before_it() {
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let record = |step: u32, delay: Duration| {
+            let order = order.clone();
+            async move {
+                tokio::time::sleep(delay).await;
+                order.lock().unwrap().push(step);
+            }
+        };
+        let (first_done, first_finished) = oneshot::channel();
+        let (second_done, _) = oneshot::channel();
+
+        let second = in_turn(Some(first_finished), record(2, Duration::ZERO), second_done);
+        let second = tokio::spawn(second);
+        let first = in_turn(None, record(1, Duration::from_millis(50)), first_done);
+        let first = tokio::spawn(first);
+        first.await.unwrap();
+        second.await.unwrap();
+
+        assert_eq!(*order.lock().unwrap(), [1, 2]);
     }
 }
