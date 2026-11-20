@@ -237,8 +237,8 @@ The response echoes the stored lists.
 `last_active_ms`, and `Showcase`: each shown avatar with its 056 `AvatarCore.level` and the
 costume of its `AvatarSceneInfo`, in display order; `stats` holds the one kind built, 1
 (`SHOW_AVATAR_DETAILS`, below).
-`PlayerBrief` has no head picture id, so a 7.2 profile picture other than an avatar does not
-reach other players yet.
+`head_picture_id` carries the worn 7.2 profile picture (054's `HeadImage.picture`); briefs fill
+`ProfilePicture` with the avatar, costume and picture ids.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -501,7 +501,8 @@ Unit tests:
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`, `an_unknown_uid_has_no_detail`,
   `days_offline_count_local_midnights_up_to_31`,
-  `only_an_offline_friend_brief_carries_its_days_offline`.
+  `only_an_offline_friend_brief_carries_its_days_offline`,
+  `friends_and_profile_cards_show_the_worn_picture_and_costume`.
 - `friends.rs` (in-process world, intents captured): `asking_yourself_answers_at_once`,
   `the_contact_cannot_be_asked_deleted_or_blocked`,
   `a_remark_over_twenty_characters_is_refused`,
@@ -548,6 +549,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   ways; each line appears once on each side, and after a relog the history pulls back in order.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the signature
   with a friend online; the friend reopens this profile and sees the new signature.
+- [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: change the profile
+  picture with a friend online; the friend's list and this profile card show the new picture.
 
 ## References
 
@@ -583,7 +586,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
   protocol repository.
-- [ ] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
+- [x] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
 - [ ] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available`: official sets
   them from the player's live co-op availability (`fillMpBriefData`,
   `onServerGetSocialDetailReq`), which 036's `PlayerBrief` does not carry.
@@ -653,3 +656,8 @@ None.
   longer resets it. Kept: days offline count from the last publish, since official
   `fillBasicBriefData` refreshes `last_login_time` on every publish too. New tests were seen
   failing first; the reworded in-game check is unticked.
+- [11-19-2026] (22:30:00) From 054 (`fix/player-core-profile-pictures`): `PlayerBrief` gains
+  `head_picture_id` (field 16, additive), filled from `HeadImage.picture`, so friend briefs and
+  profile cards carry the worn picture with the avatar and costume. Test
+  `friends_and_profile_cards_show_the_worn_picture_and_costume`, seen failing first; the new
+  in-game check is unticked.
