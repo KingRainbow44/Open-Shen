@@ -256,7 +256,9 @@ players are in the world. Changed counters notify `QuestProgressUpdateNotify`; t
 checked (`checkAndUpdateState`): finish wins over fail when both hold.
 
 Finish (`Quest::finish`, then `PlayerQuestComp::internalFinishQuest`):
-1. `state = Finished`; run `finishExec` in data order.
+1. `state = Finished`; grant the row's `gain_items` (official `quest_item_id_list` and
+   `quest_item_num_list`, `Server/QuestAccept.json` `gainItems`) through 055 `item::grant` as
+   `ActionReason::QUEST_ITEM`; run `finishExec` in data order.
 2. Notify `QuestListUpdateNotify { quest }`; emit `QuestStateChanged`.
 3. If the row has `finishParent`, push `FinishParent`.
 4. If the quest ends a chapter (`ChapterRow.end_quest_id`), set the chapter `End` and notify.
@@ -512,6 +514,8 @@ pub struct SubQuestRow {
     pub finish_parent: bool, pub fail_parent: bool,
     pub is_rewind: bool, pub is_mp_block: bool,
     pub exclusive_npcs: Vec<NpcId>, pub exclusive_places: Vec<u32>,
+    pub gain_items: Vec<ItemCount>,                        // Server/QuestAccept.json gainItems;
+                                                           // no 7.2 binout row carries them
 }
 
 pub struct AcceptData {
@@ -767,7 +771,7 @@ in the Design section.
 | Table | Source | 7.2 status |
 |---|---|---|
 | `BinOutput/Quest/<id>.json` (main quests, sub quests, talks) | animegamedata2 | present: 4,543 files, 34,249 sub quests; finish and fail conds and execs present, content `param_str` under a scrambled key (018 name map); accept conds and begin execs absent (server-only fields) |
-| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `source`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (17 accept lists from `BinOutput/Quest/`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData` |
+| `Server/QuestAccept.json` (new overlay: `subId`, `acceptCondComb`, `acceptCond`, `beginExec`, `finishCondComb`, `failCondComb`, `gainItems`, `source`, `seededFrom`) | seeded from AstaPS-Resource `BinOutput/Quest/` and `ExcelBinOutput/QuestExcelConfigData.json` (fan-made), see below | 28,288 of 34,249 sub quests seeded (17 accept lists from `BinOutput/Quest/`, 29 with `gainItems`); 4,926 quest 0 placeholders and 1,035 absent sub quests left out, so 4,395 of 4,507 main quests are `NoAcceptData`; no other source in reach holds accept data for them |
 | `MainQuestExcelConfigData`, `QuestExcelConfigData` | animegamedata2 | present but key names partly scrambled; only used for fields the binout lacks |
 | `ChapterExcelConfigData` | animegamedata2 | present, 436 rows; `beginQuestId`, `endQuestId`, `needPlayerLevel` named |
 | `QuestGlobalVarConfigData` | animegamedata2 | present, 1,510 rows; `defaultValue` named |
@@ -801,6 +805,13 @@ writes the overlay, one row per 7.2 sub quest that has an older row of the same 
   contents (type and params) equal the 7.2 sub quest's, so a rerun on a pack whose contents moved
   drops it and counts it. A comb of `LOGIC_NONE` counts as absent, typeless padding entries are
   dropped.
+- `gainItems` comes the same way, `BinOutput/Quest/` first. The excel spells the id `id`, the
+  overlay writes `itemId`; a line with a zero id or count is dropped, and a 7.2 sub quest that
+  carries its own gain items keeps them (client data is never overwritten). 29 rows, all from
+  `BinOutput/Quest/`: 35402's Amber card `1021` and 28 quest items. The 7.2 client data has no
+  gain items, so the server reads them only from the overlay.
+- `seededFrom` maps each field the row carries to the seed file it came from, `BinOutput/Quest`
+  or `ExcelBinOutput/QuestExcelConfigData.json`; the server accepts and ignores it.
 - An accept list whose every cond is `QUEST_COND_STATE_EQUAL` on quest 0 is the flattener's
   placeholder for a lost cond: it never holds (no quest 0; official's row check refuses a state
   cond naming a quest the excel lacks), so by default (see Open questions) the sub quest gets no
@@ -1120,3 +1131,12 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   queued, so a logout inside a running dungeon still saves it, as a failed entry of
   `last_dungeon_settle` that the next login refresh reads (official `onLogin`). A crash save
   inside a dungeon does the same.
+- [11-20-2026] (05:45:10) Quest accept sources: every allowed local source was checked for the
+  5,961 sub quests without accept data (AstaPS-Resource and its history, animegamedata2,
+  AnimeGameDataModels, CustomGCResources, AGS-GC, Grasscutter, Starlight, hk4e-sources); none
+  holds any, so `NoAcceptData` stays at 4,395 mains (079#quest-accept-data). 35404's missing Amber
+  is official `quest_item_id_list` on 35402 (item `1021`), not a trial grant: the overlay now
+  seeds `gainItems` (29 rows), `SubQuestRow::gain_items` carries them and finish grants them as
+  `QUEST_ITEM` before the finish execs. Amber only appears once player-core runs the card's
+  `ITEM_USE_GAIN_AVATAR` on gain (055 lists it as not built). Acts I to III trial avatar grants
+  match the older data.
