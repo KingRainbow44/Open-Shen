@@ -39,7 +39,7 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     stays up and that A's client shows the refusal. (7.2: the prompt auto-rejects after 10 s.)
   - [x] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
     in its own world.
-  - [ ] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
+  - [x] **In-game:** with B's co-op setting on "enter freely", A joins without B being asked.
 - `availability.rs`: Prop `IS_MP_MODE_AVAILABLE` (10018) after official `PlayerMpComp`: the
   login burst send at `RANK_MP`, the refresh on a changed scene presence or quest book, sent
   only when it flips.
