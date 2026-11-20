@@ -160,6 +160,8 @@ message TeamPresetBin {
 // The `player-core/scene-progress` part.
 message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;
+  // Map area id to open, only for the areas a quest changed.
+  map<uint32, bool> map_areas = 2;
 }
 
 message ScenePointsBin {

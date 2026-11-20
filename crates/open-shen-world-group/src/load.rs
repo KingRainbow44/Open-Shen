@@ -20,7 +20,7 @@ use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, error};
 
 use crate::consts::EventType;
-use crate::dynamic::{DynamicGroups, take_target};
+use crate::dynamic::DynamicGroups;
 use crate::error::GroupError;
 use crate::event::{GroupEvent, GroupTarget, GroupsReplaced, handle_now, raise};
 use crate::group::{
@@ -297,7 +297,8 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
         return false;
     }
     if entry.dynamic_load {
-        return world.resource::<DynamicGroups>().holds(scene_id, id);
+        return world.resource::<DynamicGroups>().holds(scene_id, id)
+            || is_delay_unregistered(world, scene_id, id);
     }
     if !entry.life_cycle.is_empty() {
         let hour = game_minutes(world) / MINUTES_PER_HOUR % HOURS_PER_DAY;
@@ -327,6 +328,19 @@ pub(crate) fn is_valid(world: &World, groups: &SceneGroups, id: GroupId) -> bool
         return false;
     }
     entry.activity_id.is_none()
+}
+
+/// Official `isGroupDelayUnregister`: unregistered, left loaded until it goes out of range.
+fn is_delay_unregistered(world: &World, scene_id: SceneId, id: GroupId) -> bool {
+    let Some(scene) = scene_entity(world, scene_id) else {
+        return false;
+    };
+    world
+        .resource::<GroupIndex>()
+        .get(GroupKey { scene, group: id })
+        .filter(|group| world.get::<UnregisterCleared>(*group).is_some())
+        .and_then(|group| world.get::<Group>(group))
+        .is_some_and(|held| held.life == GroupLife::Active)
 }
 
 /// Official `findWeatherByPosition` in the group's Normal cell; off the mesh is no climate.
@@ -594,12 +608,7 @@ fn pick_load_suite(world: &mut World, group: Entity) {
         return;
     };
     let script = held.script.clone();
-    let (scene_id, group_id) = (held.scene_id, held.key.group);
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
-    if let Some(target) = take_target(world, scene_id, group_id) {
-        state.target = target;
-    }
-
     if script.init_config.is_flow() {
         pick_flow_suite(world, group, &script, state);
         return;
@@ -994,7 +1003,7 @@ mod tests {
 
     use super::*;
     use crate::dynamic::{
-        register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
+        Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
         unregister_dynamic_group,
     };
     use crate::group::MemberKind;
@@ -1190,10 +1199,16 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert!(loaded(&harness, scene).is_empty());
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [3]);
-        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
+        unregister_dynamic_group(
+            &mut harness.world,
+            OWNER,
+            BIG_WORLD,
+            GroupId(3),
+            Unload::Now,
+        );
         harness.settle();
         assert!(loaded(&harness, scene).is_empty());
     }
@@ -1348,7 +1363,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
         assert_eq!(loaded(&harness, scene), [10]);
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [11]);
         let replaced = harness.events::<GroupsReplaced>();
@@ -1368,10 +1383,16 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         );
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), 0).unwrap();
         harness.settle();
-        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3));
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), Some(1)).unwrap();
+        unregister_dynamic_group(
+            &mut harness.world,
+            OWNER,
+            BIG_WORLD,
+            GroupId(3),
+            Unload::Now,
+        );
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [3]);
     }
@@ -1386,7 +1407,7 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         );
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [10, 11]);
 
@@ -1406,10 +1427,16 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         );
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [11]);
-        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(11));
+        unregister_dynamic_group(
+            &mut harness.world,
+            OWNER,
+            BIG_WORLD,
+            GroupId(11),
+            Unload::Now,
+        );
         harness.settle();
         assert_eq!(loaded(&harness, scene), [10]);
     }
@@ -1574,7 +1601,7 @@ function action_ping(context, evt) Record(context, "ping") end
         );
         harness.enter(OWNER, scene, NEAR);
         harness.tick();
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(3), 0).unwrap();
         harness.settle();
         assert_eq!(loaded(&harness, scene), [3]);
         harness.move_anchor(OWNER, FAR);
@@ -1634,10 +1661,16 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
         assert!(records.trigger_counts.is_empty());
     }
 
+    fn target_suite_one(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().target = 1;
+    }
+
     #[test]
     fn a_load_that_picks_another_suite_cleans_the_saved_state() {
         let (mut harness, scene) = saved_in_suite_two();
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(1), Some(1)).unwrap();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(target_suite_one);
+
         let group = harness.load(scene, 1);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
         assert_cleaned(&harness, group);

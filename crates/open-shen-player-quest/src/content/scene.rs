@@ -36,6 +36,21 @@ pub(super) fn leave_scene_now(cx: &ContentCx, content: &QuestContent) -> Option<
     (*content.params.first()? != i64::from(scene_id.0)).then_some(1)
 }
 
+/// Recovered from `LEAVE_SCENE`: set on entering `params[0]`, or being there at the refresh.
+pub(super) fn present_at_specific_scene(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let (scene_id, _) = entered(event)?;
+    first_is(content, scene_id.0).then_some(Step::Set(1))
+}
+
+pub(super) fn present_at_specific_scene_now(cx: &ContentCx, content: &QuestContent) -> Option<u32> {
+    let (scene_id, _) = (WorldReads::of(cx.world).location)(cx.world, cx.player)?;
+    first_is(content, scene_id.0).then_some(1)
+}
+
 pub(super) fn enter_my_world(
     _: &ContentCx,
     _: &QuestContent,
@@ -387,6 +402,30 @@ mod tests {
         assert_eq!(got(enter(3, Entered::MyWorld)), None);
         let entered = enter(5, Entered::MyWorld);
         assert_eq!(leave_scene(&cx(&harness), &no_scene, &entered), None);
+    }
+
+    #[test]
+    fn present_at_specific_scene_sets_on_entering_its_scene_or_being_there() {
+        let mut harness = Harness::new();
+        let present = content(QuestContentType::PresentAtSpecificScene, &[20299, 0]);
+        let got =
+            |harness: &Harness, event| present_at_specific_scene(&cx(harness), &present, &event);
+        assert_eq!(
+            got(&harness, enter(20299, Entered::Other)),
+            Some(Step::Set(1))
+        );
+        assert_eq!(got(&harness, enter(3, Entered::MyWorld)), None);
+        assert_eq!(present_at_specific_scene_now(&cx(&harness), &present), None);
+
+        harness.world.insert_resource(WorldReads {
+            location: |_, _| Some((SceneId(20299), Vec3::default())),
+            ..WorldReads::default()
+        });
+
+        assert_eq!(
+            present_at_specific_scene_now(&cx(&harness), &present),
+            Some(1)
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::{
-    ClientUnlock, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
+    ClientUnlock, MapAreas, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
     is_point_unlocked, is_trans_point, map_areas, unlock_point,
 };
 use open_shen_player_quest::QuestTrigger;
@@ -227,10 +227,13 @@ fn get_scene_area(world: &mut World, ctx: &HandlerCtx, req: GetSceneAreaReq) -> 
     rsp
 }
 
-fn get_map_area(world: &mut World, _: &HandlerCtx, _: GetMapAreaReq) -> GetMapAreaRsp {
+/// Official `GetMapAreaReq`: the world owner's map areas, as guests see the host's map.
+fn get_map_area(world: &mut World, ctx: &HandlerCtx, _: GetMapAreaReq) -> GetMapAreaRsp {
     let data = world.resource::<GameData>().0.clone();
+    let owner = owner_or(world, ctx.player);
+    let changed = world.get::<MapAreas>(owner);
     GetMapAreaRsp {
-        map_area_info_list: map_areas(&data.scene().map_areas),
+        map_area_info_list: map_areas(&data.scene().map_areas, changed),
         ..GetMapAreaRsp::default()
     }
 }

@@ -5,7 +5,7 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
-use open_shen_player_core::scene_progress;
+use open_shen_player_core::scene_progress::{self, PointVisibility};
 use open_shen_resources::QuestExec;
 use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
@@ -33,6 +33,40 @@ pub(super) fn lock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecEr
     if !scene_progress::lock_points(cx.world, cx.player, scene, &points) {
         return Err(ExecError::Refused(Retcode::FAIL));
     }
+    Ok(())
+}
+
+/// Official `changeMapAreaInfo`: `params[0]` a map area row, `params[1]` any non-zero opens it.
+pub(super) fn change_map_area_state(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let area = params.u32(0)?;
+    let open = params.u32(1)? != 0;
+
+    if !scene_progress::change_map_area(cx.world, cx.player, area, open) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+    Ok(())
+}
+
+pub(super) fn hide_scene_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    point_visibility(cx, exec, PointVisibility::Hidden)
+}
+
+pub(super) fn unhide_scene_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    point_visibility(cx, exec, PointVisibility::Shown)
+}
+
+/// Official `hidePoint` and `unhidePoint`: `params[1]` a `,` list, one notify for all of it.
+fn point_visibility(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+    visibility: PointVisibility,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let scene = SceneId(params.u32(0)?);
+    let points: Vec<PointId> = params.list(1, &[','])?.into_iter().map(PointId).collect();
+
+    scene_progress::set_points_hidden(cx.world, cx.player, scene, &points, visibility);
     Ok(())
 }
 
@@ -118,8 +152,10 @@ mod tests {
     use open_shen_player_core::basic::props::prop;
 
     use super::*;
+    use open_shen_proto::game::ScenePointUnlockNotify;
+
     use crate::testing::{
-        COMMON_DEPOT, Harness, MAIN, QUEST, SCENE_POINT, TRAVELER, UID, run_exec,
+        COMMON_DEPOT, Harness, MAIN, MAP_AREA, QUEST, SCENE_POINT, TRAVELER, UID, of, run_exec,
     };
 
     #[test]
@@ -190,6 +226,65 @@ mod tests {
             scene,
             point
         ));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn change_map_area_state_opens_on_any_non_zero_state_and_needs_a_row() {
+        let mut harness = Harness::new();
+        let area = MAP_AREA.to_string();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            change_map_area_state,
+            &[&area, "2"],
+        )
+        .unwrap();
+        let open = scene_progress::map_areas(
+            &harness.data().scene().map_areas,
+            harness.world.get(harness.player),
+        );
+        let unknown = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            change_map_area_state,
+            &["404", "1"],
+        );
+        let short = run_exec(&mut harness, QUEST, MAIN, change_map_area_state, &[&area]);
+
+        assert!(
+            open.iter()
+                .any(|info| info.map_area_id == MAP_AREA && info.is_open)
+        );
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn hide_and_unhide_scene_point_move_each_listed_point_with_one_notify() {
+        let mut harness = Harness::new();
+        let listed = format!("{},404", SCENE_POINT.0);
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unhide_scene_point,
+            &["3", &listed],
+        )
+        .unwrap();
+        let unhidden: Vec<ScenePointUnlockNotify> = of(&harness.sent());
+        run_exec(&mut harness, QUEST, MAIN, hide_scene_point, &["3", "404"]).unwrap();
+        let hidden: Vec<ScenePointUnlockNotify> = of(&harness.sent());
+        let missing = run_exec(&mut harness, QUEST, MAIN, hide_scene_point, &["3"]);
+
+        assert_eq!(unhidden.len(), 1);
+        assert_eq!(unhidden[0].unhide_point_list, [SCENE_POINT.0, 404]);
+        assert_eq!(hidden.len(), 1);
+        assert_eq!(hidden[0].hide_point_list, [404]);
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
     }
 

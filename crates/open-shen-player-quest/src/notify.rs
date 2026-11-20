@@ -45,6 +45,7 @@ pub fn parent_proto(parent: &ParentQuest, inference: &InferenceTables) -> wire::
         child_quest_list,
         quest_var: parent.quest_vars.to_vec(),
         quest_var_seq: parent.quest_var_seq,
+        time_var_map: parent.time_vars.clone(),
         inference_page_list: inference::pages_proto(inference, parent),
         ..Default::default()
     }
@@ -208,5 +209,15 @@ mod tests {
             (child.quest_id, child.quest_config_id, child.state),
             (35100, 35100, 3)
         );
+    }
+
+    #[test]
+    fn a_parent_carries_its_time_vars_to_the_client() {
+        let mut parent = ParentQuest::new(MainQuestId(351));
+        parent.time_vars = BTreeMap::from([(0, 1_795_003_200), (9, 1_795_003_260)]);
+
+        let wire = parent_proto(&parent, &InferenceTables::default());
+
+        assert_eq!(wire.time_var_map, parent.time_vars);
     }
 }

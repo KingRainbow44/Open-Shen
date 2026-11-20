@@ -2,14 +2,18 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::QuestExec;
-use open_shen_types::{GroupId, Retcode, SceneId, Uid};
+use open_shen_types::{GroupId, Retcode, SceneId, SceneType, Uid};
+use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
-    AreaState, ChangeLevelTag, FillCurAvatarEnergy, NotifyGroupLua, QuestLuaEvent,
-    RefreshGroupMonster, RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    AreaState, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite, NotifyGroupLua,
+    QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite, RefreshWorldQuestFlowSuite,
+    RegisterDynamicGroup, SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDynamicGroup,
 };
+use crate::reads::WorldReads;
 use crate::state::{QuestBook, QuestState};
+use crate::tables;
 
 /// `params[1]` is `group,suite;group,suite`; an odd trailing group is dropped, as official.
 pub(super) fn refresh_group_suite(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -73,6 +77,124 @@ pub(super) fn refresh_group_monster(cx: &mut ExecCx, exec: &QuestExec) -> Result
             group_id,
         },
     );
+    Ok(())
+}
+
+/// `params[0]` scenes and `params[1]` groups, paired; a dungeon or non-player scene ends the list.
+pub(super) fn register_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let scenes = params.trimmed_list(0, &[','])?;
+    let groups = params.trimmed_list(1, &[','])?;
+    if scenes.len() != groups.len() {
+        return Err(params.bad(1, "one group per scene"));
+    }
+    let revise_level = match exec.params.len() {
+        3 => params.u32(2)?,
+        _ => 0,
+    };
+
+    let data = tables(cx.world);
+    for (scene, group) in scenes.into_iter().zip(groups) {
+        let scene_id = SceneId(scene);
+        let Some(row) = data.scene().scenes.get(scene_id) else {
+            debug!(
+                "quest {}: dynamic group {group} names no scene {scene}",
+                cx.quest
+            );
+            continue;
+        };
+        if !is_player_scene(row.scene_type) {
+            return Err(ExecError::Refused(Retcode::FAIL));
+        }
+        let register = RegisterDynamicGroup {
+            uid: cx.uid,
+            scene_id,
+            group_id: GroupId(group),
+            revise_level,
+            suite: InitSuite::Refresh,
+        };
+        request(cx.world, register);
+    }
+    Ok(())
+}
+
+/// `params[0]` groups in the scene of the first, `params[1]` an optional revise level.
+pub(super) fn register_dynamic_group_only(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let groups = params.trimmed_list(0, &[','])?;
+    let revise_level = match params.u32(1) {
+        Err(ExecError::MissingParam { .. }) => 0,
+        revise_level => revise_level?,
+    };
+    let scene_id = first_group_scene(cx.world, &groups)?;
+
+    for group in groups {
+        let register = RegisterDynamicGroup {
+            uid: cx.uid,
+            scene_id,
+            group_id: GroupId(group),
+            revise_level,
+            suite: InitSuite::Keep,
+        };
+        request(cx.world, register);
+    }
+    Ok(())
+}
+
+/// `params[0]` groups in the scene of the first; `params[1]` other than 0 waits for range.
+pub(super) fn unregister_dynamic_group(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let groups = params.trimmed_list(0, &[','])?;
+    let unload = match params.u32(1) {
+        Ok(0) | Err(_) => GroupUnload::Now,
+        Ok(_) => GroupUnload::WhenOutOfRange,
+    };
+    let scene_id = first_group_scene(cx.world, &groups)?;
+
+    let unregister = UnregisterDynamicGroup {
+        uid: cx.uid,
+        scene_id,
+        groups: groups.into_iter().map(GroupId).collect(),
+        unload,
+    };
+    request(cx.world, unregister);
+    Ok(())
+}
+
+/// `params[0]` is `group,suite;group,suite`, each group in its own scene, which must be a player's.
+pub(super) fn refresh_world_quest_flow_group_suite(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let list = params.trimmed_list(0, &[',', ';'])?;
+    let (pairs, _) = list.as_chunks::<2>();
+    if pairs.is_empty() {
+        return Err(params.bad(0, "group,suite pairs"));
+    }
+
+    let data = tables(cx.world);
+    let group_scene = WorldReads::of(cx.world).group_scene;
+    for &[group, suite] in pairs {
+        let group_id = GroupId(group);
+        let player_scene = group_scene(cx.world, group_id).filter(|scene_id| {
+            let row = data.scene().scenes.get(*scene_id);
+            row.is_some_and(|row| is_player_scene(row.scene_type))
+        });
+        let Some(scene_id) = player_scene else {
+            return Err(ExecError::Refused(Retcode::FAIL));
+        };
+        let refresh = RefreshWorldQuestFlowSuite {
+            uid: cx.uid,
+            scene_id,
+            group_id,
+            suite,
+        };
+        request(cx.world, refresh);
+    }
     Ok(())
 }
 
@@ -178,6 +300,19 @@ pub(crate) fn request_game_time(
     Ok(())
 }
 
+/// Official `isPlayerScene`: the world and room scenes a player owns.
+fn is_player_scene(kind: SceneType) -> bool {
+    matches!(kind, SceneType::World | SceneType::Room)
+}
+
+/// Official `getSceneIdByGroupId` of the list's first group.
+fn first_group_scene(world: &World, groups: &[u32]) -> Result<SceneId, ExecError> {
+    let first = groups.first().copied().map(GroupId);
+    first
+        .and_then(|group| (WorldReads::of(world).group_scene)(world, group))
+        .ok_or(ExecError::Refused(Retcode::FAIL))
+}
+
 fn scene_tag(cx: &mut ExecCx, exec: &QuestExec, op: TagOp) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let scene_id = SceneId(params.u32(0)?);
@@ -229,6 +364,176 @@ mod tests {
             suite,
         };
         format!("{refresh:?}")
+    }
+
+    fn with_group_scenes() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(WorldReads {
+            group_scene: |_, group| match group.0 / 1000 {
+                133003 => Some(SceneId(3)),
+                220299 => Some(SceneId(20299)),
+                _ => None,
+            },
+            ..WorldReads::default()
+        });
+        harness
+    }
+
+    fn registered(scene: u32, group: u32, revise_level: u32, suite: InitSuite) -> String {
+        let register = RegisterDynamicGroup {
+            uid: UID,
+            scene_id: SceneId(scene),
+            group_id: GroupId(group),
+            revise_level,
+            suite,
+        };
+        format!("{register:?}")
+    }
+
+    #[test]
+    fn register_dynamic_group_pairs_scenes_with_groups_and_stops_at_a_dungeon() {
+        let mut harness = Harness::new();
+        let register = register_dynamic_group;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            register,
+            &["3, 1080", "133003134 ,108001"],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            register,
+            &["3", "133003135", "7"],
+        )
+        .unwrap();
+        let first = harness.intents();
+        harness.clear_events();
+        let dungeon = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            register,
+            &["404,20299,3", "1,2,3"],
+        );
+        let uneven = run_exec(&mut harness, QUEST, MAIN, register, &["3,3", "133003134"]);
+        let short = run_exec(&mut harness, QUEST, MAIN, register, &["3"]);
+
+        let refresh = InitSuite::Refresh;
+        let expected = [
+            registered(3, 133003134, 0, refresh),
+            registered(1080, 108001, 0, refresh),
+            registered(3, 133003135, 7, refresh),
+        ];
+        assert_eq!(first, expected);
+        assert!(harness.intents().is_empty());
+        assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(uneven, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(matches!(short, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn register_dynamic_group_only_finds_the_scene_of_its_first_group() {
+        let mut harness = with_group_scenes();
+        let only = register_dynamic_group_only;
+
+        run_exec(&mut harness, QUEST, MAIN, only, &["133003228,133003229"]).unwrap();
+        run_exec(&mut harness, QUEST, MAIN, only, &["133003230", "4"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, only, &["404"]);
+
+        let keep = InitSuite::Keep;
+        let expected = [
+            registered(3, 133003228, 0, keep),
+            registered(3, 133003229, 0, keep),
+            registered(3, 133003230, 4, keep),
+        ];
+        assert_eq!(harness.intents(), expected);
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn unregister_dynamic_group_waits_for_range_only_on_a_non_zero_params_1() {
+        let mut harness = with_group_scenes();
+        let unregister = unregister_dynamic_group;
+
+        run_exec(&mut harness, QUEST, MAIN, unregister, &["133003012 "]).unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unregister,
+            &["133003012,133003053", "0"],
+        )
+        .unwrap();
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unregister,
+            &["133003012", "1", "37190978"],
+        )
+        .unwrap();
+        run_exec(&mut harness, QUEST, MAIN, unregister, &["133003012", "x"]).unwrap();
+
+        let unregistered = |groups: &[u32], unload| {
+            let unregister = UnregisterDynamicGroup {
+                uid: UID,
+                scene_id: SceneId(3),
+                groups: groups.iter().copied().map(GroupId).collect(),
+                unload,
+            };
+            format!("{unregister:?}")
+        };
+        let expected = [
+            unregistered(&[133003012], GroupUnload::Now),
+            unregistered(&[133003012, 133003053], GroupUnload::Now),
+            unregistered(&[133003012], GroupUnload::WhenOutOfRange),
+            unregistered(&[133003012], GroupUnload::Now),
+        ];
+        assert_eq!(harness.intents(), expected);
+    }
+
+    #[test]
+    fn refresh_world_quest_flow_group_suite_stops_at_a_group_outside_a_player_scene() {
+        let mut harness = with_group_scenes();
+        let refresh = refresh_world_quest_flow_group_suite;
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            refresh,
+            &["133003011,4;133003118,2"],
+        )
+        .unwrap();
+        let first = harness.intents();
+        harness.clear_events();
+        let dungeon = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            refresh,
+            &["220299001,2;133003011,4"],
+        );
+        let unknown = run_exec(&mut harness, QUEST, MAIN, refresh, &["404,2"]);
+
+        let flow = |group, suite| {
+            let refresh = RefreshWorldQuestFlowSuite {
+                uid: UID,
+                scene_id: SceneId(3),
+                group_id: GroupId(group),
+                suite,
+            };
+            format!("{refresh:?}")
+        };
+        assert_eq!(first, [flow(133003011, 4), flow(133003118, 2)]);
+        assert!(harness.intents().is_empty());
+        assert!(matches!(dungeon, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
     }
 
     #[test]

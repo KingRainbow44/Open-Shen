@@ -16,7 +16,7 @@ use open_shen_types::{MainQuestId, QuestId, Retcode, Uid};
 use tracing::{debug, warn};
 
 use crate::handler::{Handlers, Needs, Provenance};
-use crate::{bargain, coop, daily, giving};
+use crate::{bargain, coop, daily, giving, time_var};
 
 pub(crate) use quest::change_global_var;
 pub(crate) use trial::{clear_ended_trials, clear_ended_trials_on_login};
@@ -221,12 +221,30 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::DecQuestGlobalVar,
         quest::dec_quest_global_var,
     ),
+    official(
+        QuestExecType::RegisterDynamicGroup,
+        world::register_dynamic_group,
+    ),
+    official(
+        QuestExecType::UnregisterDynamicGroup,
+        world::unregister_dynamic_group,
+    ),
     official(QuestExecType::SetQuestVar, quest::set_quest_var),
     official(QuestExecType::IncQuestVar, quest::inc_quest_var),
     official(QuestExecType::DecQuestVar, quest::dec_quest_var),
     official(QuestExecType::RandomQuestVar, quest::random_quest_var),
+    official(
+        QuestExecType::RegisterDynamicGroupOnly,
+        world::register_dynamic_group_only,
+    ),
     official(QuestExecType::AddSceneTag, world::add_scene_tag),
     official(QuestExecType::DelSceneTag, world::del_scene_tag),
+    official(QuestExecType::InitTimeVar, time_var::init_time_var),
+    official(QuestExecType::ClearTimeVar, time_var::clear_time_var),
+    official(
+        QuestExecType::ChangeMapAreaState,
+        player::change_map_area_state,
+    ),
     official(
         QuestExecType::DeactiveItemGiving,
         giving::deactive_item_giving,
@@ -237,6 +255,12 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     ),
     official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
+    official(
+        QuestExecType::RefreshWorldQuestFlowGroupSuite,
+        world::refresh_world_quest_flow_group_suite,
+    ),
+    official(QuestExecType::HideScenePoint, player::hide_scene_point),
+    official(QuestExecType::UnhideScenePoint, player::unhide_scene_point),
     official(
         QuestExecType::RandomClosedQuestVar,
         quest::random_closed_quest_var,

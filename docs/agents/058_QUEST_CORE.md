@@ -1169,3 +1169,20 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   rewards (the 7.2 client's reward rows) now grant Kaeya and Lisa. 35402's gain item 1021 (Amber)
   comes from AstaPS-Resource's restoration, not official data; once the quest accept overlay
   carries it, finishing 35402 adds Amber as slot 2 for 35404's switch tutorial.
+- [11-20-2026] (06:57:55) Time vars built in 059's slice B (`time_var.rs`): saved in
+  `ParentQuestBin.time_vars_secs` (field 6), sent in `ParentQuest.time_var_map`, checked by a 300 s
+  repeating timer as official instead of a deadline timer. `QuestBook.dynamic_groups`,
+  `DynamicGroupBin` and the `Spawned` re-push are not built: official `GroupsReplacementMgr`
+  keeps `reg_groups_map_` in memory only and `afterPlayerLogin` clears the saves of groups no
+  login registration re-registered, so only the login hooks register again: quest rollbacks
+  and starts, and daily scene tasks. Contract changes against the design above, for this plan's
+  owner to fold in:
+  - `QuestBook` has no `dynamic_groups`, `DynamicGroupReg` and `DynamicGroupBin` do not exist,
+    and `QuestCompBin` field 5 is unused.
+  - `ParentQuest.time_vars_secs` is `time_vars` (key 0 to 9 to unix second); the notify leaves
+    `parent_quest_id` unset, as official.
+  - The `Spawned` hook item is replaced by a `Login` hook that starts the check timer when a
+    parent holds a time var; the timer repeats every 300 s and is never stopped, with a first
+    check as it starts (official `tryStartCheckQuestTimeVarTimer`), not a deadline timer.
+  - The `vars.rs` test `the_time_var_timer_targets_the_earliest_deadline` is replaced by
+    `time_var.rs`'s timer tests.

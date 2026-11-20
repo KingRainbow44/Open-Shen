@@ -111,6 +111,8 @@ pub struct ParentQuest {
     pub today_finish_count: u32,
     pub last_finish_time_secs: u32,
     pub accept_time_secs: u32,
+    /// Official `time_var_map_`: key to the unix second `INIT_TIME_VAR` last ran.
+    pub time_vars: BTreeMap<u32, u32>,
     /// Official `unlock_inference_word_map_`: the deduction words unlocked so far, by word id.
     pub inference_words: BTreeMap<u32, WordState>,
     pub inference_conclusions: BTreeSet<u32>,
@@ -159,6 +161,7 @@ impl ParentQuest {
             today_finish_count: 0,
             last_finish_time_secs: 0,
             accept_time_secs: 0,
+            time_vars: BTreeMap::new(),
             inference_words: BTreeMap::new(),
             inference_conclusions: BTreeSet::new(),
         }

@@ -2186,3 +2186,37 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   Without it, a load that switched suite restored a saved extra suite's triggers, regions and
   NPCs while its monsters and gadgets, whose saves `cleanBin` had just dropped, never came back.
   Test `a_load_onto_another_suite_drops_the_extra_suites`, seen failing first.
+- [11-20-2026] (06:58:14) For 059's slice B dynamic group and flow suite execs, each test seen failing
+  first:
+  - `register_dynamic_group` takes the revise level instead of a suite, skips a group that is not
+    `dynamic_load`, and a duplicate only adds the owner (official `registerGroups`). A loaded
+    group marked unregister cleared is unloaded first, then the scene reloads it fresh.
+  - `unregister_dynamic_group` takes `Unload`: `WhenOutOfRange` (official `is_force_unload`
+    false) keeps a loaded group valid until it leaves range, saving nothing (`load.rs`).
+  - `refresh_world_quest_flow_suite` (official `Group::refreshWorldQuestFlowSuite`) moves a
+    loaded world quest flow group to a suite, `force` refreshing the current one too; any other
+    group is `GroupError::NotWorldQuestFlow`. The Lua `InitConfig` gained `sub_flow_type` (053).
+  - The quest seam refreshes a freshly registered loaded group to its init suite with chests
+    cleared (official `Group::refresh` from `REGISTER_DYNAMIC_GROUP`).
+  - Contract changes against the dynamic group API block above, for this plan's owner to fold
+    in: `DynamicEntry` has no `suite`; `register_dynamic_group(world, uid, scene, group,
+    revise_level: u32)`; `unregister_dynamic_group(.., unload: Unload)` with
+    `pub enum Unload { Now, WhenOutOfRange }`. Registrations stay runtime only, but the 058
+    `Spawned` re-push the rules name is not built: official `GroupsReplacementMgr` keeps
+    `reg_groups_map_` in memory only, so only the login hooks register again: quest rollbacks
+    and starts, and daily scene tasks.
+- [11-20-2026] (07:38:23) Review fixes for 059's slice B, each test seen failing first:
+  - `find_active_group` (official `getActiveGroup`): `find_group` without a group already
+    unloading. The quest seam's `REGISTER_DYNAMIC_GROUP` refresh and flow suite refresh use it, so
+    a registration that unloads a group left for range never refreshes the unloading copy; the
+    fresh copy loads at its init suite.
+  - `clear_unregistered_dynamic_saves` (official `GroupsReplacementMgr::afterPlayerLogin`) drops
+    the block save of every `dynamic_load` group no registration holds, matched by group id as
+    official `getSceneIdByGroupId`. The game seam queues it at the owner's login, not a relogin
+    (official `is_after_player_login_`), behind the registrations the quest rollbacks pushed.
+    Official runs it per scene of the player world; this runs once over every scene's saves.
+- [11-20-2026] (07:55:34) `drop_registrations` on `PlayerPhase::Leaving` takes the leaving player
+  off every `DynamicGroups` entry and drops the empty ones, saves kept, so a world the login
+  driver or co-op reuses starts the next login with no registrations, as official's per-login
+  `reg_groups_map_`; that login's `clear_unregistered_dynamic_saves` then clears what nobody
+  registered again.

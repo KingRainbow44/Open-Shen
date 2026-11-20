@@ -22,7 +22,7 @@ use crate::notify::audience;
 use crate::state::{QuestBook, QuestState};
 use crate::tables;
 use crate::trigger::QuestTrigger;
-use crate::{bargain, giving, talk};
+use crate::{bargain, giving, talk, time_var};
 
 /// What a content's update and refresh read besides the world: the quest it belongs to.
 pub struct ContentCx<'w> {
@@ -121,12 +121,28 @@ pub enum ContentEvent {
     LuaNotify {
         key: Arc<str>,
     },
+    /// Official `updateTimeVarQuest`, on the time var check timer.
+    TimeVarCheck,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemChange {
     Obtained(u32),
     Lost(u32),
+}
+
+const fn recovered(
+    kind: QuestContentType,
+    update: fn(&ContentCx, &QuestContent, &ContentEvent) -> Option<Step>,
+    refresh: Option<fn(&ContentCx, &QuestContent) -> Option<u32>>,
+) -> ContentHandler {
+    ContentHandler {
+        kind,
+        needs: Needs::Core,
+        provenance: Provenance::Recovered,
+        update,
+        refresh,
+    }
 }
 
 const fn official(
@@ -259,6 +275,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     official(
+        QuestContentType::TimeVarGtEq,
+        time_var::time_var_gt_eq,
+        None,
+    ),
+    official(
+        QuestContentType::TimeVarPassDay,
+        time_var::time_var_pass_day,
+        None,
+    ),
+    official(
         QuestContentType::QuestStateEqual,
         quest::quest_state_equal,
         Some(quest::quest_state_equal_now),
@@ -302,6 +328,16 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         QuestContentType::QuestGlobalVarLess,
         quest::global_var_less,
         Some(quest::global_var_less_now),
+    ),
+    recovered(
+        QuestContentType::ItemNumEqual,
+        items::item_num_equal,
+        Some(items::item_num_equal_now),
+    ),
+    recovered(
+        QuestContentType::PresentAtSpecificScene,
+        scene::present_at_specific_scene,
+        Some(scene::present_at_specific_scene_now),
     ),
 ];
 

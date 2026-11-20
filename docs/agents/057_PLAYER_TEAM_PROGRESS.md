@@ -907,3 +907,15 @@ None.
   `lock.rs` is built, `is_locked` (and the trial lock team) must make `takes_new_avatar` answer
   false, as official skips the join while `quest_lock_team_avatar_guid_vec_` or
   `lock_team_avatar_guid_vec_` holds anyone.
+- [11-20-2026] (06:58:34) Map areas for 059's `CHANGE_MAP_AREA_STATE`, as official `changeMapAreaInfo`
+  and `initMapAreaInfoOnLogin`, each test seen failing first: `MapAreas` holds only the areas a
+  quest changed, saved as `SceneProgressCompBin.map_areas` (field 2); `map_areas` lays them over
+  the `MistOpen` rows for login and `GetMapAreaRsp` (the world owner's, so a guest sees the
+  host's map); `change_map_area` needs a `MapAreaConfigData` row and sends `MapAreaChangeNotify`
+  to the world. `set_points_hidden` moves a list of points with one `ScenePointUnlockNotify` for
+  `HIDE_SCENE_POINT` and `UNHIDE_SCENE_POINT`. `open_all` is still not built.
+  Contract changes against the design above, for this plan's owner to fold in: `MapAreas` is
+  `BTreeMap<u32, bool>` in `mod.rs` (no `map_area.rs`), holding only quest-changed areas;
+  `set_map_area(.., MapAreaState)` is `change_map_area(world, player, area: u32, open: bool) ->
+  bool` (a row needed, notified even when unchanged); `set_points_hidden(world, player, scene,
+  &[PointId], PointVisibility)` sits beside `set_point_hidden`.

@@ -2171,3 +2171,6 @@ unless a binding crate is named; they exercise 046 and 048 too):
   (the prologue's Paimon region, 35100, among them). 046's `consts.rs` now installs `QuestState`
   with the official 3.4 codes, and `the_quest_state_table_holds_player_quest_codes` in
   `quest.rs` pins it to player-quest's `QuestState`.
+- [11-20-2026] (06:58:34) For 046's dynamic group and flow suite changes: the Lua `InitConfig` reads
+  `sub_flow_type` (`SubFlowType::Default` or `WorldQuest`), which world quest flow suites need,
+  and `fns/group.rs`'s tests call `register_dynamic_group` with a revise level instead of a suite.

@@ -35,20 +35,20 @@ use open_shen_world_scene::world::WorldState;
 use tracing::warn;
 
 pub use api::{
-    find_group, find_or_load_group, is_group_dead, is_group_registered, member, notify_lua,
-    recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
+    find_active_group, find_group, find_or_load_group, is_group_dead, is_group_registered, member,
+    notify_lua, recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
-    register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
-    unregister_dynamic_group,
+    Unload, clear_unregistered_dynamic_saves, register_daily_task_groups, register_dynamic_group,
+    unregister_daily_task_groups, unregister_dynamic_group,
 };
 pub use error::GroupError;
 pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snapshot_groups};
 pub use records::group_cleared;
 pub use suite::{
     add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,
-    kill_extra_flow_suite, kill_extra_suite, refresh, remove_extra_flow_suite, remove_extra_suite,
-    set_flow_suite, set_suite,
+    kill_extra_flow_suite, kill_extra_suite, refresh, refresh_world_quest_flow_suite,
+    remove_extra_flow_suite, remove_extra_suite, set_flow_suite, set_suite,
 };
 pub use tide::{finish_tide, kill_tide, pause_tide, resume_tide, start_tide};
 pub use timer::{
@@ -89,6 +89,7 @@ fn build(r: &mut Registrar) {
     r.on_event(load::on_reload_scene);
     r.on_event(load::on_scene_enter_done);
     r.on_event(suite::on_finish_refresh);
+    r.on_player(PlayerPhase::Leaving, dynamic::drop_registrations);
     r.on_request(packet::on_execute_group_trigger);
     r.on_notify::<ClientScriptEventNotify>(packet::on_client_script_event);
     r.persist(challenge::record::CHALLENGE_RECORDS);

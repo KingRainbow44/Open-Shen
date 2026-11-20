@@ -16,6 +16,9 @@ and the save parts.
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
   `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead
+- `src/api.rs`: `find_group`, `find_active_group` (official `getActiveGroup`),
+  `find_or_load_group`, `member`, `spawn_by_config`,
+  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
   monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
@@ -24,10 +27,16 @@ and the save parts.
   `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
   - [ ] **In-game:** on a fresh account, walk up to Paimon after the opening rescue cutscene;
     quest 35100 finishes, 35101 starts and Paimon flies ahead with a quest marker.
-- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group` (the
-  last owner leaving clears the group's save, as does unregistering a `dynamic_load` group no
-  one holds, the login reset's case), the daily task group calls; the first registration's
-  revise level goes to a load with no save.
+- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
+  duplicate keeps the first revise level and reloads nothing), `unregister_dynamic_group` and its
+  `Unload` mode (the last owner leaving clears the group's save, as does unregistering a
+  `dynamic_load` group no one holds, the login reset's case; `WhenOutOfRange` keeps a loaded group
+  valid and unsaved until it leaves range, official `setGroupUnregisterCleared`), the daily task
+  group calls (`Unload::Now`); the first registration's revise level goes to a load with no save.
+  `clear_unregistered_dynamic_saves` (official `afterPlayerLogin`) drops the block save of every
+  `dynamic_load` group no registration holds. `drop_registrations` (`PlayerPhase::Leaving`) takes
+  the leaving player off every registration and keeps the saves, so a world reused for their next
+  login starts with none, as official's per-login map does.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
@@ -138,6 +147,9 @@ and the save parts.
   - [ ] **In-game:** at a group whose script adds a monster suite as an extra suite, kill one of
     its monsters, walk away until the group unloads and return; the killed monster stays dead and
     the others are back.
+  extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
+  `set_flow_suite`, `refresh_world_quest_flow_suite`, the add, remove and kill extra flow suite
+  calls).
   - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
     puzzle step by step; at each step the next suite's gadgets show in their new states without
     the group reloading, and after walking away until it unloads and returning, it is back in

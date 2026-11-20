@@ -174,7 +174,7 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** during 35101, only one Paimon is visible, and the quest marker shows over her
     when she stops.
 - `quest_exec.rs`: Executors of player-quest's exec intents, each in the player's own world
-  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to a loaded group (a
+  only: group suite refresh and `EVENT_QUEST_START` or `EVENT_QUEST_FINISH` to an active group (a
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
   set, and the daily task groups registered and unregistered through world-group's dynamic
@@ -182,7 +182,11 @@ and info hooks, and the moderation callout.
   element change (world-combat's `zero_energy`, then player-core's `change_element`);
   `reaches_group` gives the talk exec the same group lookup. `RefreshGroupMonster` alone looks in
   the player's current scene, whoever owns it, loading the group (world-group's
-  `refresh_all_monsters`).
+  `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
+  `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now
+  or once out of range, and an active world quest flow group takes its forced flow suite. The
+  owner's login, not a relogin, queues world-group's `clear_unregistered_dynamic_saves` behind
+  the registrations its quest rollbacks pushed.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
@@ -237,7 +241,7 @@ and info hooks, and the moderation callout.
   another scene only a world or a room, the world owner's unlocks, `begin_transfer` with
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, and `GetMapAreaReq` from
-  player-core's `map_areas`.
+  player-core's `map_areas` of the world owner.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.

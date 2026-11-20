@@ -545,6 +545,7 @@ mod tests {
     use open_shen_types::{GroupId, SceneId};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_group::records::GroupRecords;
+    use open_shen_world_group::scripts::SceneScripts;
     use open_shen_world_group::suite::SuiteState;
     use open_shen_world_group::{register_dynamic_group, variable};
 
@@ -834,6 +835,14 @@ variables = {
         assert!(open_shen_world_group::find_group(&harness.world, scene, GroupId(8)).is_none());
     }
 
+    /// The harness block has no entry keys, and only a `dynamic_load` group registers.
+    fn make_dynamic(harness: &mut Harness, group: GroupId) {
+        let mut scripts = harness.world.resource_mut::<SceneScripts>();
+        let scenes = std::sync::Arc::get_mut(&mut scripts.0).unwrap();
+        let groups = std::sync::Arc::get_mut(scenes.get_mut(&SceneId(3)).unwrap()).unwrap();
+        groups.entries.get_mut(&group).unwrap().1.dynamic_load = true;
+    }
+
     #[test]
     fn is_group_registered_reads_the_dynamic_registration() {
         let script = group_script(
@@ -845,9 +854,10 @@ variables = {
         );
         let other = group_script(&[], &[], "");
         let mut harness = Harness::new(&[(7, &script), (8, &other)]);
+        make_dynamic(&mut harness, GroupId(8));
         let group = harness.load(7);
         harness.notify(group);
-        register_dynamic_group(&mut harness.world, OWNER, SceneId(3), GroupId(8), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, SceneId(3), GroupId(8), 0).unwrap();
         harness.settle();
         harness.notify(group);
         assert_eq!(harness.log(), ["7 false", "7 true"]);
