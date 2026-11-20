@@ -630,6 +630,12 @@ under an unseen ability (stored from `parent_ability_name`) releases its `Abilit
 An unresolved non-zero `target_id` stores the modifier with `parent_entity: None`, official's null
 parent ability: no `remove_ability` sweep reaches it, and sync sends `parent_ability_entity_id: 0`.
 
+The 7.2 `AbilityMetaModifierDurabilityChange` is an empty message: its two floats arrive as
+unknown `fixed32` fields 5 and 9 (one capture: 500.0 and 91.71), and which is `remain_durability`
+and which `reduce_durability` is unrecovered client data. A change whose named floats are both 0
+therefore leaves the stored durability as it was instead of storing zeros that sync would send to
+joining viewers.
+
 ### Client init (`init.rs`)
 
 - `ClientAbilityInitBeginNotify { entity_id }`: `init = Begun`; drop any client-origin state left
@@ -1350,3 +1356,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   changes failing on `AbilityHash(0)`: official `metaHandlerModifierChange` also tries the head's
   `instanced_ability_id` first and the name second, as built; they fail because 7.2 monsters have
   no `Abilities` (E25 above), so nothing changed (Open questions).
+- [11-20-2026] (06:11:40) A 7.2 `AbilityMetaModifierDurabilityChange` names neither float (they
+  arrive as unknown fields 5 and 9), so a change whose named floats are both 0 now keeps the
+  stored durability instead of storing zeros for sync to send. Test
+  `an_empty_7_2_durability_change_keeps_the_stored_durability`.

@@ -1074,7 +1074,9 @@ Unit tests:
 - `actions/elem_ball.rs`: `six_base_energy_makes_two_particles`,
   `twelve_base_energy_makes_four_particles`, `twenty_one_balls_spawn_nothing`,
   `all_energy_items_read_param_index_zero`,
-  `big_world_only_balls_are_not_spawned_in_a_dungeon`, `an_invalid_rotation_spawns_nothing`.
+  `big_world_only_balls_are_not_spawned_in_a_dungeon`, `an_invalid_rotation_spawns_nothing`;
+  on the real pack, `the_logged_7_2_tap_invoke_starts_the_anemo_traveler_skill_on_the_pack` and
+  `the_strike_drop_ball_modifier_drops_anemo_particles_on_the_pack`.
 - `actions/skill.rs`: `an_energy_skill_start_clears_energy`,
   `skill_start_deducts_stamina_by_cost_and_ratio`.
 - `actions/values.rs`: `set_override_map_value_is_visible_in_the_sync_state`,
@@ -1211,15 +1213,20 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the target's id skips the action and the other two are not read.
 - Skill particles: no captured 7.2 session has the client apply an avatar-sourced modifier
   (`DropBall_Base_1` of `Avatar_Player_UziExplode_Strike_01`) to a hit monster, so no
-  `GenerateElemBall` invoke ever arrives. Unchecked against the client: the `EVT_BEING_HIT` echo
-  the server re-encodes loses the `AttackResult` fields the 7.2 dump does not name, and every
-  monster init gets an `AbilityInvocationFailNotify` while monsters have no `Abilities` (044).
-  Which, if either, keeps the client's `onAttackLanded` from running? Until answered, nothing is
-  changed on either path.
-- A 7.2 action invoke can carry `ABILITY_NONE` (the `AvatarSkillStart` at 131603 does). Official
-  `generateElemBallHandler` parses the body whatever the argument; ours reads only a typed
-  `AbilityActionGenerateElemBall`. Does the 7.2 client send the ball payload under
-  `ABILITY_NONE`? Until a capture shows one, a raw body is not decoded.
+  `GenerateElemBall` invoke ever arrives. The likeliest cause is on the server: the
+  `EVT_BEING_HIT` echo is re-encoded and loses the `AttackResult` and hit-effect fields the 7.2
+  dump does not name, where official forwards the whole hit. That is fixed on its own branch,
+  `fix/world-combat-forward-raw-invokes` (unknown fields kept, origin-tagged, carried through the
+  gate hop). The other candidate is the `AbilityInvocationFailNotify` every monster init gets
+  while monsters have no `Abilities` (044). Which one stops the client's `onAttackLanded` waits
+  on an in-game run after that branch lands.
+- Official `generateElemBallHandler` parses the body as `AbilityActionGenerateElemBall` whatever
+  the argument, so a 7.2 ball payload sent under `ABILITY_NONE` (as the `AvatarSkillStart` at
+  131603 is) would still spawn. Ours reads only the typed payload: a raw body is in the client's
+  numbering (7.2 puts `pos` at 10, `rot` at 11), and reading it in the game server needs that
+  version's codec, which 001 rules out ("the game server never sees a client version"). Read a
+  raw body through the protocol facade by its `origin`, or leave it unread until a capture shows
+  one? Until answered, it is unread.
 
 ## Progress
 
@@ -1798,3 +1805,10 @@ the design above, official is built:
   monster; their `onAdded` `GenerateElemBall` is what the client would invoke. The client never
   sent either (Open questions). Test
   `the_anemo_traveler_skill_sites_match_the_7_2_client_invokes` pins both sites.
+- [11-20-2026] (06:11:40) Skill particle review fixes. The real-pack test now pins `cd_ratio` 1.0
+  at 131603, the fail branch (the success branch is 1.6). Runtime tests on the real pack in
+  `elem_ball.rs` drive the logged invoke (`ABILITY_NONE`, head modifier 22, ability 21) to
+  `AvatarSkillStarted` for 10067, and `DropBall_Base_1` applied to a monster through a modifier
+  change, then its `GenerateElemBall` invoke, to two Anemo particles. The skill particle open
+  question no longer calls the cause client-side and points at the echo fix's branch; decoding a
+  raw ball body is not built, as it needs a client codec in the game server (Open questions).
