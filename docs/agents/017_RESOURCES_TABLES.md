@@ -1129,3 +1129,5 @@ In-game checks:
   a serde alias as the rule 3 exception written above, and `ItemUseOp` gains `GainNameCard` and
   `UnlockProfilePicture`. Tests: `a_7_2_profile_picture_row_reads_its_obfuscated_unlock_type`, and
   the real pack player and material tests (the 7.2 counts by unlock type, 210001 and 320001).
+- [11-19-2026] (21:57:00) 056 now names the depot's group field `skillDepotAbilityGroup`, as 7.2 spells it; the
+  "056's `abilityGroup`" above predates that.

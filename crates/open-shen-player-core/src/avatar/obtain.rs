@@ -95,6 +95,7 @@ pub fn obtain(
     props::rebuild_base(world, avatar);
     props::rebuild_equip(world, avatar);
     props::rebuild_talent(world, avatar);
+    props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
     let mut player_entity = world.entity_mut(player);
     let mut roster = player_entity.entry::<Roster>().or_default().into_mut();

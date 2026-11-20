@@ -1,0 +1,586 @@
+//! The social glue: `SocialCall` against multi, the brief publish and the pushes' shapes.
+
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use open_shen_common::proto::PlayerBrief;
+use open_shen_ecs::prelude::{
+    Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, PlayerPhase, PlayerUid, Registrar,
+    With, World,
+};
+use open_shen_feature_social::call::{
+    self as social, BriefEntry, ChatBody, Deal, FriendRecord, RecentChat, SocialCall, SocialPush,
+    SocialReply, SocialRequest,
+};
+use open_shen_feature_social::profile;
+use open_shen_feature_social::showcase::ShowcaseChanged;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::proto::{
+    AddBlacklistReq, AskFriendReq, DealFriendReq, DeleteFriendReq, GetFriendsReq, GetFriendsRsp,
+    GetPlayerBriefsReq, PlayerBriefEntry, PullPrivateChatReq, PullRecentChatReq,
+    ReadPrivateChatNotify, RecentChat as RecentChatBin, RemoveBlacklistReq, SendPrivateChatReq,
+    SetFriendRemarkReq, UpdatePlayerBriefNotify, send_private_chat_req, social_push_notify,
+};
+use open_shen_types::{Retcode, Uid, UnixMillis};
+use tracing::{debug, warn};
+
+use super::{ServerCalls, calls};
+
+/// Multi's cap on the uids of one `brief.get`.
+const BRIEFS_PER_CALL: usize = 100;
+
+/// Runtime only: the brief changed and goes out at the end of this react pass.
+#[derive(Component)]
+struct BriefChanged;
+
+/// Runtime only: the `last_active_ms` this session last published.
+#[derive(Component)]
+struct LastPublished(u64);
+
+pub(crate) fn register(r: &mut Registrar) {
+    r.on_intent(social_call);
+    r.on_event::<ShowcaseChanged>(on_showcase_changed);
+    r.on_event::<PlayerEvent>(on_player_event);
+    r.on_player(PlayerPhase::Login, publish_brief);
+    r.on_player(PlayerPhase::Leaving, publish_brief);
+    r.react(|schedule| {
+        schedule.add_systems(publish_changed_briefs.in_set(Phase::Player));
+    });
+}
+
+fn social_call(world: &mut World, call: SocialCall) {
+    let SocialCall { uid, ctx, request } = call;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return debug!("social call for {uid}, who left, dropped");
+    };
+
+    let calls = calls(world);
+    let sender = calls.clone();
+    let sent = request.clone();
+    calls.spawn_then(
+        async move { send(&sender, uid, &sent).await },
+        move |cx, reply| {
+            if cx.world.resource::<PlayerIndex>().get(uid) != Some(player) {
+                return debug!("social reply for {uid}, who left, dropped");
+            }
+            social::on_social_reply(cx.world, player, ctx, request, reply);
+        },
+    );
+}
+
+/// The uid whose partition serves `request`: a pair's lower uid, otherwise the caller.
+fn owner(uid: Uid, request: &SocialRequest) -> Uid {
+    match request {
+        SocialRequest::Ask { to: other }
+        | SocialRequest::Deal { from: other, .. }
+        | SocialRequest::Delete { other }
+        | SocialRequest::Block { other }
+        | SocialRequest::SendChat { to: other, .. }
+        | SocialRequest::PullChat { peer: other, .. }
+        | SocialRequest::ReadChat { peer: other } => uid.min(*other),
+        SocialRequest::FetchRecord { .. }
+        | SocialRequest::Unblock { .. }
+        | SocialRequest::Remark { .. }
+        | SocialRequest::Briefs { .. }
+        | SocialRequest::PullRecent => uid,
+    }
+}
+
+async fn send(
+    calls: &ServerCalls,
+    uid: Uid,
+    request: &SocialRequest,
+) -> Result<SocialReply, Retcode> {
+    let at = owner(uid, request);
+    match request {
+        SocialRequest::FetchRecord { .. } => {
+            let request = GetFriendsReq {
+                uid: uid.0,
+                ..GetFriendsReq::default()
+            };
+            let listed = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_LIST, &request)
+                .await;
+            let rsp = answered(listed, |rsp| rsp.retcode)?;
+            Ok(SocialReply::Record(record(rsp)))
+        }
+        SocialRequest::Ask { to } => {
+            let request = AskFriendReq {
+                from: uid.0,
+                to: to.0,
+                ..AskFriendReq::default()
+            };
+            let asked = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_ASK, &request)
+                .await;
+            done(answered(asked, |rsp| rsp.retcode))
+        }
+        SocialRequest::Deal { from, deal } => {
+            let request = DealFriendReq {
+                uid: uid.0,
+                asker: from.0,
+                accept: *deal == Deal::Accept,
+                ..DealFriendReq::default()
+            };
+            let dealt = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_DEAL, &request)
+                .await;
+            done(answered(dealt, |rsp| rsp.retcode))
+        }
+        SocialRequest::Delete { other } => {
+            let request = DeleteFriendReq {
+                uid: uid.0,
+                other: other.0,
+                ..DeleteFriendReq::default()
+            };
+            let deleted = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_DELETE, &request)
+                .await;
+            done(answered(deleted, |rsp| rsp.retcode))
+        }
+        SocialRequest::Block { other } => {
+            let request = AddBlacklistReq {
+                uid: uid.0,
+                other: other.0,
+                ..AddBlacklistReq::default()
+            };
+            let blocked = calls
+                .request_as(uid, at, &multi::SOCIAL_BLOCK_ADD, &request)
+                .await;
+            done(answered(blocked, |rsp| rsp.retcode))
+        }
+        SocialRequest::Unblock { other } => {
+            let request = RemoveBlacklistReq {
+                uid: uid.0,
+                other: other.0,
+                ..RemoveBlacklistReq::default()
+            };
+            let unblocked = calls
+                .request_as(uid, at, &multi::SOCIAL_BLOCK_REMOVE, &request)
+                .await;
+            done(answered(unblocked, |rsp| rsp.retcode))
+        }
+        SocialRequest::Remark { other, remark } => {
+            let request = SetFriendRemarkReq {
+                uid: uid.0,
+                other: other.0,
+                remark: remark.clone(),
+                ..SetFriendRemarkReq::default()
+            };
+            let remarked = calls
+                .request_as(uid, at, &multi::SOCIAL_FRIEND_REMARK, &request)
+                .await;
+            done(answered(remarked, |rsp| rsp.retcode))
+        }
+        SocialRequest::Briefs { uids, .. } => briefs(calls, uid, uids).await,
+        SocialRequest::SendChat { to, body } => {
+            let request = SendPrivateChatReq {
+                from: uid.0,
+                to: to.0,
+                body: Some(chat_body(body)),
+                ..SendPrivateChatReq::default()
+            };
+            let sent = calls
+                .request_as(uid, at, &multi::SOCIAL_CHAT_SEND, &request)
+                .await;
+            let rsp = answered(sent, |rsp| rsp.retcode)?;
+            let at = UnixMillis(rsp.at_ms);
+            Ok(SocialReply::ChatSent { seq: rsp.seq, at })
+        }
+        SocialRequest::PullChat { peer, count } => {
+            let request = PullPrivateChatReq {
+                uid: uid.0,
+                peer: peer.0,
+                count: *count,
+                ..PullPrivateChatReq::default()
+            };
+            let pulled = calls
+                .request_as(uid, at, &multi::SOCIAL_CHAT_PULL, &request)
+                .await;
+            let rsp = answered(pulled, |rsp| rsp.retcode)?;
+            Ok(SocialReply::Chat(rsp.messages))
+        }
+        SocialRequest::PullRecent => {
+            let request = PullRecentChatReq {
+                uid: uid.0,
+                ..PullRecentChatReq::default()
+            };
+            let recent = calls
+                .request_as(uid, at, &multi::SOCIAL_CHAT_RECENT, &request)
+                .await;
+            let rsp = answered(recent, |rsp| rsp.retcode)?;
+            Ok(SocialReply::Recent(recent_chats(rsp.chats)))
+        }
+        SocialRequest::ReadChat { peer } => {
+            let notify = ReadPrivateChatNotify {
+                uid: uid.0,
+                peer: peer.0,
+                ..ReadPrivateChatNotify::default()
+            };
+            let read = calls
+                .publish(uid, at, &multi::SOCIAL_CHAT_READ, &notify)
+                .await;
+            reached(read)?;
+            Ok(SocialReply::Done)
+        }
+    }
+}
+
+async fn briefs(calls: &ServerCalls, viewer: Uid, uids: &[Uid]) -> Result<SocialReply, Retcode> {
+    let mut entries = Vec::with_capacity(uids.len());
+    for chunk in uids.chunks(BRIEFS_PER_CALL) {
+        let request = GetPlayerBriefsReq {
+            viewer: viewer.0,
+            uids: chunk.iter().map(|uid| uid.0).collect(),
+            ..GetPlayerBriefsReq::default()
+        };
+        let found = calls
+            .request(viewer, &multi::SOCIAL_BRIEF_GET, &request)
+            .await;
+        let rsp = answered(found, |rsp| rsp.retcode)?;
+        entries.extend(rsp.entries.into_iter().filter_map(brief_entry));
+    }
+
+    Ok(SocialReply::Briefs(entries))
+}
+
+/// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
+fn answered<R>(reply: Result<R, String>, retcode: impl FnOnce(&R) -> i32) -> Result<R, Retcode> {
+    let rsp = reached(reply)?;
+    match Retcode(retcode(&rsp)) {
+        Retcode::SUCC => Ok(rsp),
+        refused => Err(refused),
+    }
+}
+
+fn done<R>(answered: Result<R, Retcode>) -> Result<SocialReply, Retcode> {
+    answered.map(|_| SocialReply::Done)
+}
+
+/// The friend list polls every few seconds, so a multi that is down would storm the log.
+const WARN_EVERY: Duration = Duration::from_secs(60);
+
+static FAILURES: Mutex<FailureLog> = Mutex::new(FailureLog {
+    warned_at: None,
+    held: 0,
+});
+
+#[derive(Debug, Default)]
+struct FailureLog {
+    warned_at: Option<Instant>,
+    held: u32,
+}
+
+impl FailureLog {
+    /// `Some(failures held back since the last warning)` when this one should be logged.
+    fn note(&mut self, now: Instant) -> Option<u32> {
+        let quiet = self
+            .warned_at
+            .is_some_and(|at| now.duration_since(at) < WARN_EVERY);
+        if quiet {
+            self.held += 1;
+            return None;
+        }
+
+        self.warned_at = Some(now);
+        Some(std::mem::take(&mut self.held))
+    }
+}
+
+fn reached<R>(reply: Result<R, String>) -> Result<R, Retcode> {
+    reply.map_err(failed)
+}
+
+fn failed(error: String) -> Retcode {
+    let held = FAILURES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .note(Instant::now());
+    if let Some(held) = held {
+        warn!("social call failed ({held} more since the last warning): {error}");
+    }
+
+    Retcode::SVR_ERROR
+}
+
+fn record(rsp: GetFriendsRsp) -> FriendRecord {
+    FriendRecord {
+        friends: rsp.friends.iter().map(|friend| Uid(friend.uid)).collect(),
+        asks: rsp.asks.iter().map(|ask| Uid(ask.uid)).collect(),
+        blacklist: rsp.blacklist.into_iter().map(Uid).collect(),
+    }
+}
+
+fn brief_entry(entry: PlayerBriefEntry) -> Option<BriefEntry> {
+    Some(BriefEntry {
+        brief: entry.brief?,
+        online: entry.online,
+        friend: entry.friend,
+        blocked: entry.blocked,
+        remark: entry.remark,
+    })
+}
+
+fn recent_chats(chats: Vec<RecentChatBin>) -> Vec<RecentChat> {
+    let recent = |chat: RecentChatBin| {
+        Some(RecentChat {
+            peer: Uid(chat.peer),
+            last: chat.last?,
+            unread: chat.unread,
+        })
+    };
+    chats.into_iter().filter_map(recent).collect()
+}
+
+fn chat_body(body: &ChatBody) -> send_private_chat_req::Body {
+    match body {
+        ChatBody::Text(text) => send_private_chat_req::Body::Text(text.clone()),
+        ChatBody::Icon(icon) => send_private_chat_req::Body::Icon(*icon),
+    }
+}
+
+/// `None` for an empty push or a chat push without its line.
+pub(crate) fn social_push(push: social_push_notify::Push) -> Option<SocialPush> {
+    let push = match push {
+        social_push_notify::Push::Asked(asked) => SocialPush::Asked {
+            from: Uid(asked.from),
+            brief: asked.brief,
+        },
+        social_push_notify::Push::Added(added) => SocialPush::Added {
+            uid: Uid(added.uid),
+            brief: added.brief,
+        },
+        social_push_notify::Push::Removed(removed) => SocialPush::Removed {
+            uid: Uid(removed.uid),
+        },
+        social_push_notify::Push::Chat(chat) => SocialPush::Chat(chat.message?),
+    };
+    Some(push)
+}
+
+fn on_showcase_changed(world: &mut World, changed: &ShowcaseChanged) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(changed.uid) {
+        mark_changed(world, player);
+    }
+}
+
+fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let republish = matches!(
+        event.kind,
+        PlayerEventKind::ProfileChanged { .. }
+            | PlayerEventKind::LevelUp { .. }
+            | PlayerEventKind::WorldLevelChanged { .. }
+            | PlayerEventKind::PropChanged {
+                prop: PlayerProp::MpSettingType,
+                ..
+            }
+    );
+    if republish {
+        mark_changed(world, event.player);
+    }
+}
+
+fn mark_changed(world: &mut World, player: Entity) {
+    if let Ok(mut player) = world.get_entity_mut(player) {
+        player.insert(BriefChanged);
+    }
+}
+
+/// Once per react pass, so a level-up and its new world level go out in one brief.
+fn publish_changed_briefs(world: &mut World) {
+    let mut changed = world.query_filtered::<Entity, With<BriefChanged>>();
+    let players: Vec<Entity> = changed.iter(world).collect();
+    for player in players {
+        publish_brief(world, player);
+    }
+}
+
+/// A world without `ServerCalls` is a test world with no broker, so it publishes nothing.
+fn publish_brief(world: &mut World, player: Entity) {
+    let Some(&PlayerUid(uid)) = world.get::<PlayerUid>(player) else {
+        return;
+    };
+    world.entity_mut(player).remove::<BriefChanged>();
+    let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
+        return;
+    };
+
+    let mut brief = profile::brief(world, player);
+    stamp(world, player, &mut brief);
+
+    let notify = UpdatePlayerBriefNotify {
+        uid: uid.0,
+        brief: Some(brief),
+        ..UpdatePlayerBriefNotify::default()
+    };
+
+    let sender = calls.clone();
+    let publish = async move {
+        let topic = &multi::SOCIAL_BRIEF_UPDATE;
+        sender.publish(uid, uid, topic, &notify).await
+    };
+    calls.spawn_then(publish, move |_, sent| {
+        let sent = sent.map_err(|error| format!("brief of {uid} not published: {error}"));
+        let _ = reached(sent);
+    });
+}
+
+/// Strictly after the last publish, so multi orders two publishes made in one tick.
+fn stamp(world: &mut World, player: Entity, brief: &mut PlayerBrief) {
+    let last = world.get::<LastPublished>(player).map_or(0, |last| last.0);
+    brief.last_active_ms = brief.last_active_ms.max(last + 1);
+    world
+        .entity_mut(player)
+        .insert(LastPublished(brief.last_active_ms));
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_common::proto::ChatMessageBin;
+    use open_shen_transport::proto::{ChatReceived, FriendAdded};
+
+    use super::*;
+
+    const LOW: Uid = Uid(100_000_001);
+    const HIGH: Uid = Uid(100_000_002);
+
+    #[test]
+    fn failures_warn_once_a_window_with_the_count_held_back() {
+        let mut log = FailureLog::default();
+        let start = Instant::now();
+        let second = Duration::from_secs(1);
+
+        assert_eq!(log.note(start), Some(0));
+        assert_eq!(log.note(start + second), None);
+        assert_eq!(log.note(start + WARN_EVERY - second), None);
+        assert_eq!(log.note(start + WARN_EVERY), Some(2));
+        assert_eq!(log.note(start + WARN_EVERY + second), None);
+        assert_eq!(log.note(start + 5 * WARN_EVERY), Some(1));
+    }
+
+    #[test]
+    fn publishes_in_one_tick_are_stamped_strictly_later() {
+        let mut world = World::new();
+        let player = world.spawn_empty().id();
+        let tick = PlayerBrief {
+            last_active_ms: 1_000,
+            ..PlayerBrief::default()
+        };
+        let (mut first, mut second) = (tick.clone(), tick);
+        let mut later = PlayerBrief {
+            last_active_ms: 5_000,
+            ..PlayerBrief::default()
+        };
+
+        stamp(&mut world, player, &mut first);
+        stamp(&mut world, player, &mut second);
+        stamp(&mut world, player, &mut later);
+
+        assert_eq!(first.last_active_ms, 1_000);
+        assert_eq!(second.last_active_ms, 1_001);
+        assert_eq!(later.last_active_ms, 5_000);
+    }
+
+    #[test]
+    fn a_pair_call_goes_to_the_lower_uids_partition() {
+        let pair = [
+            SocialRequest::Ask { to: LOW },
+            SocialRequest::Deal {
+                from: LOW,
+                deal: Deal::Reject,
+            },
+            SocialRequest::Delete { other: LOW },
+            SocialRequest::Block { other: LOW },
+            SocialRequest::SendChat {
+                to: LOW,
+                body: ChatBody::Icon(1),
+            },
+            SocialRequest::PullChat {
+                peer: LOW,
+                count: 5,
+            },
+            SocialRequest::ReadChat { peer: LOW },
+        ];
+        let own = [
+            SocialRequest::FetchRecord { generation: 0 },
+            SocialRequest::Unblock { other: LOW },
+            SocialRequest::Remark {
+                other: LOW,
+                remark: String::new(),
+            },
+            SocialRequest::Briefs {
+                uids: vec![LOW],
+                purpose: open_shen_feature_social::call::BriefPurpose::Detail,
+            },
+            SocialRequest::PullRecent,
+        ];
+
+        for request in &pair {
+            assert_eq!(owner(HIGH, request), LOW, "{request:?}");
+            assert_eq!(owner(LOW, request), LOW, "{request:?}");
+        }
+        for request in &own {
+            assert_eq!(owner(HIGH, request), HIGH, "{request:?}");
+        }
+    }
+
+    #[test]
+    fn brief_entries_and_recent_chats_reach_the_feature_shape() {
+        let brief = PlayerBrief {
+            uid: HIGH.0,
+            nickname: "Aether".to_owned(),
+            ..PlayerBrief::default()
+        };
+        let found = PlayerBriefEntry {
+            brief: Some(brief.clone()),
+            online: true,
+            friend: true,
+            remark: "bro".to_owned(),
+            ..PlayerBriefEntry::default()
+        };
+        let line = ChatMessageBin {
+            seq: 3,
+            from: HIGH.0,
+            ..ChatMessageBin::default()
+        };
+        let chats = vec![
+            RecentChatBin {
+                peer: HIGH.0,
+                last: Some(line.clone()),
+                unread: 2,
+                ..RecentChatBin::default()
+            },
+            RecentChatBin::default(),
+        ];
+
+        let entry = brief_entry(found).unwrap();
+        let recent = recent_chats(chats);
+
+        assert_eq!(
+            (entry.brief.nickname.as_str(), entry.remark.as_str()),
+            ("Aether", "bro")
+        );
+        assert!(entry.online && entry.friend && !entry.blocked);
+        assert!(brief_entry(PlayerBriefEntry::default()).is_none());
+        let expected = RecentChat {
+            peer: HIGH,
+            last: line.clone(),
+            unread: 2,
+        };
+        assert_eq!(recent, [expected]);
+        let added = social_push_notify::Push::Added(FriendAdded {
+            uid: HIGH.0,
+            brief: Some(brief.clone()),
+            ..FriendAdded::default()
+        });
+        let pushed = SocialPush::Added {
+            uid: HIGH,
+            brief: Some(brief),
+        };
+        assert_eq!(social_push(added), Some(pushed));
+        let empty_chat = social_push_notify::Push::Chat(ChatReceived::default());
+        assert_eq!(social_push(empty_chat), None);
+    }
+}
