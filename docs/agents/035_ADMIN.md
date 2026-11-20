@@ -1176,7 +1176,8 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** make an offline op fail to apply (015's in-game check), then
   `offline-op dead list`, `offline-op dead show`, and `offline-op dead replay` after fixing the
   cause; the next login applies it and the list no longer shows it.
-- [ ] **In-game:** `player quest <uid> accept <id> --force` on a quest whose accept conds fail;
+- [ ] **In-game:** `player quest <uid> accept <id>` on a quest whose main quest 058's
+  startability gate blocks prints the refusal; with `--force` it prints `accepted quest <id>` and
   the quest shows in the log. `server quest-report` prints the live report.
 - [ ] **In-game:** export a logged-out player, log in and play until the region database holds
   more `block` rows for the uid than the export has blocks, log out, import the export; the row
@@ -1318,3 +1319,19 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   which `required_nodes` adds. `force` skips 058's startability gate (`Gate::Skip`), not the
   accept conds, so the proto snippet above now says so. Left for this plan's tasks: the
   `convert.rs` mappings, `RunOpRequest` 14 and 15 and the CLI commands for both ops.
+- [11-20-2026] (08:04:29) On `feat/transport-admin-quest-heal`, the admin API end of `quest` and
+  `heal`: `RunOpRequest.quest = 14` (`Quest` with `Action` and `force`) and `heal = 15` (`Heal`)
+  in `admin_api.proto`, their `convert.rs` mappings with tests, and the CLI commands
+  `player quest <uid> (accept|finish) <quest_id> [--force]` and `player heal <uid>` with their
+  parse tests. Agent pick: `convert.rs` refuses an `ACTION_UNSPECIFIED` quest and a forced finish
+  as `BadArgument`, as the console refuses `quest finish --force`, so a finish never asks for
+  `command.quest.force`. The admin path reaches player-quest's `force_finish` only through the
+  game's `exec`, behind the same not-running refusal as the console, so the guard stays there.
+  Still open in that task: the `GrantProduct` and `UnlockMap` ops. This also finishes the
+  `QuestOp.force` part of the `QuestOp.force`, `QuestReportOp`, `AuditResult` and `ChargeBack`
+  task (`command.quest.force` through `flag_node` from the earlier branch, the RPC field and the
+  CLI `--force` here); `QuestReportOp`, `AuditResult` and `ChargeBack` remain.
+- [11-20-2026] (08:15:40) Review fixes on `feat/transport-admin-quest-heal`: the `--force` in-game
+  check now uses a quest the startability gate blocks, since a GM accept skips the accept conds
+  with or without `force`, and the CLI index gains an unticked check that `--force` is denied
+  without `command.quest.force`.

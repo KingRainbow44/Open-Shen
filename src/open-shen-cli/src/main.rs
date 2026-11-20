@@ -268,6 +268,24 @@ async fn player(
             };
             (*uid, Op::SetProp(prop))
         }
+        PlayerCommand::Quest {
+            uid,
+            action,
+            quest_id,
+            force,
+        } => {
+            let action = match action {
+                args::QuestAction::Accept => v1::quest::Action::Accept,
+                args::QuestAction::Finish => v1::quest::Action::Finish,
+            };
+            let quest = v1::Quest {
+                action: action as i32,
+                quest_id: *quest_id,
+                force: *force,
+            };
+            (*uid, Op::Quest(quest))
+        }
+        PlayerCommand::Heal { uid } => (*uid, Op::Heal(v1::Heal {})),
         PlayerCommand::Kick { uid } => (*uid, Op::Kick(v1::Kick {})),
         PlayerCommand::Mail {
             uid,

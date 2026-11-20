@@ -1,8 +1,8 @@
 use open_shen_admin_api::v1;
 use open_shen_common::proto::ItemCount;
 use open_shen_transport::admin::{
-    AdminError, AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, KickOp, OnlineCountOp, SendMailOp,
-    SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    AdminError, AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp,
+    QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
 use open_shen_transport::proto::{
     AccountInfo, CreateAccountReq, FindPlayerReq, GetAccountReq, PlayerLocation, PlayerPresence,
@@ -49,6 +49,8 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             value: prop.value,
             ..SetPropOp::default()
         }),
+        Api::Quest(quest) => admin_op::Op::Quest(quest_op(quest)?),
+        Api::Heal(_) => admin_op::Op::Heal(HealOp::default()),
         Api::Kick(_) => admin_op::Op::Kick(KickOp::default()),
         Api::OnlineCount(_) => admin_op::Op::OnlineCount(OnlineCountOp::default()),
         Api::Announce(announce) => admin_op::Op::Announce(AnnounceOp {
@@ -93,6 +95,30 @@ fn spawn_op(spawn: &v1::Spawn) -> Result<SpawnOp, AdminError> {
         count: spawn.count,
         level: spawn.level,
         ..SpawnOp::default()
+    })
+}
+
+/// A forced finish is refused as the console refuses `quest finish --force`.
+fn quest_op(quest: &v1::Quest) -> Result<QuestOp, AdminError> {
+    let action = match quest.action() {
+        v1::quest::Action::Accept => QuestAction::ACCEPT,
+        v1::quest::Action::Finish if quest.force => {
+            return Err(AdminError::BadArgument(
+                "force only applies to a quest accept".to_owned(),
+            ));
+        }
+        v1::quest::Action::Finish => QuestAction::FINISH,
+        v1::quest::Action::Unspecified => {
+            return Err(AdminError::BadArgument(
+                "quest needs an accept or finish action".to_owned(),
+            ));
+        }
+    };
+    Ok(QuestOp {
+        action,
+        quest_id: quest.quest_id,
+        force: quest.force,
+        ..QuestOp::default()
     })
 }
 
@@ -277,6 +303,12 @@ mod tests {
                 prop: "player_level".to_owned(),
                 value: 60,
             }),
+            Api::Quest(v1::Quest {
+                action: v1::quest::Action::Accept as i32,
+                quest_id: 35_501,
+                force: true,
+            }),
+            Api::Heal(v1::Heal {}),
             Api::Kick(v1::Kick {}),
             Api::OnlineCount(v1::OnlineCount {}),
             Api::Announce(v1::Announce {
@@ -302,6 +334,11 @@ mod tests {
                 (Api::SetProp(_), admin_op::Op::SetProp(prop)) => {
                     assert_eq!((prop.prop.as_str(), prop.value), ("player_level", 60));
                 }
+                (Api::Quest(_), admin_op::Op::Quest(quest)) => {
+                    assert_eq!(quest.action, QuestAction::ACCEPT);
+                    assert_eq!((quest.quest_id, quest.force), (35_501, true));
+                }
+                (Api::Heal(_), admin_op::Op::Heal(_)) => {}
                 (Api::Kick(_), admin_op::Op::Kick(_)) => {}
                 (Api::OnlineCount(_), admin_op::Op::OnlineCount(_)) => {}
                 (Api::Announce(_), admin_op::Op::Announce(announce)) => {
@@ -335,6 +372,47 @@ mod tests {
             run_op(&run_op_of(spawn)),
             Err(AdminError::BadArgument(_))
         ));
+    }
+
+    #[test]
+    fn a_quest_finish_converts_without_force() {
+        let finish = v1::run_op_request::Op::Quest(v1::Quest {
+            action: v1::quest::Action::Finish as i32,
+            quest_id: 35_501,
+            force: false,
+        });
+
+        let op = run_op(&run_op_of(finish)).unwrap().op;
+
+        let Some(admin_op::Op::Quest(quest)) = op else {
+            panic!("{op:?} is not a quest op");
+        };
+        assert_eq!(quest.action, QuestAction::FINISH);
+        assert_eq!((quest.quest_id, quest.force), (35_501, false));
+    }
+
+    #[test]
+    fn a_quest_without_an_action_or_a_forced_finish_is_a_bad_argument() {
+        let quest = |action: v1::quest::Action, force| {
+            v1::run_op_request::Op::Quest(v1::Quest {
+                action: action as i32,
+                quest_id: 35_501,
+                force,
+            })
+        };
+        let refused = [
+            quest(v1::quest::Action::Unspecified, false),
+            quest(v1::quest::Action::Finish, true),
+        ];
+        for op in refused {
+            assert!(
+                matches!(
+                    run_op(&run_op_of(op.clone())),
+                    Err(AdminError::BadArgument(_))
+                ),
+                "{op:?}"
+            );
+        }
     }
 
     #[test]

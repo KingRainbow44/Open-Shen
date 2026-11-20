@@ -99,7 +99,7 @@ message ItemStack {
   uint32 count = 2;
 }
 
-// 14, 15, 20, 21 and 23 to 25 belong to ops not built yet; never reuse them.
+// 20, 21 and 23 to 25 belong to ops not built yet; never reuse them.
 message RunOpRequest {
   string region = 1;
   uint32 target_uid = 2;   // 0: none
@@ -109,6 +109,8 @@ message RunOpRequest {
     Teleport teleport = 11;
     Spawn spawn = 12;
     SetProp set_prop = 13;
+    Quest quest = 14;
+    Heal heal = 15;
     Kick kick = 16;
     OnlineCount online_count = 17;
     Announce announce = 18;
@@ -145,6 +147,20 @@ message SetProp {
   string prop = 1;
   int64 value = 2;
 }
+
+// force: accept past the startability gate; a finish takes none
+message Quest {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACCEPT = 1;
+    FINISH = 2;
+  }
+  Action action = 1;
+  uint32 quest_id = 2;
+  bool force = 3;
+}
+
+message Heal {}
 
 message Kick {}
 
