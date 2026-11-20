@@ -34,7 +34,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   line in turn; the checks refuse a full stack or a new kind past its own kind limit, and
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
-  card (with `UnlockNameCardNotify`) or the picture, is reported obtained and never stored.
+  card (with `UnlockNameCardNotify`) or the picture, and an avatar card runs 056's
+  `gain_from_card` with the grant's reason; each is reported obtained and never stored.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows
     and the profile page lists the card as unlocked, also after a relog.
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
@@ -71,7 +72,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card and profile picture ops, furniture, and artifacts the pack's weights can roll),
+  name card, profile picture and gain avatar ops, furniture, and artifacts the pack's weights can roll),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.

@@ -37,7 +37,8 @@ the avatar save part and the avatar login notifies.
   from the quality's cost ratio, a feed that reaches the cap without one book refused),
   `upgrade_in_order` (both per item, the first refusal stopping the rest),
   `check_promote`, `promote` and the `AvatarPromoteReq` handler (official
-  `checkUpgradePromoteLevel` retcodes), `max_level`, the `AvatarLevelUp` and `AvatarPromoted`
+  `checkUpgradePromoteLevel` retcodes), `max_level`, `raise_to_level` (a card's initial level),
+  the `AvatarLevelUp` and `AvatarPromoted`
   events, `ProudSkillChangeNotify` (entity id from `WorldAvatarView`) when a promotion opens an
   inherent proud skill.
   - [ ] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
@@ -50,10 +51,17 @@ the avatar save part and the avatar login notifies.
   `by_guid_with_trials`, `ids`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
   avatars the pack lacks and repeated avatar ids.
-- `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
+- `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify` (a sent one joins a
+  current team of three or fewer outside co-op, `is_in_team` set), the initial weapon
   granted and worn, the avatar's profile pictures unlocked, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
-  granted for a duplicate with `AddNoGachaAvatarCardNotify`.
+  granted for a duplicate with `AddNoGachaAvatarCardNotify`; `gain_from_card`, the
+  `ITEM_USE_GAIN_AVATAR` card (initial level raised, the card's `AddNoGachaAvatarCardNotify`).
+  - [ ] **In-game:** on a fresh account play Act I to 354 with the quest accept overlay's gain
+    items loaded, and finish the talk with Amber (35402); Amber joins the current team as slot 2,
+    and 35404's switch to Amber tutorial is playable.
+  - [ ] **In-game:** finish main quest 307 with fewer than four in the current team; Kaeya joins
+    the roster and the current team, and the reward popup shows his card. Same for 308 and Lisa.
   - [ ] **In-game:** obtain an avatar through a command, then again; a constellation item
     appears in the bag and the card screen shows it as the transfer item.
   - [ ] **In-game:** obtain a duplicate of a five-star avatar already at constellation six; a
