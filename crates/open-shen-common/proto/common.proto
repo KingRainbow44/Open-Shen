@@ -53,7 +53,7 @@ message MailBody {
     MailTemplate template = 1;
     MailText text = 2;
   }
-  repeated MailAttachment items = 3; // at most 50
+  repeated MailAttachment items = 3; // at most 20 from admin or a global mail, 50 from a game
   uint32 expire_days = 4;            // 0: the template's expireDays or mail.default_expire_days
   MailImportance importance = 5;
 }
