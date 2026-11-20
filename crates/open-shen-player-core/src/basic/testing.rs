@@ -1096,6 +1096,10 @@ fn const_values() -> ConstValues {
         row("CONST_VALUE_ACTIVE_SKILL_MAX_LEVEL", &["10"]),
         row("CONST_VALUE_WORLD_LEVEL_FORMULA", &["-15", "15", "60"]),
         row(
+            "CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM",
+            &["1,15,25,20000,10000,4000,40,14000,10000"],
+        ),
+        row(
             "CONST_VALUE_RARE_GROWTH_PARAM",
             &["5", "225", "104300", "7016", "6"],
         ),

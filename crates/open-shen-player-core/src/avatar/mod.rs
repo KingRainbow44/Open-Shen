@@ -1,6 +1,7 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod depot;
+pub mod force;
 mod info;
 mod level;
 mod obtain;
@@ -33,7 +34,7 @@ pub use skill::{
 pub use skin::{
     AvatarFashion, TraceEffectId, TracePlan, Wardrobe, check_trace, set_trace, unlock_trace_effect,
 };
-pub use trial::{DelNotify, TrialAvatar, TrialGrant, TrialId};
+pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);

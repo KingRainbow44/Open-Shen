@@ -9,8 +9,9 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{ResourcePack, TrialAvatarRow};
 use open_shen_types::{AvatarId, Guid, MainQuestId, SkillDepotId};
-use tracing::warn;
+use tracing::{debug, warn};
 
+use super::force::{FORCE_PARAM, ForceParams, weighted_force};
 use super::{AvatarCore, AvatarDepots, TalentId, avatar_info, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::props::{PlayerProp, prop};
@@ -53,6 +54,13 @@ impl TrialGrant {
 pub struct TrialAvatar {
     pub trial_id: TrialId,
     pub grant: TrialGrant,
+}
+
+/// Official `is_force_grant`: `Force` skips the combat force comparison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GrantMode {
+    Compare,
+    Force,
 }
 
 /// The official `is_notify` of `delTrialAvatar`: the login cleanup sends nothing.
@@ -108,17 +116,19 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
         .map(|(_, avatar)| avatar)
 }
 
-/// Official `setUpTrialAvatarInTeam` without the lock team: the trial avatar joins and leads.
+/// Official `setUpTrialAvatarInTeam` without the lock team; `None` when the formal one stays.
 pub fn grant(
     world: &mut World,
     player: Entity,
     trial_id: TrialId,
     grant: TrialGrant,
-) -> Result<Guid, Retcode> {
+    mode: GrantMode,
+) -> Result<Option<Guid>, Retcode> {
     let loadout = loadout(world, player, trial_id).ok_or(Retcode::FAIL)?;
+    let avatar_id = loadout.avatar_id;
     let taken = trial_avatars(world, player)
         .iter()
-        .any(|(_, trial)| avatar_id_of(world, *trial) == Some(loadout.avatar_id));
+        .any(|(_, trial)| avatar_id_of(world, *trial) == Some(avatar_id));
     if taken {
         return Err(Retcode::FAIL);
     }
@@ -131,8 +141,16 @@ pub fn grant(
         world.despawn(avatar);
         return Err(Retcode::FAIL);
     }
+    if mode == GrantMode::Compare && formal_outweighs(world, player, avatar, avatar_id) {
+        debug!(
+            "trial avatar {} not granted: the fielded formal one weighs as much",
+            trial_id.0
+        );
+        world.despawn(avatar);
+        return Ok(None);
+    }
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
-        return Ok(guid);
+        return Ok(Some(guid));
     };
     let add = AvatarAddNotify {
         avatar: avatar_info(world, avatar),
@@ -143,7 +161,27 @@ pub fn grant(
     send_temp_team(world, player);
     team::lead_with(world, player, guid);
 
-    Ok(guid)
+    Ok(Some(guid))
+}
+
+/// A formal avatar of the id stays when it is fielded and the trial does not outweigh it.
+fn formal_outweighs(world: &World, player: Entity, trial: Entity, avatar_id: AvatarId) -> bool {
+    let Some(formal) = super::by_id(world, player, avatar_id) else {
+        return false;
+    };
+    let fielded = world
+        .get::<ActiveTeam>(player)
+        .is_some_and(|team| team.avatars.contains(&formal));
+    if !fielded {
+        return false;
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(params) = ForceParams::from_consts(&data.item().const_values) else {
+        warn!("{FORCE_PARAM} is missing or malformed; the trial avatar is used");
+        return false;
+    };
+    weighted_force(world, trial, &params) <= weighted_force(world, formal, &params)
 }
 
 /// Official `delTrialAvatar`; false when this player has no trial avatar of `trial_id`.
@@ -476,7 +514,7 @@ mod tests {
     };
     use crate::basic::props::set_prop;
     use crate::basic::testing::{
-        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, Harness, LUMINE_TRIAL, NOW,
+        AETHER, AETHER_TRIAL, AETHER_WIND_DEPOT, DULL_BLADE, Harness, LUMINE, LUMINE_TRIAL, NOW,
         OTHER_AVATAR, RELIC, ROWLESS_TRIAL, TALENTS, TRAVELER_DEPOT_TRIAL, TRIAL, UID,
     };
     use crate::equip::check_wear;
@@ -491,7 +529,15 @@ mod tests {
 
     fn granted(harness: &mut Harness) -> (Guid, Entity) {
         let player = harness.player;
-        let guid = grant(&mut harness.world, player, TRIAL, TrialGrant::Quest(MAIN)).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::Quest(MAIN),
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         harness.settle();
         (guid, by_guid(&harness.world, player, guid).unwrap())
     }
@@ -522,7 +568,15 @@ mod tests {
         let traveler = born(&mut harness);
         let player = harness.player;
 
-        let guid = grant(&mut harness.world, player, TRIAL, TrialGrant::Quest(MAIN)).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::Quest(MAIN),
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         let sent = harness.sent();
         harness.settle();
 
@@ -633,9 +687,21 @@ mod tests {
         let player = harness.player;
         let quest = TrialGrant::Quest(MAIN);
 
-        let again = grant(&mut harness.world, player, TRIAL, quest);
-        let unknown = grant(&mut harness.world, player, TrialId(42), quest);
-        let rowless = grant(&mut harness.world, player, ROWLESS_TRIAL, quest);
+        let again = grant(&mut harness.world, player, TRIAL, quest, GrantMode::Compare);
+        let unknown = grant(
+            &mut harness.world,
+            player,
+            TrialId(42),
+            quest,
+            GrantMode::Compare,
+        );
+        let rowless = grant(
+            &mut harness.world,
+            player,
+            ROWLESS_TRIAL,
+            quest,
+            GrantMode::Compare,
+        );
 
         assert_eq!(again, Err(Retcode::FAIL));
         assert_eq!(unknown, Err(Retcode::FAIL));
@@ -651,7 +717,15 @@ mod tests {
         let player = harness.player;
         let quest = TrialGrant::Quest(MAIN);
 
-        let guid = grant(&mut harness.world, player, AETHER_TRIAL, quest).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            player,
+            AETHER_TRIAL,
+            quest,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         harness.settle();
 
         let world = &harness.world;
@@ -663,6 +737,91 @@ mod tests {
         let team = world.get::<ActiveTeam>(player).unwrap();
         assert_eq!(team.avatars, [trial]);
         assert_eq!(team.current, trial);
+    }
+
+    fn level_up(harness: &mut Harness, guid: Guid, level: u32) {
+        let avatar = crate::avatar::by_guid(&harness.world, harness.player, guid).unwrap();
+        harness.world.get_mut::<AvatarCore>(avatar).unwrap().level = level;
+        props::rebuild_base(&mut harness.world, avatar);
+    }
+
+    #[test]
+    fn a_fielded_formal_avatar_that_outweighs_the_trial_keeps_its_place() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        level_up(&mut harness, traveler, 20);
+        let player = harness.player;
+        let quest = TrialGrant::Quest(MAIN);
+
+        let kept = grant(
+            &mut harness.world,
+            player,
+            AETHER_TRIAL,
+            quest,
+            GrantMode::Compare,
+        );
+        harness.settle();
+
+        assert_eq!(kept, Ok(None));
+        let world = &harness.world;
+        assert!(trial_avatars(world, player).is_empty());
+        let formal = crate::avatar::by_guid(world, player, traveler).unwrap();
+        let team = world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (team.avatars.as_slice(), team.current),
+            ([formal].as_slice(), formal)
+        );
+        assert!(harness.sent().is_empty());
+    }
+
+    #[test]
+    fn a_forced_grant_skips_the_combat_force_comparison() {
+        let mut harness = Harness::spawned();
+        let traveler = born(&mut harness);
+        level_up(&mut harness, traveler, 20);
+        let player = harness.player;
+        let quest = TrialGrant::Quest(MAIN);
+
+        let guid = grant(
+            &mut harness.world,
+            player,
+            AETHER_TRIAL,
+            quest,
+            GrantMode::Force,
+        );
+        harness.settle();
+
+        let guid = guid.unwrap().unwrap();
+        let trial = by_guid(&harness.world, player, guid).unwrap();
+        let team = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(
+            (team.avatars.as_slice(), team.current),
+            ([trial].as_slice(), trial)
+        );
+    }
+
+    #[test]
+    fn a_formal_avatar_off_the_field_is_not_weighed() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        let outcome = obtain(&mut harness.world, player, LUMINE, reason, AddNotify::Skip);
+        let ObtainOutcome::Created { guid: formal } = outcome else {
+            panic!("no avatar: {outcome:?}");
+        };
+        level_up(&mut harness, formal, 20);
+        let quest = TrialGrant::Quest(MAIN);
+
+        let granted = grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            quest,
+            GrantMode::Compare,
+        );
+
+        assert!(granted.unwrap().is_some());
     }
 
     #[test]
@@ -755,9 +914,27 @@ mod tests {
         let player = harness.player;
         let first = TrialGrant::Quest(MAIN);
         let other = TrialGrant::Quest(OTHER_MAIN);
-        grant(&mut harness.world, player, TRIAL, first).unwrap();
-        grant(&mut harness.world, player, LUMINE_TRIAL, first).unwrap();
-        let kept = grant(&mut harness.world, player, AETHER_TRIAL, other).unwrap();
+        grant(&mut harness.world, player, TRIAL, first, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
+        grant(
+            &mut harness.world,
+            player,
+            LUMINE_TRIAL,
+            first,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
+        let kept = grant(
+            &mut harness.world,
+            player,
+            AETHER_TRIAL,
+            other,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         harness.settle();
         harness.sent();
 
@@ -783,7 +960,15 @@ mod tests {
         depots.current = AETHER_WIND_DEPOT;
         let quest = TrialGrant::Quest(MAIN);
 
-        let guid = grant(&mut harness.world, player, TRAVELER_DEPOT_TRIAL, quest).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            player,
+            TRAVELER_DEPOT_TRIAL,
+            quest,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
 
         let avatar = by_guid(&harness.world, player, guid).unwrap();
         let depots = harness.world.get::<AvatarDepots>(avatar).unwrap();
@@ -798,7 +983,15 @@ mod tests {
         set_prop(&mut harness.world, player, PlayerProp::WorldLevel, 1);
         let quest = TrialGrant::Quest(MAIN);
 
-        let guid = grant(&mut harness.world, player, AETHER_TRIAL, quest).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            player,
+            AETHER_TRIAL,
+            quest,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
 
         let avatar = by_guid(&harness.world, player, guid).unwrap();
         let core = harness.world.get::<AvatarCore>(avatar).unwrap();
@@ -906,8 +1099,15 @@ mod tests {
 
         for (trial, avatar_id) in trials {
             let quest = TrialGrant::Quest(MAIN);
-            let guid = grant(&mut harness.world, player, TrialId(trial), quest);
+            let guid = grant(
+                &mut harness.world,
+                player,
+                TrialId(trial),
+                quest,
+                GrantMode::Compare,
+            );
             let guid = guid.unwrap_or_else(|retcode| panic!("trial {trial}: {retcode:?}"));
+            let guid = guid.expect("no formal avatar to weigh");
             harness.settle();
 
             let world = &harness.world;

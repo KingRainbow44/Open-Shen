@@ -332,7 +332,7 @@ mod tests {
     use open_shen_types::AvatarId;
 
     use super::*;
-    use crate::avatar::trial::{TrialGrant, grant};
+    use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{AddNotify, ObtainOutcome, by_guid, obtain};
     use crate::basic::testing::{Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL};
     use crate::team::tests::born;
@@ -364,7 +364,15 @@ mod tests {
 
     fn granted_trial(harness: &mut Harness) -> Guid {
         let quest = TrialGrant::Quest(open_shen_types::MainQuestId(306));
-        let guid = grant(&mut harness.world, harness.player, TRIAL, quest).unwrap();
+        let guid = grant(
+            &mut harness.world,
+            harness.player,
+            TRIAL,
+            quest,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         harness.settle();
         harness.sent();
         guid

@@ -1,7 +1,9 @@
 //! Trial avatar execs, and the login cleanup of trial avatars whose quest has ended.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::trial::{self, DelNotify, TrialAvatar, TrialGrant, TrialId};
+use open_shen_player_core::avatar::trial::{
+    self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId,
+};
 use open_shen_resources::QuestExec;
 use open_shen_types::Retcode;
 use tracing::debug;
@@ -10,16 +12,19 @@ use super::{ExecCx, ExecError, ExecParams};
 use crate::api;
 use crate::state::ParentQuestState;
 
-/// Official `GRANT_TRIAL_AVATAR`; `params[1]` is `is_force_grant`, moot without the force compare.
+/// Official `GRANT_TRIAL_AVATAR`; `params[1]`, `is_force_grant`, may be left out.
 pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
     let params = ExecParams::of(exec);
     let trial_id = TrialId(params.u32(0)?);
-    if exec.params.len() > 1 {
-        params.flag(1)?;
-    }
+    let forced = exec.params.len() > 1 && params.flag(1)?;
+    let mode = if forced {
+        GrantMode::Force
+    } else {
+        GrantMode::Compare
+    };
 
     let grant = TrialGrant::Quest(cx.main);
-    trial::grant(cx.world, cx.player, trial_id, grant)
+    trial::grant(cx.world, cx.player, trial_id, grant, mode)
         .map_err(|code| ExecError::Refused(Retcode(code.0)))?;
     Ok(())
 }
@@ -121,8 +126,24 @@ mod tests {
         let mut harness = Harness::with_live_quest();
         let player = harness.player;
         let ended = TrialGrant::Quest(MainQuestId(4242));
-        trial::grant(&mut harness.world, player, TRIAL, TrialGrant::Quest(MAIN)).unwrap();
-        trial::grant(&mut harness.world, player, OTHER_TRIAL, ended).unwrap();
+        trial::grant(
+            &mut harness.world,
+            player,
+            TRIAL,
+            TrialGrant::Quest(MAIN),
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
+        trial::grant(
+            &mut harness.world,
+            player,
+            OTHER_TRIAL,
+            ended,
+            GrantMode::Compare,
+        )
+        .unwrap()
+        .unwrap();
         harness.settle();
         harness.sent();
 
