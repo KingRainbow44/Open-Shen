@@ -2,6 +2,8 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
+use bevy_ecs::lifecycle::HookContext;
+use bevy_ecs::world::DeferredWorld;
 use open_shen_ecs::prelude::*;
 use open_shen_proto::Command;
 use open_shen_proto::game::{
@@ -42,6 +44,14 @@ pub enum ClientGadgetLife {
     ByOwner,
 }
 
+/// Official `is_local_gadget_owner_`: on removal, despawn included, the scene hears it left.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+#[component(on_remove = owner_left_scene)]
+pub(crate) struct LocalGadgetOwner {
+    scene: Entity,
+    id: EntityId,
+}
+
 /// Official `onEvtCreateGadgetNotify`, seen by all but the creator, whose client already shows it.
 pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGadgetNotify) {
     let Some((scene, scene_id)) = world
@@ -76,17 +86,22 @@ pub(crate) fn on_create(world: &mut World, ctx: &HandlerCtx, notify: EvtCreateGa
     } else {
         ClientGadgetLife::UntilDestroyed
     };
-    let owner_gone = !owner.is_some_and(|owner| is_alive(world, owner));
-    if notify.owner_entity_id != 0 && life == ClientGadgetLife::ByOwner && owner_gone {
-        let left = EvtLocalGadgetOwnerLeaveSceneNotify {
-            entity_id: notify.owner_entity_id,
-            ..EvtLocalGadgetOwnerLeaveSceneNotify::default()
-        };
-        let to = Recipient::Scene {
-            scene,
-            except: None,
-        };
-        send(world, to, left);
+    let living_owner = owner.filter(|owner| is_alive(world, *owner));
+    if life == ClientGadgetLife::ByOwner {
+        let owner_id = EntityId::from_raw(notify.owner_entity_id);
+        match living_owner {
+            Some(owner) => {
+                let marked = LocalGadgetOwner {
+                    scene,
+                    id: owner_id,
+                };
+                world.entity_mut(owner).insert(marked);
+            }
+            None if notify.owner_entity_id != 0 => {
+                notify_owner_left(&mut world.resource_mut::<Outbox>(), scene, owner_id);
+            }
+            None => {}
+        }
     }
 
     let gadget = Gadget {
@@ -162,12 +177,35 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     despawn_entities(world, &created, MISS);
 }
 
-/// A `ByOwner` gadget dies with its owner.
+/// A `ByOwner` gadget dies with its owner, whose death tells the scene it left.
 pub(crate) fn on_owner_died(world: &mut World, died: &CreatureDied) {
+    if let Ok(mut owner) = world.get_entity_mut(died.entity) {
+        owner.remove::<LocalGadgetOwner>();
+    }
     let owned = client_gadgets(world, |gadget, client| {
         client.life == ClientGadgetLife::ByOwner && gadget.owner == Some(died.entity)
     });
     despawn_entities(world, &owned, MISS);
+}
+
+/// Official `notifyLocalGadgetOwnerLeaveScene`, run from `Scene::entityDisappear`.
+fn owner_left_scene(mut world: DeferredWorld, context: HookContext) {
+    let Some(owner) = world.get::<LocalGadgetOwner>(context.entity).copied() else {
+        return;
+    };
+    notify_owner_left(&mut world.resource_mut::<Outbox>(), owner.scene, owner.id);
+}
+
+fn notify_owner_left(outbox: &mut Outbox, scene: Entity, owner: EntityId) {
+    let left = EvtLocalGadgetOwnerLeaveSceneNotify {
+        entity_id: owner.raw(),
+        ..EvtLocalGadgetOwnerLeaveSceneNotify::default()
+    };
+    let to = Recipient::Scene {
+        scene,
+        except: None,
+    };
+    outbox.send(to, left);
 }
 
 fn client_gadgets(
@@ -319,6 +357,17 @@ mod tests {
                 target_entity_id: self.harness.entity_id(self.avatar).raw(),
                 ..EvtCreateGadgetNotify::default()
             }
+        }
+
+        /// The owner ids each `EvtLocalGadgetOwnerLeaveSceneNotify` sent to the scene names.
+        fn owner_left(&mut self) -> Vec<u32> {
+            let scene = Recipient::Scene {
+                scene: self.scene,
+                except: None,
+            };
+            let sent = self.harness.sent::<EvtLocalGadgetOwnerLeaveSceneNotify>();
+            assert!(sent.iter().all(|(to, _)| *to == scene));
+            sent.into_iter().map(|(_, left)| left.entity_id).collect()
         }
 
         fn gadget(&self, entity_id: u32) -> Option<Entity> {
@@ -656,6 +705,7 @@ mod tests {
         field.harness.notify(OWNER, by_owner);
         field.harness.notify(OWNER, field.arrow(ARROW + 1));
         field.harness.give_hp(field.monster, 100.0);
+        let monster = field.harness.entity_id(field.monster).raw();
 
         kill(
             &mut field.harness.world,
@@ -667,6 +717,34 @@ mod tests {
 
         assert_eq!(field.gadget(ARROW), None);
         assert!(field.gadget(ARROW + 1).is_some());
+        assert_eq!(field.owner_left(), [monster]);
+    }
+
+    #[test]
+    fn a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once() {
+        let mut field = field();
+        let mut by_owner = field.arrow(ARROW);
+        by_owner.is_true_life_time_by_owner = true;
+        field.harness.notify(OWNER, by_owner.clone());
+        by_owner.entity_id = ARROW + 1;
+        field.harness.notify(OWNER, by_owner);
+        let monster = field.harness.entity_id(field.monster).raw();
+
+        despawn_entities(&mut field.harness.world, &[field.monster], MISS);
+        field.harness.settle();
+
+        assert_eq!(field.owner_left(), [monster]);
+    }
+
+    #[test]
+    fn an_owner_of_only_until_destroyed_gadgets_leaves_silently() {
+        let mut field = field();
+        field.harness.notify(OWNER, field.arrow(ARROW));
+
+        despawn_entities(&mut field.harness.world, &[field.monster], MISS);
+        field.harness.settle();
+
+        assert!(field.owner_left().is_empty());
     }
 
     #[test]
