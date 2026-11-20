@@ -50,8 +50,8 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `persist.rs`: `BASIC`, the `player-core/basic` entry; an empty blob gives first-login defaults.
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, the `PlayerCard` rebuild with the default head image and the
-  profile handlers, the head image (`SetPlayerHeadImageReq`, whose 7.2 command id is unrecovered)
-  among them.
+  profile handlers, the head image (`SetPlayerHeadImageReq`, whose 7.2 `profile_picture_id` it
+  still ignores) among them.
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** log in with a fresh account; the profile page shows the default name card
