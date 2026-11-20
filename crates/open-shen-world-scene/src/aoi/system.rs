@@ -9,7 +9,7 @@ use open_shen_types::{EntityId, PeerId, Uid, Vec3};
 use tracing::{debug, trace, warn};
 
 use crate::aoi::anchor::set_anchor;
-use crate::aoi::batch::{ViewHooks, push_appear, push_disappear};
+use crate::aoi::batch::{push_appear, push_disappear};
 use crate::aoi::sight::{Eye, SceneSight};
 use crate::aoi::view::{PlayerView, ViewDiff, ViewState, Viewer, can_see, diff_views};
 use crate::aoi::vision::{ActiveParentQuests, Visibility};
@@ -245,19 +245,18 @@ pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, V
     sync_view(world, player, uid);
 }
 
-/// Drops the view without notifies (the client unloads the old scene), then runs the exit hooks.
+/// Misses the whole view, as official; the 7.2 client keeps old entities on a goto otherwise.
 pub fn reset_view(world: &mut World, player: Entity) {
     let Some(mut view) = world.get_mut::<PlayerView>(player) else {
         return;
     };
-    let gone: Vec<Entity> = std::mem::take(&mut *view).visible.into_keys().collect();
+    let mut gone: Vec<(Entity, EntityId)> =
+        std::mem::take(&mut *view).visible.into_iter().collect();
+    gone.sort_by_key(|(_, id)| id.raw());
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    let hooks = world.resource::<ViewHooks>().exited.clone();
-    for hook in hooks {
-        hook(world, uid, &gone);
-    }
+    push_disappear(world, uid, &gone, MISS);
 }
 
 /// Re-places an entity under a new visibility and tells each active viewer what changed.
@@ -746,7 +745,7 @@ mod tests {
     }
 
     #[test]
-    fn a_view_reset_runs_the_exit_hooks_without_a_disappear() {
+    fn a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks() {
         let mut harness = testing::harness();
         let scene = harness.big_world();
         harness.world.init_resource::<Exited>();
@@ -769,7 +768,13 @@ mod tests {
             BTreeSet::from_iter(exited[0].1.clone()),
             [avatar, monster].into()
         );
-        assert!(disappeared(&mut harness, testing::OWNER).is_empty());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert_eq!(gone.len(), 1);
+        assert_eq!(gone[0].0, Recipient::Player(harness.owner));
+        let mut ids = [id_of(&harness, avatar), id_of(&harness, monster)];
+        ids.sort_unstable();
+        assert_eq!(gone[0].1.entity_list, ids);
+        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
     }
 
     #[test]

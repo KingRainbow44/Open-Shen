@@ -10,7 +10,9 @@ use open_shen_proto::game::{
     Birthday, FriendBrief, FriendOnlineState, GetPlayerSocialDetailReq, GetPlayerSocialDetailRsp,
     ProfilePicture, SocialDetail, SocialShowAvatarInfo,
 };
+use open_shen_resources::ProfilePictureUnlockType;
 use open_shen_types::{AvatarId, Retcode, Uid, UnixMillis};
+use tracing::warn;
 
 use crate::call::{self, BriefEntry, BriefPurpose, SocialRequest};
 use crate::contact::{self, ContactProfile, SERVER_CONTACT_UID};
@@ -19,6 +21,8 @@ use crate::showcase::{Showcase, Visibility};
 /// `BriefStat` kind of the showcase's avatar details: 1 shown, 0 hidden.
 pub const SHOW_AVATAR_DETAILS: u32 = 1;
 const MAX_DAYS_OFFLINE: u32 = 31;
+const CONTACT_LEVEL: u32 = 60;
+const CONTACT_WORLD_LEVEL: u32 = 8;
 
 /// What multi stores and other players see of `player`; the game publishes it on each change.
 pub fn brief(world: &World, player: Entity) -> PlayerBrief {
@@ -184,7 +188,9 @@ pub(crate) fn on_get_social_detail(
         return respond(world, ctx, Ok(social_detail(world, &own)));
     }
     if uid == SERVER_CONTACT_UID {
-        let detail = contact_detail(world.resource::<ContactProfile>());
+        let profile = world.resource::<ContactProfile>();
+        let picture_id = avatar_picture(world, profile.head_avatar_id);
+        let detail = contact_detail(profile, picture_id);
         return respond(world, ctx, Ok(detail));
     }
 
@@ -225,9 +231,32 @@ fn respond(world: &mut World, ctx: &HandlerCtx, detail: Result<SocialDetail, Ret
     world.resource_mut::<Outbox>().respond(ctx, rsp);
 }
 
-fn contact_detail(profile: &ContactProfile) -> SocialDetail {
+fn avatar_picture(world: &World, avatar_id: AvatarId) -> u32 {
+    let Some(data) = world.get_resource::<GameData>() else {
+        return 0;
+    };
+    let row = data
+        .0
+        .avatar()
+        .profile_pictures
+        .iter()
+        .filter(|row| row.unlock_type == ProfilePictureUnlockType::ByAvatar)
+        .find(|row| row.unlock_param == avatar_id.0);
+    let Some(row) = row else {
+        warn!(
+            "contact avatar {} unlocks no profile picture; the 7.2 card won't open",
+            avatar_id.0
+        );
+        return 0;
+    };
+
+    row.id
+}
+
+fn contact_detail(profile: &ContactProfile, picture_id: u32) -> SocialDetail {
     let picture = ProfilePicture {
         avatar_id: profile.head_avatar_id.0,
+        picture_id,
         ..ProfilePicture::default()
     };
     SocialDetail {
@@ -235,6 +264,8 @@ fn contact_detail(profile: &ContactProfile) -> SocialDetail {
         nickname: profile.nickname.clone(),
         avatar_id: profile.head_avatar_id.0,
         signature: profile.signature.clone(),
+        level: CONTACT_LEVEL,
+        world_level: CONTACT_WORLD_LEVEL,
         online_state: FriendOnlineState::ONLINE,
         is_friend: true,
         name_card_id: profile.name_card_id,
@@ -280,12 +311,15 @@ fn online_state(online: bool) -> FriendOnlineState {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_player_core::basic::profile::{
         Birthday as ProfileBirthday, HeadImage, ProfilePictureId,
     };
     use open_shen_player_core::basic::props::PlayerProps;
     use open_shen_player_core::basic::set_prop;
     use open_shen_proto::Packet;
+    use open_shen_resources::{AvatarTables, ProfilePictureRow, ResourcePack, Table};
     use open_shen_types::ItemId;
 
     use super::*;
@@ -433,10 +467,34 @@ mod tests {
         assert!(!closed.is_mp_mode_available);
     }
 
+    fn with_pictures(world: &mut World, rows: Vec<ProfilePictureRow>) {
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_avatar(AvatarTables {
+            profile_pictures: Table::from_rows("pictures", rows).unwrap(),
+            ..AvatarTables::default()
+        });
+        world.insert_resource(GameData(Arc::new(pack)));
+    }
+
     #[test]
     fn the_contacts_detail_comes_from_its_profile() {
         let (mut world, player) = world_with_player();
-        world.resource_mut::<ContactProfile>().nickname = "Server".to_owned();
+        let picture = |id, unlock_type, unlock_param| ProfilePictureRow {
+            id,
+            unlock_type,
+            unlock_param,
+        };
+        let rows = vec![
+            picture(11, ProfilePictureUnlockType::ByCostume, 200_501),
+            picture(2, ProfilePictureUnlockType::ByAvatar, 10_000_007),
+            picture(1, ProfilePictureUnlockType::ByAvatar, 10_000_005),
+        ];
+        with_pictures(&mut world, rows);
+        {
+            let mut profile = world.resource_mut::<ContactProfile>();
+            profile.nickname = "Server".to_owned();
+            profile.head_avatar_id = AvatarId(10_000_005);
+        }
         let req = GetPlayerSocialDetailReq {
             uid: SERVER_CONTACT_UID.0,
             ..GetPlayerSocialDetailReq::default()
@@ -448,6 +506,25 @@ mod tests {
         let detail = detail_rsp(&mut world).detail_data.unwrap();
         assert_eq!((detail.uid, detail.nickname.as_str()), (99, "Server"));
         assert!(detail.is_friend);
+        assert_eq!((detail.level, detail.world_level), (60, 8));
+        let picture = detail.profile_picture.unwrap();
+        assert_eq!((picture.avatar_id, picture.picture_id), (10_000_005, 1));
+    }
+
+    #[test]
+    fn the_contacts_picture_is_zero_when_its_avatar_has_none() {
+        let (mut world, player) = world_with_player();
+        with_pictures(&mut world, Vec::new());
+        world.resource_mut::<ContactProfile>().head_avatar_id = AvatarId(10_000_005);
+        let req = GetPlayerSocialDetailReq {
+            uid: SERVER_CONTACT_UID.0,
+            ..GetPlayerSocialDetailReq::default()
+        };
+
+        on_get_social_detail(&mut world, &ctx(player), req);
+
+        let detail = detail_rsp(&mut world).detail_data.unwrap();
+        assert_eq!(detail.profile_picture.unwrap().picture_id, 0);
     }
 
     #[test]

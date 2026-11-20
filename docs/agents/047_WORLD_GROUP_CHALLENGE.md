@@ -572,7 +572,7 @@ Unit tests (as built):
   `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`,
   `a_guarded_gadget_dying_fails_the_challenge`.
 - world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
-- world-scene `aoi/system.rs`: `a_view_reset_runs_the_exit_hooks_without_a_disappear`.
+- world-scene `aoi/system.rs`: `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks`.
 - `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
   `stop_and_pause_answer_minus_one_once_the_challenge_is_gone`,
   `start_challenge_reads_its_params_and_lua_progress_finishes_it`,

@@ -12,6 +12,7 @@ open-shen-ecs = { workspace = true }
 open-shen-player-core = { workspace = true }
 open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
+open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
 tracing = { workspace = true }
 

@@ -420,9 +420,16 @@ mod tests {
     }
 
     #[test]
-    fn the_leaving_player_gets_no_disappear_for_its_old_scene() {
+    fn the_leaving_player_misses_its_old_view_once() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
+        let seen: Vec<u32> = {
+            let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+            let mut ids: Vec<u32> = view.visible.values().map(|id| id.raw()).collect();
+            ids.sort_unstable();
+            ids
+        };
+        assert!(!seen.is_empty());
         crate::enter::begin_transfer(
             &mut harness.world,
             owner,
@@ -436,7 +443,9 @@ mod tests {
         leave_scene(&mut harness.world, owner, vision);
 
         let gone = harness.sent::<open_shen_proto::game::SceneEntityDisappearNotify>();
-        assert!(gone.is_empty(), "{gone:?}");
+        assert_eq!(gone.len(), 1, "{gone:?}");
+        assert_eq!(gone[0].1.entity_list, seen);
+        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
     }
 
     #[test]

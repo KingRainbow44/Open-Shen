@@ -565,6 +565,8 @@ mod tests {
 
         let owner = field.harness.player(OWNER);
         reset_view(&mut field.harness.world, owner);
+        let missed = field.harness.sent::<SceneEntityDisappearNotify>();
+        assert!(missed.iter().all(|(to, _)| *to == Recipient::Player(OWNER)));
         let left = LeftScene {
             uid: OWNER,
             scene_id: BIG_WORLD,

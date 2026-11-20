@@ -368,9 +368,10 @@ Each starts with `advance` on the player's `Entering`; an error returns the resp
 `EnterSceneReadyReq { enter_scene_token }` to `EnterSceneReadyRsp`:
 
 1. If the player has `ScenePresence`: for `SameScene::Yes`, the current avatar disappears to its
-   viewers with `VISION_MISS` and `reset_view` drops the view, nothing else (official
-   `Player::disappearInCurScene`); otherwise `leave_scene(world, player, LeaveCause::Transfer)`
-   with the transfer's vision (official `leaveCurScene`).
+   viewers with `VISION_MISS` and `reset_view` misses the rest of the view to the player (official
+   `Player::disappearInCurScene`, whose `resetPlayerViewMgr` sends `disappearAllViewEntities`);
+   otherwise `leave_scene(world, player, LeaveCause::Transfer)` with the transfer's vision
+   (official `leaveCurScene`).
 2. Push `EnterScenePeerNotify { dest_scene_id, peer_id, host_peer_id, enter_scene_token }`.
 3. Response.
 
@@ -434,7 +435,8 @@ pub fn leave_world(world: &mut World, player: Entity);
 
 `leave_scene`:
 
-1. `reset_view`, so the leaver gets no disappear for its old scene; `DelTeamEntityNotify {
+1. `reset_view`, so the leaver gets one `VISION_MISS` disappear of its old view (official
+   `leaveCurScene` resets the view the same way); `DelTeamEntityNotify {
    scene_id, del_entity_id_list: [team entity] }` to every player of the scene, the leaver
    included, even when alone (official `delAvatarTeamEntity` and `notifyDelTeamEntity`, which
    tells the whole scene before `playerLeave` drops the leaver).
@@ -454,7 +456,7 @@ teams resize through `sync_scene_team`.
 
 Same-scene transfers (`ENTER_GOTO`: a waypoint in the same map, a revive) run the full four-step
 handshake, as the client shows a loading screen, but the player stays a member of the scene, as
-official: at Ready only the current avatar disappears and the view resets; at InitFinish the
+official: at Ready the current avatar disappears, then the rest of the view misses; at InitFinish the
 avatars, their weapons and the team entity keep their ids, and the burst sends rows 11 to 14 only,
 because official `Scene::playerEnter` skips `notifySceneAndHostData` and
 `notifyPlayerEnterSceneInfo` when the destination is the current scene and the entry is not a
@@ -815,7 +817,7 @@ Unit tests:
 - `handlers.rs` (state, not packet order):
   `a_same_scene_transfer_emits_neither_left_nor_entered_scene`,
   `a_same_scene_transfer_keeps_avatar_weapon_and_team_entity_ids`,
-  `a_same_scene_ready_disappears_only_the_current_avatar`,
+  `a_same_scene_ready_misses_the_current_avatar_then_the_rest_of_the_view`,
   `every_finished_transfer_emits_transfer_finished`,
   `a_failed_step_answers_with_the_server_token_and_changes_nothing`,
   `a_guest_post_enter_notifies_the_owner`, `done_sends_the_player_its_weather`.
@@ -830,7 +832,7 @@ Unit tests:
   `a_big_world_entry_clears_the_resume_flag`.
 - `membership.rs`: `leaving_despawns_player_owned_entities_and_the_team_entity`,
   `the_last_player_leaving_a_dungeon_despawns_it`, `leaving_the_world_releases_the_peer`,
-  `leaving_writes_the_owner_location`, `the_leaving_player_gets_no_disappear_for_its_old_scene`,
+  `leaving_writes_the_owner_location`, `the_leaving_player_misses_its_old_view_once`,
   `a_failed_join_leaves_nothing_behind_and_a_retry_joins_once`,
   `a_dungeon_stays_while_a_player_is_on_the_way_in`,
   `a_same_scene_entry_refits_the_field_to_the_player_count`,
@@ -1111,3 +1113,10 @@ None.
 - [11-20-2026] (16:07:45) From 039's second level tag review fixes
   (`feat/script-level-tag-and-reminders`): row 4a lists 039's `current_level_tags`, so a fresh
   account logs in with each series' initial tag, as official `getCurLevelTagIdVec`.
+- [11-20-2026] (16:50:10) On `fix/world-scene-stale-entities-and-server-card`: a same-scene goto
+  and a scene leave now miss the player's old view through 040's `reset_view`, as official
+  `disappearInCurScene` and `leaveCurScene` do; the plan said the view dropped silently, and the
+  7.2 client kept a revive's old entities, so a reloaded investigate point showed twice. Tests
+  `a_same_scene_ready_misses_the_current_avatar_then_the_rest_of_the_view` and
+  `the_leaving_player_misses_its_old_view_once` replace the two that asserted no disappear, seen
+  failing first. Not run in-game.

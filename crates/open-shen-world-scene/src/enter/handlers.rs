@@ -306,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn a_same_scene_ready_disappears_only_the_current_avatar() {
+    fn a_same_scene_ready_misses_the_current_avatar_then_the_rest_of_the_view() {
         let mut harness = testing::harness();
         let owner = harness.entered_owner();
         let avatar = current_avatar(&harness.world, owner).unwrap();
@@ -330,9 +330,17 @@ mod tests {
         on_enter_scene_ready(&mut harness.world, &ctx, ready);
 
         let gone = harness.sent::<SceneEntityDisappearNotify>();
-        assert_eq!(gone.len(), 1);
+        assert_eq!(gone.len(), 2);
         assert_eq!(gone[0].1.entity_list, [id]);
-        assert_eq!(gone[0].1.disappear_type, VisionType::MISS);
+        let gadget_id = harness.world.get::<InScene>(gadget).unwrap().id.raw();
+        assert!(gone[1].1.entity_list.contains(&gadget_id));
+        assert!(!gone[1].1.entity_list.contains(&id));
+        assert!(
+            gone.iter()
+                .all(|(_, notify)| notify.disappear_type == VisionType::MISS)
+        );
+        let view = harness.world.get::<crate::aoi::PlayerView>(owner).unwrap();
+        assert!(view.visible.is_empty());
         assert!(harness.world.get::<ScenePresence>(owner).is_some());
         assert!(harness.world.get::<InScene>(avatar).is_some());
         assert_eq!(harness.sent::<EnterScenePeerNotify>().len(), 1);

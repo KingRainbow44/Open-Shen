@@ -311,7 +311,8 @@ inactive view receives nothing and is not a viewer. 041 calls:
 /// Marks the view active; places `first` (the own avatar) and pushes its appear to every active
 /// viewer, this player included, with its vision; then pushes the MEET notify for the rest.
 pub fn activate_view(world: &mut World, player: Entity, first: Option<(Entity, VisionContext)>);
-/// Drops the view without notifies: the client unloads the old scene on its own.
+/// Drops the view with one `VISION_MISS` disappear of all of it, in entity id order, to this
+/// player (official `resetPlayerViewMgr` and `disappearAllViewEntities`), then the exit hooks.
 pub fn reset_view(world: &mut World, player: Entity);
 /// Re-places an entity under a new visibility; each active viewer gets what changed for it.
 pub fn set_visibility(world: &mut World, entity: Entity, visibility: Visibility,
@@ -807,3 +808,12 @@ spawn command to have entities to see):
   official keeps the creator a viewer and skips only its appear notify. 039's
   `spawn_entities_except` and `despawn_entities_except` leave one player's notify out while its
   view still changes.
+- [11-20-2026] (16:50:10) On `fix/world-scene-stale-entities-and-server-card`: `reset_view` sent
+  nothing, so after a same-scene goto (a revive or a waypoint about 1300 m away) the 7.2 client
+  kept the old view's entities; once the group unloaded and loaded again on the way back, the
+  client showed an investigate point twice and `GadgetInteractReq` on the old id got
+  `ENTITY_NOT_EXIST`. It now pushes one `VISION_MISS` disappear of the whole view to the player,
+  in entity id order, as official `resetPlayerViewMgr` does through `disappearAllViewEntities`
+  (both from `disappearInCurScene` and `leaveCurScene`), and the exit hooks run from that push.
+  Test `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks` (was
+  `a_view_reset_runs_the_exit_hooks_without_a_disappear`), seen failing first. Not run in-game.

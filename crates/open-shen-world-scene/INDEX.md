@@ -28,9 +28,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `Placement`, `candidates`.
   - [ ] **In-game:** enter a room scene (a house interior reached through its door); everything
     in the room is present at once, and leaving restores the outside world.
-- `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (runs
-  the exit hooks), `set_visibility`, `move_room`, spawn and despawn placement, `AoiStats`, the
-  `EntityMoveRoomNotify` handler.
+- `src/aoi/system.rs`: `update_sight` (10 Hz), `viewers_of`, `activate_view`, `reset_view` (one
+  `VISION_MISS` disappear of the whole view, then the exit hooks), `set_visibility`, `move_room`,
+  spawn and despawn placement, `AoiStats`, the `EntityMoveRoomNotify` handler.
+  - [ ] **In-game:** teleport away from a spawned investigate point and back; only one Investigate
+    prompt shows and F opens it.
   - [ ] **In-game:** walk from Mondstadt city gate to Windrise and back; trees, chests and
     monsters appear ahead and vanish behind, nothing pops in at arm's length, and the server log
     shows no `update_sight` slow-tick warning.
