@@ -6,7 +6,7 @@ use open_shen_proto::game::{AvatarTeamAllDataNotify, AvatarTeamUpdateNotify, Ret
 use open_shen_types::{Guid, UnixMillis};
 use tracing::warn;
 
-use super::active::{avatar_team, team_map, write_active};
+use super::active::{avatar_team, set_lead, team_map, write_active};
 use super::facts::WorldFacts;
 use super::{TeamId, TeamPreset, TeamRules, Teams};
 use crate::avatar;
@@ -160,10 +160,7 @@ pub fn change_avatar(
     }
     check_change_current(world, player, guid, &alive)?;
 
-    let team = world.get::<Teams>(player).expect("an active team").current;
-    edit_preset(world, player, team, |preset| {
-        preset.last_current = Some(guid)
-    });
+    set_lead(world, player, guid);
     refresh_active(world, player);
     Ok(())
 }
@@ -179,10 +176,7 @@ pub fn replace_current(world: &mut World, player: Entity, avatar: Entity) -> Res
         .ok_or(Retcode::FAIL)?
         .0;
 
-    let team = world.get::<Teams>(player).ok_or(Retcode::FAIL)?.current;
-    edit_preset(world, player, team, |preset| {
-        preset.last_current = Some(guid)
-    });
+    set_lead(world, player, guid);
     write_active(world, player);
 
     Ok(())

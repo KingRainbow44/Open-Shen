@@ -4,13 +4,17 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::Retcode;
 use open_shen_types::{AvatarId, Guid};
 
-use super::active::write_active;
+use super::active::{current_preset, set_lead, with_trials, write_active};
+use super::presets::check_change_current;
 use crate::avatar;
 use crate::avatar::force::{ForceParams, weighted_force};
 
 /// Unsaved, as official: a relog ends the lock.
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
-pub struct QuestTeamLock(pub(crate) Vec<Guid>);
+pub struct QuestTeamLock {
+    pub(crate) guids: Vec<Guid>,
+    pub(crate) lead: Guid,
+}
 
 /// Official `lockTeamAvatarByQuest`: each id's formal or stronger trial avatar, else the born one.
 pub fn lock_avatar_ids(
@@ -37,21 +41,38 @@ pub fn lock_guids(world: &mut World, player: Entity, guids: &[Guid]) -> Result<(
         return Err(Retcode::FAIL);
     };
 
-    world
-        .entity_mut(player)
-        .insert(QuestTeamLock(guids.to_vec()));
-    super::active::lead_with(world, player, lead);
+    let lock = QuestTeamLock {
+        guids: guids.to_vec(),
+        lead,
+    };
+    world.entity_mut(player).insert(lock);
+    write_active(world, player);
     Ok(())
 }
 
-/// Official `unlockTeamAvatarByQuest`; false when no quest lock was held.
+/// Official `unlockTeamAvatarByQuest`, without its revive; false when no quest lock was held.
 pub fn unlock(world: &mut World, player: Entity) -> bool {
-    if world.entity_mut(player).take::<QuestTeamLock>().is_none() {
+    if world.get::<QuestTeamLock>(player).is_none() {
         return false;
     }
 
+    let lead = unlock_lead(world, player);
+    world.entity_mut(player).remove::<QuestTeamLock>();
+    if let Some(lead) = lead {
+        set_lead(world, player, lead);
+    }
     write_active(world, player);
     true
+}
+
+/// The first preset or trial avatar the locked lead may switch to; no life check, official revives.
+fn unlock_lead(world: &World, player: Entity) -> Option<Guid> {
+    let preset = current_preset(world, player)?;
+
+    with_trials(world, player, &preset)
+        .into_iter()
+        .filter_map(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0))
+        .find(|guid| check_change_current(world, player, *guid, |_| true).is_ok())
 }
 
 pub fn is_locked(world: &World, player: Entity) -> bool {
@@ -91,7 +112,7 @@ fn trial_outweighs(world: &World, trial: Entity, formal: Entity) -> bool {
 pub fn locked_guids(world: &World, player: Entity) -> Option<&[Guid]> {
     world
         .get::<QuestTeamLock>(player)
-        .map(|lock| lock.0.as_slice())
+        .map(|lock| lock.guids.as_slice())
 }
 
 #[cfg(test)]
@@ -99,11 +120,11 @@ mod tests {
     use open_shen_proto::game::ActionReasonType;
 
     use super::*;
-    use crate::avatar::trial::{GrantMode, TrialGrant, grant};
+    use crate::avatar::trial::{DelNotify, GrantMode, TrialGrant, grant};
     use crate::avatar::{AddNotify, ObtainOutcome, by_id, obtain};
     use crate::basic::testing::{AETHER, Harness, LUMINE, OTHER_AVATAR, TRIAL};
     use crate::team::tests::born;
-    use crate::team::{TeamId, Teams, active_avatars};
+    use crate::team::{LastAvatarChange, TeamId, Teams, active_avatars};
 
     fn gain(harness: &mut Harness, avatar_id: AvatarId) -> Guid {
         let reason = ActionReasonType::ADD_AVATAR;
@@ -199,6 +220,79 @@ mod tests {
 
         assert_eq!(refused, Err(Retcode::FAIL));
         assert!(!is_locked(&harness.world, harness.player));
+    }
+
+    fn set_first_team(harness: &mut Harness, avatars: &[Guid], lead: Guid) {
+        let mut teams = harness.world.get_mut::<Teams>(harness.player).unwrap();
+        let first = teams.presets.get_mut(&TeamId::FIRST).unwrap();
+        first.avatars = avatars.to_vec();
+        first.last_current = Some(lead);
+        write_active(&mut harness.world, harness.player);
+    }
+
+    fn preset_lead(harness: &Harness) -> Option<Guid> {
+        let teams = harness.world.get::<Teams>(harness.player).unwrap();
+        teams.presets[&TeamId::FIRST].last_current
+    }
+
+    #[test]
+    fn a_quest_lock_leaves_the_preset_lead_alone() {
+        let mut harness = Harness::spawned();
+        let aether = born(&mut harness);
+        let lumine = gain(&mut harness, LUMINE);
+        set_first_team(&mut harness, &[aether, lumine], aether);
+        let (world, player) = (&mut harness.world, harness.player);
+
+        lock_guids(world, player, &[lumine, aether]).unwrap();
+
+        let active = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        assert_eq!(active.current, entity(&harness, LUMINE));
+        assert_eq!(preset_lead(&harness), Some(aether));
+    }
+
+    #[test]
+    fn unlock_leads_with_the_first_team_avatar_the_lead_may_switch_to() {
+        let mut harness = Harness::spawned();
+        let aether = born(&mut harness);
+        let lumine = gain(&mut harness, LUMINE);
+        set_first_team(&mut harness, &[aether, lumine], lumine);
+        let (world, player) = (&mut harness.world, harness.player);
+        lock_guids(world, player, &[lumine]).unwrap();
+        unlock(world, player);
+        let free = world.get::<ActiveTeam>(player).unwrap().current;
+
+        lock_guids(world, player, &[lumine]).unwrap();
+        let now = world.resource::<WallClock>().now();
+        world.entity_mut(player).insert(LastAvatarChange(now));
+        unlock(world, player);
+        let cooling = world.get::<ActiveTeam>(player).unwrap().current;
+
+        assert_eq!(free, entity(&harness, AETHER));
+        assert_eq!(cooling, entity(&harness, LUMINE));
+        assert_eq!(preset_lead(&harness), Some(lumine));
+    }
+
+    #[test]
+    fn removing_the_locked_trial_falls_back_to_the_selected_team() {
+        let mut harness = Harness::spawned();
+        born(&mut harness);
+        let quest = TrialGrant::Quest {
+            main: open_shen_types::MainQuestId(306),
+            quest: open_shen_types::QuestId(30602),
+        };
+        let (world, player) = (&mut harness.world, harness.player);
+        let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
+        lock_guids(world, player, &[trial]).unwrap();
+
+        avatar::trial::remove(world, player, TRIAL, DelNotify::Send);
+
+        let aether = entity(&harness, AETHER);
+        let active = harness.world.get::<ActiveTeam>(harness.player).unwrap();
+        assert_eq!(active.avatars, [aether]);
+        assert_eq!(active.current, aether);
+        assert!(is_locked(&harness.world, harness.player));
     }
 
     #[test]
