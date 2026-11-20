@@ -603,13 +603,13 @@ Meta arguments the server handles, everything else is forward-only:
 | 7 `MetaGlobalFloatValue` | `AbilityScalarValueEntry` | set `GlobalValues` (not `SGV_`) |
 | 8 `MetaClearGlobalFloatValue` | `AbilityScalarValueEntry` | remove it |
 | 9 `MetaAbilityElementStrength` | element strength | store on the instance (recompute input) |
-| 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | `killed`: 043 `kill(DieReason::Ability)`; avatars are never killed this way (Grasscutter's revive bug note) |
+| 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | none: official stores an unread `is_killed_`; 7.2 has no message |
 | 13 `MetaAddNewAbility` | `AbilityMetaAddAbility` | `add_ability(Origin::Client)` with the given id and override map (on 7.2: marks the entity, below) |
 | 14 `MetaRemoveAbility` | ability name | `remove_ability` |
 | 15 `MetaSetModifierApplyEntity` | `AbilityMetaSetModifierApplyEntityId` | set `apply_entity` (relay-only on 7.2) |
 | 16 `MetaModifierDurabilityChange` | `AbilityMetaModifierDurabilityChange` | update durability; `ElementAura::set_durability` |
 | 18 `MetaSetPoseParameter` | `AbilityMetaSetPoseParameter` | store in `PoseParameters` on the entity for late joiners |
-| 19 `MetaUpdateBaseReactionDamage` | `AbilityMetaUpdateBaseReactionDamage` | store for recompute |
+| 19 `MetaUpdateBaseReactionDamage` | not built: `getElementLevelCo` server value, 7.2 lacks `reaction_type` and `source_caster_id`, read only under `use_server_dynamic_value` |
 | 20 `MetaTriggerElementReaction` | `AbilityMetaTriggerElementReaction` | 043 `record_reaction` |
 | 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` of the modifier's parent instance, else its named config (fixed values only, no caster terms), through 045 |
 | 22 `MetaDurabilityIsZero` | `AbilityMetaDurabilityIsZero` | mark the modifier durability zero |
