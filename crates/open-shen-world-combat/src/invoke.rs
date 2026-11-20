@@ -2,7 +2,9 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::combat_invoke_entry::CombatData;
-use open_shen_proto::game::{CombatInvokeEntry, EntityClientExtraInfo, SceneEntityInfo};
+use open_shen_proto::game::{
+    CombatInvokeEntry, EntityClientExtraInfo, EvtSetAttackTargetInfo, SceneEntityInfo,
+};
 use open_shen_types::{EntityCategory, EntityId, Vec3};
 use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::entity_by_id;
@@ -22,12 +24,17 @@ pub(crate) fn on_set_attack_target(
     ctx: &InvokeCtx,
     entry: &mut CombatInvokeEntry,
 ) -> InvokeVerdict {
-    let forward = InvokeVerdict::Forward { about: None };
-    let CombatData::SetAttackTarget(info) = &entry.combat_data else {
-        return forward;
-    };
-    let Some(monster) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
-        return forward;
+    if let CombatData::SetAttackTarget(info) = &entry.combat_data {
+        cache_attack_target(world, ctx.scene, info);
+    }
+
+    InvokeVerdict::Forward { about: None }
+}
+
+/// Official `Monster::cacheAttackTargetInfo`, for the invoke and the standalone notify alike.
+pub(crate) fn cache_attack_target(world: &mut World, scene: Entity, info: &EvtSetAttackTargetInfo) {
+    let Some(monster) = entity_by_id(world, scene, EntityId::from_raw(info.entity_id)) else {
+        return;
     };
 
     let kind = world.get::<EntityKind>(monster).map(|kind| kind.0);
@@ -35,8 +42,6 @@ pub(crate) fn on_set_attack_target(
         let target = AttackTarget(EntityId::from_raw(info.attack_target_id));
         world.entity_mut(monster).insert(target);
     }
-
-    forward
 }
 
 /// `SKILL_ANCHOR_POSITION_NTF`: stored on any entity of the scene, never forwarded.
@@ -72,7 +77,7 @@ pub(crate) fn anchor_info(world: &World, entity: Entity, info: &mut SceneEntityI
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EvtSetAttackTargetInfo, EvtSyncSkillAnchorPosition};
+    use open_shen_proto::game::EvtSyncSkillAnchorPosition;
     use open_shen_types::{FightProp, PeerId};
     use open_shen_world_scene::info::{InfoHooks, build_entity_info};
 
