@@ -26,14 +26,18 @@ the monthly rollover, team select, floor star chests and the record handbook.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record`) and `RunState`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
-  `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries) and
-  the wall timer at `schedule::next_change`.
+  `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
+  `reset_stale_run` (a run left in a level at rollover, reset once out of it) and the wall timer
+  at `schedule::next_change`.
   - [ ] **In-game:** with records from the previous period (admin-set clock), log in after the
     rollover; floors 9 to 12 are empty and floors 1 to 8 keep their stars.
 - `src/reward.rs`: `star_reward`, `chamber_reward` (reward group row first, then the floor or
-  level row), `TowerGetFloorStarRewardReq` claiming every reached tier at once.
+  level row), `TowerGetFloorStarRewardReq` claiming every reached chest at once, progress kept as
+  the official chest index 1 to 3.
   - [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
     and the chest shows claimed after a relog.
+  - [ ] **In-game:** with three stars only, claim the 3-star chest and relog; the 6- and 9-star
+    chests still show unclaimed.
 - `src/schedule.rs`: `current` (override window first, then the highest excel id open),
   `next_change`, `entrance`, `lineup`, `check_floor_enterable` (official order and retcodes),
   `is_finished_entrance_floor`.

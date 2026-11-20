@@ -94,14 +94,14 @@ pub struct StarMask(pub u8);
 pub struct TowerRecords {
     pub schedule: Option<TowerScheduleId>,
     pub floors: BTreeMap<TowerFloorId, FloorRecord>,
-    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, oldest dropped
+    pub summaries: BTreeMap<TowerScheduleId, MonthlySummary>,   // at most 12, lowest id dropped
     pub first_interact_done: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FloorRecord {
     pub levels: BTreeMap<u32, StarMask>,     // level index 1..=3 -> best stars
-    pub star_reward_progress: u32,           // 0, 3, 6 or 9: highest tier claimed
+    pub star_reward_progress: u32,           // 0 to 3: index of the highest chest claimed
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -188,6 +188,8 @@ pub fn is_finished_entrance_floor(records: &TowerRecords, entrance: &[TowerFloor
 ```rust
 pub fn refresh_schedule(records: &mut TowerRecords, run: &mut TowerProgress,
     current: Option<TowerScheduleId>, entrance: &[TowerFloorId]) -> ScheduleChange;
+/// Resets a run outside a level whose floor left `lineup`; true when it did.
+pub fn reset_stale_run(run: &mut TowerProgress, lineup: &[TowerFloorId]) -> bool;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScheduleChange { Unchanged, Started(TowerScheduleId), Ended(TowerScheduleId) }
@@ -199,11 +201,13 @@ closed, as official `checkAndRefresh`. When the saved id differs from the curren
 
 1. The old schedule's `MonthlySummary` is final; it already sits in `summaries`.
 2. Every `FloorRecord` not in `entrance` is removed; entrance floors are permanent.
-3. `TowerProgress` resets to `Idle` (a player inside a level when the schedule rolls is settled
-   by 050 first, then reset at the next refresh).
+3. `TowerProgress` resets to `Idle`. A run inside a level is left for 050's settle; every
+   refresh, changed or not, then runs `reset_stale_run`, which resets it once it is out of the
+   level and its floor is no longer in the lineup (official never resets it; agent). A run on an
+   entrance floor stays valid and is kept.
 4. `schedule = current`, `first_interact_done` clears, an empty summary is inserted for it,
-   `summaries` is trimmed to 12, and the first entrance floor gets a record (official
-   `internalStartSchedule`).
+   `summaries` is trimmed to 12 (lowest ids first, never the one just started), and the first
+   entrance floor gets a record (official `internalStartSchedule`).
 5. `TowerBriefDataNotify` is sent, and `TowerCurLevelRecordChangeNotify` when a run was reset.
 
 A player offline across two rotations is handled the same way at login; nothing runs per month on
@@ -322,9 +326,11 @@ Lookup order: the schedule's `rewardGroup` row of `TowerRewardExcelConfigData` f
 then the floor row (`rewardIdThreeStars`, `SixStars`, `NineStars`) or the level's
 `firstPassRewardId`. This is AstaPS's reading of the 7.2 tables (agent).
 
-`TowerGetFloorStarRewardReq { floor_id }` claims every tier from `star_reward_progress + 3` up to
-the floor's stars in one request, grants the merged items with
-`ActionReason::TOWER_FLOOR_STAR_REWARD`, and sets the progress. As official `getFloorStarReward`:
+`TowerGetFloorStarRewardReq { floor_id }` claims, in one request, every chest whose index (1 for
+3 stars, 2 for 6, 3 for 9, official `rewriteTowerRewardConfig`) is above `star_reward_progress`
+and whose stars the floor has, grants the merged items with
+`ActionReason::TOWER_FLOOR_STAR_REWARD`, and sets the progress to the highest index claimed, which
+`floor_star_reward_progress` carries unchanged. As official `getFloorStarReward`:
 `TOWER_NOT_OPEN` with no schedule, `NOT_FOUND_CONFIG` for an unknown floor or a tier without a
 reward, `TOWER_FLOOR_NOT_OPEN` when the floor has no record, `TOWER_NO_FLOOR_STAR_RECORD` when
 nothing is claimable, the bag check's retcode; the floor record notify goes before the items.
@@ -418,7 +424,9 @@ Unit tests:
   `six_stars_from_two_levels_of_the_last_entrance_floor_do_not_open_the_first_schedule_floor`,
   `the_entrance_is_finished_once_a_schedule_floor_has_a_record`.
 - `record.rs`: `a_schedule_change_clears_schedule_floors_and_keeps_entrance_floors`,
-  `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`.
+  `summaries_keep_only_the_latest_twelve`, `two_missed_rotations_reset_once_at_login`,
+  `the_trim_never_drops_the_summary_just_started`,
+  `a_run_left_in_a_level_at_rollover_resets_once_out_of_it`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
   `team_select_starts_the_run_at_the_first_level`.
@@ -439,6 +447,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
   and the floor shows three stars afterwards. Clear it again; no second first-clear reward.
 - [ ] **In-game:** with three stars on a floor, open the floor reward chest; the reward arrives
   and the chest shows claimed after a relog.
+- [ ] **In-game:** with three stars only, claim the 3-star chest and relog; the 6- and 9-star
+  chests still show unclaimed.
 - [ ] **In-game:** surrender inside a chamber; the failure screen shows and the chamber can be
   entered again.
 - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
@@ -533,3 +543,8 @@ None.
   `continue_state` or `next_floor_id`, `TowerMonthlyCombatRecord` only `most_reveal_avatar_list`.
   The handlers are registered and fill every base field; on 7.2 the Abyss menu cannot load until
   the protocol maps them. Open question for the protocol owner.
+- [11-19-2026] (21:31:17) Review fixes: `star_reward_progress` holds and sends the official chest
+  index 1 to 3 (`rewriteTowerRewardConfig`), not the star count; the summary trim drops the
+  lowest ids but never the schedule just started; `reset_stale_run` resets, on any refresh, a run
+  left in a level at rollover once it is out of the level and its floor has left the lineup.
+  003's `retcodes!` list now shows the six codes named above.
