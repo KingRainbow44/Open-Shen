@@ -1611,4 +1611,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   field), and the pair `AvatarExtraLevelUpgradeReq` 25701 (`avatar_guid` 13) and `Rsp` 5936, now
   base commands 1738 and 1739. 6735 and 28743 are an avatar special state bitmask, the same value as
   `AvatarInfo` 29. Not recovered: `AvatarChangeElementTypeRsp` and `AvatarInfo` 30. The open
-  questions are updated.
+  questions are updated. The extra level design's `AvatarInfo` tier and max level fields are
+  unidentified (29 is not the tier), so the `AvatarExtraLevelUpgradeReq` handler waits on 009's
+  open question 3.
