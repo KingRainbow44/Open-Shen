@@ -14,7 +14,7 @@ use crate::progress::{RunState, TowerProgress};
 use crate::schedule::{self, CurrentSchedule};
 use crate::{OPEN_STATE, StarMask, TowerFloorId, TowerScheduleId, handlers};
 
-/// Summaries kept for the handbook; the oldest schedule goes first.
+/// Summaries kept for the handbook; the lowest schedule id goes first, never the running one.
 pub const MAX_SUMMARIES: usize = 12;
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -104,9 +104,12 @@ pub fn refresh_schedule(
         return ScheduleChange::Ended(ended);
     };
     records.summaries.entry(started).or_default();
-    while records.summaries.len() > MAX_SUMMARIES {
-        records.summaries.pop_first();
-    }
+    let mut excess = records.summaries.len().saturating_sub(MAX_SUMMARIES);
+    records.summaries.retain(|id, _| {
+        let drop = excess > 0 && *id != started;
+        excess -= usize::from(drop);
+        !drop
+    });
     if let Some(first) = entrance.first() {
         records.floors.entry(*first).or_default();
     }
@@ -364,6 +367,29 @@ mod tests {
         assert_eq!(records.summaries.len(), MAX_SUMMARIES);
         assert_eq!(records.summaries.keys().next(), Some(&TowerScheduleId(2)));
         assert!(records.summaries.contains_key(&TowerScheduleId(13)));
+    }
+
+    #[test]
+    fn the_trim_never_drops_the_summary_just_started() {
+        let mut records = TowerRecords::default();
+        for id in 200..212 {
+            records
+                .summaries
+                .insert(TowerScheduleId(id), MonthlySummary::default());
+        }
+        records.schedule = Some(TowerScheduleId(211));
+
+        let pinned = Some(TowerScheduleId(112));
+        refresh_schedule(
+            &mut records,
+            &mut TowerProgress::default(),
+            pinned,
+            &entrance(),
+        );
+
+        assert_eq!(records.summaries.len(), MAX_SUMMARIES);
+        assert!(records.summaries.contains_key(&TowerScheduleId(112)));
+        assert!(!records.summaries.contains_key(&TowerScheduleId(200)));
     }
 
     #[test]
