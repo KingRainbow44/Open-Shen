@@ -1752,3 +1752,18 @@ the design above, official is built:
   `WeakPointNode` name), `RogueBallShieldGVMixin` (activity cubes; per-side shield global values)
   and `DamageSourceMixin` (one unnamed flag on the TPS avatars).
   Tests seen failing first on the missing names. In-game check on `exec/damage.rs` not run.
+- [11-19-2026] (19:57:10) First review fixes on `fix/world-ability-7-2-damage-mixins`:
+  `MoonShockDamageDelayMixin` leaves `DEFENDER_7_2`, since its only use fires a separate Electric
+  `NewElementReactionDamageByAttackValue` after 0.6 seconds and changes no hit landing on its
+  holder (that Electric attack keeps the client number anyway); the 7.2 control in
+  `a_7_2_damage_mixin_without_a_3_4_hook_keeps_the_client_damage`, seen failing first, pins it.
+  Both list tests now also hold each name in a modifier, the slot the 7.2 pack uses. Two in-game
+  checks join `exec/damage.rs` (a shield bar monster, the Star Superconductor hurt delta), not run.
+  Also audited: the obfuscated mixin type names (vehicle Skiff, Sorush and Flightgear files and
+  one Shamansaurus gadget) were read and none is listed: `LIFBJIECEDK` has `ShieldBarMixin`'s
+  fields (a 3.4 kind with no hit hook), `GHFKNABJGLL` runs vehicle auto-heal actions on an
+  `HPDown` event, the rest are movement, camera or UI kinds. Open: `AreaLevelOverrideMixin` (level
+  20 on `UNIQUE_TheGrey_AreaLevelOverride`, a team ability of a TPS gallery) may override the
+  avatars' level, but the team entity holds it and neither list sees it, as `run_mixins` walks
+  only the attacker and the defender. Gate with `OPEN_SHEN_TEST_PACK` set: fmt, clippy and
+  `cargo test --workspace` (5464 passed) passed.
