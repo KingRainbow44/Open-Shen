@@ -330,11 +330,13 @@ names which one it uses.
 5. **Transactions.** The game server runs a check, pay, act, grant sequence that spans both sides,
    for example opening a chest that costs resin.
 6. **Cached facts.** A side keeps a small read-only copy of facts it needs from the other, kept
-   current by events. Agent pick pending a human ruling: the quest crate (059 slice A) reads world
-   state through `WorldReads`, function pointers the game seam installs, instead of a cached
-   `QuestFacts` copy; it names no world type, but is not one of the listed mechanisms.
+   current by events.
 7. **Script.** The script crates (`open-shen-script` and its binding crates) see both sides,
    because scene Lua does.
+8. **Reads.** A side reads the other's state on demand through a resource of function pointers
+   the game seam installs, so it names no type from the other side and keeps no copy. The quest
+   crate's `WorldReads` (058, 059) is the first; until the seam installs it, its defaults stand
+   in.
 
 ## 6. Which reference to follow
 
@@ -391,3 +393,5 @@ nothing in it says "None".
   `open-shen-script-world-ability` (human).
 - [11-19-2026] (14:47:04) `open-shen-script-player-quest` built (053); the binding crate row now
   names world-group and world-scene, which every built binding crate depends on.
+- [11-20-2026] (00:52:18) Human decision: `WorldReads` (059 slice A) is accepted as an eighth
+  crossing mechanism, **Reads**, in section 5; the agent pick note under mechanism 6 is removed.
