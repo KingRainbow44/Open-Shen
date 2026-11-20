@@ -22,7 +22,13 @@ authorities read.
   `AffixCooldowns` (`affix.rs`), `DebugLog` and `ServerMonsterLog` (`log.rs`), `AddHPDebts` and
   `ReduceHPDebts` through `HpDebtHooks`, which init fills with world-combat's debt calls
   (`HpDebtHooks::COMBAT`), as does `HealHP` on an avatar (`debt.rs`), `ReviveAvatar` and
-  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`).
+  `ReviveDeadAvatar` on the `HealHP` amount (`revive.rs`; `ReviveDeadAvatar` reaches every
+  player's field avatars under `isReviveOtherPlayerAvatar`, each within `range` of the target's
+  player location).
+  - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host use an ability
+    holding a `ReviveDeadAvatar` with `isReviveOtherPlayerAvatar` (range 40) while standing
+    within 40 m of the guest; the guest's avatar returns to the field, and one standing farther
+    away stays down.
   - [ ] **In-game:** once `AbilitySource::EquipAffix` grants land (plans 056 and 044), equip a
     weapon whose passive has a cooldown (Favonius Sword) and land a crit that procs it;
     particles drop, and the passive does not proc again until its 12 s cooldown ends.
