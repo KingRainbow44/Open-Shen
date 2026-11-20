@@ -10,7 +10,9 @@ use super::open_state::OpenStateId;
 use super::props::{self, is_open};
 use crate::avatar;
 use crate::event::{PlayerEvent, PlayerEventKind};
-use crate::item::{Cost, Currency, add_to_stack, check_cost, check_grant, count, grant, pay};
+use crate::item::{
+    Cost, Currency, ItemHistory, add_to_stack, check_cost, check_grant, count, grant, pay,
+};
 
 /// The official resin proxy's open state; the 7.2 row opens by default.
 pub const OPEN_STATE_RESIN: OpenStateId = OpenStateId(45);
@@ -218,6 +220,13 @@ fn on_opened(world: &mut World, player: Entity) {
     // Official gives it during `onLogin`, so it rides in the login data; ours is the born burst.
     if avatar::count(world, player) == 0 {
         if add_to_stack(world, player, RESIN, rules.regen_cap) {
+            let mut entity = world.entity_mut(player);
+            entity
+                .entry::<ItemHistory>()
+                .or_default()
+                .into_mut()
+                .0
+                .insert(RESIN);
             follow_count(world, player);
         }
         return;
@@ -592,6 +601,8 @@ mod tests {
         assert!(no_timer(&harness));
         let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
         assert_eq!(kinds, [MessageKind::OpenStateChangeNotify]);
+        let history = harness.world.get::<ItemHistory>(player);
+        assert!(history.is_some_and(|history| history.0.contains(&RESIN)));
     }
 
     #[test]
