@@ -39,7 +39,7 @@ pub use api::{
     recover_dead_group, remove_by_config, set_group_dead, spawn_by_config,
 };
 pub use dynamic::{
-    register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
+    Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
     unregister_dynamic_group,
 };
 pub use error::GroupError;

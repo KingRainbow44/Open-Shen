@@ -384,7 +384,7 @@ end
         );
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_none());
         assert!(!is_group_registered(&harness.world, scene, GroupId(8)));
-        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(8), None).unwrap();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, GroupId(8), 0).unwrap();
         assert!(is_group_registered(&harness.world, scene, GroupId(8)));
         assert!(find_or_load_group(&mut harness.world, scene, GroupId(8)).is_some());
         set_group_dead(&mut harness.world, scene, GroupId(9));

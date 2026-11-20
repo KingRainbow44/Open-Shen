@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{GroupId, SceneId, Uid};
+use tracing::debug;
 
 use crate::error::GroupError;
-use crate::group::{Group, GroupIndex, GroupKey, GroupLife};
+use crate::group::{GroupIndex, GroupKey};
 use crate::load::{
     GroupReload, UnloadReason, UnregisterCleared, clear_group_bin, reload_scene, unload_group,
 };
@@ -17,7 +18,6 @@ pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
 
 #[derive(Debug, Default)]
 pub struct DynamicEntry {
-    pub suite: Option<u32>,
     pub owners: BTreeSet<Uid>,
     pub revise_level: u32,
 }
@@ -34,69 +34,74 @@ impl DynamicGroups {
     }
 }
 
-/// Marks a `dynamic_load` group loadable and reloads its scene; `suite` becomes the target.
+/// How an unregistered group that is still loaded goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unload {
+    /// Official forced unload: it goes at once.
+    Now,
+    /// It stays loaded and valid until out of range, and no save keeps it.
+    WhenOutOfRange,
+}
+
+/// Marks a `dynamic_load` group loadable and reloads its scene; anything else is skipped.
 pub fn register_dynamic_group(
     world: &mut World,
     uid: Uid,
     scene: SceneId,
     group: GroupId,
-    suite: Option<u32>,
+    revise_level: u32,
 ) -> Result<(), GroupError> {
-    register(world, uid, scene, group, suite, 0)
+    if !is_dynamic_load(world, scene, group) {
+        debug!("group {group} of scene {scene} is not dynamic_load, not registered");
+        return Ok(());
+    }
+
+    let mut dynamic = world.resource_mut::<DynamicGroups>();
+    // Official skips a duplicate, so the first revise level stays and nothing reloads.
+    if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
+        entry.owners.insert(uid);
+        return Ok(());
+    }
+    let entry = DynamicEntry {
+        owners: BTreeSet::from([uid]),
+        revise_level,
+    };
+    dynamic.0.insert((scene, group), entry);
+
+    let Some(scene_entity) = scene_entity(world, scene) else {
+        return Ok(());
+    };
+    let key = GroupKey {
+        scene: scene_entity,
+        group,
+    };
+    let left_for_range = world
+        .resource::<GroupIndex>()
+        .get(key)
+        .filter(|loaded| world.get::<UnregisterCleared>(*loaded).is_some());
+    if let Some(loaded) = left_for_range {
+        unload_group(world, loaded, UnloadReason::Unregistered);
+    }
+
+    if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene_entity) {
+        record.requested = true;
+    }
+    reload_scene(world, scene_entity);
+
+    Ok(())
 }
 
-/// Official keeps the first registration's revise level; it applies to a load with no save.
-fn register(
+/// Once no owner holds it, the group's save goes (official `clearGroupBin`).
+pub fn unregister_dynamic_group(
     world: &mut World,
     uid: Uid,
     scene: SceneId,
     group: GroupId,
-    suite: Option<u32>,
-    revise_level: u32,
-) -> Result<(), GroupError> {
-    let mut dynamic = world.resource_mut::<DynamicGroups>();
-    let entry = dynamic
-        .0
-        .entry((scene, group))
-        .or_insert_with(|| DynamicEntry {
-            revise_level,
-            ..DynamicEntry::default()
-        });
-    entry.owners.insert(uid);
-    if suite.is_some() {
-        entry.suite = suite;
+    unload: Unload,
+) {
+    if !is_dynamic_load(world, scene, group) {
+        return;
     }
-    let Some(scene_entity) = scene_entity(world, scene) else {
-        return Ok(());
-    };
-    let loaded = world
-        .resource::<GroupIndex>()
-        .get(GroupKey {
-            scene: scene_entity,
-            group,
-        })
-        .filter(|loaded| {
-            world
-                .get::<Group>(*loaded)
-                .is_some_and(|held| held.life == GroupLife::Active)
-        });
-    match (loaded, suite) {
-        (Some(loaded), Some(suite)) => {
-            crate::suite::set_suite(world, loaded, suite, crate::suite::ChestRecords::Keep)?;
-        }
-        (Some(_), None) => {}
-        (None, _) => {
-            if let Some(record) = world.resource_mut::<GroupReload>().0.get_mut(&scene_entity) {
-                record.requested = true;
-            }
-            reload_scene(world, scene_entity);
-        }
-    }
-    Ok(())
-}
-
-/// Once no owner holds it, the group's save goes (official `clearGroupBin`) and it unloads.
-pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId) {
     let mut dynamic = world.resource_mut::<DynamicGroups>();
     if let Some(entry) = dynamic.0.get_mut(&(scene, group)) {
         entry.owners.remove(&uid);
@@ -104,10 +109,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
             return;
         }
         dynamic.0.remove(&(scene, group));
-    } else if !is_dynamic_load(world, scene, group) {
-        // Official clears an unregistered `dynamic_load` group too: a login reset has no entry.
-        return;
     }
+    // Official clears an unregistered `dynamic_load` group too: a login reset has no entry.
     clear_group_bin(world, scene, group);
 
     let Some(scene_entity) = scene_entity(world, scene) else {
@@ -117,8 +120,11 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
         scene: scene_entity,
         group,
     });
-    if let Some(loaded) = loaded {
-        world.entity_mut(loaded).insert(UnregisterCleared);
+    let Some(loaded) = loaded else {
+        return;
+    };
+    world.entity_mut(loaded).insert(UnregisterCleared);
+    if unload == Unload::Now {
         unload_group(world, loaded, UnloadReason::Unregistered);
     }
 }
@@ -139,7 +145,7 @@ pub fn register_daily_task_groups(
     revise_level: u32,
 ) -> Result<(), GroupError> {
     for group in groups {
-        register(world, uid, scene, *group, None, revise_level)?;
+        register_dynamic_group(world, uid, scene, *group, revise_level)?;
     }
     Ok(())
 }
@@ -151,15 +157,137 @@ pub fn unregister_daily_task_groups(
     groups: &[GroupId],
 ) {
     for group in groups {
-        unregister_dynamic_group(world, uid, scene, *group);
+        unregister_dynamic_group(world, uid, scene, *group, Unload::Now);
     }
 }
 
-/// The suite a registration asked for becomes the loading group's target, once.
-pub(crate) fn take_target(world: &mut World, scene: SceneId, group: GroupId) -> Option<u32> {
-    world
-        .resource_mut::<DynamicGroups>()
-        .0
-        .get_mut(&(scene, group))
-        .and_then(|entry| entry.suite.take())
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_types::Vec3;
+
+    use super::*;
+    use crate::group::MemberKind;
+    use crate::persist::{BlockStore, collect_dirty_blocks};
+    use crate::records::GroupRecords;
+    use crate::testing::{BIG_WORLD, Harness, OWNER, Setup};
+
+    const MONSTER: &str = r#"
+monsters = { { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 } } }
+init_config = { suite = 1 }
+suites = { { monsters = { 1 }, rand_weight = 100 } }
+"#;
+
+    const NEAR: Vec3 = Vec3::new(150.0, 0.0, 150.0);
+    const FAR: Vec3 = Vec3::new(1550.0, 0.0, 1550.0);
+    const THREE: GroupId = GroupId(3);
+
+    fn harness(entry_keys: &[(u32, &str)]) -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(3, NEAR, MONSTER)],
+            entry_keys,
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, NEAR);
+        harness.tick();
+        (harness, scene)
+    }
+
+    fn dynamic() -> (Harness, Entity) {
+        harness(&[(3, "dynamic_load = true")])
+    }
+
+    /// Registered at revise level 4 and loaded, with its monster killed.
+    fn loaded_with_a_kill() -> (Harness, Entity, Entity) {
+        let (mut harness, scene) = dynamic();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
+        harness.settle();
+        let group = harness.group(scene, 3).unwrap();
+        let monster = harness.member(group, MemberKind::Monster, 1).unwrap();
+        harness.kill(monster);
+        (harness, scene, group)
+    }
+
+    fn saved(harness: &Harness) -> bool {
+        let store = harness.world.resource::<BlockStore>();
+        store
+            .blocks()
+            .any(|(_, groups)| groups.contains_key(&THREE))
+    }
+
+    #[test]
+    fn a_group_that_is_not_dynamic_load_is_not_registered() {
+        let (mut harness, _) = harness(&[]);
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
+        assert!(
+            !harness
+                .world
+                .resource::<DynamicGroups>()
+                .holds(BIG_WORLD, THREE)
+        );
+    }
+
+    #[test]
+    fn a_duplicate_registration_keeps_the_first_revise_level_and_the_loaded_group() {
+        let (mut harness, scene) = dynamic();
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 4).unwrap();
+        harness.settle();
+        let group = harness.group(scene, 3).unwrap();
+
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 9).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.group(scene, 3), Some(group));
+        let dynamic = harness.world.resource::<DynamicGroups>();
+        assert_eq!(dynamic.revise_level(BIG_WORLD, THREE), 4);
+    }
+
+    #[test]
+    fn an_unregister_left_for_range_keeps_the_group_until_it_leaves_range_and_drops_its_save() {
+        let (mut harness, scene, group) = loaded_with_a_kill();
+        let unload = Unload::WhenOutOfRange;
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, unload);
+        reload_scene(&mut harness.world, scene);
+        harness.advance(Duration::from_secs(20));
+        assert_eq!(harness.group(scene, 3), Some(group));
+
+        collect_dirty_blocks(&mut harness.world).unwrap();
+        assert!(!saved(&harness));
+
+        harness.move_anchor(OWNER, FAR);
+        harness.advance(Duration::from_secs(20));
+        assert!(harness.group(scene, 3).is_none());
+
+        harness.move_anchor(OWNER, NEAR);
+        assert!(harness.group(scene, 3).is_none());
+        assert!(!saved(&harness));
+    }
+
+    #[test]
+    fn a_group_registered_again_after_an_unregister_left_for_range_loads_fresh() {
+        let (mut harness, scene, group) = loaded_with_a_kill();
+        let unload = Unload::WhenOutOfRange;
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, unload);
+        register_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, 9).unwrap();
+        harness.settle();
+
+        let again = harness.group(scene, 3).unwrap();
+        assert_ne!(again, group);
+        let records = harness.world.get::<GroupRecords>(again).unwrap();
+        assert_eq!(records.revise_level, 9);
+        assert!(records.dead.is_empty());
+        assert!(harness.member(again, MemberKind::Monster, 1).is_some());
+    }
+
+    #[test]
+    fn a_forced_unregister_unloads_the_group_at_once() {
+        let (mut harness, scene, _) = loaded_with_a_kill();
+        unregister_dynamic_group(&mut harness.world, OWNER, BIG_WORLD, THREE, Unload::Now);
+        harness.settle();
+        assert!(harness.group(scene, 3).is_none());
+        assert!(!saved(&harness));
+    }
 }

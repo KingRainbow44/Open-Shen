@@ -316,7 +316,7 @@ mod tests {
     use open_shen_world_group::suite::{
         ChestRecords, add_extra_suite, remove_extra_suite, set_suite,
     };
-    use open_shen_world_group::{register_dynamic_group, remove_by_config, spawn_by_config};
+    use open_shen_world_group::{remove_by_config, spawn_by_config};
     use open_shen_world_scene::entity::Transform;
 
     use open_shen_world_group::persist::{collect_dirty_blocks, insert_loaded_blocks};
@@ -327,8 +327,8 @@ mod tests {
     use crate::interact::{InteractOp, apply, plan};
     use crate::state::{set_interactable, set_state, set_talk_state};
     use crate::testing::{
-        BIG_WORLD, CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY,
-        SEARCH_POINT, SEELIE_ROUTE, SLIME, WORKTOP,
+        CHEST, FLOWER, GEAR, HILI, Harness, OWNER, PLAIN, PLATFORM, POINT_ARRAY, SEARCH_POINT,
+        SEELIE_ROUTE, SLIME, WORKTOP,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -689,26 +689,30 @@ mod tests {
         (harness, scene)
     }
 
-    /// Saved in suite 2 with the gear started, then loaded again with `target` as the suite.
-    fn reloaded_with_target(target: u32) -> (Harness, Entity) {
+    fn target_suite<const SUITE: u32>(world: &mut World, group: Entity) {
+        world.get_mut::<SuiteState>(group).unwrap().target = SUITE;
+    }
+
+    /// Saved in suite 2 with the gear started, then loaded again with `SUITE` as the target.
+    fn reloaded_with_target<const SUITE: u32>() -> (Harness, Entity) {
         let (mut harness, scene) = saved_in_suite_two();
-        let (uid, group_id) = (OWNER, GroupId(7));
-        register_dynamic_group(&mut harness.world, uid, BIG_WORLD, group_id, Some(target)).unwrap();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(target_suite::<SUITE>);
         let group = harness.load(scene, 7);
-        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, target);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, SUITE);
         (harness, group)
     }
 
     #[test]
     fn a_load_that_picks_another_suite_drops_the_saved_parts() {
-        let (harness, group) = reloaded_with_target(1);
+        let (harness, group) = reloaded_with_target::<1>();
         assert!(harness.gadget(group, 1).is_none());
         assert_eq!(saved_left(&harness, group), 0);
     }
 
     #[test]
     fn a_load_that_picks_the_saved_suite_again_keeps_the_saved_parts() {
-        let (harness, group) = reloaded_with_target(2);
+        let (harness, group) = reloaded_with_target::<2>();
         assert_eq!(gear_state(&harness, group), GadgetState::GEAR_START);
     }
 

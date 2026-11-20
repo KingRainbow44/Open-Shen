@@ -24,10 +24,12 @@ and the save parts.
   `ChallengeEventMarkType`, `QuestState`, `ElementType` among them) and `SANDBOX_TABLES`.
   - [ ] **In-game:** on a fresh account, walk up to Paimon after the opening rescue cutscene;
     quest 35100 finishes, 35101 starts and Paimon flies ahead with a quest marker.
-- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group`, `unregister_dynamic_group` (the
-  last owner leaving clears the group's save, as does unregistering a `dynamic_load` group no
-  one holds, the login reset's case), the daily task group calls; the first registration's
-  revise level goes to a load with no save.
+- `src/dynamic.rs`: `DynamicGroups`, `register_dynamic_group` (`dynamic_load` groups only; a
+  duplicate keeps the first revise level and reloads nothing), `unregister_dynamic_group` and its
+  `Unload` mode (the last owner leaving clears the group's save, as does unregistering a
+  `dynamic_load` group no one holds, the login reset's case; `WhenOutOfRange` keeps a loaded group
+  valid and unsaved until it leaves range, official `setGroupUnregisterCleared`), the daily task
+  group calls (`Unload::Now`); the first registration's revise level goes to a load with no save.
   - [ ] **In-game:** finish a monster commission after killing its monsters, then wait for a day
     whose commissions include it again; its monsters are all back, at the revise level of the
     adventure rank band that day.
