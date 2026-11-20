@@ -69,8 +69,9 @@ pub(crate) enum MailSource {
 impl MailSource {
     fn max_items(self) -> usize {
         match self {
-            Self::Game => MAX_GAME_ITEMS,
-            Self::Admin | Self::Global(_) => MAX_ADMIN_ITEMS,
+            Self::Admin => MAX_ADMIN_ITEMS,
+            // `send_global` checks the admin cap; a global stored before it had 50 still loads.
+            Self::Game | Self::Global(_) => MAX_GAME_ITEMS,
         }
     }
 }
@@ -601,7 +602,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn an_admin_or_global_mail_carries_at_most_20_items_and_a_game_mail_50() {
+    fn an_admin_mail_carries_at_most_20_items_and_a_game_or_stored_global_mail_50() {
         let attachment = MailAttachment {
             item: Some(ItemCount {
                 item: 201,
@@ -617,15 +618,13 @@ pub(crate) mod tests {
         let global = MailSource::Global(GlobalMailId(NonZeroU32::new(1).unwrap()));
         let parse = |count, source| NewMail::from_body(carrying(count), source, 30).map(|_| ());
 
-        for source in [MailSource::Admin, global] {
-            assert_eq!(parse(20, source), Ok(()));
-            assert_eq!(parse(21, source), Err(MailError::TooManyItems(21)));
+        assert_eq!(parse(20, MailSource::Admin), Ok(()));
+        let refused = parse(21, MailSource::Admin);
+        assert_eq!(refused, Err(MailError::TooManyItems(21)));
+        for source in [MailSource::Game, global] {
+            assert_eq!(parse(50, source), Ok(()));
+            assert_eq!(parse(51, source), Err(MailError::TooManyItems(51)));
         }
-        assert_eq!(parse(50, MailSource::Game), Ok(()));
-        assert_eq!(
-            parse(51, MailSource::Game),
-            Err(MailError::TooManyItems(51))
-        );
     }
 
     #[test]
