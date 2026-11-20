@@ -242,21 +242,26 @@ impl Coop {
     /// `pair` with the guest moved into the host's world and placed there on session 9.
     pub(crate) async fn joined() -> Self {
         let mut coop = Self::pair(MpSettingType::ENTER_FREELY).await;
+        coop.join().await;
+        coop
+    }
+
+    /// The guest of a `pair` that admits freely moved into the host's world, on session 9.
+    pub(crate) async fn join(&mut self) {
         let apply = PlayerApplyEnterMpReq {
             target_uid: HOST.0,
             ..PlayerApplyEnterMpReq::default()
         };
-        coop.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
+        self.request(8, apply.into(), MessageKind::PlayerApplyEnterMpRsp)
             .await;
-        let (target, blob, version) = coop.transferred(8, GUEST).await;
-        let packets = coop.arrive(9, GUEST, target, (blob, version)).await;
-        coop.placed(9, &packets).await;
-        let token = coop.on(HOST, |world| {
+        let (target, blob, version) = self.transferred(8, GUEST).await;
+        let packets = self.arrive(9, GUEST, target, (blob, version)).await;
+        self.placed(9, &packets).await;
+        let token = self.on(HOST, |world| {
             host_entry(world).map(|entering| entering.token.0)
         });
         let token = token.await;
-        coop.enter(7, token.expect("the host jumps in place")).await;
-        coop
+        self.enter(7, token.expect("the host jumps in place")).await;
     }
 
     /// A new player born and placed in its own world on `session`; its saves are left waiting.
