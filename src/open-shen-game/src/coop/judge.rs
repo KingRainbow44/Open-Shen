@@ -184,14 +184,12 @@ fn reserved(world: &World, now: UnixMillis) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{GameData, Registry};
-    use open_shen_types::DungeonId;
-    use open_shen_world_dungeon::DungeonDef;
+    use open_shen_ecs::prelude::Registry;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
-    use crate::coop::testing::{self, GUEST, HOST, NOW, set_mp_setting};
+    use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon, set_mp_setting};
 
     fn host_world() -> (std::sync::Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -202,21 +200,6 @@ mod tests {
 
     fn apply(world: &World, player: Entity, host: Uid) -> Result<(), Retcode> {
         guest_can_apply(world, player, Some(host), InFlight::Refused)
-    }
-
-    /// Stands `player` in a fresh instance of the fixture's dungeon 1 as a `kind` dungeon.
-    fn into_dungeon(world: &mut World, player: Entity, kind: DungeonKind) {
-        let data = world.resource::<GameData>().clone();
-        let mut def = DungeonDef::resolve(&data, DungeonId(1)).unwrap();
-        def.kind = kind;
-        let scene_id = def.scene_id;
-        let scene = world.spawn(DungeonScene::new(def, HOST, None)).id();
-        let presence = ScenePresence {
-            scene,
-            scene_id,
-            kind: SceneKind::Dungeon,
-        };
-        world.entity_mut(player).insert(presence);
     }
 
     #[test]

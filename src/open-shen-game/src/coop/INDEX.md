@@ -57,5 +57,5 @@ the host's kick, the dissolve, and the home claim matching.
 - `matchjoin.rs`: `pre_approve` and `set_world_mp_mode` for match joins.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
-- `testing.rs`: Test-only: co-op test worlds and players, the `Coop` harness (one game or two on
+- `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the `Coop` harness (one game or two on
   one bus, a fake `player.locate`, the gate's side of a transfer).
