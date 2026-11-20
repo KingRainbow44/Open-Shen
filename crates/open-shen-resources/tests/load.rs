@@ -6,13 +6,13 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
-    CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp, ItemUseTarget,
-    Lang, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
-    Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
-    QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack,
-    ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
-    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
-    WorldAreaType, key_hash,
+    ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp,
+    ItemUseTarget, Lang, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, ResourcePack, ResourcesConfig, ScenePointKind,
+    SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, TalentMixin, TalentType, Token,
+    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -1340,6 +1340,73 @@ fn the_real_pack_ability_tables_match_the_7_2_data() {
     assert_eq!(ability.attenuations.damage("Hutao_ExtraAttack", 1), 0.0);
     assert_eq!(ability.reactions.by_attack_tag["BurningDamage"], "Burning");
     assert!(ability.reactions.amplifies("Fire") && !ability.reactions.amplifies("Rock"));
+}
+
+#[test]
+fn the_real_pack_heal_tags_and_revive_switch_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Ability]).unwrap();
+
+    let mut heal_tags: BTreeMap<String, usize> = BTreeMap::new();
+    let mut tag_lists = Vec::new();
+    let mut revive_others = Vec::new();
+    for config in resources.ability().configs.iter() {
+        for (_, site) in config.sites.iter() {
+            let predicates = match site {
+                Site::Action(action) => {
+                    match &action.params {
+                        ActionParams::HealHp(heal) if action.kind == ActionKind::HealHp => {
+                            *heal_tags.entry(heal.heal_tag.clone()).or_default() += 1;
+                        }
+                        ActionParams::ReviveDead(revive)
+                            if revive.is_revive_other_player_avatar =>
+                        {
+                            revive_others.push(revive.range);
+                        }
+                        _ => {}
+                    }
+                    &action.predicates
+                }
+                Site::Mixin(mixin) => &mixin.predicates,
+            };
+            heal_tag_lists(predicates, &mut tag_lists);
+        }
+    }
+
+    println!("heal tags {heal_tags:?}, tag checks {tag_lists:?}");
+    assert_eq!(revive_others, [40.0]);
+    assert_eq!(heal_tags.get("Clorinde_ElementalArt_Heal"), Some(&2));
+    tag_lists.sort();
+    let expected = [
+        "Arlecchino_ElementalBurst_Heal",
+        "Charlotte_ElementalBurst_Heal",
+        "Clorinde_ElementalArt_Heal",
+        "Clorinde_ElementalArt_Heal",
+    ]
+    .map(|tag| vec![tag.to_owned()]);
+    assert_eq!(tag_lists, expected);
+    for list in &tag_lists {
+        assert!(
+            list.iter().all(|tag| heal_tags.contains_key(tag)),
+            "{list:?}"
+        );
+    }
+}
+
+/// Every heal tag check's list in `predicates`, nested lists included.
+fn heal_tag_lists(predicates: &[ConfigPredicate], lists: &mut Vec<Vec<String>>) {
+    for predicate in predicates {
+        match &predicate.params {
+            PredicateParams::Nested(children) => heal_tag_lists(children, lists),
+            PredicateParams::Names(names) if predicate.kind == PredicateKind::HealTag => {
+                lists.push(names.clone());
+            }
+            _ => {}
+        }
+    }
 }
 
 #[test]

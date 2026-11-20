@@ -28,9 +28,10 @@ pub use binout::ability::action::{
     ElemBallParams, FightPropSource, FightPropertyParams, GadgetLuaParams, GadgetStateParams,
     GlobalValueToOverrideMapParams, GlobalValueV2Params, HealHpParams, HpDebtsParams,
     KillSelfParams, KillSelfType, LimitHpDebtsParams, LoseHpParams, MixinKind, MixinParams,
-    RandomOverrideMapValueParams, ResetAbilitySpecialParams, ReviveElemEnergyParams,
-    SetOverrideMapValueParams, ShieldParams, SkillStartParams, SteerParams, SwitchHealParams,
-    TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams, TeamPropPick, TeamType,
+    RandomOverrideMapValueParams, ResetAbilitySpecialParams, ReviveDeadParams,
+    ReviveElemEnergyParams, SetOverrideMapValueParams, ShieldParams, SkillStartParams, SteerParams,
+    SwitchHealParams, TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams,
+    TeamPropPick, TeamType,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,

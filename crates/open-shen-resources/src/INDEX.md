@@ -27,7 +27,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   recompute's `LevelSuppress`, `AttackAttenuations` and `ElementReactions` when the pack has them.
 - `binout/ability/action.rs`: `ActionKind` and `MixinKind` (the kinds the server runs, `Other`
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
-  `predicates`, and their typed params (`ElemBallParams` with `DropElemBallType` for
+  `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
+  `ElemBallParams` with `DropElemBallType` for
   `GenerateElemBall`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
@@ -40,7 +41,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/ability/non_action.rs`: `NON_ACTION_TYPES`, plan 045's 7.2 predicate and config family
   names without a `By` prefix, which `site.rs` never numbers.
 - `binout/ability/predicate.rs`: `ConfigPredicate` with `PredicateKind` and `PredicateParams`
-  (the 16 Stage 1 `By*` predicates and the four hit ones, nested ones parsed), `ActionTarget`, `RelationalOperator`,
+  (the 16 Stage 1 `By*` predicates, the four hit ones and 7.2's heal tag check, nested ones parsed), `ActionTarget`, `RelationalOperator`,
   `RelationType` and `HasShieldType`.
 - `binout/ability/site.rs`: `Site`, `Sites` (with each ability and modifier's mixin list) and
   the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
