@@ -159,7 +159,7 @@ fn forward_send<M: Command>(
 }
 
 /// Official `Vector3::isValid`.
-fn is_finite(vector: &Vector) -> bool {
+pub(crate) fn is_finite(vector: &Vector) -> bool {
     vector.x.is_finite() && vector.y.is_finite() && vector.z.is_finite()
 }
 
