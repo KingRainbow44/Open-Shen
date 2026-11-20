@@ -549,6 +549,21 @@ mod tests {
     }
 
     #[test]
+    fn every_world_of_one_preset_counts_into_one_quest_exec_failure_table() {
+        let game = sections("");
+        let preset = WorldPreset::new(&game, SceneLayouts::default(), seed_table(), no_scripts());
+        let kind = open_shen_resources::QuestExecType::SetQuestVar;
+
+        let first = resource::<QuestExecFailures>(&preset);
+        let second = resource::<QuestExecFailures>(&preset);
+        first.record(open_shen_types::MainQuestId(351), kind);
+        second.record(open_shen_types::MainQuestId(351), kind);
+
+        let counted = preset.quest_exec_failures.snapshot();
+        assert_eq!(counted[&(open_shen_types::MainQuestId(351), kind)], 2);
+    }
+
+    #[test]
     fn a_preset_world_carries_the_configured_world_audit_and_daily_rules() {
         let game = sections(
             "[world]\narea_polygon_check = true\n[world.speed_check]\nkick = true\n\
