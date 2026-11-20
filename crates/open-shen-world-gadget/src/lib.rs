@@ -20,6 +20,7 @@ pub mod proto;
 mod rotation;
 mod route;
 pub mod state;
+pub mod subfield;
 pub mod trifle;
 pub mod worktop;
 
@@ -42,8 +43,8 @@ use tracing::debug;
 
 pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
-pub use death::{DieDrop, GadgetDied};
-pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
+pub use death::{DieDrop, GadgetDieHooks, GadgetDied};
+pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError, SubfieldError};
 pub use gadget::{
     Gadget, GadgetSpawn, GadgetStateComp, Interactable, StateBeginTime, TalkState, spawn_gadget,
 };
@@ -67,6 +68,7 @@ pub use state::{
     GadgetStateChanged, gadget_state, reset_state, revert_to_script, set_interactable, set_state,
     set_talk_state, state_begin_time,
 };
+pub use subfield::{SubfieldDropCount, SubfieldDropped, drop_subfield};
 pub use worktop::{del_option, set_options};
 
 pub const PLUGIN: Plugin = Plugin {
@@ -151,6 +153,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<interact::InteractLogLimit>();
     world.init_resource::<gather::GatherConfig>();
     world.init_resource::<trifle::DropConfig>();
+    world.init_resource::<death::GadgetDieHooks>();
     gather::schedule_respawns(world);
     let mut executors = world.resource_mut::<Executors>();
     executors
@@ -161,6 +164,9 @@ fn init(world: &mut World, _: &WorldInit) {
         .expect("one executor per ability action kind");
     executors
         .action(ActionKind::KillSelf, kill_self::kill_self)
+        .expect("one executor per ability action kind");
+    executors
+        .action(ActionKind::DropSubfield, subfield::drop_subfield_action)
         .expect("one executor per ability action kind");
 }
 

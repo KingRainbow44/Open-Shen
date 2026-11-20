@@ -33,6 +33,7 @@ pub enum ActionKind {
     DamageByAttackValue,
     DebugLog,
     DeductStamina,
+    DropSubfield,
     EquipAffixStart,
     ExecuteGadgetLua,
     GenerateElemBall,
@@ -62,7 +63,7 @@ pub enum ActionKind {
 impl ActionKind {
     pub const COUNT: usize = Self::Other as usize + 1;
 
-    pub const SERVER: [Self; 30] = [
+    pub const SERVER: [Self; 31] = [
         Self::AddHpDebts,
         Self::AttackByEnergy,
         Self::AvatarSkillStart,
@@ -70,6 +71,7 @@ impl ActionKind {
         Self::DamageByAttackValue,
         Self::DebugLog,
         Self::DeductStamina,
+        Self::DropSubfield,
         Self::EquipAffixStart,
         Self::ExecuteGadgetLua,
         Self::GenerateElemBall,
@@ -111,6 +113,7 @@ impl ActionKind {
             Self::DamageByAttackValue => "DamageByAttackValue",
             Self::DebugLog => "DebugLog",
             Self::DeductStamina => "DeductStamina",
+            Self::DropSubfield => "DropSubfield",
             Self::EquipAffixStart => "EquipAffixStart",
             Self::ExecuteGadgetLua => "ExecuteGadgetLua",
             Self::GenerateElemBall => "GenerateElemBall",
@@ -165,6 +168,7 @@ pub enum ActionParams {
     SetOverrideMapValue(Box<SetOverrideMapValueParams>),
     GadgetState(GadgetStateParams),
     GadgetLua(GadgetLuaParams),
+    Subfield(SubfieldParams),
     HpDebts(HpDebtsParams),
     ElemBall(ElemBallParams),
     KillSelf(KillSelfParams),
@@ -313,6 +317,13 @@ pub struct GadgetStateParams {
 pub struct GadgetLuaParams {
     pub param1: i32,
     pub param2: i32,
+}
+
+/// `DropSubfield`; the name keys the entity's row in 017's `SubfieldDrops`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SubfieldParams {
+    pub subfield_name: String,
 }
 
 /// `AddHPDebts` and `ReduceHPDebts`; 7.2 still obfuscates `hpDebtTag`, so it reads empty there.
@@ -542,6 +553,7 @@ impl ActionParams {
             }
             ActionKind::ChangeGadgetState => typed(object).map(Self::GadgetState),
             ActionKind::ExecuteGadgetLua => typed(object).map(Self::GadgetLua),
+            ActionKind::DropSubfield => typed(object).map(Self::Subfield),
             ActionKind::AddHpDebts | ActionKind::ReduceHpDebts => typed(object).map(Self::HpDebts),
             ActionKind::GenerateElemBall => typed(object).map(Self::ElemBall),
             ActionKind::KillSelf => typed(object).map(Self::KillSelf),
@@ -808,6 +820,21 @@ mod tests {
         );
         let bare = ActionParams::parse(kind, &object(r#"{ "$type": "ExecuteGadgetLua" }"#));
         assert_eq!(bare, ActionParams::GadgetLua(GadgetLuaParams::default()));
+    }
+
+    #[test]
+    fn drop_subfield_reads_its_7_2_subfield_name() {
+        let params = ActionParams::parse(
+            ActionKind::from_type("DropSubfield"),
+            &object(
+                r#"{ "$type": "DropSubfield", "DLFGAICLABA": true, "doOffStage": true,
+                     "subfieldName": "ElementBall", "target": "Self" }"#,
+            ),
+        );
+        let expected = SubfieldParams {
+            subfield_name: "ElementBall".into(),
+        };
+        assert_eq!(params, ActionParams::Subfield(expected));
     }
 
     #[test]

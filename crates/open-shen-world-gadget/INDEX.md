@@ -74,15 +74,17 @@ monster weapons and the monster death pipeline.
     animates as in the official game (the recovered state values).
 - `src/death.rs`: `GadgetDied` (killer, owners: the killer else the world owner, the script's
   drop) and `DieDrop`, the official `Gadget::onDie` order on world-combat's `CreatureDied` for a
-  gadget killed through its HP: the event, a gather point's refresh time, `VISION_DIE`, then
-  `ANY_GADGET_DIE` naming the killer.
+  gadget killed through its HP: the event, `GadgetDieHooks` (053's controller `OnDie`) while the
+  gadget is still there, a gather point's refresh time, `VISION_DIE`, then `ANY_GADGET_DIE`
+  naming the killer.
   - [ ] **In-game:** break a wooden crate in Mondstadt with normal attacks; it shatters and
     disappears, and a group trigger on its death fires.
   - [ ] **In-game:** mine an ore vein (crystal or iron chunk) with a claymore until it breaks; it
-    disappears and its ore drops. Needs the ability branch: the 7.2 vein has 99999 HP and breaks
-    when its `Gather_Ore` shield runs `KillSelf`, and the ore is a `DropSubfield` drop.
+    disappears and its ore drops. The 7.2 vein has 99999 HP and breaks when its `Gather_Ore`
+    shield runs `KillSelf`; the ore is its controller's subfield drop (`src/subfield.rs`).
 - `src/elem_ball.rs`: The `GenerateElemBall` ability action registered in `lib.rs`, official
-  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material, more
+  `generateElemBallHandler`: `ceil(baseEnergy * ratio / per_ball)` balls of the material (a 7.x
+  phlogiston ball's `per_ball` is its param 0, after Starlight (kitkat-multiverse) 7.0), more
   than 20 refused, `BigWorldOnly` skipped outside the big world, each scene player getting their
   own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
@@ -94,6 +96,13 @@ monster weapons and the monster death pipeline.
     becomes usable once the bar is full.
   - [ ] **In-game:** in co-op, the guest uses a particle skill on a monster; both players get their
     own particles, and each player's pickups fill only their own team.
+  - [ ] **In-game:** as Kachina in Natlan, drill a glowing phlogiston rock pile
+    (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`) with her skill until it breaks; two
+    red phlogiston balls (item 2030) drop where it stood and can be picked up.
+  - [ ] **In-game:** as Kachina in Natlan, fight a Hookwalker Primo
+    (`Monster_Natsaurus_Hookwalker_Primo`) until its fireball explodes
+    (`Monster_Natsaurus_Hookwalker_Primo_FireBall_01`); one red phlogiston ball (item 2030)
+    drops there and can be picked up.
 - `src/env_animal.rs`: Official `GadgetEnvAnimalComp` on `EnvAnimal` gadgets (butterflies,
   fireflies): `EnvAnimal`, `EnvAnimalRules`, the catch (dead, then `VISION_PICKUP`) and the
   one-second pass (far-away death, alive time and escape radius `VISION_GATHER_ESCAPE`).
@@ -109,6 +118,7 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** spawn a butterfly more than 4 m from the avatar (a script spawn, not the
     console) and step within 4 m of it; it flies off and is gone within 3 s.
 - `src/error.rs`: `SpawnError` with its conversion to 046's spawn error, `GadgetError`,
+  `SubfieldError`,
   `NoEnvAnimalRefresh` (the game refuses such a pack at load).
 - `src/gadget.rs`: `Gadget`, `QuestGadget` (excel type `QuestGadget` with no interact row),
   `GadgetStateComp`, `StateBeginTime` (written at spawn),
@@ -350,6 +360,15 @@ monster weapons and the monster death pipeline.
   `ChangeGadgetState` ability action registered in `lib.rs`.
   - [ ] **In-game:** in co-op, trigger an ability whose config has `ChangeGadgetState` on a
     gadget; the gadget switches state for both players.
+- `src/subfield.rs`: `drop_subfield`, official `Creature::internalDropSubfield`: the entity's
+  017 `SubfieldDrops` row by kind and id, `SubfieldDropCount` up to its `maxCount`, the named
+  subfield's drop at the entity's level emitted as `SubfieldDropped` (reason `SUBFIELD_DROP`;
+  owners every player in its scene, none drops nothing) for the seam to roll; and the
+  `DropSubfield` ability action on a gadget or monster target. No per-player daily count or
+  guest ban. Inert on the 7.2 pack: it carries neither subfield overlay, so nothing drops yet.
+  - [ ] **In-game:** strike an iron chunk ore vein (gadget 70520001) with a claymore until it
+    breaks; the iron chunks drop where it stood and can be picked up. Cannot run until the pack
+    carries `Server/DropSubfield.json` and `Server/EntityDropSubfield.json`.
 - `src/testing.rs`: Test harness: a world from the real plugins, a small pack (or any pack through
   `Harness::with_data`), Lua probes.
 - `src/trifle.rs`: Official `TrifleComp` world drops: `DropConfig` (`max_split_count`),

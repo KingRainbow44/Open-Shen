@@ -20,7 +20,8 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   weather areas,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
-  `Server/DropMaterial.json` and the main and sub stat weight overlays, three in
+  `Server/DropMaterial.json` and the main and sub stat weight overlays, two band rows in
+  `Server/DropSubfield.json` and one ore row in `Server/EntityDropSubfield.json`, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
   table (two forge update rows), two global watcher and two push tip rows, a tower schedule with

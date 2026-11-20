@@ -29,7 +29,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   for the rest), `ConfigTypeName`, `ConfigAction` (with `target`) and `ConfigMixin`, both with
   `predicates`, and their typed params (`HealHpParams` with 7.2's heal tag, `ReviveDeadParams`,
   `ElemBallParams` with `DropElemBallType` for
-  `GenerateElemBall`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
+  `GenerateElemBall`, `SubfieldParams` for `DropSubfield`, the Stage 1 shield, energy, steer and HP debt mixin params, the attack and
   damage mixin params of `attack.rs`).
 - `binout/ability/attack.rs`: `AttackInfo` and `AttackProperty` (the attack a
   `DamageByAttackValue` or `TriggerAttackEvent` site deals, `ModifiedBy`), `ModifyDamageParams`
@@ -237,6 +237,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/ReliquarySubStatWeight.json` and `Server/ReliquaryPowerupWeight.json` overlays, written
   onto the main prop, affix and power up rows; a weight for an id the excel lacks, or one id
   weighted twice, fails the load.
+- `server/subfield.rs`: `SubfieldDrops` over the optional `Server/DropSubfield.json` (official
+  `DropSubfieldExcelConfig`, `drop_id` the lowest `maxLevel` band holding a level) and
+  `Server/EntityDropSubfield.json` (official `EntityDropSubfieldExcelConfig`, `entity` by
+  `SubfieldEntityType` and id, `subfield` by name); an entity listed twice fails the load.
 - `server/tower_override.rs`: `TowerScheduleOverride`, a row of the optional
   `Server/TowerScheduleOverride.json` pinning one schedule to a UTC window.
 - `server/vision.rs`: `VisionRow` and `VisionRows`, the `Server/VisionLevel.json` overlay (040) by

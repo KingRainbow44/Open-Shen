@@ -11,11 +11,13 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 - `src/context.rs`: The functions on a controller call's context gadget: `GetContextGadgetConfigId`,
   `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`, `ResetGadgetState`,
-  `GetGadgetStateBeginTime`, `GetGadgetArguments` and the four gear values.
+  `GetGadgetStateBeginTime`, `GetGadgetArguments`, the four gear values and `DropSubfield`
+  (world-gadget's `drop_subfield` on the context gadget, -1 without a `subfield_name`).
 - `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
   action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
-  048's `GearTicked`, and `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
+  048's `GearTicked`, `OnDie(context, 0, 0)` from 048's `GadgetDieHooks` with no group, and
+  `ScriptLib.ExecuteGadgetLua` inside a running call. No in-game check
   for `ScriptLib.ExecuteGadgetLua` or `GadgetLuaNotifyGroup`: their 7.2 callers (groups 133003554
   to 133003557, `Crucible.lua`) aim at crucible 70330024 and group 305001001, which no 7.2 scene
   places; no gadget is known to send `ExecuteGadgetLuaReq` in 7.2.

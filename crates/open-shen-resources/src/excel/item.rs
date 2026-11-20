@@ -103,6 +103,9 @@ pub enum ItemUseOp {
     AddElemEnergy,
     #[serde(rename = "ITEM_USE_ADD_ALL_ENERGY")]
     AddAllEnergy,
+    /// 7.2 only; param 0 is the phlogiston each ball gives.
+    #[serde(rename = "ITEM_USE_ADD_PHLOGISTON")]
+    AddPhlogiston,
     #[serde(rename = "ITEM_USE_ADD_CUR_STAMINA")]
     AddCurStamina,
     #[serde(rename = "ITEM_USE_ADD_CUR_HP")]
@@ -539,7 +542,7 @@ mod tests {
             [
                 ItemUseOp::AddElemEnergy,
                 ItemUseOp::AddAllEnergy,
-                ItemUseOp::Other
+                ItemUseOp::AddPhlogiston
             ]
         );
         assert_eq!(rows[0].item_use.len(), 1);

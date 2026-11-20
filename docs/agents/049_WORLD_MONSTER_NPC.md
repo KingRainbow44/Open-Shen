@@ -624,6 +624,10 @@ Present in animegamedata2 at 7.2:
   `MonsterMapping`, which names configs, not tags. Blocked without
   them: monster drops by tag. `Server/WorldSpawns` (018; seed from Grasscutter's `Spawns.json`
   and `GadgetSpawns.json`, fan-made): read only with `world_spawns` on.
+- Overlay `Server/DropSubfield.json` and `Server/EntityDropSubfield.json` (017's
+  `SubfieldDrops`): official subfield drops, server-side (079#subfield-drops); seeds are
+  AstaPS-Resource `Server/DropSubfieldMapping.json` and `SubfieldMapping.json` (fan-made, no
+  `maxCount`).
 - Blocked: scene env animal zones beyond the 7.1-era set (see the env animal section); capture
   rows with obfuscated fields.
 
@@ -767,6 +771,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
   what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
   controller `OnDie`.
+- [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
+  `ScriptLib.DropSubfield`).
+- [ ] Subfields: the per-player daily count and the guest ban.
 - [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
 - [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
   switch on; tests first.
@@ -800,6 +807,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
    `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
 2. Answered (human, 2026-11-19): `PLATFORM_ARRIVAL` for a routed monster is a hook world-gadget
    installs into world-group's handler (`MemberBuilders::arrival_point`), see Progress.
+3. Which `maxCount` do seeded `Server/EntityDropSubfield.json` rows carry until
+   079#subfield-drops is recorded? The fan-made seeds have none, the loader requires it, and
+   official 0 means the entity never drops. Recommended: 1 for ore veins, which drop once per
+   break.
 
 ## Progress
 
@@ -1036,3 +1047,63 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
   client: `SceneEntityAiInfo.monster_route` at 9 is confirmed: the field's type is the client's
   monster route class, and `MonsterPointArrayRouteUpdateNotify` carries the same field.
+- [11-20-2026] (12:17:05) Design for ore subfields, branch `feat/world-ability-ore-and-phlogiston`
+  (human: "ability follow-up task"), official 3.4 `Creature::internalDropSubfield`:
+  - Path: a 7.2 ore vein (gadget 70520001, `SceneObj_Gather_Default_Ore`) breaks when its
+    `Gather_Ore` shield runs `KillSelf`; official `Gadget::onDie` then runs the controller's
+    `OnDie(context, element_type, strike_type)`, and `SubfieldDrop_Ore_Dig` (017's
+    `Server/GadgetController.json`) calls `ScriptLib.DropSubfield(context, {subfield_name =
+    "Ore_Dig"})`. The ability action `DropSubfield` (official `dropSubfieldHandler`, 35 7.2 sites:
+    `ElementBall`, `MoraDrop`, `NodKraiMine` and others) reaches the same function on its target,
+    a gadget or a monster only.
+  - 017 (`server/subfield.rs`): two optional overlays, server-side (079#subfield-drops), read into
+    `DropTables::subfields` (`SubfieldDrops`). `Server/DropSubfield.json`, official
+    `DropSubfieldExcelConfig`: `{"id": 101, "maxLevel": 1000, "dropId": 21000400}`;
+    `drop_id(id, level)` is the first row of that id by ascending `maxLevel` with the level at or
+    below it. `Server/EntityDropSubfield.json`, official `EntityDropSubfieldExcelConfig`:
+    `{"entityType": "Gadget", "entityId": 70520001, "maxCount": 1, "subfields": [{"name":
+    "Ore_Dig", "dropSubfieldId": 101}]}`; `entity(kind, id)`; an entity listed twice for its kind
+    fails the load, as official's `[CONFIG_ERROR]`.
+  - World-gadget (`subfield.rs`): `drop_subfield(world, entity, name) -> Result<(),
+    SubfieldError>`. No row for the entity's kind and id, its `SubfieldDropCount` at `maxCount`,
+    or a name the row lacks refuses. Else the drop id at the entity's `CreatureLevel` (1 without
+    one) is emitted as `SubfieldDropped { origin, drop, owners }`, reason `SUBFIELD_DROP` and born
+    from 048's `drop_origin`; a level with no row drops nothing but still counts, as official.
+    Owners: every player in the entity's scene, gadget or monster (official
+    `getDropSurroundPlayers`, whose range is unrecovered, 079#drop-landing-and-spread-constants);
+    none in the scene drops and counts nothing, as official's empty `player_vec`. The `DropSubfield`
+    executor runs it on a gadget or monster target. `GadgetDieHooks` run in `death.rs` after
+    `GadgetDied` and before the dead gadget leaves, as official runs `OnDie` before `VISION_DIE`.
+  - Script-world-gadget: a die hook runs the controller's `OnDie` with element and strike type 0
+    (no hurt context is kept); `ScriptLib.DropSubfield` on the context gadget, 0 or -1 as
+    official. Game seam: `SubfieldDropped` rolled once per owner at that owner's level, as
+    `MonsterHpDropped`.
+  - Not built: the per-player daily count (official `refreshAndGetSubfieldDropNum`, a saved
+    player counter; `daily_max_count` 0 takes a const whose 7.2 row is unconfirmed, likely
+    `CONST_VALUE_DROP_SUBFIELD_PARAM`), the guest ban (`GADGET_GUEST_BAN_SUBFIELD`,
+    `MONSTER_GUEST_BAN_SUBFIELD`: no script field is read), ban drop, the activity drop, a
+    monster controller's `OnDie`.
+  - Tests, each seen failing on a `todo!()` stub first: resources `subfield.rs`
+    `a_subfield_drop_takes_the_lowest_band_at_or_above_the_level`,
+    `an_entity_row_is_found_by_kind_and_id`, `an_entity_listed_twice_fails_the_load`, and the
+    fixture pack load; world-gadget `subfield.rs` `an_ore_vein_drops_its_subfield_up_to_its_max_count`,
+    `an_entity_without_a_row_or_a_listed_name_drops_nothing`,
+    `the_drop_follows_the_entity_level_band`,
+    `the_drop_subfield_action_drops_from_a_gadget_or_monster_target_only`, `death.rs`
+    `die_hooks_run_while_the_dead_gadget_is_still_there`; script-world-gadget
+    `a_dead_gadget_runs_its_controller_on_die_without_a_group` and
+    `drop_subfield_drops_from_the_context_gadget_up_to_its_max_count`.
+  - In-game (unticked, on world-gadget's `subfield.rs`): strike an iron chunk ore vein with a
+    claymore until it breaks; the iron chunks drop. Waits on the pack carrying both overlays.
+- [11-20-2026] (12:29:21) Ore subfields built as the 12:17:05 design. Every new test was seen
+  failing on a `todo!()` stub first, except the fixture pack load assertion, written with the
+  stubbed loader but first run after it. The level fallback for a gadget without
+  `CreatureLevel` is 1. The die context gets no group, as official's `OnDie` `ScriptContext`
+  sets only the scene. In-game check recorded unticked on world-gadget's `src/subfield.rs`; not
+  run, and it waits on a pack carrying both overlays.
+- [11-20-2026] (12:52:25) Review fixes: subfield owners are every player in the entity's scene for
+  gadgets and monsters, the nearest superset of official `getDropSurroundPlayers` (079), and an
+  empty scene drops and counts nothing; the fixture pack load assertion was seen failing with the
+  subfield read stubbed to `SubfieldDrops::default()`, then passing restored; Open question 3
+  asks for the seeded `maxCount`. The loader and executor are built but inert on the 7.2 pack,
+  which carries neither `Server/DropSubfield.json` nor `Server/EntityDropSubfield.json`.

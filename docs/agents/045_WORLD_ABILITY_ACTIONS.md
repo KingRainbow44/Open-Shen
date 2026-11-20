@@ -1905,3 +1905,30 @@ the design above, official is built:
   The invoke half of the 09:12:40 design is withdrawn for switches holding a heal tag check (see
   11:30:29); `a_switch_invoke_checks_the_tag_its_payload_carries` was replaced by
   `a_switch_invoke_under_a_heal_tag_check_stays_inert`.
+- [11-20-2026] (12:17:05) Design for phlogiston balls, branch
+  `feat/world-ability-ore-and-phlogiston` (human: "BUILD 7.x behaviour (spawn per the 7.0
+  reference)"). Starlight (kitkat-multiverse), 7.0, `GenerateElemBallHandler` reads the per-ball
+  amount of `ITEM_USE_ADD_PHLOGISTON` at param index 0, as for `ITEM_USE_ADD_ALL_ENERGY`; count,
+  the 20-ball limit and the spawn are unchanged. This replaces the 04:21:35 "refused as official
+  3.4 does" for that op.
+  - 017: `ItemUseOp::AddPhlogiston` (`ITEM_USE_ADD_PHLOGISTON`); the 7.2 rows 2030 to 2032 hold 20.
+  - `elem_ball.rs` `ball_count`: that op's index 0 is the per-ball amount.
+  - Tests, seen failing first: resources `energy_item_uses_read_their_ops_and_keep_their_params`
+    reads the op; `elem_ball.rs` `all_energy_items_read_param_index_zero` (one phlogiston ball
+    for 6) and `forty_base_energy_makes_two_phlogiston_balls`.
+  - 7.2 sources (16 ability files): mostly scene gadgets
+    (`SceneObj_Area_Nt_Property_Ani_Stone_FireStonePile_01`, `PhlogistonParticle_01`), one monster
+    ability, `Monster_Natsaurus_Hookwalker_Primo_FireBall_01`; no avatar ability makes them.
+  - Not built: what a picked ball fills. Its material is `useOnGain`, which reaches world-combat's
+    `use_energy_item`, and that applies no phlogiston op.
+  - In-game (unticked, on world-gadget's `elem_ball.rs`): as Kachina in Natlan, drill a glowing
+    phlogiston rock pile (`FireStonePile_01`) with her skill until it breaks; two red phlogiston
+    balls (item 2030) drop where it stood and can be picked up.
+- [11-20-2026] (12:17:05) `DropSubfield` (S2) is designed in 049 (ore subfields): world-gadget
+  registers its executor; `drop_subfield` there is the official `dropSubfieldHandler`.
+- [11-20-2026] (12:29:21) Phlogiston balls built as the 12:17:05 design, both tests seen failing
+  first; the in-game check is recorded unticked on world-gadget's `src/elem_ball.rs`, not run.
+  The `DropSubfield` executor is registered from world-gadget (049).
+- [11-20-2026] (12:52:25) Review fixes: a second unticked in-game check on world-gadget's
+  `src/elem_ball.rs` covers the monster source: fought as Kachina, a Hookwalker Primo's
+  exploding fireball (`baseEnergy` 20, material 2030) drops one red phlogiston ball. Not run.

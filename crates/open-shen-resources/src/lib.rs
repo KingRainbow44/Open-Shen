@@ -30,8 +30,8 @@ pub use binout::ability::action::{
     KillSelfParams, KillSelfType, LimitHpDebtsParams, LoseHpParams, MixinKind, MixinParams,
     RandomOverrideMapValueParams, ResetAbilitySpecialParams, ReviveDeadParams,
     ReviveElemEnergyParams, SetOverrideMapValueParams, ShieldParams, SkillStartParams, SteerParams,
-    SwitchHealParams, TargetDistanceParams, TeamFightPropertyParams, TeamMaxEnergyParams,
-    TeamPropPick, TeamType,
+    SubfieldParams, SwitchHealParams, TargetDistanceParams, TeamFightPropertyParams,
+    TeamMaxEnergyParams, TeamPropPick, TeamType,
 };
 pub use binout::ability::attack::{
     AttackInfo, AttackProperty, ClampDamageParams, DamageClampType, ModifiedBy, ModifyDamageParams,
@@ -147,6 +147,10 @@ pub use server::chest_drop_fix::{ChestDropFixRow, ChestDropFixes};
 pub use server::drop::{CountRange, DropEntry, DropRow};
 pub use server::gadget_controller::GadgetControllerRow;
 pub use server::quest_accept::{AcceptData, OverlaySource};
+pub use server::subfield::{
+    DropSubfieldId, DropSubfieldRow, EntitySubfieldRow, SubfieldDrops, SubfieldEntityType,
+    SubfieldEntry,
+};
 pub use server::tower_override::TowerScheduleOverride;
 pub use server::vision::{VisionRow, VisionRows};
 pub use table::{MultiTable, Row, Table};

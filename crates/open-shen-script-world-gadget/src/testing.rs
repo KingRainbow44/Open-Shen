@@ -10,13 +10,15 @@ use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits, host};
 use open_shen_proto::Command;
 use open_shen_resources::{
-    AbilityTables, GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow,
-    MonsterTables, PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint,
-    ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
+    AbilityTables, DropSubfieldId, DropSubfieldRow, DropTables, EntitySubfieldRow,
+    GadgetControllerRow, GadgetRow, GadgetTables, GatherRow, ItemTables, MonsterRow, MonsterTables,
+    PlatformPoint, PointArray, ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays,
+    SceneRoute, SceneRoutes, SceneRow, SceneTables, SubfieldDrops, SubfieldEntityType,
+    SubfieldEntry, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    ConfigId, DropId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
@@ -162,7 +164,30 @@ fn pack(controllers: &[Controller]) -> ResourcePack {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", vec![hili]).unwrap(),
         ..MonsterTables::default()
     });
+    pack.set_drops(DropTables {
+        subfields: subfields(),
+        ..DropTables::default()
+    });
     pack
+}
+
+/// `PLAIN` drops subfield `Ore_Dig` once.
+fn subfields() -> SubfieldDrops {
+    let drop = DropSubfieldRow {
+        id: DropSubfieldId(101),
+        max_level: 1000,
+        drop_id: DropId(21000400),
+    };
+    let plain = EntitySubfieldRow {
+        entity_type: SubfieldEntityType::Gadget,
+        entity_id: PLAIN.0,
+        max_count: 1,
+        subfields: vec![SubfieldEntry {
+            name: "Ore_Dig".to_owned(),
+            drop_subfield_id: DropSubfieldId(101),
+        }],
+    };
+    SubfieldDrops::from_rows("Server/EntityDropSubfield.json", vec![drop], vec![plain]).unwrap()
 }
 
 /// Scene routes 7 and 8, one way from the group's position.
@@ -461,9 +486,18 @@ function OnClientExecuteReq(context, a, b, c)
     elseif a == 6 then
         count = count + 1
         Record(context, count)
+    elseif a == 11 then
+        Record(context, ScriptLib.DropSubfield(context, { subfield_name = '' }))
+        Record(context, ScriptLib.DropSubfield(context, {}))
+        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
+        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
     else
         Record(context, 'exec ' .. a .. ' ' .. b .. ' ' .. c .. ' ' .. context.group_id)
     end
+end
+function OnDie(context, element_type, strike_type)
+    Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' '
+        .. ScriptLib.GetContextGadgetConfigId(context) .. ' ' .. context.group_id)
 end
 function OnTimer(context, now)
     Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '

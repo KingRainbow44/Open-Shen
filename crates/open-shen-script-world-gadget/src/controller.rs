@@ -19,6 +19,7 @@ use tracing::debug;
 use crate::gadget::find_gadget;
 
 const ON_CLIENT_EXECUTE_REQ: &str = "OnClientExecuteReq";
+const ON_DIE: &str = "OnDie";
 const ON_TIMER: &str = "OnTimer";
 
 /// The call from 017's `GadgetController` row; `None` is official's "getScript failed".
@@ -114,6 +115,21 @@ pub(crate) fn execute_gadget_lua_action(
     Ok(())
 }
 
+/// Official `Gadget::onDie`: `OnDie(context, element_type, strike_type)`, both 0 (no hurt kept).
+pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
+    let Some(call) = gadget_call(world, gadget) else {
+        return;
+    };
+    // Official's die context never gets the gadget's group.
+    let call = GadgetCall {
+        group: None,
+        ..call
+    };
+    if let Err(error) = call_gadget(world, &call, ON_DIE, &[0, 0]) {
+        debug!("{ON_DIE} on {gadget}: {error}");
+    }
+}
+
 /// Official `GearComp::onUpdateTimer`: `OnTimer(context, now)` when the controller has it.
 pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
     let Some(call) = gadget_call(world, ticked.gadget) else {
@@ -188,6 +204,7 @@ mod tests {
     use open_shen_script::CallStack;
     use open_shen_types::{ClientSeq, SceneId, Uid};
     use open_shen_world_ability::{InstancedAbilityId, InstancedModifierId, ModifierScope};
+    use open_shen_world_combat::{HpReason, kill};
     use open_shen_world_group::consts::EventType;
     use open_shen_world_scene::enter::ScenePresence;
     use open_shen_world_scene::kind::SceneKind;
@@ -295,6 +312,21 @@ mod tests {
             harness.log(),
             ["exec 5 6 0 7".to_owned(), format!("exec 5 6 {gear_id} 7")]
         );
+    }
+
+    #[test]
+    fn a_dead_gadget_runs_its_controller_on_die_without_a_group() {
+        let (mut harness, group) = controller_harness("");
+        for config in [1, 3, 4] {
+            let gadget = harness.gadget(group, config).unwrap();
+            harness.give_hp(gadget, 100.0);
+            kill(&mut harness.world, gadget, HpReason::SubAbility, None);
+        }
+
+        harness.settle();
+
+        assert_eq!(harness.log(), ["die 0 0 1 0"]);
+        assert_eq!(harness.gadget(group, 1), None);
     }
 
     #[test]

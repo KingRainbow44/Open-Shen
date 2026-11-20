@@ -8,6 +8,10 @@ use open_shen_world_gadget::{
 };
 use open_shen_world_group::group::{FromGroup, Group};
 
+use crate::monster::required;
+
+const SUBFIELD_NAME: &str = "subfield_name";
+
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(
         lua,
@@ -34,7 +38,8 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     bind(lua, lib, "GetGearStartValue", get_gear_start_value)?;
     bind(lua, lib, "GetGearStopValue", get_gear_stop_value)?;
     bind(lua, lib, "SetGearStartValue", set_gear_start_value)?;
-    bind(lua, lib, "SetGearStopValue", set_gear_stop_value)
+    bind(lua, lib, "SetGearStopValue", set_gear_stop_value)?;
+    bind(lua, lib, "DropSubfield", drop_subfield)
 }
 
 /// 0 for a gadget outside any group, as official `Entity::getConfigId`.
@@ -129,6 +134,27 @@ fn set_gear(cx: &mut ScriptCx, which: GearValue, value: i32) -> Result<i64, Scri
     })
 }
 
+/// Official `ScriptLib::DropSubfield`: 0 once dropped; no name, an empty one or a refusal is -1.
+fn drop_subfield(cx: &mut ScriptCx, params: Table) -> Result<i64, ScriptError> {
+    let name: String = required(&params, SUBFIELD_NAME)?;
+    if name.is_empty() {
+        return Err(ScriptError::BadArgument {
+            name: SUBFIELD_NAME,
+            message: "empty".into(),
+        });
+    }
+
+    let gadget = cx.context_gadget()?;
+    open_shen_world_gadget::drop_subfield(cx.world, gadget, &name).map_err(|error| {
+        ScriptError::BadArgument {
+            name: SUBFIELD_NAME,
+            message: error.to_string(),
+        }
+    })?;
+
+    Ok(0)
+}
+
 fn refused(error: GadgetError) -> ScriptError {
     ScriptError::BadArgument {
         name: "context",
@@ -142,8 +168,11 @@ mod tests {
 
     use open_shen_lua::ScriptEvent;
     use open_shen_proto::game::Retcode;
-    use open_shen_world_gadget::{Gear, gadget_state, state_begin_time};
+    use open_shen_types::SceneId;
+    use open_shen_world_gadget::{Gear, SubfieldDropCount, gadget_state, state_begin_time};
     use open_shen_world_group::consts::EventType;
+    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::kind::SceneKind;
 
     use crate::controller::execute_gadget_lua;
     use crate::testing::controller_harness;
@@ -178,6 +207,41 @@ mod tests {
         execute_gadget_lua(&mut harness.world, plain, [3, 0, 0]);
         assert_eq!(gadget_state(&harness.world, plain), Some(201));
         assert_eq!(state_begin_time(&harness.world, plain), Some(set_at + 5));
+    }
+
+    #[test]
+    fn drop_subfield_refuses_a_missing_name_then_drops_up_to_the_max_count() {
+        let (mut harness, group) = controller_harness(
+            "Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))",
+        );
+        let player = harness.player();
+        let presence = ScenePresence {
+            scene: harness.scene(),
+            scene_id: SceneId(3),
+            kind: SceneKind::BigWorld,
+        };
+        harness.world.entity_mut(player).insert(presence);
+        let plain = harness.gadget(group, 1).unwrap();
+
+        execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
+        assert_eq!(harness.log(), ["-1", "-1", "0", "-1"]);
+        assert_eq!(
+            harness.world.get::<SubfieldDropCount>(plain),
+            Some(&SubfieldDropCount(1))
+        );
+
+        harness.notify(group);
+        assert_eq!(harness.log(), ["-1"]);
+    }
+
+    #[test]
+    fn drop_subfield_refuses_an_empty_name_even_with_nobody_in_the_scene() {
+        let (mut harness, group) = controller_harness("");
+        let plain = harness.gadget(group, 1).unwrap();
+
+        execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
+        assert_eq!(harness.log(), ["-1", "-1", "0", "0"]);
+        assert_eq!(harness.world.get::<SubfieldDropCount>(plain), None);
     }
 
     #[test]

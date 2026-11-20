@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::ability_invoke_entry::AbilityData;
 use open_shen_proto::game::{ActionReasonType, GadgetBornType, Vector};
-use open_shen_resources::{ActionParams, ConfigAction, DropElemBallType, MaterialRow};
+use open_shen_resources::{ActionParams, ConfigAction, DropElemBallType, ItemUseOp, MaterialRow};
 use open_shen_types::{EntityId, ItemCount, Vec3};
 use open_shen_world_ability::exec::eval;
 use open_shen_world_ability::{ExecCtx, ExecError};
@@ -95,9 +95,15 @@ pub(crate) fn generate_elem_ball(
 
 /// Balls worth `energy` of the material's first item use; None when it gives no energy per ball.
 fn ball_count(energy: f32, row: &MaterialRow) -> Option<u32> {
-    let per_ball = match item_energy(row.item_use.first()?, 1)? {
-        EnergyGain::Ball { same, .. } => same,
-        EnergyGain::All(amount) | EnergyGain::Flat(amount) => amount,
+    let item_use = row.item_use.first()?;
+    // 7.x, after Starlight (kitkat-multiverse) 7.0: 3.4 has no phlogiston op and refuses it.
+    let per_ball = if item_use.use_op == ItemUseOp::AddPhlogiston {
+        item_use.use_param.first()?.trim().parse().ok()?
+    } else {
+        match item_energy(item_use, 1)? {
+            EnergyGain::Ball { same, .. } => same,
+            EnergyGain::All(amount) | EnergyGain::Flat(amount) => amount,
+        }
     };
     if per_ball <= 0.0 {
         return None;
@@ -169,11 +175,20 @@ mod tests {
         let clear = material(ItemUseOp::AddAllEnergy, &["2", "", "", "", ""]);
         assert_eq!(ball_count(6.0, &clear), Some(3));
 
-        let phlogiston = material(ItemUseOp::Other, &["20"]);
-        assert_eq!(ball_count(6.0, &phlogiston), None);
+        let phlogiston = material(ItemUseOp::AddPhlogiston, &["20", "", "", "", ""]);
+        assert_eq!(ball_count(6.0, &phlogiston), Some(1));
+        let other = material(ItemUseOp::Other, &["20"]);
+        assert_eq!(ball_count(6.0, &other), None);
         let empty = material(ItemUseOp::AddAllEnergy, &["0"]);
         assert_eq!(ball_count(6.0, &empty), None);
         assert_eq!(ball_count(6.0, &MaterialRow::default()), None);
+    }
+
+    #[test]
+    fn forty_base_energy_makes_two_phlogiston_balls() {
+        let phlogiston = material(ItemUseOp::AddPhlogiston, &["20", "", "", "", ""]);
+        assert_eq!(ball_count(40.0, &phlogiston), Some(2));
+        assert_eq!(ball_count(60.0, &phlogiston), Some(3));
     }
 
     struct Fixture {
