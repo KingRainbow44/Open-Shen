@@ -88,6 +88,12 @@ fn switch_invoke(
     mixin: &ConfigMixin,
     _: MixinSlot,
 ) -> Result<(), ExecError> {
+    // That layout is unverified on 7.2, so its tag can't decide a heal tag check.
+    if holds(&mixin.predicates, PredicateKind::HealTag) {
+        debug!("{}: switch heal invoke left inert under a heal tag check", ctx.entity);
+        return Ok(());
+    }
+
     let AbilityData::Raw { bytes, .. } = ctx.payload else {
         debug!("{}: switch heal invoke without a raw payload", ctx.entity);
         return Ok(());
@@ -125,7 +131,7 @@ fn decode_switch(bytes: &[u8]) -> Option<(f32, String)> {
     }
     // A client heal is never negative, and NaN would poison the debt prop.
     let amount = amount.filter(|amount| amount.is_finite() && *amount >= 0.0)?;
-    Some((amount, tag.unwrap_or_default()))
+    Some((amount, tag?))
 }
 
 /// `HealHP` on `avatar`: true when any held switch turned `amount` into debt, so nothing heals.
@@ -186,7 +192,7 @@ fn switch_one(
     let Some(change) = world.resource::<HpDebtHooks>().change else {
         return false;
     };
-    if holds_unread(&mixin.predicates) {
+    if holds(&mixin.predicates, PredicateKind::Other) {
         debug!("{avatar}: heal switch left inert on a predicate the server cannot read");
         return false;
     }
@@ -206,11 +212,11 @@ fn switch_one(
     true
 }
 
-/// A predicate kind the server cannot read: counting it true or false both misheal.
-fn holds_unread(predicates: &[ConfigPredicate]) -> bool {
+/// `kind` anywhere in the tree; `Other` is one the server cannot read, and true or false misheal.
+fn holds(predicates: &[ConfigPredicate], kind: PredicateKind) -> bool {
     predicates.iter().any(|predicate| match &predicate.params {
-        PredicateParams::Nested(children) => holds_unread(children),
-        _ => predicate.kind == PredicateKind::Other,
+        PredicateParams::Nested(children) => holds(children, kind),
+        _ => predicate.kind == kind,
     })
 }
 
@@ -361,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn a_switch_invoke_checks_the_tag_its_payload_carries() {
+    fn a_switch_invoke_under_a_heal_tag_check_stays_inert() {
         let (mut stage, id) = switched(not_her_own_heal());
         let avatar = stage.avatar;
         let invoke = |stage: &mut Stage, tag: &str| {
@@ -385,10 +391,10 @@ mod tests {
         };
 
         invoke(&mut stage, OWN_HEAL);
-        assert_eq!(debt(&stage), 0.0);
-
         invoke(&mut stage, "ReHPFoodHeal");
-        assert_eq!(debt(&stage), 100.0);
+
+        assert_eq!(debt(&stage), 0.0);
+        assert_eq!(stage.hp(avatar), 500.0);
     }
 
     #[test]
@@ -438,7 +444,9 @@ mod tests {
         assert_eq!(decode_switch(&negative), None);
         let mut high_field = vec![0x80, 0x01, 0x05, 0x0D];
         high_field.extend_from_slice(&5.0f32.to_le_bytes());
-        assert_eq!(decode_switch(&high_field), Some((5.0, String::new())));
+        assert_eq!(decode_switch(&high_field), None);
+        high_field.extend_from_slice(&[0x12, 1, b'T']);
+        assert_eq!(decode_switch(&high_field), Some((5.0, "T".to_owned())));
 
         let (mut stage, id) = switched(Vec::new());
         let avatar = stage.avatar;

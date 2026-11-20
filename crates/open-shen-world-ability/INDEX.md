@@ -95,7 +95,7 @@ authorities read.
   element, shield bar, elite and global shields (`shield.rs`), `AvatarSteerByCameraMixin`'s
   stamina hold (`steer.rs`), and `LimitHpDebtsByTagMixin` with `SwitchHealToHPDebtsMixin`, whose
   `switch_heal` `HealHP` asks first with its heal tag (`debt.rs`; inert while its predicates hold
-  a kind the server cannot read).
+  a kind the server cannot read, and its invoke ignored under a heal tag check).
   - [ ] **In-game:** use a skill or burst whose config holds `ReviveElemEnergyMixin`; the energy
     bar fills while it lasts and holds the same value after swapping avatars.
   - [ ] **In-game:** in co-op, the host fights an Abyss Mage with its elemental shield up, then
