@@ -77,9 +77,12 @@ daily reset, registration time, guids, born data, the login burst and the save e
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`,
   `set_prop_and_notify` (a login burst's unconditional send), `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
-  the batched `PlayerPropNotify` react system and its per-player flush.
+  the batched `PlayerPropNotify` react system and its per-player flush, and `SetPlayerPropReq`
+  (co-op permission and the spring props only).
   - [ ] **In-game:** log in with an account whose save has no `player-core/basic` part yet and
     swim into deep water; the player can dive and the dive stamina bar shows.
+  - [ ] **In-game:** pick "Join After Approval" in the co-op screen's world permissions; reopen it
+    after a relog and it stays selected, and another player's request to join reaches you.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
   `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
