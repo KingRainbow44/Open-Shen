@@ -231,7 +231,7 @@ mod tests {
             &["1", "5"],
         );
         assert!(matches!(orphan, Err(ExecError::Refused(_))));
-        let past = run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["5", "1"]);
+        let past = run_exec(&mut harness, QUEST, MAIN, set_quest_var, &["40", "1"]);
         assert!(matches!(past, Err(ExecError::Refused(_))));
     }
 

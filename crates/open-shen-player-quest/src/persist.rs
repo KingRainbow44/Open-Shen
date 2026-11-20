@@ -261,7 +261,7 @@ mod tests {
         );
         let mut parent = ParentQuest::new(MAIN);
         parent.children = BTreeMap::from([(QUEST, QuestState::Finished)]);
-        parent.quest_vars = [1, -2, 0, 0, 3];
+        parent.quest_vars[..5].copy_from_slice(&[1, -2, 0, 0, 3]);
         parent.quest_var_seq = 4;
         let words = [
             (7, None, [Done::Yes, Done::No, Done::No], None),
