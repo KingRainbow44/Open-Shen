@@ -41,11 +41,10 @@ fn refresh(world: &mut World, player: Entity) {
     set_prop(world, player, PlayerProp::IsMpModeAvailable, available);
 }
 
-/// Watches the book, not quest events: removing or rolling back a sub quest raises none.
-fn refresh_changed(
-    world: &mut World,
-    changed: &mut QueryState<Entity, Or<(Changed<ScenePresence>, Changed<QuestBook>)>>,
-) {
+/// The book, not quest events: removing or rolling back a sub quest raises none.
+type RefreshFilter = Or<(Changed<ScenePresence>, Changed<QuestBook>)>;
+
+fn refresh_changed(world: &mut World, changed: &mut QueryState<Entity, RefreshFilter>) {
     let changed: Vec<Entity> = changed.iter(world).collect();
     for player in changed {
         refresh(world, player);
