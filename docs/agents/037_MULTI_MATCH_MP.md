@@ -473,6 +473,8 @@ Agent picks from the build:
   player counts are not known to it; mp play, general and card game units are answered
   `MP_MATCH_PLAY_NOT_OPEN` (the card game also waits on the duel creation below). The pure pool
   takes every one of these as `PoolRules` and is tested with them.
+- A match for a dungeon id missing from the pack keeps the cap of 4; official `initMaxPlayers`
+  logs the missing row and leaves the cap unset.
 
 ### Card game hosting (`gcg`)
 

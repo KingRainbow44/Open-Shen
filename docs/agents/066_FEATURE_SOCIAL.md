@@ -245,14 +245,16 @@ Official asks each player component and none of them looks at the world's player
 world the player stands in, an entry under way or `OPEN_STATE_MULTIPLAYER`: a host with guests, a
 guest in another world and a player with no scene yet (login) are all available, so it is not the
 applicant check `guest_can_apply`. Built: `PlayerDungeonComp`'s refusal in a `DUNGEON_PLOT` or
-`DUNGEON_DREAMLAND` dungeon. Not built, so never refusing yet: the `IsMpOpen` const switch, its
-banned co-op dungeon list and its check of the destination dungeon, `PlayerSceneComp`'s started
-gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene, `PlayerMpComp`'s MP block (official
-counts `MP_IS_BLOCK`, 1226, as available anyway), `PlayerQuestComp`'s co-op blocking quests,
-`PlayerAvatarComp`'s locked team and `PlayerActivityComp`'s running activity plays. Official
-refreshes it on the events that can move it; here a scene change (a changed `ScenePresence`)
-whose availability differs from the last published one (`LastPublished.mp_available`) marks the
-brief for the pass's publish, so entering or leaving a plot dungeon reaches the friend list.
+`DUNGEON_DREAMLAND` dungeon, and in a dungeon official `isBanMpModeDungeon` bans (its type mask
+`0x2004040000`: `DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`). Not built, so
+never refusing yet: the `IsMpOpen` const switch, the same checks on the destination dungeon,
+`PlayerSceneComp`'s started gallery and `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` scene,
+`PlayerMpComp`'s MP block (official counts `MP_IS_BLOCK`, 1226, as available anyway),
+`PlayerQuestComp`'s co-op blocking quests, `PlayerAvatarComp`'s locked team and
+`PlayerActivityComp`'s running activity plays. Official refreshes it on the events that can move
+it; here a scene change (a changed `ScenePresence`) whose availability differs from the last
+published one (`LastPublished.mp_available`) marks the brief for the pass's publish, so entering
+or leaving a plot dungeon reaches the friend list.
 
 The game publishes it as 036's `UpdatePlayerBriefNotify` on `social.brief.update` of the
 player's partition (`ServerCalls::publish`, added with this slice): on `PlayerPhase::Login` and
@@ -546,7 +548,11 @@ Unit tests:
   `a_save_without_the_part_loads_an_empty_hidden_showcase`.
 - Game glue (`multi/social.rs`): `a_pair_call_goes_to_the_lower_uids_partition`,
   `brief_entries_and_recent_chats_reach_the_feature_shape`,
-  `the_brief_carries_whether_the_player_could_apply_for_co_op_now`.
+  `a_login_brief_before_any_scene_and_a_hosts_with_guests_are_available`,
+  `only_a_published_availability_that_no_longer_holds_has_moved`.
+- Game co-op (`coop/judge.rs`):
+  `mp_mode_stays_available_before_a_scene_in_co_op_and_in_another_world`,
+  `a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable`.
 - `open-shen-common`: `a_chat_line_counts_characters_up_to_the_cap`,
   `control_and_four_byte_characters_are_not_supported`.
 
@@ -699,3 +705,7 @@ None.
   with guests, a guest in another world and every login brief (published before the scene exists).
   A scene change that moves it republishes the brief. Tests rewritten to the official meaning and
   seen failing first; the friend list in-game check is reworded, unrun.
+- [11-20-2026] (02:09:12) Second fix review: `mp_mode_available` also refuses in a dungeon official
+  `isBanMpModeDungeon` bans (`DUNGEON_ROGUELIKE`, `DUNGEON_ROGUE_DIARY`, `DUNGEON_MIST_TRIAL`, its
+  type mask `0x2004040000`), test extended and seen failing first; the game glue test list names
+  the current tests. No in-game check added: those dungeons open only with their activities.
