@@ -277,7 +277,6 @@ impl AdminRouter {
         Ok(lines)
     }
 
-    /// A random nonzero `config_id`, so the client shows two announcements as two banners.
     async fn announce(&self, scope: &Scope, op: &AnnounceOp) -> Result<Vec<String>, AdminError> {
         let route = game::SERVER_ANNOUNCE.to(scope);
         let route = route.map_err(|error| AdminError::Internal(error.to_string()))?;
