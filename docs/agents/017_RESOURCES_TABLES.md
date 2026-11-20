@@ -584,9 +584,14 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `main_cost_item_id`, `main_cost_item_count`, `prev_talent`, `open_config` and `param_list` (056).
 - `AvatarExtraLevelExcelConfigData` (2 rows): `costItems`, and `fromLevel` and `toLevel` through
   018's map (`DEBJGHMLJKG`, `IICJAJNFIOC`) (056).
-- `AvatarWeaponSkinExcelConfigData` (`itemId`, `weaponType`, group id),
-  `AvatarWeaponSkinGroupExcelConfigData` (`groupId`, the skin list) and
-  `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056).
+- `AvatarWeaponSkinExcelConfigData` (`AvatarWeaponSkinRow`: `weaponSkinId` through 018's map
+  (`FBONEHOCBGM`), the key, `itemId`, `weaponType`; 26 7.2 rows; `FBONEHOCBGM` is also read
+  through a serde alias, a third rule 3 exception, since `packs/7.2.0` has no name map for it;
+  the alias goes once `packs/7.2.0` is rebuilt from a pack repository main that carries the
+  weapon skin name map) and
+  `AvatarTraceEffectExcelConfigData` (`avatarId`, `itemId`) in the `Avatar` area (056). The group
+  table is not read: the unlock item's `ITEM_USE_ADD_WEAPON_SKIN` param lists the skins, and 017's
+  `ItemUseOp` gains `AddWeaponSkin`.
 - `DungeonEntryExcelConfigData`: `type` (a `DungeonEntryType` enum with `Unknown`;
   `DUNGEON_ENTRY_TYPE_TRIAL` names the weekly boss dungeons) (057).
 - `EnvAnimalGatherRow` (`EnvAnimalGatherExcelConfigData`, 64 7.2 rows) in `excel/monster.rs`,
@@ -1143,3 +1148,10 @@ In-game checks:
   (`MATERIAL_AVATAR`, all 133 7.2 avatar cards), read by 055's avatar card use count. The real
   pack test `the_act_one_avatar_cards_classify_and_name_their_avatars` asserts it for 1021, 1015
   and 1006.
+- [11-20-2026] (13:45:00) On `feat/player-core-weapon-awaken-skins`: `AvatarWeaponSkinRow` (26
+  7.2 rows, keyed by `weaponSkinId` with the scrambled key as an alias for older packs) and
+  `ItemUseOp::AddWeaponSkin`. Fixture and real pack tests in `tests/load.rs`, seen failing first.
+- [11-20-2026] (15:44:36) Review fix on `feat/player-core-weapon-awaken-skins`: the
+  `AvatarWeaponSkinRow` alias for `FBONEHOCBGM` is recorded as the third rule 3 exception, beside
+  `FBFBNKHLFAO` and `ECKEKIALKKH`; it goes once `packs/7.2.0` is rebuilt from a pack repository
+  main with the weapon skin name map.

@@ -416,7 +416,7 @@ fn clip_to_stack_room(world: &World, player: Entity, items: &[ItemCount]) -> Vec
 }
 
 /// Writes the weapon and its summary, queues its store change, refreshes its wearer.
-fn changed(world: &mut World, player: Entity, entity: Entity, weapon: Weapon) {
+pub(super) fn changed(world: &mut World, player: Entity, entity: Entity, weapon: Weapon) {
     let data = world.resource::<GameData>().0.clone();
     let mut target = world.entity_mut(entity);
     target.insert(weapon);

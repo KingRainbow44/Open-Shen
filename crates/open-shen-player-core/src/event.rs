@@ -89,6 +89,10 @@ pub enum PlayerEventKind {
         guid: Guid,
         promote_level: u32,
     },
+    WeaponRefined {
+        guid: Guid,
+        refinement: u32,
+    },
     RelicUpgraded {
         guid: Guid,
         old_level: u32,

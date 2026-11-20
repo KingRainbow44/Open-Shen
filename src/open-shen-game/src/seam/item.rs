@@ -4,12 +4,13 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::by_guid;
 use open_shen_player_core::item::{
     EquipLock, ItemEffect, UseTarget, UseTargets, check_use, consume, on_calc_return_items,
-    on_reliquary_upgrade, on_weapon_promote, on_weapon_upgrade, set_lock,
+    on_reliquary_upgrade, on_weapon_awaken, on_weapon_promote, on_weapon_upgrade, set_lock,
 };
 use open_shen_proto::game::{
     CalcWeaponUpgradeReturnItemsReq, CalcWeaponUpgradeReturnItemsRsp, PropChangeReason,
     ReliquaryUpgradeReq, ReliquaryUpgradeRsp, Retcode, SetEquipLockStateReq, SetEquipLockStateRsp,
-    UseItemReq, UseItemRsp, WeaponPromoteReq, WeaponPromoteRsp, WeaponUpgradeReq, WeaponUpgradeRsp,
+    UseItemReq, UseItemRsp, WeaponAwakenReq, WeaponAwakenRsp, WeaponPromoteReq, WeaponPromoteRsp,
+    WeaponUpgradeReq, WeaponUpgradeRsp,
 };
 use open_shen_types::{ElementType, Guid, ItemId};
 use open_shen_world_combat::{
@@ -25,6 +26,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(weapon_upgrade);
     r.on_request(calc_return_items);
     r.on_request(weapon_promote);
+    r.on_request(weapon_awaken);
     r.on_request(reliquary_upgrade);
     r.on_request(set_equip_lock_state);
     r.on_request(use_item);
@@ -64,6 +66,16 @@ fn weapon_promote(world: &mut World, ctx: &HandlerCtx, req: WeaponPromoteReq) ->
         };
     }
     on_weapon_promote(world, ctx, req)
+}
+
+fn weapon_awaken(world: &mut World, ctx: &HandlerCtx, req: WeaponAwakenReq) -> WeaponAwakenRsp {
+    if !cur_avatar_on_scene(world, ctx.player) {
+        return WeaponAwakenRsp {
+            retcode: OFF_SCENE,
+            ..Default::default()
+        };
+    }
+    on_weapon_awaken(world, ctx, req)
 }
 
 fn reliquary_upgrade(

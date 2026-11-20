@@ -33,7 +33,8 @@ pub use skill::{
     check_unlock_talent, extra_levels, unlock_talent, upgrade_skill,
 };
 pub use skin::{
-    AvatarFashion, TraceEffectId, TracePlan, Wardrobe, check_trace, set_trace, unlock_trace_effect,
+    AvatarFashion, SkinPlan, TraceEffectId, TracePlan, Wardrobe, WeaponSkinId, check_trace,
+    check_wear_skin, set_trace, unlock_trace_effect, unlock_weapon_skins, wear_skin,
 };
 pub use trial::{DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId};
 
@@ -105,6 +106,14 @@ pub fn ids(world: &World, player: Entity) -> Vec<AvatarId> {
         .unwrap_or_default()
 }
 
+/// The formal avatars the pack knows, in avatar id order.
+pub(crate) fn avatars(world: &World, player: Entity) -> Vec<Entity> {
+    world
+        .get::<Roster>(player)
+        .map(|roster| roster.0.values().copied().collect())
+        .unwrap_or_default()
+}
+
 /// Unlocked constellations of the current depot.
 pub fn talent_count(world: &World, avatar: Entity) -> u32 {
     world
@@ -125,6 +134,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
     registrar.on_request(skin::on_avatar_change_trace_effect);
+    registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
         schedule.add_systems(trial::despawn_removed.in_set(Phase::Player));
     });

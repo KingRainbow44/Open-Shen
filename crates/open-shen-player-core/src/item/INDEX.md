@@ -9,6 +9,19 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
 
 ---
 
+- `awaken.rs`: Weapon refinement, official `onWeaponAwakenReq`, `checkWeaponAwaken` and
+  `weaponAwaken` on the 7.2 shape (copies in `item_guid_list`, the `awakenMaterial` count):
+  `refine` (one official step per copy or material, each paying `awakenCosts` at the rank it
+  starts at), `check_awaken`, `awaken` and the `WeaponAwakenReq` handler with the affix maps and
+  the wearer, the `WeaponRefined` event; a worn weapon's avatar props are rebuilt.
+  - [ ] **In-game:** refine a weapon with a duplicate of itself; the result screen shows rank 2,
+    the duplicate leaves the bag, the Mora shown is spent, and the weapon's passive text shows
+    its rank 2 values.
+  - [ ] **In-game:** refine a weapon with two duplicates at once; it reaches rank 3 and both
+    duplicates and both steps' Mora are spent.
+  - [ ] **In-game:** refine a weapon whose refinement takes a material (such as one with
+    `awakenMaterial` 200103) with one of that material; it reaches rank 2 and the material
+    count drops by one.
 - `cooldown.rs`: `ItemCooldowns`, official `item_cd_map_` in the player's game time: the
   cooldown check and start (`ItemCdGroupTimeNotify` at once), and `notify_all_cooldowns`, the
   login burst's notify that drops the ended ones.
@@ -34,7 +47,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   line in turn; the checks refuse a full stack or a new kind past its own kind limit, and
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
-  card (with `UnlockNameCardNotify`) or the picture, and an avatar card runs 056's
+  card (with `UnlockNameCardNotify`) or the picture, a weapon skin item unlocks the skins its
+  param lists, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows
@@ -73,7 +87,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   counts.
 - `mod.rs`: `register`, the burst rank (the store, the cooldowns, then 054's resin change),
   `ItemClass`, `AppliedVirtual`, `classify` (materials without `useOnGain`, `UsedOnGain` for the
-  name card, profile picture and gain avatar ops, furniture, and artifacts the pack's weights can roll),
+  name card, profile picture, gain avatar and weapon skin ops, furniture, and artifacts the pack's weights can roll),
   `stack_limit` (material or furniture row), `ActionReason` (the official type, exceed notify flag
   and message type) and the `BagLimits` (the pack's under the preset's `BagOverrides`) and
   `LegendaryKeyLimit` world defaults.

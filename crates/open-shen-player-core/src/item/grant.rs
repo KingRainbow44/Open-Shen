@@ -637,6 +637,10 @@ fn use_on_gain(
             ItemUseOp::GainAvatar => {
                 avatar::gain_from_card(world, player, item, &item_use.use_param, reason);
             }
+            ItemUseOp::AddWeaponSkin => {
+                let skins = weapon_skins(item_use.use_param.first());
+                avatar::unlock_weapon_skins(world, player, &skins);
+            }
             _ => {}
         }
     }
@@ -658,6 +662,16 @@ fn use_on_gain(
         new: false,
         by_overflow_transform: false,
     });
+}
+
+/// `"310001,320001"`; an id that does not parse is skipped.
+fn weapon_skins(param: Option<&String>) -> Vec<avatar::WeaponSkinId> {
+    param
+        .into_iter()
+        .flat_map(|list| list.split(','))
+        .filter_map(|id| id.trim().parse().ok())
+        .map(avatar::WeaponSkinId)
+        .collect()
 }
 
 /// Official `autoUseItem`: an avatar card is used once, anything else up to its stack limit.
@@ -823,7 +837,7 @@ mod tests {
     use crate::basic::testing::{
         AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, DULL_BLADE, Harness, ITEM_PICTURE,
         LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, PICTURE_ITEM,
-        RELIC, SINGLE, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1640,6 +1654,20 @@ mod tests {
         assert_eq!(count(&harness.world, player, PICTURE_ITEM), 0);
         let profile = harness.world.get::<Profile>(player).unwrap();
         assert!(profile.pictures.contains(&ITEM_PICTURE));
+    }
+
+    #[test]
+    fn a_weapon_skin_item_unlocks_its_known_skins_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(SKIN_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(SKIN_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, SKIN_ITEM), 0);
+        let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
+        let skins: Vec<_> = wardrobe.weapon_skins.iter().copied().collect();
+        assert_eq!(skins, [SWORD_SKIN, crate::basic::testing::BOW_SKIN]);
     }
 
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {

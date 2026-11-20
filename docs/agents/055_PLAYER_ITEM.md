@@ -138,8 +138,8 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
-all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE` or `ITEM_USE_GAIN_AVATAR` is
-`UsedOnGain` (054, 056); one with
+all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
+`ITEM_USE_ADD_WEAPON_SKIN` is `UsedOnGain` (054, 056); one with
 any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
@@ -359,12 +359,13 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
-   profile picture, avatar card through 056's `gain_from_card` with the grant's reason), and
+   profile picture, avatar card through 056's `gain_from_card` with the grant's reason, weapon
+   skins through 056's `skin::unlock_weapon_skins`), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
    nothing stores a `useOnGain` item yet, so the checks and `room_for` leave it no room). The
-   other on-gain ops (costume, flycloak, weapon skin, trace effect, talent material) are unbuilt
+   other on-gain ops (costume, flycloak, trace effect, talent material) are unbuilt
    and their materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
    assume for ops only a leaf understands, is not built either.
 4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
@@ -611,10 +612,42 @@ Handlers (player-core requests, registered by the game seam behind official
   current cap and a missing next promote row are both `FAIL`; `requiredPlayerLevel`
   (`PLAYER_LEVEL_LESS_THAN`); pay `costItems` and `coinCost`; emit `WeaponPromoted`. Response
   `{ target_weapon_guid, old_promote_level, cur_promote_level }`.
-- `WeaponAwakenReq { target_weapon_guid, item_guid }` (not built): the fodder is a weapon of the
-  same id or a material listed in the weapon's `awakenMaterial`; refinement below 4; pay
-  `awakenCosts[refinement]` Mora and the fodder; `min(4, current + 1 + fodder_refinement)`; emit
-  `WeaponRefined`. Response maps old and new `affix_id -> refinement`.
+- `WeaponAwakenReq` (`awaken.rs`), official 3.4 `onWeaponAwakenReq`, `checkWeaponAwaken` and
+  `weaponAwaken`. Every supported client sends the 7.2 shape: the 7.2 client's sender (static
+  analysis of its weapon refine page) puts each selected copy's guid in `item_guid_list` and the
+  selected count of the weapon's `awakenMaterial` in `awaken_material_count`. Base's 3.4
+  `item_guid` is ignored, since no supported client sends it. Each copy and each material is one
+  official awaken step, applied in that order (copies in list order), and the request is checked
+  whole before anything is paid:
+
+  ```rust
+  /// Official per-step rule: each step pays `costs[refinement]` and adds its delta up to `max`.
+  pub fn refine(refinement: u32, max: u32, deltas: &[u32], costs: &[u32]) -> Result<Refined, Retcode>;
+  pub struct Refined { pub refinement: u32, pub mora: u32 }
+  pub fn check_awaken(world: &World, player: Entity, target: Guid, copies: &[Guid],
+      materials: u32) -> Result<AwakenPlan, Retcode>;
+  pub fn awaken(world: &mut World, plan: AwakenPlan) -> Awakened;
+  pub struct Awakened { pub affixes: Vec<u32>, pub old: u32, pub new: u32 }
+  ```
+
+  Checks, in official order: the target owned (`ITEM_NOT_EXIST`) with a weapon row (`FAIL`); a
+  weapon with `awakenMaterial` takes only that material (a copy, or a count of 0, `FAIL`), one
+  without it only copies (a material count, or no copy, `FAIL`); each copy owned and `enhanceRule`
+  0 (`FAIL`), then unlocked (`EQUIP_IS_LOCKED`), its delta its own refinement plus 1, a material
+  step's delta 1; a weapon whose affixes are all at their max (`max` is the largest `level` of
+  the `EquipAffixExcelConfigData` rows of each non-zero `skillAffix`, official
+  `findEquipAffixMaxLevel`; no affix means none can rise) is `AWAKEN_LEVEL_MAX`; then open state
+  6 (`OPEN_STATE_NOT_OPEN`), the target among the copies (`FAIL`), `refine` (a step at `max` is
+  `AWAKEN_LEVEL_MAX`, a missing or zero `awakenCosts` entry `FAIL`), the Mora
+  (`ITEM_COUNT_NOT_ENOUGH`, official's fixed retcode), each copy the target's id, named once and
+  not worn (`FAIL`), and the material count (`check_cost`'s retcode). `awaken` pays, sets
+  `Weapon.refinement` (official `upgradeAffixLevel`), rewrites the summary, queues the store
+  change, rebuilds a wearer's equip props and scene info, and emits `WeaponRefined`. Response
+  `{ target_weapon_guid, avatar_guid: the wearer's, old_affix_level_map and cur_affix_level_map:
+  each non-zero skill affix to the old and new refinement, target_weapon_awaken_level }`. As
+  official, the handler sets `target_weapon_guid` and `avatar_guid` only once the target is
+  owned and keeps them on every later refusal, so `ITEM_NOT_EXIST` answers both 0. The seam's
+  on-scene check answers `AVATAR_NOT_ON_SCENE` first, as for the other weapon requests.
 
 ### Artifact upgrade (`relic_upgrade.rs`)
 
@@ -802,7 +835,7 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
   HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
-  `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
+  `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
   `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, `ADD_GADGET_CHAIN_LEVEL`, and
   the 7.2-only `SET_OPEN_STATE`, which 3.4's `internalUseItem` lacks.
@@ -1070,8 +1103,18 @@ Unit tests, in the file they cover; table rows are built in memory from 7.2 valu
   `upgrade_mora_is_one_tenth_of_base_and_ore_exp_and_at_least_one`,
   `mora_is_charged_for_exp_past_the_cap`, `a_feed_that_wastes_a_whole_food_is_refused`,
   `leftover_exp_returns_the_largest_ores_first`,
-  `exp_past_the_promote_cap_is_leftover`, `refining_with_a_rank_two_fodder_adds_two_ranks`,
-  `refinement_never_passes_rank_five`, `promotion_needs_the_level_at_the_current_cap`.
+  `exp_past_the_promote_cap_is_leftover`, `promotion_needs_the_level_at_the_current_cap`.
+- `awaken.rs`: `refining_with_a_rank_two_fodder_adds_two_ranks`,
+  `refinement_never_passes_rank_five`, `each_step_pays_the_cost_of_the_rank_it_starts_at`,
+  `a_step_at_the_max_refuses_the_whole_request`, `a_missing_awaken_cost_is_fail`,
+  `a_copy_refines_the_target_and_leaves_the_bag`,
+  `two_copies_refine_twice_and_pay_both_steps`, `a_locked_copy_is_equip_is_locked`,
+  `a_worn_or_other_weapon_copy_is_fail`, `the_target_as_its_own_copy_is_fail`,
+  `a_material_weapon_refines_with_its_material_count`,
+  `a_copy_for_a_material_weapon_is_fail`, `a_weapon_at_rank_five_is_awaken_level_max`,
+  `short_mora_is_item_count_not_enough`,
+  `the_awaken_handler_answers_the_affix_maps_and_the_wearer`,
+  `an_awaken_refusal_echoes_the_guids_only_once_the_target_is_owned`.
 - `relic.rs`: `sixteen_thousand_three_hundred_exp_takes_a_five_star_artifact_from_0_to_4`
   (3000 + 3725 + 4425 + 5150, one append roll at level 5),
   `a_new_sub_stat_never_repeats_the_main_or_an_existing_stat`,
@@ -1542,3 +1585,15 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   4 and `awaken_material_count` 5. `ReliquaryUpgradeRsp` `old_level` 7 and `cur_level` 15 are
   confirmed: the result screen plays the level up only when they differ and counts 15 minus 7. The
   7.2 shape's handler is not built.
+- [11-20-2026] (13:45:00) On `feat/player-core-weapon-awaken-skins`: `WeaponAwakenReq` built in
+  `awaken.rs` as official `onWeaponAwakenReq`. Both request shapes were already in base, so no
+  proto change. The 7.2 sender puts each selected weapon copy's guid in `item_guid_list` and a
+  material selection's count in `awaken_material_count`; each copy or material is one official
+  awaken step charged `awakenCosts` at the rank it starts from. The 3.4 single `item_guid` is not
+  read. Tests listed above, seen failing first. Agent pick: a target listed among its own copies
+  is `RET_FAIL`. In-game checks recorded unticked on `item/INDEX.md`.
+- [11-20-2026] (15:44:36) Review fixes on `feat/player-core-weapon-awaken-skins`: the awaken
+  handler sets `target_weapon_guid` and the wearer's `avatar_guid` only once the target is owned,
+  as official, so `ITEM_NOT_EXIST` answers both 0 and later refusals keep them; the material
+  refusal test now funds the Mora so only the material is short. Item model, step 3 and the
+  not-built list now count `ITEM_USE_ADD_WEAPON_SKIN` among the built on-gain ops.

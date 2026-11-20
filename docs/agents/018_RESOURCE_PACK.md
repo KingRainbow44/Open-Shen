@@ -230,6 +230,9 @@ entry exists its consumer runs on its configured fallback.
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
 | `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); not yet in the map, 017 reads it through an alias meanwhile | 054 |
 | `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
+| `AvatarWeaponSkinExcelConfigData` | `FBONEHOCBGM` | `weaponSkinId` | added, located by value (the ids `ITEM_USE_ADD_WEAPON_SKIN` lists, and AstaPS-Resource's `weaponSkinId` on the same `itemId`); the 7.2 client's skin table loader keys its dictionary by this field | 056 |
+| `AvatarWeaponSkinExcelConfigData` | `OHIOEHOEJMI` | the use time type | to locate: the 7.2 client types it as the `USE_TIME_TYPE_*` enum (20 rows read `USE_TIME_TYPE_LEY_LINE`), but keeps no field names for the table, and AstaPS-Resource's dump leaves it obfuscated too; 056's skin expiry waits on it | 056 |
+| `AvatarWeaponSkinExcelConfigData` | `NJOCABMDBMO` | not the group id | to locate: values 1001, 1002 and 101, each 1001 or 1002 spanning two `AvatarWeaponSkinGroupExcelConfigData` groups, so group membership comes from the group table's own skin lists; no plan reads it | 056 |
 | `MaterialExcelConfigData` | none by the 3.4 name | `autoEnterBag` | to locate through the 3.4 name; `Server/DropMaterial`'s `autoPick` stands in | 048 |
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
@@ -997,3 +1000,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   missing sub quests (058's Data section). Tool tests seen failing first; built into
   `packs/7.2.0-accept`, which differs from 7.2.0 only in `pack.toml` and
   `Server/QuestAccept.json` and needs a server that reads the two fields.
+- [11-20-2026] (13:45:00) Pack branch `feat/pack-weapon-skin-names`: the
+  `AvatarWeaponSkinExcelConfigData` name map (`FBONEHOCBGM` to `weaponSkinId`, located by value
+  with its evidence in `SOURCES.md`), built into `packs/7.2.0-next`; `packs/7.2.0` is unchanged.
+- [11-20-2026] (15:44:36) Pack branch `feat/pack-weapon-skin-names`: `SOURCES.md` now records
+  the 7.2 client evidence for `weaponSkinId` (the skin table loader keys its dictionary by that
+  field) and why the use time type and `NJOCABMDBMO` stay unnamed (no field names in the client;
+  `NJOCABMDBMO` is not the group id); both are listed to locate above. The name map is unchanged,
+  so `packs/7.2.0-next` needed no rebuild.

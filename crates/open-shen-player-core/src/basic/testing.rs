@@ -7,11 +7,11 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow,
     AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
-    AvatarTalentRow, AvatarTraceEffectRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
-    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, FurnitureRow,
-    InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow,
-    MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues,
+    CountRange, CurveInfo, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
+    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
     SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
@@ -26,7 +26,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::{TraceEffectId, TrialId};
+use crate::avatar::{TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -57,6 +57,8 @@ pub(crate) const FAVONIUS_SWORD: ItemId = ItemId(11401);
 pub(crate) const HUNTERS_BOW: ItemId = ItemId(15101);
 /// A 7.2 four-star sword with `enhanceRule` 1, which can't be fed to another weapon.
 pub(crate) const UNFEEDABLE_SWORD: ItemId = ItemId(11413);
+/// `UNFEEDABLE_SWORD`'s 7.2 `awakenMaterial`, `stackLimit` 9999.
+pub(crate) const AWAKEN_MATERIAL: ItemId = ItemId(200_103);
 /// The 7.2 Enhancement Ore, `stackLimit` 99999, `ITEM_USE_ADD_WEAPON_EXP` 400.
 pub(crate) const ORE: ItemId = ItemId(104_011);
 /// The 7.2 Fine and Mystic Enhancement Ores: `ITEM_USE_ADD_WEAPON_EXP` 2000 and 10000.
@@ -127,8 +129,15 @@ pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
+/// Open configs of the level 2 proud skills of skill 90031 and of skill 90021 (a higher id).
+pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
+pub(crate) const OTHER_SKILL_LEVEL_ABILITY: &str = "Other_Skill_90021_Level_2";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
+/// Made-up weapon skins for swords and bows, and the item that unlocks both and an unknown one.
+pub(crate) const SWORD_SKIN: WeaponSkinId = WeaponSkinId(990_201);
+pub(crate) const BOW_SKIN: WeaponSkinId = WeaponSkinId(990_205);
+pub(crate) const SKIN_ITEM: ItemId = ItemId(900_304);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
 pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
 pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
@@ -229,6 +238,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        weapon_skins: Table::from_rows("weapon skins", weapon_skin_rows()).unwrap(),
         profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
         trials: Table::from_rows("trials", trial_rows()).unwrap(),
@@ -397,6 +407,12 @@ fn equip_affix_rows() -> Vec<EquipAffixRow> {
             0,
             vec![add(FightProp::AttackPercent, 0.2)],
         ),
+        affix(1_115_011, 111_501, 1, Vec::new()),
+        affix(1_115_012, 111_501, 2, Vec::new()),
+        affix(1_115_013, 111_501, 3, Vec::new()),
+        affix(1_115_014, 111_501, 4, Vec::new()),
+        affix(1_114_130, 111_413, 0, Vec::new()),
+        affix(1_114_134, 111_413, 4, Vec::new()),
         affix(2_900_010, 290_001, 0, vec![add(FightProp::HpPercent, 0.18)]),
         affix(2_900_011, 290_001, 1, vec![add(FightProp::Attack, 100.0)]),
     ]
@@ -555,6 +571,14 @@ fn material_rows() -> Vec<MaterialRow> {
         weapon_ore(MYSTIC_ORE, "10000"),
         relic_exp(UNCTION, "2500"),
         material(PROMOTE_ORE, 2000, false),
+        material(AWAKEN_MATERIAL, 9999, false),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddWeaponSkin,
+                use_param: vec![format!("{},{},990299", SWORD_SKIN.0, BOW_SKIN.0)],
+            }],
+            ..material(SKIN_ITEM, 1, true)
+        },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         MaterialRow {
@@ -778,7 +802,13 @@ fn proud_rows() -> Vec<ProudSkillRow> {
                 item: GEM,
                 count: 1,
             }],
+            open_config: SKILL_LEVEL_ABILITY.to_owned(),
+            param_list: vec![1.5],
             ..proud(930_102, 9301, 2)
+        },
+        ProudSkillRow {
+            open_config: OTHER_SKILL_LEVEL_ABILITY.to_owned(),
+            ..proud(990_102, 9021, 2)
         },
         ProudSkillRow {
             break_level: 1,
@@ -822,6 +852,18 @@ fn trace_effect_rows() -> Vec<AvatarTraceEffectRow> {
     ]
 }
 
+fn weapon_skin_rows() -> Vec<AvatarWeaponSkinRow> {
+    let skin = |skin: WeaponSkinId, item_id, weapon_type| AvatarWeaponSkinRow {
+        weapon_skin_id: skin.0,
+        item_id: ItemId(item_id),
+        weapon_type,
+    };
+    vec![
+        skin(SWORD_SKIN, 900_311, WeaponType::SwordOneHand),
+        skin(BOW_SKIN, 900_315, WeaponType::Bow),
+    ]
+}
+
 fn open_configs() -> OpenConfigTable {
     let extra = |talent_index| {
         vec![TalentMixin::AddTalentExtraLevel {
@@ -849,6 +891,14 @@ fn open_configs() -> OpenConfigTable {
         (
             PROMOTE_PASSIVE_ABILITY.to_owned(),
             vec![add(PROMOTE_PASSIVE_ABILITY)],
+        ),
+        (
+            SKILL_LEVEL_ABILITY.to_owned(),
+            vec![add(SKILL_LEVEL_ABILITY)],
+        ),
+        (
+            OTHER_SKILL_LEVEL_ABILITY.to_owned(),
+            vec![add(OTHER_SKILL_LEVEL_ABILITY)],
         ),
     ];
     OpenConfigTable::from_files(vec![file.into_iter().collect()])
@@ -892,6 +942,7 @@ fn weapon_tables() -> WeaponTables {
         weapon_promote_id: 11501,
         weapon_prop: vec![attack(47.537, "GROW_CURVE_ATTACK_302")],
         skill_affix: vec![111_501, 0],
+        awaken_costs: vec![2000, 4000, 8000, 16000],
         initial_lock_state: 1,
         ..Default::default()
     };
@@ -917,6 +968,9 @@ fn weapon_tables() -> WeaponTables {
         rank_level: 4,
         weapon_base_exp: 400,
         weapon_promote_id: 11401,
+        skill_affix: vec![111_413, 0],
+        awaken_costs: vec![1000, 2000, 4000, 8000],
+        awaken_material: AWAKEN_MATERIAL,
         enhance_rule: 1,
         ..Default::default()
     };
@@ -1030,6 +1084,7 @@ fn open_state_rows() -> Vec<OpenStateRow> {
         row(1, false, true, vec![]),
         row(3, true, false, vec![]),
         row(5, true, false, vec![]),
+        row(6, true, false, vec![]),
         row(7, true, true, vec![]),
         row(10, true, false, vec![]),
         row(11, true, false, vec![]),

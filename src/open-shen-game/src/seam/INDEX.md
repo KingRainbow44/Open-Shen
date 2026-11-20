@@ -89,8 +89,8 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** pick a Windwheel Aster; it disappears and one Windwheel Aster is in the bag.
     Return after `respawn_after`; it is back.
 - `item.rs`: The `WeaponUpgradeReq`, `CalcWeaponUpgradeReturnItemsReq`, `WeaponPromoteReq`,
-  `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers: official
-  `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
+  `WeaponAwakenReq`, `ReliquaryUpgradeReq`, `SetEquipLockStateReq` and `UseItemReq` handlers:
+  official `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`), then player-core's handler, `set_lock`, or
   `check_use` on the `UseTargets` built from the field, `Life` and `satiation_full`, then
   `consume` with each `ItemEffect` applied through world-combat: `add_energy` (reason
   `ENERGY_BALL`, the item id), `change_stamina`, `heal` (reason `AddItem`) on the living targets,

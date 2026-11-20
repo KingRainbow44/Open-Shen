@@ -20,8 +20,8 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `src/equip/`: Wearing weapons and artifacts, indexed in `src/equip/INDEX.md`.
 - `src/event.rs`: `PlayerEvent`, `PlayerEventKind` (basic, `ItemsObtained`, `ItemsLost`,
   `AvatarObtained`, `AvatarLevelUp`, `AvatarPromoted`, `WeaponUpgraded`, `WeaponPromoted`,
-  `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `EquipChanged`, `PointUnlocked` and
-  `AreaUnlocked`), `ProfileField`, `emit_player`.
+  `WeaponRefined`, `RelicUpgraded`, `SkillUpgraded`, `TalentUnlocked`, `EquipChanged`,
+  `PointUnlocked` and `AreaUnlocked`), `ProfileField`, `emit_player`.
 - `src/intent.rs`: Shared intents `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`,
   `ReviveAvatar`, `AddServerBuff`, `DelServerBuff`, `RequestSave`, `SubmitAudit`, `SendMail`,
   `SendOverflowMail`, `EnterDungeon`, and the `OutgoingMail` shape.
@@ -34,4 +34,5 @@ the shared `PlayerEvent` and the player-to-world intents.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: every item a `解谜低级蒙德` chest can
   drop, at every level up to its top row, classifies, artifacts among them; the 7.2 elementless
   traveler depots grant their normal attack ability; the Amber, Kaeya and Lisa cards classify
-  and name their avatars.
+  and name their avatars; every 7.2 weapon skin item classifies as used on gain and names known
+  skins.

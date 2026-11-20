@@ -124,6 +124,9 @@ pub enum ItemUseOp {
     /// The avatar id, its initial level, then its initial promote level; blanks are defaults.
     #[serde(rename = "ITEM_USE_GAIN_AVATAR")]
     GainAvatar,
+    /// Param 0 is a comma list of weapon skin ids.
+    #[serde(rename = "ITEM_USE_ADD_WEAPON_SKIN")]
+    AddWeaponSkin,
     #[serde(other)]
     Other,
 }
@@ -748,6 +751,20 @@ mod tests {
 
         assert_eq!(row.item_use[0].use_op, ItemUseOp::AddCurHp);
         assert_eq!(row.use_target, ItemUseTarget::CurTeam);
+    }
+
+    #[test]
+    fn a_weapon_skin_item_reads_its_skin_list_op() {
+        let row: MaterialRow = serde_json::from_str(
+            r#"{"id": 341801, "useOnGain": true, "materialType": "MATERIAL_WEAPON_SKIN",
+                "itemUse": [{"useOp": "ITEM_USE_ADD_WEAPON_SKIN", "useParam": ["380001", ""]},
+                {"useParam": ["", "", ""]}]}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.item_use.len(), 1);
+        assert_eq!(row.item_use[0].use_op, ItemUseOp::AddWeaponSkin);
+        assert_eq!(row.item_use[0].use_param[0], "380001");
     }
 
     #[test]

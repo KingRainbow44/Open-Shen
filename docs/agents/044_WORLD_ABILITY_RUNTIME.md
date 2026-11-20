@@ -308,9 +308,11 @@ player side owns (056).
    3. avatars only: `ConfigGlobalCombat.defaultAbilities.defaultAvatarAbilities`,
       `Origin::Default`;
    4. `GrantedAbilities` in `AbilitySource` order, `Origin::Granted`. 056 writes `SkillDepot`
-      as the depot's `skillDepotAbilityGroup` `targetAbilities`, and `Talent` as talent
-      `AddAbility` entries by talent id, then proud skill `openConfig` abilities (level 1, by
-      proud skill id); `EquipAffix` holds the weapon affix's.
+      as the depot's `skillDepotAbilityGroup` `targetAbilities`, and `Talent` as the
+      `AddAbility` entries of each talent in 056's official `foreachMyTalent` order (unlocked
+      talents, inherent proud skills, then each skill's proud skill at its level plus its
+      talents' extra levels, by skill id);
+      `EquipAffix` holds the weapon affix's.
 2. Diff against instances with `Origin::Default`, `Config` or `Granted`: add missing, remove
    extra. A missing config logs `warn!` once per hash and is skipped (the client may still have
    it; it then shows in the forward stream only).
@@ -1383,3 +1385,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `0x13800001`, which reads as a monster at the neutral shift of 27. With the old value every
   modifier parented by the scene (the food server buffs, avatar init level modifiers) was stored
   without its parent, so Sweet Madame's two `HealHP` invokes failed on instance 66.
+- [11-20-2026] (13:45:00) 056's talent source now follows official `foreachMyTalent` order, with
+  each skill's level proud skill after the inherent ones; step 1.4 points there.
+- [11-20-2026] (15:44:36) 056's level proud skills now count their talents' extra levels, so
+  `GrantedTalents[Talent]` carries the raised row's parameters; step 1.4 says so.

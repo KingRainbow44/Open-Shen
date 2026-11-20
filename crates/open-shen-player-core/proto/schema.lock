@@ -11,10 +11,12 @@ message AvatarBin
   field 9 weapon_guid fixed64 implicit
   field 10 relic_guids fixed64 repeated
   field 19 trace_effect_id uint32 implicit
+  field 20 weapon_skin_id uint32 implicit
 message AvatarCompBin
   field 1 avatars AvatarBin repeated
   field 4 trials TrialAvatarBin repeated
   field 5 trace_effects uint32 repeated
+  field 6 weapon_skins uint32 repeated
   field 7 choose_avatar_guid fixed64 implicit
 message BasicCompBin
   field 1 profile ProfileBin implicit
