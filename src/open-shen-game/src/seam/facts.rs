@@ -327,7 +327,9 @@ mod tests {
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
         let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
-        assert!(facts(&world, host).in_mp());
+        open_shen_world_scene::world::set_mode(&mut world, WorldMode::Multi);
+        refresh(&mut world);
+        assert!(facts(&world, host).world_mp);
         world.despawn(guest);
         let key = WorldKey {
             kind: WorldKind::Big,
@@ -337,6 +339,7 @@ mod tests {
         testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
 
         assert_eq!(facts(&world, host).players, 1);
+        assert!(!facts(&world, host).world_mp);
         assert!(!facts(&world, host).in_mp());
     }
 
