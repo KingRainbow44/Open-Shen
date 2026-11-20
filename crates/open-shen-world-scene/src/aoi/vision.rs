@@ -116,8 +116,6 @@ pub enum Visibility {
     Always,
     /// As `Range`, but only by one player (official `only_vision_uid`).
     OwnerOnly { uid: Uid, level: VisionLevel },
-    /// As `Range`, but never by one player: a client-created entity skips its creator (official).
-    AllBut { uid: Uid, level: VisionLevel },
     /// In the scene, never in a view: team entities, the mp level entity, regions.
     Hidden,
     /// As `Range`, but only by players whose `ActiveParentQuests` holds `quest`.
@@ -129,10 +127,9 @@ pub enum Visibility {
 impl Visibility {
     pub(crate) const fn level(self) -> Option<VisionLevel> {
         match self {
-            Self::Range(level)
-            | Self::OwnerOnly { level, .. }
-            | Self::AllBut { level, .. }
-            | Self::Quest { level, .. } => Some(level),
+            Self::Range(level) | Self::OwnerOnly { level, .. } | Self::Quest { level, .. } => {
+                Some(level)
+            }
             Self::Always | Self::Hidden | Self::WithOwner(_) => None,
         }
     }
