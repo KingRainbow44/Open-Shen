@@ -410,9 +410,11 @@ pub enum TalentMixin {
 pub struct TalentSources { pub props: PropMap, pub abilities: Vec<AbilityHash>,
     pub talents: Vec<GrantedTalent> }
 /// Official `foreachMyTalent` order: unlocked talents, inherent proud skills, skill proud skills.
-pub fn talent_sources(tables: &AvatarTables, depot: &DepotState) -> TalentSources;
+pub fn talent_sources(tables: &AvatarTables, depot_id: SkillDepotId, depot: &DepotState)
+    -> TalentSources;
 /// `ModifySkillPoint` deltas of the same talents and proud skills, by skill.
-pub fn charge_deltas(tables: &AvatarTables, depot: &DepotState) -> BTreeMap<SkillId, i32>;
+pub fn charge_deltas(tables: &AvatarTables, depot_id: SkillDepotId, depot: &DepotState)
+    -> BTreeMap<SkillId, i32>;
 pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity);
 ```
 
@@ -440,8 +442,9 @@ ordered by its key (human answer "official init order; recover and build"):
    `AvatarSkillDepotExcelConfigData` has no such column, so 7.2 has none and nothing is written;
 4. `skill_talent_map`: for each depot skill whose `AvatarSkillExcelConfigData.proudSkillGroupId`
    is non-zero, by skill id, the `ProudSkillExcelConfigData` row of that group at the skill's
-   current level (official `SkillComp::addSkill` and `setSkillTalent`); a level with no row is
-   skipped, as official `addSkillTalent` fails it;
+   current level plus the group's `extra_levels` from the depot's talents (official
+   `SkillComp::addSkill` and `setSkillTalent`; `ProudSkill` reads its config at `level_ +
+   extra_level_`); a level with no row is skipped, as official `addSkillTalent` fails it;
 5. `dynamic_talent_map_` (open config name order): nothing adds one yet.
 
 Team talents (`team_talent_map_`, then team resonances) follow in official `foreachTalent`; they
@@ -991,6 +994,7 @@ Unit tests, in the file they cover:
 - `props.rs`: `talent_sources_keep_talent_then_proud_skill_order`,
   `talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last`,
   `a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source`,
+  `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`,
   `unlocking_a_talent_rebuilds_the_talent_source` (through `check_unlock_talent`),
   `a_promotion_grants_the_ability_of_the_passive_it_opens`,
   `a_restored_avatar_s_unlocked_talent_is_in_the_talent_source`,

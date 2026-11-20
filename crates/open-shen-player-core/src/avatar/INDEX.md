@@ -78,7 +78,7 @@ the avatar save part and the avatar login notifies.
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
   `rebuild_talent` (official `foreachMyTalent` order: unlocked talents, inherent proud skills,
-  then each skill's proud skill at its level by skill id: `addProps` into
+  then each skill's proud skill at its level plus its extra levels, by skill id: `addProps` into
   `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
   into `GrantedTalents`), `depot_abilities` and `rebuild_depot` (the current depot's
   `skillDepotAbilityGroup` targets into `GrantedAbilities` under `SkillDepot`, official
