@@ -1097,3 +1097,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it):
   `Q<id>ShareConfig.lua` for quests after the 7.1-era set (1,711 of 4,543 main quests have none,
   e.g. 77900 to 77909); older clients load `Quest/Share/Q<id>ShareConfig` themselves.
+- [11-20-2026] (00:49:30) Human answer on a stale `QuestUpdateQuestVarReq` sequence: follow
+  official 3.4. Its `onQuestUpdateQuestVarReq` returns -1 (`FAIL`) both when no parent is found
+  and when `parent_quest_var_seq` differs from the parent's, and the dispatch lambda writes that
+  as the response retcode. `vars.rs` already answers `FAIL` for both (the earlier
+  `QUEST_NOT_EXIST` was replaced in the quest core review fixes), as the var section above says;
+  nothing changed.
