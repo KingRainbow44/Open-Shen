@@ -59,8 +59,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
-  `forbidSimpleUnlock`), `ScenePointKind` (`$type`, `Other` for the rest, `is_trans_point` for
-  the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
+  `forbidSimpleUnlock`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
+  `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
   `BinOutput/Scene/Point/scene<N>_point.json`.
 - `binout/scene_point_array.rs`: `ScenePointArrays`, `PointArray` and `PlatformPoint` (the
   fields official `initByPointArray` reads) from
