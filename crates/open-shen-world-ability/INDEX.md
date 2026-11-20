@@ -13,8 +13,8 @@ authorities read.
 
 - `src/error.rs`: `AbilityError`, whose message is the `AbilityInvocationFailNotify` reason.
 - `src/exec/actions/`: Stage 1 action executors: `HealHP`, `LoseHP` and `AttackByEnergy`
-  (`hp.rs`), `AvatarSkillStart` and `ReviveElemEnergy` (`skill.rs`), `ReviveStamina` and
-  `DeductStamina` (`stamina.rs`), the server override map and global value actions
+  (`hp.rs`), `AvatarSkillStart` (emitting `AvatarSkillStarted`) and `ReviveElemEnergy`
+  (`skill.rs`), `ReviveStamina` and `DeductStamina` (`stamina.rs`), the server override map and global value actions
   (`SetOverrideMapValue`, `SetGlobalValueToOverrideMap`, `SetRandomOverrideMapValue`,
   `SetGlobalValueByTargetDistance`, `GetTeamTotalMaxEnergyToOverridemap`,
   `SetTeamFightPropertyToOverrideMapKey`, `ResetAbilitySpecial`, `SetCrashDamage`,

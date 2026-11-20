@@ -1194,16 +1194,16 @@ None.
     current depot's first skill (the normal attack, `Avatar::getFirstSkillId`).
   - Dungeon contents (`content/dungeon.rs`): `ENTER_DUNGEON` adds 1 on `EnterDungeon
     { dungeon_id }`, raised from 041's `EnteredScene` when the scene is a dungeon (official
-    `triggerEnterSceneEvent`, enter type dungeon only, so a relogin into the dungeon does not
-    count). `FINISH_DUNGEON` and `FAIL_DUNGEON` add 1 on `DungeonSettled` per settled player,
+    `triggerEnterSceneEvent`, which also checks the enter type is dungeon; `EnteredScene`
+    carries no enter type, and no login lands in a dungeon here). `FINISH_DUNGEON` and `FAIL_DUNGEON` add 1 on `DungeonSettled` per settled player,
     success finishing and any other outcome failing (official `playerSettle`), and record the
     outcome in `QuestBook::last_dungeon_settle` (official `last_dungeon_settle_map_`, saved as
     `QuestCompBin.last_dungeon_settle`, cleared at the end of the login refresh). Their refresh
     reads 1 when the record says so and the player is not in that dungeon now (official
     `isLastDungeonFinished`, `isLastDungeonFailed`, `getCurDungeonId` through a new
     `WorldReads::cur_dungeon`), only in the login refresh: official skips the record when the
-    quest was just created (`refreshProgress`'s `is_new_created`), so `ContentCx` carries
-    `Refreshed::AtStart` or `Later`.
+    quest was just created (`refreshProgress`'s `is_new_created`), so the refresh reads the
+    record only while the login refresh's `Refreshing` marker is on the player.
   - `CHANGE_AVATAR_ELEMET` (player-core `avatar/depot.rs`, 056's design): `check_change_element_to`
     and `change_element` on the current avatar (`ActiveTeam.current`): the depot of
     `candSkillDepotIds` whose energy skill's `costElemType` is the element, refused
@@ -1226,3 +1226,21 @@ None.
     (`tests/pack.rs`, `OPEN_SHEN_TEST_PACK`) that a fresh player's first login accepts 35104 and
     that Act I's mains are startable. In-game: the items the brief lists, in the seam and quest
     indexes.
+- [11-20-2026] (02:40:00) Opening chain built as designed above on
+  `feat/player-quest-opening-chain`, each test seen failing on a `todo!()` first: `LOCK_POINT`,
+  `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`, the seam's `add_energy` of the max on
+  world-scene's current avatar), `CHANGE_AVATAR_ELEMET` (player-core `avatar/depot.rs`), `SKILL`
+  (world-combat `SkillSucceeded`, world-ability `AvatarSkillStarted`), `ENTER_DUNGEON`,
+  `FINISH_DUNGEON` and `FAIL_DUNGEON` with the saved `last_dungeon_settle`; all `Official`. The
+  real-pack test `tests/pack.rs` pins 35104's accept at a first login and Act I's startability.
+  `quest-report` now: Act I's 306, 307 and 308 blocked only on `GRANT_TRIAL_AVATAR` and
+  `REMOVE_TRIAL_AVATAR`; Act II's 20101 on those and `INTERACT_GADGET`; Act III's 394 on the
+  trial pair and 388 on `REFRESH_GROUP_MONSTER`; every other Act I to III main startable.
+  Not built, each a task of its own: trial avatars (official `setUpTrialAvatarInTeam` creates
+  the avatar with template gear and a dynamic level, compares combat force with a formal one,
+  puts it in the temp team and syncs the scene team; 056 `trial.rs` and 057's overrides are
+  unbuilt); `INTERACT_GADGET` (no driver); `REFRESH_GROUP_MONSTER` (official
+  `Group::refreshAllMonsterInGroup` has no world-group counterpart); the element change's
+  energy reset (official `setCurEnergy(0)`, a world-combat write player-core cannot make) and
+  the 7.2 `unlocked_skill_depot_id_list`. No Act I to III step lacks accept data, so 079 gains
+  nothing.

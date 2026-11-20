@@ -121,7 +121,10 @@ and info hooks, and the moderation callout.
     only their own drops.
 - `quest.rs`: Quest routes when player-quest is registered: `WorldReads` (location, the owner's
   level tags in the player's scene, a group gadget's state, the game clock, the scene whose
-  scripts hold a group, the current avatar on scene, a group in reach), `EnteredScene`,
+  scripts hold a group, the current avatar on scene, a group in reach, the current dungeon),
+  `EnteredScene` (a dungeon scene's also as `EnterDungeon`), `DungeonSettled` (`FinishDungeon`
+  or `FailDungeon` per player), `SkillSucceeded` (not the caster's normal attack) and
+  `AvatarSkillStarted` (the owner) as `Skill`,
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
@@ -139,8 +142,8 @@ and info hooks, and the moderation callout.
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
   set, and the daily task groups registered and unregistered through world-group's dynamic
-  groups with the intent's revise level; `reaches_group` gives the talk exec the same group
-  lookup.
+  groups with the intent's revise level, and the current avatar's energy filled to its max;
+  `reaches_group` gives the talk exec the same group lookup.
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's

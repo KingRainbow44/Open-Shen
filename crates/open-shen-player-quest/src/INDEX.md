@@ -46,6 +46,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** accept the first Archon quest on a fresh account and advance one talk step;
     the objective moves to the next step.
 - `content/client.rs`: `FINISH_PLOT`, `NOT_FINISH_PLOT`.
+- `content/dungeon.rs`: `ENTER_DUNGEON`, `FINISH_DUNGEON` and `FAIL_DUNGEON` (each on its
+  dungeon id; the settle two also read the recorded last settle in the login refresh, outside
+  that dungeon).
+  - [ ] **In-game:** in Act I's 357, walk into the domain the objective points at; the entry
+    step ticks on the loading screen's end and the next objective shows.
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
@@ -57,8 +62,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`.
-- `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `TEAM_DEAD`, `UNLOCK_TRANS_POINT`,
-  `UNLOCK_AREA`.
+- `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
+  `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
+  - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each
+    objective asks; each objective ticks and the next one shows.
 - `content/quest.rs`: `QUEST_STATE_EQUAL`, `QUEST_STATE_NOT_EQUAL`, `QUEST_VAR_*`,
   `QUEST_GLOBAL_VAR_*`, `ADD_QUEST_PROGRESS` (its exec's count on the matching id).
 - `content/scene.rs`: `LEAVE_SCENE`, `LEAVE_SCENE_RANGE` with `scene_range` (the centre the 7.2
@@ -110,9 +117,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `exec/items.rs`: `DEL_PACK_ITEM`, `DEL_PACK_ITEM_BATCH`, `DEL_ALL_SPECIFIC_PACK_ITEM`, each
   capped at the held material count, paid as `QUEST_ACTION`.
   - [ ] **In-game:** finish a quest step that takes a quest item; the item leaves the bag.
-- `exec/player.rs`: `UNLOCK_POINT`, `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`,
-  `SET_IS_TRANSFERABLE`, `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the
-  world lock intent).
+- `exec/player.rs`: `UNLOCK_POINT`, `LOCK_POINT` (stops at a point without a config),
+  `UNLOCK_AREA`, `SET_OPEN_STATE`, `SET_IS_FLYABLE`, `SET_IS_TRANSFERABLE`,
+  `SET_IS_WEATHER_LOCKED` and `SET_IS_GAME_TIME_LOCKED` (the prop and the world lock intent),
+  `CHANGE_AVATAR_ELEMET` (player-core's element change on the current avatar).
+  - [ ] **In-game:** in Act I's 352, finish the step at the Statue of The Seven; the traveler's
+    skill bar shows the Anemo skill and burst, and the attributes page shows Anemo energy.
 - `exec/quest.rs`: `ADD_QUEST_PROGRESS`, `ROLLBACK_QUEST`, `ROLLBACK_PARENT_QUEST` (official
   `tryResetParentQuest`), `UPDATE_PARENT_QUEST_REWARD_INDEX`, the quest var and global var
   execs (`change_global_var` shared with the talk execs), `RANDOM_QUEST_VAR` (max excluded) and
@@ -121,7 +131,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
   non-zero state opens), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
-  hour is midnight).
+  hour is midnight), `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`).
+  - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is
+    already charged when the step starts.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
   needs a plugin this build lacks, or a `LEAVE_SCENE_RANGE` names a dummy point; a talk the main
@@ -150,8 +162,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
   `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
-  `LockWeather`, `LockGameTime`, `SetGameTime`, `RegisterDailyTaskGroups`,
-  `UnregisterDailyTaskGroups`.
+  `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`,
+  `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh, the daily reset of
   `today_finish_count` and the daily task refresh, the level up and quest finish rechecks of
   personal lines and coop chapters, `QuestUpdateQuestVarReq`, `AddQuestContentProgressReq`.
@@ -160,10 +172,14 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   update), finish and fail with post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded, parent fail and cancel that drop the parent, rollback of a rewind step,
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
-  `Login` refresh that refreshes contents, accepts entrances and children whose conds hold, and
+  `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
   - [ ] **In-game:** create a fresh account and finish the opening cutscene; the first Archon
     quest is accepted and its objective text appears on the HUD.
+  - [ ] **In-game:** on a fresh account, after the opening cutscene and the name pick, the quest
+    log lists the Prologue's first quest with its objective shown.
+  - [ ] **In-game:** on a fresh account, play Prologue Act I from the first quest; each step
+    advances to the next through 357's domain (306 to 308 wait on trial avatars).
   - [ ] **In-game:** below a chapter's required adventure rank, accept its first quest; it waits
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
@@ -179,8 +195,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all`, `is_queued`, the official `QuestOperator` queue and guard
   with its 2000 op drain cap.
-- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry; quests whose row vanished are
-  dropped, progress counters are fitted to the row.
+- `persist.rs`: `QUEST_BOOK`, the `player-quest/quests` entry with the last dungeon settles;
+  quests whose row vanished are dropped, progress counters are fitted to the row.
 - `persist_tasks.rs`: `TALKS` (`player-quest/talks`, also seeding `CondMeet` and `Bargains`),
   `GIVINGS` (`player-quest/givings`, a giving the pack lacks dropped), `DAILY_TASKS`
   (`player-quest/daily-tasks`, a task the pack lacks dropped), `RAND_TASKS`
@@ -201,7 +217,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene and group reach reads the seam installs.
+  current avatar on scene, group reach and current dungeon reads the seam installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
@@ -214,7 +230,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     appear in the bag.
 - `state.rs`: `QuestState`, `ParentQuestState`, `ChapterState`, `QuestBook`, `SubQuest`,
   `ParentQuest` (five quest vars, the unlocked deduction words and conclusions), `WordState`,
-  `Done`, `Chapter`, `Notified`.
+  `Done`, `Chapter`, `Notified`, `DungeonSettle`.
 - `talk.rs`: Talks after official `PlayerTalkComp`: `TalkBook` (saved talks, first-met NPC ids,
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
@@ -227,7 +243,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     plays to its end and the objective moves to the next step.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, the world intents it logs, and `run_exec`.
-- `trigger.rs`: `QuestTrigger`, `Entered`, `trigger`, `lua_notify` (official `onLuaNotifyQuest`'s
+- `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
+  (a dungeon settle recorded first), `lua_notify` (official `onLuaNotifyQuest`'s
   content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
