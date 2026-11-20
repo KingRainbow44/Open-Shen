@@ -129,6 +129,7 @@ src/open-shen-game/src/coop/
   leave.rs    BackMyWorldReq, SceneKickPlayerReq, dissolve
   home.rs     EnterHome executor, HomeEnterReq serve, home world start and stop, kicked visitors
   matchjoin.rs  set_world_mp_mode, pre_approve; SetWorldMpMode, PreApproveGuests, JoinHostWorld
+  search.rs   GetOnlinePlayerInfoReq, GetOnlinePlayerListReq: cards from multi's directory
 proto: game.proto in open-shen-transport (messages below)
 ```
 
@@ -613,6 +614,78 @@ pub enum Judgement {
 }
 ```
 
+### Searching and listing online players (`search.rs`, `multi/mp.rs`)
+
+The 7.2 co-op screen (Paimon menu) sends `GetWorldMpInfoReq` (3966) from its setup,
+`GetOnlinePlayerListReq` (22361) from its refresh and `GetOnlinePlayerInfoReq` (22360) to search
+a UID; the ids are 009's client recovery. Official 3.4 answers the two player requests from
+multiserver's `mp_player_map`, filled by each game's `UpdateMpStatusNotify`
+(`PlayerMiscHandler::onGetOnlinePlayerInfoReq` and `onGetOnlinePlayerListReq`, multiserver's
+`onGetPlayerMpStatusInfoReq` and `onGetPlayerMpStatusListReq`). Here that map is 037's co-op
+directory, `mp.status.get` and `mp.status.list`, and the publish is this plan's open task.
+
+The publish, `multi/mp.rs`, as 037 states it:
+
+```rust
+/// Runtime only: what this player's listing last said.
+#[derive(Component)]
+struct LastListing(MpListingBin);
+
+/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` without a card.
+pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin>;
+```
+
+- The card gives nickname, level, world level, the head image (`head_avatar_id`,
+  `head_costume_id`, and `head_picture_id`, a new `MpListingBin` field 13 for the 7.x profile
+  picture), name card, signature and the mp setting (`NO_ENTER` to `REFUSE`, `ENTER_FREELY` to
+  `FREE`, `ENTER_AFTER_APPLY` to `ASK`). The world's owner lists the other players as `guests`
+  (sorted); anyone else names the owner as `host_uid`. The blacklist is 066's
+  `cache::blacklist`, sorted, empty without `feature-social`.
+- Published at login, at the end of every react pass in which it differs from `LastListing`
+  (setting, role, level or profile changed), and every 60 s from a repeating wall timer the
+  player owns. `RemoveMpStatusNotify` on leaving, except a leave with `LeavingWorld` (a transfer:
+  the target world publishes at its login, and a removal could overtake that update, 037 open
+  question 1). Region subjects go to partition 0 through `ServerCalls::request_region` and
+  `publish_region`.
+- Official lists a player only while `checkMpSceneEnterable(0)` passes (a 10 s timer); here every
+  online player is listed and multi's `joinable` filters the list, so a search finds a player in
+  a domain and the apply refuses instead. Not built: the official listing condition.
+
+The handlers, `search.rs`, both `on_notify`, answered once multi replies:
+
+- `GetOnlinePlayerInfoReq`, the target in official order: a `psn_id` answers `PSN_ID_NOT_FOUND`
+  (7036; the directory holds no PSN ids, and official answers the same for a blank one); an
+  `online_id` answers `ONLINE_ID_NOT_FOUND` (28) when blank after trimming spaces, else
+  `ONLINE_ID_NOT_EXISTS` (7023; no online ids either); a `target_uid` of 0 answers
+  `UID_NOT_EXIST` (2001); no id at all answers `FAIL`. Then `mp.status.get`: an unlisted uid
+  answers `PLAYER_NOT_ONLINE` (140) with `target_uid` set, a listed one its card.
+- `GetOnlinePlayerListReq`: `mp.status.list { viewer, blacklist }` (the viewer's own blacklist),
+  one card per listing. Multi already drops the viewer and blacklists both ways, as the official
+  game does after multi answers.
+- A card is `OnlinePlayerInfo` from a listing: the profile fields, `blacklist_uid_list`, and
+  `cur_player_num_in_world` from the role (1 alone, 1 plus the guests as host, 1 plus the host's
+  guests from `GetMpStatusRsp.host` as a guest, 0 when that host is unlisted).
+- Multi unreachable or failing answers `FAIL` (official's initial retcode), logged on a
+  power-of-two throttle.
+- Not built: `MP_IS_BLOCK` (1226, no mp block exists), `FEATURE_CLOSED` (142, no feature switch),
+  and official's `FAIL` for a requester missing from the directory (every online player is
+  listed here).
+
+`GetPlayerMpModeAvailabilityReq` (3902) keeps `apply.rs`'s handler; its rework waits on
+`fix/game-mp-mode-available`. `GetWorldMpInfoReq` (3966) is mapped but not handled: official
+`PlayerSceneComp::onGetWorldMpInfoReq` answers `is_in_mp_mode` and a `quit_mp_valid_time` this
+server does not model.
+
+Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
+`a_blank_online_id_answers_online_id_not_found`, `an_online_id_answers_online_id_not_exists`,
+`a_psn_id_answers_psn_id_not_found`, `no_player_id_answers_fail`, `a_target_uid_is_searched`,
+`an_unlisted_target_answers_player_not_online`, `an_unreachable_multi_answers_fail`,
+`a_card_carries_the_listing_profile`, `a_cards_world_count_follows_the_role`,
+`the_list_answers_one_card_per_listing`), `multi/mp.rs`
+(`a_solo_owner_is_listed_with_its_card`, `the_owner_lists_its_guests_and_a_guest_its_host`,
+`a_changed_listing_replaces_the_last_one`), multi's `mp.rs`
+(`the_head_picture_survives_the_bin`). Sending and the client's screens are in-game checks.
+
 ## Persistence
 
 None of its own. The guest's state moves only through 031's save (021 role rules), the home through
@@ -636,8 +709,9 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
 `GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
-`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
-and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
+`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, and with `on_notify`,
+answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq`
+is 075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
 
 Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
@@ -834,6 +908,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
+- [ ] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
+  publish and the two handlers.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
@@ -951,3 +1027,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `PlayerLeftWorld` have a second game-side subscriber besides the one calling 071's
   `on_member_joined`/`on_member_left`: the seam's `routes::register_gadget`, registered with the
   world-gadget plugin, calls world-gadget's `rescale_monsters` on both.
+- [11-20-2026] (12:16:44) Design for `feat/game-coop-player-search` (the 7.2 co-op screen's search
+  got no reply): under "Searching and listing online players", the mp status publish this plan
+  owed 037, `search.rs` for `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`, and
+  `MpListingBin.head_picture_id`. The cmd ids are 009's (22361, 3902, 3966).

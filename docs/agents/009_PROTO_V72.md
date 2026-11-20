@@ -1006,3 +1006,13 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   check now says to turn the clock's hour hand, which reaches the sender through
   `GlobalActor.ChangeDay24TimeClock`; the time slider class belongs to an environment editor view.
   The batch 3 `ToTheMoonQueryPathReq` line and 079's scene nav entry match the code again.
+- [11-20-2026] (12:16:44) `feat/game-coop-player-search`, the co-op screen's three empty requests,
+  from static analysis of the 7.2 client checked against the 6.7 client's senders; each is an
+  `overrides.json` entry with a golden test seen failing first:
+  - `GetOnlinePlayerListReq` is 22361: the player module sends it, called from the co-op lobby
+    page's refresh, as the 6.7 player module's sender is.
+  - `GetWorldMpInfoReq` is 3966: the mp module's sender zeroes the field its `GetWorldMpInfoRsp`
+    (5681) handler fills, called from the lobby page's setup, as in 6.7. AstaPS's
+    `GetOnlinePlayerListReq` label on 3966 is wrong.
+  - `GetPlayerMpModeAvailabilityReq` is 3902: six UI senders at the six call offsets of the 6.7
+    client's six senders.
