@@ -10,9 +10,10 @@ use open_shen_ecs::prelude::{
 use open_shen_proto::Packet;
 use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
 use open_shen_proto::game::{
-    GetPlayerMpModeAvailabilityReq, GetPlayerMpModeAvailabilityRsp, PlayerApplyEnterMpNotify,
-    PlayerApplyEnterMpReq, PlayerApplyEnterMpResultNotify, PlayerApplyEnterMpResultReq,
-    PlayerApplyEnterMpResultRsp, PlayerApplyEnterMpRsp,
+    GetPlayerMpModeAvailabilityReq, GetPlayerMpModeAvailabilityRsp, JoinPlayerSceneReq,
+    JoinPlayerSceneRsp, PlayerApplyEnterMpNotify, PlayerApplyEnterMpReq,
+    PlayerApplyEnterMpResultNotify, PlayerApplyEnterMpResultReq, PlayerApplyEnterMpResultRsp,
+    PlayerApplyEnterMpRsp,
 };
 use open_shen_transport::catalogue::{game, node};
 use open_shen_transport::proto::{
@@ -57,6 +58,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_apply);
     r.on_request(on_apply_result);
     r.on_request(on_availability);
+    r.on_request(on_join_player_scene);
 }
 
 fn on_apply(
@@ -126,6 +128,15 @@ fn on_availability(
         param_list: refusal.params,
         ..GetPlayerMpModeAvailabilityRsp::default()
     }
+}
+
+/// Official starts the transfer here; ours already started it in `apply_result`, so only ack.
+fn on_join_player_scene(
+    _: &mut World,
+    _: &HandlerCtx,
+    _: JoinPlayerSceneReq,
+) -> JoinPlayerSceneRsp {
+    JoinPlayerSceneRsp::default()
 }
 
 /// The owner's answer, as official; an agreed apply that no longer fits keeps its entry.
