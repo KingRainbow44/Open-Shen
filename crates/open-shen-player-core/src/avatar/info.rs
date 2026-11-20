@@ -114,6 +114,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
+        weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
         ..Default::default()
     };
     if let Some(fill) = world
@@ -189,6 +190,8 @@ pub fn notify_all(world: &mut World, player: Entity) {
     };
     let data = avatar_data_notify(world, player);
     send(world, Recipient::Player(uid), data);
+    let skins = super::skin::weapon_skin_data(world, player);
+    send(world, Recipient::Player(uid), skins);
 }
 
 /// `AvatarSceneInfo` from the player-owned avatar components.
@@ -214,6 +217,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         trace_effect_id: info.trace_effect_id,
+        weapon_skin_id: info.weapon_skin_id,
         wearing_flycloak_id: info.wearing_flycloak_id,
         born_time: info.born_time,
         ..Default::default()
@@ -474,14 +478,18 @@ mod tests {
     }
 
     #[test]
-    fn the_burst_sends_one_avatar_data_notify_with_the_roster() {
+    fn the_burst_sends_one_avatar_data_notify_with_the_roster_then_the_weapon_skins() {
         let mut harness = Harness::spawned();
         obtain_other(&mut harness);
         let player = harness.player;
         notify_all(&mut harness.world, player);
         let sent = harness.sent();
         let kinds: Vec<_> = sent.iter().map(|packet| packet.kind()).collect();
-        assert_eq!(kinds, [MessageKind::AvatarDataNotify]);
+        let burst = [
+            MessageKind::AvatarDataNotify,
+            MessageKind::AvatarWeaponSkinDataNotify,
+        ];
+        assert_eq!(kinds, burst);
         let data = AvatarDataNotify::try_from(sent[0].clone()).unwrap();
         let ids: Vec<_> = data.avatar_list.iter().map(|info| info.avatar_id).collect();
         assert_eq!(ids, [OTHER_AVATAR.0]);

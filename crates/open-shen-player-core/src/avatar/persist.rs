@@ -5,7 +5,7 @@ use tracing::warn;
 
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, DepotState, ProudSkillId, TalentId,
-    TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe,
+    TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
 use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, TrialAvatarBin};
@@ -43,17 +43,22 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .root()
         .get::<ChooseAvatar>()
         .map_or(0, |choose| choose.0.0);
-    let trace_effects = cx
-        .root()
-        .get::<Wardrobe>()
+    let wardrobe = cx.root().get::<Wardrobe>();
+    let trace_effects = wardrobe
         .into_iter()
         .flat_map(|wardrobe| &wardrobe.trace_effects)
         .map(|trace| trace.0)
+        .collect();
+    let weapon_skins = wardrobe
+        .into_iter()
+        .flat_map(|wardrobe| &wardrobe.weapon_skins)
+        .map(|skin| skin.0)
         .collect();
     AvatarCompBin {
         avatars,
         trials,
         trace_effects,
+        weapon_skins,
         choose_avatar_guid: choose,
         ..Default::default()
     }
@@ -86,21 +91,25 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
                 depots: avatar.depots.into_iter().map(depot_from_bin).collect(),
             },
         ));
-        if avatar.trace_effect_id != 0 {
-            let fashion = AvatarFashion {
-                trace_effect: Some(TraceEffectId(avatar.trace_effect_id)),
-            };
+        let fashion = AvatarFashion {
+            trace_effect: (avatar.trace_effect_id != 0)
+                .then_some(TraceEffectId(avatar.trace_effect_id)),
+            weapon_skin: (avatar.weapon_skin_id != 0)
+                .then_some(WeaponSkinId(avatar.weapon_skin_id)),
+        };
+        if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
         }
     }
     for trial in bin.trials {
         load_trial(cx, &trial)?;
     }
-    if !bin.trace_effects.is_empty() {
+    let wardrobe = Wardrobe {
+        trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
+        weapon_skins: bin.weapon_skins.into_iter().map(WeaponSkinId).collect(),
+    };
+    if wardrobe != Wardrobe::default() {
         let root = cx.root();
-        let wardrobe = Wardrobe {
-            trace_effects: bin.trace_effects.into_iter().map(TraceEffectId).collect(),
-        };
         cx.world().entity_mut(root).insert(wardrobe);
     }
     if bin.choose_avatar_guid != 0 {
@@ -201,6 +210,7 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
     let core = object.get::<AvatarCore>()?;
     let depots = object.get::<AvatarDepots>();
     let equipment = object.get::<Equipment>().copied().unwrap_or_default();
+    let fashion = object.get::<AvatarFashion>();
     let item_guid = |item: Option<Entity>| {
         item.and_then(|item| cx.guid_of(item).ok())
             .map_or(0, |item| item.0)
@@ -224,10 +234,12 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
             .collect(),
         weapon_guid: item_guid(equipment.weapon),
         relic_guids,
-        trace_effect_id: object
-            .get::<AvatarFashion>()
+        trace_effect_id: fashion
             .and_then(|fashion| fashion.trace_effect)
             .map_or(0, |trace| trace.0),
+        weapon_skin_id: fashion
+            .and_then(|fashion| fashion.weapon_skin)
+            .map_or(0, |skin| skin.0),
         ..Default::default()
     })
 }
@@ -268,8 +280,8 @@ mod tests {
     use super::*;
     use crate::avatar::{AddNotify, by_id, obtain};
     use crate::basic::testing::{
-        AETHER, AETHER_TRACE, DULL_BLADE, Harness, NOW, OTHER_AVATAR, OTHER_TRACE, RELIC_NECKLACE,
-        UID,
+        AETHER, AETHER_TRACE, BOW_SKIN, DULL_BLADE, Harness, NOW, OTHER_AVATAR, OTHER_TRACE,
+        RELIC_NECKLACE, SWORD_SKIN, UID,
     };
     use crate::equip::{check_wear, wear};
     use crate::item::{EquipInit, Weapon, grant_equipment};
@@ -480,10 +492,12 @@ mod tests {
         let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
         let wardrobe = Wardrobe {
             trace_effects: [OTHER_TRACE, AETHER_TRACE].into_iter().collect(),
+            ..Wardrobe::default()
         };
         harness.world.entity_mut(player).insert(wardrobe.clone());
         let fashion = AvatarFashion {
             trace_effect: Some(OTHER_TRACE),
+            ..AvatarFashion::default()
         };
         harness.world.entity_mut(avatar).insert(fashion);
 
@@ -494,5 +508,40 @@ mod tests {
         assert_eq!(world.get::<Wardrobe>(restored.player), Some(&wardrobe));
         let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
         assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
+    }
+
+    #[test]
+    fn owned_and_worn_weapon_skins_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let avatar = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let wardrobe = Wardrobe {
+            weapon_skins: [SWORD_SKIN, BOW_SKIN].into_iter().collect(),
+            ..Wardrobe::default()
+        };
+        harness.world.entity_mut(player).insert(wardrobe.clone());
+        let fashion = AvatarFashion {
+            weapon_skin: Some(SWORD_SKIN),
+            ..AvatarFashion::default()
+        };
+        harness.world.entity_mut(avatar).insert(fashion);
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        assert_eq!(world.get::<Wardrobe>(restored.player), Some(&wardrobe));
+        let avatar = by_id(world, restored.player, OTHER_AVATAR).unwrap();
+        assert_eq!(world.get::<AvatarFashion>(avatar), Some(&fashion));
+        let scene = &world.get::<AvatarSceneInfo>(avatar).unwrap().0;
+        assert_eq!(scene.weapon_skin_id, SWORD_SKIN.0);
     }
 }

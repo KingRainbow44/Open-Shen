@@ -60,9 +60,11 @@ message ResinRecordBin {
 // The `player-core/avatars` part.
 message AvatarCompBin {
   repeated AvatarBin avatars = 1;
-  // 2, 3 and 6 are kept for costumes, wings and weapon skins.
+  // 2 and 3 are kept for costumes and wings.
   repeated TrialAvatarBin trials = 4;
   repeated uint32 trace_effects = 5;
+  // Owned; each wearer keeps its own `weapon_skin_id`.
+  repeated uint32 weapon_skins = 6;
   fixed64 choose_avatar_guid = 7;
 }
 
@@ -92,6 +94,8 @@ message AvatarBin {
   repeated fixed64 relic_guids = 10;
   // 0 when none is worn.
   uint32 trace_effect_id = 19;
+  // 0 when none is worn.
+  uint32 weapon_skin_id = 20;
 }
 
 message DepotBin {

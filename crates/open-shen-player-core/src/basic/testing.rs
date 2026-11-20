@@ -7,11 +7,11 @@ use open_shen_proto::Packet;
 use open_shen_resources::{
     AbilityGroup, AbilityGroupTable, AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow,
     AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
-    AvatarTalentRow, AvatarTraceEffectRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
-    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, FurnitureRow,
-    InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow,
-    MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
-    OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
+    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues,
+    CountRange, CurveInfo, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
+    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
+    OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack,
     SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow, TrialAvatarTemplateRow,
@@ -26,7 +26,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::{TraceEffectId, TrialId};
+use crate::avatar::{TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -134,6 +134,10 @@ pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
 pub(crate) const OTHER_SKILL_LEVEL_ABILITY: &str = "Other_Skill_90021_Level_2";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
+/// Made-up weapon skins for swords and bows, and the item that unlocks both and an unknown one.
+pub(crate) const SWORD_SKIN: WeaponSkinId = WeaponSkinId(990_201);
+pub(crate) const BOW_SKIN: WeaponSkinId = WeaponSkinId(990_205);
+pub(crate) const SKIN_ITEM: ItemId = ItemId(900_304);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
 pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
 pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
@@ -234,6 +238,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        weapon_skins: Table::from_rows("weapon skins", weapon_skin_rows()).unwrap(),
         profile_pictures: Table::from_rows("pictures", profile_picture_rows()).unwrap(),
         ability_groups: ability_groups(),
         trials: Table::from_rows("trials", trial_rows()).unwrap(),
@@ -567,6 +572,13 @@ fn material_rows() -> Vec<MaterialRow> {
         relic_exp(UNCTION, "2500"),
         material(PROMOTE_ORE, 2000, false),
         material(AWAKEN_MATERIAL, 9999, false),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::AddWeaponSkin,
+                use_param: vec![format!("{},{},990299", SWORD_SKIN.0, BOW_SKIN.0)],
+            }],
+            ..material(SKIN_ITEM, 1, true)
+        },
         material(SINGLE, 1, false),
         material(ON_GAIN, 1, true),
         MaterialRow {
@@ -837,6 +849,18 @@ fn trace_effect_rows() -> Vec<AvatarTraceEffectRow> {
     vec![
         trace(OTHER_TRACE, OTHER_AVATAR),
         trace(AETHER_TRACE, AETHER),
+    ]
+}
+
+fn weapon_skin_rows() -> Vec<AvatarWeaponSkinRow> {
+    let skin = |skin: WeaponSkinId, item_id, weapon_type| AvatarWeaponSkinRow {
+        weapon_skin_id: skin.0,
+        item_id: ItemId(item_id),
+        weapon_type,
+    };
+    vec![
+        skin(SWORD_SKIN, 900_311, WeaponType::SwordOneHand),
+        skin(BOW_SKIN, 900_315, WeaponType::Bow),
     ]
 }
 

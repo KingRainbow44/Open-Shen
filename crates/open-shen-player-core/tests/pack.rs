@@ -81,3 +81,36 @@ fn the_act_one_avatar_cards_classify_and_name_their_avatars() {
         assert!(data.avatar().avatars.get(AvatarId(avatar)).is_some());
     }
 }
+
+#[test]
+fn every_7_2_weapon_skin_item_classifies_and_names_known_skins() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Item, Area::Weapon, Area::Avatar]).unwrap();
+
+    let mut items = 0;
+    for row in data.item().materials.iter() {
+        let Some(skins) = row
+            .item_use
+            .iter()
+            .find(|item_use| item_use.use_op == ItemUseOp::AddWeaponSkin)
+        else {
+            continue;
+        };
+        items += 1;
+        assert_eq!(
+            classify(&data, row.id),
+            Some(ItemClass::UsedOnGain),
+            "{}",
+            row.id.0
+        );
+        for skin in skins.use_param[0].split(',') {
+            let skin: u32 = skin.parse().unwrap();
+            assert!(data.avatar().weapon_skins.contains(skin), "{skin}");
+        }
+    }
+    assert_eq!(items, 8);
+}
