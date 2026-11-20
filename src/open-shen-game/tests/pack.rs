@@ -3,16 +3,23 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::Table;
 use open_shen_lua::{SandboxSpec, ScriptCache, ScriptEvent, Vm, VmLimits};
 use open_shen_player_quest::state::QuestState;
 use open_shen_player_quest::{Gate, force_accept, state};
-use open_shen_proto::game::VisionType;
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    CreateEntityInfo, CreateGadgetInfo, GadgetBornType, GadgetInteractReq, GadgetInteractRsp,
+    QuestCreateEntityReq, QuestCreateEntityRsp, QuestDestroyEntityReq, QuestDestroyEntityRsp,
+    QuestDestroyNpcReq, QuestDestroyNpcRsp, Retcode, Vector, VisionType, create_entity_info,
+};
 use open_shen_resources::{Area, PackDir, ResourcePack, ResourcesConfig};
 use open_shen_types::{
-    EntityCategory, EntityId, GroupId, Guid, QuestId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+    ClientSeq, EntityCategory, EntityId, GroupId, Guid, ItemId, QuestId, SceneId, Uid, UnixMillis,
+    Vec2, Vec3,
 };
 use open_shen_world_group::ScriptInputs;
 use open_shen_world_group::consts::{EventType, SANDBOX_TABLES};
@@ -21,15 +28,16 @@ use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
 use open_shen_world_group::vm::ScriptVm;
-use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
 use open_shen_world_scene::authority::AuthorityRule;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
-use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{
     SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
 };
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
 
 const OWNER: Uid = Uid(1);
 const BIG_WORLD: SceneId = SceneId(3);
@@ -38,6 +46,14 @@ const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const PROLOGUE: GroupId = GroupId(133003901);
 const PAIMON_REGION: i64 = 84;
 const MEET_PAIMON: QuestId = QuestId(35100);
+/// 35503's quest actor asks for Dvalin's tear; 35504 finishes on holding it.
+const FIND_THE_TEAR: QuestId = QuestId(35503);
+const INVESTIGATE: QuestId = QuestId(35504);
+const DVALINS_TEAR: ItemId = ItemId(100135);
+const PAIMON: u32 = 1005;
+const TEAR_SPOT: Vec3 = Vec3::new(2346.192, 212.284, -1133.123);
+/// Lists the tear under 35503's `quest_data` and 35504's `rewind_data`.
+const FOREST_RENDEZVOUS_SHARE: &str = "Quest/Share/Q355ShareConfig.lua";
 
 /// Exactly what the prologue group needs; its block lists groups the cache leaves out.
 const PROLOGUE_SCRIPTS: [&str; 4] = [
@@ -112,9 +128,9 @@ impl Prologue {
         ];
         let data = ResourcePack::load_from(pack, &areas).unwrap();
         let sources = pack.read_scripts().unwrap().into_iter();
-        let cache = ScriptCache::preload(
-            sources.filter(|(name, _)| PROLOGUE_SCRIPTS.contains(&name.as_str())),
-        );
+        let cache = ScriptCache::preload(sources.filter(|(name, _)| {
+            PROLOGUE_SCRIPTS.contains(&name.as_str()) || name == FOREST_RENDEZVOUS_SHARE
+        }));
         let sandbox = SandboxSpec {
             constants: SANDBOX_TABLES.to_vec(),
         };
@@ -208,6 +224,73 @@ impl Prologue {
         let player = self.player();
         force_accept(&mut self.world, player, quest, Gate::Skip).unwrap();
         self.settle();
+    }
+
+    /// Runs the registered request handler as the owner sent it, settles, decodes the response.
+    fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: self.player(),
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let packet = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    /// What 35503's quest actor sent in the 7.2 client.
+    fn ask_for_the_tear(&mut self) -> QuestCreateEntityRsp {
+        let gadget = CreateGadgetInfo {
+            born_type: GadgetBornType::IN_AIR,
+            ..CreateGadgetInfo::default()
+        };
+        let entity = CreateEntityInfo {
+            level: 1,
+            pos: Some(to_vector(TEAR_SPOT)),
+            rot: Some(Vector {
+                y: 78.99,
+                ..Vector::default()
+            }),
+            scene_id: BIG_WORLD.0,
+            entity: Some(create_entity_info::Entity::ItemId(DVALINS_TEAR.0)),
+            entity_create_info: Some(create_entity_info::EntityCreateInfo::Gadget(gadget)),
+            ..CreateEntityInfo::default()
+        };
+        self.request(QuestCreateEntityReq {
+            entity: Some(entity),
+            parent_quest_id: 355,
+            quest_id: FIND_THE_TEAR.0,
+            ..QuestCreateEntityReq::default()
+        })
+    }
+
+    /// The eye follows the current avatar, so a pickup sees what stands near it.
+    fn stand_at(&mut self, pos: Vec3) {
+        let avatar = self.in_scene(self.avatar.raw()).unwrap();
+        let field = OnField {
+            slot: 0,
+            weapon_id: EntityId::from_raw(0),
+        };
+        let mut avatar = self.world.entity_mut(avatar);
+        avatar.insert((field, CurrentAvatar));
+        avatar.get_mut::<Transform>().unwrap().pos = pos;
+        let player = self.player();
+        activate_view(&mut self.world, player, None);
+        self.settle();
+    }
+
+    fn in_scene(&self, entity_id: u32) -> Option<Entity> {
+        let scene = self
+            .world
+            .get::<ScenePresence>(self.player())
+            .unwrap()
+            .scene;
+        entity_by_id(&self.world, scene, EntityId::from_raw(entity_id))
     }
 
     fn state(&self, quest: QuestId) -> QuestState {
@@ -417,4 +500,136 @@ fn every_global_table_the_pack_scripts_read_is_installed() {
         .map(|(table, reader)| format!("{table} (read by {reader})"))
         .collect();
     assert!(missing.is_empty(), "not installed: {missing:?}");
+}
+
+#[test]
+fn the_tear_35503_asks_for_spawns_and_picking_it_finishes_35504() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(FIND_THE_TEAR);
+    prologue.accept(INVESTIGATE);
+    assert_eq!(prologue.state(INVESTIGATE), QuestState::Unfinished);
+    prologue.stand_at(TEAR_SPOT);
+
+    let created = prologue.ask_for_the_tear();
+    assert_eq!(created.retcode, Retcode::SUCC.0);
+    assert_eq!(created.quest_id, FIND_THE_TEAR.0);
+    assert!(prologue.in_scene(created.entity_id).is_some());
+
+    let picked: GadgetInteractRsp = prologue.request(GadgetInteractReq {
+        gadget_entity_id: created.entity_id,
+        ..GadgetInteractReq::default()
+    });
+    assert_eq!(picked.retcode, Retcode::SUCC.0);
+    let player = prologue.player();
+    let held = open_shen_player_core::item::count(&prologue.world, player, DVALINS_TEAR);
+    assert_eq!(held, 1);
+    assert_eq!(prologue.state(INVESTIGATE), QuestState::Finished);
+}
+
+#[test]
+fn a_destroy_request_removes_a_created_tear_once() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(FIND_THE_TEAR);
+    let created = prologue.ask_for_the_tear();
+    let destroy = QuestDestroyEntityReq {
+        scene_id: BIG_WORLD.0,
+        entity_id: created.entity_id,
+        quest_id: FIND_THE_TEAR.0,
+        ..QuestDestroyEntityReq::default()
+    };
+
+    let destroyed: QuestDestroyEntityRsp = prologue.request(destroy.clone());
+    assert_eq!(destroyed.retcode, Retcode::SUCC.0);
+    assert!(prologue.in_scene(created.entity_id).is_none());
+    let again: QuestDestroyEntityRsp = prologue.request(destroy);
+    assert_eq!(again.retcode, Retcode::FAIL.0);
+}
+
+#[test]
+fn an_item_the_share_config_does_not_list_is_refused() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    prologue.accept(FIND_THE_TEAR);
+    let mut req = QuestCreateEntityReq {
+        parent_quest_id: 355,
+        quest_id: FIND_THE_TEAR.0,
+        ..QuestCreateEntityReq::default()
+    };
+    req.entity = Some(CreateEntityInfo {
+        scene_id: BIG_WORLD.0,
+        entity: Some(create_entity_info::Entity::ItemId(201)),
+        ..CreateEntityInfo::default()
+    });
+
+    let refused: QuestCreateEntityRsp = prologue.request(req);
+    assert_eq!(refused.retcode, Retcode::FAIL.0);
+    assert_eq!(refused.entity_id, 0);
+}
+
+#[test]
+fn destroying_paimon_with_no_quest_npc_created_answers_fail_and_removes_nothing() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let npcs = |world: &mut World| {
+        world
+            .query::<&open_shen_world_gadget::Npc>()
+            .iter(world)
+            .count()
+    };
+    let before = npcs(&mut prologue.world);
+
+    let rsp: QuestDestroyNpcRsp = prologue.request(QuestDestroyNpcReq {
+        npc_id: PAIMON,
+        parent_quest_id: 351,
+        ..QuestDestroyNpcReq::default()
+    });
+    assert_eq!(rsp.retcode, Retcode::FAIL.0);
+    assert_eq!((rsp.npc_id, rsp.parent_quest_id), (PAIMON, 351));
+    assert_eq!(npcs(&mut prologue.world), before);
+}
+
+#[test]
+fn destroying_a_created_quest_npc_removes_only_that_parents_one() {
+    let Some(pack) = pack_dir() else {
+        return;
+    };
+    let mut prologue = Prologue::new(&pack);
+    let entity = CreateEntityInfo {
+        scene_id: BIG_WORLD.0,
+        entity: Some(create_entity_info::Entity::NpcId(PAIMON)),
+        ..CreateEntityInfo::default()
+    };
+    let created: QuestCreateEntityRsp = prologue.request(QuestCreateEntityReq {
+        entity: Some(entity),
+        parent_quest_id: 352,
+        ..QuestCreateEntityReq::default()
+    });
+    assert_eq!(created.retcode, Retcode::SUCC.0);
+    assert!(prologue.in_scene(created.entity_id).is_some());
+
+    let other: QuestDestroyNpcRsp = prologue.request(QuestDestroyNpcReq {
+        npc_id: PAIMON,
+        parent_quest_id: 351,
+        ..QuestDestroyNpcReq::default()
+    });
+    assert_eq!(other.retcode, Retcode::FAIL.0);
+    assert!(prologue.in_scene(created.entity_id).is_some());
+
+    let own: QuestDestroyNpcRsp = prologue.request(QuestDestroyNpcReq {
+        npc_id: PAIMON,
+        parent_quest_id: 352,
+        ..QuestDestroyNpcReq::default()
+    });
+    assert_eq!(own.retcode, Retcode::SUCC.0);
+    assert!(prologue.in_scene(created.entity_id).is_none());
 }
