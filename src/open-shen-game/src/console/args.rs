@@ -153,6 +153,12 @@ impl<'a> ArgReader<'a> {
 
         let main = lookup(what, NameKind::Quest, names, word)?;
         let subs = names.quests.subs_of(MainQuestId(main));
+        let Some(first) = subs.first() else {
+            return Err(ArgError::UnknownName {
+                what,
+                name: word.to_owned(),
+            });
+        };
         if action == QuestAction::FINISH {
             return Err(ArgError::MainQuestName {
                 name: word.to_owned(),
@@ -161,12 +167,7 @@ impl<'a> ArgReader<'a> {
             });
         }
 
-        subs.first()
-            .map(|quest| quest.0)
-            .ok_or(ArgError::UnknownName {
-                what,
-                name: word.to_owned(),
-            })
+        Ok(first.0)
     }
 
     /// Removes `--<name>` wherever it stands among the unread arguments.
@@ -274,25 +275,28 @@ mod tests {
             row(NameKind::Item, 205, "Mora Epsilon"),
             row(NameKind::Item, 206, "Mora Zeta"),
             row(NameKind::Quest, 351, "Bound for Mondstadt"),
+            row(NameKind::Quest, 354, "Road Without Steps"),
         ];
         NameIndex::from_rows(BTreeMap::from([(Lang::En, english)]))
     }
 
-    /// Main quest 351 with its steps listed out of order.
+    /// Main quest 351 with its steps listed out of order, 353 with one step, 352 and 354 none.
     fn quests() -> QuestTables {
-        let sub = |id, order| SubQuestRow {
+        let sub = |id, main, order| SubQuestRow {
             id: QuestId(id),
-            main: MainQuestId(351),
+            main: MainQuestId(main),
             order,
             ..SubQuestRow::default()
         };
-        let main = MainQuestRow {
-            id: MainQuestId(351),
+        let main = |id| MainQuestRow {
+            id: MainQuestId(id),
             ..MainQuestRow::default()
         };
+        let mains = vec![main(351), main(352), main(353), main(354)];
+        let subs = vec![sub(35102, 351, 2), sub(35101, 351, 1), sub(35301, 353, 1)];
         QuestTables::new(
-            Table::from_rows("mains", vec![main]).unwrap(),
-            Table::from_rows("subs", vec![sub(35102, 2), sub(35101, 1)]).unwrap(),
+            Table::from_rows("mains", mains).unwrap(),
+            Table::from_rows("subs", subs).unwrap(),
             Table::default(),
             Table::default(),
         )
@@ -577,5 +581,14 @@ mod tests {
         );
         assert_eq!(refused, Err(listed));
         assert_eq!(quest("35102", QuestAction::FINISH), Ok(35102));
+        for action in [QuestAction::ACCEPT, QuestAction::FINISH] {
+            assert_eq!(
+                quest("\"road without steps\"", action),
+                Err(ArgError::UnknownName {
+                    what: "quest_id",
+                    name: "road without steps".to_owned()
+                })
+            );
+        }
     }
 }
