@@ -25,6 +25,7 @@ use crate::scene::{
     SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene, scene_entity,
 };
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
+use crate::team::notify::scene_team_update;
 use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
@@ -372,6 +373,8 @@ pub fn leave_world(world: &mut World, player: Entity) {
         let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
         let info = world_player_info(world);
         send(world, Recipient::World { except: uid }, info);
+        let team = scene_team_update(world);
+        send(world, Recipient::World { except: uid }, team);
     }
 }
 
@@ -598,6 +601,51 @@ mod tests {
         assert_eq!(dropped[0].1.del_entity_id_list, [team_id]);
         assert_eq!(dropped[0].1.scene_id, 3);
         assert!(harness.sent::<SyncTeamEntityNotify>().is_empty());
+    }
+
+    #[test]
+    fn leaving_the_world_tells_the_others_the_team_without_the_leaver() {
+        use open_shen_proto::MessageKind;
+
+        let mut harness = testing::harness();
+        harness.entered_owner();
+        let guest = harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        harness.clear_sent();
+
+        leave_world(&mut harness.world, guest);
+
+        let sent = harness.world.resource_mut::<Outbox>().take();
+        let watched = [
+            MessageKind::WorldPlayerInfoNotify,
+            MessageKind::SceneTeamUpdateNotify,
+        ];
+        let order: Vec<MessageKind> = sent
+            .iter()
+            .map(|outbound| outbound.packet.kind())
+            .filter(|kind| watched.contains(kind))
+            .collect();
+        assert_eq!(order, watched);
+        let update = sent.into_iter().find_map(|outbound| match outbound.packet {
+            open_shen_proto::Packet::SceneTeamUpdateNotify(update) => Some((outbound.to, update)),
+            _ => None,
+        });
+        let (to, update) = update.unwrap();
+        assert_eq!(
+            to,
+            Recipient::World {
+                except: Some(Uid(20))
+            }
+        );
+        let owners: Vec<u32> = update
+            .scene_team_avatar_list
+            .iter()
+            .map(|avatar| avatar.player_uid)
+            .collect();
+        assert!(!owners.is_empty());
+        assert!(owners.iter().all(|uid| *uid == harness.owner.0));
+        assert!(!update.is_in_mp);
     }
 
     #[test]
