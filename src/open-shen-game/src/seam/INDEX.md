@@ -60,8 +60,11 @@ and info hooks, and the moderation callout.
   scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
   `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
   `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
-  - [ ] **In-game:** as host with four avatars on the team, accept a guest; after the host's jump
-    in place, the elemental resonance shown matches the host's avatars left on the field.
+  - [ ] **In-game:** as host, have a co-op match succeed and, before any guest arrives, open the
+    Paimon menu; the in-world clock keeps running, and changing the world level is refused for
+    co-op.
+  - [ ] **In-game:** alone in your own Serenitea Pot, open the Paimon menu; the in-world clock
+    keeps running.
   - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
     shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing
     the in-world clock.
