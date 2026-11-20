@@ -300,10 +300,16 @@ pub const FATHER_CHALLENGE_PROPERTY: ConstTable = ConstTable {
     ],
 };
 
-/// The 3.4 `data::ChallengeEventMarkType` names; later scripts' boat marks have no recovered value.
+/// Official 3.4 `data::ChallengeEventMarkType`.
 pub const CHALLENGE_EVENT_MARK_TYPE: ConstTable = ConstTable {
     name: "ChallengeEventMarkType",
-    members: &[("FLIGHT_TIME", 1), ("FLIGHT_GATHER_POINT", 2)],
+    members: &[
+        ("CHALLENGE_EVENT_NONE", 0),
+        ("FLIGHT_TIME", 1),
+        ("FLIGHT_GATHER_POINT", 2),
+        ("SUMMER_TIME_SPRINT_BOAT_TIME", 3),
+        ("SUMMER_TIME_SPRINT_BOAT_GATHER_POINT", 4),
+    ],
 };
 
 /// Official 3.4 `data::QuestState`; player-quest's `QuestState` holds the same codes.
@@ -585,8 +591,18 @@ mod tests {
 
     #[test]
     fn the_added_tables_hold_the_official_values_and_are_installed() {
-        let official: [(ConstTable, &[(&str, i64)]); 8] = [
+        let official: [(ConstTable, &[(&str, i64)]); 9] = [
             (QUEST_STATE, QUEST_STATE.members),
+            (
+                CHALLENGE_EVENT_MARK_TYPE,
+                &[
+                    ("CHALLENGE_EVENT_NONE", 0),
+                    ("FLIGHT_TIME", 1),
+                    ("FLIGHT_GATHER_POINT", 2),
+                    ("SUMMER_TIME_SPRINT_BOAT_TIME", 3),
+                    ("SUMMER_TIME_SPRINT_BOAT_GATHER_POINT", 4),
+                ],
+            ),
             (
                 ELEMENT_TYPE,
                 &[
