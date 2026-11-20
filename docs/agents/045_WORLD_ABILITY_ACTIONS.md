@@ -1779,3 +1779,8 @@ the design above, official is built:
 - [11-20-2026] (02:31:16) The `AvatarSkillStart` action emits `AvatarSkillStarted { avatar, skill_id }`
   (official `AbilityAvatarSkillStartEvent`), which the game seam routes to the quest `SKILL`
   content of the avatar's owner.
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: on the 7.2 client an avatar skill's hit never made
+  the client apply `DropBall_Base_1` to the monster, so no `GenerateElemBall` invoke reached the
+  server. Two server causes are fixed: forwarded invokes lost the client's unknown hit effect
+  fields (007's entry), and 7.2 monsters held no ability instances (044's entry). The particle
+  drop itself is an in-game check on world-scene `src/invoke.rs`, not run.

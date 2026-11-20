@@ -201,9 +201,13 @@ impl UnknownFields {
   field numbers.
 - Who re-emits is decided by the compiler, not here (agent): codecs for messages with a single
   numbering (internal messages, shared client types) write `unknown_fields` back on encode, so a
-  server built from an older schema passes newer fields through. Version and base codecs never
-  write them, because numbers captured under one numbering mean nothing under another. Starlight
-  never re-emits; the internal-message rule is new.
+  server built from an older schema passes newer fields through. Numbers captured under one
+  numbering mean nothing under another, so a version codec tags what it captures with its origin
+  (`set_origin`) and writes back only fields of its own origin (`encode_for`); the base codec
+  carries a version's fields in `wire::CARRIER_FIELD` (`MAX_FIELD_NUMBER - 1`, length-delimited:
+  the origin varint, then the fields) and reads them back (`merge_carried`), as official's C++
+  messages keep a client's unknown fields when the server forwards them. Starlight never
+  re-emits; the internal-message rule is new.
 
 ### Mask arithmetic (`mask.rs`)
 
@@ -738,3 +742,15 @@ None.
   a `MessageKind`. Version sets copy both from base.
 - [11-18-2026] (20:21:41) The design's `MessageDescriptor` and `FieldDescriptor` blocks now show
   `command` and `alts`, marked (agent).
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: unknown fields keep the version that numbered
+  them. The 7.2 client's hit effects ride `AttackResult` fields the 7.2 dump does not name, and
+  the old rule (base and version codecs never re-emit) dropped them from every forwarded invoke,
+  so a hit echoed to its sender lost them. `UnknownFields` holds an origin beside its fields
+  (still one pointer wide), with `origin`, `set_origin`, `encode_for`, `encoded_len_for`,
+  `encode_carried`, `carried_len` and `merge_carried`; `wire::CARRIER_FIELD` is the base carrier.
+  The reflective codec follows the same rule: `merge_dynamic` tags a version's fields and reads the
+  carrier under base, `encode_dynamic` writes them for their own version or carries them under
+  base. Tests `unknown_fields_are_written_only_for_the_version_that_numbered_them`,
+  `an_empty_set_takes_no_origin_and_base_fields_reach_no_version`,
+  `carried_unknown_fields_come_back_with_their_origin`,
+  `a_carried_origin_past_16_bits_fails_the_decode`, each seen failing on a `todo!()` stub first.

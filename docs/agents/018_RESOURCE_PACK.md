@@ -224,7 +224,8 @@ entry exists its consumer runs on its configured fallback.
 | Table or file | 7.2 key | Name | Status | Consumer |
 |---|---|---|---|---|
 | `Common/ConfigGlobalCombat.json` | `defaultAbilities.IJAKKGBINDD` | `defaultTeamAbilities` | located (`TeamAbility_*` values) | 044 |
-| `Common/ConfigGlobalCombat.json` | `ECKEKIALKKH` or `DGMMHCBBEJK` | `dungeonAbilities` | added once 044 identifies it | 044, 045, 050 |
+| `Common/ConfigGlobalCombat.json` | `defaultAbilities.ECKEKIALKKH` | `nonHumanoidMoveAbilities` | located (the one list holding only `Unique_AbilityCrash`, an `onCrash` ability; AstaPS maps the same list to this name by its content); not yet in the map, 017 reads it through an alias meanwhile | 044 |
+| `Common/ConfigGlobalCombat.json` | `DGMMHCBBEJK`, if either | `dungeonAbilities` | added once 044 identifies it (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`) | 044, 045, 050 |
 | `OverflowTransformExcelConfigData` | `LMHOIAPIKIF` | `transformBaseCount` | located (3.4 `transform_base_count`; 1 on the one row) | 054 |
 | `ProfilePictureExcelConfigData` | `FBFBNKHLFAO` | `unlockType` | located (`PROFILE_PICTURE_UNLOCK_BY_*` values; post-3.4, so no 3.4 name); not yet in the map, 017 reads it through an alias meanwhile | 054 |
 | `AvatarExtraLevelExcelConfigData` | `DEBJGHMLJKG`, `IICJAJNFIOC` | `fromLevel`, `toLevel` | added, located by value (90 to 95, 95 to 100) | 056 |
@@ -971,3 +972,16 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `isSettleWhenAllRelatedPlayerExitSightAsChild`, the `CONST_VALUE_SOCIAL_CONFIG` slots and the
   rest), the recovered `MaterialDelete` rows, and the `TeamCounterAvatars` lists,
   which the 7.2 tables give (057's line) in place of the fan-made seed.
+- [11-20-2026] (05:40:20) Client recovery on `fix/world-combat-forward-raw-invokes`: the 7.2
+  `defaultAbilities.ECKEKIALKKH` is `nonHumanoidMoveAbilities` (row above). 3.4's
+  `DefaultAbilities` reads `monterEliteAbilityName`, `nonHumanoidMoveAbilities`,
+  `levelDefaultAbilities`, `levelElementAbilities`, `evaluateGlobalValueAbilities`,
+  `levelItemAbilities`, `levelSBuffAbilities`, `dungeonAbilities`, `defaultTeamAbilities`,
+  `defaultMPLevelAbilities` and `defaultAvatarAbilities` (hk4e-sources
+  `json_data_auto/ConfigGlobalCombat.cpp`); 7.2 spells all but three of those lists. Of its two
+  unnamed lists, `ECKEKIALKKH` holds only `Unique_AbilityCrash` (crash damage on `onCrash`, which
+  only a non-humanoid mover raises), and AstaPS reads the list holding only that ability as
+  `nonHumanoidMoveAbilities`, matched to a named 4.0 file by content. 017 reads the key through a
+  serde alias until the 7.2 rename table names it; the table entry and its `names/SOURCES.md` row
+  are pack-repository work not done here. `DGMMHCBBEJK` (overgrow, activity wave and rogue ball
+  abilities) stays the only `dungeonAbilities` candidate, beside `evaluateGlobalValueAbilities`.

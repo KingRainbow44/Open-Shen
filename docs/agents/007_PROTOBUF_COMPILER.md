@@ -572,7 +572,10 @@ pub(crate) fn fresh_ping_req() -> PingReq; // only for messages with masked fiel
   `mask.decode(0)` before `merge_` runs, so an absent field reads as the client would read it.
 - Entity id fields are shifted as above; the presence check runs on the neutral value, and an id
   that does not fit is left out before it.
-- `Shared` and `Internal` codecs write `unknown_fields` back; base and version codecs never do.
+- `Shared` and `Internal` codecs write `unknown_fields` back. A version codec tags the unknown
+  fields of a `Base` message with `crate::ORIGIN` after `merge_` and writes back only those of its
+  own origin; the base codec writes a version's fields in `CARRIER_FIELD` and reads them back
+  (006), so a client's unknown fields reach receivers on its own version only.
 - A version codec referencing a shared type calls the shared codec in the base crate; there is
   one per shared type. Those functions are `#[doc(hidden)] pub` in a `__codec` module so version
   crates can reach them.
@@ -676,7 +679,7 @@ Agent decisions where the design above said nothing:
   falls through everywhere. A command the compiled
   version lacks is read under the loaded numbering with `merge_dynamic`, re-encoded in base
   numbering and read with `Packet::decode_base` (and the reverse on encode), so base needs no
-  per-command dynamic conversion; such a packet keeps no version-only unknown fields.
+  per-command dynamic conversion; its version-only unknown fields cross base in the carrier.
   `install_schema` opens the reflective gate of every message whose descriptor differs from the
   compiled one.
 
@@ -1021,7 +1024,7 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `oneof_last_occurrence_wins_on_decode`
 - `map_entries_encode_in_key_order`
 - `version_only_fields_land_in_unknown_fields`
-- `base_encode_never_re_emits_unknown_fields_captured_by_a_version`
+- `unknown_fields_cross_base_back_to_the_version_that_numbered_them_only`
 - `internal_message_re_emits_unknown_fields`
 - `masked_field_is_written_even_when_its_real_value_is_zero`
 - `absent_masked_field_decodes_to_the_inverse_of_zero`
@@ -1039,6 +1042,7 @@ crate as the real protocol is (ported from Starlight's fixtures):
 - `raw_payload_is_kept_for_a_receiver_on_the_same_version`
 - `base_numbered_raw_payload_reaches_no_version`
 - `raw_payload_origin_survives_a_base_round_trip`
+- `unknown_fields_inside_a_typed_payload_cross_base_back_to_their_version`
 - `payload_decoded_from_one_version_re_encodes_with_the_other_versions_numbers`
 - `empty_default_payload_writes_nothing`
 - `payload_and_selector_are_written_in_field_order`
@@ -1307,3 +1311,18 @@ Numbering is kept so the references above and in the progress notes stay valid.
   stays free, `first_packet_candidates` reads the live cmd tables, shared messages take base's
   numbers, and the runtime tests pass a zeroed compiled set so every number comes from the load.
   The partial-directory and candidates tests were seen failing first.
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: official 3.4 `onCombatInvocationsNotify` forwards
+  each entry it does not read as the client sent it, and parses, edits and re-serialises a hit,
+  its C++ message keeping the client's unknown fields. Ours re-encoded every typed payload and
+  dropped them, so the 7.2 client's hit effects (`AttackResult` fields 6, 8, 15, 550, 778, 801,
+  1384, 1900 and the unnamed ones inside) never came back to the attacker. Fixed at the shared
+  point, the codec: `emit/codec.rs`'s `unknown_code` writes a `Base` message's unknown fields for
+  their own version and carries them through base (006's carrier), and version `merge_` tags
+  them. The handlers still parse and edit what they read, and the forward keeps everything else.
+  Fixture tests `unknown_fields_cross_base_back_to_the_version_that_numbered_them_only` (replacing
+  `base_encode_never_re_emits_unknown_fields_captured_by_a_version`) and
+  `unknown_fields_inside_a_typed_payload_cross_base_back_to_their_version`, both seen failing
+  first; world-scene's `a_hit_with_unknown_fields_echoes_byte_identical_through_the_tunnel` sends
+  a 7.2 hit through decode, the tunnel both ways, the invoke router and encode, and was seen
+  failing on the old codec. Byte identity holds for input in our encoder's field order with the
+  unknown fields last; a client writing another order gets the same fields back, reordered.

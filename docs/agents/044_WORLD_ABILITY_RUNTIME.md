@@ -1337,3 +1337,14 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   modifier's state, as `clear_abilities` does, is therefore already official, and the 04:25:05
   line's "official clears only the invincible and lock HP slots" was a misreading. Clearing only
   slots 1 and 0 would leave a `NoHeal` lock that official releases.
+- [11-20-2026] (05:40:20) `fix/world-combat-forward-raw-invokes`: the 7.2 `nonHumanoidMoveAbilities` key is
+  `ECKEKIALKKH` (client recovery, evidence in 018's row), read through a serde alias on
+  `DefaultAbilities`, so E25 is live on the 7.2 pack: every monster gets `Unique_AbilityCrash`
+  ahead of its config abilities, and a moving gadget with a plain non-humanoid move type gets it
+  ahead of its config list. That should end the `AbilityInvocationFailNotify` a 7.2 monster drew
+  for every invoke while it held no `Abilities`; not yet seen in-game. Real-pack test
+  `a_7_2_hilichurl_gets_the_non_humanoid_list_then_its_config_abilities` (world-ability
+  `tests/pack.rs`, hilichurl 21010101: `Unique_AbilityCrash`, then the 37 abilities of
+  `ConfigMonster_Hili_None_01`), seen failing before the alias. The same branch makes ability and
+  combat invokes keep the client's unknown fields when forwarded (007's entry). In-game checks on
+  world-ability `src/grant.rs` and world-scene `src/invoke.rs`, not run.
