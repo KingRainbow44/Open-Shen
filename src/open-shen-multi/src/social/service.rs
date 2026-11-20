@@ -413,6 +413,11 @@ impl SocialService {
             ..notify.brief.unwrap_or_default()
         };
         let mut guard = self.brief(uid).await?;
+        let stored = guard.state.as_ref().expect("a locked slot is loaded");
+        if brief.last_active_ms < stored.value.last_active_ms {
+            debug!("brief of uid {} older than the stored one dropped", uid.0);
+            return Ok(());
+        }
 
         self.save(uid.0, 0, &mut guard, brief).await
     }
@@ -1431,6 +1436,39 @@ mod tests {
         ));
         assert_eq!(fixture.stored_record(4).1, SocialRecord::default());
         assert!(fixture.stored_record(7).1.blacklist.contains(&Uid(4)));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_brief_older_than_the_stored_one_is_dropped() {
+        let fixture = Fixture::new(1, &[0]).await;
+        let (service, partition) = fixture.owner(7);
+        let update = |nickname: &str, last_active_ms: u64| UpdatePlayerBriefNotify {
+            uid: 7,
+            brief: Some(PlayerBrief {
+                nickname: nickname.to_owned(),
+                last_active_ms,
+                ..brief(7)
+            }),
+            ..UpdatePlayerBriefNotify::default()
+        };
+
+        service
+            .brief_update(partition, update("new", 20))
+            .await
+            .unwrap();
+        service
+            .brief_update(partition, update("old", 10))
+            .await
+            .unwrap();
+        let kept = service.stored_brief(Uid(7)).await.unwrap().unwrap();
+        service
+            .brief_update(partition, update("same", 20))
+            .await
+            .unwrap();
+        let tied = service.stored_brief(Uid(7)).await.unwrap().unwrap();
+
+        assert_eq!(kept.nickname, "new");
+        assert_eq!(tied.nickname, "same");
     }
 
     #[tokio::test(start_paused = true)]
