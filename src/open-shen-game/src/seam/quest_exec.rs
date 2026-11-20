@@ -15,7 +15,7 @@ use open_shen_types::{GroupId, SceneId, SceneType, Uid};
 use open_shen_world_combat::props::FightProps;
 use open_shen_world_combat::{EnergyGain, add_energy, zero_energy};
 use open_shen_world_group::api::{
-    find_active_group, find_group, find_or_load_group, notify_lua, refresh_all_monsters,
+    find_active_group, find_or_load_group, notify_lua, refresh_all_monsters,
 };
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::dynamic::{
@@ -209,7 +209,7 @@ fn lua_event(event: QuestLuaEvent) -> (EventType, i64) {
     }
 }
 
-/// Loaded groups only, as official.
+/// Active groups only: a copy a registration is unloading would lose the refresh.
 fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Option<Entity> {
     let data = &world.resource::<GameData>().0;
     let kind = data.scene().scenes.get(scene_id)?.scene_type;
@@ -221,12 +221,12 @@ fn group_of(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> Op
         return None;
     }
 
-    find_group(world, scene_entity(world, scene_id)?, group_id)
+    find_active_group(world, scene_entity(world, scene_id)?, group_id)
 }
 
 /// For the talk `NOTIFY_GROUP_LUA`, which fails the talk where this file ignores the intent.
 pub(super) fn reaches_group(world: &World, uid: Uid, scene_id: SceneId, group_id: GroupId) -> bool {
-    // Installed even without the world-group plugin, whose index `find_group` reads.
+    // Installed even without the world-group plugin, whose index `find_active_group` reads.
     world.contains_resource::<GroupIndex>() && group_of(world, uid, scene_id, group_id).is_some()
 }
 
