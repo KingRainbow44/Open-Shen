@@ -148,6 +148,10 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItem, items::del_pack_item),
     official(QuestExecType::UnlockPoint, player::unlock_point),
     official(QuestExecType::UnlockArea, player::unlock_area),
+    official(
+        QuestExecType::ChangeAvatarElemet,
+        player::change_avatar_elemet,
+    ),
     official(QuestExecType::SetIsFlyable, player::set_is_flyable),
     official(
         QuestExecType::SetIsWeatherLocked,

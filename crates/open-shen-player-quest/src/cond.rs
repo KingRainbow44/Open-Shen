@@ -245,7 +245,7 @@ mod tests {
     ];
 
     /// Plan 059's M5 exec rows whose effect is built on main.
-    const M5_EXECS: [QuestExecType; 33] = [
+    const M5_EXECS: [QuestExecType; 34] = [
         QuestExecType::DelPackItem,
         QuestExecType::UnlockPoint,
         QuestExecType::UnlockArea,
@@ -279,13 +279,13 @@ mod tests {
         QuestExecType::RandomClosedQuestVar,
         QuestExecType::LockPoint,
         QuestExecType::AddCurAvatarEnergy,
+        QuestExecType::ChangeAvatarElemet,
     ];
 
     /// Plan 059's M5 exec rows whose target is missing on main.
-    const M5_EXECS_WAITING: [QuestExecType; 28] = [
+    const M5_EXECS_WAITING: [QuestExecType; 27] = [
         QuestExecType::UnlockForce,
         QuestExecType::LockForce,
-        QuestExecType::ChangeAvatarElemet,
         QuestExecType::RefreshGroupMonster,
         QuestExecType::GrantTrialAvatar,
         QuestExecType::RemoveTrialAvatar,

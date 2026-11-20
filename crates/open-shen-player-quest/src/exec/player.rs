@@ -1,12 +1,13 @@
-//! Execs on the player's own state: scene points and areas, open states and player props.
+//! Execs on the player's own state: scene points and areas, open states, props and elements.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
 use open_shen_player_core::scene_progress;
 use open_shen_resources::QuestExec;
-use open_shen_types::{PointId, Retcode, SceneId};
+use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{LockGameTime, LockWeather, QuestLock};
@@ -34,6 +35,20 @@ pub(super) fn lock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecEr
             return Err(ExecError::Refused(Retcode::FAIL));
         }
     }
+    Ok(())
+}
+
+/// Official `changeElemType` on the current avatar; `params[0]` is the element's code.
+pub(super) fn change_avatar_elemet(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let code = ExecParams::of(exec).i32(0)?;
+    let element = u32::try_from(code)
+        .ok()
+        .and_then(ElementType::from_code)
+        .ok_or(ExecError::Refused(Retcode::FAIL))?;
+
+    let plan = avatar::check_change_element_to(cx.world, cx.player, element)
+        .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
+    avatar::change_element(cx.world, plan);
     Ok(())
 }
 
@@ -103,6 +118,19 @@ mod tests {
 
     use super::*;
     use crate::testing::{Harness, MAIN, QUEST, SCENE_POINT, UID, run_exec};
+
+    #[test]
+    fn change_avatar_elemet_needs_an_element_and_a_current_avatar() {
+        let mut harness = Harness::new();
+
+        let no_avatar = run_exec(&mut harness, QUEST, MAIN, change_avatar_elemet, &["7"]);
+        let bad = run_exec(&mut harness, QUEST, MAIN, change_avatar_elemet, &["wind"]);
+        let unknown = run_exec(&mut harness, QUEST, MAIN, change_avatar_elemet, &["99"]);
+
+        assert!(matches!(no_avatar, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(bad, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
 
     #[test]
     fn lock_point_locks_each_listed_point_and_stops_at_one_without_a_config() {
