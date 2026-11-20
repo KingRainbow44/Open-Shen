@@ -26,7 +26,8 @@ use tracing::{debug, warn};
 
 use super::admit::AllowedGuests;
 use super::judge::{
-    InFlight, Judgement, agree_slots, guest_can_apply, host_judges, host_takes_guests,
+    InFlight, Judgement, MpRefusal, agree_slots, guest_can_apply, host_judges, host_takes_guests,
+    mp_mode_available,
 };
 use super::{CoopTimes, Target};
 use crate::runtime::{RuntimeEnv, WorldCx, defer};
@@ -107,14 +108,25 @@ fn applying_ended(world: &mut World, fired: Fired) {
     }
 }
 
+/// Official answers `checkMpModeAvailability` alone; the applicant checks follow when it passes.
 fn on_availability(
     world: &mut World,
     ctx: &HandlerCtx,
     _: GetPlayerMpModeAvailabilityReq,
 ) -> GetPlayerMpModeAvailabilityRsp {
-    let checked = guest_can_apply(world, ctx.player, None, InFlight::Ignored);
+    let refusal = match mp_mode_available(world, ctx.player) {
+        Err(refusal) => refusal,
+        Ok(()) => {
+            let checked = guest_can_apply(world, ctx.player, None, InFlight::Ignored);
+            MpRefusal {
+                retcode: checked.err().unwrap_or(Retcode::SUCC),
+                params: Vec::new(),
+            }
+        }
+    };
     GetPlayerMpModeAvailabilityRsp {
-        mp_ret: checked.err().unwrap_or(Retcode::SUCC).0,
+        mp_ret: refusal.retcode.0,
+        param_list: refusal.params,
         ..GetPlayerMpModeAvailabilityRsp::default()
     }
 }
@@ -487,6 +499,7 @@ mod tests {
         SavePlayerRsp, SaveResult, TunnelSessionOpen, transfer_target,
     };
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch, TunnelEvent};
+    use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::world::WorldMode;
@@ -772,6 +785,23 @@ mod tests {
             crate::coop::admit::big(GUEST)
         );
         coop.shutdown().await;
+    }
+
+    #[test]
+    fn the_availability_probe_answers_the_refusal_with_its_params() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+        let ctx = HandlerCtx {
+            uid: HOST,
+            player: host,
+            client_seq: open_shen_types::ClientSeq(1),
+            sent_ms: None,
+        };
+        let rsp = on_availability(&mut world, &ctx, GetPlayerMpModeAvailabilityReq::default());
+        assert_eq!(rsp.mp_ret, Retcode::MP_ENTER_MAIN_PLAYER_IN_PLOT.0);
+        assert_eq!(rsp.param_list, [1]);
     }
 
     #[tokio::test(start_paused = true)]

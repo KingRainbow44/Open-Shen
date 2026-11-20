@@ -433,7 +433,7 @@ fn publish_brief(world: &mut World, player: Entity) {
 /// Official `fillMpBriefData`, reading `checkMpModeAvailability` at publish time.
 fn brief_of(world: &World, player: Entity) -> PlayerBrief {
     PlayerBrief {
-        mp_available: mp_mode_available(world, player),
+        mp_available: mp_mode_available(world, player).is_ok(),
         ..profile::brief(world, player)
     }
 }

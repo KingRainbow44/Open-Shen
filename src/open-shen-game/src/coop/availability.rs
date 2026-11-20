@@ -28,7 +28,7 @@ struct Sent;
 
 /// Official `notifyAllData`: sent whether or not it changed.
 fn notify_all(world: &mut World, player: Entity) {
-    let available = i64::from(mp_mode_available(world, player));
+    let available = i64::from(mp_mode_available(world, player).is_ok());
     set_prop_and_notify(world, player, PlayerProp::IsMpModeAvailable, available);
     world.entity_mut(player).insert(Sent);
 }
@@ -40,7 +40,7 @@ fn refresh(world: &mut World, player: Entity) {
         return;
     }
 
-    let available = i64::from(mp_mode_available(world, player));
+    let available = i64::from(mp_mode_available(world, player).is_ok());
     set_prop(world, player, PlayerProp::IsMpModeAvailable, available);
 }
 
