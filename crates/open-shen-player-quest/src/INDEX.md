@@ -65,6 +65,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`, and the recovered `ITEM_NUM_EQUAL` (the held count exactly `params[1]`).
+  - [ ] **In-game:** once main 76113 is startable, run step 7611301 holding exactly one each of
+    items 121146, 121366, 121396 and 121345; the step finishes and its finish execs take the four.
 - `content/player.rs`: `PLAYER_LEVEL_UP`, `NICK_NAME`, `SKILL`, `TEAM_DEAD`,
   `UNLOCK_TRANS_POINT`, `UNLOCK_AREA`.
   - [ ] **In-game:** in Act I's 353, use the elemental skill, sprint, then the burst as each
@@ -76,6 +78,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `ENTER_MY_WORLD_SCENE`, `ENTER_ROOM`, `ANY_MANUAL_TRANSPORT`, `SCENE_LEVEL_TAG_EQ`,
   `GAME_TIME_TICK` (official `isGameTimeTickParamMatch`), and the recovered
   `PRESENT_AT_SPECIFIC_SCENE` (entering `params[0]`, or standing in it at the refresh).
+  - [ ] **In-game:** once main 6037 is startable, accept step 603701 and enter dungeon scene
+    20343; the step finishes as the scene loads.
   - [ ] **In-game:** leave the area of a quest that fails when you walk away; the quest fails and
     rolls back to its checkpoint marker.
 - `coop.rs`: Story co-op after official `PlayerCoopComp`: `CoopBook` (unlocked chapters, viewed,
@@ -159,7 +163,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `REFRESH_GROUP_MONSTER` (`RefreshGroupMonster`, the group in `params[0]`),
   `REGISTER_DYNAMIC_GROUP` (scene and group lists paired, a dungeon or non-player scene ends
   them), `REGISTER_DYNAMIC_GROUP_ONLY` and `UNREGISTER_DYNAMIC_GROUP` (the first group's scene,
-  `params[1]` 1 leaving the group until out of range), `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`.
+  `params[1]` 1 leaving the group until out of range, a 7.2 third param ignored),
+  `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`.
   - [ ] **In-game:** in main quest 427, reach step 42702; group 133004148 of scene 3 appears as
     the step starts, and leaves once 42705 finishes.
   - [ ] **In-game:** finish quest 73014's step that refreshes group 133303011; the group's
