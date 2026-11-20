@@ -37,7 +37,7 @@ authorities read.
     Qiqi's burst; the fallen avatar returns to the party with half its max HP.
   - [ ] **In-game:** use a Pyro avatar's elemental skill on a hilichurl; the hilichurl shows the
     Pyro aura and the server log has no `AbilityInvocationFailNotify`.
-  - [ ] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
+  - [x] **In-game:** fill a burst, then use it; the energy bar empties when the burst starts and
     refills from particles afterwards.
   - [ ] **In-game:** apply Hydro then Pyro to one monster; Vaporize shows on the hit.
   - [ ] **In-game:** heal with Barbara's skill after taking damage; the HP bar rises and stays

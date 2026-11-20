@@ -87,7 +87,7 @@ monster weapons and the monster death pipeline.
   own owner-only trifles at the payload's position, born `IN_AIR` under `ABILITY`. Its real-pack
   tests drive the logged 7.2 Anemo Traveler tap invoke to `AvatarSkillStarted` for skill 10067,
   and `DropBall_Base_1` applied to a monster to two Anemo particles.
-  - [ ] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
+  - [x] **In-game:** use an elemental skill that makes particles on a hilichurl; the particles
     fly to the avatar, picking them fills the burst bar, and the burst can then be used.
   - [ ] **In-game:** solo, tap the Anemo Traveler's skill on hilichurls about 10 times; each tap
     that hits drops 2 Anemo particles, each pickup adds 3 energy to the Traveler, and the burst
