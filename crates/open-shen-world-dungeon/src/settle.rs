@@ -97,7 +97,6 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
             }
         }
     }
-    raise_settle_event(world, scene, outcome);
 
     let countdown = countdown(&instance, outcome);
     let use_time =
@@ -130,11 +129,12 @@ pub fn settle(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
             players,
         },
     );
+    raise_settle_event(world, scene, outcome);
 
     schedule_countdown(world, scene, countdown);
 }
 
-/// `param1` is 1 on success; groups see it before the seam's notify, the official order.
+/// `param1` is 1 on success; official `settle` sends each player's notify before the groups hear.
 fn raise_settle_event(world: &mut World, scene: Entity, outcome: DungeonOutcome) {
     let evt = ScriptEvent {
         param1: i64::from(outcome == DungeonOutcome::Success),
@@ -257,7 +257,7 @@ mod tests {
     }
 
     #[test]
-    fn settle_raises_the_lua_event_before_emitting_dungeon_settled() {
+    fn settle_emits_dungeon_settled_before_raising_the_lua_event() {
         let mut harness = Harness::new();
         harness.enter(OWNER, FIGHT);
         harness.load_settle_group();
@@ -265,7 +265,7 @@ mod tests {
 
         pass(&mut harness, OWNER);
 
-        assert_eq!(harness.sequence(), ["7 settle 1", "DungeonSettled"]);
+        assert_eq!(harness.sequence(), ["DungeonSettled", "7 settle 1"]);
     }
 
     #[test]
@@ -282,7 +282,7 @@ mod tests {
         );
         harness.settle();
 
-        assert_eq!(harness.sequence(), ["7 settle 0", "DungeonSettled"]);
+        assert_eq!(harness.sequence(), ["DungeonSettled", "7 settle 0"]);
     }
 
     #[test]

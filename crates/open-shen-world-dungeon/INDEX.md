@@ -36,15 +36,16 @@ settle and its countdown.
   `DungeonCondition` and `checkDungeonResult`.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival).
-- `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify`, `EVENT_DUNGEON_ALL_AVATAR_DIE`, the
-  all-dead fail), `die_option` (revive at the newest way point with the hurt revive percent,
-  replay, cancel), `revives_left`, `ReviveState`, `DungeonDeath`, `DieOption`.
+- `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
+  wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the
+  hurt revive percent, replay, give up), `revives_used`, `revives_left`, `ReviveState`,
+  `DungeonDeath`, `DieOption`.
   - [ ] **In-game:** let the whole party fall in a domain; the revive prompt shows the remaining
     revives, and choosing revive brings the party back at the last activated way point with
     about a third of their HP.
   - [ ] **In-game:** let the whole party fall in a domain and choose to give up; the player
     returns to the entrance.
-- `src/settle.rs`: `settle` (the success revive, `EVENT_DUNGEON_SETTLE`, then `DungeonSettled`,
+- `src/settle.rs`: `settle` (the success revive, `DungeonSettled`, then `EVENT_DUNGEON_SETTLE`,
   then the countdown that quits everyone), `SettleResult`, `PlayerSettle`, `PlayerStats`,
   `DungeonOutcome`, `FailReason`.
   - [ ] **In-game:** clear a domain; the challenge-complete banner and the result screen show,
