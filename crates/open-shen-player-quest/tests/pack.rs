@@ -101,6 +101,17 @@ fn prologue_act_one_is_startable_but_for_the_trial_avatar_temples() {
     }
 }
 
+#[test]
+fn main_388_is_startable() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let found = startability(data.quest(), MainQuestId(388), &[]);
+
+    assert_eq!(found, Startability::Startable);
+}
+
 /// 20101's harp step is `INTERACT_GADGET`; its temple steps still grant a trial avatar.
 #[test]
 fn main_20101_waits_only_on_the_trial_avatars() {

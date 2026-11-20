@@ -7,7 +7,7 @@ use open_shen_types::{GroupId, Retcode, SceneId, Uid};
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{
     AreaState, ChangeLevelTag, FillCurAvatarEnergy, NotifyGroupLua, QuestLuaEvent,
-    RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
+    RefreshGroupMonster, RefreshGroupSuite, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
 };
 use crate::state::{QuestBook, QuestState};
 
@@ -59,6 +59,20 @@ pub(super) fn refresh_group_suite_random(
         suite: suites[pick as usize],
     };
     request(cx.world, refresh);
+    Ok(())
+}
+
+/// `params[0]` is the group alone; the world looks for it in the player's current scene.
+pub(super) fn refresh_group_monster(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let group_id = GroupId(ExecParams::of(exec).u32(0)?);
+
+    request(
+        cx.world,
+        RefreshGroupMonster {
+            uid: cx.uid,
+            group_id,
+        },
+    );
     Ok(())
 }
 
@@ -271,6 +285,36 @@ mod tests {
             refresh(133002285, 4),
         ]);
         assert_eq!(drawn, listed);
+    }
+
+    #[test]
+    fn refresh_group_monster_asks_for_the_group_in_params_0() {
+        let mut harness = Harness::new();
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            refresh_group_monster,
+            &["133004015"],
+        )
+        .unwrap();
+        let padded = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            refresh_group_monster,
+            &[" 133004015"],
+        );
+        let missing = run_exec(&mut harness, QUEST, MAIN, refresh_group_monster, &[]);
+
+        let refresh = RefreshGroupMonster {
+            uid: UID,
+            group_id: GroupId(133004015),
+        };
+        assert_eq!(harness.intents(), [format!("{refresh:?}")]);
+        assert!(matches!(padded, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 
     #[test]

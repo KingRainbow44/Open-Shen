@@ -36,6 +36,15 @@ pub struct RefreshGroupSuite {
 
 impl Intent for RefreshGroupSuite {}
 
+/// Official `Group::refreshAllMonsterInGroup` on a group of the player's current scene.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RefreshGroupMonster {
+    pub uid: Uid,
+    pub group_id: GroupId,
+}
+
+impl Intent for RefreshGroupMonster {}
+
 /// Official `execNotifyGroupLua`: a loaded group hears the quest start or end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotifyGroupLua {
