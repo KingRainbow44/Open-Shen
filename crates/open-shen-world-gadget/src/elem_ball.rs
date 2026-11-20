@@ -14,7 +14,7 @@ use open_shen_world_scene::movement::{valid_pos, valid_rot};
 use open_shen_world_scene::scene::players_in_scene;
 use tracing::{debug, warn};
 
-use crate::trifle::{DropOrigin, spawn_trifle};
+use crate::trifle::{DropOrigin, TRIFLE_LIFETIME, spawn_trifle};
 
 /// Official refuses an action that would make more balls than this.
 const MAX_BALLS: u32 = 20;
@@ -86,7 +86,7 @@ pub(crate) fn generate_elem_ball(
             reason: ActionReasonType::ABILITY,
         };
         for _ in 0..count {
-            spawn_trifle(world, &origin, ball, false);
+            spawn_trifle(world, &origin, ball, false, Some(TRIFLE_LIFETIME));
         }
     }
 

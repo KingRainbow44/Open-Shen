@@ -197,18 +197,20 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
             ..*origin
         };
         let fake = drop.landing == Landing::ShownInBag;
-        spawned.extend(spawn_trifle(world, &at, drop.item, fake));
+        let lifetime = Some(TRIFLE_LIFETIME);
+        spawned.extend(spawn_trifle(world, &at, drop.item, fake, lifetime));
     }
 
     spawned
 }
 
-/// Official `createTrifle` at exactly `origin.pos`; None for a gadget the excel lacks.
+/// Official `createTrifle` at `origin.pos`; None for an unknown gadget, kept without `lifetime`.
 pub fn spawn_trifle(
     world: &mut World,
     origin: &DropOrigin,
     item: ItemCount,
     fake: bool,
+    lifetime: Option<Duration>,
 ) -> Option<Entity> {
     let data = world.resource::<GameData>().0.clone();
     let gadget_id = gadget_of(&data, item.item);
@@ -266,7 +268,9 @@ pub fn spawn_trifle(
         return None;
     }
 
-    schedule_expiry(world, entity);
+    if let Some(lifetime) = lifetime {
+        schedule_expiry(world, entity, lifetime);
+    }
 
     Some(entity)
 }
@@ -308,10 +312,10 @@ fn unit(rng: &mut WorldRng) -> f32 {
     (rng.next_u32() >> 8) as f32 / (1u32 << 24) as f32
 }
 
-fn schedule_expiry(world: &mut World, trifle: Entity) {
+fn schedule_expiry(world: &mut World, trifle: Entity, lifetime: Duration) {
     let spec = TimerSpec {
         clock: Clock::Wall,
-        delay: TRIFLE_LIFETIME,
+        delay: lifetime,
         repeat: Repeat::Once,
         owner: trifle,
         callback: expire,
@@ -812,5 +816,19 @@ mod tests {
 
         fixture.harness.advance(Duration::from_secs(1));
         fixture.harness.assert_died_then_left(id);
+    }
+
+    #[test]
+    fn a_trifle_without_a_lifetime_outlives_the_default_one() {
+        let mut fixture = fixture();
+        let origin = fixture.origin();
+        let one = count(MORA, 1);
+        let trifle = spawn_trifle(&mut fixture.harness.world, &origin, one, false, None).unwrap();
+        fixture.harness.settle();
+
+        fixture
+            .harness
+            .advance(TRIFLE_LIFETIME + Duration::from_secs(1));
+        assert!(fixture.harness.world.get::<InScene>(trifle).is_some());
     }
 }

@@ -225,7 +225,7 @@ fn create(
                 reason: ActionReasonType::QUEST_ITEM,
             };
             let one = ItemCount { item, count: 1 };
-            spawn_trifle(world, &origin, one, false).ok_or("trifle spawn failed")?
+            spawn_trifle(world, &origin, one, false, None).ok_or("trifle spawn failed")?
         }
     };
 

@@ -594,7 +594,9 @@ Official 3.4 (`ChestComp::interact`, `DropUtils::dropAndSplitItems`, `Scene::dro
   `addItem` runs the item use). Official also raises `TrifleEvent` (watcher); not built.
 - Expiry: `TRIFLE_LIFETIME` on the wall clock, then dead and `VISION_DIE`, as official's timer
   callback. Official reads the lifetime from the gadget config's `timer.life_time` and keeps a
-  trifle with none; gadget configs are not read yet, so 600 s stands in (agent).
+  trifle with none; gadget configs are not read yet, so 600 s stands in (agent) for drops and
+  element balls. `spawn_trifle` takes the lifetime as `Option<Duration>`; 059's quest items pass
+  `None`, since their gadgets (Dvalin's tear, 70300038) have no timer.
 - Runtime only: trifles are never saved (official `TrifleComp` has no bin), so a relog or a
   world unload drops them.
 
