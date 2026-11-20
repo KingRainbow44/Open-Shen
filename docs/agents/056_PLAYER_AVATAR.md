@@ -532,8 +532,9 @@ pub fn set_trace(world: &mut World, plan: TracePlan);
   `AvatarDataNotify`: one info per owned skin in id order, its wearers in guid order, and every
   owned skin in the record list. Skins whose row has a use time type (an obfuscated field, value
   `USE_TIME_TYPE_LEY_LINE`) are kept without expiry until its meaning is recovered from the 7.2
-  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. A worn skin shows on
-  the field from the next scene entry: world-scene's look refresh covers costumes only.
+  client; `expire_time` is AstaPS's never-expiring value, 253402300799000. Whether a worn skin
+  shows on the field at all is unverified (the in-game check's job, and Open questions):
+  world-scene's look refresh covers costumes only, and `SceneWeaponInfo` carries no skin id.
 - Trace effects: `AvatarTraceEffectExcelConfigData` rows carry `avatarId` and `itemId`; the trace
   effect id is the item id. `unlock_trace_effect` adds to `Wardrobe` and sends
   `AvatarGainTraceEffectNotify`. `AvatarChangeTraceEffectReq { avatar_guid, trace_effect_id }`:
@@ -1175,6 +1176,16 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - Answered (human, "official init order; recover and build"): each active skill's proud skill at
   its current level (`skill_talent_map`) joins the `Talent` source in official `foreachMyTalent`
   order, written into the talent order under Skills and constellations.
+- Weapon skins on the field: AstaPS's 7.1 `SceneWeaponInfo` carries `weapon_skin_id` at field 11
+  and fills it on scene entry and in `AvatarEquipChangeNotify`; base and v72 lack it. Recover from
+  the 7.2 client whether its weapon model reads the skin from there; if so, the worn skin never
+  shows on the field until world-scene sends it. Not built here.
+- `AvatarWeaponSkinDataNotify` timestamp: AstaPS's 7.1 notify has a `uint64 timestamp` at field
+  20000 that base lacks. Recover from the 7.2 client whether it reads one and what it holds.
+- `WeaponSkinInfo.expire_time`: its meaning is not recovered; the year 9999 value is an agent
+  pick (AstaPS's), and how a `USE_TIME_TYPE_LEY_LINE` skin expires is unknown.
+- The use time type key: `OHIOEHOEJMI` holds the `USE_TIME_TYPE_*` enum in the 7.2 client but has
+  no recovered name, so 018 lists it to locate; the expiry above waits on both.
 
 ## Progress
 
@@ -1665,3 +1676,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
 - [11-20-2026] (13:45:00) Extra level not built: 6735/28743 are the special state pair, not
   `AvatarExtraLevelUpgradeReq`/`Rsp` (25701/5936), and no `AvatarInfo` field is known to carry
   the tier or caps, so it still waits on 009's open question 3 (Open questions updated).
+- [11-20-2026] (15:44:36) Review fixes on `feat/player-core-weapon-awaken-skins`: each skill's
+  level proud skill is now looked up at its level plus the group's `extra_levels`, as official
+  `ProudSkill`, so a constellation's +3 picks the raised row's `openConfig` and `paramList`;
+  `talent_sources` and `charge_deltas` take the depot id. Test
+  `a_talent_s_extra_levels_pick_the_raised_level_proud_skill`, seen failing first. The weapon
+  skin field look is reworded as unverified, and four weapon skin unknowns joined Open questions.

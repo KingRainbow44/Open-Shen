@@ -138,8 +138,8 @@ for 101 to 107 and 201 to 204 (agent); 146 (Invokation exp, `ITEM_VIRTUAL` in 7.
 recovered from the 7.2 data (069). `classify` reads those ids from the pack's `TribalReputation`
 rows, which 069 declares, and never hard-codes 319 to 324; a pack without the rows classifies
 them as `None`, reported as unknown (step 2 of `grant`). A material with `useOnGain` whose ops are
-all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE` or `ITEM_USE_GAIN_AVATAR` is
-`UsedOnGain` (054, 056); one with
+all `ITEM_USE_GAIN_NAME_CARD`, `ITEM_USE_UNLOCK_PROFILE_PICTURE`, `ITEM_USE_GAIN_AVATAR` or
+`ITEM_USE_ADD_WEAPON_SKIN` is `UsedOnGain` (054, 056); one with
 any other op still classifies as `None` (agent): the checks refuse it with `FAIL` and `grant`
 reports it unknown, rather than storing what official applies.
 
@@ -359,12 +359,13 @@ so the seam calls it once per line. Each plan names its check at the call site; 
    A target entity with no `PlayerUid` gets nothing and an `error!`.
 2. `classify` each; `None` goes to `unknown` with a throttled `warn!`.
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
-   profile picture, avatar card through 056's `gain_from_card` with the grant's reason), and
+   profile picture, avatar card through 056's `gain_from_card` with the grant's reason, weapon
+   skins through 056's `skin::unlock_weapon_skins`), and
    the line is used up to 1 for a `MATERIAL_AVATAR` card, then up to the row's `stackLimit`:
    `ItemUsed { item, count }` and the obtained report carry the used count. Official
    `autoUseItem` stores the remainder in the bag; here it is logged and reported lost (agent:
    nothing stores a `useOnGain` item yet, so the checks and `room_for` leave it no room). The
-   other on-gain ops (costume, flycloak, weapon skin, trace effect, talent material) are unbuilt
+   other on-gain ops (costume, flycloak, trace effect, talent material) are unbuilt
    and their materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
    assume for ops only a leaf understands, is not built either.
 4. `Applied`: `AdventureExp` calls `basic::add_exp` with the grant's reason, as official
@@ -834,7 +835,7 @@ Not built, so their items answer `ITEM_NOT_USABLE` until built or claimed:
   rows that do reach `UseItemReq` are the quest items 100145, 100146 and 100147 (`CUR_TEAM`, 0
   HP) and seven `MATERIAL_NOTICE_ADD_HP` items. Also `DEL_SERVER_BUFF`, `ADD_PERSIST_STAMINA`,
   `ADD_TEMPORARY_STAMINA`, `GAIN_AVATAR`, `GAIN_AVATAR_TALENT_MATERIAL`, `GAIN_COSTUME`,
-  `GAIN_FLYCLOAK`, `ADD_WEAPON_SKIN`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
+  `GAIN_FLYCLOAK`, `UNLOCK_AVATAR_TRACE`, `UNLOCK_PROFILE_PICTURE`,
   `ADD_AVATAR_EXTRA_PROPERTY`, `CHEST_SELECT_ITEM`, `GRANT_SELECT_REWARD`, `ADD_SELECT_ITEM`,
   `MAKE_GADGET`, `ADD_DUNGEON_COND_TIME`, `ADD_REGIONAL_PLAY_VAR`, `ADD_GADGET_CHAIN_LEVEL`, and
   the 7.2-only `SET_OPEN_STATE`, which 3.4's `internalUseItem` lacks.
@@ -1591,3 +1592,8 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   awaken step charged `awakenCosts` at the rank it starts from. The 3.4 single `item_guid` is not
   read. Tests listed above, seen failing first. Agent pick: a target listed among its own copies
   is `RET_FAIL`. In-game checks recorded unticked on `item/INDEX.md`.
+- [11-20-2026] (15:44:36) Review fixes on `feat/player-core-weapon-awaken-skins`: the awaken
+  handler sets `target_weapon_guid` and the wearer's `avatar_guid` only once the target is owned,
+  as official, so `ITEM_NOT_EXIST` answers both 0 and later refusals keep them; the material
+  refusal test now funds the Mora so only the material is short. Item model, step 3 and the
+  not-built list now count `ITEM_USE_ADD_WEAPON_SKIN` among the built on-gain ops.
