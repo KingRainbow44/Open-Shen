@@ -1003,10 +1003,6 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   behaviour, where each modifier's state is popped so invincible, lock HP, `NoHeal` and `Limbo`
   all clear on leave, or deliberately clear only invincible slot 1 and lock HP slot 0, which
   leaves `NoHeal` and `Limbo` held? Until answered: official, as built.
-- A monster or moving gadget whose `Abilities` wait on the `nonHumanoidMoveAbilities` key still
-  gets its init invokes, and each modifier change answers `AbilityInvocationFailNotify` ("no
-  ability config with hash AbilityHash(0)"). Mark such an entity `unseen_adds`, so those are
-  `Unseen` and logged only, or keep the fail notify? Until answered: kept.
 
 ## Progress
 
@@ -1379,3 +1375,6 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   (006's entry).
 - [11-20-2026] (06:25:01) Second review round on the same branch: 018's name map row for
   `DGMMHCBBEJK` no longer reads "if either", and the log lines above match what changed.
+- [11-20-2026] (11:40:00) Dropped the open question on monsters waiting for the
+  `nonHumanoidMoveAbilities` key: 7.2's `ECKEKIALKKH` is now read as that list, so 7.2 monsters get
+  their `Abilities` and the hash-0 fail notify no longer fires for them.
