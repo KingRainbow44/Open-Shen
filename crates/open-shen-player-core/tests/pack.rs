@@ -1,7 +1,8 @@
+use open_shen_player_core::avatar::props::depot_abilities;
 use open_shen_player_core::item::{ItemClass, classify};
 use open_shen_resources::formula::drop::reachable_items;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
-use open_shen_types::ItemId;
+use open_shen_types::{AbilityHash, ItemId, SkillDepotId};
 
 /// The common Mondstadt puzzle chest, whose drops include 1 to 3 star artifacts.
 const MONDSTADT_COMMON_CHEST: &str = "解谜低级蒙德";
@@ -35,4 +36,25 @@ fn every_item_a_common_mondstadt_chest_can_drop_classifies() {
     }
     assert!(artifacts > 0);
     assert!(unclassified.is_empty(), "{unclassified:?}");
+}
+
+#[test]
+fn the_elementless_travelers_get_their_normal_attack_ability() {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return;
+    };
+    let config = ResourcesConfig { path: pack.into() };
+    let data = ResourcePack::load(&config, &[Area::Avatar]).unwrap();
+
+    let aether = depot_abilities(data.avatar(), SkillDepotId(501));
+    assert_eq!(
+        aether,
+        [AbilityHash::of("Avatar_PlayerBoy_ExtraAttack_Common")]
+    );
+    let lumine = depot_abilities(data.avatar(), SkillDepotId(701));
+    assert_eq!(
+        lumine,
+        [AbilityHash::of("Avatar_PlayerGirl_ExtraAttack_Common")]
+    );
 }
