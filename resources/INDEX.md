@@ -32,6 +32,12 @@ Files the servers and their deployments read at run time: config, keys, compose 
     the same position.
   - [ ] **In-game:** with `PUBLIC_DOMAIN` set on a host whose DNS points at it, the patched client
     pointed at `https://<domain>` logs in.
+- `deploy-keys-override.yml`: Mounts the private key folder `OPEN_SHEN_KEYS` read-only at
+  `/keys` in sdk and dispatch and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there; added after
+  `deploy-compose.yml`.
+  - [ ] **In-game:** with a private key set in the layout of `keys/` exported as
+    `OPEN_SHEN_KEYS`, bring up the global stack with this override and one region with
+    `region-keys-override.yml`; the stock patch logs in and the avatar spawns.
 - `deploy.env.example`: The variables `deploy-compose.yml` reads; copied to `deploy.env`, which
   git ignores.
 - `dev-compose.yml`: The dev stack: node hosting the hub on a Unix socket in the `hub` volume,
@@ -44,6 +50,12 @@ Files the servers and their deployments read at run time: config, keys, compose 
     `http://127.0.0.1:8080` and log in; the avatar spawns. Then `docker compose -f
     resources/dev-compose.yml restart node` while in the world; walking continues and a second
     client can still log in afterwards.
+- `dev-keys-override.yml`: Mounts the private key folder `OPEN_SHEN_KEYS` read-only at `/keys` in
+  sdk, dispatch and gate and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there; added after
+  `dev-compose.yml`.
+  - [ ] **In-game:** with a private key set in the layout of `keys/` exported as
+    `OPEN_SHEN_KEYS`, bring up the dev stack with this override; the stock patch logs in and the
+    avatar spawns.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
 - `nats.conf`: The deployment NATS: client port 4222, monitoring on 8222, `max_payload` at the
@@ -63,6 +75,9 @@ Files the servers and their deployments read at run time: config, keys, compose 
   - [ ] **In-game:** logged in, `docker compose -p open-shen-eu -f resources/region-compose.yml
     --env-file resources/eu.env stop game-1`; the container stops within 100 s and the game log
     shows the players saved before exit.
+- `region-keys-override.yml`: Mounts the private key folder `OPEN_SHEN_KEYS` read-only at `/keys`
+  in `gate-1` and points `OPEN_SHEN__CRYPTO__KEYS_DIR` there; added after `region-compose.yml`,
+  and a copied gate needs its own line.
 - `region.env.example`: The variables `region-compose.yml` reads; copied to one `<region>.env`
   per region, which git ignores.
 - `registration-override.yml`: Opens sdk's registration page with the Turnstile site key and the
