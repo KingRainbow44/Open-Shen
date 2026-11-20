@@ -1767,3 +1767,10 @@ the design above, official is built:
   avatars' level, but the team entity holds it and neither list sees it, as `run_mixins` walks
   only the attacker and the defender. Gate with `OPEN_SHEN_TEST_PACK` set: fmt, clippy and
   `cargo test --workspace` (5464 passed) passed.
+- [11-19-2026] (21:30:00) Second review fixes on `fix/world-ability-7-2-damage-mixins`: the 7.2
+  mixin test gained a control, an unlisted name held in a modifier on either side still
+  recomputes. Correction to the entry above: `run_mixins` runs on the attacker, its
+  `canBeModifiedBy` gadget owners and the defender, none of which reaches the team entity; the
+  override sits in gallery 89305 (`GALLERY_TYPE_THE_GREY_LEVEL3`), whose
+  `AbilityGroup_TheGrey_AreaLevelOverride_Team` the pack does not define, so the team-entity
+  holder is inferred from the name.
