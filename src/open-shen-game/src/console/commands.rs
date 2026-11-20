@@ -1,5 +1,7 @@
 //! The stock command specs and their parsers.
 
+use open_shen_ecs::prelude::{Entity, GameData, World};
+use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_resources::NameKind;
 use open_shen_transport::admin::{
@@ -82,7 +84,41 @@ pub fn stock() -> Vec<CommandSpec> {
             target: TargetRule::Online,
             kind: SpecKind::Op(godmode),
         },
+        CommandSpec {
+            name: "openstate",
+            aliases: &[],
+            usage: "openstate <id> [value] | openstate all",
+            summary: "set an open state, or open every one",
+            node: Some("command.openstate"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(open_state),
+        },
     ]
+}
+
+/// `all` opens what the early quests would, so the rest of the game is reachable without them.
+fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<String>, String> {
+    let usage = || "usage: openstate <id> [value] | openstate all".to_owned();
+    if let [all] = args
+        && all == "all"
+    {
+        let data = world.resource::<GameData>().0.clone();
+        let ids: Vec<u32> = data.avatar().open_states.iter().map(|row| row.id).collect();
+        for &id in &ids {
+            open_state::set(world, player, OpenStateId(id), 1);
+        }
+        return Ok(vec![format!("opened {} open states", ids.len())]);
+    }
+
+    let (id, value) = match args {
+        [id] => (id.as_str(), "1"),
+        [id, value] => (id.as_str(), value.as_str()),
+        _ => return Err(usage()),
+    };
+    let id = id.parse().map_err(|_| usage())?;
+    let value = value.parse().map_err(|_| usage())?;
+    open_state::set(world, player, OpenStateId(id), value);
+    Ok(vec![format!("set open state {id} to {value}")])
 }
 
 fn op(op: admin_op::Op) -> AdminOp {
