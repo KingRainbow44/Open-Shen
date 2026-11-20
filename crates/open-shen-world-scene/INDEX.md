@@ -103,9 +103,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     afterwards (`SceneAreaWeatherNotify` at done, empty while no weather area is set).
 - `src/enter/membership.rs`: `ScenePresence`, `join_scene` (its `InfoHooks::joined` hooks run
   last, then the field's current avatar follows any `ActiveTeam` change they made),
-  `leave_scene`, `leave_world`, weapon id reservation.
+  `leave_scene`, `leave_world` (the rest get `WorldPlayerInfoNotify`, then
+  `SceneTeamUpdateNotify` without the leaver), weapon id reservation.
   - [ ] **In-game:** in co-op, the guest leaves; the host's party bar returns to four members and
     the guest's avatar vanishes.
+  - [ ] **In-game:** with two 7.2 clients, B kicks A, then A joins again and returns to its own
+    world; each time B's party list drops A's avatars at once.
 - `src/enter/mod.rs`: Enter module list and re-exports.
 - `src/enter/notify.rs`: `PlayerEnterSceneNotify`.
 - `src/enter/points.rs`: `check_point_reach` (any point of the scene's point file), `announce_point_unlock`, and the team revive spot:
@@ -213,8 +216,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
     stands in its place.
-- `src/team/notify.rs`: `SceneTeamUpdateNotify`, `PlayerEnterSceneInfoNotify`, and the
-  per-receiver `SyncTeamEntityNotify` builders.
+- `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
+  is in the world or its host is away, official `SceneTeam::isInMpMode`),
+  `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.
 - `src/testing.rs`: Test harness: a world from the real plugin, players, avatars, outbox reads.
 - `src/time.rs`: Game clock (one game minute per second), lock, pause, `set_game_time` and
   `force_set_game_time`, `ChangeGameTimeReq`, the hour timer and the 10 s time sync, and a new
