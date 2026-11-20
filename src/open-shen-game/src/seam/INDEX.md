@@ -180,9 +180,9 @@ and info hooks, and the moderation callout.
   set, and the daily task groups registered and unregistered through world-group's dynamic
   groups with the intent's revise level, the current avatar's energy filled to its max, the
   element change (world-combat's `zero_energy`, then player-core's `change_element`), the field
-  avatars revived at the hurt revive percent and refilled by `ReviveTeam`, and the talk exec's
-  transfer to a scene point under `TALK_EXEC_TRANSFER`;
-  `reaches_group` gives the talk exec the same group lookup. `RefreshGroupMonster` alone looks in
+  avatars revived at the hurt revive percent and refilled by `ReviveTeam` in whatever world the
+  player is in, and the talk exec's transfer to a scene point under `TALK_EXEC_TRANSFER`;
+  `reaches_group` and `own_world` give the talk execs the same lookups. `RefreshGroupMonster` alone looks in
   the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
   `REGISTER_DYNAMIC_GROUP` one then refreshing an active group to its init suite, unregister now

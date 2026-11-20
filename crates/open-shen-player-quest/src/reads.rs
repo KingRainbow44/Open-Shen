@@ -3,7 +3,7 @@
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid, Vec3};
 
-/// Reads answer "unknown" (the two checks yes) until the seam installs the world's.
+/// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
 pub struct WorldReads {
     /// The player's scene and current avatar position; `None` with no scene or mid-transfer.
@@ -23,6 +23,8 @@ pub struct WorldReads {
     pub cur_dungeon: fn(&World, Entity) -> Option<DungeonId>,
     /// Official `SceneScriptConfig::findDummyPointScriptConfig`: a named point's position.
     pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
+    /// Official `findScene`: the player stands in their own world; yes until installed.
+    pub own_world: fn(&World, Uid) -> bool,
 }
 
 impl Default for WorldReads {
@@ -37,6 +39,7 @@ impl Default for WorldReads {
             reaches_group: |_, _, _, _| true,
             cur_dungeon: |_, _| None,
             dummy_point: |_, _, _| None,
+            own_world: |_, _| true,
         }
     }
 }

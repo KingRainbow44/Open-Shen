@@ -187,7 +187,7 @@ fn unregister_daily_groups(world: &mut World, intent: UnregisterDailyTaskGroups)
 }
 
 /// Official `getPersonalScene`: a player's scenes, tags and clock live in their own world only.
-fn own_world(world: &World, uid: Uid) -> bool {
+pub(super) fn own_world(world: &World, uid: Uid) -> bool {
     world.resource::<WorldState>().owner == uid
 }
 

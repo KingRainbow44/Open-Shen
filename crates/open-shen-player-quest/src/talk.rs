@@ -268,20 +268,26 @@ fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecE
         .ok_or(ExecError::MissingParam { index: 1 })?;
     let scene_id = SceneId(params.u32(0)?);
     let uid = uid(cx.world, cx.player).ok_or(ExecError::Refused(Retcode::FAIL))?;
+    let reads = WorldReads::of(cx.world);
 
     let point = match name.trim().strip_prefix('[') {
         Some(placed) => {
+            if !tables(cx.world).scene().scenes.contains(scene_id) {
+                return Err(params.bad(0, "a scene"));
+            }
             let (pos, rot) = placed_point(placed).ok_or_else(|| params.bad(1, "a placed point"))?;
             ScenePoint::Placed { pos, rot }
         }
         None => {
-            let reads = WorldReads::of(cx.world);
             if (reads.dummy_point)(cx.world, scene_id, name).is_none() {
                 return Err(params.bad(1, "a dummy point of the scene"));
             }
             ScenePoint::Named(Arc::from(&**name))
         }
     };
+    if !(reads.own_world)(cx.world, uid) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
 
     let transfer = TransferToScenePoint {
         uid,
@@ -289,6 +295,7 @@ fn trans_scene_dummy_point(cx: &mut TalkCx, exec: &TalkExec) -> Result<(), ExecE
         point,
     };
     request(cx.world, transfer);
+
     Ok(())
 }
 
@@ -737,6 +744,23 @@ mod tests {
         ));
         assert!(matches!(unknown, Err(ExecError::BadParam { index: 1, .. })));
         assert!(matches!(broken, Err(ExecError::BadParam { index: 1, .. })));
+        assert!(harness.intents().is_empty());
+    }
+
+    #[test]
+    fn trans_scene_dummy_point_fails_on_an_unknown_placed_scene_or_outside_the_own_world() {
+        let mut harness = Harness::new();
+        let placed = "[3_13649:2191.674,211.988,-875.241]";
+
+        let unknown = run(&mut harness, trans_scene_dummy_point, &["9", placed]);
+        harness.world.insert_resource(WorldReads {
+            own_world: |_, _| false,
+            ..WorldReads::default()
+        });
+        let guest = run(&mut harness, trans_scene_dummy_point, &["3", placed]);
+
+        assert!(matches!(unknown, Err(ExecError::BadParam { index: 0, .. })));
+        assert!(matches!(guest, Err(ExecError::Refused(Retcode::FAIL))));
         assert!(harness.intents().is_empty());
     }
 

@@ -272,7 +272,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `rand_task.rs`: `RandTasks`, `reward_num` and `record_reward` (official `getRewardNum` and
   `updateRewardNum`, reset by the daily boundary); spawning and the reward cap are not built.
 - `reads.rs`: `WorldReads`, the location, level tag, gadget state, game clock, group scene,
-  current avatar on scene, group reach, current dungeon and dummy point reads the seam installs.
+  current avatar on scene, group reach, current dungeon, dummy point and own world reads the seam
+  installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
   per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
   `render_main_json` (one main's startability), `describe`.
@@ -290,7 +291,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   the running talk), `on_talk` (finish execs in data order, then the `COMPLETE_TALK` accepts and
   contents and `TalkFinished`), the `TALK_EXECS` table (quest and global vars, `SAVE_TALK_ID`,
   and `NOTIFY_GROUP_LUA`, `SET_GAME_TIME` and `TRANS_SCENE_DUMMY_POINT`, a named dummy point or
-  a 7.2 placed one, as world intents), `NpcTalkReq` (no scene `FAIL`,
+  a 7.2 placed one in the player's own world, as world intents), `NpcTalkReq` (no scene `FAIL`,
   the current avatar off it 103), the `COMPLETE_TALK` cond and contents, and the burst's
   `MetNpcIdListNotify` and `FinishedTalkIdListNotify`.
   - [ ] **In-game:** finish a talk whose finish execs notify a group (the 7.2 data has 38) or set
