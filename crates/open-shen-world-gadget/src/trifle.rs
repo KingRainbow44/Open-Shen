@@ -204,7 +204,7 @@ pub fn spawn_world_drops(world: &mut World, origin: &DropOrigin, drops: &[Landed
 }
 
 /// Official `createTrifle` at exactly `origin.pos`; None for a gadget the excel lacks.
-pub(crate) fn spawn_trifle(
+pub fn spawn_trifle(
     world: &mut World,
     origin: &DropOrigin,
     item: ItemCount,
