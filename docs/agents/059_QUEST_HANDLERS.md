@@ -484,7 +484,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `CUR_CLIMATE` | 0 | 0 | climate area, climate | fact `climates` | M5 | - |
 | `HISTORY_GOT_ANY_ITEM` | 0 | 0 | item id | 055 obtain history | M5 | GA |
 | `PLAYER_ENTER_REGION` | 0 | 0 | region id | fact `regions` | M5 | - |
-| `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, seconds | time var, wall clock | M5 | GA |
+| `TIME_VAR_GT_EQ` | 0 | 0 | main quest id, index, hours | time var, wall clock | M5 | GA |
 | `TIME_VAR_PASS_DAY` | 0 | 0 | main quest id, index, days | time var, 054 `DailyRules` | M5 | GA |
 | `ITEM_GIVING_FINISHED` | 2 | 26 | giving id | 060 giving | M5+ | GA |
 | `ITEM_GIVING_ACTIVED` | 0 | 643 | giving id | 060 giving | M5+ | - |
@@ -523,7 +523,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `OBTAIN_ITEM` | 468 | State | item id | 054 `ItemsObtained`, `ItemsLost`; 055 count | M5 | GA |
 | `QUEST_VAR_EQUAL` | 432 | State | index, value | quest var write (internal) | M5 | GA |
 | `QUEST_GLOBAL_VAR_EQUAL` | 320 | State | key, value | global var write (internal) | M5 | - |
-| `TIME_VAR_PASS_DAY` | 190 | State | index, days | time var timer (internal) | M5 | GA |
+| `TIME_VAR_PASS_DAY` | 190 | Event | main quest id, index; days in `param_str` | time var check timer (internal) | M5 | GA |
 | `INTERACT_GADGET` | 184 | Event | gadget id | `InteractGadget { gadget_id }` (048) | M5 | GA |
 | `TRIGGER_FIRE` | 145 | Event | `TriggerExcelConfigData` id | `GroupTrigger { trigger_id }` (046 `GroupTriggerFired`, scene, group and trigger name looked up as official `findSceneTriggerId`) | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 93 | State | level tag id | fact `level_tags` | M5 | - |
@@ -536,7 +536,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `QUEST_VAR_GREATER` | 31 | State | index, value | quest var write (internal) | M5 | GA |
 | `QUEST_STATE_NOT_EQUAL` | 20 | State | quest id, state | quest state change (internal) | M5 | GA |
 | `QUEST_GLOBAL_VAR_GREATER` | 16 | State | key, value | global var write (internal) | M5 | - |
-| `TIME_VAR_GT_EQ` | 13 | State | index, seconds | time var timer (internal) | M5 | GA |
+| `TIME_VAR_GT_EQ` | 13 | Event | main quest id, index; hours in `param_str` | time var check timer (internal) | M5 | GA |
 | `LEAVE_SCENE_RANGE_AND_ROOM` | 8 | State | room scene id | `LeaveQuestSceneRange`, `LeaveScene` | M5 | - |
 | `PLAYER_LEVEL_UP` | 8 | State | level | 054 `LevelUp` | M5 | GA |
 | `QUEST_VAR_LESS` | 7 | State | index, value | quest var write (internal) | M5 | GA |
@@ -609,7 +609,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | Type | 7.2 uses | Params | Effect | Stage | Ref |
 |---|---|---|---|---|---|
 | `ROLLBACK_QUEST` | 3996 | quest id | internal `RollbackParent` (official's dead avatar branch only moves the teleport) | M5 | GA |
-| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group id | intent `UnregisterDynamicGroup` | M5 | GA |
+| `UNREGISTER_DYNAMIC_GROUP` | 3431 | group list, optional delay flag | intent `UnregisterDynamicGroup` | M5 | GA |
 | `REFRESH_GROUP_SUITE` | 3020 | scene id, `group;suite` list | intent `RefreshGroupSuite` | M5 | GA |
 | `NOTIFY_GROUP_LUA` | 2833 | scene id, group id list | intent `NotifyGroupLua` per group | M5 | GA |
 | `ADD_QUEST_PROGRESS` | 1685 | progress id, count | internal `ContentUpdate` | M5 | GA |
@@ -626,28 +626,28 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `DEL_SCENE_TAG` | 278 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `ADD_SCENE_TAG` | 252 | scene id, tag id | intent `SetSceneTag` | M5 | A |
 | `INC_QUEST_VAR` | 244 | index, delta | internal | M5 | GA |
-| `INIT_TIME_VAR` | 220 | index | internal | M5 | GA |
+| `INIT_TIME_VAR` | 220 | key | internal | M5 | GA |
 | `UNLOCK_AVATAR_TEAM` | 197 | none | 057 `team::unlock` | M5 | - |
-| `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::set_map_area` | M5 | A |
-| `REGISTER_DYNAMIC_GROUP` | 173 | scene id, group id, suite | intent `RegisterDynamicGroup`; `QuestBook` record | M5 | GA |
+| `CHANGE_MAP_AREA_STATE` | 181 | map area id, state | 057 `scene_progress::change_map_area` | M5 | A |
+| `REGISTER_DYNAMIC_GROUP` | 173 | scene list, group list, optional revise level | intent `RegisterDynamicGroup` | M5 | GA |
 | `MODIFY_WEATHER_AREA` | 155 | `a;b` area ids, `1;0` states | intent `SetWeatherArea` per pair | M5 | - |
 | `SET_IS_GAME_TIME_LOCKED` | 130 | 0 or 1 | 054 `set_prop(IsGameTimeLocked)`; intent `LockGameTime` (039) | M5 | GA |
 | `UPDATE_PARENT_QUEST_REWARD_INDEX` | 95 | index | internal | M5 | - |
 | `UNLOCK_AREA` | 75 | scene id, area id | 057 `scene_progress::unlock_area` | M5 | GA |
 | `ROLLBACK_PARENT_QUEST` | 70 | none | internal, official `tryResetParentQuest` | M5 | GA |
-| `CLEAR_TIME_VAR` | 69 | index | internal | M5 | GA |
+| `CLEAR_TIME_VAR` | 69 | main quest id (0 its own), key | internal | M5 | GA |
 | `CHANGE_SCENE_LEVEL_TAG` | 58 | level tag id | intent `ChangeLevelTag` | M5 | - |
 | `GRANT_TRIAL_AVATAR` | 51 | trial avatar id | 056 `trial::grant(.., TrialGrant::Quest { main_quest })` | M5 | GA |
-| `UNHIDE_SCENE_POINT` | 46 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
+| `UNHIDE_SCENE_POINT` | 46 | scene id, point list | 057 `scene_progress::set_points_hidden` | M5 | - |
 | `SET_OPEN_STATE` | 34 | open state, value | 054 `open_state::set` | M5 | GA |
 | `DEL_PACK_ITEM_BATCH` | 23 | `id,count` list | 055 `check_cost` then `pay` | M5 | GA |
-| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` | 21 | group id | intent `RefreshGroupSuite` with `QuestSuite::Next` | M5 | - |
-| `REGISTER_DYNAMIC_GROUP_ONLY` | 17 | scene id, group id | intent `RegisterDynamicGroup` with no suite | M5 | - |
+| `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE` | 21 | `group,suite;group,suite` | intent `RefreshWorldQuestFlowSuite` per pair | M5 | - |
+| `REGISTER_DYNAMIC_GROUP_ONLY` | 17 | group list, optional revise level | intent `RegisterDynamicGroup`, no refresh | M5 | - |
 | `MODIFY_CLIMATE_AREA` | 14 | climate area id, climate | intent `SetClimateArea`; 039's executor only logs (blocked) | M5 | - |
 | `RANDOM_QUEST_VAR` | 14 | index, min, max | internal, `WorldRng` | M5 | GA |
 | `RANDOM_CLOSED_QUEST_VAR` | 11 | index, min, max | internal, `WorldRng` | M5 | - |
 | `REFRESH_GROUP_SUITE_RANDOM` | 9 | scene id, `group,suite,suite` list | intent `RefreshGroupSuite` with a suite drawn evenly | M5 | A |
-| `HIDE_SCENE_POINT` | 8 | scene id, point id | 057 `scene_progress::set_point_hidden` | M5 | - |
+| `HIDE_SCENE_POINT` | 8 | scene id, point list | 057 `scene_progress::set_points_hidden` | M5 | - |
 | `OPTIONAL_REVIVAL_TEAM` | 5 | hp percent | intent `ReviveAvatar` per dead team avatar | M5 | - |
 | `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
 | `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
@@ -690,8 +690,8 @@ Notes on the exec table (agent):
   move to revive instead of making it at once. 058's rollback refuses in multiplayer for
   single-mode quests.
 - `REFRESH_GROUP_SUITE` params are `scene id` and a `group,suite;group,suite` list; one intent per
-  pair. `REGISTER_DYNAMIC_GROUP` records `(scene, group, suite)` in `QuestBook.dynamic_groups`
-  before pushing; `UNREGISTER_DYNAMIC_GROUP` removes the record.
+  pair. The dynamic group execs record nothing: official saves no registration, so only the
+  begin execs a login rerun register again (see Progress, 11-20-2026 06:57:02).
 - `DEL_PACK_ITEM` with too few items removes what is held (official `subItem` clamps), so it runs
   `check_cost(Cost(vec![(item, min(held, count))]), QUEST_ACTION)` and `pay`; it never fails the
   exec. 055 has no remove primitive; every removal is this pair.
@@ -1477,3 +1477,59 @@ None.
 - [11-20-2026] (05:48:12) Review fixes: 046's `refresh_all_monsters` respawns only a dead
   current-suite monster and clears the dead record of every monster it brings back; the 388
   in-game check names step 38801 as the plot after the 1062 trigger.
+- [11-20-2026] (06:57:02) Slice B part 1 design on `feat/player-quest-slice-b-world`, each official
+  3.4 `PlayerQuestComp::execAction` unless marked recovered:
+  - Time vars (`time_var.rs`, official `ParentQuest` time vars): `INIT_TIME_VAR` sets key
+    `params[0]` (0 to 9, `QUEST_TIME_VAR_LEN`) of the exec's parent to now in unix seconds;
+    `CLEAR_TIME_VAR` erases key `params[1]` of parent `params[0]` (0 is the exec's own) and
+    notifies only when one went; both send the parent's whole map in
+    `QuestUpdateQuestTimeVarNotify` with `parent_quest_id` unset. The conds read the parent,
+    key and hours (`GT_EQ`) or reset days (`PASS_DAY`) from `params`; the contents read parent and
+    key from `params` and the amount from `param_str` (blank 0, unreadable matches, official
+    `isParamMatch`). An unset var or one set after now never holds. Days are reset boundaries
+    (player-core's `boundaries_crossed` over `DailyRules`, official `getTimeDay` with
+    `NextDayClock`). The contents move only on the check timer (official `refreshProgress` has no
+    time var case) and are only ever set to 1. The check timer (official
+    `tryStartCheckQuestTimeVarTimer`) repeats every 300 s and is never stopped; it starts on a
+    successful `INIT_TIME_VAR` and at login when a parent holds a time var; each pass updates the
+    contents, then accepts by both conds. Saved as `ParentQuestBin.time_vars_secs` (field 6),
+    kept while the parent is, sent in `ParentQuest.time_var_map`.
+  - Dynamic groups: `REGISTER_DYNAMIC_GROUP` pairs `,` lists of scenes and groups (trimmed,
+    unequal lengths refused), `params[2]` the revise level only with exactly three params; an
+    unknown scene is skipped, a dungeon or any scene but a world or room ends the list. Each
+    pair registers in the player's own world, then a loaded group refreshes to its init suite
+    (official `Group::refresh` with suite 0, chests cleared). `REGISTER_DYNAMIC_GROUP_ONLY` takes a
+    group list in the first group's scene and an optional revise level, no refresh.
+    `UNREGISTER_DYNAMIC_GROUP` takes a group list in the first group's scene; `params[1]` other
+    than 0 leaves a loaded group until it is out of range (official `is_force_unload` false),
+    anything else unloads at once. Official saves no registration: 058's `dynamic_groups` and
+    `DynamicGroupBin` are dropped, matching the human ruling of 046 (runtime state the quest
+    code issues again at login, through the begin execs the login refresh reruns).
+  - Map areas and points: `CHANGE_MAP_AREA_STATE` (a `MapAreaConfigData` row, any non-zero
+    state opens) through player-core's `change_map_area` and `MapAreaChangeNotify` (plan 057);
+    `HIDE_SCENE_POINT` and `UNHIDE_SCENE_POINT` (a scene and a `,` point list, one notify).
+  - `REFRESH_WORLD_QUEST_FLOW_GROUP_SUITE`: `group,suite;group,suite`, each group's scene from
+    `WorldReads::group_scene`, which must be a world or room scene or the list ends; a loaded
+    world quest flow group takes the suite, forced (046's `refresh_world_quest_flow_suite`).
+  - Recovered, each on its 3.4 sibling and the 7.2 data: `BATCH_SET_QUEST_VAR` (`,` lists of
+    indexes and values, each pair a `SET_QUEST_VAR` in order); `ITEM_NUM_EQUAL` content
+    (`ITEM_LESS_THAN` with `==`: set on a matching count change, recomputed on start);
+    `PRESENT_AT_SPECIFIC_SCENE` content (`LEAVE_SCENE` with the scene matched: set on entering
+    `params[0]`, or standing there on start).
+  - Not recovered, each with two readings left: `SET_MAP_LAYER_UNLOCK_STATE` (which field of the
+    7.2 map layer message carries layers, which scene's info, which notify in session),
+    `SET_IS_GAME_TIME_LOCKED_V2` (the 3.4 lock, or a per-quest locked list behind the 7.2
+    `GetGameTimeLockedQuestListRsp`), `DEL_SCENE_TEMP_RES` (no temp resource exists in the data
+    to delete), content `TIME_VAR_PASS_REFRESH_POLICY` (no 3.4 sibling, its policy ids
+    unexplained). `BATCH_SET_QUEST_VAR` writes past index 4 (7 mains) are refused as
+    `SET_QUEST_VAR`'s are: the 7.2 data uses quest vars up to index 18 against official's five.
+  - Tests: one per exec, cond and content, the time var save and login timer, player-core's
+    map area change, save and point list; world-group's register, unregister and flow suite
+    calls (046). In-game: map area 152 (70135), group 133004148 (427), flow suite of 133303011
+    (73014).
+- [11-20-2026] (06:57:02) Slice B part 1 built as designed above; every new test was seen failing
+  on a `todo!()` stub first. The 7.2 data has no `finishCondComb` or `failCondComb` for steps that
+  mix `PRESENT_AT_SPECIFIC_SCENE` or `ITEM_NUM_EQUAL` with other contents, so those take the
+  default combination. `QuestUpdateQuestTimeVarNotify` has no 7.2 command id yet, so the gate
+  drops it; login still carries the map. On the 7.2 pack, quest-report's mains blocked by an
+  unsupported type fell from 1845 to 823 and startable mains rose from 66 to 99.

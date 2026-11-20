@@ -1809,3 +1809,7 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-20-2026] (02:31:16) `time.rs`'s first login also locks the new owner's game time and weather
   (official `PlayerBasicComp::onFirstLogin` sets both locks), so the opening holds 07:18 and its
   weather until the Prologue's quest execs unlock them.
+- [11-20-2026] (06:58:34) 059's slice B: the scene seam's `GetMapAreaReq` answers with the world
+  owner's map areas (057's `MapAreas` over the rows), as official reads the host's
+  `PlayerSceneComp`. The dynamic group and flow suite execs cross through the quest seam into
+  046 only; nothing in the scene core changed.

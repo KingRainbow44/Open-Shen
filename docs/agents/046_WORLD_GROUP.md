@@ -1112,23 +1112,24 @@ pub struct PlayerEnteredRegion { pub uid: Uid, pub scene_id: SceneId, pub group_
 ```rust
 #[derive(Resource, Default)]
 pub struct DynamicGroups(BTreeMap<(SceneId, GroupId), DynamicEntry>);
-pub struct DynamicEntry { pub suite: Option<u32>, pub owners: BTreeSet<Uid>,
-    pub revise_level: u32 }
+pub struct DynamicEntry { pub owners: BTreeSet<Uid>, pub revise_level: u32 }
+pub enum Unload { Now, WhenOutOfRange }
 
 pub fn register_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId,
-    suite: Option<u32>) -> Result<(), GroupError>;
-pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId);
+    revise_level: u32) -> Result<(), GroupError>;
+pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, group: GroupId,
+    unload: Unload);
 ```
 
 - Registering marks the group loadable (validity rule 4) and loads it at once when its scene is
-  running and a player is in range; `suite` becomes the target suite. Unregistering drops the
+  running and a player is in range; a group not `dynamic_load` is skipped. Unregistering drops the
   owner; when no owner remains the group's save goes and the group unloads, as official
   `GroupsReplacementMgr::unregisterGroups` (`clearGroupBin` on the block, or a dungeon's seeds,
   then the group "marked unregister cleared" so its unload stores nothing), so the next
   registration loads it fresh. A `dynamic_load` group nobody holds is cleared the same way, as
   official clears every dynamic group it is asked to unregister (a login's daily reset finds no
   registration). No save stores a group marked unregister cleared (official `saveGroupToBin`).
-  Runtime only, as official: quest state re-registers on `PlayerPhase::Spawned` (058).
+  Runtime only, as official: nothing re-registers at login but the quest execs that rerun.
 - Daily task groups (060's `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`) are dynamic
   groups owned by the uid: `register_daily_task_groups(world, uid, scene, groups: &[GroupId],
   revise_level)` and `unregister_daily_task_groups(world, uid, scene, groups)` call the two
@@ -2144,3 +2145,15 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Not changed here: `on_member_died` and `record_left` still record deaths outside the
   current suite (plan 049's recorded choice), and `spawn_by_config` still keeps the record for
   `ScriptLib.CreateMonster` and `CreateGadget`.
+- [11-20-2026] (06:58:14) For 059's slice B dynamic group and flow suite execs, each test seen failing
+  first:
+  - `register_dynamic_group` takes the revise level instead of a suite, skips a group that is not
+    `dynamic_load`, and a duplicate only adds the owner (official `registerGroups`). A loaded
+    group marked unregister cleared is unloaded first, then the scene reloads it fresh.
+  - `unregister_dynamic_group` takes `Unload`: `WhenOutOfRange` (official `is_force_unload`
+    false) keeps a loaded group valid until it leaves range, saving nothing (`load.rs`).
+  - `refresh_world_quest_flow_suite` (official `Group::refreshWorldQuestFlowSuite`) moves a
+    loaded world quest flow group to a suite, `force` refreshing the current one too; any other
+    group is `GroupError::NotWorldQuestFlow`. The Lua `InitConfig` gained `sub_flow_type` (053).
+  - The quest seam refreshes a freshly registered loaded group to its init suite with chests
+    cleared (official `Group::refresh` from `REGISTER_DYNAMIC_GROUP`).

@@ -84,7 +84,7 @@ src/scene_progress/mod.rs    SceneProgress, ScenePoints, is_point_unlocked, reco
                              lock_point, unlock_point, set_point_hidden, is_area_unlocked,
                              unlock_area, unlock_scene, lock_scene, set_force, unlock_all
 src/scene_progress/marks.rs  MapMarks, mark_map
-src/scene_progress/map_area.rs  MapAreas, set_map_area, open_all
+src/scene_progress/map_area.rs  open_all
 src/scene_progress/persist.rs   SCENE_PROGRESS entry
 src/dungeon_records/mod.rs   DungeonRecords, check_enter, can_multi_enter, settle, weekly boss
 src/dungeon_records/persist.rs  DUNGEON_RECORDS entry
@@ -382,12 +382,10 @@ pub fn unlock_all(world: &mut World, player: Entity, scene: SceneId) -> UnlockCo
 
 ```rust
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
-pub struct MapAreas(BTreeSet<u32>);   // open map area ids (the fog of MapAreaConfigData)
+pub struct MapAreas(BTreeMap<u32, bool>);   // only the areas a quest changed, in mod.rs
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MapAreaState { Closed, Open }
-/// Quest exec `CHANGE_MAP_AREA_STATE`; sends `MapAreaChangeNotify` on a change.
-pub fn set_map_area(world: &mut World, player: Entity, map_area: u32, state: MapAreaState);
+/// Quest exec `CHANGE_MAP_AREA_STATE`: needs a row, notifies even when unchanged.
+pub fn change_map_area(world: &mut World, player: Entity, area: u32, open: bool) -> bool;
 /// Opens every `MapAreaConfigData` row (the map fog) with one `MapAreaChangeNotify`; returns
 /// how many opened. For 034's `unlockmap`.
 pub fn open_all(world: &mut World, player: Entity) -> u32;
@@ -902,3 +900,10 @@ None.
   `set_up_team` finds a trial current avatar and lets it lead a current team it is not listed
   in (official `setUpAvatarTeam` with `temp_avatar_guid_set_`); a removed leading trial
   avatar's `last_current` moves to the new lead, the team's first (`write_active_without`).
+- [11-20-2026] (06:58:34) Map areas for 059's `CHANGE_MAP_AREA_STATE`, as official `changeMapAreaInfo`
+  and `initMapAreaInfoOnLogin`, each test seen failing first: `MapAreas` holds only the areas a
+  quest changed, saved as `SceneProgressCompBin.map_areas` (field 2); `map_areas` lays them over
+  the `MistOpen` rows for login and `GetMapAreaRsp` (the world owner's, so a guest sees the
+  host's map); `change_map_area` needs a `MapAreaConfigData` row and sends `MapAreaChangeNotify`
+  to the world. `set_points_hidden` moves a list of points with one `ScenePointUnlockNotify` for
+  `HIDE_SCENE_POINT` and `UNHIDE_SCENE_POINT`. `open_all` is still not built.
