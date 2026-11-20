@@ -202,7 +202,7 @@ fn send_time_vars(world: &mut World, player: Entity, main: MainQuestId) {
     send(world, Recipient::Player(uid), notify);
 }
 
-/// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped; the first check is due now.
+/// Official `tryStartCheckQuestTimeVarTimer`: started once, never stopped, first check due now.
 fn start_check_timer(world: &mut World, player: Entity) {
     if world.get::<CheckTimer>(player).is_some() {
         return;

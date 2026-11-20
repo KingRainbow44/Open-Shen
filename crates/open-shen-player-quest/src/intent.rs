@@ -36,7 +36,7 @@ pub struct RefreshGroupSuite {
 
 impl Intent for RefreshGroupSuite {}
 
-/// Official `registerGroups` in the player's own world, then for `Refresh` a loaded group's `refresh`.
+/// Official `registerGroups` in the own world; `Refresh` then refreshes a loaded group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RegisterDynamicGroup {
     pub uid: Uid,
