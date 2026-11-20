@@ -35,7 +35,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
   card (with `UnlockNameCardNotify`) or the picture, is reported obtained and never stored.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows
-    and the profile page lists the card as unlocked.
+    and, in the same session, the profile page lists the card as unlocked (after a relog it waits
+    on the 7.2 `GetAllUnlockNameCardReq` command id).
   - [ ] **In-game:** on a pack with `Server/ReliquaryMainStatWeight.json` and
     `Server/ReliquarySubStatWeight.json`, open a common Mondstadt chest (drop tag `解谜低级蒙德`);
     it opens, Mora, the materials and a 1 to 3 star artifact reach the bag, and the artifact's

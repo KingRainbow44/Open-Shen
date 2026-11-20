@@ -60,8 +60,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
     worn and listed as unlocked.
   - [ ] **In-game:** change the signature, name card and birthday in the profile page; each change
     is shown after reopening the page and after a relog.
-  - [ ] **In-game:** log in on an account made before profile pictures were unlocked; the profile
-    shows the traveler's picture and every owned avatar's picture is selectable.
+  - [ ] **In-game:** once the protocol repository maps the 7.2 `GetProfilePictureDataReq`/`Rsp`
+    and the `SetPlayerHeadImageReq` picture id, log in on an account made before profile pictures
+    were unlocked; the profile shows the traveler's picture and every owned avatar's picture is
+    selectable.
 - `props.rs`: `PlayerProp`, `PropOwner`, `PlayerProps`, `StaminaRules`, `set_prop`, `prop` (currency
   props from the item stacks, debt props from `CurrencyDebt`), `all_props`, `is_open`, `add_stamina_limit`, `queue_currency_notify`,
   the batched `PlayerPropNotify` react system and its per-player flush.

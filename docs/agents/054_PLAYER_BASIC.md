@@ -234,7 +234,7 @@ obfuscated `FBFBNKHLFAO` through a serde alias until 018's name map names it `un
 its values name themselves, `PROFILE_PICTURE_UNLOCK_BY_*`).
 
 ```rust
-/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 notifies are unmapped.
+/// Every row of `kind` whose `unlockParam` is `param`; silent, the 7.2 client asks for them.
 pub fn unlock_pictures(world: &mut World, player: Entity, kind: ProfilePictureUnlockType, param: u32);
 ```
 
@@ -245,10 +245,16 @@ save made before these existed (agent, like the default name card): the `ByDefau
 owned avatar's `ByAvatar` rows here, each finished parent's in 058. `ByCostume` waits on 056's
 wardrobe. A head image whose picture is 0 wears the head avatar's unlocked `ByAvatar` picture at
 each `PlayerCard` rebuild, so the born traveler's picture is worn, and `SetPlayerHeadImageReq`
-wears the chosen avatar's. Not built: the login list of unlocked pictures and the unlock notify (no
-7.2 message is mapped for either), and asking for a picture by id (the 7.2 request is unrecovered
-and base `SetPlayerHeadImageReq` has no `profile_picture_id`), so no locked picture can be asked
-for yet.
+wears the chosen avatar's. The 7.x client does not take a pushed list: it asks with
+`GetProfilePictureDataReq`, and `GetProfilePictureDataRsp.special_profile_picture_list` holds only
+the unlocked `ByItem`, `ByCostume` and `ByParentQuest` pictures, the client working out `ByAvatar`
+and `ByDefault` from the roster (Starlight (kitkat-multiverse), its profile cosmetic service and
+social module; AstaPS maps 7.2 `GetProfilePictureDataReq` 21795 and `GetProfilePictureDataRsp`
+27386). A picture is chosen by `profile_picture_id` (Starlight-Protocol V70
+`SetPlayerHeadImageReq`, field 4). Not built: neither message is in base, and base
+`SetPlayerHeadImageReq` has no `profile_picture_id`, so the list handler (`Profile.pictures`
+filtered to those three kinds, registered by message type) and the picture path that refuses a
+locked picture wait on the protocol repository.
 
 A `useOnGain` name card item (`ITEM_USE_GAIN_NAME_CARD`) unlocks its own item id as a name card
 when 055's `grant` adds it (official `internalUseItem`), with `UnlockNameCardNotify`; the
@@ -1603,7 +1609,14 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   head image wears the head avatar's picture when none is worn, and `SetPlayerHeadImageReq` wears
   the chosen avatar's; a `useOnGain` name card item unlocks its card with `UnlockNameCardNotify`.
   Not built: `ByCostume` (056 has no wardrobe), the friendship level 10 card (056 has no fetter
-  rewards; it will arrive through the same grant), the login list of unlocked pictures and the
-  unlock notify (no 7.2 message mapped for either), and asking for a picture by id (the 7.2
-  `SetPlayerHeadImageReq` is unrecovered, base has no `profile_picture_id`), so no locked picture
-  can be refused yet. In-game check recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
+  rewards; it will arrive through the same grant), `GetProfilePictureDataReq`/`Rsp` (the client's
+  request for its special picture list; not in base) and asking for a picture by id (base
+  `SetPlayerHeadImageReq` has no `profile_picture_id`), so no locked picture can be refused yet.
+  The name card list after a relog waits on the 7.2 command id of `GetAllUnlockNameCardReq`. In-game check recorded unticked on `profile.rs` in `src/basic/INDEX.md`.
+- [11-19-2026] (22:45:00) Review fixes (`fix/player-core-profile-pictures`): the picture design
+  names the 7.x `GetProfilePictureDataReq`/`Rsp` and the `profile_picture_id` request instead of a
+  login list and unlock notify; neither is in base, so both are protocol follow-ups, as is the 7.2
+  command id of `GetAllUnlockNameCardReq`, which a relogged client needs to list its name cards.
+  036's `PlayerBrief` gains `head_picture_id` and 066's briefs carry it, so friends see the worn
+  picture; 055's `useOnGain` grant emits `ItemUsed`. The `profile.rs` and `grant.rs` in-game checks
+  name what they wait on.
