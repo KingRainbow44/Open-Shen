@@ -141,7 +141,8 @@ monster weapons and the monster death pipeline.
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
-  gatherer first, then dead and gone with `VISION_DIE`), the respawn timer and the load-time
+  gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
+  only, as the load) and the load-time
   refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`).
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
