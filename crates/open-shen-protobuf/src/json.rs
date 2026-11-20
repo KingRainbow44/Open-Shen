@@ -313,11 +313,13 @@ mod tests {
                 MessageDescriptor {
                     name: Cow::Borrowed("Sample"),
                     command: None,
+                    shared: false,
                     fields: Cow::Owned(sample),
                 },
                 MessageDescriptor {
                     name: Cow::Borrowed("Entry"),
                     command: None,
+                    shared: false,
                     fields: Cow::Owned(entry),
                 },
             ]),

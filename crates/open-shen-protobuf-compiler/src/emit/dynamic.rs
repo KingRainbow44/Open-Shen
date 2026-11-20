@@ -36,6 +36,7 @@ pub(crate) fn emit_descriptor_set(
             None => "::core::option::Option::None".to_owned(),
         };
         w.line(format!("command: {command},"));
+        w.line(format!("shared: {},", message.role == Role::Shared));
         w.open("fields: ::std::borrow::Cow::Borrowed(&[");
         for (index, field) in message.fields.iter().enumerate() {
             let (number, mask) = wire_of(schema, numbering, id, index);

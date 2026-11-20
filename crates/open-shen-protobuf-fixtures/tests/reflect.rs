@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use open_shen_protobuf::Message;
-use open_shen_protobuf::reflect::{Numbering, encode_dynamic};
+use open_shen_protobuf::reflect::{DynamicMessage, Numbering, encode_dynamic, merge_dynamic};
+use open_shen_protobuf::{Message, Reader};
 use open_shen_protobuf_fixtures::game::combat_invoke_entry::CombatData;
 use open_shen_protobuf_fixtures::game::misc_notify::Pick;
 use open_shen_protobuf_fixtures::game::scene_entity_info::{Entity, Motion};
@@ -11,7 +11,9 @@ use open_shen_protobuf_fixtures::game::{
     PingRsp, QueryRegionRsp, SceneEntityAppearNotify, SceneEntityInfo, TreeNode, TreeNotify,
     Vector,
 };
-use open_shen_protobuf_fixtures::{Command, DESCRIPTORS, Packet, StandaloneRef, Version};
+use open_shen_protobuf_fixtures::{
+    Command, DESCRIPTORS, MessageKind, Packet, StandaloneRef, Version,
+};
 
 /// `(Avatar, 1)` in the neutral layout.
 const AVATAR_ONE: u32 = 0x0800_0001;
@@ -268,4 +270,37 @@ fn reflective_encode_matches_the_compiled_codec_for_non_command_messages() {
             "{version:?}"
         );
     }
+}
+
+#[test]
+fn shared_message_unknown_fields_cross_the_reflective_base_path_raw() {
+    // Vector: x 1.0, unknown 9 = 7. v99 numbers `pos` 1 and `entity_list` 2, base 2 and 1.
+    let vector = [0x0d, 0, 0, 0x80, 0x3f, 0x48, 0x07];
+    let v99 = [&[0x12, 9, 0x0a, 7][..], &vector].concat();
+    let base = [&[0x0a, 9, 0x12, 7][..], &vector].concat();
+    let index = SceneEntityAppearNotify::descriptor().1;
+
+    let mut dynamic = DynamicMessage::default();
+    merge_dynamic(
+        &numbering(Version::V99),
+        index,
+        &mut dynamic,
+        &mut Reader::new(&v99),
+    )
+    .expect("decodes");
+    let base_numbering = Numbering {
+        set: &DESCRIPTORS,
+        entity_id_shift: None,
+        origin: 0,
+    };
+    let mut tunnel = Vec::new();
+    encode_dynamic(&base_numbering, index, &dynamic, &mut tunnel);
+    assert_eq!(tunnel, base);
+
+    let packet = Packet::decode_base(MessageKind::SceneEntityAppearNotify, &tunnel).unwrap();
+    let mut compiled = Vec::new();
+    Version::V99.encode(&packet, &mut compiled).unwrap();
+    assert_eq!(compiled, v99);
+    let notify = SceneEntityAppearNotify::try_from(packet).unwrap();
+    assert_eq!(reflective(&numbering(Version::V99), &notify), v99);
 }
