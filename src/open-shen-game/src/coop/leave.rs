@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     PlayerQuitFromMpNotify, SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
-use open_shen_world_scene::world::{WorldMode, notify_mp_mode, set_mode};
+use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
 use super::chat::{Hint, hint};
@@ -149,9 +149,17 @@ fn quit_now(world: &mut World, host: Uid) {
     send(world, host, reconnect);
 }
 
-/// After `uid` left the world `key`: a guest leaving is `PlayerLeftWorld` and a chat line.
+/// After `uid` left `key`: a guest is `PlayerLeftWorld` and a chat line, the owner single mode.
 pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
-    if key.kind != WorldKind::Big || key.owner == uid {
+    if key.kind != WorldKind::Big {
+        return;
+    }
+    // The idle world is reused on the owner's next login, so it must not wake up multiplayer.
+    if key.owner == uid {
+        world.remove_resource::<QuitMpPending>();
+        if world.contains_resource::<WorldState>() {
+            set_mode(world, WorldMode::Single);
+        }
         return;
     }
 
@@ -344,6 +352,18 @@ mod tests {
         assert!(testing::sent(&mut world).is_empty());
         leave(&mut world, &registry, GUEST);
         assert_eq!(world.resource::<WorldState>().mode, WorldMode::Multi);
+    }
+
+    #[test]
+    fn the_lone_host_leaving_turns_its_world_single_and_drops_a_pending_quit() {
+        let (registry, mut world) = host_and_guests(&[]);
+        world.insert_resource(QuitMpPending);
+
+        let sent = leave(&mut world, &registry, HOST);
+
+        assert!(sent.is_empty());
+        assert_eq!(world.resource::<WorldState>().mode, WorldMode::Single);
+        assert!(!world.contains_resource::<QuitMpPending>());
     }
 
     #[test]
