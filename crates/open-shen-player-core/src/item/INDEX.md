@@ -128,7 +128,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   - [ ] **In-game:** sprint until the stamina wheel is half empty, eat a stamina dish (108034);
     the wheel rises by 40 and the dish shows a five minute cooldown.
   - [x] **In-game:** use two Fragile Resin; resin rises by 120 and two leave the bag.
-  - [ ] **In-game:** eat a Sweet Madame with an injured avatar; HP rises.
+  - [x] **In-game:** eat a Sweet Madame with an injured avatar; its HP bar rises, up to max HP.
+  - [ ] **In-game:** eat a Sweet Madame on an avatar missing more than 22% of max HP plus 1200;
+    its HP bar rises by exactly 22% of max HP plus 1200.
 - `weapon.rs`: Weapon upgrade math (food exp, Mora, the wasted food refusal, level walk, returned
   ores) and official `checkWeaponUpgradeAndReturnItems`, `weaponPromote`: `check_upgrade` (a
   missing target `ITEM_NOT_EXIST`; the target, a repeat, a stranger's or an `enhanceRule` food
