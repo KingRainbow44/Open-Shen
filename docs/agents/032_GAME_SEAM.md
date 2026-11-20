@@ -1555,3 +1555,9 @@ None.
   which official 3.4 lacks and so answers -1. Unit tested: one case per branch. The monster
   pathing check now looks for an unanswered unknown cmd 6111 instead of `ToTheMoonQueryPathReq`
   by name.
+- [11-20-2026] (08:39:05) On `fix/proto-v72-batch-3`: 009 maps `ToTheMoonQueryPathReq` to 6111
+  on 7.2, and base gained its 7.2 option `FIRST_CAN_GO` (2) and `destination_pos_list` (7.2
+  field 10), which official 3.4 lacks. `pathfinding.rs` answers that option like `QueryPathReq`'s
+  `FIRST_CAN_GO`: a straight line to the first listed destination, or 6002
+  `RETCODE_PATHFINDING_DESTINATION_NOT_EXIST` on an empty list. Unit tested: both branches. The
+  monster pathing check now looks for each 6111 request answered on 6156 by `query_id`.

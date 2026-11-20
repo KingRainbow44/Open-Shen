@@ -957,9 +957,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   number change; those were left out of the commit.
 - [11-20-2026] (08:10:39) `fix/proto-v72-batch-3`, from static analysis of the 7.2 client unless
   said otherwise; each mapping's evidence is in `overrides.json`.
-  - `ToTheMoonQueryPathReq` is 6111: all nine base fields mapped, the repeated Vector and repeated
-    int32 stay out (no base field). The pathfinding seam already answers it like
-    `QueryPathReq`, so no handler change.
+  - `ToTheMoonQueryPathReq` is 6111: nine of base's ten fields mapped (`use_full_neighbor` has no
+    7.2 field; the class's only bool is `refined` at 7), the repeated Vector and repeated int32
+    stay out (no base field). The pathfinding seam already answers it like `QueryPathReq`, so no
+    handler change.
   - `QueryPathReq.OptionType` 3 is `OPTION_FIRST_CAN_GO_SUCCESS_ONLY` (the 7.2 version dump),
     added to base. Official 3.4 lacks it; the seam still answers it `FAIL`.
   - `QuestUpdateQuestTimeVarNotify` has no 7.2 cmd id: every cmd id getter of the 7.2 client has
@@ -976,14 +977,29 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
     `WatcherEventTypeNotify` 27620, `DestroyMaterialReq` 26446, and the empty
     `GetWidgetSlotReq` 20085, `PersonalLineAllDataReq` 23596, `GetAllActivatedBargainDataReq`
     26676, `GetRegionSearchReq` 29966, `ReunionBriefInfoReq` 4610 and `GetHomeExchangeWoodInfoReq`
-    4386. Base gained the character screen's `GetAvatarRecommendationReq` 9775 (the dump's name)
-    and `GetReliquaryRecommendationReq` 4111 (an Open Shen name; its response is 9326), so the
-    026 check that the character screen drops no frame as undecodable can pass.
-  - Named but not mapped, base lacks them: `UiSettingInputTypeNotify` 1419,
-    `GetBeyondPlayerSocialInfoReq` 6368, `QuestQuickLaunchReq` 20326, `GetShopBatchReq` 24181,
-    `GetBeyondPlayerInfoReq` 25656 and `AnecdoteGetDataReq` 29625 (named by AstaPS or the dump;
-    not checked against the client). AstaPS names alone, left unmapped: 346, 498, 3966, 9546
-    and 28799.
+    4386.
+  - Gaps base lacks in those: `EntityForceSyncReq` 25153 field 13 (`parent_quest_id` in the dump
+    and Starlight-Protocol's 7.0; two of three captured frames carry it), and `QuestTransmitReq`
+    8227 uint32 field 2 (`template_loading_id` in Starlight-Protocol's 7.0 and AstaPS) and bool
+    field 13. They enter base under the Base gaps rule when 032 or 059 needs them.
+  - Named but not mapped, base lacks them: the character screen's `GetAvatarRecommendationReq`
+    9775 (the dump's name) and a reliquary recommendation request 4111 (unnamed; its response is
+    9326), so 026's check that the character screen drops no frame as undecodable stays open on
+    them; `UiSettingInputTypeNotify` 1419, `GetBeyondPlayerSocialInfoReq` 6368,
+    `QuestQuickLaunchReq` 20326, `GetShopBatchReq` 24181, `GetBeyondPlayerInfoReq` 25656 and
+    `AnecdoteGetDataReq` 29625 (named by AstaPS or the dump; not checked against the client).
+    AstaPS names alone, left unmapped: 346, 498, 3966, 9546 and 28799.
   - Unnamed: 9194 (one entity id, sent by an ability mixin with no 6.7 counterpart found), 1591,
     2280, 3385, 3486, 4639, 4918, 5315, 5863, 7253, 9469, 9526, 22134, 22361, 23630, 23788, 25332,
     28013 and 28563.
+- [11-20-2026] (08:39:46) Review fixes on `fix/proto-v72-batch-3`:
+  - The 7.2 `ToTheMoonQueryPathReq` option enum has `OPTION_FIRST_CAN_GO` (2), which base and
+    official 3.4 lacked, and its only repeated Vector, at 10, is taken to hold that option's
+    candidates (guessed from the shape). Base gained `OPTION_TYPE_FIRST_CAN_GO` and
+    `destination_pos_list` (an Open Shen name, guessed, in `names.toml`), mapped to 10; the
+    repeated int32 at 13 stays out. The seam (032) answers option 2 like `QueryPathReq`'s
+    `FIRST_CAN_GO`: a straight line to the first listed destination, 6002 on an empty list.
+  - `GetAvatarRecommendationReq` and the reliquary recommendation request left base and v72 under
+    the Base gaps rule, since no current plan handles them; base command ids 1736 and 1737 stay
+    reserved in the lock.
+  - The `ChangeGameTimeReq` in-game check names its trigger, the Paimon menu clock's time slider.
