@@ -63,7 +63,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
     notice shows and nothing is picked up.
   - [ ] **In-game:** at adventure rank 60, grant 100 adventure exp through a command; Mora rises
     by 1000 and the pickup popup lists it as converted.
-  - [ ] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a
+  - [x] **In-game:** with a four-avatar field team, grant 1000 of item 101 (avatar exp) through a
     command; each of the four gains 1000 exp in its details, an avatar off the team gains none.
   - [ ] **In-game:** finish the born screen with a fresh account and open the weapon tab of the
     bag; the Dull Blade is listed at level 1 and shown as equipped by the traveler.
@@ -109,7 +109,7 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   calls 054's `resin::on_changed`.
 - `persist.rs`: `ITEMS`, the `player-core/items` entry: stacks, weapons, artifacts, the item
   history, the cooldowns and the currency debt; trial gear is not saved.
-  - [ ] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
+  - [x] **In-game:** obtain an artifact, note its main and sub stats, log out, wait for the save,
     log in; the bag shows the same artifact with the same stats.
   - [x] **In-game:** grant Mora, log out, wait for the save, log in again; the bag shows the same
     Mora count.
@@ -124,9 +124,9 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `roll_power_up` (official `randomPowerUpRate`, 1 when no row is weighted), `upgrade`, the
   `ReliquaryUpgradeReq` handler and the `RelicUpgraded` event; a worn artifact's avatar props are
   rebuilt.
-  - [ ] **In-game:** level an artifact from +0 to +4 with Sanctifying Unction; the result screen
+  - [x] **In-game:** level an artifact from +0 to +4 with Sanctifying Unction; the result screen
     shows +4 and one sub stat added or raised, never the main stat, and the Mora shown is spent.
-  - [ ] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
+  - [x] **In-game:** feed an artifact with another artifact; the fed one leaves the bag and the
     level bar rises.
 - `stacks.rs`: `ItemStacks`, `Stack`, `ItemHistory` (`contains`), `count`, `CurrencyDebt`,
   `set_debt` (the console's debt props), and `Currency` with its item ids, props, debt props, and
@@ -155,13 +155,13 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   weapon's avatar props and scene info are rebuilt.
   - [x] **In-game:** level a five-star weapon with one Mystic Enhancement Ore; it shows level 7
     and 1000 Mora is spent.
-  - [ ] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade
+  - [x] **In-game:** level a weapon with enhancement ores past its cap; the cost the upgrade
     screen previewed is what is spent, and the overflow returns as enhancement ores in the result
     popup.
   - [x] **In-game:** feed a weapon with a spare Dull Blade; the blade leaves the bag and the
     level bar rises.
   - [x] **In-game:** lock a weapon, then try to use it as enhancement material; it cannot be
     selected, or the upgrade is refused.
-  - [ ] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
+  - [x] **In-game:** ascend a weapon at its level cap with the materials; the cap shown rises, the
     materials and Mora leave the bag, and the worn weapon's base ATK on the attributes page
     rises.

@@ -44,7 +44,7 @@ the avatar save part and the avatar login notifies.
   - [x] **In-game:** level an avatar with Hero's Wit in the character screen; the level and exp
     bar rise to what the preview showed, Mora drops by a fifth of the exp, and the books leave the
     bag.
-  - [ ] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
+  - [x] **In-game:** ascend an avatar at its level cap; the cap shown rises to the next one, the
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
@@ -107,7 +107,7 @@ the avatar save part and the avatar login notifies.
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.
   - [ ] **In-game:** finish the born screen with a fresh account; the client leaves the loading
     screen and the traveler's talents page shows the normal attack at level 1.
-  - [ ] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents
+  - [x] **In-game:** raise an avatar's normal attack talent with its books and Mora; the talents
     page shows level 2 and the materials and Mora leave the bag.
   - [x] **In-game:** unlock an avatar's first three constellations; the constellation screen
     lights each one, and after the third the boosted talent shows +3 on the talents page.

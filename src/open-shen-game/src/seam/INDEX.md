@@ -32,7 +32,7 @@ and info hooks, and the moderation callout.
     with a full HP bar, not empty or missing, and the guest sees the host's the same way.
   - [ ] **In-game:** in co-op, the guest joins; both party bars show the other player's avatar
     with its level, and opening the co-op party view shows that avatar's details.
-  - [ ] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
+  - [x] **In-game:** ascend the on-field avatar to ascension 1; its first passive talent shows as
     unlocked on the talents page without a relog.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
@@ -267,7 +267,7 @@ and info hooks, and the moderation callout.
   included). `ChangeTeamNameReq` goes straight to player-core's `rename`.
   - [ ] **In-game:** with two avatars owned, open the party setup screen, put both in team one
     and confirm; both join the field and the chosen one leads.
-  - [ ] **In-game:** switch a party member with the number keys; the avatar on the field changes,
+  - [x] **In-game:** switch a party member with the number keys; the avatar on the field changes,
     and a second press within a second is refused.
   - [ ] **In-game:** set up team two, then pick it on the party setup screen; its first avatar
     takes the field, and the choice survives a relog.
