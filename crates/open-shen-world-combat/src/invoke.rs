@@ -1,0 +1,184 @@
+//! The `CombatInvocationsNotify` arguments official 3.4 stores state from.
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::combat_invoke_entry::CombatData;
+use open_shen_proto::game::{CombatInvokeEntry, EntityClientExtraInfo, SceneEntityInfo};
+use open_shen_types::{EntityCategory, EntityId, Vec3};
+use open_shen_world_scene::entity::EntityKind;
+use open_shen_world_scene::ids::entity_by_id;
+use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
+
+/// Official `Entity::skill_anchor_position_`, returned in the entity's authority info.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct SkillAnchor(pub Vec3);
+
+/// Official `Monster::attack_target_id_`; nothing reads it yet.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackTarget(pub EntityId);
+
+/// `SET_ATTACK_TARGET`: cached on a monster whoever sent it; 039 forwards it under authority.
+pub(crate) fn on_set_attack_target(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    let forward = InvokeVerdict::Forward { about: None };
+    let CombatData::SetAttackTarget(info) = &entry.combat_data else {
+        return forward;
+    };
+    let Some(monster) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id)) else {
+        return forward;
+    };
+
+    let kind = world.get::<EntityKind>(monster).map(|kind| kind.0);
+    if kind == Some(EntityCategory::Monster) {
+        let target = AttackTarget(EntityId::from_raw(info.attack_target_id));
+        world.entity_mut(monster).insert(target);
+    }
+
+    forward
+}
+
+/// `SKILL_ANCHOR_POSITION_NTF`: stored on any entity of the scene, never forwarded.
+pub(crate) fn on_skill_anchor(
+    world: &mut World,
+    ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry,
+) -> InvokeVerdict {
+    if let CombatData::SkillAnchorPositionNtf(info) = &entry.combat_data
+        && let Some(entity) = entity_by_id(world, ctx.scene, EntityId::from_raw(info.entity_id))
+    {
+        let pos = info.skill_anchor_position.as_ref().map(from_vector);
+        world
+            .entity_mut(entity)
+            .insert(SkillAnchor(pos.unwrap_or_default()));
+    }
+
+    InvokeVerdict::Drop
+}
+
+/// `InfoHooks::entity`, as official `Entity::toClient` fills `client_extra_info`.
+pub(crate) fn anchor_info(world: &World, entity: Entity, info: &mut SceneEntityInfo) {
+    let Some(anchor) = world.get::<SkillAnchor>(entity) else {
+        return;
+    };
+    let extra = EntityClientExtraInfo {
+        skill_anchor_position: Some(to_vector(anchor.0)),
+        ..EntityClientExtraInfo::default()
+    };
+    let authority = info.entity_authority_info.get_or_insert_default();
+    authority.client_extra_info = Some(extra);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{EvtSetAttackTargetInfo, EvtSyncSkillAnchorPosition};
+    use open_shen_types::{FightProp, PeerId};
+    use open_shen_world_scene::info::{InfoHooks, build_entity_info};
+
+    use super::*;
+    use crate::props::testing::with_base;
+    use crate::testing::{OWNER, Scene};
+
+    const ANCHOR: Vec3 = Vec3::new(10.0, 2.5, -4.0);
+
+    fn ctx(scene: &Scene) -> InvokeCtx {
+        InvokeCtx {
+            uid: OWNER,
+            player: scene.player,
+            scene: scene.scene,
+            peer: PeerId(1),
+        }
+    }
+
+    fn anchor_entry(entity_id: u32) -> CombatInvokeEntry {
+        CombatInvokeEntry {
+            combat_data: CombatData::SkillAnchorPositionNtf(EvtSyncSkillAnchorPosition {
+                skill_anchor_position: Some(to_vector(ANCHOR)),
+                entity_id,
+                ..EvtSyncSkillAnchorPosition::default()
+            }),
+            ..CombatInvokeEntry::default()
+        }
+    }
+
+    fn target_entry(entity_id: u32, attack_target_id: u32) -> CombatInvokeEntry {
+        CombatInvokeEntry {
+            combat_data: CombatData::SetAttackTarget(EvtSetAttackTargetInfo {
+                entity_id,
+                attack_target_id,
+                ..EvtSetAttackTargetInfo::default()
+            }),
+            ..CombatInvokeEntry::default()
+        }
+    }
+
+    #[test]
+    fn skill_anchor_is_stored_and_not_forwarded() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let ctx = ctx(&scene);
+        let mut entry = anchor_entry(scene.entity_id(avatar));
+
+        let verdict = on_skill_anchor(&mut scene.world, &ctx, &mut entry);
+
+        assert_eq!(verdict, InvokeVerdict::Drop);
+        assert_eq!(
+            scene.world.get::<SkillAnchor>(avatar),
+            Some(&SkillAnchor(ANCHOR))
+        );
+    }
+
+    #[test]
+    fn a_stored_skill_anchor_appears_in_the_authority_info() {
+        let mut scene = Scene::new();
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        scene.world.init_resource::<InfoHooks>();
+        scene
+            .world
+            .resource_mut::<InfoHooks>()
+            .entity
+            .push(anchor_info);
+        let bare = build_entity_info(&scene.world, monster);
+        scene.world.entity_mut(monster).insert(SkillAnchor(ANCHOR));
+
+        let info = build_entity_info(&scene.world, monster);
+
+        let extra = |info: SceneEntityInfo| info.entity_authority_info.unwrap().client_extra_info;
+        assert_eq!(extra(bare), None);
+        let anchor = extra(info).unwrap().skill_anchor_position.unwrap();
+        assert_eq!(from_vector(&anchor), ANCHOR);
+    }
+
+    #[test]
+    fn set_attack_target_stores_the_target_and_leaves_the_forward_to_039() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let ctx = ctx(&scene);
+        let target = scene.entity_id(avatar);
+        let mut entry = target_entry(scene.entity_id(monster), target);
+
+        let verdict = on_set_attack_target(&mut scene.world, &ctx, &mut entry);
+
+        assert_eq!(verdict, InvokeVerdict::Forward { about: None });
+        assert_eq!(
+            scene.world.get::<AttackTarget>(monster),
+            Some(&AttackTarget(EntityId::from_raw(target)))
+        );
+    }
+
+    #[test]
+    fn an_attack_target_on_an_avatar_is_not_stored() {
+        let mut scene = Scene::new();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let monster = scene.monster(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let ctx = ctx(&scene);
+        let mut entry = target_entry(scene.entity_id(avatar), scene.entity_id(monster));
+
+        let verdict = on_set_attack_target(&mut scene.world, &ctx, &mut entry);
+
+        assert_eq!(verdict, InvokeVerdict::Forward { about: None });
+        assert_eq!(scene.world.get::<AttackTarget>(avatar), None);
+    }
+}

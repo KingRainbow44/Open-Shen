@@ -13,6 +13,7 @@ mod forward;
 pub mod guard;
 pub mod hit;
 pub mod hp;
+pub mod invoke;
 pub mod kill;
 pub mod life;
 pub mod persist;
@@ -57,6 +58,7 @@ pub use hit::{
     validate_hit,
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use invoke::{AttackTarget, SkillAnchor};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
     LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
@@ -171,6 +173,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
+    hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);
     hooks.joined.push(revive::revive_on_entry);
@@ -180,6 +183,14 @@ fn init(world: &mut World, _: &WorldInit) {
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
     routes.add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
+    routes.add(
+        CombatTypeArgument::SET_ATTACK_TARGET,
+        invoke::on_set_attack_target,
+    );
+    routes.add(
+        CombatTypeArgument::SKILL_ANCHOR_POSITION_NTF,
+        invoke::on_skill_anchor,
+    );
 
     let spec = TimerSpec {
         clock: Clock::Wall,

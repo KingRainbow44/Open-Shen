@@ -103,6 +103,11 @@ elemental energy, in-scene stamina, server buffs and satiation.
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
+- `src/invoke.rs`: The `SET_ATTACK_TARGET` route (`AttackTarget` cached on a monster, the forward
+  left to world-scene) and the `SKILL_ANCHOR_POSITION_NTF` route (`SkillAnchor` on any entity,
+  never forwarded, returned in the authority info's `client_extra_info`).
+  - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
+    screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `drown_team` (official `allAvatarDie(PLAYER_DIE_DRAWN)`: living field avatars
   dead with HP kept, `LastDeath` `DRAWN`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
