@@ -211,7 +211,8 @@ and info hooks, and the moderation callout.
   `WorldPlayerReviveReq` handler (official `rebornTeam`: world-scene's `revive_destination` over
   the world owner's unlocked points from player-core's `is_point_unlocked`, then a `Revival`
   transfer), world-combat's `ReviveHooks::set_current` (the entry revive's swap, through
-  `replace_current`), and the `TransferFinished` route starting the die invincibility after an
+  `replace_current`), world-combat's `KillHooks::monster_is_boss` (a `MONSTER_BOSS` monster
+  does not drown), and the `TransferFinished` route starting the die invincibility after an
   all-dead entry.
   - [ ] **In-game:** let the whole team die to a hilichurl; the death screen names the hilichurl,
     and pressing revive loads the team at the nearest unlocked waypoint, or at the born point when
