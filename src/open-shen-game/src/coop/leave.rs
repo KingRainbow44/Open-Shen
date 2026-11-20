@@ -196,8 +196,8 @@ mod tests {
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
     use open_shen_ecs::prelude::WallClock;
-    use open_shen_proto::game::PlayerLogoutReq;
     use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+    use open_shen_proto::game::{EnterSceneReadyReq, PlayerLogoutReq, SceneInitFinishReq};
     use open_shen_types::UnixMillis;
 
     use std::sync::Arc;
@@ -449,6 +449,50 @@ mod tests {
         let (target, _, _) = coop.transferred(9, GUEST).await;
 
         assert_eq!(target.target, home());
+        assert_eq!(mode(&coop).await, WorldMode::Single);
+        coop.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_host_reconnecting_after_single_mode_logs_in_to_a_single_world() {
+        let mut coop = Coop::joined().await;
+        coop.harness
+            .gate
+            .send_packet(7, BackMyWorldReq::default().into(), 10);
+        coop.transferred(9, GUEST).await;
+
+        let packets = coop.relogin(10, HOST).await;
+
+        let entered = testing::entered(&packets);
+        assert_eq!(
+            entered.map(|(retcode, scene, _)| (retcode, scene)),
+            Some((Retcode::SUCC.0, 3))
+        );
+        let token = packets.iter().find_map(|packet| match packet {
+            Packet::PlayerEnterSceneNotify(notify) => Some(notify.enter_scene_token),
+            _ => None,
+        });
+        let token = token.unwrap();
+        for request in [
+            Packet::from(EnterSceneReadyReq {
+                enter_scene_token: token,
+                ..EnterSceneReadyReq::default()
+            }),
+            Packet::from(SceneInitFinishReq {
+                enter_scene_token: token,
+                ..SceneInitFinishReq::default()
+            }),
+        ] {
+            coop.harness.gate.send_packet(10, request, 3);
+        }
+        let last = MessageKind::SceneInitFinishRsp;
+        let burst = coop.harness.gate.packets_until(10, last).await;
+        let to_host: Vec<(Recipient, Packet)> = burst
+            .into_iter()
+            .map(|packet| (Recipient::Player(HOST), packet))
+            .collect();
+        let host = Recipient::Player(HOST);
+        assert_eq!(testing::mp_flags(&to_host), [(host, Some(0))]);
         assert_eq!(mode(&coop).await, WorldMode::Single);
         coop.shutdown().await;
     }
