@@ -9,9 +9,7 @@ use open_shen_world_gadget::DungeonWorldLevel;
 use open_shen_world_gadget::MonsterDied;
 use open_shen_world_group::challenge::ChallengeFinished;
 use open_shen_world_group::event::GroupMonstersCleared;
-use open_shen_world_group::group::GroupIndex;
-use open_shen_world_group::load::{UnloadReason, unload_group};
-use open_shen_world_group::{GroupSeeds, load_instance_groups};
+use open_shen_world_group::reset_instance_groups;
 use open_shen_world_scene::enter::{ScenePresence, TransferReason, set_return_location};
 use open_shen_world_scene::events::{LeftScene, TransferFinished};
 use open_shen_world_scene::scene::scene_entity;
@@ -79,12 +77,6 @@ impl DungeonScene {
     }
 }
 
-/// Queued behind the group unloads a reset starts, so their saves land before the wipe.
-#[derive(Debug)]
-pub(crate) struct InstanceReset(pub Entity);
-
-impl Event for InstanceReset {}
-
 /// The dungeon scene the player stands in, when it holds an instance.
 pub fn dungeon_of(world: &World, player: Entity) -> Option<Entity> {
     let scene = world.get::<ScenePresence>(player)?.scene;
@@ -97,7 +89,7 @@ pub(crate) fn scene_ms(world: &World, scene: Entity) -> u64 {
         .map_or(0, PausableClock::now_ms)
 }
 
-/// Fresh group state, and a dynamic level dungeon's groups at the world level it was made at.
+/// Fresh groups, and a dynamic level dungeon's groups at the world level it was made at.
 pub(crate) fn create(
     world: &mut World,
     scene: Entity,
@@ -113,7 +105,7 @@ pub(crate) fn create(
     world
         .entity_mut(scene)
         .insert(DungeonScene::new(def, creator, entry_point));
-    load_instance_groups(world, scene, &GroupSeeds::default());
+    reset_instance_groups(world, scene);
 }
 
 /// Official `getCreatedWorldLevel`: the world's level, which is its owner's.
@@ -126,7 +118,7 @@ fn owner_world_level(world: &World) -> u32 {
         .map_or(0, |level| level.0)
 }
 
-/// Restart in place: the groups go and come back empty, the instance starts over as created.
+/// Restart in place: the groups start over, the instance starts over as created.
 pub(crate) fn reset(world: &mut World, scene: Entity) {
     let Some(old) = world.get::<DungeonScene>(scene).cloned() else {
         return;
@@ -142,23 +134,12 @@ pub(crate) fn reset(world: &mut World, scene: Entity) {
             revive_dead_avatars(world, player);
         }
     }
-
-    let groups = world.resource::<GroupIndex>().of_scene(scene);
-    for (_, group) in groups {
-        unload_group(world, group, UnloadReason::Replaced);
-    }
-    emit(world, InstanceReset(scene));
+    reset_instance_groups(world, scene);
 
     let mut fresh = DungeonScene::new(old.def, old.creator, old.entry_point);
     fresh.players = old.players;
     debug!("dungeon {} reset in place", fresh.def.id);
     world.entity_mut(scene).insert(fresh);
-}
-
-pub(crate) fn on_instance_reset(world: &mut World, reset: &InstanceReset) {
-    if world.get_entity(reset.0).is_ok() {
-        load_instance_groups(world, reset.0, &GroupSeeds::default());
-    }
 }
 
 /// The first arrival starts the instance; every arrival gets the activated way points.
@@ -305,6 +286,9 @@ pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::GroupId;
+    use open_shen_world_group::{is_group_dead, set_group_dead, set_variable, variable};
+
     use super::*;
     use crate::enter::{EnterPlan, QuitReason, RestartReason, enter, quit, restart};
     use crate::events::DungeonLeft;
@@ -444,6 +428,24 @@ mod tests {
         assert_eq!(harness.instance().phase, DungeonPhase::Running);
         assert_eq!(harness.instance().players, [OWNER]);
         assert_eq!(harness.events::<DungeonStarted>().len(), 2);
+    }
+
+    #[test]
+    fn restart_starts_the_groups_over() {
+        let mut harness = Harness::new();
+        let scene = harness.enter(OWNER, DAILY);
+        let group = harness.load_settle_group();
+        set_variable(&mut harness.world, group, "x", 5).unwrap();
+        set_group_dead(&mut harness.world, scene, GroupId(7));
+        pass(&mut harness, OWNER);
+        let player = harness.player(OWNER);
+
+        restart(&mut harness.world, player, RestartReason::DailyRestart).unwrap();
+        harness.settle();
+
+        assert!(!is_group_dead(&harness.world, scene, GroupId(7)));
+        let group = harness.load_settle_group();
+        assert_eq!(variable(&harness.world, group, "x"), Some(0));
     }
 
     #[test]

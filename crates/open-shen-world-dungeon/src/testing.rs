@@ -59,6 +59,7 @@ pub(crate) const AVATAR_HP: f32 = 1000.0;
 
 /// Group 7 of the dungeon scene records `settle <param1>` on `EVENT_DUNGEON_SETTLE`.
 const SETTLE_GROUP: &str = r#"
+variables = { { config_id = 1, name = "x", value = 0 } }
 triggers = {
     { config_id = 1, name = "settle", event = EventType.EVENT_DUNGEON_SETTLE, source = "", action = "action_settle", trigger_count = 0 },
 }

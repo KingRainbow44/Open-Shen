@@ -41,7 +41,6 @@ fn build(r: &mut Registrar) {
     r.init_world(init);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
-    r.on_event(instance::on_instance_reset);
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
