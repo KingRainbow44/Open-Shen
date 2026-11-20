@@ -93,7 +93,7 @@ impl Default for SocialConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct MatchConfig {
     pub guest_confirm_ms: u64,
-    /// Rematches a guest may take; a confirm timeout after more than this many fails it.
+    /// A confirm timeout fails a guest already rematched more than this many times.
     pub rematch_limit: u32,
     pub slot_ms: u64,
     pub host_timeout_ms: u64,
