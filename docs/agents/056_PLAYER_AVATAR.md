@@ -1517,3 +1517,41 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   despawns it with its gear and sends `AvatarDelNotify`. `by_guid_with_trials` finds either kind.
   The real-pack test in `trial.rs` grants and removes trials 1, 2, 3, 5 and 11. In-game checks
   are on `src/avatar/INDEX.md`, unticked.
+- [11-20-2026] (03:29:43) Trial review fix design on `feat/player-core-trial-avatars`, official
+  3.4 `setUpTrialAvatarInTeam` (human, 2026-11-20: the trial-or-owned rule is built from the
+  sources, not assumed):
+  - `grant` takes `GrantMode::{Compare, Force}` (official `is_force_grant`) and returns
+    `Ok(None)` when the formal avatar stays. With `Compare`, a formal avatar of the same id in
+    the field team is weighed against the built trial avatar; the trial avatar is added only
+    when its weight is strictly greater, else it is despawned unsent and the formal one keeps
+    its place (its revive when dead stays unbuilt with the removal's).
+  - New `avatar/force.rs`: `ForceParams` from `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s first
+    value, nine `,` separated ratios in official `rewriteCombatForceParam` order (max HP, ATK,
+    DEF, crit rate, crit damage, recharge, elemental mastery, then the highest elemental damage
+    bonus and the highest elemental resistance); `combat_force` (official
+    `calcAvatarCombatForce` over every prop source, the ability layer included, as official's
+    `getPropValue(type, true)`); `comparison_factor` (official
+    `calcCombatForceComparisonFactor`: `(avg - 4) * 0.06 + 1` over the current depot's skills
+    and burst whose proud skill group has more than one level, constellation extra levels
+    added, an average of 1 with none, times 1, 1.15, 1.35, 1.35, 1.45, 1.45, 1.8 by unlocked
+    depot talents, 1 past six). The weight is force times factor. A pack without the row keeps
+    the trial avatar, with a `warn!`.
+  - 7.2: the pack's `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM` keeps 3.4's nine-value shape
+    (`1,15,25,20000,10000,4000,40,14000,10000`) and is used. It adds
+    `CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM_V2` (ten values) and
+    `CONST_VALUE_QUEST_TRIAL_AVATAR_COMBAT_FORCE_CONVERT_RATIO` (0.9); 3.4 defines the ratio but
+    never reads it, no reference server reads either, and the 7.2 client has only their enum
+    names. How the 7.2 server reads them is server-only: `079#trial-avatar-combat-force`.
+  - Removal: when the removed trial avatar led, the preset's `last_current` takes the new lead
+    (the team's first, official `delTrialAvatar`'s first formal avatar), not the gone guid.
+    Official picks the first living formal avatar; life state is world-combat's, so the first
+    is taken, with the revive.
+  - `TrialGrant::Quest` gains the granting sub quest, saved as `TrialAvatarBin.grant_quest`
+    (5), for 059's keep rule.
+  - Team notifies: `AvatarTeamUpdateNotify` from `set_up_team` and `AvatarTeamAllDataNotify`
+    carry `temp_avatar_guid_list`, as official `notifyAvatarTeam` and
+    `notifyAvatarTeamAllData`; `set_up_team` finds a trial current avatar and skips the
+    current-in-team check for it, as official `setUpAvatarTeam` with `temp_avatar_guid_set_`.
+  - Tests: `force.rs` pins the 7.2 row parse, the force sum and the factor table; `trial.rs`
+    keeps a stronger fielded formal avatar, grants over it with `Force`, grants when the formal
+    one is off the field, and moves `last_current` off a removed lead.
