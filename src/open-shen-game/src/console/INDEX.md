@@ -31,11 +31,11 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `godmode`,
   `openstate`) and their parsers into `AdminOp`; `openstate` runs as a custom command, `all`
   as one `OpenStateChangeNotify`.
-  - [ ] **In-game:** on an account still in the opening quests, run `openstate all`; the session
-    stays open and gate logs one `over the rate limit, kept` line (the client's burst of about 484
-    empty `GetWidgetQuickSlotListReq`, cmd id 6949, plus its normal traffic tops gate's official
-    500 frames per 5 s), the Paimon menu, chat and the menu's other buttons show at once, and stay
-    after a relog.
+  - [ ] **In-game:** on a freshly started gate and an account still in the opening quests, run
+    `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
+    none ending in `closing` (record the frames and elapsed it logs: once measured at 519 in 5.11 s
+    for a burst of 484 empty `GetWidgetQuickSlotListReq`, cmd id 6949), the Paimon menu, chat and
+    the menu's other buttons show at once, and stay after a relog.
   - [ ] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [ ] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count

@@ -1153,8 +1153,14 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   on this branch, `openstate all` on a fresh account in the opening quests drew 484
   `GetWidgetQuickSlotListReq` (none in a union) within 234 ms, and the gate logged `519 frames
   inside 5.110716755s, over the rate limit, kept (1 so far)` and kept the session, so the burst
-  alone nearly fills official's 500 per 5 s. The console `openstate all` check now expects that
-  line; the peak checks expect no `over the rate limit` line instead of a peak under
-  `packets_per_window`, since a judged window can run past `window_ms`. `limits.rs` drops
-  `the_openstate_burst_stays_under_the_official_defaults`, which modelled a guessed burst. The
-  default of `close_on_packet_flood` is Open question 2.
+  alone nearly fills official's 500 per 5 s. The console `openstate all` check now expects the
+  session kept, at most one `kept` line; the peak checks expect no `over the rate limit` line
+  instead of a peak under `packets_per_window`, since a judged window can run past `window_ms`.
+  `limits.rs` drops `the_openstate_burst_stays_under_the_official_defaults`, which modelled a
+  guessed burst. The default of `close_on_packet_flood` is Open question 2.
+- [11-20-2026] (07:33:33) `fix/gate-openstate-burst` second review fixes: the console
+  `openstate all` check allows no `over the rate limit` line, since 519 frames in 5.11 s cleared
+  the pro-rated 511 by only 8 and a burst split across two windows floods neither. It and the
+  gate's rate checks run on a freshly started gate, as the warn is throttled per process (1st,
+  2nd, 4th and so on). The limits paragraph gives the peak frame rate its real purpose, and the
+  branch's first Progress stamps are local time.

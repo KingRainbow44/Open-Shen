@@ -141,15 +141,15 @@ detection, the per-version decode and encode, limits and the operator protocol c
     saw them.
   - [ ] **In-game:** with `log_packets = true`, press Ascend on an avatar at its level cap; each
     press logs one `undecodable client packet` line with the same `cmd_id`.
-  - [ ] **In-game:** walk, sprint, glide and fight for five minutes; the session stays up, the
-    compressed and chunked frame counters stay at 0, and the gate logs no `over the rate limit`
-    line.
+  - [ ] **In-game:** on a freshly started gate, walk, sprint, glide and fight for five minutes;
+    the session stays up, the compressed and chunked frame counters stay at 0, and the gate logs
+    no `over the rate limit` line.
   - [ ] **In-game:** open the character, inventory and map screens repeatedly for a minute; no
     frame is dropped as undecodable and no rate-limit close happens.
-  - [ ] **In-game:** with `[gate.limits] packets_per_window = 50`, run `openstate all` on an
-    account in the opening quests; the gate logs an `over the rate limit, kept` line and the
-    session stays up. With `close_on_packet_flood = true` as well, the line ends in `closing` and
-    the client shows a disconnect (record which prompt).
+  - [ ] **In-game:** on a freshly started gate with `[gate.limits] packets_per_window = 50`, run
+    `openstate all` on an account in the opening quests; the gate logs an `over the rate limit,
+    kept` line and the session stays up. With `close_on_packet_flood = true` as well, the line
+    ends in `closing` and the client shows a disconnect (record which prompt).
   - [ ] **In-game:** with `RUST_LOG` at `trace` for the gate, log in; the unknown-field trace
     lines appear for the M1 commands the v72 schema leaves out, and the largest-body log for the
     login burst is under half of the KCP limit.
