@@ -13,8 +13,9 @@ use open_shen_resources::{
     MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
     OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
     ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
-    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow,
-    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, TrialAvatarRow,
+    TrialAvatarTemplateRow, TrialReliquaryRow, WeaponLevelRow, WeaponPromoteRow, WeaponProp,
+    WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -25,7 +26,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::TraceEffectId;
+use crate::avatar::{TraceEffectId, TrialId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -127,6 +128,12 @@ pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
 pub(crate) const OTHER_TRACE: TraceEffectId = TraceEffectId(990_101);
 pub(crate) const AETHER_TRACE: TraceEffectId = TraceEffectId(990_102);
+/// Made up: `OTHER_AVATAR` at level 25, so promote 1, on the level 20 template.
+pub(crate) const TRIAL: TrialId = TrialId(901);
+/// Made up: Aether at level 5, the born traveler's id.
+pub(crate) const AETHER_TRIAL: TrialId = TrialId(902);
+/// Made up: its avatar id has no avatar row.
+pub(crate) const ROWLESS_TRIAL: TrialId = TrialId(903);
 /// The `exp` of levels 1 to 20 in the 7.2 `AvatarLevelExcelConfigData`.
 pub(crate) const AVATAR_EXP_7_2: [u32; 20] = [
     1000, 1325, 1700, 2150, 2625, 3150, 3725, 4350, 5000, 5700, 6450, 7225, 8050, 8925, 9825,
@@ -202,6 +209,9 @@ fn test_pack() -> ResourcePack {
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
         ability_groups: ability_groups(),
+        trials: Table::from_rows("trials", trial_rows()).unwrap(),
+        trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
+        trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -246,6 +256,46 @@ fn test_pack() -> ResourcePack {
         buffs: Table::default(),
     });
     pack
+}
+
+fn trial_rows() -> Vec<TrialAvatarRow> {
+    let trial = |id: TrialId, avatar: AvatarId, level, is_dynamic_level| TrialAvatarRow {
+        trial_avatar_id: id.0,
+        trial_avatar_param_list: vec![avatar.0, level],
+        is_dynamic_level,
+        trial_skill_depot_id: 0,
+    };
+    vec![
+        trial(TRIAL, OTHER_AVATAR, 25, false),
+        trial(AETHER_TRIAL, AETHER, 5, true),
+        trial(ROWLESS_TRIAL, AvatarId(10_000_999), 5, false),
+    ]
+}
+
+/// Shaped like 7.2's first two templates, with a talent and a higher skill level at 20.
+fn trial_template_rows() -> Vec<TrialAvatarTemplateRow> {
+    let low = TrialAvatarTemplateRow {
+        trial_avatar_level: 1,
+        trial_avatar_skill_level: 1,
+        ..TrialAvatarTemplateRow::default()
+    };
+    let high = TrialAvatarTemplateRow {
+        trial_avatar_level: 20,
+        trial_avatar_skill_level: 2,
+        trial_reliquary_list: vec![1],
+        trial_talent_list: vec![1],
+    };
+    vec![low, high]
+}
+
+fn trial_relic_rows() -> Vec<TrialReliquaryRow> {
+    vec![TrialReliquaryRow {
+        id: 1,
+        reliquary_id: RELIC,
+        level: 5,
+        main_prop_id: 90001,
+        append_prop_list: vec![901021],
+    }]
 }
 
 fn reliquary_rows() -> Vec<ReliquaryRow> {

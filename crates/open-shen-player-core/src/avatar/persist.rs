@@ -1,13 +1,14 @@
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::{AvatarId, Guid, SkillDepotId, SkillId, UnixMillis};
+use tracing::warn;
 
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, DepotState, ProudSkillId, TalentId,
-    TraceEffectId, Wardrobe,
+    TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe,
 };
 use crate::equip::EquipSlot;
-use crate::proto::{AvatarBin, AvatarCompBin, DepotBin};
+use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, TrialAvatarBin};
 
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
@@ -26,12 +27,17 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_objects::<AvatarFashion>(cx)
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
+        || changed_on_objects::<TrialAvatar>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let avatars = cx
         .objects()
         .filter_map(|(guid, object)| avatar_to_bin(cx, guid, object))
+        .collect();
+    let trials = cx
+        .objects()
+        .filter_map(|(guid, object)| trial_to_bin(guid, object))
         .collect();
     let choose = cx
         .root()
@@ -46,6 +52,7 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
         .collect();
     AvatarCompBin {
         avatars,
+        trials,
         trace_effects,
         choose_avatar_guid: choose,
         ..Default::default()
@@ -86,6 +93,9 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
             cx.world().entity_mut(entity).insert(fashion);
         }
     }
+    for trial in bin.trials {
+        load_trial(cx, &trial)?;
+    }
     if !bin.trace_effects.is_empty() {
         let root = cx.root();
         let wardrobe = Wardrobe {
@@ -99,6 +109,36 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         cx.world().entity_mut(root).insert(choose);
     }
     Ok(())
+}
+
+/// The rest of the trial avatar is rebuilt from its rows on `Spawned`.
+fn load_trial(cx: &mut LoadCx, bin: &TrialAvatarBin) -> Result<(), PartError> {
+    let Some(grant) = TrialGrant::from_record(bin.grant_reason, bin.grant_id) else {
+        warn!(
+            "trial avatar {} has grant reason {}, which is not built; dropped",
+            bin.guid, bin.grant_reason
+        );
+        return Ok(());
+    };
+    let entity = cx.claim(Guid(bin.guid))?;
+    let trial = TrialAvatar {
+        trial_id: TrialId(bin.trial_id),
+        grant,
+    };
+    cx.world().entity_mut(entity).insert(trial);
+    Ok(())
+}
+
+fn trial_to_bin(guid: Guid, object: EntityRef) -> Option<TrialAvatarBin> {
+    let trial = object.get::<TrialAvatar>()?;
+    let (grant_reason, grant_id) = trial.grant.record();
+    Some(TrialAvatarBin {
+        guid: guid.0,
+        trial_id: trial.trial_id.0,
+        grant_reason,
+        grant_id,
+        ..Default::default()
+    })
 }
 
 const RELIC_SLOTS: [EquipSlot; 5] = [
@@ -153,7 +193,9 @@ fn link_equip(
 }
 
 fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin> {
-    let avatar = object.get::<Avatar>()?;
+    let avatar = object
+        .get::<Avatar>()
+        .filter(|_| !object.contains::<TrialAvatar>())?;
     let core = object.get::<AvatarCore>()?;
     let depots = object.get::<AvatarDepots>();
     let equipment = object.get::<Equipment>().copied().unwrap_or_default();

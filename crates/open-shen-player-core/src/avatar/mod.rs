@@ -7,6 +7,7 @@ mod persist;
 pub mod props;
 mod skill;
 mod skin;
+pub mod trial;
 
 use std::collections::BTreeMap;
 
@@ -30,6 +31,7 @@ pub use skill::{
 pub use skin::{
     AvatarFashion, TraceEffectId, TracePlan, Wardrobe, check_trace, set_trace, unlock_trace_effect,
 };
+pub use trial::{DelNotify, TrialAvatar, TrialGrant, TrialId};
 
 /// The game's `RANK_AVATAR`; a test pins it to the game's burst table.
 const BURST_RANK: LoginRank = LoginRank(500);
@@ -80,6 +82,11 @@ pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     by_id(world, player, avatar_id).filter(|found| *found == avatar)
 }
 
+/// `by_guid`, or one of this player's trial avatars: the avatars a team can field.
+pub fn by_guid_with_trials(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
+    by_guid(world, player, guid).or_else(|| trial::by_guid(world, player, guid))
+}
+
 /// Formal avatars; 0 means the born screen has not been passed yet.
 pub fn count(world: &World, player: Entity) -> usize {
     world
@@ -107,6 +114,9 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
     registrar.on_request(skin::on_avatar_change_trace_effect);
+    registrar.react(|schedule| {
+        schedule.add_systems(trial::despawn_removed.in_set(Phase::Player));
+    });
 }
 
 /// A repeated avatar id keeps its lowest guid; ids the pack lacks stay saved but hidden.
@@ -134,6 +144,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);
+    trial::rebuild_loaded(world, player);
 }
 
 pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
@@ -157,10 +168,11 @@ fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)
     let mut loaded = Vec::new();
     for child in children.iter().copied() {
         let object = world.entity(child);
-        let (Some(avatar), Some(guid), true) = (
+        let (Some(avatar), Some(guid), true, false) = (
             object.get::<Avatar>(),
             object.get::<ObjectGuid>(),
             object.contains::<AvatarCore>(),
+            object.contains::<TrialAvatar>(),
         ) else {
             continue;
         };

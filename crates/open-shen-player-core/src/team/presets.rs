@@ -108,7 +108,7 @@ pub fn change_avatar(
     if guid == Guid(0) {
         return Err(Retcode::FAIL);
     }
-    let target = avatar::by_guid(world, player, guid);
+    let target = avatar::by_guid_with_trials(world, player, guid);
     let on_team = world
         .get::<ActiveTeam>(player)
         .is_some_and(|team| target.is_some_and(|target| team.avatars.contains(&target)));
@@ -223,7 +223,8 @@ fn check_change_current(
     if !alive(current) {
         return Err(Retcode::CUR_AVATAR_NOT_ALIVE);
     }
-    let target = avatar::by_guid(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
+    let target =
+        avatar::by_guid_with_trials(world, player, guid).ok_or(Retcode::CAN_NOT_FIND_AVATAR)?;
     if !alive(target) {
         return Err(Retcode::AVATAR_NOT_ALIVE);
     }

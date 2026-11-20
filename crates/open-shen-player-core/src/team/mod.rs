@@ -15,6 +15,7 @@ use open_shen_types::Guid;
 use tracing::warn;
 
 pub use active::{active_avatars, fill_avatar_data};
+pub(crate) use active::{lead_with, write_active};
 pub use persist::TEAMS;
 pub use presets::{
     LastAvatarChange, add_backup, change_avatar, choose_team, del_backup, rename, replace_current,

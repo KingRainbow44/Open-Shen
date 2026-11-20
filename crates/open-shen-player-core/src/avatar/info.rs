@@ -8,7 +8,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{EntityId, LifeState};
 
-use super::{AvatarCore, AvatarDepots, DepotState, Roster, props};
+use super::{AvatarCore, AvatarDepots, DepotState, Roster, TrialAvatar, props};
 use crate::team;
 
 /// The avatar `PropType` numbers of `AvatarInfo.prop_map`.
@@ -101,7 +101,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
         }),
-        avatar_type: AvatarType::FORMAL.0 as u32,
+        avatar_type: avatar_type(world, avatar).0 as u32,
+        trial_avatar_info: super::trial::trial_info(world, avatar),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
@@ -115,6 +116,14 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
     }
 
     Some(info)
+}
+
+fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
+    if world.get::<TrialAvatar>(avatar).is_some() {
+        AvatarType::TRIAL
+    } else {
+        AvatarType::FORMAL
+    }
 }
 
 /// Official `SkillComp::toClient` lists a skill only with a charge delta (or a cooldown, world's).
@@ -147,11 +156,13 @@ fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
 }
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
+    let trials = super::trial::trial_avatars(world, player);
     let avatar_list = world
         .get::<Roster>(player)
         .into_iter()
-        .flat_map(|roster| roster.0.values())
-        .filter_map(|avatar| avatar_info(world, *avatar))
+        .flat_map(|roster| roster.0.values().copied())
+        .chain(trials.iter().map(|(_, avatar)| *avatar))
+        .filter_map(|avatar| avatar_info(world, avatar))
         .collect();
     let mut notify = AvatarDataNotify {
         avatar_list,
@@ -206,7 +217,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
 }
 
 /// Official `EquipComp` order: by `EquipType`, the five relic slots, then the weapon.
-fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
+pub(super) fn worn(world: &World, avatar: Entity) -> impl Iterator<Item = Entity> {
     let equipment = world.get::<Equipment>(avatar).copied().unwrap_or_default();
     equipment
         .relics
