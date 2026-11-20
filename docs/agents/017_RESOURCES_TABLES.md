@@ -596,6 +596,31 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   padding dropped), `alive_time_s` (`aliveTime`, 0 lives forever), `escape_radius_m`
   (`escapeRadius`) and `escape_time_s` (`escapeTime`) for 048's gadget env animals.
   `excludeWeathers` waits for the scene env animals (049), its only reader.
+- `LevelTagGroupsRow` (`LevelTagGroupsExcelConfigData`, 31 7.2 rows, required) in
+  `excel/scene.rs`, `SceneTables::level_tag_groups` keyed by `id` (the series id), for 053's
+  `ChangeToTargetLevelTag`: `level_tag_group_list` (`Vec<LevelTagGroup { level_tag_id_list }>`),
+  `initial_level_tag_id_list` and `change_cd` (seconds), official 3.4 `LevelTagGroupsExcelConfig`.
+  7.2 keeps all four keys obfuscated, read through serde aliases as rule 3's exceptions:
+  `GNJAIJCHFDP`, `AFGLIONNJNN`, `DDHPDJNLNJC`, `ADBJBMOGBHJ`. Located by shape on every 7.2 row:
+  `ADBJBMOGBHJ` is the one scalar beside `ID` (5, 3 or 2), `GNJAIJCHFDP` the one list of objects,
+  each holding only the uint list `AFGLIONNJNN`, and `DDHPDJNLNJC` the uint list whose `i`th
+  entry is a member of subgroup `i` on all 31 rows (official's initial tag per subgroup); the 238
+  member tags are distinct and all have a `LevelTagExcelConfigData` row. The 7.2 client keeps
+  the 563 `LEVEL_TAG_CHANGE_IN_CD` retcode; its excel reader carries no key names, so shape is
+  all the client can confirm. `SceneTables::level_tag_series(tag)` is the row whose subgroups
+  list `tag` (official `getLevelTagSeriesId`), a scan of 31 rows.
+- `EnvironmentZones` (`Scripts/Scene/<N>/scene<N>_environment.json`, optional like the weather
+  areas; 7.1-era files for scenes 3, 4 and 9, 079's scene environment zones) in
+  `environment_zone.rs`, `SceneTables::environment_zones` by scene: each zone's `area_id`
+  (`areaId`), `polygon` (`pointVec`, `{x, y}` read as x and z, an `AreaPolygon`), `bottom`, `top`,
+  `is_use_height_range` and `zone_bits`, for 053's `CreateMonsterFaceAvatar`. Official reads a
+  `zoneBitType` the files lack; `zone_bits` is the OR of `eventTypeList`'s `EnvZoneEventType`
+  values (`ZONE_ANIMAL` 1, `ZONE_RAND_TASK` 2, `ZONE_RAND_QUEST` 4, `ZONE_AMBUSH_MONSTER` 8,
+  unknown names 0). The 7.2 client holds the same enum with those single-bit values and its zone
+  config holds only the event type list, no bit field, so the OR is the one reading it supports
+  (human: "recover via client"). `EnvironmentZones::find(area_id, pos, bits)` is official
+  `findConfigEnvironmentZone`: the first zone of that area sharing a bit, `pos.y` within
+  `bottom..=top` when `is_use_height_range`, and `pos` inside the polygon on x and z.
 - `VisionRows` (`Server/VisionLevel.json`, 018's overlay, key `level`, in `server/vision.rs`),
   `SceneTables::vision`: rows `{ level, gridWidth, range }` read as `VisionRow { level,
   grid_width_m, range_m }` with `deny_unknown_fields`, looked up by the level name string since
