@@ -1,0 +1,109 @@
+mod bin;
+mod brief;
+mod chat;
+mod record;
+mod service;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use open_shen_transport::catalogue::multi;
+use open_shen_transport::multi::Partition;
+use open_shen_transport::{Broker, BrokerError};
+use tokio::sync::Semaphore;
+use tokio::task::JoinSet;
+use tokio::time::Instant;
+
+use crate::config::MultiConfig;
+use crate::service::{MultiService, serve_rpc, serve_topic};
+use service::SocialService;
+
+const SWEEP_EVERY: Duration = Duration::from_secs(60);
+
+type Tasks = JoinSet<(MultiService, Partition)>;
+
+/// Serves the social subjects of `partitions` from one shared service.
+pub(crate) async fn start(
+    broker: &Broker,
+    config: &MultiConfig,
+    partitions: &[Partition],
+    tasks: &mut Tasks,
+) -> Result<(), BrokerError> {
+    if partitions.is_empty() {
+        return Ok(());
+    }
+
+    let service = Arc::new(SocialService::new(broker.clone(), config));
+    let limit = Arc::new(Semaphore::new(config.max_inflight));
+    for &partition in partitions {
+        serve_partition(&service, partition, &limit, tasks).await?;
+    }
+
+    tasks.spawn(async move {
+        let mut ticks = tokio::time::interval(SWEEP_EVERY);
+        loop {
+            ticks.tick().await;
+            service.sweep(Instant::now());
+        }
+    });
+
+    Ok(())
+}
+
+/// Each subject's handler is the service method of the same name, given the partition.
+macro_rules! serve_each {
+    ($service:expr, $partition:expr, $limit:expr, $tasks:expr,
+     $($subject:ident => $method:ident),+ $(,)?) => {{
+        let tag = (MultiService::Social, $partition);
+        $(
+            let social = Arc::clone($service);
+            let handle = move |message, _| {
+                let social = Arc::clone(&social);
+                async move { social.$method($partition, message).await }
+            };
+            serve_rpc($service.broker(), &multi::$subject, tag, $limit, $tasks, handle).await?;
+        )+
+    }};
+}
+
+async fn serve_partition(
+    service: &Arc<SocialService>,
+    partition: Partition,
+    limit: &Arc<Semaphore>,
+    tasks: &mut Tasks,
+) -> Result<(), BrokerError> {
+    serve_each!(service, partition, limit, tasks,
+        SOCIAL_FRIEND_LIST => friends,
+        SOCIAL_FRIEND_REMARK => remark,
+        SOCIAL_BLOCK_REMOVE => unblock,
+        SOCIAL_FRIEND_ASK => ask,
+        SOCIAL_FRIEND_DEAL => deal,
+        SOCIAL_FRIEND_DELETE => delete,
+        SOCIAL_BLOCK_ADD => block,
+        SOCIAL_PEER_APPLY => peer_apply,
+        SOCIAL_BRIEF_GET => brief_get,
+        SOCIAL_BRIEF_PEEK => brief_peek,
+        SOCIAL_CHAT_SEND => chat_send,
+        SOCIAL_CHAT_PULL => chat_pull,
+        SOCIAL_CHAT_RECENT => chat_recent,
+        SOCIAL_CHAT_PEEK => chat_peek,
+    );
+
+    let tag = (MultiService::Social, partition);
+    let broker = service.broker();
+    let brief = Arc::clone(service);
+    let update = move |notify| {
+        let social = Arc::clone(&brief);
+        async move { social.brief_update(partition, notify).await }
+    };
+    let topic = &multi::SOCIAL_BRIEF_UPDATE;
+    serve_topic(broker, topic, tag, limit, tasks, update).await?;
+
+    let chat = Arc::clone(service);
+    let read = move |notify| {
+        let social = Arc::clone(&chat);
+        async move { social.chat_read(partition, notify).await }
+    };
+
+    serve_topic(broker, &multi::SOCIAL_CHAT_READ, tag, limit, tasks, read).await
+}

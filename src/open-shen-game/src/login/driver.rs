@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use metrics::counter;
 use open_shen_data::DataVersion;
-use open_shen_ecs::prelude::{PersistError, WorldKind};
+use open_shen_ecs::prelude::{PersistError, WorldKind, WorldRole};
 use open_shen_proto::Packet;
 use open_shen_proto::game::PlayerLoginReq;
 use open_shen_transport::catalogue::node;
@@ -20,10 +20,11 @@ use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
 use super::account;
-use super::enter::{LoginInput, enter_world, login_rsp, rebind};
+use super::enter::{LoginInput, TransferEnter, TransferEntry, enter_world, login_rsp, rebind};
 use super::load::load;
 use super::node::{publish_abort, publish_status, status};
 use super::{LoginEpoch, Opened, lock};
+use crate::coop::{self, Admission, Target};
 use crate::runtime::{RuntimeEnv, SessionRef, WorldError, WorldHandle, WorldKey};
 use crate::save::envelope::EnvelopeError;
 use crate::save::{SaveVersions, offline};
@@ -216,6 +217,7 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         granted: granted.clone(),
         hotfix: hotfix.clone(),
         offline_ops: Vec::new(),
+        transfer: None,
     };
     if let Some(online) = env.login.locator.get(uid) {
         let rebinding = LoginInput {
@@ -249,8 +251,10 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
     {
         stale.shutdown().await;
     }
-    // Sent at once: a handle held across a whole idle window can find its world gone.
-    let world = env.directory.get_or_start(big(uid), &env);
+    let entry = match opened.transfer {
+        None => Entry::fresh(env.directory.get_or_start(big(uid), &env)),
+        Some(target) => Entry::admitted(target, coop::admit(&env, uid, target).await),
+    };
     let mut versions = SaveVersions {
         player: loaded.version,
         ..SaveVersions::default()
@@ -273,9 +277,11 @@ async fn run(attempt: Attempt) -> Result<Entered, Failure> {
         emptied,
         from_wait: loaded.from_wait,
         offline_ops,
-        ..input(world.clone())
+        transfer: entry.transfer,
+        ..input(entry.world.clone())
     };
-    match world.run(move |cx| enter_world(cx, entering)).await {
+    // Sent at once: a handle held across a whole idle window can find its world gone.
+    match entry.world.run(move |cx| enter_world(cx, entering)).await {
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Err(committed(error)),
         Err(error) => return Err(committed(error.into())),
@@ -287,6 +293,43 @@ fn big(uid: Uid) -> WorldKey {
     WorldKey {
         kind: WorldKind::Big,
         owner: uid,
+    }
+}
+
+/// The world a loaded player enters, and how, for a fresh login or a transfer.
+struct Entry {
+    world: WorldHandle,
+    transfer: Option<TransferEntry>,
+}
+
+impl Entry {
+    fn fresh(world: WorldHandle) -> Self {
+        Self {
+            world,
+            transfer: None,
+        }
+    }
+
+    fn admitted(target: Target, admission: Admission) -> Self {
+        let (world, role, enter) = match admission {
+            Admission::Join {
+                world,
+                role,
+                arrival,
+            } => (world, role, TransferEnter::Arrival(arrival)),
+            Admission::Fallback { world, retcode } => {
+                (world, WorldRole::Owner, TransferEnter::Fallback(retcode))
+            }
+        };
+        let transfer = TransferEntry {
+            target,
+            role,
+            enter,
+        };
+        Self {
+            world,
+            transfer: Some(transfer),
+        }
     }
 }
 

@@ -18,12 +18,16 @@ the `Broker` handle and its NATS, hub and in-process backends.
   `MultiBlob` records.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
+- `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and
+  `ApplyOutcome`, `MpApplyResultNotify`, `HomeEnterReq/Rsp` with `HomeEnterOutcome`.
 - `proto/gate.proto`: The gate's protocol operations: `ProtoRemapReq`, `ProtoClearRemapsReq`,
   `ProtoLoadSchemaReq` and their replies, `FieldRemapEntry`.
 - `proto/multi.proto`: What game and admin send multi: `ServiceAliveReq`, the mailbox calls
   (`GetMailsReq`, `UpdateMailsReq`, `ClaimMailsReq`, `SendMailReq`, global mail) and its pushes
   (`NewMailNotify`, `GlobalMailNotify`), `AddOfflineOpReq`, the calendar set, remove and get
-  requests, blueprint publish, lookup and delete; the mail, calendar entry and blueprint shapes
+  requests and `ActivityChangedNotify`, blueprint publish, lookup and delete, the social calls
+  (friends, asks, deals, blacklist, `PeerEditReq`, briefs and their peek, private chat and its
+  peek) and `SocialPushNotify`; the mail, calendar entry, blueprint, brief, friend and chat shapes
   are common's.
 - `proto/node.proto`: Node's registry, login, presence, kick, hold, home and command table
   messages (`CommandServersReq.names_only` for a `Custom` route), `Endpoint`, `ServerStatus` and
@@ -48,9 +52,11 @@ the `Broker` handle and its NATS, hub and in-process backends.
 - `src/catalogue.rs`: Subject constants, one module per serving service; `dbgate::*`,
   `gate::PROTO_REMAP`, `gate::PROTO_CLEAR_REMAPS` and `gate::PROTO_LOAD_SCHEMA`,
   `game::ADMIN_COMMAND`, `game::ADMIN_RUN`, `game::SERVER_ANNOUNCE`, `game::HOME_DROP`,
-  `game::PLAYER_KICK`, `game::PUSH_MAIL`, `game::MAIL_GLOBAL`, `game::PUSH_OFFLINE_OP` and
-  `game::TUNNEL_OPEN`, the mail subjects in `multi::*`, every `node::*` subject and
-  `node::DEFAULT_SERVER_TTL_MS`, every `G.sdk.*` subject in `sdk::*`, `server::PING`.
+  `game::ACTIVITY_CHANGED`, `game::HOME_ENTER`, `game::MAIL_GLOBAL`, `game::MP_APPLY`,
+  `game::MP_APPLY_RESULT`, `game::PLAYER_KICK`, `game::PUSH_MAIL`, `game::PUSH_OFFLINE_OP`,
+  `game::PUSH_SOCIAL` and `game::TUNNEL_OPEN`, the mail, social, `OFFLINE_OP_ADD` and calendar
+  subjects in `multi::*`, every `node::*` subject and `node::DEFAULT_SERVER_TTL_MS`, every
+  `G.sdk.*` subject in `sdk::*`, `server::PING`.
 - `src/client_core.rs`: `ClientCore`, the demux of deliveries to subscriptions and pending
   requests shared by the hub and in-process clients; `RawMessage`.
 - `src/config.rs`: `BrokerConfig`, `BackendConfig`, `NatsConfig` (token or credentials file, token

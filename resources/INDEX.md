@@ -8,15 +8,35 @@ Files the servers and their deployments read at run time: config, keys, compose 
 
 ---
 
-- `Caddyfile`: The dev stack's HTTP origin: dispatch's paths to `dispatch:8081`, the rest to
-  `sdk:8080`, `CF-Connecting-IP` stripped; `SITE_ADDRESS` picks the address.
+- `Caddyfile`: The HTTP origin of the dev and deployment stacks: dispatch's paths to
+  `dispatch:8081`, the rest to `sdk:8080`, `CF-Connecting-IP` stripped; `SITE_ADDRESS` picks the
+  address.
 - `Dockerfile`: One image with every `open-shen*` binary, the committed keys as its default
   `keys_dir`, `OPEN_SHEN_CONFIG=/etc/open-shen/open-shen.toml`, no entrypoint.
 - `Dockerfile.dockerignore`: Keeps `target/`, `.git`, `docs/`, `pack/`, `data/`, SQLite files and
   a top-level `/keys` out of the build context; `resources/keys/` stays in.
+- `deploy-compose.yml`: The global deployment stack, project `open-shen`: NATS with
+  `nats.conf`, the accounts Postgres, sdk, dispatch and Caddy on 80 and 443, on the pinned
+  `open-shen` network the regions join; `REGIONS` and `DISPATCH_REGIONS` replace the config's
+  `dev` region, the image is `OPEN_SHEN_IMAGE`.
+  - [ ] **In-game:** with `deploy.env` and one region's env filled in, export Cloudflare's
+    always-pass Turnstile test keys (`TURNSTILE_SITE_KEY=1x00000000000000000000AA`, and
+    `TURNSTILE_SECRET_FILE` naming a file holding `1x0000000000000000000000000000000AA`), `docker
+    compose -f resources/deploy-compose.yml -f resources/registration-override.yml --env-file
+    resources/deploy.env up -d`, then `docker compose -p open-shen-eu -f
+    resources/region-compose.yml --env-file resources/eu.env up -d`, register an account at
+    `/account/register` and log in with it; the avatar spawns. Take the region down first,
+    `docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env
+    down`, then the global stack, `docker compose -f resources/deploy-compose.yml --env-file
+    resources/deploy.env down`, and bring them up again global first; the same account logs in to
+    the same position.
+  - [ ] **In-game:** with `PUBLIC_DOMAIN` set on a host whose DNS points at it, the patched client
+    pointed at `https://<domain>` logs in.
+- `deploy.env.example`: The variables `deploy-compose.yml` reads; copied to `deploy.env`, which
+  git ignores.
 - `dev-compose.yml`: The dev stack: node hosting the hub on a Unix socket in the `hub` volume,
-  sdk, dispatch, dbgate, game (tunnel on that volume too), gate and the Caddy proxy on 8080; SQLite
-  in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`)
+  sdk, dispatch, dbgate, game (tunnel on that volume too), gate, multi and the Caddy proxy on
+  8080; SQLite in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`)
   required, `PUBLIC_IP` the gate's advertised IP (a host name goes in `advertise_domain`).
   - [ ] **In-game:** from the repository root, `export OPEN_SHEN_PACK=$PWD/pack/7.2`, then
     `docker compose -f resources/dev-compose.yml up --build`, wait until every service is healthy
@@ -26,7 +46,24 @@ Files the servers and their deployments read at run time: config, keys, compose 
     client can still log in afterwards.
 - `keys/`: The committed community key set (`server.der`, `password.der`, `client/<id>.der`),
   the default `[crypto] keys_dir`.
-- `open-shen.compose.toml`: The config every dev server container mounts: listen ports, `/pack`,
-  SQLite under `/data`, region `dev`; broker, region and id come from each service's environment.
+- `nats.conf`: The deployment NATS: client port 4222, monitoring on 8222, `max_payload` at the
+  broker's 10 MiB, token auth from `NATS_TOKEN`.
+- `open-shen.compose.toml`: The config every server container mounts: listen ports, `/pack`,
+  SQLite under `/data`, region `dev`, every multi service; broker, region, id and the deployment
+  databases come from each service's environment.
 - `open-shen.example.toml`: Every section the all-in-one starts, on the in-process broker with
   SQLite under `data/`.
+- `region-compose.yml`: One region of the deployment, one Compose project per region, named
+  `open-shen-<region>` after `REGION`: its Postgres `db` on the project's own network, node,
+  dbgate, `game-1` (TLS tunnel advertised as `<region>-game-1`), `gate-1` on `GATE_1_PORT` and
+  multi, joined to `open-shen`'s NATS.
+  - [ ] **In-game:** with the global stack and one region up, start a second region project with
+    its own env file and add it to `REGIONS` and `DISPATCH_REGIONS`; the client's region list
+    shows both, and a login to each reaches a gate of that region (gate logs).
+  - [ ] **In-game:** logged in, `docker compose -p open-shen-eu -f resources/region-compose.yml
+    --env-file resources/eu.env stop game-1`; the container stops within 100 s and the game log
+    shows the players saved before exit.
+- `region.env.example`: The variables `region-compose.yml` reads; copied to one `<region>.env`
+  per region, which git ignores.
+- `registration-override.yml`: Opens sdk's registration page with the Turnstile site key and the
+  secret as a Compose secret file; added after `deploy-compose.yml` or `dev-compose.yml`.

@@ -19,6 +19,7 @@ pub struct MultiConfig {
     pub cache_idle_ms: u64,
     pub max_inflight: usize,
     pub mail: MailConfig,
+    pub social: SocialConfig,
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
@@ -33,6 +34,7 @@ impl Default for MultiConfig {
             cache_idle_ms: 10 * 60 * 1000,
             max_inflight: 256,
             mail: MailConfig::default(),
+            social: SocialConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
         }
     }
@@ -53,6 +55,33 @@ impl Default for MailConfig {
         Self {
             default_expire_days: 30,
             claim_retry_ms: 30_000,
+        }
+    }
+}
+
+/// `[multi.social]`; the caps stay config until `CONST_VALUE_SOCIAL_CONFIG`'s params are mapped.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SocialConfig {
+    pub max_friends: usize,
+    pub max_asks: usize,
+    pub max_blacklist: usize,
+    /// Messages kept per conversation, the official `appendPrivateChat` trim.
+    pub chat_history: usize,
+    pub chat_text_max_bytes: usize,
+    /// Also refuse an ask on either side's friend cap; official 3.4 checks it only at accept.
+    pub friend_caps_at_ask: bool,
+}
+
+impl Default for SocialConfig {
+    fn default() -> Self {
+        Self {
+            max_friends: 45,
+            max_asks: 50,
+            max_blacklist: 50,
+            chat_history: 100,
+            chat_text_max_bytes: 500,
+            friend_caps_at_ask: false,
         }
     }
 }
@@ -89,6 +118,14 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
             config.mail.default_expire_days == 0,
         ),
         ("mail.claim_retry_ms", config.mail.claim_retry_ms == 0),
+        ("social.max_friends", config.social.max_friends == 0),
+        ("social.max_asks", config.social.max_asks == 0),
+        ("social.max_blacklist", config.social.max_blacklist == 0),
+        ("social.chat_history", config.social.chat_history == 0),
+        (
+            "social.chat_text_max_bytes",
+            config.social.chat_text_max_bytes == 0,
+        ),
     ];
     if let Some((key, _)) = zero.into_iter().find(|&(_, is_zero)| is_zero) {
         return Err((key, "must be above 0".into()));
@@ -213,6 +250,31 @@ mod tests {
         for key in ["default_expire_days", "claim_retry_ms"] {
             let zero = load(&format!("[multi.mail]\n{key} = 0"));
             assert_eq!(rejected_key(zero), format!("mail.{key}"));
+        }
+    }
+
+    #[test]
+    fn the_social_section_defaults_and_refuses_zero() {
+        let social = load("").unwrap().social;
+        let caps = (social.max_friends, social.max_asks, social.max_blacklist);
+        assert_eq!(caps, (45, 50, 50));
+        assert_eq!(
+            (social.chat_history, social.chat_text_max_bytes),
+            (100, 500)
+        );
+        assert!(!social.friend_caps_at_ask);
+        let set = load("[multi.social]\nmax_friends = 60").unwrap();
+        assert_eq!(set.social.max_friends, 60);
+        let keys = [
+            "max_friends",
+            "max_asks",
+            "max_blacklist",
+            "chat_history",
+            "chat_text_max_bytes",
+        ];
+        for key in keys {
+            let zero = load(&format!("[multi.social]\n{key} = 0"));
+            assert_eq!(rejected_key(zero), format!("social.{key}"));
         }
     }
 

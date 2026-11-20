@@ -46,10 +46,25 @@ jobs:
     compose:
         runs-on: ubuntu-latest
         env:
-            # Only interpolated; config never opens the path.
+            # Only interpolated; config never opens the paths or checks the values.
             OPEN_SHEN_PACK: /nonexistent/pack
+            OPEN_SHEN_IMAGE: open-shen:ci
+            NATS_TOKEN: ci
+            ACCOUNTS_DB_PASSWORD: ci
+            REGIONS: '["ci"]'
+            DISPATCH_REGIONS: '{ ci = { title = "CI", accept_versions = ["7.2"] } }'
+            REGION: ci
+            REGION_DB_PASSWORD: ci
+            PUBLIC_IP: 127.0.0.1
+            TURNSTILE_SECRET_FILE: /nonexistent/turnstile
+            TURNSTILE_SITE_KEY: ci
         steps:
             # v7.0.1
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
             - run: docker compose -f src/docker-compose.yml config -q
             - run: docker compose -f resources/dev-compose.yml config -q
+            - run: docker compose -f resources/deploy-compose.yml config -q
+            - run: docker compose -f resources/region-compose.yml config -q
+            - run: >-
+                  docker compose -f resources/deploy-compose.yml
+                  -f resources/registration-override.yml config -q

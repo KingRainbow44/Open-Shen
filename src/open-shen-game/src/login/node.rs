@@ -6,10 +6,11 @@ use std::time::Duration;
 use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
     Endpoint, KickPlayerNotify, LoginAbortNotify, PlayerPresence, PlayerStatus, PlayerStatusNotify,
-    ReannounceReq, ReannounceRsp,
+    ReannounceReq, ReannounceRsp, TunnelSessionTransfer,
 };
+use open_shen_transport::tunnel::OutboundBatch;
 use open_shen_transport::{
-    Context, Delivery, Load, LoadReport, Presence, PresenceEvent, Scope, ServerState,
+    Broker, Context, Delivery, Load, LoadReport, Presence, PresenceEvent, Scope, ServerState,
 };
 use open_shen_types::{CloseReason, Uid};
 use open_shen_world_group::persist::{BlockStore, mark_block_dirty};
@@ -19,8 +20,8 @@ use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, warn};
 
-use super::LoginEpoch;
-use crate::runtime::{RuntimeEnv, SessionRef, WorldCx};
+use super::{LoginEpoch, PendingTransfer};
+use crate::runtime::{RuntimeEnv, SessionRef, SessionTable, WorldCx};
 use crate::save::offline;
 use crate::save::queue::{AckOutcome, AfterAck, AggregateKey, SaveEvent};
 use crate::save::{LeaveReason, leave_world};
@@ -47,20 +48,55 @@ pub(crate) fn status(
 /// Published at once, one status per notify, off the caller's task.
 pub(crate) fn publish_status(env: &RuntimeEnv, status: PlayerStatus) {
     let broker = env.broker.clone();
+    env.login
+        .spawn(async move { publish(&broker, status).await });
+}
+
+async fn publish(broker: &Broker, status: PlayerStatus) {
+    let route = broker.topic(&node::PLAYER_STATUS);
+    let notify = PlayerStatusNotify {
+        players: vec![status],
+        ..PlayerStatusNotify::default()
+    };
+    let context = Context::for_player(Uid(notify.players[0].uid));
+    if let Err(error) = broker.publish(&route, &notify, &context).await {
+        warn!(
+            "player status for {} not published: {error}",
+            notify.players[0].uid
+        );
+    }
+}
+
+/// `Offline` first, then a pending transfer, so the gate's login for it finds the player free.
+pub(crate) fn went_offline(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch) {
+    let transfer = env.login.take_transfer(uid);
+    let (broker, sessions) = (env.broker.clone(), env.sessions.clone());
+    let status = status(uid, PlayerPresence::OFFLINE, epoch, None);
     env.login.spawn(async move {
-        let route = broker.topic(&node::PLAYER_STATUS);
-        let notify = PlayerStatusNotify {
-            players: vec![status],
-            ..PlayerStatusNotify::default()
-        };
-        let context = Context::for_player(Uid(notify.players[0].uid));
-        if let Err(error) = broker.publish(&route, &notify, &context).await {
-            warn!(
-                "player status for {} not published: {error}",
-                notify.players[0].uid
-            );
+        publish(&broker, status).await;
+        if let Some(transfer) = transfer {
+            send_transfer(&sessions, uid, transfer);
         }
     });
+}
+
+/// The gate re-points the session; this game forgets it, as the gate sends no close for it.
+fn send_transfer(sessions: &SessionTable, uid: Uid, transfer: PendingTransfer) {
+    let PendingTransfer { session, target } = transfer;
+    if !sessions.end_transfer(&session) {
+        debug!("session of {} closed before its transfer", uid.0);
+        return;
+    }
+    let mut batch = OutboundBatch::default();
+    let transfer = TunnelSessionTransfer {
+        target: Some(target.to_proto()),
+        ..TunnelSessionTransfer::default()
+    };
+    batch.session_transfer(session.key.session, &transfer);
+    match session.tunnel.send(batch) {
+        Ok(()) => info!("player {} transferred to {target:?}", uid.0),
+        Err(error) => warn!("transfer of {} not sent: {error}", uid.0),
+    }
 }
 
 pub(crate) fn publish_abort(env: &RuntimeEnv, uid: Uid, epoch: LoginEpoch, context: &Context) {
@@ -114,12 +150,7 @@ pub(crate) fn on_reannounce_rsp(env: &RuntimeEnv, rsp: ReannounceRsp) {
         warn!("node gave {uid} to another login, kicking it here");
         kick(env, Uid(uid), CloseReason::ServerRelogin);
     }
-    if !rsp.conflicting_homes.is_empty() {
-        warn!(
-            "node gave {} homes to other games; homes are not hosted here yet",
-            rsp.conflicting_homes.len()
-        );
-    }
+    crate::coop::on_conflicting_homes(env, &rsp.conflicting_homes);
 }
 
 /// A login still before its commit is cancelled; a present player leaves with the reason.
@@ -162,7 +193,7 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
                 offline::trim(env, uid, upto);
             }
             if let Some(done) = env.login.waits.mark_acked(key, version) {
-                publish_status(env, status(uid, PlayerPresence::OFFLINE, done.epoch, None));
+                went_offline(env, uid, done.epoch);
             }
         }
         SaveEvent::Foreign { key, sent, stored } => {
@@ -176,6 +207,10 @@ fn on_save_event(env: &RuntimeEnv, event: SaveEvent) {
                     env,
                     status(uid, PlayerPresence::OFFLINE, dropped.epoch, None),
                 );
+            }
+            if let Some(transfer) = env.login.take_transfer(uid) {
+                env.sessions
+                    .kick_session(&transfer.session, CloseReason::ServerKick);
             }
             let Some(world) = env.login.locator.world_of(uid) else {
                 return;

@@ -27,7 +27,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   session.
 - `input.rs`: `WorldInput`, `InboundPacket`, `WorldCx` (`attach`, `detach`, `kick`, `players`,
   `settle`), `defer` and the `Deferred` queue.
-- `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`), `SessionRef`,
+- `sessions.rs`: `SessionTable` (`Route` per `SessionKey`, `kick`, `end_transfer`), `SessionRef`,
   `run_tunnel_reader`: `Opened`, `Frame`, `Closed` and `Lost` handling, the full-inbox kick;
   `Login` sessions go to the login driver, closed `InWorld` ones to `leave_world`.
 - `stats.rs`: `WorldStats`, the `open_shen_game_*` metrics, `aoi_growth` (the `aoi_*` counters from
@@ -36,8 +36,9 @@ packets to it, dispatch, settle and the flush back to the gates.
     `/metrics`; `aoi_relocations_total`, `aoi_appears_total` and `aoi_disappears_total` grow.
 - `task.rs`: `WorldTask`: the world seed (with the world's `ServerCalls`), the select loop,
   running and sleeping, idle unload, tick and timer wakes, the AOI counter growth after each wake,
-  the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world leaves every present player through
-  `leave_stopping_world`, a dead one reports them to node.
+  the panic guard and schedule rebuild, deferred calls, `supervise`; a stopping world leaves every
+  present player through `leave_stopping_world`, the owner first so its dissolve sends the guests
+  home, a dead one reports them to node.
   - [ ] **In-game:** log in fresh and walk and glide around for two minutes; no disconnect, no
     rubber-banding, and the ping display stays steady.
   - [ ] **In-game:** teleport between two unlocked waypoints ten times in a row; each loading
@@ -50,6 +51,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   parks, trims and appends left to the test, block rows written at once unless held and loaded a
   row a page, `block.load` requests counted), `Node` (a server list naming one multi partition),
   `Sdk` and `Multi` (partition 0's `mail.send`, `mail.list` and `mail.claim`, answered by the
-  test, and the `push.mail` and `mail.global` publishes) services, the login
-  `Harness` (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for
-  both, `multi` for the fake multi) and the `LEVEL` saved test component.
+  test, and the `push.mail` and `mail.global` publishes) services, the login `Harness`
+  (`with_world` for real plugins, `with_offline_ops` for a handler table, `start` for both, `multi`
+  for the fake multi, `serve_locate`, `peer` for a second game on the bus as `Peer`) and the
+  `LEVEL` saved test component.

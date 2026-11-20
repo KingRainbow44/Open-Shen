@@ -402,13 +402,15 @@ impl WorldTask {
             CloseReason::ServerShutdown => LeaveReason::Shutdown,
             other => LeaveReason::Kick(other),
         };
-        let present: Vec<Uid> = self
+        let mut present: Vec<Uid> = self
             .parts
             .world
             .resource::<PlayerIndex>()
             .iter()
             .map(|(uid, _)| uid)
             .collect();
+        // The owner first: its leave dissolves the world and sends each guest home.
+        present.sort_by_key(|uid| *uid != self.key.owner);
         for uid in present {
             self.guarded("stop", |task| {
                 save::leave_stopping_world(&mut task.cx(), uid, reason);

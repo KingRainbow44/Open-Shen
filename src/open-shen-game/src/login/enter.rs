@@ -4,20 +4,22 @@ use std::sync::Arc;
 
 use open_shen_data::{DataVersion, OfflineOpRow};
 use open_shen_ecs::prelude::{
-    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, Recipient, Registry,
-    SaveEnvelope, WallClock, World, WorldRole,
+    Component, Entity, HandlerCtx, Outbox, PlayerIndex, PlayerPhase, PlayerUid, Recipient,
+    Registry, SaveEnvelope, WallClock, World, WorldKind, WorldRole,
 };
 use open_shen_player_core::avatar;
 use open_shen_player_core::basic::time::TickPivot;
 use open_shen_proto::game::{
-    DoSetPlayerBornDataNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
+    DoSetPlayerBornDataNotify, JoinPlayerFailNotify, LanguageType, PlayerLoginReq, PlayerLoginRsp,
 };
 use open_shen_transport::HotfixConfig;
 use open_shen_types::{
     AccountId, BlockId, ClientSeq, CloseReason, PermissionSet, Retcode, Uid, UnixMillis,
 };
 use open_shen_world_group::persist::{BlockStore, insert_loaded_blocks, mark_block_dirty};
-use open_shen_world_scene::enter::{LoginEnter, LoginEnterKind, begin_login_enter};
+use open_shen_world_scene::enter::{
+    Arrival, LoginEnter, LoginEnterKind, begin_arrival, begin_login_enter,
+};
 use tracing::{debug, warn};
 
 use super::born::AwaitingBornData;
@@ -26,6 +28,7 @@ use super::hotfix::with_versions;
 use super::language::{ClientLanguage, PlayerCreatedAt};
 use super::ping::{LastPing, PingClock};
 use super::{LoginEpoch, OnlineEntry, lock};
+use crate::coop::{self, Target};
 use crate::runtime::{Route, SessionRef, WorldCx, WorldHandle, defer};
 use crate::save::cadence::{self, LastSave};
 use crate::save::envelope::BlockGroups;
@@ -36,6 +39,28 @@ use crate::save::{LeaveReason, SaveVersions, leave_world};
 pub enum LoginKind {
     Fresh,
     Relogin,
+    Transfer,
+}
+
+/// How a transfer login enters the world `coop::admit` picked for it.
+#[derive(Clone)]
+pub(crate) struct TransferEntry {
+    pub target: Target,
+    pub role: WorldRole,
+    pub enter: TransferEnter,
+}
+
+#[derive(Clone)]
+pub(crate) enum TransferEnter {
+    Arrival(Arrival),
+    /// Admission failed: the own world, entered as a login, after `JoinPlayerFailNotify`.
+    Fallback(Retcode),
+}
+
+/// What world-scene is asked once the burst is out.
+pub(crate) enum EnterCall {
+    Login(LoginEnterKind),
+    Arrival(Arrival),
 }
 
 /// Runtime only: how the player's current session logged in.
@@ -76,26 +101,35 @@ pub(crate) struct LoginInput {
     pub hotfix: Option<HotfixConfig>,
     /// Queued past the saved cursor, applied before the login hooks and the burst.
     pub offline_ops: Vec<OfflineOpRow>,
+    pub transfer: Option<TransferEntry>,
 }
 
 /// Everything restore and the login hooks push for this player is dropped: the burst says it all.
 pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result<(), LoginError> {
     let mark = cx.world.resource::<Outbox>().len();
-    if cx.world.contains_resource::<BlockStore>() {
+    let role = input
+        .transfer
+        .as_ref()
+        .map_or(WorldRole::Owner, |transfer| transfer.role);
+    if role == WorldRole::Owner && cx.world.contains_resource::<BlockStore>() {
         insert_loaded_blocks(cx.world, std::mem::take(&mut input.blocks));
         for block in &input.emptied {
             mark_block_dirty(cx.world, *block);
         }
     }
-    let player =
-        cx.registry
-            .restore_player(cx.world, input.uid, &input.envelope, WorldRole::Owner)?;
+    let player = cx
+        .registry
+        .restore_player(cx.world, input.uid, &input.envelope, role)?;
     let now = cx.world.resource::<WallClock>().now();
     let raw_language = i32::try_from(input.req.language_type).unwrap_or_default();
+    let kind = match input.transfer {
+        Some(_) => LoginKind::Transfer,
+        None => LoginKind::Fresh,
+    };
     cx.world.entity_mut(player).insert((
         input.versions.clone(),
         LoginInfo {
-            kind: LoginKind::Fresh,
+            kind,
             is_new: input.is_new,
         },
         PlayerCreatedAt(input.created_at),
@@ -125,12 +159,27 @@ pub(crate) fn enter_world(cx: &mut WorldCx<'_>, mut input: LoginInput) -> Result
     if let Some(version) = input.from_wait {
         cx.env().login.waits.remove_version(input.uid, version);
     }
+    // Before attach: a session closed meanwhile holds the guest, and its leave pairs with this.
+    if role == WorldRole::Guest && cx.key().kind == WorldKind::Big {
+        coop::arrived(cx.world, input.uid);
+    }
     if !attach(cx, &input, online) {
         return Ok(());
     }
     offline::catch_up(cx, input.uid);
-    let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Fresh);
-    let rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
+    let call = match input.transfer.as_ref().map(|transfer| &transfer.enter) {
+        Some(TransferEnter::Arrival(arrival)) => EnterCall::Arrival(arrival.clone()),
+        Some(TransferEnter::Fallback(_)) | None => EnterCall::Login(LoginEnterKind::Fresh),
+    };
+    let retcode = enter_or_await_born(cx, &input, player, call);
+    let mut rsp = login_rsp(retcode.0, input.is_new, false, input.versions.player);
+    if let Some(transfer) = &input.transfer {
+        rsp.is_transfer = true;
+        match transfer.target {
+            Target::Player(host) => rsp.target_uid = host.0,
+            Target::Home(owner) => rsp.target_home_owner_uid = owner.0,
+        }
+    }
     respond(cx, &input, player, rsp);
     Ok(())
 }
@@ -172,7 +221,12 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
     }
     cx.registry
         .run_player_hooks(cx.world, PlayerPhase::Login, player);
-    let retcode = enter_or_await_born(cx, input.uid, player, LoginEnterKind::Relogin);
+    // world-scene's `Resume` is the owner's; a guest without a host is refused by it and kicked.
+    let call = coop::rejoin(cx.world, player).map_or(
+        EnterCall::Login(LoginEnterKind::Relogin),
+        EnterCall::Arrival,
+    );
+    let retcode = enter_or_await_born(cx, &input, player, call);
     let version = cx
         .world
         .get::<SaveVersions>(player)
@@ -189,10 +243,11 @@ pub(crate) fn rebind(cx: &mut WorldCx<'_>, input: LoginInput) -> Result<(), Logi
 /// A player with no avatar gets the born screen instead; the burst and entry wait for its answer.
 fn enter_or_await_born(
     cx: &mut WorldCx<'_>,
-    uid: Uid,
+    input: &LoginInput,
     player: Entity,
-    kind: LoginEnterKind,
+    call: EnterCall,
 ) -> Retcode {
+    let uid = input.uid;
     let with_player_core = cx
         .registry
         .plugins()
@@ -205,7 +260,8 @@ fn enter_or_await_born(
             .send(Recipient::Player(uid), notify);
         return Retcode::SUCC;
     }
-    match burst_and_enter(cx.world, cx.registry, player, kind) {
+    let join_fail = input.transfer.as_ref().and_then(join_fail);
+    match burst_and_enter(cx.world, cx.registry, player, join_fail, call) {
         Ok(()) => Retcode::SUCC,
         Err(retcode) => {
             refuse_entry(cx.world, uid, retcode);
@@ -214,21 +270,41 @@ fn enter_or_await_born(
     }
 }
 
-/// The burst, then `PlayerEnterSceneNotify`; only the burst in a registry without world-scene.
+/// A player target that fell back; a home's failure is not answered here.
+fn join_fail(transfer: &TransferEntry) -> Option<JoinPlayerFailNotify> {
+    match (transfer.target, &transfer.enter) {
+        (Target::Player(_), TransferEnter::Fallback(retcode)) => Some(JoinPlayerFailNotify {
+            retcode: retcode.0,
+            ..JoinPlayerFailNotify::default()
+        }),
+        _ => None,
+    }
+}
+
+/// The burst, `join_fail`, then `PlayerEnterSceneNotify`; only the burst without world-scene.
 pub(crate) fn burst_and_enter(
     world: &mut World,
     registry: &Registry,
     player: Entity,
-    kind: LoginEnterKind,
+    join_fail: Option<JoinPlayerFailNotify>,
+    call: EnterCall,
 ) -> Result<(), Retcode> {
     registry.run_login_burst(world, player);
+    if let (Some(notify), Some(uid)) = (join_fail, world.get::<PlayerUid>(player).copied()) {
+        world
+            .resource_mut::<Outbox>()
+            .send(Recipient::Player(uid.0), notify);
+    }
     if !registry
         .plugins()
         .contains(&open_shen_world_scene::PLUGIN.name)
     {
         return Ok(());
     }
-    begin_login_enter(world, player, LoginEnter { kind }).map(drop)
+    match call {
+        EnterCall::Login(kind) => begin_login_enter(world, player, LoginEnter { kind }).map(drop),
+        EnterCall::Arrival(arrival) => begin_arrival(world, player, arrival).map(drop),
+    }
 }
 
 /// The kick waits for the flush, so the client reads the refusal before its session closes.

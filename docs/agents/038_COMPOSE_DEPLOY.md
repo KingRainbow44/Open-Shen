@@ -512,9 +512,11 @@ volumes: { accounts-pg: {}, caddy-data: {} }
   `OPEN_SHEN__SDK__STATIC_DIR=/etc/open-shen/sdk-static` (a wiki recipe, not a separate file).
 - sdk needs outbound internet for the GeoIP lookup and Turnstile; without it both fall back
   (country `sdk.country`, registration refused), and logins keep working.
-- Regions are declared in `[dispatch.regions.*]` of `open-shen.compose.toml` (or by
-  `OPEN_SHEN__DISPATCH__REGIONS__<NAME>__TITLE` and friends); a region not declared there is
-  ignored by dispatch even when its node lists gates.
+- Regions are declared by two required variables of `deploy.env` (agent): `REGIONS`, a TOML
+  list set as `OPEN_SHEN__SDK__REGIONS`, and `DISPATCH_REGIONS`, a TOML inline table set as
+  `OPEN_SHEN__DISPATCH__REGIONS`, which replaces the shared config's `[dispatch.regions]` whole,
+  so the dev stack's `dev` region is not listed. A region not declared there is ignored by
+  dispatch even when its node lists gates.
 
 `resources/nats.conf`:
 
@@ -558,6 +560,7 @@ docker compose -p open-shen-na -f resources/region-compose.yml --env-file resour
 ```
 
 ```yaml
+name: open-shen-${REGION:?set REGION}           # a run without -p still gets its own project
 networks:
   open-shen: { external: true, name: open-shen }
   region: {}                                   # this project's own
@@ -713,8 +716,9 @@ Runs on every branch push and every pull request (human, the recommended option)
   `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
   `cargo test --workspace`, the gate `rust.md` gives.
 - `compose`: a plain checkout, then `docker compose -f <file> config -q` on
-  `src/docker-compose.yml` and `resources/dev-compose.yml`, with `OPEN_SHEN_PACK` set to a dummy
-  path; `config` only interpolates it. The M6 files join the list once they have content.
+  `src/docker-compose.yml`, `resources/dev-compose.yml`, `resources/deploy-compose.yml`,
+  `resources/region-compose.yml` and `deploy-compose.yml` with `registration-override.yml`, with
+  dummy values for every required variable; `config` only interpolates them.
 
 - Each action is pinned by commit SHA with its version in a comment above the `uses`, as in
   `image.yml`: checkout v7.0.1, rust-cache v2.9.3.
@@ -859,13 +863,16 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
   wait until every service is healthy in `docker compose -f resources/dev-compose.yml ps`, log in;
   the avatar spawns. Then `docker compose -f resources/dev-compose.yml restart node` while in the
   world; walking continues and a second client can still log in afterwards.
-- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack and one
-  region on NATS and Postgres, log in; the avatar spawns. `docker compose down` both and up
-  again; the same account logs in to the same position.
+- [ ] **In-game:** (`deploy-compose.yml`, `region-compose.yml`) bring up the global stack, with
+  `registration-override.yml` and Cloudflare's always-pass Turnstile test keys, and one region on
+  NATS and Postgres, register an account and log in; the avatar spawns. `docker compose down` the
+  region, then the global stack (each command with its project's `-p`, `-f` and `--env-file`),
+  and up again global first; the same account logs in to the same position.
 - [ ] **In-game:** (`region-compose.yml`) add a second region project; the client's region list
   shows both, and a login to each reaches a gate of that region (gate logs).
-- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1` while logged in; the
-  container stops within 100 s and the game log shows the players saved before exit.
+- [ ] **In-game:** (`region-compose.yml`) `docker compose stop game-1`, with the region's `-p`,
+  `-f` and `--env-file`, while logged in; the container stops within 100 s and the game log shows
+  the players saved before exit.
 - [ ] **In-game:** (`deploy-compose.yml`) with `PUBLIC_DOMAIN` set on a host with DNS, the
   patched client pointed at `https://<domain>` logs in.
 - [ ] **In-game:** (`dev-compose.yml`) with `OPEN_SHEN_PACK` exported as above, `docker compose -f
@@ -890,22 +897,22 @@ In-game checks, recorded on `resources/INDEX.md` under the file named (`src/INDE
 
 ## Tasks
 
-- [ ] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
+- [x] `resources/Dockerfile` and `Dockerfile.dockerignore`; build once locally and note the image
   size in progress notes.
 - [ ] `resources/open-shen.compose.toml`, `nats.conf`, `Caddyfile`, `deploy.env.example`,
   `region.env.example`, `keys-override.yml`, `registration-override.yml`.
 - [ ] `src/open-shen/tests/deploy_files.rs` with the tests above, failing against empty files.
 - [x] `src/docker-compose.yml`, then `resources/dev-compose.yml`, until the tests pass and
   `docker compose config -q` is clean.
-- [ ] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
+- [x] `resources/deploy-compose.yml` and `resources/region-compose.yml`, each added to the
   `compose` job in `ci.yml` with the dummy variables and overrides it needs.
 - [x] Add the `docker compose config -q` step to CI.
 - [ ] `.github/workflows/image.yml`, actions pinned by SHA; tag a pre-release on a fork to see it
   push.
-- [ ] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
+- [x] Create `resources/INDEX.md` (agent-index skill) with every file and the in-game checks.
 - [ ] Write `docs/wiki/DEV_SETUP.md` and `docs/wiki/USER_RUNNING.md` from the outlines; update
   their entry in `docs/INDEX.md`.
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
@@ -913,6 +920,20 @@ Answered: 2. `013_TRANSPORT_TUNNEL` resolves host names (human): `region-compose
 `OPEN_SHEN__GAME__TUNNEL__ADVERTISE: tcp:${REGION}-game-1:22301` is resolved by the gate at every
 dial, over TLS with the pin. The game's `listen` stays an IP and port (`tcp:0.0.0.0:22301`),
 since a name is never bound.
+
+Open: 3. `keys-override.yml` as sketched names `sdk`, `dispatch` and `gate-1` in one file, but
+Compose refuses an override that names a service its base file lacks ("service "gate-1" has
+neither an image nor a build context specified"), and no single compose file has all three.
+Options: one override per stack (`keys-override.yml` for `deploy-compose.yml` and
+`dev-compose.yml`, a second for `region-compose.yml`, recommended), or the key mount in the base
+files behind a defaulted variable. Not built until answered.
+
+Open: 4. `DEV_SETUP.md` outline item 6 (one server from `cargo run` against the dev hub): the
+hub socket lives in a named volume under Docker's root-only folder, and the files in it belong to
+uid 10001, so a host process needs root, which then leaves root-owned files (SQLite journals,
+sockets) the containers cannot open. Options: a bind-mounted hub folder in a dev override, the
+hub on `tcp:` with a secret file for that recipe, or dropping the item. The guide leaves the
+section out until answered.
 
 ## Progress
 
@@ -1014,3 +1035,33 @@ since a name is never bound.
   has no default and a name advertise needs a `tcp:` listen. The dev stack's Unix socket tunnel
   is unchanged; moving it to `tcp:` is this plan's call. The comment above the game's tunnel
   `LISTEN` in `dev-compose.yml` still says a `tcp:` endpoint takes only an IP; it is now false.
+- [11-19-2026] (17:17:48) M6 files built now that NATS (012) is merged: `nats.conf`
+  (`max_payload: 10MB`, which NATS 2.15.3 reports as 10485760 in `/varz`), `deploy-compose.yml`,
+  `region-compose.yml`, `deploy.env.example`, `region.env.example`, `registration-override.yml`,
+  and `multi` in the dev and region stacks (its binary now runs; `open-shen.compose.toml` lists
+  every multi service). `deploy_files.rs` gains `nats_max_payload_matches_the_broker_payload_limit`
+  and covers the new files and multi, each seen failing first. The `compose` CI job checks every
+  compose file and the registration override; `.gitignore` drops `resources/*.env`. Regions in
+  the deploy stack come from `REGIONS` and `DISPATCH_REGIONS` (Deployment section). The image
+  built once locally (4 CPUs, about 9.5 min cold): 671 MB on disk, 146 MB compressed, eight
+  binaries. Smoke run of that image with the 7.2 pack: the global stack and region `eu` all
+  healthy, `/query_region_list` lists only `eu`, `/query_cur_region/eu` answers 200, the gate
+  resolves `eu-game-1`, and an idle `stop game-1` takes 3.5 s; everything removed after. Wiki
+  pages written from the outlines, less item 6 of `DEV_SETUP.md` (open question 4). Not built:
+  `keys-override.yml` (open question 3), and still waiting for their binaries: admin, cli,
+  `/admin-tls`, the three admin tests, sdk's pack mount. Gate with `OPEN_SHEN_TEST_PACK` set:
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo test --workspace` all passed. Not run: the tagged push on a fork and every in-game
+  check.
+- [11-19-2026] (17:32:38) First review fixes: `region-compose.yml` names its project
+  `open-shen-${REGION}`, so a region started without `-p` gets its own project and database.
+  `USER_RUNNING.md` and the in-game checks stop every region before the global stack, start the
+  global stack first, and repeat each project's `-p`, `-f` and `--env-file` on every command;
+  the deploy check opens registration with Cloudflare's always-pass Turnstile test keys, since
+  the stack has no other way to an account. The guide's Keys section gives the manual key mount
+  (sdk, dispatch and every gate, `OPEN_SHEN__CRYPTO__KEYS_DIR`). `USER_RUNNING.md` still leaves
+  out outline item 4's `keys-override.yml` (open question 3) and, waiting for the admin and CLI
+  binaries, item 5's first administrator, permission sets and grant guard, item 6's admin TLS
+  volume and `cert.pem`, and item 8's `cli maintenance` and `cli audit list`. Gate with
+  `OPEN_SHEN_TEST_PACK` set: fmt, clippy and `cargo test --workspace` (5398 passed) passed;
+  every compose file and the override pass `docker compose config -q`. In-game checks not run.

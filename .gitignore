@@ -6,3 +6,5 @@ target/
 
 AGENTS.local.md
 !.vscode/extensions.json
+
+/resources/*.env

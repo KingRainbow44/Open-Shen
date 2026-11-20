@@ -285,13 +285,19 @@ pub struct AllowedGuests(BTreeMap<Uid, UnixMillis>);   // official setEnterAllow
 pub struct Applying { pub host: Uid, pub since: UnixMillis }
 ```
 
-`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): the pending
-apply must exist; on agree the slot check runs again (`RET_MP_WORLD_IS_FULL`,
-`RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
+`PlayerApplyEnterMpResultReq { apply_uid, is_agreed }` from the host (`on_request`): only the
+world's owner answers (`RET_MP_PLAYER_NOT_ENTERABLE` otherwise, as official
+`checkMpSceneEnterable` refuses a player outside its own world); the pending apply must exist; on
+agree the host's own checks run (`judge::host_takes_guests`, official `checkMyWorldEnterable`:
+leaving the world, or in a dungeon of a single-player world), any failure answered
+`RET_MP_PLAYER_NOT_ENTERABLE` as official does whatever the inner code (those inner codes,
+`RET_MP_TARGET_ENTERING_OTHER` and `RET_MP_PLAYER_IN_DUNGEON`, go out only at the arrival's
+`JoinPlayerFailNotify`), then the slot check again (`RET_MP_WORLD_IS_FULL`, `RET_MP_ALLOW_ENTER_PLAYER_FULL`) and an `AllowedGuests` entry is written for `enter_ttl`; the
 pending entry is removed; `runtime::defer` publishes `MpApplyResultNotify` to
 `R.game.{reply_game}.mp.apply_result`; the response is `PlayerApplyEnterMpResultRsp { retcode,
 apply_uid, is_agreed }`. The official server keeps no pending apply and leaves its timeout to the
-host's client; here a world timer drops a pending apply after `apply_ttl`, the 7.2 client's own
+host's client; here a timer on the world root (so the host leaving cannot strand it) drops a
+pending apply after `apply_ttl`, the 7.2 client's own
 apply prompt timeout, and publishes a refusal with `REASON_SYSTEM_JUDGE`, so the guest learns
 the outcome when the host's prompt runs out.
 
@@ -362,7 +368,12 @@ burst, then `begin_arrival(world, player, arrival)` sends `PlayerEnterSceneNotif
 other, reason `TeamJoin`, `target_uid = host`), then `PlayerLoginRsp { is_transfer: true,
 target_uid: host }`. The official gate forwards the target server's `PlayerLoginRsp` to the client
 during a transfer, so this plan keeps it and 027 forwards it; the join in-game check confirms the
-7.2 client accepts it. Everything after (`GuestBeginEnterSceneNotify` to the
+7.2 client accepts it. The arrival reruns the host's checks first, as official `joinPlayerScene`
+does: `host_takes_guests` fails the join (`JoinPlayerFailNotify`) when the host is leaving the
+world or in a dungeon of a single-player world, and a host in a dungeon of a multiplayer world is
+joined in the big-world scene it left, at `SavedPresence.prev_*` (official `getMainWorldScene`).
+A guest counts as arrived (`coop::arrived`) before its session attaches, so a session that closed
+during the transfer login holds a joined guest. Everything after (`GuestBeginEnterSceneNotify` to the
 host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
 `ScenePlayerInfoNotify`, `SceneTeamUpdateNotify`) is 041's enter sequence.
 
@@ -433,8 +444,11 @@ leaves; fields are 037's), addressed to the multi partition that owns the host's
   `leave_world(target, Transfer(target's own uid))`.
 - A guest who disconnects is saved at once and held in the host's world for 120 s (031's
   `reconnect_grace`, the official `time_wait_reconnect`), keeping its slot; a login inside the
-  hold rebinds there (031). After it the guest leaves with `GraceExpired`: `Offline`, no
-  transfer, and its next login is `Fresh` and lands in its own world.
+  hold rebinds there (031). world-scene's `Resume` is the owner's, so the guest's rebind enters
+  as an arrival (`admit::rejoin`): its unfinished entry again, else where it stands with reason
+  `Login`, else the host's join (`TeamJoin`) when it never entered a scene. After it the guest
+  leaves with `GraceExpired`: `Offline`, no transfer, and its next login is `Fresh` and lands in
+  its own world.
 
 ### Host leaves: dissolve, not migration (human)
 
@@ -453,7 +467,8 @@ pub fn dissolve(cx: &mut WorldCx, reason: LeaveReason);
 | `Transfer(home)` | `KICK_BY_HOST_ENTER_HOME` | same |
 | `Disconnect` | none | the host is saved and held for 120 s (031); guests stay, and `GraceExpired` dissolves the world if the host has not come back |
 
-Guests leave first, so their saves and transfers start while the host's world still exists. On
+Guests leave first, so their saves and transfers start while the host's world still exists. A
+stopping world leaves its owner first, so the dissolve runs before any guest's own leave. On
 `Shutdown` the gate's `Fresh` login for each guest goes to another live game, since node never
 chooses a draining one; with no other game it closes the session with `TransferFailed` and the
 guest logs in again later.
@@ -566,7 +581,7 @@ follow this rule.
 | save | transient dbgate errors | retried by 031; past `transfer_timeout` the session closes with `TransferFailed`; the save-wait entry keeps the data |
 | save | foreign write | session closed with `ServerKick` (031) |
 | gate | node refuses (`TARGET_OFFLINE`, `NO_GAME_SERVER`, or still refused at the 30 s deadline) | session closed with `TransferFailed`; the next login is `Fresh` |
-| target | host gone, allowance missing or expired, world full | `Fallback`: own world on the target server and `JoinPlayerFailNotify` (`RET_MP_OWNER_NOT_ENTER`, `RET_MP_PLAYER_NOT_ALLOW_ENTER`, `RET_MP_WORLD_IS_FULL`) |
+| target | host gone, leaving or alone in a dungeon, allowance missing or expired, world full | `Fallback`: own world on the target server and `JoinPlayerFailNotify` (`RET_MP_OWNER_NOT_ENTER`, `RET_MP_PLAYER_NOT_ALLOW_ENTER`, `RET_MP_WORLD_IS_FULL`, `RET_MP_PLAYER_IN_DUNGEON`, `RET_MP_TARGET_ENTERING_OTHER`) |
 | target | load or restore fails | 031's `RET_LOGIN_INIT_FAIL` and close; data stays in save-wait or dbgate |
 | target | home hosted elsewhere, home full or in edit mode | own world on the target server and `JoinHomeWorldFailNotify { target_uid, retcode }` |
 | any | target game dies after the handoff | the gate disconnects the client; the guest's data is saved; the next login is `Fresh` |
@@ -798,28 +813,28 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 ## Tasks
 
-- [ ] Add the `MP_*` and `HOME_*` retcodes named here to 003's `Retcode` list.
-- [ ] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
+- [x] Add the `MP_*` and `HOME_*` retcodes named here to 003's `Retcode` list.
+- [x] `game.proto` messages per `010_INTERNAL_MESSAGES` and their entries in 010's lock file;
   catalogue constants for `mp.apply`, `mp.apply_result` and `home.enter` (renamed message) in
   011's table.
 - [ ] Recover the 7.2 client's co-op apply prompt timeout by runtime inspection or static analysis
   of the 7.2 client, record how it was obtained, and set `apply_ttl_ms` from it.
-- [ ] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
-- [ ] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
-- [ ] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
+- [x] `judge.rs`: refusal tests with `todo!()` bodies, watch them fail, implement.
+- [x] `admit.rs`: admission and slot tests on a test world, then `admit` and `host_admits`.
+- [x] `apply.rs`: two-world tests on the in-process broker, then the guest and host halves and
   the expiry timer.
-- [ ] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
+- [x] `leave.rs`: dissolve and kick tests, then the handlers and `dissolve`; wire `dissolve` into
   031's `leave_world`.
-- [ ] `tests/transfer.rs` with a fake gate; make both server layouts pass.
+- [x] `tests/transfer.rs` with a fake gate; make both server layouts pass.
 - [ ] `home.rs`: home tests, then `start_home`, `HomeEnterReq` serve, the stop and release path,
   home leave, the `EnterHome` executor and `HomeVisitorKicked` route (052 and 075 first).
-- [ ] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
+- [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
 - [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [ ] Multi co-op directory publishes once 037 defines the fields.
-- [ ] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+- [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -854,3 +869,81 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [11-18-2026] (12:13:57) From 041 (world-scene enter): an other-world `begin_transfer` inserts
   `enter::LeavingWorld` on the player, and every transfer is `IN_TRANSFER` until it is gone;
   remove it when the cross-world move fails, so the player can transfer again.
+- [11-19-2026] (16:15:19) Design for the M6 build on `feat/game-coop-transfer`, from the Design
+  above and what is merged. Built here because nothing else owns it yet: 031's transfer half
+  (`LeaveReason::Transfer(coop::Target)`, the session kept open with route `Transferring` until
+  the save-wait entry completes, `Offline` then `session_transfer`, `transfer_timeout_ms` closing
+  with `TransferFailed`; a transfer login accepted, admitted through `coop::admit`, entered with
+  its role and `begin_arrival`, `JoinPlayerFailNotify` on a fallback, the response's
+  `is_transfer` and target fields). `coop::Target { Player(Uid), Home(Uid) }` is the game's Copy
+  form of the tunnel's `TransferTarget`. The pending transfer sits in `LoginService` beside the
+  save-wait cache, not in `SaveWaitEntry`. `host_admits` consumes the allowance into an arriving
+  reservation (`AllowedGuests::arriving`, valid until `enter_ttl`) that counts toward the four
+  slots until the guest's `enter_world` clears it. `[game.coop]` reaches worlds as the
+  `CoopTimes` preset resource. Guest checks run in the official `onPlayerApplyEnterMpReq` order:
+  open state (`OPEN_STATE_MULTIPLAYER`, 49), self, own world and dungeon, mp mode, an apply in
+  flight, entering. Kick refusals are official `checkKickPlayer`'s: the host or an absent target
+  `FAIL`, a target mid-transfer `MP_TARGET_PLAYER_IN_TRANSFER`, one in a dungeon
+  `DUNGEON_CANNOT_KICK`. An agreed result whose slot check fails answers the host's retcode and
+  keeps the pending apply, so its expiry tells the guest, as official leaves the guest waiting.
+  Quit notifies that precede a leave go straight onto the session (`send_now`), since the leave
+  detaches it before the next flush. Agent picks: the blacklist (066) and in-match (071) checks
+  are left out until those facts exist; `apply_ttl_ms` stays 20000 (not recovered); the target of
+  a transfer cannot see why the player moved, so a return to one's own world arrives with
+  `TeamBack`. Tests: `judge.rs`, `admit.rs`, `apply.rs`, `leave.rs` and `matchjoin.rs` as listed
+  under Tests, on the in-process harness; the two-server transfer tests run in the crate's own
+  test modules (the harness is crate-private), with two game envs on one bus. In-game: the list
+  above, recorded in `src/open-shen-game/src/coop/INDEX.md`.
+- [11-19-2026] (16:47:03) Built on `feat/game-coop-transfer`: the retcodes `DUNGEON_CANNOT_KICK`
+  and `MP_TARGET_PLAYER_IN_TRANSFER` (the other `MP_*` and `HOME_*` ones were there), the
+  `game.proto` apply and home enter messages with their catalogue subjects, `judge.rs`,
+  `admit.rs`, `apply.rs`, `leave.rs`, `service.rs`, the home drop matching in `home.rs`,
+  `pre_approve` and `set_world_mp_mode` in `matchjoin.rs`, 031's transfer half, and the
+  co-op service started and stopped with the game. The `tests/transfer.rs` cases run as
+  `apply.rs` and `leave.rs` tests, since the login harness is crate-private: within one server,
+  across two games on one bus, the wait for the save acknowledgement, the `TransferFailed`
+  timeout, the `JoinPlayerFailNotify` fallback and the `TeamBack` return; the return's chest
+  check stays with the in-game item on `proto/save.proto`. Not built: the apply prompt timeout
+  recovery (`apply_ttl_ms` stays 20000), the home world path (052 and 075), the match join
+  executors (071), the blacklist and in-match checks (066, 071), the dropped home unload (open
+  questions 1 and 2) and the multi directory publish (037). The co-op tests step the paused
+  clock a second at a time: one jump past the tunnel's 15 s ping timeout drops the gate tunnel.
+- [11-19-2026] (17:20:00) Review fixes on `feat/game-coop-transfer`. Only the world's owner
+  answers an apply, and an agree first runs `judge::host_takes_guests` (official
+  `checkMyWorldEnterable`), as official `onPlayerApplyEnterMpResultReq` does. `host_admits`
+  reruns it at the arrival as official `joinPlayerScene`: read from the 3.4 reference, a host in a
+  dungeon is redirected to its main world scene, then `checkMpSceneEnterable` fails the join with
+  `RET_MP_PLAYER_IN_DUNGEON` unless the world is already multiplayer; both halves are built, the
+  redirect landing at `SavedPresence.prev_*`. A host leaving the world fails it with
+  `RET_MP_TARGET_ENTERING_OTHER` (official: its destination scene belongs to another world). The
+  apply expiry timer sits on the world root; `coop::arrived` runs before attach; a transfer's
+  timeout ends only its own transfer (an id per transfer, as holds have); a stopping world leaves
+  its owner first; `on_conflicting_homes` matches the claim through `drops` like `on_drop`. Agent
+  pick: a host's decline is not refused by those checks (official runs them before reading
+  `is_agreed`, which only delays the guest's refusal to the expiry). The two leave tests the
+  16:47:03 entry claimed, `dissolve_sends_every_guest_home_before_the_host_leaves` and
+  `a_disconnected_guest_keeps_its_slot_for_the_120_s_hold`, are now written (they passed at once:
+  the behaviour was built). New tests, each seen failing first:
+  `a_guests_answer_to_the_hosts_apply_is_refused`,
+  `a_host_leaving_or_alone_in_a_dungeon_cannot_agree`,
+  `a_pending_apply_expires_after_its_host_left`,
+  `a_guest_whose_session_closes_before_attach_is_held_as_a_joined_guest` (`apply.rs`),
+  `a_host_leaving_or_alone_in_a_dungeon_fails_the_join`,
+  `a_host_in_a_dungeon_with_guests_is_joined_where_it_left_the_big_world` (`admit.rs`),
+  `a_stopping_coop_world_sends_every_guest_home` (`leave.rs`, failing about half the runs before,
+  with the player order a `HashMap`'s) and `a_transfer_timeout_ends_only_its_own_transfer`
+  (`login/mod.rs`). In-game checks added unticked in `coop/INDEX.md`: enter freely, the explicit
+  host logout, a killed guest's relogin within the hold, and a host entering a domain before the
+  guest arrives. Not run.
+- [11-19-2026] (17:45:00) Second review fixes on `feat/game-coop-transfer`. An apply result from
+  a non-owner, or from a host `host_takes_guests` refuses, answers `RET_MP_PLAYER_NOT_ENTERABLE`
+  (1205, added to the retcodes), as official `onPlayerApplyEnterMpResultReq`; the inner codes the
+  17:20:00 entry named stay with `host_admits`. A held guest's relogin no longer hits
+  world-scene's owner-only `Resume`: `rebind` enters it through `admit::rejoin` (the unfinished
+  entry, where it stands, or the host's join). New tests, each seen failing first (kicked):
+  `a_held_guest_logging_in_again_lands_back_in_the_hosts_scene` (`leave.rs`),
+  `a_guest_held_before_its_first_entry_logs_in_again_at_the_host` and
+  `a_guest_held_mid_arrival_logs_in_again_into_that_arrival` (`apply.rs`). Not changed: the
+  dissolve test still pins the guest's quit before the host's close, since the saver sends
+  different aggregates concurrently and dbgate sees the two saves in either order. In-game check
+  added unticked: a guest killed on the loading screen relogs into the host's world. Not run.
