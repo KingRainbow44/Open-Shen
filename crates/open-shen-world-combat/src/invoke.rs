@@ -16,7 +16,7 @@ use crate::forward::is_finite;
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct SkillAnchor(pub Vec3);
 
-/// Official `Monster::attack_target_id_`; nothing reads it yet.
+/// Official `Monster::attack_target_id_`; world-gadget does not send it to viewers yet.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AttackTarget(pub EntityId);
 
