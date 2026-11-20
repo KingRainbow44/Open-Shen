@@ -9,6 +9,7 @@ use crate::ir::{FieldType, Label, Role, Schema};
 
 const BLESS_ENV: &str = "OPEN_SHEN_BLESS_LOCK";
 const UNRESERVE_ENV: &str = "OPEN_SHEN_UNRESERVE_LOCK";
+const ONE_CRATE: &str = "several crates can share a package, so run it with `-p <crate>`";
 
 /// One break of the evolution rules between a checked-in lock and a build's.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -255,12 +256,12 @@ pub(crate) fn unreserve(old: &str, target: &str) -> String {
     };
     let Some(message) = lock.messages.get_mut(message_name) else {
         panic!(
-            "{UNRESERVE_ENV}: the {} lock has no message {message_name}",
+            "{UNRESERVE_ENV}: the {} lock has no message {message_name}; {ONE_CRATE}",
             lock.package
         );
     };
     if !message.is_reserved(number) {
-        panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}");
+        panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}; {ONE_CRATE}");
     }
 
     message.reserved = message
