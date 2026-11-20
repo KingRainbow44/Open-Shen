@@ -1074,3 +1074,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   command, and `SetLimitOptimizationNotify` the one with only `is_active` at 1, which the level
   module reads at command id 0, so nothing on the wire reaches it. Neither joins v72 (008); 053
   keeps `StopReminder` and `SetLimitOptimization` unbound.
+- [11-20-2026] (15:55:01) The 13:44:26 entry's `SetLimitOptimizationNotify` is unconfirmed.
+  7.0 sent it at command 21715 with `is_active` at 10 (`v70/proto/cmd_activity.proto`); 7.2
+  reshuffles both, so that neither ties nor rules out the 7.2 message picked, the only one
+  holding a lone bool at 1. No 7.2 handler or class name has been found for it, so whether 7.2
+  dropped the command or the pick is the wrong message stays open. 053's open question reads it
+  that way.

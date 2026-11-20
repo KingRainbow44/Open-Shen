@@ -1177,3 +1177,10 @@ In-game checks:
   `EnvironmentZones` (`079#scene-environment-zones`), both for 053's follow-up batch. Unit tests in
   `environment_zone.rs` were seen failing on a `todo!()` stub first; the fixture and real pack
   assertions in `tests/load.rs` were written with the loaders and not seen failing apart from them.
+- [11-20-2026] (15:55:01) Review fixes on `feat/script-level-tag-and-reminders`:
+  `SceneTables::level_tag_subgroup` (official `getLevelTagSeriesGroupPair`) for 039's narrowed
+  `change_level_tag`, its fixture and real pack assertions seen failing on a `todo!()` stub
+  first. The earlier entry's loader
+  assertions were then seen failing too: with `level_tag_series` returning `None` the fixture and
+  real pack tests fail at its asserts, and with the environment zones loaded empty both fail at
+  the zone asserts; each passes again restored.

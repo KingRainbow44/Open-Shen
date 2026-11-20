@@ -104,12 +104,14 @@ unbound name.
     and refreshes to a reward suite (`SetGroupVariableValue`, `RefreshGroup`); the chest appears
     when the last step is done.
 - `src/fns/level_tag.rs`: `ChangeToTargetLevelTag` (world-scene's `change_level_tag` on the
-  row's scene; 564 for an active tag, 563 in cooldown) and `LevelTagCooldown` (official's per
-  series `changeCd` and the five-changes-in-10-s burst rule, not saved).
-  - [ ] **In-game:** with the Vanarana quests done, use the dream stone of group 133301306
-    (scene 3, near x -181, y 235, z 3474); Vanarana switches between its dream and reality
-    forms (level tags 38 and 39, series 12). Using it again within 5 s changes nothing; after
-    5 s it switches back.
+  row's scene; 564 for a current tag, a series' untouched initial tag included, 563 in
+  cooldown) and `LevelTagCooldown` (official's per series `changeCd` and the
+  five-changes-in-10-s burst rule, not saved).
+  - [ ] **In-game:** in scene 5, finish quest 7217746 with group 155005017 on suite 2; its
+    `QUEST_FINISH_17005` trigger changes level tag 1 (day, series 1's initial tag) to 2 (night),
+    and the scene turns to night lighting. Level tags of other series set earlier stay. The
+    Vanarana dream stone (group 133301306) is not a check yet: it reads
+    `GetCurrentLevelTagVec`, still a catalogue stub, and stops before the change.
 - `src/fns/log.rs`: `PrintContextLog`, `PrintLog`, `PrintGroupWarning`.
 - `src/fns/mod.rs`: The core's installer list.
 - `src/fns/player.rs`: `MarkPlayerAction`, `MarkGroupLuaAction` (telemetry, `trace!`),
