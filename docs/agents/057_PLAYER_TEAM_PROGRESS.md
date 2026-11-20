@@ -149,8 +149,8 @@ pub fn del_backup(world: &mut World, player: Entity, team: TeamId) -> Result<(),
 
 - First login: presets 1 to `default_teams` exist, team 1 holds the born traveler and is current.
   Backup ids start at `default_teams + 1` and are listed in `backup_order`. `default_teams` 4 and
-  `max_teams` 20 are AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`, set in `[game.player.teams]`; the
-  in-game check of the 7.2 team screen confirms them.
+  `max_teams` 20 (the 7.x limit, human answer; official 3.4 holds 10), set in
+  `[game.player.teams]`.
 - `check_setup` rules: the team exists (`CAN_NOT_FIND_TEAM`); 1 to `team_size` guids
   (`FAIL`; base has no count retcode); no duplicates (`DUPLICATE_AVATAR`); each a formal avatar
   of this player (`CAN_NOT_FIND_AVATAR`); none on an
@@ -579,7 +579,7 @@ Rows for 017, named in the 7.2 dump unless marked:
 - `team/presets.rs`: `a_custom_team_takes_the_lowest_free_id`, `removing_a_team_that_is_not_a_backup_is_refused`,
   `a_team_of_five_is_refused`, `a_team_with_a_duplicate_avatar_is_refused`,
   `an_avatar_on_an_expedition_cannot_join_a_team`, `a_trial_avatar_cannot_join_a_preset`,
-  `a_backup_team_gets_the_next_id_and_stops_at_twenty`,
+  `backups_take_the_lowest_free_id_up_to_twenty_teams`,
   `the_selected_backup_team_cannot_be_deleted`, `a_team_name_over_sixteen_chars_is_refused`.
 - `team/active.rs`: `editing_the_selected_team_rewrites_active_team`,
   `editing_another_team_leaves_active_team_unchanged`,
@@ -851,3 +851,7 @@ None.
   tags with 2001 (`MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID`), Hexenzirkel avatars the twelve
   `HexenzirkelTopicExcelConfigData` `avatarId`s (044's line). Both notifies still lack a 7.2 cmd id,
   a protocol gap (009's line).
+- [11-20-2026] (00:45:10) Human answer applied on `fix/player-core-answer-batch`: the backup team
+  limit is 20 teams in all (7.x), not official 3.4's 10; `TeamRules.max_teams` defaults to 20, so
+  backup ids run 5 to 20. The 04:57:06 correction's 10-team limit is replaced. Test
+  `backups_take_the_lowest_free_id_up_to_twenty_teams`; no new in-game check.
