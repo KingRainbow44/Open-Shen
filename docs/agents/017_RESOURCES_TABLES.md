@@ -485,10 +485,10 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
 - `WorldSpawnRow` (`Server/WorldSpawns`, 018's overlay of Grasscutter's `Spawns.json` shape,
   key `(SceneId, GroupId)`): `scene_id`, `group_id`, `block_id`, `pos` and `spawns` of
   `WorldSpawn { monster_id: Option<MonsterId>, gadget_id: Option<GadgetId>, config_id, level,
-  pose_id, pos, rot }` (049; 046 reads it). The file is about 25 MB in the seed (`Spawns.json`
-  and `GadgetSpawns.json`) and is read only with 049's `[game.world] world_spawns` switch on
-  (018, 049), so it is an area of its own, `Area::WorldSpawns`, which the game asks for only
-  then (agent).
+  pose_id, pos, rot }` (049; 046 reads it). The seed is `Spawns.json` only, `GadgetSpawns.json`
+  left out for the fields `WorldSpawn` lacks (018). It is read only with 049's `[game.world]
+  world_spawns` switch on (018, 049), so it is an area of its own, `Area::WorldSpawns`, which the
+  game asks for only then (agent).
 - `MaterialRow` (055, built): `id`, `item_type` (`itemType`, an `ItemType` counted by rule 5;
   7.2 has 10,545 `ITEM_MATERIAL` and 134 `ITEM_VIRTUAL` rows), `stack_limit` (0 on the 141 rows
   that omit it) and `use_on_gain` (3,378 rows). `ReliquaryRow` (4,352 rows): `id`,
@@ -675,8 +675,8 @@ pub fn roll(pack: &ResourcePack, drop: DropId, count: u32, player_level: u32,
     below: &mut dyn FnMut(u32) -> u32) -> Result<Vec<ItemCount>, DropError>;
 /// Every item id under `drop`, whatever the weights and levels; ids with no row are skipped.
 pub fn reachable_items(pack: &ResourcePack, drop: DropId) -> BTreeSet<ItemId>;
-/// Rows a depth-first walk reaches again while still under them; empty when the tree has no loop.
-pub fn cycles(drops: &Table<DropRow>) -> BTreeSet<DropId>;
+/// Ids a depth-first walk reaches again while still under them; empty when the tree has no loop.
+pub fn cycles(drops: &Table<DropRow>, materials: &Table<MaterialRow>) -> BTreeSet<u32>;
 pub enum DropError { RootCount { .. }, Unknown { .. }, NodeCount { .. }, RandomType { .. } }
 
 /// `countRange` of a drop entry, parsed when the table loads; a malformed string is a load error.
@@ -706,7 +706,10 @@ pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up
 6. More than 999 queue pops, or a queue longer than 999, stops the roll and keeps what was
    gathered (`warn!`); this is also what ends a cycle at runtime. A cycle in the table is counted
    by 016's validation (`drop::cycles`, logged at `warn!`) and fails `validate --strict` (018),
-   since the official loader refuses one (`checkIsDropTreeHasLoop`). `dangling_references`
+   since the official loader refuses one (`checkIsDropTreeHasLoop`). The walk is official's: an
+   id with a material row is followed only through each `ITEM_USE_OPEN_RANDOM_CHEST` use's first
+   param, checked before the drop rows, and a drop row only through entries with a nonzero weight
+   and maximum count (a decimal count's maximum is its floor plus one). `dangling_references`
    returns its counts by `<Table>.<field>` for the same strict mode.
 
 `dropLevel`, `everydayLimit`, `historyLimit` and `activityLimit` are not applied here; limits are
@@ -872,7 +875,10 @@ In-game checks:
 - [ ] Each later milestone's rows are added by the plan that consumes them, in its own change,
   including the rows and fields listed under "Rows and fields other plans declare".
 - [x] M3: read `ConfigGlobalCombat` `defaultAbilities` by the names 018's 7.2 binout rename table
-  gives them, the `ECKEKIALKKH` alias dropped.
+  gives them, the `ECKEKIALKKH` alias dropped. Merge order: `feat/resources-located-pack-names`
+  merges only after the pack branch `feat/pack-located-names-and-validate` is merged into the
+  pack repository's `main` and `packs/7.2.0` is rebuilt from it; on the current `packs/7.2.0`
+  monsters lose `Unique_AbilityCrash` and the team entity gets no `TeamAbility_*` list.
 - [ ] M3: read `BinOutput/LevelEntity` once 018's 7.2 binout rename table maps its keys; blocked
   until then (its keys need 7.2 client evidence).
 - [x] M1 (human answers): `PathHashIndex::from_rows` and the `ResourcePack` slot that
@@ -1213,3 +1219,14 @@ In-game checks:
   public and counts by `<Table>.<field>`; their tests were seen failing on `todo!()` stubs first.
   The rebuilt 7.2 pack has no drop cycle and no dangling reference. `LevelEntity` stays blocked on
   client evidence.
+- [11-20-2026] (17:27:00) Review fixes on `feat/resources-located-pack-names`: `drop::cycles` now
+  walks as official `checkIsDropTreeHasLoop` does, taking the material table: a material is
+  followed only through its `ITEM_USE_OPEN_RANDOM_CHEST` drop, before any drop row of the same id,
+  and a drop row only through entries with a nonzero weight and maximum count (a decimal count's
+  maximum is its floor plus one, as official, so `"0.0"` still counts); it returns ids, since a
+  loop can close on a material. Tests for a chest material loop, a material shadowing a drop row
+  and entries that cannot roll were seen failing on a `todo!()` stub first. The heal tag
+  predicate's `type_name` is `ByHealTag`, `EKFEGIIACOL` parsing as the exception, its test seen
+  failing first. The `WorldSpawnRow` note matches 018's `Spawns.json`-only seed. The merge order
+  is recorded on the M3 task: this branch waits for the pack branch to merge and `packs/7.2.0` to
+  be rebuilt.

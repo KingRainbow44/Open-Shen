@@ -427,16 +427,19 @@ when every step passes:
 }
 ```
 
-`validate` prints `danglingReferences` (`{ "<Table>.<field>": 4 }`), `dropCycles` (the rows a
-walk reaches again while under them), `scriptsNotCompiling` and `watcherIdClashes` (`[{ "id":
-70001, "kinds": ["Achievement", "Activity"] }]`) as JSON in `report.json`'s style rather than
-writing into the pack's `report.json`, which stays the build's (agent).
+`validate` prints `danglingReferences` (`{ "<Table>.<field>": 4 }`), `dropCycles` (the ids a
+walk reaches again while under them, walked as 017's `drop::cycles`), `scriptsNotCompiling` and
+`watcherIdClashes` (`[{ "id": 70001, "kinds": ["Achievement", "Activity"] }]`) as JSON in
+`report.json`'s style rather than writing into the pack's `report.json`, which stays the build's
+(agent).
 
 `validate`: parse `pack.toml`, run `open_shen_resources::ResourcePack::load` with `Area::ALL`, and
 compile every script again; a load error or a script that does not compile fails it. `--strict`
 turns dangling references and `DropTable` cycles (which the official loader refuses, 017) into
 errors; CI of the pack repository runs `validate` (not strict) on every pull request, once the
-pinned Open Shen revision is published.
+pinned Open Shen revision is published. The command sits behind the tool's non-default
+`validate` cargo feature, so `build` and `schema` never compile Open Shen; cargo still fetches
+the pinned revision to resolve the lockfile (agent).
 
 `validate` also reports every bare watcher row id shared by two client-mode rows of different
 watcher tables (061's `WatcherKind`s), a row being client-mode when 061's `handler` for its
@@ -689,7 +692,8 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [ ] At the build stage, obtain the maintainer-supplied map data set into the workspace and
   record in this plan which overlay tables it seeds.
 - [x] `validate` against `open-shen-resources` at a pinned revision, with the client-mode
-  watcher id report through `open-shen-player-watcher`.
+  watcher id report through `open-shen-player-watcher`, behind the `validate` feature. Repin it
+  to an Open Shen `main` commit once the Open Shen branch merges.
 - [ ] `validate`'s CI job, once the pack repository and the pinned Open Shen revision are
   published.
 - [ ] Build `packs/7.2.0` and run 016's `the_real_pack_loads_without_errors` against it; attach
@@ -713,7 +717,10 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   their plans, marked `Recovered`.
 - [x] M3: the 7.2 binout rename table for `ConfigGlobalCombat` (`defaultTeamAbilities`,
   `nonHumanoidMoveAbilities`) and the HP debt keys of `Ability` (and its heal tag `$type`) in
-  `names/binout/7.2.0/`, from evidence.
+  `names/binout/7.2.0/`, from evidence. Merge order: the pack branch
+  `feat/pack-located-names-and-validate` is merged into the pack repository's `main` and
+  `packs/7.2.0` rebuilt from it before Open Shen's `feat/resources-located-pack-names` merges,
+  which reads those lists by name only (017).
 - [ ] M3: the 7.2 binout rename table for `LevelEntity` and `dungeonAbilities` (once 044 names its
   key), from 7.2 client evidence.
 - [ ] `names/SOURCES.md`, then the entries server plans have asked for, each with its evidence:
@@ -1045,3 +1052,11 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `validate --strict` passes on it in about 4 s, and the Open Shen gate, real pack tests included,
   passes on it.
   `packs/7.2.0` is unchanged.
+- [11-20-2026] (17:27:00) Review fixes on pack branch `feat/pack-located-names-and-validate`:
+  `validate` and its two Open Shen dependencies sit behind a non-default `validate` cargo feature,
+  so `build`, `schema` and `seed-quest-accept` compile without Open Shen (cargo still fetches the
+  pinned revision to resolve `Cargo.lock`, so a clean checkout still waits on it being
+  published); the README says so. The pin moves to Open Shen `6f88526f`, whose `drop::cycles`
+  walks as official (017), and `validate` passes it the material table. The merge order is
+  recorded on the M3 binout task. Tool gate passes with and without the feature; the build output
+  is unchanged, so `packs/7.2.0-next` needed no rebuild.
