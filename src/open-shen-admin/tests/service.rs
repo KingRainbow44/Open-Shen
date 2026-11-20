@@ -5,14 +5,16 @@ use std::time::Duration;
 use open_shen_admin::{AdminConfig, AdminServerError, AdminTlsConfig, TokenConfig};
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_client::AdminServiceClient;
-use open_shen_transport::catalogue::{game, node};
+use open_shen_transport::catalogue::{game, node, sdk};
 use open_shen_transport::proto::{
-    AdminCommandReq, AdminCommandRsp, LocatePlayersRsp, PlayerLocation, PlayerPresence,
+    AdminCommandReq, AdminCommandRsp, AppendAuditRsp, AuditEntry, LocatePlayersRsp, PlayerLocation,
+    PlayerPresence,
 };
 use open_shen_transport::{
     Broker, BrokerConfig, Delivery, Identity, InProcessBus, Region, Scope, ServerId, ServiceKind,
 };
 use open_shen_types::PermissionSet;
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 use tonic::transport::{Certificate, Channel, ClientTlsConfig, Endpoint};
@@ -23,7 +25,10 @@ const READER: &str = "reader-token-0123456789abcdef0123456";
 const UID: u32 = 100_000_001;
 
 fn broker(bus: &InProcessBus, kind: ServiceKind, id: u32) -> Broker {
-    let scope = Scope::Region(Region::new("dev").unwrap());
+    let scope = match kind.is_global() {
+        true => Scope::Global,
+        false => Scope::Region(Region::new("dev").unwrap()),
+    };
     let identity = Identity::new(scope, kind, ServerId::new(id).unwrap()).unwrap();
     let config: BrokerConfig = toml::from_str("kind = \"in_process\"").unwrap();
     Broker::in_process(bus, identity, &config)
@@ -90,6 +95,23 @@ async fn fake_region(bus: &InProcessBus) {
             request.reply(&reply).await.unwrap();
         }
     });
+}
+
+/// A fake sdk that keeps every audit row it is sent and accepts it.
+async fn audit_rows(bus: &InProcessBus) -> UnboundedReceiver<AuditEntry> {
+    let sdk = broker(bus, ServiceKind::Sdk, 1);
+    let mut appends = sdk
+        .serve(&sdk.route(&sdk::AUDIT_APPEND), Delivery::Fanout)
+        .await
+        .unwrap();
+    let (rows, received) = unbounded_channel();
+    tokio::spawn(async move {
+        while let Some(request) = appends.next().await {
+            let _ = rows.send(request.message.entry.clone().unwrap_or_default());
+            request.reply(&AppendAuditRsp::default()).await.unwrap();
+        }
+    });
+    received
 }
 
 struct Running {
@@ -177,6 +199,29 @@ async fn a_token_without_the_node_is_denied_and_a_wrong_one_unauthenticated() {
     assert_eq!(denied.code(), Code::PermissionDenied);
     assert_eq!(denied.message(), "missing command.give");
     assert_eq!(code(wrong), Code::Unauthenticated);
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frontend_refusal_is_recorded_through_audit() {
+    let bus = InProcessBus::new();
+    let mut rows = audit_rows(&bus).await;
+    let listen = free_port();
+    let running = start(&bus, config(listen, None));
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(connect(endpoint).await);
+
+    let denied = client.run_op(bearer(READER, give())).await;
+
+    assert_eq!(code(denied), Code::PermissionDenied);
+    let row = rows
+        .try_recv()
+        .expect("the refusal row lands before the reply");
+    assert_eq!(row.caller, "token reader");
+    assert_eq!(row.op, "grant_items");
+    assert_eq!(row.target_uid, UID);
+    assert_eq!(row.outcome, "no permission: command.give");
+    assert!(rows.try_recv().is_err(), "one row per refusal");
     running.stop().await;
 }
 
