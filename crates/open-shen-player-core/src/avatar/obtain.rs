@@ -8,6 +8,7 @@ use open_shen_resources::{AvatarTables, ProfilePictureUnlockType, QualityType, R
 use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
+use super::level::raise_to_level;
 use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::profile;
@@ -46,6 +47,17 @@ pub fn obtain(
     reason: ActionReasonType,
     notify: AddNotify,
 ) -> ObtainOutcome {
+    obtain_by_card(world, player, avatar_id, None, reason, notify)
+}
+
+fn obtain_by_card(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    card: Option<ItemId>,
+    reason: ActionReasonType,
+    notify: AddNotify,
+) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
     let Some(row) = data.avatar().avatars.get(avatar_id) else {
         warn!(
@@ -55,7 +67,7 @@ pub fn obtain(
         return ObtainOutcome::Unknown;
     };
     if let Some(owned) = by_id(world, player, avatar_id) {
-        return convert_duplicate(world, player, owned, avatar_id, reason);
+        return convert_duplicate(world, player, owned, avatar_id, card, reason);
     }
     let Some(guid) = next_guid(world, player) else {
         return ObtainOutcome::Failed;
@@ -120,6 +132,52 @@ pub fn obtain(
         },
     );
     ObtainOutcome::Created { guid }
+}
+
+/// Official `ITEM_USE_GAIN_AVATAR`: the avatar id, then its initial level, 1 when blank.
+pub(crate) fn gain_from_card(
+    world: &mut World,
+    player: Entity,
+    card: ItemId,
+    params: &[String],
+    reason: ActionReasonType,
+) {
+    let Some(avatar_id) = params.first().and_then(|id| id.parse().ok()).map(AvatarId) else {
+        warn!("card {card} names no avatar; nothing obtained");
+        return;
+    };
+    let initial_level = params
+        .get(1)
+        .and_then(|level| level.parse().ok())
+        .unwrap_or(1);
+
+    let outcome = obtain_by_card(
+        world,
+        player,
+        avatar_id,
+        Some(card),
+        reason,
+        AddNotify::Send,
+    );
+    if !matches!(outcome, ObtainOutcome::Created { .. }) {
+        return;
+    }
+    if let Some(avatar) = by_id(world, player, avatar_id) {
+        raise_to_level(world, avatar, initial_level);
+    }
+
+    let notify = AddNoGachaAvatarCardNotify {
+        item_id: card.0,
+        avatar_id: avatar_id.0,
+        initial_level,
+        initial_promote_level: 0,
+        is_transfer_to_item: false,
+        reason: reason.0 as u32,
+        ..Default::default()
+    };
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        send(world, Recipient::Player(uid), notify);
+    }
 }
 
 fn grant_initial_weapon(world: &mut World, player: Entity, item_id: ItemId) -> Option<Entity> {
@@ -198,6 +256,7 @@ fn convert_duplicate(
     player: Entity,
     avatar: Entity,
     avatar_id: AvatarId,
+    card: Option<ItemId>,
     reason: ActionReasonType,
 ) -> ObtainOutcome {
     let data = world.resource::<GameData>().0.clone();
@@ -218,6 +277,7 @@ fn convert_duplicate(
         })
         .collect();
     let notify = AddNoGachaAvatarCardNotify {
+        item_id: card.map_or(0, |card| card.0),
         avatar_id: avatar_id.0,
         is_transfer_to_item: !items.is_empty(),
         transfer_item_list,

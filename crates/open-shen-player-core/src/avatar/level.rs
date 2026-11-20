@@ -86,6 +86,19 @@ fn total_exp_to(tables: &AvatarTables, level: u32) -> u32 {
         .fold(0, |total, row| total.saturating_add(row.exp))
 }
 
+/// Official `setInitialLevelAndPromoteLevel`'s level half: exp up to `level`, never lowered.
+pub(crate) fn raise_to_level(world: &mut World, avatar: Entity, level: u32) {
+    let Some(core) = world.get::<AvatarCore>(avatar).copied() else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let held = total_exp_to(data.avatar(), core.level).saturating_add(core.exp);
+    let needed = total_exp_to(data.avatar(), level);
+    if core.level < level && needed > held {
+        add_exp(world, avatar, needed - held);
+    }
+}
+
 /// The `unlockMaxLevel` of the avatar's current promote row.
 pub fn max_level(tables: &AvatarTables, avatar_id: AvatarId, promote_level: u32) -> Option<u32> {
     promote_row(tables, avatar_id, promote_level).map(|row| row.unlock_max_level)
