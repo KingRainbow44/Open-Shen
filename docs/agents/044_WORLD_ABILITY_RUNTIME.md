@@ -1309,3 +1309,6 @@ None.
     `a_depot_swap_keeps_the_talent_instances_and_refreshes_the_viewers` pins that and passed on
     its first run, as it exercises existing code.
   - Not built: `targetTalents` (two 7.2 groups have them; `group.rs` reads them when built).
+- [11-19-2026] (21:57:00) An `AbilityGroup` entry that carries `abilityGroupTargetType` but fails to parse now fails
+  the load as `PackError::Entry` naming the file and key; entries without the key are still
+  skipped.
