@@ -93,12 +93,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
     `ShowTemplateReminderNotify` (down, 23631), `ServerMessageNotify` (down, 28577): a group
     starting a challenge or reminder.
   - `CombatInvocationsNotify` (up, 5791): the player's own position, to place region triggers.
-- **Derivation:** each `SceneGadgetInfo` and `SceneMonsterInfo` gives a group member: `group_id`,
-  `config_id`, `gadget_id` or `monster_id`, `block_id`, `pose_id`, `born_type`, `gadget_state`,
-  `interact_id`, and `motion_info` pos and rot. Members seen together after one `GroupSuiteNotify`
-  form that suite. A group's `region` shapes are only bounded by the player positions at which
-  its entities appeared or its suite changed. One recording per group per suite, so a group needs
-  every path through its puzzle played once.
+- **Derivation:** each appearing entity gives a group member. A `SceneMonsterInfo` gives
+  `monster_id`, `block_id`, `pose_id` and `born_type`; a `SceneGadgetInfo` gives `gadget_id`,
+  `born_type`, `gadget_state` and `interact_id`, and its block comes from its group. Both give
+  `group_id` and `config_id`, and the `SceneEntityInfo` around them gives `motion_info` pos and
+  rot. Members seen together after one `GroupSuiteNotify` form that suite. A group's `region`
+  shapes are only bounded by the player positions at which its entities appeared or its suite
+  changed. One recording per group per suite, so a group needs every path through its puzzle
+  played once.
 - **Recoverable:** partial. Members, suites, positions and states are full; triggers, conditions,
   actions, regions and variables are guess only, from the order in which the packets above follow
   each player action.
@@ -191,7 +193,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   grouped by the entity's vision level (from its gadget or monster config), gives `range`; the
   jumps in that distance as the player crosses grid lines give `gridWidth`. A few dozen
   approaches per level, half remote gadgets included.
-- **Recoverable:** full for `range` and the half remote level; `gridWidth` partial.
+- **Recoverable:** full for `range` and the half remote level; `gridWidth` partial: the width is
+  inferred from appear-distance jumps, so grid alignment stays a guess.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Drop trees
@@ -283,9 +286,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `SceneEntityAppearNotify` (down, 4469) trifles, `DropHintNotify` (down, 24196) and
   `ItemAddHintNotify` (down, 5662).
 - **Derivation:** group drops by the dead monster's `monster_id`, group and config id and its
-  level (`EntityFightPropUpdateNotify`, down, 23211, or the group's level); the item set per
-  level band names the tag's drop id and `minLevel`, the number of rolls gives `dropCount`. Tens
-  of kills per monster kind per band.
+  level (the `PROP_LEVEL` entry in `SceneEntityInfo.prop_list` of its `SceneEntityAppearNotify`,
+  down, 4469, or the group's level); the item set per level band names the tag's drop id and
+  `minLevel`, the number of rolls gives `dropCount`. Tens of kills per monster kind per band.
 - **Recoverable:** partial, as for [Drop trees](#drop-trees).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
@@ -294,7 +297,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `048_WORLD_GADGET.md`, `050_WORLD_DUNGEON.md` (`open-shen-world-gadget`).
 - **Missing:** the drop rows behind boss and ley line chests (160 of them in the scripts sit on
   empty drop rows and stay shut) and the server's choice of `resin`, `take_num` and `life_time` for
-  each; the tag is resolved at the boss's dead level. Today both are refused (M3, M8).
+  each; the tag is resolved at the boss's dead level. Today both are refused until 048's M3
+  (boss) and M8 (blossom) chest components are built.
 - **Why server-side:** drop trees and the reward choice are server excel and code.
 - **Packets:** `SceneEntityAppearNotify` (down, 4469) with `boss_chest` (`resin`,
   `qualify_uid_list`, `monster_config_id`) or `blossom_chest` (`resin`, `dead_time`,
@@ -428,9 +432,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   duplicate character turns into by repeat count. A rule rebuilt from the 7.2 item tutorial and
   `CONST_VALUE_RARE_GROWTH_PARAM` stands in, marked recovered.
 - **Why server-side:** server excel read by `MaterialExcelConfigMgr::findAvatarRepeatAward`.
-- **Packets:** `DoGachaRsp` (down, 6373), whose `gacha_item_list[].transfer_items` and
-  `token_item_list` show what each duplicate became; `ItemAddHintNotify` (down, 5662) for a
-  duplicate from any other source.
+- **Packets:** `DoGachaRsp` (down, 6373), wishing until a duplicate lands, whose
+  `gacha_item_list[].transfer_items` and `token_item_list` show what each duplicate became;
+  `ItemAddHintNotify` (down, 5662) for a duplicate from any other source.
 - **Derivation:** per character rarity and constellation count, the transfer item and its count
   give one row. One duplicate per rarity per repeat count, up to past constellation six.
 - **Recoverable:** full.
@@ -472,14 +476,16 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (`open-shen-player-quest`, `open-shen-player-watcher`).
 - **Missing:** what the quest execs, cond and content types, talk finish execs
   (`NOTIFY_GROUP_LUA_TALK_FINISH`, `UNLOCK_EVENTS_ITEM`, `CHANGE_WEAPON_MODE`, `FINISH_ANECDOTE`,
-  `CHANGE_OPENSTATE`) and server-mode watcher trigger types added after 3.4 do (watchers: 329
-  types over 3,410 rows). Each blocks its main quest or never progresses.
+  `CHANGE_OPENSTATE`) and server-mode watcher trigger types added after 3.4 do (watchers: up to
+  329 types over 3,410 rows, less the client-mode types 061 recovers from the 7.2 client). Each
+  blocks its main quest or never progresses.
 - **Why server-side:** these run on the server; the 7.2 client holds only their names and
   parameters. Client-mode watchers and talk begin conds are client recovery, not this entry.
 - **Packets:** every packet of [Quest accept data](#quest-accept-data) around the step that uses
-  the type; `WatcherChangeNotify` (down, 682) and `WatcherAllDataNotify` (down, 329) for
-  watchers; `OpenStateUpdateNotify` (down, 5804) and `StoreItemChangeNotify` (down, 7608) for
-  the exec effects.
+  the type; `WatcherAllDataNotify` (down, 329) at login and `WatcherChangeNotify` (down, 682) on
+  each watcher event the step triggers; `OpenStateUpdateNotify` (down, 5804) and
+  `StoreItemChangeNotify` (down, 7608) for the exec effects.
+
 - **Derivation:** for each type, the packets between its trigger (talk finish, quest start,
   watcher event) and the next player action, set against the type's parameters across several
   rows, give its behaviour. One recording per type, three or more rows with different parameters
@@ -592,14 +598,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget`).
 - **Missing:** `startValue` and `stopValue` for gear gadgets; no 7.2 `ConfigGadget` names them,
   so both clamp to 0. They may be set only by server Lua `ChangeGroupGadget`.
-- **Why server-side:** `unknown`; settled by finding the two values in a 7.2 config field or by
-  seeing them only after a group change.
+- **Why server-side:** `unknown`; they may be server Lua or a 7.2 config field not yet found.
 - **Packets:** `EntityPropNotify` (down, 27039) with `PROP_GEAR_START_VAL` (2001) and
   `PROP_GEAR_STOP_VAL` (2002), and `SceneEntityAppearNotify` (down, 4469) prop lists, at gear
   spawn and while turning it.
 - **Derivation:** the two props per gadget id and config id give the values; whether they change
   with the group's suite tells data from Lua. One recording per gear gadget.
-- **Recoverable:** full for gears seen; `unknown` whether it belongs here.
+- **Recoverable:** `unknown`; full for gears seen if server-side. Settled by finding the two
+  values in a 7.2 config field, or by seeing them change only after a group change.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Scene point arrays
@@ -614,7 +620,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   with `gadget.platform`, when a group puts a platform on a point array.
 - **Derivation:** the route points and their speeds per `point_array_id` used by the script give
   the array. One run per array.
-- **Recoverable:** partial: only arrays a platform runs.
+- **Recoverable:** `unknown`; partial if server-side: only arrays a platform runs. Settled by
+  searching the 7.2 client assets for `BinOutput/Scene/PointArray` jsons.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Room positions in world
@@ -628,7 +635,9 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   25995) inside the room, whose weather follows the world position.
 - **Derivation:** the world position the player leaves from and returns to for each room gives
   its position in the world. One entry and exit per room.
-- **Recoverable:** partial.
+- **Recoverable:** `unknown`; partial if server-side: only the doorway the room is entered from
+  is seen, so the room's exact point in the world stays a guess. Settled by searching the 7.2
+  scene and room configs for a room-to-world offset.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Activity schedules and conditions
@@ -676,8 +685,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Packets:** `SignInInfoRsp` (down, 27018) and `GetSignInRewardRsp` (down, 9501) opening and
   claiming a sign-in; `BonusActivityInfoRsp` (down, 867); `GetOpActivityInfoRsp` (down, 8609);
   `MailChangeNotify` (down, 1675) at login for login reward mails.
-- **Derivation:** each info row's schedule id and window, and the `config_id` of mails arriving
-  at login, give one schedule entry. One login per day while each runs.
+- **Derivation:** `SignInInfo` and `OpActivityInfo` rows give `schedule_id`, `begin_time` and
+  `end_time` directly. `BonusActivityInfo` has only `bonus_activity_id` and `state`, so a bonus
+  activity's window is bounded by the first and last day its `state` shows open. The `config_id`
+  of mails arriving at login gives the login reward entries. One login per day while each runs.
 - **Recoverable:** partial, as for
   [Activity schedules and conditions](#activity-schedules-and-conditions).
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
@@ -715,7 +726,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### Battle pass seasons
 
-- **Plans:** `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`, `064_FEATURE_SHOP.md`.
+- **Plans:** `018_RESOURCE_PACK.md`, `036_MULTI_SERVICES.md`, `064_FEATURE_SHOP.md`
+  (`open-shen-multi` calendar, `CalendarKind::BattlePassSeason`).
 - **Missing:** official `t_battle_pass_schedule_config`: season windows (the 7.2 rows carry
   placeholder 1998 dates), and the refresh of missions whose row has no `refreshType` (daily,
   agent). No battle pass runs until an operator adds a calendar entry.
@@ -747,7 +759,7 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 
 ### GCG skill configs
 
-- **Plans:** `074_FEATURE_GCG.md`, `076_GCG_ENGINE.md` (the GCG engine crate).
+- **Plans:** `074_FEATURE_GCG.md`, `076_GCG_ENGINE.md` (`open-shen-gcg-engine`).
 - **Missing:** the server-only config behind each of the 3,168 `skillJson` names: triggers,
   conditions (about 60 kinds) and effects (about 43 kinds). Authored data is the only source, so
   no duel can run with an unwritten card.
@@ -769,13 +781,15 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Missing:** official `behavior_tree_file_name` per card group and the tree files, and the
   five `ai_*_think_time` lists no 7.2 rule row carries (1 s today). A `default` tree rebuilt
   from the official node set stands in.
-- **Why server-side:** server config for the AI opponent; `unknown` for the think times, which
-  may be an obfuscated 7.2 rule column.
+- **Why server-side:** server config for the AI opponent; the think times may instead be an
+  obfuscated 7.2 rule column.
 - **Packets:** `GCGMessagePackNotify` (down, 24089) against each NPC opponent, with the capture
   clock between the AI's turn starting and its operation.
 - **Derivation:** the AI's chosen operation per board state, over many turns, approximates its
   tree; the delay per operation kind gives the think times. Several duels per opponent deck.
-- **Recoverable:** partial for timing; trees guess only.
+- **Recoverable:** trees guess only. Think times `unknown`; partial if server-side, since each
+  measured delay includes network time. Settled by locating the five `ai_*_think_time` columns
+  in the 7.2 `GCGRuleExcelConfigData` through the 3.4 names.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
 
 ### Unobservable server constants
