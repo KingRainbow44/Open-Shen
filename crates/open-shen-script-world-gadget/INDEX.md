@@ -11,7 +11,8 @@ the core's `ScriptLib` through `open-shen-script`'s binding API.
 
 - `src/context.rs`: The functions on a controller call's context gadget: `GetContextGadgetConfigId`,
   `GetContextGadgetEntityId`, `GetGadgetState`, `SetGadgetState`, `ResetGadgetState`,
-  `GetGadgetStateBeginTime`, `GetGadgetArguments` and the four gear values.
+  `GetGadgetStateBeginTime`, `GetGadgetArguments`, the four gear values and `DropSubfield`
+  (world-gadget's `drop_subfield` on the context gadget, -1 without a `subfield_name`).
 - `src/controller.rs`: `gadget_call` (017's `GadgetController` row), `execute_gadget_lua`
   (`OnClientExecuteReq`), the `ExecuteGadgetLuaReq` handler, the `ExecuteGadgetLua` ability
   action (on the ability's own gadget, the modifier owner as `param3`), the gear `OnTimer` on
