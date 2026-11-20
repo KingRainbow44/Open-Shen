@@ -880,9 +880,12 @@ TLS (`tls.rs`):
 - `dir/cert.pem` and `dir/key.pem` (PEM) are loaded when both exist; an operator puts a
   CA-signed pair there. When both are absent, `run` generates a self-signed ECDSA P-256 pair with
   `rcgen` for `names`, valid ten years, writes the key with mode 0600, and logs the certificate's
-  SHA-256 fingerprint at `info!` so it can be pinned. Both are written under temporary names and
-  renamed into place, and a failed write removes what it wrote, so a crash never leaves one file
-  alone (agent). One of the two present alone is a `Config` error.
+  SHA-256 fingerprint at `info!` so it can be pinned. Both are written under temporary names
+  unique to the certificate and hard-linked into place, `cert.pem` first, so an existing file is
+  never replaced: a run that finds one placed by another admin loads that pair, and a failed
+  write removes what it wrote (agent). A run killed between the two links leaves `cert.pem` and
+  its temporary key, which the next start links as `key.pem`. Any other lone file is a `Config`
+  error.
 - The CLI trusts a self-signed certificate by its file (`--ca`, below).
 
 Token validation at start (agent), each failure a `Config` error naming the token: exactly one of

@@ -1,7 +1,7 @@
 use std::fs;
 use std::io::{self, Write};
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 use tonic::transport::{Identity, ServerTlsConfig};
@@ -12,8 +12,6 @@ use crate::config::AdminTlsConfig;
 
 const CERT_FILE: &str = "cert.pem";
 const KEY_FILE: &str = "key.pem";
-const CERT_TEMP: &str = ".cert.pem.new";
-const KEY_TEMP: &str = ".key.pem.new";
 const GENERATED_VALID_DAYS: i64 = 3653;
 
 /// Bearer tokens never cross a network in clear: only a loopback listen may go without TLS.
@@ -30,25 +28,33 @@ pub fn check_listen(
     )))
 }
 
-/// Loads `cert.pem` and `key.pem` from the dir, or generates both when neither exists.
+/// Loads `cert.pem` and `key.pem` from the dir, generating both when neither exists.
 pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServerError> {
     let dir = &config.dir;
     let (cert_path, key_path) = (dir.join(CERT_FILE), dir.join(KEY_FILE));
-    match (cert_path.exists(), key_path.exists()) {
-        (true, true) => info!("admin certificate from {}", dir.display()),
-        (false, false) => {
-            let fingerprint = generate(dir, &config.names)?;
-            info!(
-                "generated the admin certificate in {}, sha256 {fingerprint}",
-                dir.display()
-            );
-        }
-        _ => {
-            return Err(AdminServerError::Config(format!(
-                "{} holds only one of {CERT_FILE} and {KEY_FILE}",
-                dir.display()
-            )));
-        }
+
+    let mut generated = None;
+    if !cert_path.exists() && !key_path.exists() {
+        generated = generate(dir, &config.names)?;
+    }
+    if cert_path.exists() && !key_path.exists() {
+        finish_pair(dir, &cert_path, &key_path).map_err(|error| {
+            AdminServerError::Config(format!("finishing the pair in {}: {error}", dir.display()))
+        })?;
+    }
+    if !cert_path.exists() || !key_path.exists() {
+        return Err(AdminServerError::Config(format!(
+            "{} holds only one of {CERT_FILE} and {KEY_FILE}",
+            dir.display()
+        )));
+    }
+
+    match generated {
+        Some(fingerprint) => info!(
+            "generated the admin certificate in {}, sha256 {fingerprint}",
+            dir.display()
+        ),
+        None => info!("admin certificate from {}", dir.display()),
     }
 
     let read = |path: &Path| {
@@ -61,8 +67,8 @@ pub fn server_tls(config: &AdminTlsConfig) -> Result<ServerTlsConfig, AdminServe
     Ok(ServerTlsConfig::new().identity(identity))
 }
 
-/// A self-signed ECDSA P-256 pair for `names`; returns the certificate's SHA-256 fingerprint.
-fn generate(dir: &Path, names: &[String]) -> Result<String, AdminServerError> {
+/// A self-signed P-256 pair for `names` and its SHA-256 fingerprint; `None` if a file beat it.
+fn generate(dir: &Path, names: &[String]) -> Result<Option<String>, AdminServerError> {
     let failed = |error: rcgen::Error| AdminServerError::Config(format!("certificate: {error}"));
     let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).map_err(failed)?;
     let mut params = rcgen::CertificateParams::new(names.to_vec()).map_err(failed)?;
@@ -72,40 +78,74 @@ fn generate(dir: &Path, names: &[String]) -> Result<String, AdminServerError> {
 
     let written = fs::create_dir_all(dir)
         .and_then(|()| write_pair(dir, key.serialize_pem().as_bytes(), cert.pem().as_bytes()));
-    written.map_err(|error| {
-        AdminServerError::Config(format!("writing to {}: {error}", dir.display()))
-    })?;
+    match written {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Ok(None),
+        Err(error) => {
+            return Err(AdminServerError::Config(format!(
+                "writing to {}: {error}",
+                dir.display()
+            )));
+        }
+    }
 
     let digest = Sha256::digest(cert.der());
     let hex: Vec<String> = digest.iter().map(|byte| format!("{byte:02X}")).collect();
 
-    Ok(hex.join(":"))
+    Ok(Some(hex.join(":")))
 }
 
-/// Written under temporary names first, so a failed or killed run never leaves half a pair.
+/// Hard-linked into place, so an existing file fails with `AlreadyExists` and is never replaced.
 fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
-    let (key_temp, cert_temp) = (dir.join(KEY_TEMP), dir.join(CERT_TEMP));
-    let discard = |paths: &[&Path]| {
-        for path in paths {
-            let _ = fs::remove_file(path);
-        }
-    };
-    discard(&[&key_temp, &cert_temp]);
+    let [key_temp, cert_temp] = staged(dir, cert);
+    let (key_path, cert_path) = (dir.join(KEY_FILE), dir.join(CERT_FILE));
 
-    let staged = write_private(&key_temp, key)
+    let placed = write_private(&key_temp, key)
         .and_then(|()| fs::write(&cert_temp, cert))
-        .and_then(|()| fs::rename(&cert_temp, dir.join(CERT_FILE)));
-    if let Err(error) = staged {
-        discard(&[&key_temp, &cert_temp]);
-        return Err(error);
-    }
-
-    let placed = fs::rename(&key_temp, dir.join(KEY_FILE));
-    if placed.is_err() {
-        discard(&[&key_temp, &dir.join(CERT_FILE)]);
+        .and_then(|()| fs::hard_link(&cert_temp, &cert_path))
+        .and_then(|()| match fs::hard_link(&key_temp, &key_path) {
+            // A loading admin may have finished this pair from our staged key first.
+            Err(_) if fs::read(&key_path).is_ok_and(|placed| placed == key) => Ok(()),
+            Err(error) => {
+                let _ = fs::remove_file(&cert_path);
+                Err(error)
+            }
+            Ok(()) => Ok(()),
+        });
+    for temp in [&key_temp, &cert_temp] {
+        let _ = fs::remove_file(temp);
     }
 
     placed
+}
+
+/// Places the staged key of a run killed between linking `cert.pem` and `key.pem`.
+fn finish_pair(dir: &Path, cert_path: &Path, key_path: &Path) -> io::Result<()> {
+    let [key_temp, cert_temp] = staged(dir, &fs::read(cert_path)?);
+    if !key_temp.exists() {
+        return Ok(());
+    }
+
+    match fs::hard_link(&key_temp, key_path) {
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+        _ => {}
+    }
+    for temp in [&key_temp, &cert_temp] {
+        let _ = fs::remove_file(temp);
+    }
+
+    Ok(())
+}
+
+/// The key and cert temp names, unique to the cert so concurrent runs never share one.
+fn staged(dir: &Path, cert: &[u8]) -> [PathBuf; 2] {
+    let digest = Sha256::digest(cert);
+    let run: String = digest[..8]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+
+    [KEY_FILE, CERT_FILE].map(|name| dir.join(format!(".{name}.{run}.new")))
 }
 
 /// Created with mode 0600, so the key is never readable by others even for a moment.
@@ -120,8 +160,6 @@ fn write_private(path: &Path, contents: &[u8]) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     /// A fresh directory under the system temp dir, removed on drop.
@@ -230,27 +268,49 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_write_leaves_neither_file_behind() {
-        let scratch = ScratchDir::new("failed");
-        fs::create_dir(scratch.0.join(CERT_TEMP)).unwrap();
+    fn a_key_placed_mid_write_is_never_overwritten() {
+        let scratch = ScratchDir::new("raced");
+        fs::write(scratch.0.join(KEY_FILE), "theirs").unwrap();
 
-        assert!(is_config_error(server_tls(&scratch.config())));
+        let written = write_pair(&scratch.0, b"key", b"cert");
 
-        for name in [CERT_FILE, KEY_FILE, KEY_TEMP] {
-            assert!(!scratch.0.join(name).exists(), "{name} was left behind");
-        }
+        assert_eq!(written.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(scratch.0.join(KEY_FILE)).unwrap(), b"theirs");
+        let left: Vec<_> = fs::read_dir(&scratch.0)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, [KEY_FILE]);
     }
 
     #[test]
-    fn a_temporary_key_left_by_a_killed_run_is_replaced() {
-        let scratch = ScratchDir::new("stale");
-        fs::write(scratch.0.join(KEY_TEMP), "stale").unwrap();
+    fn a_pair_placed_by_another_run_first_is_kept() {
+        let scratch = ScratchDir::new("lost");
+        fs::write(scratch.0.join(CERT_FILE), "theirs").unwrap();
+
+        let generated = generate(&scratch.0, &scratch.config().names).unwrap();
+
+        assert_eq!(generated, None);
+        assert_eq!(fs::read(scratch.0.join(CERT_FILE)).unwrap(), b"theirs");
+        assert!(!scratch.0.join(KEY_FILE).exists());
+    }
+
+    #[test]
+    fn a_pair_half_placed_by_a_killed_run_is_finished_at_load() {
+        let source = ScratchDir::new("killed-source");
+        server_tls(&source.config()).unwrap();
+        let cert = fs::read(source.0.join(CERT_FILE)).unwrap();
+        let key = fs::read(source.0.join(KEY_FILE)).unwrap();
+        let scratch = ScratchDir::new("killed");
+        let [key_temp, cert_temp] = staged(&scratch.0, &cert);
+        fs::write(scratch.0.join(CERT_FILE), &cert).unwrap();
+        fs::write(&cert_temp, &cert).unwrap();
+        fs::write(&key_temp, &key).unwrap();
 
         server_tls(&scratch.config()).unwrap();
 
-        let key = fs::read_to_string(scratch.0.join(KEY_FILE)).unwrap();
-        assert!(key.contains("PRIVATE KEY-----"));
-        assert!(!scratch.0.join(KEY_TEMP).exists());
+        assert_eq!(fs::read(scratch.0.join(KEY_FILE)).unwrap(), key);
+        assert!(!key_temp.exists() && !cert_temp.exists());
     }
 
     #[test]
