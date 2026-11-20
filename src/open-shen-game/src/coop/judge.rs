@@ -176,8 +176,11 @@ pub(crate) fn agree_slots(world: &World, now: UnixMillis) -> Result<(), Retcode>
     Ok(())
 }
 
-/// Official `checkMyWorldEnterable` on the host: not leaving the world, not alone in a dungeon.
+/// Official `checkMyWorldEnterable`: co-op available, not leaving, not alone in a dungeon.
 pub(crate) fn host_takes_guests(world: &World, host: Entity) -> Result<(), Retcode> {
+    if mp_mode_available(world, host).is_err() {
+        return Err(Retcode::MP_MODE_NOT_AVAILABLE);
+    }
     if world.get::<LeavingWorld>(host).is_some() {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
@@ -466,6 +469,17 @@ mod tests {
         assert!(allowed.reserve(Uid(30002), NOW, until));
         assert!(allowed.reserve(Uid(30003), NOW, until));
         assert_eq!(agree_slots(&world, NOW), Err(Retcode::MP_WORLD_IS_FULL));
+    }
+
+    #[test]
+    fn a_host_whose_mp_mode_is_unavailable_takes_no_guests() {
+        let (_, mut world, host) = host_world();
+        assert_eq!(host_takes_guests(&world, host), Ok(()));
+
+        into_dungeon(&mut world, host, DungeonKind::Plot);
+        world.entity_mut(host).insert(LeavingWorld);
+        let refused = Err(Retcode::MP_MODE_NOT_AVAILABLE);
+        assert_eq!(host_takes_guests(&world, host), refused);
     }
 
     #[test]

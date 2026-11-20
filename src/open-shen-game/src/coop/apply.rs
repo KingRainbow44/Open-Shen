@@ -143,6 +143,10 @@ fn on_apply_result(
         is_agreed: req.is_agreed,
         ..PlayerApplyEnterMpResultRsp::default()
     };
+    // Official answers 0 and judges nothing, so the apply runs out with `SYSTEM_JUDGE`.
+    if mp_mode_available(world, ctx.player).is_err() {
+        return rsp(Retcode::SUCC);
+    }
     if ctx.uid != world.resource::<WorldState>().owner {
         return rsp(Retcode::MP_PLAYER_NOT_ENTERABLE);
     }
@@ -658,6 +662,16 @@ mod tests {
         assert_eq!(allowed(&world), 0);
         assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
         assert!(!still_pending(&world));
+    }
+
+    #[test]
+    fn a_host_whose_mp_mode_is_unavailable_answers_without_judging() {
+        let (_, mut world, host) = booked();
+        testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+        assert_eq!(answered_by(&mut world, HOST, true), Retcode::SUCC);
+        assert_eq!(answered_by(&mut world, HOST, false), Retcode::SUCC);
+        assert!(still_pending(&world));
+        assert_eq!(allowed(&world), 0);
     }
 
     #[tokio::test(start_paused = true)]

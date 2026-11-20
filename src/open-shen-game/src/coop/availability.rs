@@ -64,11 +64,12 @@ mod tests {
         MainQuestRow, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
         Table, TypeName,
     };
-    use open_shen_types::{MainQuestId, QuestId};
+    use open_shen_types::{MainQuestId, QuestId, Retcode};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
+    use crate::coop::judge::host_takes_guests;
     use crate::coop::testing::{self, HOST, into_dungeon};
     use crate::runtime::testing::{LEVEL, fixture_pack};
 
@@ -219,6 +220,14 @@ mod tests {
             .insert(QuestBook::default());
         host.settle();
         assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn a_host_with_a_blocking_quest_takes_no_guests() {
+        let mut host = Host::placed(with_quests(), Some(blocking_pack()));
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        let refused = Err(Retcode::MP_MODE_NOT_AVAILABLE);
+        assert_eq!(host_takes_guests(&host.world, host.player), refused);
     }
 
     #[test]
