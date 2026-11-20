@@ -53,7 +53,7 @@ node bookkeeping, kicks, ping and the client language.
   041's login entry or `begin_arrival`), `refuse_entry`; `LoginInput`, `TransferEntry`,
   `TransferEnter`, `EnterCall`, `LoginInfo`, `LoginKind` (`Transfer` too), `ClientToken`;
   `PlayerLoginRsp` carries `is_transfer` and the target for a transfer.
-  - [ ] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
+  - [x] **In-game:** after the born screen, walk some distance, log out, wait for the save, log
     in again; the loading screen clears and the avatar stands where it logged out.
   - [x] **In-game:** log in on the same account from a second client; the first client shows the
     relogin prompt and the second spawns where the first stood.
@@ -87,7 +87,7 @@ node bookkeeping, kicks, ping and the client language.
   total the login sends back) and checked only with `ping_checks` on, and the timescale check on
   the gate's `sent_ms` (`PingClock`, `TIMESCALE_LIMIT`), both counted in
   `open_shen_game_ping_check_failures_total`.
-  - [ ] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
+  - [x] **In-game:** stay logged in and idle for five minutes; the session stays open and the ping
     display keeps updating.
   - [ ] **In-game:** with `[game.login_save] ping_checks = true`, walk, glide and idle for five
     minutes; the session stays open and the log shows no `total_tick_time` failure.
