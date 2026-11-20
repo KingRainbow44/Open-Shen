@@ -13,6 +13,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::{LuaError, Vm};
 use open_shen_resources::ActionKind;
 use open_shen_world_ability::Executors;
+use open_shen_world_gadget::GadgetDieHooks;
 use open_shen_world_group::VmInstallers;
 
 pub const PLUGIN: Plugin = Plugin {
@@ -39,6 +40,10 @@ fn init(world: &mut World, _: &WorldInit) {
             controller::execute_gadget_lua_action,
         )
         .expect("one executor per ability action kind");
+    world
+        .resource_mut::<GadgetDieHooks>()
+        .0
+        .push(controller::on_gadget_die);
     world.resource_mut::<VmInstallers>().0.push(install);
 }
 

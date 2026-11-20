@@ -15,8 +15,8 @@ use open_shen_resources::{
     ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables, Table as ResourceTable,
 };
 use open_shen_types::{
-    ConfigId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId, SceneType, Uid,
-    UnixMillis, Vec2, Vec3,
+    ConfigId, EntityId, FightProp, GadgetId, GroupId, ItemId, MonsterId, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
 use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::ScriptInputs;
@@ -464,6 +464,10 @@ function OnClientExecuteReq(context, a, b, c)
     else
         Record(context, 'exec ' .. a .. ' ' .. b .. ' ' .. c .. ' ' .. context.group_id)
     end
+end
+function OnDie(context, element_type, strike_type)
+    Record(context, 'die ' .. element_type .. ' ' .. strike_type .. ' '
+        .. ScriptLib.GetContextGadgetConfigId(context) .. ' ' .. context.group_id)
 end
 function OnTimer(context, now)
     Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '
