@@ -811,3 +811,15 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
   has no route field). Not read from the 7.2 client. Golden test
   `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
+- [11-19-2026] (21:35:44) From 048's client gadgets (the human's "monster arrows deal no damage"):
+  `EvtCreateGadgetNotify` mapped to 3100 with `init_pos` 12, `init_euler_angles` 10,
+  `owner_entity_id` 2, `prop_owner_entity_id` 3, `config_id` 9, `entity_id` 7, `forward_type` 4
+  and `target_entity_id` 13. Read from 3563 creates the 7.2 client sent (hilichurl arrows and
+  pebbles, abyss mage fields), each value matching its meaning there; AstaPS gives the same
+  numbers, the dump lacks the class. The packets also carry 1 (a uint 1 in a few), 5 (always 2),
+  14 (4001 or 9001), 914 (always 1), 1480 (a small int, AstaPS `local_id`) and 1496 (a message
+  holding the ability gadget name); none proves a base field, so `room_id`, `camp_type`,
+  `camp_id`, `is_peer_id_from_player`, `guid`, `sight_group_with_owner`,
+  `is_true_life_time_by_owner` and the rest stay unmapped. Golden test
+  `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, seen failing first. Gap
+  summary: 1151 base fields absent, 578 commands without a cmd id.
