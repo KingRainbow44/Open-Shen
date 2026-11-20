@@ -25,10 +25,7 @@ pub fn fill_avatar_data(world: &World, player: Entity, out: &mut AvatarDataNotif
     out.cur_avatar_team_id = teams.current.0;
     out.backup_avatar_team_order_list = teams.backup_order.iter().map(|id| id.0).collect();
     out.choose_avatar_guid = avatar::choose_avatar(world, player).map_or(0, |guid| guid.0);
-    out.temp_avatar_guid_list = avatar::trial::trial_avatars(world, player)
-        .into_iter()
-        .map(|(guid, _)| guid.0)
-        .collect();
+    out.temp_avatar_guid_list = avatar::trial::temp_guid_list(world, player);
 }
 
 /// Every preset with the guids this player's pack shows.

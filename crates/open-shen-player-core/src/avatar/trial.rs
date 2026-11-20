@@ -93,6 +93,14 @@ pub fn trial_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
     found
 }
 
+/// The `temp_avatar_guid_list` every team notify carries.
+pub(crate) fn temp_guid_list(world: &World, player: Entity) -> Vec<u64> {
+    trial_avatars(world, player)
+        .into_iter()
+        .map(|(guid, _)| guid.0)
+        .collect()
+}
+
 pub fn by_guid(world: &World, player: Entity, guid: Guid) -> Option<Entity> {
     trial_avatars(world, player)
         .into_iter()
@@ -193,10 +201,7 @@ fn send_temp_team(world: &mut World, player: Entity) {
         return;
     };
     let notify = AvatarTeamUpdateNotify {
-        temp_avatar_guid_list: trial_avatars(world, player)
-            .into_iter()
-            .map(|(guid, _)| guid.0)
-            .collect(),
+        temp_avatar_guid_list: temp_guid_list(world, player),
         ..Default::default()
     };
     send(world, Recipient::Player(uid), notify);
