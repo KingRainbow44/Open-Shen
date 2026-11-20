@@ -644,6 +644,27 @@ mod tests {
         assert_eq!(last.die_type, PlayerDieType::Drawn);
     }
 
+    #[test]
+    fn a_team_killed_by_monsters_keeps_its_death_when_drowned() {
+        let mut scene = Scene::new();
+        let first = scene.avatar(props());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), props());
+        scene.field(first, 0);
+        scene.field(second, 1);
+        for avatar in [first, second] {
+            kill(&mut scene.world, avatar, HpReason::SubMonster, None);
+        }
+        scene.events::<AvatarDied>();
+        scene.clear();
+
+        drown_team(&mut scene.world, scene.player);
+
+        assert!(scene.events::<AvatarDied>().is_empty());
+        assert!(scene.kinds().is_empty());
+        let last = scene.world.get::<LastDeath>(scene.player).unwrap();
+        assert_eq!(last.die_type, PlayerDieType::KillByMonster);
+    }
+
     #[derive(Component)]
     struct TestOwner(Entity);
 
