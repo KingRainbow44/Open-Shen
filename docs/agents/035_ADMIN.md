@@ -149,11 +149,13 @@ all-in-one binary (`022_SERVER_FACADE`); Compose files (`038_COMPOSE_DEPLOY`).
 - `022_SERVER_FACADE`: `AdminConfig` under `[admin]`, `pub async fn run(config, broker,
   shutdown)`, `bootstrap::main` for both binaries' exit codes.
 - `003_TYPES`: `Uid`, `AccountId`, `Retcode`.
-- Crates, checked on crates.io 2026-11-16: `tonic` 0.14.9 (features `tls-aws-lc`, and
+- Crates, checked on crates.io 2026-11-16: `tonic` 0.14.9 (features `tls-ring`, and
   `tls-native-roots` in the CLI), `tonic-prost` 0.14.9, `tonic-prost-build` 0.14.9, `prost`
-  0.14.6, `prost-types` 0.14.6, `protox` 0.10.0, `clap` 4.6.7 (`derive`, `env`), `serde` and
-  `serde_json` 1.0.154, `rcgen` 0.14.10 (`default-features = false`, features `crypto`, `pem`,
-  `aws_lc_rs`, so one rustls crypto provider serves the whole workspace). No `protoc` is
+  0.14.6, `protox` 0.10.0, `clap` 4.6.7 (`derive`, `env`), `serde` and `serde_json` 1.0.154,
+  `time` 0.3.55 (the generated certificate's validity), `rcgen` 0.14.10 (the workspace's
+  `default-features = false`, `crypto`, `ring`, plus `pem`, so ring, the workspace's rustls
+  provider, serves the admin server too; it installs ring as the process default because other
+  crates link aws-lc into rustls). No `protoc` is
   needed: `protox::compile` yields a `FileDescriptorSet` that `tonic_prost_build::configure()
   .compile_fds` accepts.
 
@@ -305,7 +307,7 @@ impl From<&Caller> for CallerInfo { /* .. */ }
 impl TryFrom<&CallerInfo> for Caller { /* an empty oneof is BadArgument */ }
 
 #[derive(Clone)]
-pub struct AdminRouter { broker: Broker, region: Region }
+pub struct AdminRouter { broker: Broker }   // its own region is the broker's scope
 
 pub struct AdminRequest {
     pub caller: Caller,
@@ -344,10 +346,13 @@ pub enum AdminError {
 }
 
 impl AdminRouter {
-    pub fn new(broker: Broker, region: Region) -> Self;
+    pub fn new(broker: Broker) -> Self;
     pub async fn run(&self, req: AdminRequest) -> Result<AdminOutcome, AdminError>;
-    pub async fn run_command(&self, req: RunCommandReq) -> Result<AdminOutcome, AdminError>;
-    pub async fn create_account(&self, caller: &Caller, req: CreateAccountReq)
+    /// The router sets `req.caller` from `caller`.
+    pub async fn run_command(&self, caller: &Caller, region: Option<Region>, req: RunCommandReq)
+        -> Result<AdminOutcome, AdminError>;
+    /// A non-empty `req.permissions` passes the grant guard against an empty current set.
+    pub async fn create_account(&self, caller: &Caller, held: &PermissionSet, req: CreateAccountReq)
         -> Result<AccountInfo, AdminError>;
     /// `held` is the caller's own set, for the grant guard.
     pub async fn set_permissions(&self, caller: &Caller, held: &PermissionSet,
@@ -567,10 +572,14 @@ Import (`uid`, the `ExportedPlayer`, `expected_data_version`), in this order:
 ### Permission nodes (`nodes.rs`)
 
 ```rust
-/// The node an op needs; game ops share 034's command nodes.
-pub fn op_node(op: &AdminOp) -> &'static str;
+/// The node an op needs; game ops share 034's command nodes; `None` for `Custom`.
+pub fn op_node(op: &admin_op::Op) -> Option<&'static str>;
 /// The op's node, plus "<node>.others" when the target is not the caller's own uid.
-pub fn required_nodes(caller: &Caller, op: &AdminOp, target: Option<Uid>) -> Vec<PermissionNode>;
+pub fn required_nodes(caller: &Caller, op: &admin_op::Op, target: Option<Uid>)
+    -> Vec<PermissionNode>;
+/// The grant guard; a miss is `PermissionDenied` naming the first uncovered node.
+pub fn check_grant(held: &PermissionSet, granted: &PermissionSet, current: &PermissionSet)
+    -> Result<(), AdminError>;
 ```
 
 | Operation | Node |
@@ -1178,12 +1187,12 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 
 ## Tasks
 
-- [ ] `admin.proto` per `010_INTERNAL_MESSAGES`, with its lock file entries; catalogue rows in
+- [x] `admin.proto` per `010_INTERNAL_MESSAGES`, with its lock file entries; catalogue rows in
   011's table, including `R.game.{id}.admin.run` and the `ServerAnnounce` rename.
-- [ ] `nodes.rs` with `check_grant`: tests with `todo!()` bodies, watch them fail, implement
+- [x] `nodes.rs` with `check_grant`: tests with `todo!()` bodies, watch them fail, implement
   (after 003's `covers`).
-- [ ] `router.rs`: routing tests with fake services, then `AdminRouter::run` and `run_command`.
-- [ ] Router account, find, status and server methods with their tests.
+- [x] `router.rs`: routing tests with fake services, then `AdminRouter::run` and `run_command`.
+- [x] Router account, find, status and server methods with their tests.
 - [ ] Export and import tests, then both flows (needs 028's hold and 029's block delete).
 - [ ] `audit.rs`, `set_maintenance`, `list_audit` and `replace_permissions`: router tests, then
   the methods, rpcs and CLI commands (after 023's settings and audit subjects).
@@ -1197,14 +1206,14 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   commands (after 015's and 029's dead-letter subjects).
 - [ ] `proto_op`: router tests with fake gates, then the method, rpcs and CLI commands (after
   026's `proto.*` subjects).
-- [ ] `crates/open-shen-admin-api`: proto, `build.rs`, crate; workspace dependency lines in
+- [x] `crates/open-shen-admin-api`: proto, `build.rs`, crate; workspace dependency lines in
   sorted position.
-- [ ] `open-shen-admin`: `auth.rs`, `tls.rs` and config validation tests, then the interceptor
+- [x] `open-shen-admin`: `auth.rs`, `tls.rs` and config validation tests, then the interceptor
   and the TLS listener.
-- [ ] `status.rs` and `convert.rs` tests, then the mappings; `service.rs` and `run`; the round
+- [x] `status.rs` and `convert.rs` tests, then the mappings; `service.rs` and `run`; the round
   trip test.
-- [ ] `open-shen-cli`: args and output tests, then `main.rs`.
-- [ ] Create both `INDEX.md` files with the in-game items; run the full gate.
+- [x] `open-shen-cli`: args and output tests, then `main.rs`.
+- [x] Create both `INDEX.md` files with the in-game items; run the full gate.
 
 ## Open questions
 
@@ -1237,3 +1246,24 @@ None.
 - [11-19-2026] (09:56:00) `GodmodeOp { bool on = 1; }` and `AdminOp.godmode = 14` added on
   `feat/game-godmode` for 034's `godmode` command, as designed above; the router audits it as
   `godmode`.
+- [11-19-2026] (19:51:18) Slice A on `feat/admin-core`, the admin path end to end with the account
+  and server methods. Built: `KickOp` (7), `OnlineCountOp` (8), `AnnounceOp` (9) and `SendMailOp`
+  (10) in `admin.proto`, routed to node's kick and count, the announce topic and the uid's multi
+  partition (`mail.send`); `AdminRequest.region`; `RunCommandRsp.game_retcode` (5), so a run reply
+  rebuilds the game's error as a command reply does; `AdminError::NotFound`; `nodes.rs`
+  (`op_node`, `required_nodes`, `AdminNode`, `check_grant`); `run_command`, `create_account`,
+  `set_permissions`, `get_account`, `find_players`, `player_status` and `list_servers`, each
+  audited (account rows name the account in `op`, never the password); the admin-api crate
+  with only those rpcs and the built `RunOp` variants (the other numbers held); the admin server
+  (tokens, TLS, interceptor, status and convert mappings, ping and node presence) and the CLI
+  (`account create|get|permissions`, `player find|status|give|tp|spawn|setprop|kick|mail|godmode`,
+  `server list|count|announce`, `run`). Agent picks: ring instead of aws-lc (the workspace's
+  provider); `AdminRouter::new(broker)` keeps its one argument, so the game's console needs no
+  change; `run_command` takes the caller and region like the other methods; `create_account`
+  passes a non-empty set through the grant guard, since a create holder could otherwise mint a
+  `*` account and log in with it. Not built (later slices): the heal, quest, recharge and unlock
+  map ops (no game executor yet; 5, 6, 12 and 13 held), an offline grant through multi's
+  `offline_op.add` (not served yet, still `PlayerOffline`), export and import, audit read,
+  maintenance and the bulk replace, bans, deletes and reactivation, global mail and the calendar,
+  the offline op kinds, the dead-letter list and `proto_op`. The facade's `admin` feature and the
+  compose `admin` and `cli` services (022, 038) wait for their own tasks.
