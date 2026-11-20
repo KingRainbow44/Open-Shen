@@ -104,3 +104,5 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `GameServer::new` is no longer public: the stock server is built only through `GameBuilder`,
   and `open_shen_game::stock_registry` is gone.
+- `[multi.social]` `chat_text_max_bytes`: a config setting it no longer loads; chat length is the
+  official 80 characters.
