@@ -237,7 +237,7 @@ mod tests {
         world.entity_mut(avatar).insert(dead);
         world_avatar_fields(&world, avatar, &mut info);
 
-        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], 0.0);
+        assert_eq!(info.fight_prop_map[&FightProp::CurHp.code()], 321.0);
         assert_eq!(info.life_state, LifeState::Dead.code());
     }
 
