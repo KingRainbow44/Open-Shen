@@ -1,32 +1,97 @@
-//! The game's side of multi: partition addressing and the mail glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes and the mail glue.
 
 pub(crate) mod mail;
 pub(crate) mod mailbox;
+pub(crate) mod push;
 
+use std::future::Future;
+
+use open_shen_ecs::prelude::{Resource, World};
 use open_shen_protobuf::Message;
 use open_shen_transport::catalogue::node;
 use open_shen_transport::multi::{Partition, PartitionMap};
 use open_shen_transport::proto::ListServersReq;
 use open_shen_transport::{Broker, Context, PartitionRpc, ServiceKind};
 use open_shen_types::{Retcode, Uid};
+use tokio_util::task::TaskTracker;
+use tracing::debug;
 
-/// `request` to the partition that owns `uid`, as the player's context.
-pub(crate) async fn request_part<Q: Message, R: Message>(
-    broker: &Broker,
-    uid: Uid,
-    rpc: &PartitionRpc<Q, R>,
-    request: &Q,
-) -> Result<R, String> {
-    let partition = partition_of(broker, uid).await?;
-    let route = broker.route_part(rpc, partition.0);
-    let reply = broker
-        .request(&route, request, &Context::for_player(uid))
-        .await;
-    reply.map_err(|error| error.to_string())
+use crate::runtime::{WorldCx, WorldHandle};
+
+/// Multi calls from one world, inserted by its task; the replies come back to that world.
+#[derive(Resource, Clone)]
+pub(crate) struct ServerCalls {
+    broker: Broker,
+    world: WorldHandle,
+    tasks: TaskTracker,
+}
+
+impl ServerCalls {
+    pub(crate) fn new(broker: Broker, world: WorldHandle, tasks: TaskTracker) -> Self {
+        Self {
+            broker,
+            world,
+            tasks,
+        }
+    }
+
+    /// Sends now to `owner`'s partition, then runs `then` on this world with the reply.
+    pub(crate) fn call<Q, R>(
+        &self,
+        rpc: &'static PartitionRpc<Q, R>,
+        owner: Uid,
+        request: Q,
+        then: impl FnOnce(&mut WorldCx<'_>, Result<R, String>) + Send + 'static,
+    ) where
+        Q: Message + Send + Sync + 'static,
+        R: Message + Send + 'static,
+    {
+        let calls = self.clone();
+        self.spawn_then(
+            async move { calls.request(owner, rpc, &request).await },
+            then,
+        );
+    }
+
+    /// Runs `task` off the world, then `then` on this world with its output.
+    pub(crate) fn spawn_then<T: Send + 'static>(
+        &self,
+        task: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut WorldCx<'_>, T) + Send + 'static,
+    ) {
+        let world = self.world.clone();
+        self.tasks.spawn(async move {
+            let output = task.await;
+            if let Err(error) = world.run(move |cx| then(cx, output)).await {
+                debug!("multi reply dropped: {error}");
+            }
+        });
+    }
+
+    /// `request` to the partition that owns `owner`, as that player's context.
+    pub(crate) async fn request<Q: Message, R: Message>(
+        &self,
+        owner: Uid,
+        rpc: &PartitionRpc<Q, R>,
+        request: &Q,
+    ) -> Result<R, String> {
+        let partition = partition_of(&self.broker, owner).await?;
+        let route = self.broker.route_part(rpc, partition.0);
+        let reply = self
+            .broker
+            .request(&route, request, &Context::for_player(owner))
+            .await;
+        reply.map_err(|error| error.to_string())
+    }
+}
+
+/// The world's `ServerCalls`; every world task inserts one before any plugin runs.
+pub(crate) fn calls(world: &World) -> ServerCalls {
+    world.resource::<ServerCalls>().clone()
 }
 
 /// `uid`'s partition, from the count the region's multis register with node.
-pub(crate) async fn partition_of(broker: &Broker, uid: Uid) -> Result<Partition, String> {
+async fn partition_of(broker: &Broker, uid: Uid) -> Result<Partition, String> {
     let request = ListServersReq {
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()

@@ -10,13 +10,14 @@ use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
 use open_shen_proto::game::{LifeStateChangeNotify, SceneEntityDisappearNotify, VisionType};
 use open_shen_proto::{Command, MessageKind};
 use open_shen_resources::{
-    AbilityTables, AnimalEntity, ChestDropFixRow, ChestDropFixes, ChestDropRow, ChestDrops,
-    ConstValueRow, ConstValues, DropTables, DungeonChallengeRow, DungeonTables, EnvAnimalGatherRow,
-    GadgetCombatProperty, GadgetInteractRow, GadgetRow, GadgetTables, GatherRow, HpDrop,
-    InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp, MaterialRow, MaterialType,
-    MonsterRow, MonsterTables, NpcRow, NpcTables, PlatformPoint, PointArray, ReliquaryRow,
-    ResourcePack, RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow,
-    SceneTables, Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
+    AbilityTables, AnimalEntity, AvatarCurveRow, ChestDropFixRow, ChestDropFixes, ChestDropRow,
+    ChestDrops, ConstValueRow, ConstValues, CurveInfo, DropTables, DungeonChallengeRow,
+    DungeonTables, EnvAnimalGatherRow, GadgetCombatProperty, GadgetInteractRow, GadgetRow,
+    GadgetTables, GatherRow, HpDrop, InteractAction, InteractCond, ItemTables, ItemUse, ItemUseOp,
+    MaterialRow, MaterialType, MonsterMultiPlayerRow, MonsterRow, MonsterTables, MultiPlayerProp,
+    NpcRow, NpcTables, PlatformPoint, PointArray, PropGrowCurve, ReliquaryRow, ResourcePack,
+    RouteFile, RouteWaypoint, ScenePointArrays, SceneRoute, SceneRoutes, SceneRow, SceneTables,
+    Table as ResourceTable, WeaponRow, WeaponTables, WorldLevelRow,
 };
 use open_shen_types::{
     ConfigId, DropId, EntityCategory, EntityId, FightProp, GadgetId, GroupId, Guid, ItemCount,
@@ -123,6 +124,8 @@ pub(crate) const LIZARD: MonsterId = MonsterId(28010201);
 pub(crate) const LIZARD_TAIL: ItemId = ItemId(100083);
 /// `MONSTER_ENV_ANIMAL` without a gather row.
 pub(crate) const ROWLESS_ANIMAL: MonsterId = MonsterId(28010202);
+/// Curves at level 1 give 100 HP and 10 attack; mp row 1 adds 50 and 10 percent for two players.
+pub(crate) const MP_HILI: MonsterId = MonsterId(21020101);
 pub(crate) const NPC: NpcId = NpcId(1);
 
 /// Point types: 1001 a plain flower, 1002 one guests may not pick, 1003 one born disabled.
@@ -401,13 +404,51 @@ fn monster_tables() -> MonsterTables {
             .collect(),
         ..monster(SLIME, "MONSTER_ORDINARY", "")
     };
+    let grow = |prop_type, grow_curve: &str| PropGrowCurve {
+        prop_type,
+        grow_curve: grow_curve.to_owned(),
+    };
+    let mp_hili = MonsterRow {
+        hp_base: 100.0,
+        attack_base: 10.0,
+        defense_base: 1.0,
+        prop_grow_curves: vec![
+            grow(FightProp::BaseHp, "GROW_CURVE_HP"),
+            grow(FightProp::BaseAttack, "GROW_CURVE_ATTACK"),
+            grow(FightProp::BaseDefense, "GROW_CURVE_DEFENSE"),
+        ],
+        mp_prop_id: 1,
+        ..monster(MP_HILI, "MONSTER_ORDINARY", "")
+    };
     let rows = vec![
         hili,
         slime,
         weapon_hili,
+        mp_hili,
         monster(LIZARD, "MONSTER_ENV_ANIMAL", ""),
         monster(ROWLESS_ANIMAL, "MONSTER_ENV_ANIMAL", ""),
     ];
+    let info = |grow_curve: &str| CurveInfo {
+        grow_curve: grow_curve.to_owned(),
+        value: 1.0,
+    };
+    let curve = AvatarCurveRow {
+        level: 1,
+        curve_infos: ["GROW_CURVE_HP", "GROW_CURVE_ATTACK", "GROW_CURVE_DEFENSE"]
+            .map(info)
+            .into(),
+    };
+    let mp_prop = |prop_type, prop_value| MultiPlayerProp {
+        prop_type,
+        prop_value,
+    };
+    let mp = MonsterMultiPlayerRow {
+        id: 1,
+        prop_per: vec![
+            mp_prop(FightProp::HpMpPercent, vec![0.5, 1.0, 1.5]),
+            mp_prop(FightProp::AttackMpPercent, vec![0.1, 0.25, 0.4]),
+        ],
+    };
     let tail = ItemCount {
         item: LIZARD_TAIL,
         count: 1,
@@ -450,6 +491,9 @@ fn monster_tables() -> MonsterTables {
     };
     MonsterTables {
         monsters: ResourceTable::from_rows("MonsterExcelConfigData.json", rows).unwrap(),
+        curves: ResourceTable::from_rows("MonsterCurveExcelConfigData.json", vec![curve]).unwrap(),
+        multi_players: ResourceTable::from_rows("MonsterMultiPlayerExcelConfigData.json", vec![mp])
+            .unwrap(),
         env_animal_gathers: ResourceTable::from_rows(
             "EnvAnimalGatherExcelConfigData.json",
             vec![lizard, same_id_gadget, butterfly, firefly],
@@ -698,7 +742,7 @@ fn levels() -> MemberLevels {
             .gadgets
             .insert(gadget, RowLevel::Level(VisionLevel::Normal));
     }
-    for monster in [HILI, SLIME, WEAPON_HILI, LIZARD, ROWLESS_ANIMAL] {
+    for monster in [HILI, SLIME, WEAPON_HILI, MP_HILI, LIZARD, ROWLESS_ANIMAL] {
         levels
             .monsters
             .insert(monster, RowLevel::Level(VisionLevel::Normal));

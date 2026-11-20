@@ -182,7 +182,7 @@ impl WorldDirectory {
 
         let span = info_span!("world", kind = ?key.kind, owner = key.owner.0);
 
-        let task = task::supervise(key, id, rx, env.clone());
+        let task = task::supervise(handle.clone(), rx, env.clone());
         let finished = handle.finished.clone().drop_guard();
         let task = async move {
             let _finished = finished;

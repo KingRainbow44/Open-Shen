@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
+        routes::register_gadget(r);
     }
     if r.has(open_shen_player_quest::PLUGIN.name) {
         quest::register(r);
@@ -93,6 +94,7 @@ mod tests {
             #[cfg(feature = "feature-social")]
             "feature-social",
             "game-login",
+            "game-coop",
             "game-seam",
         ];
         assert_eq!(registry.plugins(), expected);

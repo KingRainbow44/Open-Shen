@@ -265,9 +265,9 @@ server id (0 is invalid there), so it never collides with a multi's own `R.multi
 
 - `[multi] partitions` (default 1) is the region's count; `[multi] serve` lists the partitions
   this process serves (default every one). Callers never configure it: the game glue, admin and
-  other multis read the count with `PartitionMap::from_servers` over node's server list, refreshed
-  with it, and address `R.multi.{part}...` (the `p<n>` token) with `of_uid` of the record's
-  owner.
+  other multis read the count with `PartitionMap::from_servers` over node's server list (the
+  game glue asks the list per call, see Game side; admin and other multis keep a refreshed copy),
+  and address `R.multi.{part}...` (the `p<n>` token) with `of_uid` of the record's owner.
 - Region-wide requests (global mail send and revoke, the calendar and activity data, blueprints,
   037's mp and match) go to `PartitionMap::REGION`. Admin's global mail and activity schedule
   calls take that partition in the caller's region, or in the region named by `Rpc::to`.
@@ -1018,13 +1018,26 @@ message AddOfflineOpReq {
 message AddOfflineOpRsp { int32 retcode = 1; uint64 seq = 2; bool duplicate = 3; }
 ```
 
-`offline_op.add`: `append` with the given `request_id` (a fresh random one when 0), then push
-`OfflineOpNotify { uid, seq }` if online, then reply `{ retcode, seq, duplicate }`. A replay of a
+`offline_op.add`: `append` with the given `request_id` (a fresh random one when 0), reply
+`{ retcode, seq, duplicate }`, and push `OfflineOpNotify { uid, seq }` to an online player in a
+task the service owns. A replay of a
 parked op (015, admin) reuses the dead row's `replay_request`, so a retried replay is deduplicated
 by 029's unique `(uid, request_id)` and appends once; `duplicate` reports it. Reading and trimming
 the queue is the game's, straight to dbgate (`R.dbgate.offline_op.list` and `.trim`): it is part
 of the login load, and routing it through multi would add a hop and a dependency to every login
 (agent).
+
+Slice D answers (agent): a uid another partition owns and an empty `op` are `BadRequest`;
+`QUEUE_FULL` answers `OFFLINE_OP_FULL_LENGTH` (2013), as official `sendOfflineOp` does for a full
+queue; `NO_SUCH_PLAYER` answers `PLAYER_NOT_EXIST`; an append dbgate refused (`BadRequest`, over
+64 KiB) is `BadRequest`, one it may have queued (a timeout, another result) is `Unavailable`. The
+handler tries dbgate once with a 2 s timeout, so its answer lands inside the caller's own 5 s
+request timeout and a resend under the caller's `request_id` stays the caller's job. The push runs
+in a task set the service owns, so the reply never waits on node's locate and dropping the
+service aborts it. A duplicate is pushed again; the game's cursor skips a seq it
+already applied.
+`append` keeps the `Appended` answer the mail claims built on; the handler reads dbgate's reply
+itself, since it needs the duplicate flag and the refusal kind.
 
 ### Calendar and activity service
 
@@ -1100,6 +1113,20 @@ Per kind (the owners' rules, recorded here so multi's data has one description):
   `activity.data.update` with compare-and-set on its `data_version` (stale replies
   `stale = true` with the stored blob, so the caller retries on fresh data).
 - The calendar and activity data are region-wide, served on partition 0.
+- Slice D (agent): the service holds the stored `CalendarBin` and checks entries on set, so
+  `calendar.rs` works on `CalendarEntryBin` and needs no Rust mirror of it; `CalendarKind` is the
+  known kind check. A set with any entry failing the window or kind check is refused whole with
+  `BadRequest`; inside one set a later entry with the same kind and id wins. A set or remove that
+  changes nothing keeps the revision and publishes nothing. A calendar over the 1 MiB blob cap is
+  `BadRequest`. The calendar loads on first use and stays cached; a failed load is retried on the
+  next call, a stale save evicts it, and a save failing on the broker (its reply may be lost after
+  dbgate stored it) evicts it and publishes `activity.changed`, as mail's global send does. A failed `activity.changed` publish is logged and the change
+  stands. `ActivityChangedNotify { uint64 revision = 1; }` lives in `multi.proto`.
+- Not built in slice D: pack entries (no `Server/ActivitySchedule` table in
+  `open-shen-resources` yet, and multi loads no pack, the `Area::Item` task), so the calendar
+  holds operator entries only, as it would on the 7.2 pack, which has no rows; with them
+  `Calendar::merge` and `open_at`, which nothing in multi reads; `activity.data.get` and
+  `.update`, whose messages no plan defines.
 
 ```proto
 // common.proto: transport's requests and multi's CalendarBin both carry these
@@ -1231,27 +1258,47 @@ Logic crates never see the broker, so each feature pushes an intent and the game
 because its contract is multi's, reconciled with 032 when 065, 066 and 062 are written):
 
 ```rust
-/// Inserted into every world by the game; logic crates never name it.
+/// Multi calls from one world, inserted by its task; the replies come back to that world.
 #[derive(Resource, Clone)]
-pub struct ServerCalls { broker: Broker, world: WorldHandle, tasks: TaskTracker }
+pub(crate) struct ServerCalls { broker: Broker, world: WorldHandle, tasks: TaskTracker }
 
 impl ServerCalls {
-    /// Sends now, runs `then` on the world task with the reply, then settles and flushes.
-    pub fn call<Q, R>(&self, route: Route<Q, R>, request: Q, context: Context,
-        then: impl FnOnce(&mut World, Result<R, BrokerError>) + Send + 'static)
-    where Q: Message + Send + 'static, R: Message + Send + 'static;
-    pub fn publish<M: Message + Send + 'static>(&self, route: TopicRoute<M>, message: M);
+    /// Sends now to `owner`'s partition, then runs `then` on this world with the reply.
+    pub(crate) fn call<Q, R>(&self, rpc: &'static PartitionRpc<Q, R>, owner: Uid, request: Q,
+        then: impl FnOnce(&mut WorldCx<'_>, Result<R, String>) + Send + 'static)
+    where Q: Message + Send + Sync + 'static, R: Message + Send + 'static;
+    /// Runs `task` off the world, then `then` on this world with its output.
+    pub(crate) fn spawn_then<T: Send + 'static>(&self, task: impl Future<Output = T> + Send + 'static,
+        then: impl FnOnce(&mut WorldCx<'_>, T) + Send + 'static);
+    /// `request` to the partition that owns `owner`, as that player's context.
+    pub(crate) async fn request<Q: Message, R: Message>(&self, owner: Uid,
+        rpc: &PartitionRpc<Q, R>, request: &Q) -> Result<R, String>;
 }
 ```
 
-- Executor shape: `fn exec_claim_mail(world: &mut World, intent: ClaimMail)` reads
+- Shape picks (agent, from the glue slice): `then` takes the `WorldCx`, since a claim's grant
+  goes through 015's `apply_through(cx, ..)`; the error is the glue's text (a node or broker
+  failure), since a missing partition count is no `BrokerError`; the tasks are the login
+  service's, which shutdown waits for before it stops the worlds. No `publish` and no region-wide
+  (partition 0) call yet, since no caller needs one; they come with their first caller.
+- Executor shape: `fn claim_mails(world: &mut World, intent: ClaimMails)` reads
   `ServerCalls`, sends, and in `then` resolves the uid through `PlayerIndex`; a player who left
-  this world is dropped at `debug!`.
-- `ServerCalls` addresses each call with the `PartitionMap` it reads from node's server list
-  (refreshed with it): `of_uid` of the owning uid, the lower uid for pair operations, partition 0
-  for region-wide calls.
+  this world is dropped at `debug!`. A claim whose grant has a gap waits for 015's list with
+  `spawn_then` before it answers.
+- `ServerCalls` addresses each call with the `PartitionMap` it reads from node's server list:
+  `of_uid` of the owning uid, the lower uid for pair operations. Agent pick: the list is asked
+  per call, not cached, so a count changed by a stop-the-region restart is never read stale. A
+  send or relay that runs off the world (the offline `SendMail` relay, a mail without items) takes
+  the world's `ServerCalls` with it and calls `request`, so there is one lookup path.
 - Pushes: one subscription per game process on each `R.game.{id}.push.*` subject;
   `PlayerLocator::world_of(uid)` (031) then `WorldHandle::run` into the feature's apply function.
+  `push.mail` and `mail.global` are `src/open-shen-game/src/multi/push.rs`, started before the
+  game registers with node: `NewMailNotify` goes to `reply::on_new_mail` for a player here with a
+  mailbox cache (one without is still to fetch it on spawn, and one who left is skipped);
+  `GlobalMailNotify` runs `reply::on_global_mail` once in every world with a player online.
+  `push.offline_op` stays in the presence task (015). `push.social` is subscribed and decoded in
+  the same task; delivery waits for 066's feature-social hook, so each push is dropped at
+  `debug!` with its uid and oneof arm.
 - What each feature caches (none of it is saved; all of it is refetched on
   `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
   `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
@@ -1509,14 +1556,19 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] `social/service.rs`, with `peer.apply` and `brief.peek` across partitions.
 - [ ] Recover which `CONST_VALUE_SOCIAL_CONFIG` param is the friend cap, the request cap and the
   blacklist cap from the 7.2 client; make the table the default source once mapped.
-- [ ] `offline.rs`: `append` and the add handler.
+- [x] `offline.rs`: `append` and the add handler.
 - [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
   `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
-  entries.
+  entries. Built: the calendar kinds, operator entries, `activity.global.get`, `.calendar.set`
+  and `.calendar.remove`; left: the pack entries (no `Server/ActivitySchedule` table, no pack in
+  multi) and the glue (its targets, `feature_activity::apply_calendar`,
+  `feature_gacha::apply_banner_windows` and `feature_shop::apply_battle_pass_windows`, wait on
+  062, 063 and 064, which are not built).
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
-- [ ] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031).
+- [x] Game glue `src/open-shen-game/src/multi/`: `ServerCalls`, push subscriptions (with 031);
+  `push.social` is subscribed and decoded, its delivery comes with 066's feature-social hook.
 - [ ] Create `src/open-shen-multi/INDEX.md` with the in-game items. The file exists with the
   `run` check; each feature's items come with its slice.
 - [ ] Full gate from `rust.md`.
@@ -1659,3 +1711,52 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   is gone. A higher asker's check-only `Ask` runs before the target's `Asked`, so its own
   `TargetBlocked` or `AlreadyFriends` wins over the target's refusals, as official 3.4 orders
   them. New tests were seen failing first; no in-game check added.
+- [11-19-2026] (17:31:39) Slice D built, offline ops and the calendar: `offline_op.add`
+  (`OfflineService`, the retcodes and failures under the Offline operation service design, the
+  `OfflineOpNotify` push, `append` now over a shared `send`), `catalogue::multi::{OFFLINE_OP_ADD,
+  ACTIVITY_GLOBAL_GET, ACTIVITY_CALENDAR_SET, ACTIVITY_CALENDAR_REMOVE}`,
+  `game::ACTIVITY_CHANGED` with `ActivityChangedNotify`, and `activity/` (`calendar.rs` over
+  `CalendarBin`, `service.rs`, `start` on partition 0), wired into `run`. Agent picks are listed
+  under both designs. Not built: the pack entries, `Calendar::merge` and `open_at` (so
+  `operator_entries_replace_pack_entries_with_the_same_kind_and_id`,
+  `only_activity_schedule_rows_become_pack_entries` and the two `open_at` tests are not
+  written); `activity.data.*`; the game glue's split by kind (its targets,
+  `feature_activity::apply_calendar`, `feature_gacha::apply_banner_windows` and
+  `feature_shop::apply_battle_pass_windows`, wait on 062, 063 and 064, which are not built); admin's calls of the new subjects (035). Every
+  new test was seen failing on `todo!()` first. Three in-game checks added, unrun.
+- [11-19-2026] (17:48:10) Slice D review fixes: a full queue answers `OFFLINE_OP_FULL_LENGTH`
+  (2013) as official does, not -1; `offline_op.add` tries dbgate once and pushes detached, so it
+  answers inside the caller's timeout; a calendar save failing on the broker evicts the cache and
+  announces, so a stored change with a lost reply is neither hidden nor overwritten. Tests cover
+  the lost reply, an oversized calendar and a failed first load; the lost-reply, detached-push and
+  single-try tests were seen failing first, the other two were checked by breaking the code. The
+  charge-back in-game check is replaced by an audit result one, since the stock game has no
+  `ChargeBack` handler; unrun.
+- 2026-11-19: final review fixes. `offline_op.add` tries dbgate once under a 2 s timeout, the
+  pushes live in a `JoinSet` the service owns, the oversized-calendar test fails a reload so it
+  pins the kept cache, and the `change` comment names the announced maybe-stored save.
+- [11-19-2026] (17:43:04) The glue task is built: `ServerCalls` (`call`, `spawn_then`,
+  `request`) is inserted into every world by its task with the world's own handle and the login
+  service's tasks, and owns the partition lookup that `partition_of` and `request_part` held; the
+  mailbox executors answer on the calling world through it, and the mail send and the offline
+  `SendMail` relay call `request` on the world's copy. `multi/push.rs` subscribes `push.mail`
+  (`reply::on_new_mail` through `PlayerIndex`, a player who left skipped) and `mail.global`
+  (`reply::on_global_mail` in every world with a player online). Agent picks are under Game side.
+  Not built: `push.social` delivery (subscribed and decoded; delivery waits for 066's
+  feature-social hook), `publish` and region-wide calls (no caller). The push tests were seen
+  failing on `todo!()` first, and so were the mailbox tests once they ran through the stubbed
+  `spawn_then`.
+  Two in-game checks added on the `src/multi/` entry of the game's index, unrun.
+- [11-19-2026] (19:55:30) Glue review fixes, with main merged: the push task has its own stop
+  token, cancelled before shutdown waits for it, so an accept loop that ends on its own no longer
+  hangs `GameServer::run`; `push.social` is subscribed and decoded, each push dropped at `debug!`
+  until 066's feature-social hook exists. New tests: a social push dropped without holding up the
+  mail pushes (seen failing on `todo!()` first), a push to a player without a mailbox cache, a
+  global mail across two worlds, and a claim whose grant waits on a held offline op list; the
+  last three were checked by breaking the code. The two mail push in-game checks now name a path
+  that exists (the bag overflow mail) or wait on 035's global mail command; unrun.
+- [11-19-2026] (21:45:00) Second game glue review fixes: the social push test is renamed
+  `a_social_push_leaves_the_mail_pushes_running`, since it proves only that a social push leaves
+  the mail pushes flowing (the drop is a `debug!` line, so the `push.social` subscription itself
+  stays an in-game matter for 066); the push-only badge check now waits on 035's mail command, as
+  the overflow path refetches the mailbox itself; the runtime `testing.rs` index entry is rewrapped.

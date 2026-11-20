@@ -18,7 +18,7 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{DropId, EntityCategory, GadgetId, LifeState, MonsterId, Uid, Vec3};
 use open_shen_world_ability::{Abilities, MonsterEmbryos, init_monster_abilities};
-use open_shen_world_combat::{Life, MpScale, init_monster_props};
+use open_shen_world_combat::{Life, init_monster_props};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupViewers};
@@ -188,8 +188,8 @@ pub fn spawn_monster(world: &mut World, spawn: MonsterSpawn) -> Result<Entity, S
     world
         .entity_mut(monster)
         .insert((state, BornPos(spawn.pos)));
-    let players = world.resource::<PlayerIndex>().len().clamp(1, 4) as u8;
-    if let Err(error) = init_monster_props(world, monster, row, spawn.level, MpScale { players }) {
+    let mp = level::mp_scale(world);
+    if let Err(error) = init_monster_props(world, monster, row, spawn.level, mp) {
         warn!("monster {} spawns without HP: {error}", spawn.monster_id.0);
     }
     let embryos = MonsterEmbryos {

@@ -1,0 +1,64 @@
+syntax = "proto3";
+package open_shen.transport;
+
+import "payload.proto";
+
+enum ApplyKind {
+  APPLY_KIND_NONE = 0;
+  APPLY_KIND_WORLD = 1;
+  APPLY_KIND_HOME = 2;
+}
+
+// Game to the host's game; the official `PlayerApplyEnterMpNotify` relayed by uid.
+message MpApplyReq {
+  ApplyKind kind = 1;
+  uint32 applicant_uid = 2;
+  uint32 target_uid = 3;                 // host, or home owner
+  uint32 reply_game_id = 4;              // where MpApplyResultNotify goes
+  GamePayload notify = 5;                // PlayerApplyEnterMpNotify or PlayerApplyEnterHomeNotify
+  repeated uint32 applicant_blacklist = 6;
+}
+
+enum ApplyOutcome {
+  APPLY_OUTCOME_NONE = 0;
+  APPLY_OUTCOME_QUEUED = 1;
+  APPLY_OUTCOME_ACCEPTED = 2;
+  APPLY_OUTCOME_REFUSED = 3;
+}
+
+message MpApplyRsp {
+  int32 retcode = 1;
+  ApplyOutcome outcome = 2;
+  uint32 reason = 3;                     // the client's result Reason value
+  string target_nickname = 4;
+}
+
+message MpApplyResultNotify {
+  ApplyKind kind = 1;
+  uint32 applicant_uid = 2;
+  uint32 target_uid = 3;
+  bool agreed = 4;
+  uint32 reason = 5;                     // the client's result Reason value
+  string target_nickname = 6;
+}
+
+enum HomeEnterOutcome {
+  HOME_ENTER_OUTCOME_NONE = 0;
+  HOME_ENTER_OUTCOME_ALLOWED = 1;
+  HOME_ENTER_OUTCOME_QUEUED = 2;
+  HOME_ENTER_OUTCOME_REFUSED = 3;
+}
+
+// Visitor's game to the home's game; the client's `TryEnterHomeReq` is a different message.
+message HomeEnterReq {
+  uint32 visitor_uid = 1;
+  uint32 owner_uid = 2;
+  uint32 visitor_game_id = 3;
+  GamePayload apply_notify = 4;          // PlayerApplyEnterHomeNotify, used when confirm is needed
+}
+
+message HomeEnterRsp {
+  int32 retcode = 1;
+  HomeEnterOutcome outcome = 2;
+  int32 enter_retcode = 3;               // TryEnterHomeRsp.retcode on a refusal
+}

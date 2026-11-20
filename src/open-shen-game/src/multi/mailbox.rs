@@ -1,25 +1,25 @@
 //! The mailbox executors: `FetchMailbox`, `UpdateMails` and `ClaimMails` against multi.
 
-use std::future::Future;
-
 use open_shen_common::proto::{
     MailAttachment as AttachmentBin, MailAttachmentState, MailBin, MailImportance as ImportanceBin,
     mail_body,
 };
 use open_shen_data::OfflineOpSeq;
-use open_shen_ecs::prelude::{Entity, PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Entity, HandlerCtx, PlayerIndex, Registrar, World};
 use open_shen_feature_mail::intent::{ClaimMails, FetchMailbox, MailOp, UpdateMails};
 use open_shen_feature_mail::reply::{self, Claimed, Updated};
 use open_shen_player_core::intent::MailAttachment;
 use open_shen_proto::game::{EquipParam, MailCollectState, MailData, MailItem, MailTextContent};
 use open_shen_transport::catalogue::multi;
-use open_shen_transport::proto::{ClaimMailsReq, GetMailsReq, MailUpdateOp, UpdateMailsReq};
+use open_shen_transport::proto::{
+    ClaimMailsReq, ClaimMailsRsp, GetMailsReq, MailUpdateOp, UpdateMailsReq,
+};
 use open_shen_types::{ItemCount, Retcode, Uid};
 use tracing::{debug, warn};
 
-use super::request_part;
+use super::calls;
 use crate::login::language::PlayerCreatedAt;
-use crate::runtime::{RuntimeEnv, WorldCx, defer};
+use crate::runtime::WorldCx;
 use crate::save::offline::{OfflineApplyError, apply_through, catch_up, deliver_offline_ops};
 
 pub(crate) fn register(r: &mut Registrar) {
@@ -39,14 +39,13 @@ fn fetch_mailbox(world: &mut World, intent: FetchMailbox) {
         ..GetMailsReq::default()
     };
 
-    spawn(world, move |env| async move {
-        let listed = request_part(&env.broker, uid, &multi::MAIL_LIST, &request).await;
+    calls(world).call(&multi::MAIL_LIST, uid, request, move |cx, listed| {
+        if !still_here(cx, uid, player) {
+            return;
+        }
         let mails = answered(uid, "list", listed, |rsp| rsp.retcode)
             .map(|rsp| rsp.mails.into_iter().map(mail_data).collect());
-        on_player(&env, uid, player, move |cx| {
-            reply::on_mailbox_fetched(cx.world, player, generation, mails);
-        })
-        .await;
+        reply::on_mailbox_fetched(cx.world, player, generation, mails);
     });
 }
 
@@ -63,21 +62,20 @@ fn update_mails(world: &mut World, intent: UpdateMails) {
         ..UpdateMailsReq::default()
     };
 
-    spawn(world, move |env| async move {
-        let changed = request_part(&env.broker, uid, &multi::MAIL_UPDATE, &request).await;
+    calls(world).call(&multi::MAIL_UPDATE, uid, request, move |cx, changed| {
+        if !still_here(cx, uid, player) {
+            return;
+        }
         let lost = changed.is_err();
         let updated = answered(uid, "update", changed, |rsp| rsp.retcode).map(|rsp| Updated {
             ids: rsp.mail_ids,
             mails: rsp.mails.into_iter().map(mail_data).collect(),
         });
 
-        on_player(&env, uid, player, move |cx| {
-            reply::on_mails_updated(cx.world, player, op, ctx, updated);
-            if lost {
-                reply::refetch(cx.world, player);
-            }
-        })
-        .await;
+        reply::on_mails_updated(cx.world, player, op, ctx, updated);
+        if lost {
+            reply::refetch(cx.world, player);
+        }
     });
 }
 
@@ -94,39 +92,63 @@ fn claim_mails(world: &mut World, intent: ClaimMails) {
         ..ClaimMailsReq::default()
     };
 
-    spawn(world, move |env| async move {
-        let claimed = request_part(&env.broker, uid, &multi::MAIL_CLAIM, &request).await;
+    calls(world).call(&multi::MAIL_CLAIM, uid, request, move |cx, claimed| {
+        if !still_here(cx, uid, player) {
+            return;
+        }
         let lost = claimed.is_err();
         let claimed = answered(uid, "claim", claimed, |rsp| rsp.retcode);
         let grant = match &claimed {
             Ok(rsp) if rsp.seq != 0 => rsp.op.clone().map(|op| (OfflineOpSeq(rsp.seq), op)),
             _ => None,
         };
-        if let Some((seq, op)) = grant {
-            let pushed = Some((seq, op));
-            let applied = on_player(&env, uid, player, move |cx| {
-                apply_through(cx, uid, seq, pushed)
-            })
-            .await;
-            if let Some(Err(OfflineApplyError::Gap { .. })) = applied {
-                deliver_offline_ops(env.clone(), uid, seq).await;
-            }
-        }
+        let claim = ClaimAnswer {
+            uid,
+            player,
+            ids,
+            ctx,
+            lost,
+            claimed,
+        };
 
-        let claimed = claimed.map(|rsp| Claimed {
+        let Some((seq, op)) = grant else {
+            return claim.finish(cx);
+        };
+        if let Err(OfflineApplyError::Gap { .. }) = apply_through(cx, uid, seq, Some((seq, op))) {
+            let delivery = deliver_offline_ops(cx.env().clone(), uid, seq);
+            return calls(cx.world).spawn_then(delivery, move |cx, ()| {
+                if still_here(cx, uid, player) {
+                    claim.finish(cx);
+                }
+            });
+        }
+        claim.finish(cx);
+    });
+}
+
+/// Multi's answer to a claim, held until its grant is in the bag.
+struct ClaimAnswer {
+    uid: Uid,
+    player: Entity,
+    ids: Vec<u32>,
+    ctx: HandlerCtx,
+    lost: bool,
+    claimed: Result<ClaimMailsRsp, Retcode>,
+}
+
+impl ClaimAnswer {
+    fn finish(self, cx: &mut WorldCx<'_>) {
+        let claimed = self.claimed.map(|rsp| Claimed {
             items: rsp.claimed.iter().flat_map(attachments).collect(),
             mails: rsp.claimed.into_iter().map(mail_data).collect(),
         });
-        on_player(&env, uid, player, move |cx| {
-            reply::on_mails_claimed(cx.world, player, &ids, ctx, claimed);
-            // Multi may have claimed anyway, so its mailbox and grant are fetched again.
-            if lost {
-                reply::refetch(cx.world, player);
-                catch_up(cx, uid);
-            }
-        })
-        .await;
-    });
+        reply::on_mails_claimed(cx.world, self.player, &self.ids, self.ctx, claimed);
+        // Multi may have claimed anyway, so its mailbox and grant are fetched again.
+        if self.lost {
+            reply::refetch(cx.world, self.player);
+            catch_up(cx, self.uid);
+        }
+    }
 }
 
 /// The player a mailbox call answers, and their creation time, which global mail filters on.
@@ -139,46 +161,13 @@ fn caller(world: &World, uid: Uid) -> Option<(Entity, u64)> {
     Some((player, created.0.0))
 }
 
-/// Runs `task` off the world task, after the current flush.
-fn spawn<F, T>(world: &mut World, task: T)
-where
-    F: Future<Output = ()> + Send + 'static,
-    T: FnOnce(RuntimeEnv) -> F + Send + 'static,
-{
-    defer(world, move |cx| {
-        let env = cx.env().clone();
-        cx.env().login.spawn(task(env));
-    });
-}
-
-/// `then` on `uid`'s world, only while `player` is still the uid's entity there.
-async fn on_player<T: Send + 'static>(
-    env: &RuntimeEnv,
-    uid: Uid,
-    player: Entity,
-    then: impl FnOnce(&mut WorldCx<'_>) -> T + Send + 'static,
-) -> Option<T> {
-    let Some(world) = env.login.locator.world_of(uid) else {
+/// Whether `player` is still the uid's entity in this world.
+fn still_here(cx: &WorldCx<'_>, uid: Uid, player: Entity) -> bool {
+    let here = cx.world.resource::<PlayerIndex>().get(uid) == Some(player);
+    if !here {
         debug!("mailbox reply for {uid}, who left, dropped");
-        return None;
-    };
-    let ran = world
-        .run(move |cx| {
-            let here = cx.world.resource::<PlayerIndex>().get(uid) == Some(player);
-            here.then(|| then(cx))
-        })
-        .await;
-    match ran {
-        Ok(Some(value)) => Some(value),
-        Ok(None) => {
-            debug!("mailbox reply for {uid}, who left, dropped");
-            None
-        }
-        Err(error) => {
-            debug!("mailbox reply for {uid} dropped: {error}");
-            None
-        }
     }
+    here
 }
 
 /// A broker failure is `SVR_ERROR` to the client; multi's own retcode goes through as is.
@@ -286,7 +275,7 @@ mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::runtime::testing::{Harness, Multi, until, within};
-    use crate::save::offline::tests::{UID, grant_op, grant_table, state};
+    use crate::save::offline::tests::{UID, grant_op, grant_table, row, state};
 
     const MAILBOX_GLUE: Plugin = Plugin {
         name: "test-mailbox-glue",
@@ -505,6 +494,42 @@ mod tests {
         asked.reply(&claimed).await.unwrap();
         settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
         assert_eq!(state(&harness).await, (3, OfflineOpSeq(1)));
+        harness.shutdown().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_claim_past_a_gap_marks_the_mail_claimed_only_once_the_listed_grants_apply() {
+        let (harness, mut multi) = logged_in().await;
+        let grant = grant_op(3, 0);
+        let rows = [
+            row(1, &grant_op(1, 0)),
+            row(2, &grant_op(1, 0)),
+            row(3, &grant),
+        ];
+        harness.dbgate.queue_offline_ops(&rows);
+        harness.dbgate.hold_lists();
+        let claim = ClaimMails {
+            uid: Uid(UID),
+            ids: vec![4],
+            ctx: ctx(&harness).await,
+        };
+
+        push(&harness, claim).await;
+
+        let claimed = ClaimMailsRsp {
+            claimed: vec![bin(4, MailAttachmentState::CLAIMED)],
+            seq: 3,
+            op: Some(grant),
+            ..ClaimMailsRsp::default()
+        };
+        multi.next_claim().await.reply(&claimed).await.unwrap();
+        until(|| harness.dbgate.lists() == 3).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        assert_eq!(cached(&harness, 4).await.1, None);
+        harness.dbgate.release_lists();
+        settles(&harness, 4, (Some(CacheState::Empty), Some(true))).await;
+        assert_eq!(state(&harness).await, (5, OfflineOpSeq(3)));
+        assert_eq!(harness.dbgate.lists(), 3);
         harness.shutdown().await;
     }
 

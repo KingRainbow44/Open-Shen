@@ -18,10 +18,10 @@ The game server: world tasks, login and save, offline operations.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
   `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems` and `AuditResult`, and the stock
-  commands come before the builder's own.
+  commands come before the builder's own; `game-coop` registers between login and the seam.
 - `src/config.rs`: `GameConfig` (`[game]` as `GameSections` plus `[resources]`, the presence
   heartbeat and the shared file's `[[dispatch.hotfix]]` entries), the `[game.*]` section structs
-  with their owners' defaults, `LoginSaveConfig`, `load_config` (which also refuses a zero
+  with their owners' defaults, `LoginSaveConfig` (with `transfer_timeout_ms`), `load_config` (which also refuses a zero
   `[game.lua]` limit, a `[game.audit]` url that is not http or https, a zero `timeout_ms`, a
   `[game.combat] max_hit_damage` that is not a positive number, a `[game.mail]` reason that is
   no `ActionReasonType` name, mail text over multi's byte limits or a first-login mail without
@@ -31,11 +31,14 @@ The game server: world tasks, login and save, offline operations.
 - `src/console/`: Admin commands: specs, registry, argument parsing, the region's command table,
   the executor, the admin subjects, the stdin and chat consoles, indexed in
   `src/console/INDEX.md`.
+- `src/coop/`: Co-op apply, admission of transfer logins, leave, kick and dissolve, the home
+  claim matching, indexed in `src/coop/INDEX.md`.
 - `src/lib.rs`: `GameServer` (`run`: pack, vision table, scene layout and group script load, the
-  idle group script eviction timer, the world preset, saver, tunnel listener, presence, accept
-  loop, then the shutdown order: logins, worlds, save flush with the audit `POST`s in flight up
-  to the same deadline, readers), `GameError`, `GameServer::commands`, `GameServer::console`; the
-  console's admin subjects stop before the logins do; after the pack load it logs one `quest
+  idle group script eviction timer, the world preset, saver, the co-op service, multi's push
+  subscriptions, tunnel listener, presence, accept loop, then the shutdown order: logins, worlds,
+  save flush with the audit `POST`s in flight up to the same deadline, readers), `GameError`,
+  `GameServer::commands`, `GameServer::console`; the console's admin subjects, the co-op service
+  and multi's push subscriptions stop before the logins do; after the pack load it logs one `quest
   gate` line with the main, startable and recovered counts.
   - [x] **In-game:** start the debug all-in-one on the 7.2.0 pack; it reports ready without
     `game did not answer its ping within 60s`, and a fresh login reaches the world.
@@ -44,20 +47,28 @@ The game server: world tasks, login and save, offline operations.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` runs that subcommand instead.
-- `src/multi/`: The game's side of multi: `partition_of` and `request_part` (`mod.rs`), the mail
-  executors, durable append and offline op relay (`mail.rs`), the mailbox executors (`mailbox.rs`).
+- `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
+  partition lookup (`mod.rs`), the mail executors, durable append and offline op relay
+  (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail` and `mail.global`
+  subscriptions and the `push.social` one, dropped until feature-social has a hook (`push.rs`).
   - [ ] **In-game:** fill the weapon bag, then grant one more weapon with an admin command; a bag
     overflow mail arrives carrying the weapon.
   - [ ] **In-game:** stop multi, fill the weapon bag and grant one more weapon, start multi again;
     within a minute the overflow mail arrives once, carrying the weapon.
   - [ ] **In-game:** claim a mail with items, then relog; the items are in the bag once and the
     mail still shows claimed.
+  - [ ] **In-game:** waits on 035's mail command. With the mailbox closed, send a mail to the
+    online player; a `MailChangeNotify` carrying it arrives before the refetch's `GetAllMailRsp`,
+    the badge shows without a relog and the mailbox lists it.
+  - [ ] **In-game:** waits on 035's global mail command. With two players online, on two game
+    servers if the region has them, send a global mail; both mailboxes list it without a relog.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.mail]` as feature-mail's `MailSettings`, `[game] region_id`, `[game.player.bag]` (the
   store overrides as `BagOverrides`, `legendary_key_limit`) and, with `feature-social`, the
-  `[game.console]` contact profile and chat switch as world resources, `SceneLayouts`,
-  `VisionTable`, `GroupScripts`, the process's one `QuestExecFailures` cloned into every world),
+  `[game.console]` contact profile and chat switch as world resources, `CoopTimes` from
+  `[game.coop]`, `SceneLayouts`, `VisionTable`, `GroupScripts`, the process's one
+  `QuestExecFailures` cloned into every world),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

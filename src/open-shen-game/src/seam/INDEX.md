@@ -169,7 +169,8 @@ and info hooks, and the moderation callout.
     a tenth of its max HP or less and drown the team near it; the team revives at that waypoint.
 - `routes.rs`: Event routes: `SpeedKick` and `WorldFullKick` to a kick with no reconnect hold,
   `PauseChanged` to world-scene's `set_paused`, `StaminaLimitChanged` to world-combat's
-  `set_limit`.
+  `set_limit`, and with world-gadget co-op's `PlayerJoinedWorld` and `PlayerLeftWorld` to its
+  `rescale_monsters`.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, walk, sprint, swim and glide for
     two minutes; the session stays open.
   - [ ] **In-game:** with `[game.world.speed_check] kick = true`, move the avatar far faster than

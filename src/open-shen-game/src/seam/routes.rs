@@ -4,9 +4,11 @@ use open_shen_ecs::prelude::{Registrar, World};
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_types::CloseReason;
 use open_shen_world_combat::stamina::set_limit;
+use open_shen_world_gadget::rescale_monsters;
 use open_shen_world_scene::events::{SpeedKick, WorldFullKick};
 use open_shen_world_scene::time::set_paused;
 
+use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
 use crate::runtime::defer;
 use crate::save::{LeaveReason, leave_world};
 
@@ -14,6 +16,11 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(speed_kick);
     r.on_event(world_full_kick);
     r.on_event(player_event);
+}
+
+pub(super) fn register_gadget(r: &mut Registrar) {
+    r.on_event(player_joined_world);
+    r.on_event(player_left_world);
 }
 
 /// Official `disconnectSession(13)`, unheld: a held entity would keep its world-scene kick mark.
@@ -37,6 +44,15 @@ fn player_event(world: &mut World, event: &PlayerEvent) {
         PlayerEventKind::StaminaLimitChanged { limit } => set_limit(world, event.player, limit),
         _ => {}
     }
+}
+
+fn player_joined_world(world: &mut World, _: &PlayerJoinedWorld) {
+    rescale_monsters(world);
+}
+
+/// Official skips the owner's own leave; 033 raises `PlayerLeftWorld` for guests only.
+fn player_left_world(world: &mut World, _: &PlayerLeftWorld) {
+    rescale_monsters(world);
 }
 
 #[cfg(test)]

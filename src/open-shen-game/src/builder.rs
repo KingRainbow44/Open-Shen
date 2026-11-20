@@ -120,6 +120,7 @@ impl GameBuilder {
             }
         }
         registrar.add(crate::login::plugin());
+        registrar.add(crate::coop::plugin());
         registrar.add(crate::seam::PLUGIN);
 
         let registry = registrar.finish()?;
