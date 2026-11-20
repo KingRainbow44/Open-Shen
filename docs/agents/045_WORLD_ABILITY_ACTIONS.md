@@ -1167,9 +1167,15 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] Resources: `predicate.rs` (the 16 S1 kinds). `talent.rs` is not built: `ModifyAbility` and
   `UnlockTalentParam` landed with the talent params (11:51:21 entry); `UnlockControllerConditions`
   stays `Other` (no official server effect, 044); `ModifySkillCD` waits on S4.
-- [ ] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
-  for the five kinds absent from ability files. Not part of the trigger path slice; left for the
-  resources pass.
+- [x] Resources: time the 7.2 load and record it here; count gadget, monster and level configs
+  for the five kinds absent from ability files. A debug test build loads the whole 7.2 pack in
+  9.4 s and the ability area alone in 7.7 s; `AddServerBuff`, `ResetAbilitySpecial`,
+  `ResetClimateMeter`, `SetLogicStateValue` and `AddLogicStateValue` appear in no 7.2
+  `BinOutput` file, gadget, monster and level configs included (17:43:52 entry).
+- [x] Resources: the `ActionKind` and `MixinKind` variants 048 and 049 wire executors to
+  (`ServerLuaTriggerEvent`, `CreateGadget`, `CreateMovingPlatform`, `Summon`,
+  `KillServerGadget`, the equip part triggers, `ServerCreateGadgetOnKillMixin` and the other
+  gadget mixins), with `MixinHooks::on_owner_killed` and `owner_killed` for the death path.
 - [x] `exec/mod.rs`: tests, then the tables, registration and `run_site`, wired to 044's
   `dispatch`.
 - [x] The server trigger path as official 3.4 runs it: `ConfigAction.target` and `predicates`
@@ -1180,30 +1186,35 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [x] S1 actions built: `HealHP`, `LoseHP`, `AvatarSkillStart`, `ReviveElemEnergy`,
   `ReviveStamina`, `DeductStamina`, `SetOverrideMapValue`, `DebugLog`, `ServerMonsterLog`,
   `ReviveAvatar`, `ReviveDeadAvatar`, and `ChangeGadgetState` from world-gadget.
-- [ ] S1 actions left: the buff actions, `AvatarShareCDSkillStart`,
+- [x] S1 actions: `AddServerBuff` on an avatar target. `KillSelf`, `GenerateElemBall`,
+  `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`, `GetFightProperty`, `SetGlobalValueV2`
+  and the other value actions are built.
+- [ ] S1 actions left: `RemoveServerBuff`, `AvatarShareCDSkillStart`,
   `SetSystemValueToOverrideMap`, `SetCrystalShieldHpToOverrideMap`,
-  `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue` (see the 10:23:16 Progress entry).
-  `KillSelf`, `GenerateElemBall`, `EquipAffixStart`, `AttackByEnergy`, `SetCrashDamage`,
-  `GetFightProperty`, `SetGlobalValueV2` and the other value actions are built.
+  `SetOvergrowDamgeToGlobalValue` and `CopyGlobalValue`, each blocked as the 17:25:00 entry says
+  (see also the 10:23:16 Progress entry).
 - [x] S1 mixins: the `CostStaminaMixin` invoke.
 - [x] S1 mixins: `ReviveElemEnergyMixin`, the five shield mixins, `AvatarCombatMixin` writing
   `InCombat`, `AvatarSteerByCameraMixin` (stamina hold only) and `DebugMixin`.
 - [ ] Talent mixins: tests, then implementations. `ModifyAbility` and `UnlockTalentParam` landed
   with the talent params (044's `grant.rs`); `UnlockControllerConditions` stays `Other` (no
-  official server effect, 044); `ModifySkillCD` waits on S4.
+  official server effect, 044); `ModifySkillCD` waits on S4 cooldown tracking (17:25:00).
 - [x] HP debts: `actions/debt.rs` tests and executors through `HpDebtHooks`, and the `HealHP`
   hook for avatars.
 - [x] HP debts: `mixins/debt.rs` tests, then `SwitchHealToHPDebtsMixin` ahead of the `HealHP`
   hook and `LimitHpDebtsByTagMixin`.
 - [x] Record the in-game items in `crates/open-shen-world-ability/INDEX.md`; run the full gate.
-- [ ] S2: `exec/lua.rs` types, then `ServerLuaCall` (intent; `ExecuteGadgetLua` is 053's), and
-  `ChangeTag` with `EntityTags`; the rest are tasks of 046, 048 and 049, registered from their
-  crates; S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here.
-  Tell 053 the Lua intent and result types; tell 032 and 068 the `AbilityCookRequested` shape.
+- [x] S2: `exec/lua.rs` types, then `ServerLuaCall` (the `AbilityLuaCall` intent;
+  `ExecuteGadgetLua` is 053's), and `ChangeTag` with `EntityTags`; the rest are tasks of 046,
+  048 and 049, registered from their crates.
+- [ ] S3 `ChangeEnviroWeather` and `RequestEscoffierFood` (`AbilityCookRequested`) here. Tell 053
+  the Lua intent (`exec::lua::AbilityLuaCall`, no result type); tell 032 and 068 the
+  `AbilityCookRequested` shape.
 - [x] S4 in M3 behind `recompute_damage`: `ModifyDamageMixin`, `ModifyBeHitDamageMixin`,
   `ClampDamageReceivedMixin` and the hit predicates, tests first, with 043's `recompute.rs`.
 - [ ] S4 left: `ModifyAvatarSkillCD` and skill cooldown tracking, the resistance actions, the
-  shield damage side and `ShieldAbsorbed`, the damage mixins 7.2 hides a field of (15:20:00).
+  shield damage side and `ShieldAbsorbed` (each blocked as the 11-20-2026 17:25:00 entry says),
+  the damage mixins 7.2 hides a field of (15:20:00).
 
 ## Open questions
 
@@ -1938,3 +1949,86 @@ the design above, official is built:
 - [11-20-2026] (17:04:33) 043 knock-on from `feat/world-combat-element-share-cd`: there is no
   `try_start_share_cd`. `AvatarShareCDSkillStart` calls `check_share_cd(world, player,
   ShareCdId(skill.shareCDId))`, then `update_share_cd(.., shareCDType)` with that skill's index.
+- [11-20-2026] (17:25:00) Design for the remaining S1, S2 and S4 actions on
+  `feat/world-ability-actions-rest`, against official 3.4. No `doAction` returns a status, so a
+  handler's -1 is a log, never an `AbilityInvocationFailNotify`.
+  - Resources (`action.rs`): `ActionKind` gains, with typed params under their 3.4 names,
+    `AddServerBuff` and `RemoveServerBuff` (`sBuffId`, `time`, `isTeamBuff`),
+    `AvatarShareCDSkillStart` (`skillID`, `shareCDType`), `ChangeTag` (`tag`, `isAdd`),
+    `ServerLuaCall` and `ServerLuaTriggerEvent` (`funcName` or `sourceName`, `luaCallType`
+    default `Gadget` with 3.4's `OwnerGadegt` spelling and `Other` for 7.2's additions,
+    `isTarget`, `param1` to `param3`, `paramNum`, `callParamList`), and for 048 and 049's
+    executors `CreateGadget` and `CreateMovingPlatform` (`gadgetID`, `campID`,
+    `campTargetType`, `byServer`, `ownerIsTarget`, `lifeByOwnerIsAlive`, `lifeByOwnerV2`,
+    `sightGroupWithOwner`, `enableRotationOffset`; the born position is the payload's),
+    `Summon` (`monsterID`, `summonTag`, `bornSlotIndex`, `sightGroupWithOwner`, and 3.4's
+    `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta`, `affixList`, which 7.2 hides),
+    `KillServerGadget` (`gadgetInfo.configID`), `TriggerDropEquipParts` (`dropAll`,
+    `equipParts`), `TriggerThrowEquipPart` (`equipPart`) and `TriggerCreateGadgetToEquipPart`
+    (`equipPart`, `gadgetID`). `MixinKind` gains `ServerCreateGadgetOnKillMixin` (`campID`,
+    `campTargetType`, `gadgetIDList`, `randomCreate`), `FieldEntityCountChangeMixin`,
+    `ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin` (official reads only their
+    invoke payloads). The real-pack test pins each new kind's 7.2 site count.
+  - `exec/mod.rs`: `MixinHooks::on_owner_killed`, official `onKill`, which `Creature::onDie` runs
+    on every mixin of the dying creature in `foreachMixin` order; `owner_killed(world, entity)`
+    walks them, for 048's death path to call. The walk (`mixin_slots`, `slot_ctx`) moves from
+    `damage.rs` to `mixins/mod.rs` unchanged.
+  - `actions/buff.rs`: `AddServerBuff` as official `addServerBuffHandler`: on an avatar target,
+    world-combat's `add_avatar_buff(sBuffId, (int)(1000 * time))`; a non-avatar or a refused add
+    logs at `debug!`.
+  - `actions/tag.rs`: `EntityTags(BTreeSet<String>)` (official `tag_set_`, strings since the
+    notify and `SceneEntityInfo.tag_list` carry them), `ChangeTag` as official
+    `Creature::changeTag` on the target: insert or erase, then `EntityTagChangeNotify` to every
+    player in its scene, sent even when the set did not change; an entity info hook fills
+    `tag_list` in set order.
+  - `exec/lua.rs`: intent `AbilityLuaCall { call_type, src, source, target, function, params,
+    param_num, call_param_list, uid }`, 053's to execute as official `handleAbilityLuaCall`
+    from `getLuaCallScriptAndCtxVec` on. The `ServerLuaCall` executor does the half before it:
+    `src` is the target under `isTarget`, else the invoke's entity; the three params are
+    evaluated only when `paramNum` is non-zero (else 0); a `paramNum` above 3 logs and pushes
+    nothing. `ExecCtx` names no sender, so `uid` is the player owning the invoke's entity (agent
+    pick, as `GetTeamTotalMaxEnergyToOverridemap`). `AbilityLuaReturned` is not built: official
+    only logs a non-zero return.
+  - Not built, with reasons: `RemoveServerBuff`'s executor (world-combat keeps its buff removal
+    private); `AvatarShareCDSkillStart`'s (017's `AvatarSkillRow` has no `shareCDID`, which 7.2
+    hides as `MGHCOOIHKFA`: every value is a `ShareCDExcelConfigData` id); `ModifySkillCD`,
+    `ModifyAvatarSkillCD`, `ModifySkillCDByModifierCountMixin` and skill cooldown tracking
+    (official `Skill` keeps `full_cd_time_list` in `AvatarBin`, sends it in
+    `AvatarSkillInfoNotify` and on a start inside it only logs `ANTI_CHEAT_SKILL_CD_WRONG`; the
+    row lacks `cdTime` and `ignoreCDMinusRatio`, and no plan holds the saved state);
+    `AttachAbilityStateResistance` and `AttachElementTypeResistance` (official reads them only
+    in `addModifierOnIndex` for a modifier the server adds itself, which this server never
+    does); `SetSystemValueToOverrideMap` and `SetCrystalShieldHpToOverrideMap`
+    (`ElementCoeffExcelConfigData` is not loaded, and 931 of the 933 7.2 sites are
+    `ElementLevelCo`, which reads the area or dungeon revise level nothing models);
+    `CopyGlobalValue` and `SetOvergrowDamgeToGlobalValue` (they write official
+    `server_dynamic_value_map_` without a notify, which `values.rs` has no writer for, and
+    `ElementDefine::SUFFIX_REACTION_DAMAGE` is not recovered); the shield damage side and
+    `ShieldAbsorbed` (7.2 still maps neither `attackee_hit_force_angle` nor the shields'
+    `max_shield`); `ChangeEnviroWeather` and `RequestEscoffierFood` stay stubbed.
+  - Tests: resources `the_buff_share_cd_and_tag_actions_read_their_fields`,
+    `the_lua_actions_read_their_call_type_and_params`,
+    `the_gadget_and_equip_part_actions_read_their_fields`,
+    `the_gadget_mixins_read_their_fields`; world-ability `actions/buff.rs`
+    `add_server_buff_adds_the_buff_to_the_avatar_target`,
+    `add_server_buff_on_a_monster_does_nothing`; `actions/tag.rs`
+    `change_tag_adds_and_removes_entity_tags`, `change_tag_notifies_every_player_in_the_scene`,
+    `entity_info_carries_the_entity_tags`; `exec/lua.rs`
+    `server_lua_call_requests_the_lua_call_with_evaluated_params`,
+    `server_lua_call_without_a_param_num_passes_zeros`,
+    `server_lua_call_under_is_target_calls_on_the_target`,
+    `server_lua_call_with_more_than_three_params_requests_nothing`; `exec/mixins/mod.rs`
+    `owner_killed_runs_every_held_mixin_hook_in_foreach_order`.
+  - In-game (unticked, on `src/exec/actions/`): use Columbina's elemental burst, whose field
+    adds the `Columbina_ElementalBurst_MoonField` tag, then have a co-op guest join while it is
+    up; the field plays on both clients with no `AbilityInvocationFailNotify`. 053's
+    `ServerLuaCall` run is its own check.
+- [11-20-2026] (17:43:52) Built on `feat/world-ability-actions-rest` as the 17:25:00 design says:
+  the resources variants and params, `MixinHooks::on_owner_killed` with `owner_killed` (nothing
+  calls it yet; 048's death path is to), `AddServerBuff` (`actions/buff.rs`), `ChangeTag` with
+  `EntityTags` and the `tag_list` info hook (`actions/tag.rs`), and `ServerLuaCall` into the
+  `AbilityLuaCall` intent (`exec/lua.rs`). Until 053 registers an executor for that intent, each
+  call is dropped with the throttled "no executor" warning instead of the unimplemented count.
+  Agent picks: `uid` is the player owning the invoke's entity, and `EntityTags` holds strings,
+  not hashes. The load is timed in a debug test build (whole 7.2 pack 9.4 s, ability area 7.7 s);
+  the five kinds absent from ability files appear nowhere in the 7.2 `BinOutput`.
