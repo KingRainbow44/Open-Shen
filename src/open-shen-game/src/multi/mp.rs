@@ -32,6 +32,10 @@ static FAILURES: AtomicU32 = AtomicU32::new(0);
 #[derive(Component)]
 struct LastListing(MpListingBin);
 
+/// Runtime only: a rebind reruns the `Login` hooks, which must not start a second refresh.
+#[derive(Component)]
+struct RefreshTimer;
+
 /// Runtime only: the world's last mp status publish, which the next one waits for.
 #[derive(Resource, Default)]
 struct LastPublish(Option<oneshot::Receiver<()>>);
@@ -111,6 +115,9 @@ fn on_login(world: &mut World, player: Entity) {
     if let Some(listing) = listing(world, player) {
         publish(world, player, listing);
     }
+    if world.get::<RefreshTimer>(player).is_some() {
+        return;
+    }
 
     let spec = TimerSpec {
         clock: Clock::Wall,
@@ -120,8 +127,11 @@ fn on_login(world: &mut World, player: Entity) {
         callback: refresh,
         payload: 0,
     };
-    if let Err(error) = schedule(world, spec) {
-        warn!("mp status refresh not scheduled: {error}");
+    match schedule(world, spec) {
+        Ok(_) => {
+            world.entity_mut(player).insert(RefreshTimer);
+        }
+        Err(error) => warn!("mp status refresh not scheduled: {error}"),
     }
 }
 
@@ -223,7 +233,9 @@ async fn in_turn<T>(
 mod tests {
     use std::sync::{Arc, Mutex};
 
+    use open_shen_ecs::prelude::{WallClock, fire_due};
     use open_shen_proto::game::PlayerLogoutReq;
+    use open_shen_types::UnixMillis;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
@@ -277,6 +289,27 @@ mod tests {
         publish_changed(&mut world);
         let last = &world.get::<LastListing>(host).unwrap().0;
         assert_eq!(last.setting, MpSettingKind::REFUSE);
+    }
+
+    /// Timers fired one refresh after `logins` logins of a host alone in its world.
+    fn fired_a_refresh_after(logins: usize) -> u32 {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        for _ in 0..logins {
+            on_login(&mut world, host);
+        }
+
+        let refresh = u64::try_from(REFRESH.as_millis()).unwrap();
+        let later = UnixMillis(testing::NOW.0 + refresh);
+        world.resource_mut::<WallClock>().set(later);
+
+        fire_due(&mut world, &mut |_| {})
+    }
+
+    #[test]
+    fn a_second_login_keeps_the_one_refresh_timer() {
+        assert_eq!(fired_a_refresh_after(2), fired_a_refresh_after(1));
     }
 
     #[tokio::test(start_paused = true)]
