@@ -1133,7 +1133,7 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   `src/proto_ops.rs` in the gate's `INDEX.md` for `proto.remap` and `proto.load_schema`.
 - [11-18-2026] (20:05:05) From 011's branch: the session span also carries `trace`, the login's
   trace id from 027's `Routing`, set when the span is built.
-- [11-20-2026] (12:09:30) `fix/gate-openstate-burst`: the rate limit follows official
+- [11-20-2026] (07:09:30) `fix/gate-openstate-burst`: the rate limit follows official
   `checkRecvPacketFreqLimit` (design step 4): 500 frames per 5000 ms by default (official
   `max_count` and `check_interval`), counted once a frame opens with a decodable head, a union
   once, a window judged by the first frame past its end with the limit pro-rated. The earlier

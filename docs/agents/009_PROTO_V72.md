@@ -947,7 +947,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `next_floor_id` only then (a cleared chamber that leaves the floor open sends 1 and no floor id);
   054's head image doc comment and index entry name the 22526 `profile_picture_id` the handler
   ignores, and its design no longer cites official `setProfilePicture` for the picture id path.
-- [11-20-2026] (12:09:30) `fix/gate-openstate-burst`: 6949 is `GetWidgetQuickSlotListReq`, mapped by
+- [11-20-2026] (07:09:30) `fix/gate-openstate-burst`: 6949 is `GetWidgetQuickSlotListReq`, mapped by
   an override: the empty class's cmd id getter returns 6949, the widget manager's sender of it is
   inlined into the quick-use module's refresh, and the manager's `GetWidgetQuickSlotListRsp`
   (9610) handler feeds that same module; AstaPS agrees. The 7.2 client sends it in a burst after
