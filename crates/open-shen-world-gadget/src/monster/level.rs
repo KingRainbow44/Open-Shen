@@ -1,7 +1,8 @@
 //! The monster and gadget spawn level and the co-op scale of monster props.
 
 use open_shen_ecs::prelude::*;
-use open_shen_world_combat::{MpScale, adjust_monster_level, refresh_mp_props};
+use open_shen_types::LifeState;
+use open_shen_world_combat::{Life, MpScale, adjust_monster_level, refresh_mp_props};
 use open_shen_world_group::group::{FromGroup, Group};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_scene::kind::SceneKind;
@@ -51,11 +52,12 @@ pub(crate) fn mp_scale(world: &World) -> MpScale {
 /// Official `PlayerWorld::onPlayerCountChange`: only group monsters in big world scenes rescale.
 pub fn rescale_monsters(world: &mut World) {
     let mp = mp_scale(world);
-    let mut members = world.query_filtered::<(Entity, &FromGroup), With<Monster>>();
+    let mut members = world.query_filtered::<(Entity, &FromGroup, &Life), With<Monster>>();
+    // A dead monster keeps its group until the death pipeline runs; it stays at 0 HP.
     let monsters: Vec<Entity> = members
         .iter(world)
-        .filter(|(_, from)| in_big_world(world, from.group))
-        .map(|(monster, _)| monster)
+        .filter(|(_, from, life)| life.state == LifeState::Alive && in_big_world(world, from.group))
+        .map(|(monster, ..)| monster)
         .collect();
 
     for monster in monsters {
@@ -181,25 +183,37 @@ mod tests {
         )
     }
 
-    /// The monster's max HP and current HP after it lost half its HP and a guest arrived.
-    fn hp_after_a_guest_joins(kind: SceneKind) -> (f32, f32) {
+    /// A hilichurl at 100 max HP that took `damage`, and its harness.
+    fn damaged_mp_hili(kind: SceneKind, damage: f32) -> (Harness, Entity) {
         let mut harness = Harness::new(&[(7, AT, mp_hili_camp().as_str())]);
         let scene = get_or_spawn_scene_of_kind(&mut harness.world, BIG_WORLD, kind).unwrap();
         let group = harness.load(scene, 7);
         let monster = harness.monster(group, 1).unwrap();
         let props = harness.world.get::<FightProps>(monster).unwrap();
         assert_eq!(props.max_hp(), 100.0);
+
         change_hp(
             &mut harness.world,
             monster,
-            HpChange::new(-50.0, HpReason::SubAvatar),
+            HpChange::new(-damage, HpReason::SubAvatar),
         );
+
+        (harness, monster)
+    }
+
+    fn hp(harness: &Harness, monster: Entity) -> (f32, f32) {
+        let props = harness.world.get::<FightProps>(monster).unwrap();
+        (props.max_hp(), props.cur_hp())
+    }
+
+    /// The monster's max HP and current HP after it lost half its HP and a guest arrived.
+    fn hp_after_a_guest_joins(kind: SceneKind) -> (f32, f32) {
+        let (mut harness, monster) = damaged_mp_hili(kind, 50.0);
 
         harness.add_guest();
         rescale_monsters(&mut harness.world);
 
-        let props = harness.world.get::<FightProps>(monster).unwrap();
-        (props.max_hp(), props.cur_hp())
+        hp(&harness, monster)
     }
 
     #[test]
@@ -210,5 +224,17 @@ mod tests {
     #[test]
     fn a_player_count_change_leaves_dungeon_monsters_alone() {
         assert_eq!(hp_after_a_guest_joins(SceneKind::Dungeon), (100.0, 50.0));
+    }
+
+    #[test]
+    fn a_dying_monster_is_not_rescaled() {
+        let (mut harness, monster) = damaged_mp_hili(SceneKind::BigWorld, 100.0);
+        let life = harness.world.get::<Life>(monster).unwrap();
+        assert_eq!(life.state, LifeState::Dead);
+
+        harness.add_guest();
+        rescale_monsters(&mut harness.world);
+
+        assert_eq!(hp(&harness, monster), (100.0, 0.0));
     }
 }
