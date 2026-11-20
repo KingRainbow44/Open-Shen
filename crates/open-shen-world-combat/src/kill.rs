@@ -632,10 +632,8 @@ mod tests {
         let second = scene.avatar_with(Guid::new(OWNER, 8), props());
         scene.field(first, 0);
         scene.field(second, 1);
-        for avatar in [first, second] {
-            kill(&mut scene.world, avatar, HpReason::SubMonster, None);
-        }
-        scene.events::<AvatarDied>();
+        drown_team(&mut scene.world, scene.player);
+        assert_eq!(scene.events::<AvatarDied>().len(), 2);
         scene.clear();
 
         drown_team(&mut scene.world, scene.player);
@@ -643,7 +641,7 @@ mod tests {
         assert!(scene.events::<AvatarDied>().is_empty());
         assert!(scene.kinds().is_empty());
         let last = scene.world.get::<LastDeath>(scene.player).unwrap();
-        assert_eq!(last.die_type, PlayerDieType::KillByMonster);
+        assert_eq!(last.die_type, PlayerDieType::Drawn);
     }
 
     #[derive(Component)]
