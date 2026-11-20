@@ -92,12 +92,9 @@ pub fn refresh_schedule(
     records.floors.retain(|floor, _| entrance.contains(floor));
     records.first_interact_done = false;
     records.schedule = current;
-    if run.state != RunState::InLevel {
-        *run = TowerProgress {
-            last_team_select: run.last_team_select,
-            ..TowerProgress::default()
-        };
-    }
+
+    run.reset_pending = true;
+    reset_stale_run(run);
 
     let Some(started) = current else {
         let ended = old.expect("an unchanged schedule returned above");
@@ -117,10 +114,9 @@ pub fn refresh_schedule(
     ScheduleChange::Started(started)
 }
 
-/// Resets a run outside a level whose floor left `lineup`; true when it did.
-pub fn reset_stale_run(run: &mut TowerProgress, lineup: &[TowerFloorId]) -> bool {
-    let stale =
-        run.state != RunState::InLevel && run.floor.is_some_and(|floor| !lineup.contains(&floor));
+/// Resets a run a rollover found inside a level, once it is out of it; true when it did.
+pub fn reset_stale_run(run: &mut TowerProgress) -> bool {
+    let stale = run.reset_pending && run.state != RunState::InLevel;
     if stale {
         *run = TowerProgress {
             last_team_select: run.last_team_select,
@@ -140,7 +136,6 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
     let now = world.resource::<WallClock>().now();
     let tables = data.tower();
     let (sched, entrance) = lookup(tables, rules, now);
-    let lineup = schedule::lineup(&entrance, sched.as_ref());
 
     let mut records = world
         .get::<TowerRecords>(player)
@@ -152,7 +147,7 @@ pub(crate) fn refresh(world: &mut World, player: Entity) -> ScheduleChange {
         .unwrap_or_default();
     let current = sched.as_ref().map(CurrentSchedule::id);
     let change = refresh_schedule(&mut records, &mut run, current, &entrance);
-    let reset = reset_stale_run(&mut run, &lineup);
+    let reset = reset_stale_run(&mut run);
     if change != ScheduleChange::Unchanged || reset {
         world.entity_mut(player).insert((records, run));
     }
@@ -358,7 +353,41 @@ mod tests {
             &entrance(),
         );
 
-        assert_eq!(run, before);
+        let pending = TowerProgress {
+            reset_pending: true,
+            ..before
+        };
+        assert_eq!(run, pending);
+    }
+
+    #[test]
+    fn a_pending_reset_waits_for_the_level_to_end() {
+        let pending = TowerProgress {
+            reset_pending: true,
+            last_team_select: NOW,
+            ..chosen()
+        };
+        let mut in_level = TowerProgress {
+            state: RunState::InLevel,
+            ..pending.clone()
+        };
+        let mut out = pending;
+        let mut not_pending = chosen();
+
+        let reset = [
+            reset_stale_run(&mut in_level),
+            reset_stale_run(&mut out),
+            reset_stale_run(&mut not_pending),
+        ];
+
+        assert_eq!(reset, [false, true, false]);
+        assert_eq!(in_level.state, RunState::InLevel);
+        let idle = TowerProgress {
+            last_team_select: NOW,
+            ..TowerProgress::default()
+        };
+        assert_eq!(out, idle);
+        assert_eq!(not_pending, chosen());
     }
 
     #[test]
@@ -411,7 +440,6 @@ mod tests {
     fn a_run_left_in_a_level_at_rollover_resets_once_out_of_it() {
         let mut harness = Harness::new();
         let in_level = TowerProgress {
-            floor: Some(TowerFloorId(921)),
             state: RunState::InLevel,
             ..chosen()
         };
@@ -434,6 +462,24 @@ mod tests {
         let sent = harness.sent();
         assert_eq!(sent.len(), 1);
         assert!(TowerCurLevelRecordChangeNotify::try_from(sent[0].clone()).is_ok());
+    }
+
+    #[test]
+    fn a_chosen_run_with_no_rollover_survives_every_refresh() {
+        for floor in [FLOOR_3, FLOOR_1] {
+            let mut harness = Harness::new();
+            let run = TowerProgress {
+                floor: Some(TowerFloorId(floor)),
+                ..chosen()
+            };
+            harness.world.entity_mut(harness.player).insert(run.clone());
+
+            refresh_and_notify(&mut harness.world, harness.player);
+
+            let kept = harness.world.get::<TowerProgress>(harness.player);
+            assert_eq!(kept, Some(&run));
+            assert!(harness.sent().is_empty());
+        }
     }
 
     #[test]

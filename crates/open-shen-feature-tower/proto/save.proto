@@ -47,6 +47,7 @@ message TowerProgressBin {
   reserved 5;
   // 0 idle, 1 teams chosen, 2 in a level.
   uint32 state = 6;
+  bool reset_pending = 7;
 }
 
 message TeamBin {

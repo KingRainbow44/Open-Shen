@@ -14,6 +14,8 @@ pub struct TowerProgress {
     pub teams: Vec<Vec<Guid>>,
     pub buffs: Vec<TowerBuffId>,
     pub state: RunState,
+    /// A rollover found the run inside a level; it resets once out of it.
+    pub reset_pending: bool,
     /// Runtime only: the last accepted `TowerTeamSelectReq`.
     pub last_team_select: UnixMillis,
 }

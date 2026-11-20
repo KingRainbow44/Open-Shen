@@ -34,3 +34,4 @@ message TowerProgressBin
   field 4 buffs uint32 repeated
   reserved 5
   field 6 state uint32 implicit
+  field 7 reset_pending bool implicit

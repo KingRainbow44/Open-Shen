@@ -92,6 +92,7 @@ fn progress_to_bin(run: &TowerProgress) -> TowerProgressBin {
         teams: teams.collect(),
         buffs: run.buffs.iter().map(|buff| buff.0).collect(),
         state,
+        reset_pending: run.reset_pending,
         ..TowerProgressBin::default()
     }
 }
@@ -186,6 +187,7 @@ fn from_bin(bin: TowerCompBin) -> (TowerRecords, TowerProgress) {
         teams: teams.collect(),
         buffs: progress.buffs.into_iter().map(TowerBuffId).collect(),
         state,
+        reset_pending: progress.reset_pending,
         ..TowerProgress::default()
     };
 
@@ -266,6 +268,7 @@ mod tests {
             level_index: 3,
             teams: vec![vec![Guid(7)], vec![Guid(9)]],
             state: RunState::InLevel,
+            reset_pending: true,
             ..TowerProgress::default()
         };
 
@@ -273,5 +276,6 @@ mod tests {
 
         assert_eq!(loaded.state, RunState::TeamsChosen);
         assert_eq!((loaded.floor, loaded.level_index), (run.floor, 3));
+        assert!(loaded.reset_pending);
     }
 }

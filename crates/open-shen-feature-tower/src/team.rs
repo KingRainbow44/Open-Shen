@@ -119,6 +119,7 @@ pub fn select_teams(
         teams,
         buffs: Vec::new(),
         state: RunState::TeamsChosen,
+        reset_pending: false,
         last_team_select: now,
     };
     world.entity_mut(player).insert(chosen);
