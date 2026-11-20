@@ -68,6 +68,7 @@ pub fn can_see(viewer: &Viewer, sight: &SceneSight, entity: Entity) -> bool {
         Visibility::Always => true,
         Visibility::Range(level) => in_range(level),
         Visibility::OwnerOnly { uid, level } => uid == viewer.uid && in_range(level),
+        Visibility::AllBut { uid, level } => uid != viewer.uid && in_range(level),
         Visibility::Quest { quest, level } => viewer.quests.0.contains(&quest) && in_range(level),
         // One level only: a member of a member is never seen.
         Visibility::WithOwner(owner) => {
@@ -168,6 +169,23 @@ mod tests {
             &sight,
             team
         ));
+    }
+
+    #[test]
+    fn all_but_entities_are_visible_to_everyone_in_range_but_one() {
+        let mut sight = sight();
+        let arrow = entities(1)[0];
+        let all_but = Visibility::AllBut {
+            uid: Uid(2),
+            level: VisionLevel::Normal,
+        };
+        sight.place(arrow, id(1), all_but, at(0.0, 0.0));
+        let quests = ActiveParentQuests::default();
+
+        let sees = |uid, x| can_see(&viewer(uid, &sight, at(x, 0.0), &quests), &sight, arrow);
+        assert!(sees(1, 0.0));
+        assert!(!sees(2, 0.0));
+        assert!(!sees(1, 900.0));
     }
 
     #[test]
