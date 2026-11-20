@@ -658,3 +658,9 @@ None.
   `feat/protobuf-compiler-runtime-schema`: `every_known_retcode_matches_the_protocol_enum` checks
   each `Retcode::KNOWN` name and number against `open_shen_proto::game::Retcode` (dev-dependency
   without version features), 039's scene retcodes included. Seen failing with `FAIL` set to -2.
+- [11-20-2026] (13:24:34) Human answer (2026-11-20), "PEER NON-ZERO via per-version any-bit mask in
+  003/008 (7.2: 0x7E00000), as official", built on `feat/proto-client-mark-any-bit`:
+  `is_client_allocated` is `index & mark != 0`. Tests
+  `client_allocated_needs_any_mark_bit_in_the_index` and
+  `every_7_2_peer_is_client_allocated_and_no_server_index_is` (peers 1 to 63, networked or not,
+  under `Gadget` and the client's category 20), both seen failing against the all-bits rule.

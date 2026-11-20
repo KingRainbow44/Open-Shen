@@ -1025,6 +1025,7 @@ Compiler unit tests run on inline schemas through the in-memory resolver:
 - `unreserve_splits_a_reserved_range_around_the_number`
 - `unreserve_leaves_a_lock_of_another_package_alone`
 - `unreserve_refuses_a_number_the_message_does_not_reserve`
+- `unreserve_refuses_a_message_the_lock_lacks`
 - `unreserve_refuses_a_target_without_a_number`
 
 Golden tests in `crates/open-shen-protobuf-fixtures/tests/`, over a synthetic base and two
@@ -1347,3 +1348,10 @@ Numbering is kept so the references above and in the progress notes stay valid.
   (the runtime loader copies it from the compiled set, version-only messages get false), so the
   reflective path no longer tags a shared message's unknown fields with a version origin or wraps
   them in `CARRIER_FIELD` (006).
+- [11-20-2026] (13:24:34) `ENTITY_CLIENT_MARK` is documented as an any-bit mask (003); the manifest
+  rules and `entity_limits` already held for it, so only the emitted doc line changed. Human answer
+  on 046's hand-edited lock (2026-11-19, "accept; add a sanctioned unreserve command to the schema
+  compiler"): `OPEN_SHEN_UNRESERVE_LOCK=<package>.<Message>.<number>` makes `check` free that
+  reserved number before comparing, as the Schema lock files section says. Six `unreserve_*` tests,
+  each seen failing on `todo!()` first. Agent pick: an environment variable beside
+  `OPEN_SHEN_BLESS_LOCK` rather than a binary, since `check` is the only writer of a lock.

@@ -2282,3 +2282,10 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   picked extra-suite point no longer regrows alone after a reload while its unpicked neighbours
   stay gone. This replaces "in the active suites" under Respawn above. Test
   `a_picked_extra_suite_point_stays_gone_after_a_reload`, seen failing first.
+- [11-20-2026] (13:24:34) Human answer (2026-11-20) on the client id mark, option (b), built on
+  `feat/proto-client-mark-any-bit`: v72's `client_entity_mark` is 0x7E00000 and 003's
+  `is_client_allocated` tests any bit, so `on_create` refuses a client gadget id whose peer is 0, as
+  official. Test `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does` against the real
+  `ENTITY_CLIENT_MARK`, seen failing while the mark was 0;
+  `an_id_must_carry_the_client_mark_once_one_is_recovered` now checks a peer 2 id. In-game check for
+  a guest's client gadget added to the crate's `INDEX.md`, unticked.

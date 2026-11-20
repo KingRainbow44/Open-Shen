@@ -1085,3 +1085,7 @@ In-game checks:
   failing with two cmd ids swapped), and passes 007's new `CompiledVersion` argument.
 - [11-18-2026] (20:44:34) The same test passes a zeroed copy of the compiled v72 set and the
   version crate's `FIRST_PACKETS`, so every number it compares comes from the runtime load.
+- [11-20-2026] (13:24:34) v72's `client_entity_mark` is 0x7E00000, the 7.2 client's peer field, read
+  as an any-bit mask (human answer, 2026-11-20; 003, 048). `ENTITY_MAX_INDEX` stays 0x1FFFFF, below
+  the mask's lowest bit. Test `v72_client_mark_is_the_peer_field` in `tests/versions.rs`, seen
+  failing with the mark at 0. v65, v66 and v70 keep 0: no allocator of theirs is on record.
