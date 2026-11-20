@@ -591,6 +591,7 @@ mod tests {
             (EnterHome, 64),
             (ExitHome, 65),
             (ChangeHomeModule, 66),
+            (TalkExec, 78),
         ];
         for (reason, code) in codes {
             assert_eq!(reason.code(), code, "{reason:?}");
