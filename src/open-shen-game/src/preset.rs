@@ -11,6 +11,7 @@ use open_shen_player_core::basic::audit::AuditRules;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::basic::notify::RegionId;
 use open_shen_player_core::item::{BagOverrides, LegendaryKeyLimit, Limit};
+use open_shen_player_core::team::TeamLimits;
 use open_shen_player_quest::QuestExecFailures;
 use open_shen_resources::{GadgetRow, MonsterRow, SceneMetaScript, VisionRows};
 use open_shen_types::SceneId;
@@ -29,8 +30,8 @@ use open_shen_world_scene::scene::{SceneLayout, SceneLayouts};
 use tracing::warn;
 
 use crate::config::{
-    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, VisionLevelName,
-    WorldSection,
+    AuditSection, BagLimit, BagSection, DailySection, GameSections, GroupsSection, TeamsSection,
+    VisionLevelName, WorldSection,
 };
 use crate::coop::CoopTimes;
 use crate::login::ping::PingChecks;
@@ -55,6 +56,7 @@ pub struct WorldPreset {
     region: RegionId,
     bag: BagOverrides,
     legendary_keys: LegendaryKeyLimit,
+    teams: TeamLimits,
     ping_checks: PingChecks,
     ability: AbilityConfig,
     combat: CombatConfig,
@@ -116,6 +118,7 @@ impl WorldPreset {
             region: RegionId(game.region_id),
             bag: bag_overrides(&game.player.bag),
             legendary_keys: LegendaryKeyLimit(game.player.bag.legendary_key_limit),
+            teams: team_limits(game.player.teams),
             ping_checks: PingChecks {
                 enabled: game.login_save.ping_checks,
                 timescale_limit: game.login_save.ping_timescale_limit,
@@ -169,6 +172,7 @@ impl WorldPreset {
         world.insert_resource(self.region);
         world.insert_resource(self.bag);
         world.insert_resource(self.legendary_keys);
+        world.insert_resource(self.teams);
         world.insert_resource(self.ping_checks);
         world.insert_resource(self.combat);
         world.insert_resource(self.limits);
@@ -274,6 +278,13 @@ fn bag_overrides(section: &BagSection) -> BagOverrides {
         relics: limit(section.relics),
         material_kinds: limit(section.material_kinds),
         furniture_kinds: limit(section.furniture_kinds),
+    }
+}
+
+fn team_limits(section: TeamsSection) -> TeamLimits {
+    TeamLimits {
+        default_teams: section.default_teams,
+        max_teams: section.max_teams,
     }
 }
 
@@ -748,6 +759,19 @@ mod tests {
         assert_eq!(resource::<BagOverrides>(&preset), expected);
         let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
         assert_eq!(resource::<BagOverrides>(&unset), BagOverrides::default());
+    }
+
+    #[test]
+    fn a_preset_world_carries_the_team_limits() {
+        let game = sections("[player.teams]\ndefault_teams = 3\nmax_teams = 10\n");
+        let preset = WorldPreset::without_vision(&game, SceneLayouts::default());
+        let expected = TeamLimits {
+            default_teams: 3,
+            max_teams: 10,
+        };
+        assert_eq!(resource::<TeamLimits>(&preset), expected);
+        let unset = WorldPreset::without_vision(&sections(""), SceneLayouts::default());
+        assert_eq!(resource::<TeamLimits>(&unset), TeamLimits::default());
     }
 
     #[test]
