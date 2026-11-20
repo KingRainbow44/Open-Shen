@@ -1311,3 +1311,6 @@ None.
   On this branch's main base, quest-report blocks 306 to 308 and 394 only on `ENTER_DUNGEON` and
   `FAIL_DUNGEON`, which the opening chain branch builds; 20101 also waits on `INTERACT_GADGET`.
   The real-pack startable test for 306 to 308 and 394 waits on that branch's `tests/pack.rs`.
+- [11-20-2026] (03:02:27) Main merged into `feat/player-core-trial-avatars` after the opening chain
+  landed: `tests/pack.rs` now pins Prologue Act I startable, the 306 to 308 temples included,
+  394 startable, and 20101 blocked only on `INTERACT_GADGET`.
