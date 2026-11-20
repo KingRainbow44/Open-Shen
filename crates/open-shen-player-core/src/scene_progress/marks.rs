@@ -106,7 +106,7 @@ pub fn mark_map(world: &mut World, player: Entity, op: MarkOp) -> Result<Vec<Map
     Ok(all)
 }
 
-/// Official `notifyAllMarkPoint`, which official sends on entering a dungeon scene.
+/// Official `notifyAllMarkPoint`, sent on every scene entry.
 pub fn notify_all_marks(world: &mut World, player: Entity) {
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;

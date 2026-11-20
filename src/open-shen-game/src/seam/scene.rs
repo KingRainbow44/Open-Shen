@@ -4,7 +4,7 @@ use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::scene_progress::{
     ClientUnlock, MapAreas, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
-    is_point_unlocked, is_trans_point, map_areas, unlock_point,
+    is_point_unlocked, is_trans_point, map_areas, notify_all_marks, unlock_point,
 };
 use open_shen_player_quest::QuestTrigger;
 use open_shen_proto::game::{
@@ -19,6 +19,7 @@ use open_shen_world_scene::enter::{
     ScenePresence, TransferDest, TransferReason, announce_point_unlock, begin_transfer,
     check_point_reach,
 };
+use open_shen_world_scene::events::EnteredScene;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::current_avatar;
 use open_shen_world_scene::world::WorldState;
@@ -30,6 +31,14 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_request(get_scene_point);
     r.on_request(get_scene_area);
     r.on_request(get_map_area);
+    r.on_event(send_marks);
+}
+
+/// Official `playerEnterScene` sends every map pin on each scene entry, login included.
+fn send_marks(world: &mut World, event: &EnteredScene) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        notify_all_marks(world, player);
+    }
 }
 
 fn unlock_trans_point(
