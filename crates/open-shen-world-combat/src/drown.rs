@@ -1,20 +1,15 @@
 //! `SceneEntityDrownReq`: a monster the client saw drown dies.
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{Retcode, SceneEntityDrownReq, SceneEntityDrownRsp, VisionType};
+use open_shen_proto::game::{Retcode, SceneEntityDrownReq, SceneEntityDrownRsp};
 use open_shen_types::{EntityCategory, EntityId};
 use open_shen_world_scene::enter::ScenePresence;
-use open_shen_world_scene::entity::{EntityKind, VisionContext, despawn_entities};
+use open_shen_world_scene::entity::EntityKind;
 use open_shen_world_scene::ids::entity_by_id;
 use tracing::debug;
 
-use crate::hp::{Blocked, HpOutcome, HpReason};
-use crate::kill::{KillHooks, kill};
-
-const DIE: VisionContext = VisionContext {
-    kind: VisionType::DIE,
-    param: 0,
-};
+use crate::hp::{Blocked, HpChange, HpOutcome, HpReason};
+use crate::kill::{KillHooks, kill, on_killed};
 
 /// Official `onSceneEntityDrownReq`; the client resends it until a drowning monster dies.
 pub(crate) fn on_drown(
@@ -50,9 +45,9 @@ fn drown(world: &mut World, player: Entity, id: EntityId) -> Retcode {
     }
 
     let outcome = kill(world, entity, HpReason::SubDrawn, None);
-    // Official removes it with `VISION_DIE`; one with HP leaves through the death pipeline.
+    // No HP to take, so straight to the death pipeline that removes it with `VISION_DIE`.
     if outcome == HpOutcome::Unchanged(Blocked::NotACreature) {
-        despawn_entities(world, &[entity], DIE);
+        on_killed(world, entity, &HpChange::new(0.0, HpReason::SubDrawn));
     }
 
     Retcode::SUCC
@@ -143,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn a_monster_without_hp_leaves_the_scene() {
+    fn a_monster_without_hp_goes_through_the_death_pipeline() {
         let mut scene = Scene::new();
         let monster = monster(&mut scene);
         let id = scene.entity_id(monster);
@@ -151,7 +146,11 @@ mod tests {
 
         assert_eq!(drown(&mut scene, id), Retcode::SUCC.0);
 
-        assert!(scene.world.get_entity(monster).is_err());
+        let [died] = scene.events::<CreatureDied>().try_into().unwrap();
+        assert_eq!(
+            (died.entity, died.reason, died.killer),
+            (monster, HpReason::SubDrawn, None)
+        );
     }
 
     #[test]
