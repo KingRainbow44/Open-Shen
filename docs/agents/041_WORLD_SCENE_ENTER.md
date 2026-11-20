@@ -1084,4 +1084,4 @@ None.
   `079#server-group-block-and-scene-lua`, `079#scene-point-arrays`.
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the scene meta
   file `scene<id>.lua` (`begin_pos`, `size`, `born_pos`, `born_rot`, `die_y`) for scenes new in 7.2,
-  as in 039's line; settled by finding it in the 7.2 client's Lua assets.
+  as in 039's line; recovered by extracting it from the 7.2 client's Lua assets.

@@ -1668,7 +1668,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the scene meta
   file `scene<id>.lua` (`begin_pos`, `size`, `born_pos`, `born_rot`, `die_y` and the block list) for
   scenes new in 7.2. Older clients treat every `Scene/<id>/` Lua file as server-only except that
-  file and its dummy points; settled by finding `scene<id>.lua` in the 7.2 client's Lua assets.
+  file and its dummy points; recovered by extracting `scene<id>.lua` from the 7.2 client's Lua
+  assets.
 - [11-19-2026] (22:36:17) Client recovery, kept out of 079: the room position in the world is not
   a missing table. Official `JsonConfigMgr::rewriteScenePointConfig` fills it from the world's main
   scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which
