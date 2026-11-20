@@ -1,8 +1,8 @@
 //! Leaving a co-op world: back to one's own world, the host's kick, and the dissolve.
 
 use open_shen_ecs::prelude::{
-    HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind, emit,
-    send,
+    Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
+    emit, send,
 };
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
@@ -10,6 +10,7 @@ use open_shen_proto::game::{
     PlayerQuitFromMpNotify, SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
@@ -149,7 +150,7 @@ fn quit_now(world: &mut World, host: Uid) {
     send(world, host, reconnect);
 }
 
-/// After `uid` left `key`: a guest is `PlayerLeftWorld` and a chat line, the owner single mode.
+/// After `uid` left `key`: a guest is `PlayerLeftWorld`, a chat line and fields grown back.
 pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if key.kind != WorldKind::Big {
         return;
@@ -173,6 +174,11 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if !world.resource::<PlayerIndex>().is_empty() {
         let line = hint(world, uid, Hint::LeaveWorld);
         send(world, Recipient::World { except: None }, line);
+    }
+    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+    players.sort_unstable();
+    for (_, player) in players {
+        grow_field(world, player);
     }
     finish_quit(world, key.owner);
 }
