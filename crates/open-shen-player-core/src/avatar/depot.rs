@@ -59,7 +59,9 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
     props::rebuild_depot(world, avatar);
     info::write_scene_info(world, avatar);
 
-    let Some(avatar_info) = info::avatar_info(world, avatar) else {
+    let (Some(avatar_info), Some((_, owner))) =
+        (info::avatar_info(world, avatar), owner_of(world, avatar))
+    else {
         return;
     };
     let notify = AvatarSkillDepotChangeNotify {
@@ -73,7 +75,14 @@ pub fn change_element(world: &mut World, plan: DepotPlan) {
         core_proud_skill_level: avatar_info.core_proud_skill_level,
         ..Default::default()
     };
-    send(world, Recipient::World { except: None }, notify);
+    let to = match info::scene_of(world, avatar) {
+        Some(scene) => Recipient::Scene {
+            scene,
+            except: None,
+        },
+        None => Recipient::Player(owner),
+    };
+    send(world, to, notify);
 }
 
 /// The first candidate whose energy skill costs `element`; a candidate without rows fails it all.
@@ -99,9 +108,20 @@ fn element_depot(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::avatar::WorldAvatarView;
     use crate::avatar::props::depot_abilities;
     use crate::basic::born::set_born_data;
-    use crate::basic::testing::{AETHER, AETHER_WIND_DEPOT, Harness};
+    use crate::basic::testing::{AETHER, AETHER_WIND_DEPOT, Harness, UID};
+
+    fn depot_notifies(harness: &mut Harness) -> Vec<(Recipient, AvatarSkillDepotChangeNotify)> {
+        harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .filter_map(|out| Some((out.to, out.packet.try_into().ok()?)))
+            .collect()
+    }
 
     fn born() -> (Harness, Entity) {
         let mut harness = Harness::spawned();
@@ -150,13 +170,32 @@ mod tests {
             .all()
             .collect();
         assert_eq!(granted, depot_abilities(data.avatar(), AETHER_WIND_DEPOT));
-        let notifies: Vec<AvatarSkillDepotChangeNotify> = harness
-            .sent()
-            .into_iter()
-            .filter_map(|packet| packet.try_into().ok())
-            .collect();
+        let notifies = depot_notifies(&mut harness);
         assert_eq!(notifies.len(), 1);
-        assert_eq!(notifies[0].skill_depot_id, AETHER_WIND_DEPOT.0);
+        assert_eq!(notifies[0].0, Recipient::Player(UID));
+        assert_eq!(notifies[0].1.skill_depot_id, AETHER_WIND_DEPOT.0);
         assert_eq!(again, Err(Retcode::SKILL_DEPOT_IS_THE_SAME));
+    }
+
+    #[test]
+    fn an_avatar_in_a_scene_tells_that_scene_of_its_new_depot() {
+        let (mut harness, _) = born();
+        harness.world.insert_resource(WorldAvatarView {
+            scene: Some(|_, _| Some(Entity::PLACEHOLDER)),
+            ..WorldAvatarView::default()
+        });
+
+        let plan = check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        change_element(&mut harness.world, plan.unwrap());
+
+        let scene = Recipient::Scene {
+            scene: Entity::PLACEHOLDER,
+            except: None,
+        };
+        let recipients: Vec<Recipient> = depot_notifies(&mut harness)
+            .into_iter()
+            .map(|(to, _)| to)
+            .collect();
+        assert_eq!(recipients, [scene]);
     }
 }

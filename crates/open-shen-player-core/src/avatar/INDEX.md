@@ -12,7 +12,7 @@ the avatar save part and the avatar login notifies.
 - `depot.rs`: `check_change_element_to` and `change_element` (official `changeElemType` and
   `changeSkillDepotId` on the current avatar: the candidate depot whose energy skill costs the
   element, its state opened, the base, talent and depot sources rebuilt,
-  `AvatarSkillDepotChangeNotify`), `DepotPlan`; the energy reset and the 7.2 unlocked depot list
+  `AvatarSkillDepotChangeNotify` to the avatar's scene, else its owner), `DepotPlan`; the energy reset and the 7.2 unlocked depot list
   are not built.
 - `info.rs`: `avatar_info` (prop map, fight props, life state, skill levels, inherent proud skills,
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
@@ -22,8 +22,8 @@ the avatar save part and the avatar login notifies.
   its artifacts and its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
-  seam's reader of the avatar's scene entity id, 0 when unset or off field, and its fill of the
-  world-owned fields).
+  seam's reader of the avatar's scene entity id, 0 when unset or off field, its scene entity, and
+  its fill of the world-owned fields).
   - [ ] **In-game:** finish the born screen with a fresh account and open the party screen; the
     chosen traveler is listed at level 1 with the default wind glider.
   - [ ] **In-game:** finish the born screen; the HP bar is full and the attributes page shows the
