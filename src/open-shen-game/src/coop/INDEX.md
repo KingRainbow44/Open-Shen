@@ -39,7 +39,8 @@ the host's kick, the dissolve, and the home claim matching.
   unload is not built.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
   `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` (official
-  `checkMpModeAvailability` as far as built: a plot or dreamland dungeon refuses);
+  `checkMpModeAvailability` as far as built: a plot, dreamland or `isBanMpModeDungeon` dungeon
+  refuses);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
   before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest).

@@ -75,11 +75,20 @@ pub(crate) fn guest_can_apply(
     Ok(())
 }
 
-/// Official `checkMpModeAvailability` as far as built: a plot or dreamland dungeon refuses.
+/// Official `isBanMpModeDungeon`, its type bit mask `0x2004040000` by name.
+const BAN_MP_MODE_DUNGEONS: [&str; 3] = [
+    "DUNGEON_ROGUELIKE",
+    "DUNGEON_ROGUE_DIARY",
+    "DUNGEON_MIST_TRIAL",
+];
+
+/// Official `checkMpModeAvailability` as far as built: plot, dreamland and banned dungeons refuse.
 pub(crate) fn mp_mode_available(world: &World, player: Entity) -> bool {
     let dungeon = dungeon_of(world, player).and_then(|scene| world.get::<DungeonScene>(scene));
-    !dungeon.is_some_and(|dungeon| {
-        matches!(dungeon.def.kind, DungeonKind::Plot | DungeonKind::Dreamland)
+    !dungeon.is_some_and(|dungeon| match &dungeon.def.kind {
+        DungeonKind::Plot | DungeonKind::Dreamland => true,
+        DungeonKind::Other(name) => BAN_MP_MODE_DUNGEONS.contains(&name.as_str()),
+        _ => false,
     })
 }
 
@@ -223,12 +232,21 @@ mod tests {
     }
 
     #[test]
-    fn a_plot_or_dreamland_dungeon_makes_mp_mode_unavailable() {
+    fn a_plot_dreamland_or_banned_dungeon_makes_mp_mode_unavailable() {
         let (_, mut world, host) = host_world();
         into_dungeon(&mut world, host, DungeonKind::Fight);
         assert!(mp_mode_available(&world, host));
 
-        for kind in [DungeonKind::Plot, DungeonKind::Dreamland] {
+        let banned = [
+            "DUNGEON_ROGUELIKE",
+            "DUNGEON_ROGUE_DIARY",
+            "DUNGEON_MIST_TRIAL",
+        ]
+        .map(|name| DungeonKind::Other(name.to_owned()));
+        for kind in [DungeonKind::Plot, DungeonKind::Dreamland]
+            .into_iter()
+            .chain(banned)
+        {
             into_dungeon(&mut world, host, kind.clone());
             assert!(!mp_mode_available(&world, host), "{kind:?}");
         }
