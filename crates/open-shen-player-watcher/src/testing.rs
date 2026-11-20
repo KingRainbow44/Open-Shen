@@ -335,6 +335,7 @@ impl Harness {
             in_own_world: true,
             is_host: true,
             in_dungeon: true,
+            world_mp: false,
         });
     }
 

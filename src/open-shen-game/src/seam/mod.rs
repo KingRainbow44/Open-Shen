@@ -21,6 +21,7 @@ mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
 
+pub(crate) use facts::refresh as refresh_facts;
 pub(crate) use quest_entity::destroy_created;
 
 /// Registered last, so its subscribers run after every same-side subscriber.

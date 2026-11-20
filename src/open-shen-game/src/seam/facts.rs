@@ -7,7 +7,7 @@ use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneTeamChanged};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::team::on_field;
-use open_shen_world_scene::world::WorldState;
+use open_shen_world_scene::world::{WorldMode, WorldState};
 
 use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
 
@@ -46,7 +46,7 @@ fn on_player_left_world(world: &mut World, _: &PlayerLeftWorld) {
 }
 
 /// Every player's `WorldFacts` and the world's `FieldAvatars`, each written only when it changed.
-fn refresh(world: &mut World) {
+pub(crate) fn refresh(world: &mut World) {
     let players: Vec<Entity> = world
         .resource::<PlayerIndex>()
         .iter()
@@ -67,10 +67,15 @@ fn refresh(world: &mut World) {
     }
 }
 
-/// Official `isInMpMode` inputs: the world owner and its player count, the current scene's kind.
+/// Official `isInMpMode` inputs: the world's owner, kind, mode and players, the scene's kind.
 fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
     let uid = world.get::<PlayerUid>(player)?.0;
-    let owner = world.get_resource::<WorldState>()?.owner;
+    let state = world.get_resource::<WorldState>()?;
+    let owner = state.owner;
+    let home = world
+        .get_resource::<WorldOwner>()
+        .is_some_and(|world_owner| world_owner.kind == WorldKind::Home);
+    let world_mp = home || state.mode == WorldMode::Multi;
     let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
     let last = WorldFacts::of(world, player);
     let (scene_id, in_dungeon) = world
@@ -85,6 +90,7 @@ fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
         in_own_world: owner == uid,
         is_host: owner == uid,
         in_dungeon,
+        world_mp,
     })
 }
 
@@ -101,11 +107,12 @@ fn field_avatars(world: &World) -> FieldAvatars {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use open_shen_player_core::basic::time::set_paused;
     use open_shen_types::{EntityCategory, EntityId, SceneId};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::team::OnField;
-    use open_shen_world_scene::world::WorldMode;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST};
@@ -114,12 +121,17 @@ mod tests {
     const DUNGEON: SceneId = SceneId(1001);
 
     fn bare_world() -> World {
+        bare_world_of(WorldKind::Big, WorldMode::Single)
+    }
+
+    fn bare_world_of(kind: WorldKind, mode: WorldMode) -> World {
         let mut world = World::new();
         world.init_resource::<PlayerIndex>();
+        world.insert_resource(WorldOwner { uid: HOST, kind });
         let root = world.spawn_empty().id();
         world.insert_resource(WorldState {
             owner: HOST,
-            mode: WorldMode::Single,
+            mode,
             main_scene: Some(SceneId(3)),
             root,
             owner_pause: ClockState::Running,
@@ -162,6 +174,7 @@ mod tests {
             in_own_world: true,
             is_host: true,
             in_dungeon: false,
+            world_mp: false,
         };
         assert_eq!(facts(&world, host), expected);
         assert!(!facts(&world, host).in_mp());
@@ -197,6 +210,27 @@ mod tests {
 
         assert_eq!(facts(&world, host).players, 1);
         assert!(!facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn a_home_owner_alone_is_in_co_op() {
+        let mut world = bare_world_of(WorldKind::Home, WorldMode::Single);
+        let host = player_in(&mut world, HOST, SceneId(2001), SceneKind::HomeWorld);
+        refresh(&mut world);
+
+        assert_eq!(facts(&world, host).players, 1);
+        assert!(facts(&world, host).world_mp);
+        assert!(facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn a_lone_host_in_a_multiplayer_world_is_in_co_op() {
+        let mut world = bare_world_of(WorldKind::Big, WorldMode::Multi);
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        refresh(&mut world);
+
+        assert!(facts(&world, host).world_mp);
+        assert!(facts(&world, host).in_mp());
     }
 
     #[test]
@@ -320,5 +354,25 @@ mod tests {
 
         let clock = world.get::<PausableClock>(host).unwrap();
         assert_eq!(clock.state(), ClockState::Running);
+    }
+
+    /// A spawned host with its first settle done, so later facts come only from what a test emits.
+    fn settled_host() -> (Arc<Registry>, World, Entity) {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
+        (registry, world, host)
+    }
+
+    #[test]
+    fn matching_a_lone_host_into_multiplayer_puts_it_in_co_op() {
+        let (_, mut world, host) = settled_host();
+        assert!(!facts(&world, host).in_mp());
+
+        crate::coop::set_world_mp_mode(&mut world, HOST);
+
+        assert!(facts(&world, host).world_mp);
+        assert!(facts(&world, host).in_mp());
     }
 }
