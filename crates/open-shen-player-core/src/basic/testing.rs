@@ -1046,7 +1046,17 @@ impl Harness {
 
     /// Settled, its packets dropped as 031's silent stage drops them; its events stay logged.
     pub fn restored(envelope: &SaveEnvelope, now: UnixMillis, first_login: bool) -> Self {
-        let mut harness = Self::empty(now);
+        Self::restored_on(test_pack(), envelope, now, first_login)
+    }
+
+    /// `restored` on another pack, such as the real one.
+    pub fn restored_on(
+        data: ResourcePack,
+        envelope: &SaveEnvelope,
+        now: UnixMillis,
+        first_login: bool,
+    ) -> Self {
+        let mut harness = Self::empty_on(data, now);
         harness.player = harness
             .registry
             .restore_player(&mut harness.world, UID, envelope, WorldRole::Owner)
@@ -1064,6 +1074,10 @@ impl Harness {
     }
 
     pub fn empty(now: UnixMillis) -> Self {
+        Self::empty_on(test_pack(), now)
+    }
+
+    fn empty_on(data: ResourcePack, now: UnixMillis) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(EVENT_LOG);
         let registry = Arc::new(registrar.finish().unwrap());
@@ -1071,7 +1085,7 @@ impl Harness {
             owner: UID,
             kind: WorldKind::Big,
             seed: 1,
-            data: Arc::new(test_pack()),
+            data: Arc::new(data),
             now,
         };
         let parts = registry.new_world(&init, &|world| {

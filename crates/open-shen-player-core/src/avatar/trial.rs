@@ -476,6 +476,7 @@ mod tests {
     use crate::team::tests::born;
     use crate::team::{Teams, change_avatar};
     use open_shen_protobuf::Message;
+    use open_shen_resources::{Area, ResourcesConfig};
 
     const MAIN: MainQuestId = MainQuestId(306);
     const OTHER_MAIN: MainQuestId = MainQuestId(307);
@@ -830,5 +831,46 @@ mod tests {
         assert!(trial_avatars(&harness.world, player).is_empty());
         assert_eq!(by_guid(&harness.world, player, guid), None);
         assert_eq!(Guid::new(UID, 1), guid);
+    }
+
+    #[test]
+    fn the_7_2_story_trials_are_granted_with_their_gear() {
+        let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+            eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+            return;
+        };
+        let config = ResourcesConfig { path: pack.into() };
+        let data = ResourcePack::load(&config, &Area::ALL).unwrap();
+        let envelope = SaveEnvelope::default();
+        let mut harness = Harness::restored_on(data, &envelope, NOW, true);
+        let player = harness.player;
+        let trials = [
+            (1, 10000021),
+            (2, 10000015),
+            (3, 10000006),
+            (5, 10000022),
+            (11, 10000016),
+        ];
+
+        for (trial, avatar_id) in trials {
+            let quest = TrialGrant::Quest(MAIN);
+            let guid = grant(&mut harness.world, player, TrialId(trial), quest);
+            let guid = guid.unwrap_or_else(|retcode| panic!("trial {trial}: {retcode:?}"));
+            harness.settle();
+
+            let world = &harness.world;
+            let avatar = by_guid(world, player, guid).unwrap();
+            assert_eq!(avatar_id_of(world, avatar), Some(AvatarId(avatar_id)));
+            let equipment = world.get::<Equipment>(avatar).unwrap();
+            assert!(equipment.weapon.is_some(), "trial {trial}");
+            assert!(remove(
+                &mut harness.world,
+                player,
+                TrialId(trial),
+                DelNotify::Send
+            ));
+            harness.settle();
+        }
+        assert!(trial_avatars(&harness.world, player).is_empty());
     }
 }
