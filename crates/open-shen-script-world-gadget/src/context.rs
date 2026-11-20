@@ -210,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn drop_subfield_drops_from_the_context_gadget_up_to_its_max_count() {
+    fn drop_subfield_refuses_a_missing_name_then_drops_up_to_the_max_count() {
         let (mut harness, group) = controller_harness(
             "Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))",
         );
@@ -224,7 +224,7 @@ mod tests {
         let plain = harness.gadget(group, 1).unwrap();
 
         execute_gadget_lua(&mut harness.world, plain, [11, 0, 0]);
-        assert_eq!(harness.log(), ["0", "-1", "-1", "-1"]);
+        assert_eq!(harness.log(), ["-1", "-1", "0", "-1"]);
         assert_eq!(
             harness.world.get::<SubfieldDropCount>(plain),
             Some(&SubfieldDropCount(1))

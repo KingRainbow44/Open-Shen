@@ -487,10 +487,10 @@ function OnClientExecuteReq(context, a, b, c)
         count = count + 1
         Record(context, count)
     elseif a == 11 then
-        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
-        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
         Record(context, ScriptLib.DropSubfield(context, { subfield_name = '' }))
         Record(context, ScriptLib.DropSubfield(context, {}))
+        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
+        Record(context, ScriptLib.DropSubfield(context, { subfield_name = 'Ore_Dig' }))
     else
         Record(context, 'exec ' .. a .. ' ' .. b .. ' ' .. c .. ' ' .. context.group_id)
     end
