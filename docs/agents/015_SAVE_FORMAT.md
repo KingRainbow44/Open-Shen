@@ -608,7 +608,7 @@ In-game checks:
   `open_player`; goldens.
 - [ ] Block and home envelope functions once 046 and 052 save their roots.
 - [x] `save/retired.rs` with `RETIRED_TAGS` and its test against the finished registry.
-- [ ] `OfflineOp` `.proto` with its `schema.lock` lines, `OfflineOpKind`, `OfflineOpHandler`,
+- [x] `OfflineOp` `.proto` with its `schema.lock` lines, `OfflineOpKind`, `OfflineOpHandler`,
   `GrantItems` handler in the game binary; cursor tests. The `AuditResult` and `ChargeBack`
   handlers land with 054 and 055.
 - [ ] `OpOutcome::Handoff`, `OfflineOpKind::is_handoff` and the `SendMail` relay step in the
@@ -727,3 +727,7 @@ None.
   timer. Tests: `a_handoff_outcome_stops_the_run_before_the_op_for_relay`,
   `a_handoff_kind_without_a_handler_is_not_parked` (written with the code, not before it), and
   065's glue tests for the relay, which were seen failing on `todo!()` first.
+- [11-20-2026] (17:21:07) 055 built the `ChargeBack` handler on
+  `feat/player-core-level-reward-and-charge-back`: `save/offline.rs` `charge_back`, registered by
+  `GameBuilder::stock` next to `AuditResult`, so a `ChargeBack` op applies instead of parking. An
+  item id that is no currency, or a currency that carries no debt, still parks it.

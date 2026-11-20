@@ -603,9 +603,8 @@ Algorithm of `add_exp`:
    reward 0 `FAIL`, then `checkGrantReward`'s code (055 `check_grant`, no mail); only then the
    level is inserted and the reward granted. The response carries only `level`, and no
    `PlayerLevelRewardUpdateNotify` follows: official sends it in the login burst only. The items
-   are the `RewardRow.reward_item_list` of 017's `DropTables.rewards` (its exp and currency
-   columns folded in as items); a reward id with no row is `FAIL` (agent: official
-   `checkGrantReward` fails on it too).
+   come from 017's `reward::items`, official `getItemParamsByRewardIds`: equal ids merged, a
+   reward id with no row or a merged count past `u32::MAX` is `FAIL` (official -1).
 6. World level: after each walk the limit from `level_limits` is compared with the stored
    `WorldLevelLimit`. Only a higher limit acts (official `tryUpgradeWorldLevel` compares with
    `last_world_level_limit_`): it sets `WorldLevelLimit`, raises `WorldLevel` to the new limit
@@ -816,7 +815,11 @@ state. Rules:
   `onOpenStateChange` grants `regen_cap` resin with `QUEST_REWARD`, unchecked, unless the held
   resin plus `regen_cap` passes `hard_max`; the grant's `on_changed` sends the change. A first
   login's `recheck_all` opens the 7.2 default state, so a new account starts with 200 resin;
-  older saves already hold the state and get nothing.
+  older saves already hold the state and get nothing. Official gives that gift in `onLogin`,
+  before `notifyAllData`, so it rides in the login data: here the event settles after the login
+  response, so a player with no avatar yet (on the born screen) gets the resin written straight
+  into its stack with the deadline updated and nothing sent, and the born burst carries it; a
+  born player gets the grant above.
 - Timer tests advance the `WallClock` and run 020's `fire_due`, as the daily reset tests do:
   020's timers read the `WallClock`, not tokio time, so paused tokio time would not move them.
 
@@ -1289,7 +1292,9 @@ Unit tests, in the file they cover:
   `the_adjust_request_is_refused_in_co_op_and_in_a_dungeon`,
   `world_level_adjust_rules_read_the_7_2_const_values`, `a_reached_level_s_reward_is_granted_once`,
   `a_level_above_the_player_s_answers_the_official_140`,
-  `a_level_without_a_reward_or_its_row_fails`, `a_reward_the_bag_check_refuses_stays_untaken`,
+  `a_level_without_a_reward_or_its_row_fails`,
+  `a_reward_whose_merged_lines_pass_u32_fails_and_grants_nothing`,
+  `a_reward_the_bag_check_refuses_stays_untaken`,
   `the_take_request_answers_with_the_level_alone`, `a_taken_level_survives_a_save`; real pack
   (`tests/pack.rs`): `every_7_2_level_reward_item_classifies`.
 - `cond.rs`: `an_unregistered_cond_kind_is_false`, `a_second_evaluator_for_a_kind_is_ignored`.
@@ -1314,7 +1319,9 @@ Unit tests, in the file they cover:
   `a_timer_fired_after_the_state_closed_stops_the_regen`,
   `a_login_while_the_state_is_closed_catches_nothing_up`,
   `opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward`,
-  `opening_grants_nothing_past_the_hard_max_less_the_cap`.
+  `opening_before_the_born_burst_adds_the_gift_without_a_notify`,
+  `opening_grants_nothing_past_the_hard_max_less_the_cap`; in the game's `login/born.rs`,
+  `a_new_account_s_resin_gift_rides_in_the_born_burst`.
 - `time.rs`: `pausing_alone_stops_the_player_clock_and_tells_the_scene`,
   `a_pause_in_co_op_is_accepted_and_ignored`, `a_second_player_arriving_resumes_a_paused_clock`,
   `register_time_is_set_on_first_login_and_kept_on_later_logins`.
@@ -1770,3 +1777,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   `a_prop_the_client_may_not_set_is_ignored_and_answered_succ`, each seen failing first.
   Correction: the earlier "client may not set server props" pick was wrong. In-game check recorded
   unticked on `props.rs` in `src/basic/INDEX.md`; not run.
+- [11-20-2026] (17:21:07) Review fixes on the same branch, each test seen failing first:
+  `take_level_reward` reads its items through `reward::items` as the design said (a merged count
+  past `u32::MAX` is `FAIL`); the resin opening gift of a player still on the born screen is
+  written silently so the born burst carries it, instead of a grant whose notifies reached the
+  client before that burst; the resin comment now credits only `onRefresh` with dropping a closed
+  deadline. In-game checks unchanged and not run.

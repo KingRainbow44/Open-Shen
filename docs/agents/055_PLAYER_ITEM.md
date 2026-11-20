@@ -209,8 +209,9 @@ pub enum ChargeBackError { NoDebt(Currency), DebtOverflow(Currency) }
   the prop notify, so the op's `reason` is not read and the signature takes none). It runs from
   the `ChargeBack { currency, amount, reason }` offline op (015), whose handler is the game's
   `save/offline.rs` `charge_back`, registered by `GameBuilder::stock` next to `AuditResult`: an
-  item id that is no currency, or a refused `charge_back`, parks the op; an `amount` of 0
-  applies and changes nothing, as official `subCoinNegativeOp` skips a zero. 035's admin API
+  item id that is no currency, or a currency that carries no debt (whatever the `amount`), or a
+  refused `charge_back`, parks the op; otherwise an `amount` of 0 applies and changes nothing, as
+  official `subCoinNegativeOp` skips a zero. 035's admin API
   appends it (refunds, and recharge reversals once 064 has any) with `reason` 0.
 - A grant of a currency in debt repays the debt first and adds only the rest to the count
   (official `addHcoin`). The grant still reports and hints the whole count, and its cap check
@@ -1633,3 +1634,6 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   017's material, weapon and artifact rows lack `destroyRule`, a 017 change outside this branch.
   The charge back in-game check moved to the dbgate append, since 035's command is not built;
   recorded unticked on the game's `save/INDEX.md`, not run.
+- [11-20-2026] (17:21:07) Review fixes on the same branch: a `ChargeBack` op of Resin or the
+  Legendary Key with `amount` 0 now parks like any other amount instead of applying (the test
+  `a_charge_back_op_of_an_item_that_carries_no_debt_is_rejected` extended and seen failing first).
