@@ -5,6 +5,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::{self, AvatarCore};
 use open_shen_player_core::basic::daily::{DailyRules, boundaries_crossed};
 use open_shen_player_core::basic::profile::Profile;
+use open_shen_player_core::basic::props::{self, PlayerProp};
 use open_shen_proto::game::{
     Birthday, FriendBrief, FriendOnlineState, GetPlayerSocialDetailReq, GetPlayerSocialDetailRsp,
     ProfilePicture, SocialDetail, SocialShowAvatarInfo,
@@ -173,8 +174,10 @@ pub(crate) fn on_get_social_detail(
 ) {
     let uid = Uid(req.uid);
     if uid == ctx.uid {
+        let mut own = brief(world, ctx.player);
+        own.mp_available = props::prop(world, ctx.player, PlayerProp::IsMpModeAvailable) != 0;
         let own = BriefEntry {
-            brief: brief(world, ctx.player),
+            brief: own,
             online: true,
             ..BriefEntry::default()
         };
@@ -280,6 +283,8 @@ mod tests {
     use open_shen_player_core::basic::profile::{
         Birthday as ProfileBirthday, HeadImage, ProfilePictureId,
     };
+    use open_shen_player_core::basic::props::PlayerProps;
+    use open_shen_player_core::basic::set_prop;
     use open_shen_proto::Packet;
     use open_shen_types::ItemId;
 
@@ -406,6 +411,26 @@ mod tests {
         assert_eq!(detail.show_name_card_id_list, [210_002]);
         assert_eq!(detail.show_avatar_info_list[0].level, 90);
         assert!(!detail.is_show_avatar);
+    }
+
+    #[test]
+    fn the_own_detail_carries_the_players_co_op_availability() {
+        let (mut world, player) = world_with_player();
+        world.entity_mut(player).insert(PlayerProps::default());
+        let own = || GetPlayerSocialDetailReq {
+            uid: UID.0,
+            ..GetPlayerSocialDetailReq::default()
+        };
+
+        set_prop(&mut world, player, PlayerProp::IsMpModeAvailable, 1);
+        on_get_social_detail(&mut world, &ctx(player), own());
+        let open = detail_rsp(&mut world).detail_data.unwrap();
+        set_prop(&mut world, player, PlayerProp::IsMpModeAvailable, 0);
+        on_get_social_detail(&mut world, &ctx(player), own());
+        let closed = detail_rsp(&mut world).detail_data.unwrap();
+
+        assert!(open.is_mp_mode_available);
+        assert!(!closed.is_mp_mode_available);
     }
 
     #[test]

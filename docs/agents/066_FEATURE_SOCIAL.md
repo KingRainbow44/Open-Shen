@@ -401,7 +401,8 @@ without any presence push or node subscription.
 
 ### Profiles of others
 
-- `GetPlayerSocialDetailReq { uid }`: own uid answers from `brief(world, player)`, online; the
+- `GetPlayerSocialDetailReq { uid }`: own uid answers from `brief(world, player)`, online, with
+  `is_mp_mode_available` from player-core's `IsMpModeAvailable` prop; the
   contact from `ContactProfile`, online and a friend; otherwise `Briefs { Detail }` and
   `SocialDetail` filled from the entry (nickname, levels, signature, name card, head image,
   birthday, the shown avatars and name cards, `is_show_avatar`, `is_friend`, `is_in_blacklist`,
@@ -620,7 +621,7 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
 - [x] A head picture id in 036's `PlayerBrief`, so a 7.2 profile picture reaches other players.
 - [x] `FriendBrief.is_mp_mode_available` and `SocialDetail.is_mp_mode_available` of other
   players: from `PlayerBrief.mp_available` (`fillMpBriefData`, `onServerGetSocialDetailReq`).
-- [ ] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
+- [x] `SocialDetail.is_mp_mode_available` of the player's own profile: official reads
   `getMpModeAvailabilty() == 0` on the game; this crate cannot reach `mp_mode_available`, but
   player-core's `prop(.., PlayerProp::IsMpModeAvailable)` now holds it (033), so the own detail
   can read that.
@@ -733,3 +734,8 @@ None.
   brief still computes `mp_mode_available` at each publish, which now includes the co-op blocking
   quests. Test `only_a_published_availability_that_no_longer_holds_has_moved` became
   `a_flip_of_the_stored_availability_marks_the_brief_changed`, seen failing first.
+- [11-20-2026] (13:41:51) Own profile's `SocialDetail.is_mp_mode_available` built on
+  `fix/world-ability-stamina-and-own-mp-detail`: the own detail's brief takes it from
+  player-core's `prop(.., PlayerProp::IsMpModeAvailable)` (official `getMpModeAvailabilty() == 0`).
+  Test `the_own_detail_carries_the_players_co_op_availability`, seen failing on a `todo!()` stub
+  first. In-game check on the `src/profile.rs` entry. Not run in-game.

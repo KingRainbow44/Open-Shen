@@ -391,11 +391,14 @@ outside this crate. Its callers here are the ones official routes through `Avata
   `changeCurStamina` directly, so they never drown;
 - `SceneAvatarStaminaStepReq` (`onSceneAvatarStaminaStepReq`).
 
-Item use calls `changeCurStamina` directly and stays on `change_stamina`. The ability
-`deductStaminaHandler` and the `AbilityCostStaminaMixin` cost (each with `is_force_zero_die` set
-to its `is_swim`), the skill start cost and the GM `changeStamina` also go through
-`Avatar::changeStamina`; they live in world-ability and the console and are not wired here
-(Tasks).
+Item use and the ability `reviveStaminaHandler` call `changeCurStamina` directly and stay on
+`change_stamina`. The ability `deductStaminaHandler` and the `AbilityCostStaminaMixin` cost
+(each with `is_force_zero_die` set to its payload's `is_swim`), the skill start cost
+(`Skill::onSkillStart`) and the GM `changeStamina` also go through `Avatar::changeStamina`, the
+last two with `false`: world-ability's `change_avatar_stamina` (points on an avatar target)
+and the console's persist stamina set (on the current avatar; `change_stamina` without one) call
+this one. A zero mixin or skill start cost still runs the check, as official; a deduction of 0 or
+below is refused before it, as official `deductStaminaHandler` refuses it.
 
 `drown_team`, as official `allAvatarDie`: no current avatar, or one outside a scene, does
 nothing. Each field avatar of the player is set `Dead` with a `ChangeHpContext` holding only the
@@ -972,7 +975,7 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
-- [ ] Route the four other official `Avatar::changeStamina` callers through
+- [x] Route the four other official `Avatar::changeStamina` callers through
   `change_avatar_stamina`: world-ability's `deductStaminaHandler` action and its
   `AbilityCostStaminaMixin` cost (`cost_stamina`), each with its `is_swim` as `force_zero_die`;
   world-ability's skill start cost (`Skill::onSkillStart`) and the console's GM stamina change,
@@ -1343,3 +1346,24 @@ None.
   `LastDeath` as it was (seen failing without the empty-team return), the Tasks item names all
   four other `Avatar::changeStamina` callers, and a relog-after-drowning check is on the
   `props/init.rs` entry. Not run in-game.
+- [11-20-2026] (13:41:51) The four other `Avatar::changeStamina` callers routed through
+  `change_avatar_stamina` on `fix/world-ability-stamina-and-own-mp-detail`, each checked against
+  official 3.4: `deductStaminaHandler` with its `AbilityActionDeductStamina.is_swim`, the
+  `AbilityCostStaminaMixin` cost with its `AbilityMixinCostStamina.is_swim`, the skill start cost
+  and the console's persist stamina set with `false` (on the current avatar, `change_stamina`
+  without one). world-ability's helper now calls world-combat's; `ReviveStamina` stays on
+  `change_stamina`, as official `reviveStaminaHandler` calls `changeCurStamina`. A zero mixin or
+  skill start cost now runs the drown check, as official, where the helper skipped it before.
+  Tests `a_swim_deduction_that_empties_stamina_drowns_the_team`,
+  `a_land_deduction_that_empties_stamina_drowns_nobody`,
+  `a_swim_cost_that_empties_stamina_drowns_the_team`,
+  `a_skill_start_that_empties_stamina_drowns_nobody` and
+  `a_gm_stamina_of_zero_drowns_a_swimming_team`, seen failing on `todo!()` stubs first. In-game
+  check on world-ability's `src/exec/mixins/` entry. Not run in-game.
+- [11-20-2026] (15:40:59) Review fixes on `fix/world-ability-stamina-and-own-mp-detail`: a deduction or
+  mixin cost whose payload does not decode changes no stamina (official stops on a failed
+  `ParseFromString`), tests `a_deduction_whose_payload_did_not_decode_is_refused` and
+  `a_cost_whose_payload_did_not_decode_is_refused` seen failing first; land guards
+  `a_land_cost_that_empties_stamina_drowns_nobody` and `a_gm_stamina_of_zero_on_land_drowns_nobody`
+  added. The console's persist stamina check is unticked again, since its code changed. 034, 045
+  and the indexes now name `change_avatar_stamina`.

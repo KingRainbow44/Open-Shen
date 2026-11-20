@@ -216,7 +216,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
   `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
-  for the motion change, swim dash tick and step costs) drowns the team (`drown_team`) when a
+  for the motion change, swim dash tick and step costs here, and world-ability's ability costs and
+  the console's GM stamina set outside) drowns the team (`drown_team`) when a
   swimming avatar's stamina reaches zero, or any avatar's with `force_zero_die`.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.

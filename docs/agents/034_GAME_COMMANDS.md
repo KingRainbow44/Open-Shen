@@ -605,8 +605,9 @@ currency prop above the held count grants the difference on its virtual item thr
 `Rejected` with the bag's code; Genesis (`PLAYER_MCOIN`) refuses to rise (`FAIL`), since `grant`
 never adds it. A debt prop (`PLAYER_WAIT_SUB_*`) writes player-core's `CurrencyDebt` through
 `item::set_debt`. `CUR_PERSIST_STAMINA` moves by the difference through world-combat's
-`change_stamina` (official GM `STAMINA` calls `Avatar::changeStamina`), so it stops at the
-stamina limit; `CUR_TEMPORARY_STAMINA`, which no official path sets, is written as given through
+`change_avatar_stamina` on the current avatar (`force_zero_die` false, as official GM `STAMINA`
+calls `Avatar::changeStamina`; `change_stamina` when there is no current avatar), so it stops at
+the stamina limit and a swimming team at 0 drowns; `CUR_TEMPORARY_STAMINA`, which no official path sets, is written as given through
 `set_temporary_stamina`. The reply reads the prop back, so a capped or repaid value shows.
 `GmInvincible` is a runtime marker on the player entity (not saved, so off after a relog); 042's
 `change_hp` refuses damage to every avatar of a player that carries it, so an avatar added under
@@ -1001,3 +1002,6 @@ None.
 - [11-20-2026] (07:38:23) Second review fix on `feat/game-console-quest-heal`: the comment on
   `args.rs`'s `lookup` no longer claims every listed id resolves when typed back, since a main
   with no sub quests is listed as `main <id>`. No behaviour change.
+- [11-20-2026] (15:40:59) `CUR_PERSIST_STAMINA` now moves through world-combat's `change_avatar_stamina` on
+  the current avatar (043), so a swimming team set to 0 drowns; its in-game check in
+  `console/INDEX.md` is unticked until it is run again.

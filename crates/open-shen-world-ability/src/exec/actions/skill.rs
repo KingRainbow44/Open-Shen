@@ -50,7 +50,7 @@ pub(super) fn avatar_skill_start(
     };
 
     let ratio = eval(world, ctx, &action.type_name, &params.cost_stamina_ratio);
-    change_avatar_stamina(world, avatar, -(skill.cost_stamina * ratio));
+    change_avatar_stamina(world, avatar, -(skill.cost_stamina * ratio), false);
     if skill.cost_elem_val > NO_ENERGY_COST {
         clear_energy(world, avatar);
     }
@@ -85,7 +85,7 @@ mod tests {
     use open_shen_world_combat::FightProps;
 
     use super::*;
-    use crate::exec::actions::stamina::testing::{full_stamina, stamina};
+    use crate::exec::actions::stamina::testing::{alive, drowned, full_stamina, stamina};
     use crate::exec::testing::{Stage, action, on_added};
     use crate::testing::{BURST_SKILL, STAMINA_SKILL};
 
@@ -147,5 +147,19 @@ mod tests {
         assert_eq!(stamina(&mut stage), 24_000);
         stage.invoke(avatar, id, on_added(3), None, AbilityData::default());
         assert_eq!(stamina(&mut stage), 24_000 - 1_000);
+    }
+
+    #[test]
+    fn a_skill_start_that_empties_stamina_drowns_nobody() {
+        let mut stage = Stage::new(&BASE);
+        full_stamina(&mut stage);
+        alive(&mut stage);
+        let avatar = stage.avatar;
+        let id = stage.ability(avatar, vec![(on_added(1), start(STAMINA_SKILL, 12.0))], &[]);
+
+        stage.invoke(avatar, id, on_added(1), None, AbilityData::default());
+
+        assert_eq!(stamina(&mut stage), 0);
+        assert!(!drowned(&stage));
     }
 }
