@@ -104,6 +104,7 @@ pub struct WorldFacts {
     pub in_own_world: bool,
     pub is_host: bool,
     pub in_dungeon: bool,
+    pub world_mp: bool,        // a home world, or a world in `WorldMode::Multi`
 }
 /// World resource: every avatar on the field, all players, from 041's `OnField`.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -113,6 +114,8 @@ pub struct FieldAvatars(pub Vec<Entity>);
 Defaults before the first write: own world, one player, host, scene 0, so single-player logic
 works in tests without a world. The seam never removes `WorldFacts`: when co-op ends it writes
 `players: 1`, since 054's pause follows `Changed<WorldFacts>` and a removal would go unseen.
+`in_mp()` is official `PlayerMpComp::isInMpMode`: `world_mp`, more than one player, or not in
+one's own world.
 
 ### Team presets (`team/mod.rs`, `presets.rs`)
 
@@ -691,7 +694,7 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Tasks
 
 - [ ] 017 rows for resonance, map area, dungeon, dungeon entry and the constants above.
-- [ ] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
+- [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
   custom team requests and `CustomTeamListNotify` once their messages are in base.
@@ -919,3 +922,7 @@ None.
   `set_map_area(.., MapAreaState)` is `change_map_area(world, player, area: u32, open: bool) ->
   bool` (a row needed, notified even when unchanged); `set_points_hidden(world, player, scene,
   &[PointId], PointVisibility)` sits beside `set_point_hidden`.
+- [11-20-2026] (16:32:47) From 032 (`feat/game-seam-world-facts`): the seam's `facts.rs` now
+  writes `WorldFacts` and `FieldAvatars`; `FieldAvatars` follows world-scene's `SceneTeamChanged`
+  (and `SceneInitFinished`), not `ActiveTeamChanged` or `CurrentAvatarChanged`. `WorldFacts`
+  gained `world_mp`, folded into `in_mp()`, so a home owner or a matched host alone reads co-op.

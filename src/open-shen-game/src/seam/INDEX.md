@@ -57,9 +57,11 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `facts.rs`: The fact writer for player-core's `WorldFacts` (player count, own world, host,
-  scene, dungeon) and `FieldAvatars`, rewritten for every player on `Spawned`, `EnteredScene`,
-  `LeftScene`, `SceneTeamChanged`, `PlayerJoinedWorld` and `PlayerLeftWorld`, written only when
-  changed and never removed.
+  scene, dungeon, world mp mode) and `FieldAvatars`, rewritten for every player on `Spawned`,
+  `EnteredScene`, `LeftScene`, `SceneTeamChanged`, `SceneInitFinished`, `PlayerJoinedWorld`,
+  `PlayerLeftWorld` and after `set_world_mp_mode`, written only when changed and never removed.
+  - [ ] **In-game:** as host with four avatars on the team, accept a guest; after the host's jump
+    in place, the elemental resonance shown matches the host's avatars left on the field.
   - [ ] **In-game:** with accounts A and B, host B accepts guest A into B's world; A's party UI
     shows the co-op team (two avatars each), and A's and B's Paimon menus open without pausing
     the in-world clock.

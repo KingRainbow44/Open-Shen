@@ -227,7 +227,7 @@ build without them does not name their types. The runtime `has` check, against t
 `PLUGIN.name` constant, covers a plugin compiled in but left out with `GameBuilder::without`. The
 builder adds `game-seam` after every logic plugin, so `has` sees them all and seam subscribers
 run after same-side subscribers (020 registration order). A crossing whose plugins are absent is
-skipped and listed once at `debug!` (agent). Only the game crate may name both a world type and a
+skipped silently (agent; no `debug!` listing). Only the game crate may name both a world type and a
 player or feature type; every function below lives here for that reason.
 
 The plugin also registers the `InfoHooks::team_avatar` hook 041 asks for: it fills
@@ -252,8 +252,10 @@ event that crosses and is not here is a defect, and a new one is added here with
 - `SceneTeamChanged { uid }` (041): `facts::refresh` (`FieldAvatars`).
 - `TransPointUnlocked { uid, scene_id, point_id }` (world-scene, 041): player-core
   `scene_progress::record_point`, quest `UnlockTransPoint` trigger.
-- `SceneInitFinished { uid, scene_id }` (041): player-core `team::notify_counters(world, player)`
-  (057), so its counter notifies precede `SceneInitFinishRsp`.
+- `SceneInitFinished { uid, scene_id }` (041): `facts::refresh` (`FieldAvatars`; a same-scene
+  entry raises no `EnteredScene`, yet `join_scene` may shrink the field), then player-core
+  `team::notify_counters(world, player)` (057), so its counter notifies precede
+  `SceneInitFinishRsp`.
 - `LeftQuestSceneRange { uid, quest }` (039): quest `LEAVE_SCENE_RANGE` content (059).
 - `SpeedKick { uid }` (039, only with `[game.world.speed_check] kick = true`): `defer` (030)
   into 031's `leave_world` with `LeaveReason::Kick(CloseReason::CheckMoveSpeed)` (13), as the
@@ -602,14 +604,17 @@ world through `WorldReads`, mechanism 8, so the `QuestFacts` rows below are not 
 - `QuestFacts`' leaf and clock fields (058): the activity, city, reputation, aranara, GCG and
   `game_minutes` writers in the route table above.
 - `WorldFacts` and `FieldAvatars` (057): `facts::refresh` on `Spawned`, `EnteredScene`,
-  `LeftScene`, `SceneTeamChanged` (041) and 033's `PlayerJoinedWorld` and `PlayerLeftWorld`,
-  rewriting every player of the world and writing only what changed. `players` is the world's
+  `LeftScene`, `SceneTeamChanged`, `SceneInitFinished` (041), 033's `PlayerJoinedWorld` and
+  `PlayerLeftWorld`, and a direct call after 033's `set_world_mp_mode` turns the world multi (no
+  event carries that change), rewriting every player of the world and writing only what changed. `players` is the world's
   `PlayerIndex` count, `in_own_world` and `is_host` that the world owner is this player (every
   scene's `SceneRoot.owner` is the world owner), `scene_id` and `in_dungeon` from
   `ScenePresence`, kept from the last scene while a player is between scenes. `FieldAvatars` is
-  every player's `on_field` avatars in slot order, players by uid. The world's `WorldMode` is not
-  a fact: 033 turns it to multi only when a guest arrives and back to single when the last one
-  leaves, so it follows `players`.
+  every player's `on_field` avatars in slot order, players by uid. `world_mp` is the world's own
+  flag, official `HomeWorld::isInMpMode` (always) and `PlayerWorld::isInMpMode` (the mode): a home
+  world, or a `WorldMode::Multi` world. `in_mp()` is official `PlayerMpComp::isInMpMode`:
+  `world_mp`, more than one player, or not the world owner. A matched host alone in a world
+  `set_world_mp_mode` turned multi, and a home owner alone, both read co-op.
 - `MatchFacts` (071): `match_facts` from `EnteredScene` (`in_dungeon`) and 033's
   `PlayerJoinedWorld` and `PlayerLeftWorld` (`world_host`, `world_members`, host first).
 
@@ -1091,12 +1096,17 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `QuestFacts` rows, not built); for `WorldFacts` and `FieldAvatars`, on a bare world:
   `a_lone_owner_gets_single_player_facts`, `a_guest_puts_both_players_in_co_op`,
   `the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts`,
+  `a_home_owner_alone_is_in_co_op`, `a_lone_host_in_a_multiplayer_world_is_in_co_op`,
   `a_dungeon_scene_sets_in_dungeon`, `a_player_between_scenes_keeps_its_last_scene_facts`,
   `unchanged_facts_and_field_are_not_rewritten`,
   `field_avatars_list_every_players_field_in_slot_order`; through the routes:
   `entering_a_dungeon_reaches_the_facts_through_the_route`,
   `a_guest_leaving_the_world_returns_the_host_to_single_player`,
-  `a_guest_arriving_resumes_the_hosts_paused_clock`.
+  `a_spawned_guest_resumes_the_hosts_paused_clock`,
+  `a_scene_team_change_reaches_the_field_through_the_route`,
+  `leaving_a_scene_drops_the_players_field_through_the_route`,
+  `a_same_scene_entry_updates_the_field_on_scene_init_finished`,
+  `matching_a_lone_host_into_multiplayer_puts_it_in_co_op`.
 - `intents.rs`: `an_intent_for_an_unknown_guid_is_dropped`,
   `every_seam_intent_has_exactly_one_executor` (builds the stock registry),
   `a_gcg_start_match_refused_by_check_can_match_never_calls_multi`,
@@ -1199,7 +1209,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [x] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
   - [ ] `SceneUnlockFacts` waits for 057's `SceneLocked` and `SceneUnlocked` events; `MatchFacts`
-    for 071; the `QuestFacts` rows are not built (mechanism 8 replaced them).
+    for 071; `ActiveParentQuests` (040, 058) has no writer yet; the `QuestFacts` rows are not
+    built (mechanism 8 replaced them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
 - [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
@@ -1607,3 +1618,11 @@ None.
   matched multi world reads single where official `isInMpMode` reads co-op; home worlds raise no
   leave event, so a visitor leaving a home keeps the owner's `players` until the next refresh
   (home visits are not built).
+- [11-20-2026] (16:32:47) Review fixes on `feat/game-seam-world-facts`: 057's `WorldFacts` gains
+  `world_mp` (a home world, or a `WorldMode::Multi` world) and `in_mp()` folds it in as official
+  `PlayerMpComp::isInMpMode`, so the earlier known gap is closed: `set_world_mp_mode` calls
+  `facts::refresh` after turning the world multi, and a matched host alone, or a home owner alone,
+  reads co-op. `facts::refresh` also follows `SceneInitFinished`, so a same-scene entry that shrinks
+  the field updates `FieldAvatars`. Unit tested: both new `world_mp` cases on a bare world, and
+  the `SceneTeamChanged`, `LeftScene`, `SceneInitFinished` and `set_world_mp_mode` paths through
+  the registry. The skipped-crossing `debug!` listing is dropped from the design (agent pick).
