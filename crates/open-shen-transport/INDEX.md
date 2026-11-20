@@ -14,8 +14,8 @@ the `Broker` handle and its NATS, hub and in-process backends.
   prop, kick, online count, announce, mail, custom, godmode so far), `AdminErrorCode`,
   `AdminCommandReq/Rsp`, `RunCommandReq/Rsp`, `ServerAnnounce`.
 - `proto/dbgate.proto`: Dbgate's operations: uid lookup, player, block and home loads and saves,
-  offline ops and their dead-letter list, find, import, bans and deletes, wish history, multi's
-  `MultiBlob` records.
+  offline ops and their dead-letter list, find, uid exists, import, bans and deletes, wish
+  history, multi's `MultiBlob` records.
 - `proto/envelope.proto`: `Envelope` (sender, trace id, uid, reply status, error) and
   `ReplyStatus`.
 - `proto/game.proto`: Game to game co-op messages: `MpApplyReq/Rsp` with `ApplyKind` and

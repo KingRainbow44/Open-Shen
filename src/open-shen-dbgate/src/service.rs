@@ -16,9 +16,9 @@ use open_shen_transport::proto::{
     ImportPlayerRsp, ListDeadOfflineOpsReq, ListDeadOfflineOpsRsp, ListGachaRecordsReq,
     ListGachaRecordsRsp, ListOfflineOpsReq, ListOfflineOpsRsp, LoadBlocksReq, LoadBlocksRsp,
     LoadHomeReq, LoadHomeRsp, LoadMultiBlobsReq, LoadMultiBlobsRsp, LoadPlayerReq, LoadPlayerRsp,
-    ParkOfflineOpReq, ParkOfflineOpRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq, SaveHomeRsp,
-    SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp, TrimOfflineOpsReq,
-    TrimOfflineOpsRsp, UidReq, UidStandingRsp,
+    ParkOfflineOpReq, ParkOfflineOpRsp, PlayerExistsRsp, SaveBlocksReq, SaveBlocksRsp, SaveHomeReq,
+    SaveHomeRsp, SaveMultiBlobReq, SaveMultiBlobRsp, SavePlayerReq, SavePlayerRsp,
+    TrimOfflineOpsReq, TrimOfflineOpsRsp, UidReq, UidStandingRsp,
 };
 use open_shen_transport::{
     Broker, BrokerError, Context, Delivery, FailStatus, QueueGroup, Request, Responder, Rpc,
@@ -195,6 +195,14 @@ pub(crate) async fn subscribe(
             ADMIN_OR_MULTI,
             &dbgate::PLAYER_FIND,
             find_player,
+        )
+        .await?;
+    listeners
+        .add(
+            "player.exists",
+            MULTI,
+            &dbgate::PLAYER_EXISTS,
+            player_exists,
         )
         .await?;
     listeners
@@ -834,6 +842,18 @@ fn find_player(
             retcode: SUCC,
             players: found.into_iter().map(convert::found_player).collect(),
             ..FindPlayerRsp::default()
+        })
+    }))
+}
+
+fn player_exists(shared: &Shared, req: UidReq) -> Result<Planned<PlayerExistsRsp>, InvalidRequest> {
+    let uid = convert::uid(req.uid)?;
+    let store = Arc::clone(&shared.store);
+    Ok(Planned::new(shared.unkeyed(), async move {
+        Ok(PlayerExistsRsp {
+            retcode: SUCC,
+            exists: store.player_uid_exists(uid).await?,
+            ..PlayerExistsRsp::default()
         })
     }))
 }

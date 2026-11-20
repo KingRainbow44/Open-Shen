@@ -95,6 +95,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `open-shen` binary starts multi in its `Services` stage, after dbgate and before the game,
   when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
   every multi service.
+- Broker subject `R.dbgate.player.exists`.
 
 ### Removed
 
