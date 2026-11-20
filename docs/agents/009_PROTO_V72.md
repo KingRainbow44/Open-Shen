@@ -811,3 +811,45 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   (`overrides.json`, source AstaPS, which holds a `MonsterRoute` there; the 7.2 `SceneMonsterInfo`
   has no route field). Not read from the 7.2 client. Golden test
   `v72_scene_entity_ai_info_carries_the_monster_route_at_9`.
+- [11-19-2026] (22:23:51) Third static client recovery, for the requests the 7.2 client sends
+  that the gate logged as undecodable and for the social, profile, shop and tower requests. Each
+  class is named by its cmd id getter and by its senders: the sending class's method set and the
+  callers of the sending method match the 6.7 client's sender of the named message. Fields come
+  from the writer's tags and from field names shared with mapped messages. Every value is an
+  `overrides.json` entry with a golden test seen failing first; the new in-game checks are
+  unticked in `v72/INDEX.md`.
+  - Social: `AskAddFriendReq` 29876, `DeleteFriendReq` 29990, `AddBlacklistReq` 27219 and
+    `RemoveBlacklistReq` 20093 with `target_uid` (4, 7, 7, 1); `GetPlayerAskFriendListReq`
+    21795, `GetPlayerBlacklistReq` 20276, `GetRecentMpPlayerListReq` 3402 and
+    `GetChatEmojiCollectionReq` 27745, all empty; `UpdatePlayerShowAvatarListReq` 21087 (list 4,
+    `is_show_avatar` 15); `PlayerReportReq` 27416 (content 10, module name 2, uid 5, subtype 4,
+    module id 14, reason 15). The pushes were already mapped.
+  - `GetPlayerFriendListReq` moves from 20856 to 1684: the class on 20856 is sent by the map
+    module, where the 6.7 client sends `GetMapMarkTipsReq`, which now takes 20856.
+  - Profile: base `SetPlayerHeadImageReq` gains `profile_picture_id` (2, lock blessed), v72 maps
+    the request to 22526 with it at 3; `GetAllUnlockNameCardReq` 812. The other profile requests
+    were already mapped.
+  - Shop: `GetShopReq` 8825 (`shop_type` 12) and `GetShopmallDataReq` 27698, the empty request the
+    shop button sends.
+  - Tower: `TowerAllDataReq` 22477 (`is_interact` 7), `TowerEnterLevelReq` 24552
+    (`enter_point_id` 4) and `TowerSurrenderReq` 5339.
+  - Logged ids: 20353 `SetOpenStateReq` (key 11, value 14), the tutorial popup candidate; 2375
+    `PathfindingEnterSceneReq`, 6191 `ToTheMoonEnterSceneReq`, 2330 `ObstacleModifyNotify`, 868
+    `ClientAIStateNotify` (entity 2, tactic 1), 8137 `GetAreaExplorePointReq`, 6912
+    `GetDailyDungeonEntryInfoReq`, 29386 `GetInvestigationMonsterReq`, 29401
+    `GetCityReputationMapInfoReq`.
+  - Not mapped: 6949 (a widget request, `GetWidgetSlotReq` or the quick slot list, not told apart),
+    9775 and 4111 (avatar requests base lacks), 3486 (map module, no unique match), 1724 (one entity
+    id; `SceneEntityDrownReq` matches one caller of three), 9194 and 23630 (no 6.7 counterpart), and
+    the lobby ids 1591, 4918, 4639 and 5315. `TowerRecordHandbookReq` has no 6.7 name to match.
+    `ProfilePictureChangeNotify` was not found: no 7.2 message holds a lone `ProfilePicture`.
+    `GetProfilePictureDataRsp`, which base lacks, is 27386 with `retcode` at 12 as AstaPS has it,
+    its list at 5 or 14; AstaPS's 21795 for the request is not taken, since the friend page and both
+    red point holders send 21795 exactly where the 6.7 client sends `GetPlayerAskFriendListReq`. The
+    red point holders' other empty request, 23169, is new since 6.7 and unnamed. The tower fields
+    7.2 lacks (`TowerAllDataRsp` daily, skip and record counts, `TowerCurLevelRecord` floor and
+    level, `TowerLevelEndNotify` and `TowerLevelStarCondData`) are unique to their classes and were
+    not read; the `ObstacleModifyNotify` remove list and the tower and pathfinding version fields
+    are not told apart from their siblings.
+  - Gap summary: 1182 of 1733 base commands have a 7.2 cmd id; 1158 base fields absent (the new
+    messages bring their unmapped base fields); other counts unchanged.
