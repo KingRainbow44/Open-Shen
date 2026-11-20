@@ -2144,3 +2144,45 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   first. Not changed here: `on_member_died` and `record_left` still record deaths outside the
   current suite (plan 049's recorded choice), and `spawn_by_config` still keeps the record for
   `ScriptLib.CreateMonster` and `CreateGadget`.
+- [11-20-2026] (06:35:46) Dead record design on `fix/world-group-dead-record-gate`, each official
+  3.4 `Group`: `records::record_deleted(world, from)` (official `addDeletedEntityRecord`) puts a
+  monster or gadget in `GroupRecords::dead` only when `isInitConfigId` holds: the script has a
+  non-zero `init_config.suite` and the group's current suite (`SuiteState::main`, a flow group's
+  disk number indexing `script.suites` as official) lists the config. `on_member_died` (kills)
+  and 048's `gadget::record_left` (removals) both go through it. One-off records stay ungated,
+  as official `onGroupMonsterDieEvent` and `onGroupGadgetDieEvent` record any script one-off.
+  The group clear still reads the living monsters, not the records (official
+  `getMonsterCount`), so a `kill_extra_suite` death clears the group unrecorded. Every
+  successful spawn in `spawn.rs`'s shared `build` drops the member's dead record (official
+  `createMonster` and `createGadget` call `removeDeletedEntityRecord`), which covers
+  `spawn_by_config` and `spawn_member_with_values`, and `refresh_all_monsters` loses its own
+  helper and its current-suite filter on the dead records (official `refreshDeletedMonster` has
+  none). Tests: `a_monster_killed_by_kill_extra_suite_is_not_recorded_and_still_clears_the_group`
+  (was `..._is_recorded_and_clears_the_group`),
+  `a_oneoff_killed_outside_the_current_suite_keeps_only_its_oneoff_record`,
+  `a_spawn_drops_the_members_dead_record` (both spawn paths),
+  `a_gadget_leaving_outside_the_current_suite_is_not_recorded` (world-gadget).
+- [11-20-2026] (06:45:52) Dead record gate built as designed above; the four tests seen failing
+  first. This supersedes the 05:48:12 entry's "not changed here" list and the recording rule
+  under "Deaths and records": a death or removal outside the current suite leaves no dead record,
+  so re-adding an extra suite brings its killed monsters back, and `ScriptLib.CreateMonster`,
+  `CreateGadget` and tide spawns drop the record of what they recreate. In-game checks on
+  `records.rs` and `spawn.rs` in the crate index, unticked.
+- [11-20-2026] (06:59:42) Review fixes on `fix/world-group-dead-record-gate`. An extra suite
+  restored at load now brings back only its triggers, regions and NPCs (`suite::restore_extra`); its
+  monsters come from `persistent_extra` and its gadgets from 048's saved parts, as official
+  `initEntity` creates only the main suite plus the saved live members. Without this, an extra-suite
+  monster killed before an unload, now unrecorded, came back at the next load. A live non-persistent
+  extra-suite gadget is gone after a reload, as official. Tests
+  `an_extra_suite_monster_killed_before_an_unload_stays_dead_at_load`, 048's
+  `an_extra_suite_comes_back_at_load_with_its_saved_gadgets_only` and
+  `refresh_all_monsters_passes_over_a_dead_one_off_to_the_next_dead_monster` (the `MONSTERS`
+  fixture's one-off key corrected to `isOneoff`), each seen failing first. Open divergence: official
+  `Group::delEntity` records every disappearance of a current-suite member, so
+  `RemoveEntityByConfigId` and the other `DeathKind::Removed` paths leave a dead record there; here
+  only kills and 048's `record_left` record.
+- [11-20-2026] (07:13:04) Review fixes on `fix/world-group-dead-record-gate`: load step 3's
+  `cleanBin` also clears `SuiteState::extra`, as official `cleanBin` drops `trigger_map_`.
+  Without it, a load that switched suite restored a saved extra suite's triggers, regions and
+  NPCs while its monsters and gadgets, whose saves `cleanBin` had just dropped, never came back.
+  Test `a_load_onto_another_suite_drops_the_extra_suites`, seen failing first.

@@ -316,19 +316,50 @@ pub(crate) fn create(world: &mut World, group: Entity, suite: u32) {
         }
         return;
     }
-    let Some(suite_config) = suite_script(&script, suite) else {
+    let kinds = [
+        MemberKind::Monster,
+        MemberKind::Gadget,
+        MemberKind::Region,
+        MemberKind::Npc,
+    ];
+    create_kinds(world, group, &script, suite, &kinds);
+}
+
+/// Load only: an extra suite's monsters and gadgets come from the save, as official `initEntity`.
+pub(crate) fn restore_extra(world: &mut World, group: Entity, suite: u32) {
+    let Some(script) = world.get::<Group>(group).map(|held| held.script.clone()) else {
         return;
     };
-    add_triggers(world, group, &script, suite);
-    let lists = [
-        (MemberKind::Monster, &suite_config.monsters),
-        (MemberKind::Gadget, &suite_config.gadgets),
-        (MemberKind::Region, &suite_config.regions),
-        (MemberKind::Npc, &suite_config.npcs),
-    ];
-    for (kind, configs) in lists {
+    create_kinds(
+        world,
+        group,
+        &script,
+        suite,
+        &[MemberKind::Region, MemberKind::Npc],
+    );
+}
+
+fn create_kinds(
+    world: &mut World,
+    group: Entity,
+    script: &GroupScript,
+    suite: u32,
+    kinds: &[MemberKind],
+) {
+    let Some(suite_config) = suite_script(script, suite) else {
+        return;
+    };
+    add_triggers(world, group, script, suite);
+
+    for kind in kinds {
+        let configs = match kind {
+            MemberKind::Monster => &suite_config.monsters,
+            MemberKind::Gadget => &suite_config.gadgets,
+            MemberKind::Region => &suite_config.regions,
+            MemberKind::Npc => &suite_config.npcs,
+        };
         for config in configs {
-            spawn_missing(world, group, &script, kind, *config, None);
+            spawn_missing(world, group, script, *kind, *config, None);
         }
     }
 }
@@ -864,10 +895,7 @@ fn no_such_suite(group: GroupId, suite: u32) -> GroupError {
     GroupError::NoSuchSuite { group, suite }
 }
 
-pub(crate) fn suite_script(
-    script: &GroupScript,
-    suite: u32,
-) -> Option<&open_shen_lua::SuiteScript> {
+pub fn suite_script(script: &GroupScript, suite: u32) -> Option<&open_shen_lua::SuiteScript> {
     let index = usize::try_from(suite.checked_sub(1)?).ok()?;
     script.suites.get(index)
 }

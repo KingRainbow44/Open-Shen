@@ -16,7 +16,7 @@ use open_shen_world_group::group::FromGroup;
 use open_shen_world_group::load::GroupLoadConfig;
 use open_shen_world_group::member;
 use open_shen_world_group::records::{
-    DeathKind, GroupRecords, on_member_died, record_oneoff_death,
+    DeathKind, on_member_died, record_deleted, record_oneoff_death,
 };
 use open_shen_world_group::spawn::SpawnSpec as MemberSpec;
 use open_shen_world_group::spawn::{RemoveMode, SpawnError as GroupSpawnError};
@@ -432,15 +432,13 @@ pub(crate) fn remove_member(world: &mut World, entity: Entity, mode: RemoveMode)
     despawn_entities(world, &[entity], DIE);
 }
 
-/// Out of its group and dead until a refresh, as official `Group::delEntity`, with no event.
+/// Out of its group, no event, and dead until a refresh if in the suite, as `Group::delEntity`.
 pub(crate) fn record_left(world: &mut World, entity: Entity) {
     let Some(from) = world.get::<FromGroup>(entity).copied() else {
         return;
     };
     on_member_died(world, entity, from, DeathKind::Removed);
-    if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
-        records.dead.insert((from.kind, from.config_id));
-    }
+    record_deleted(world, from);
 }
 
 /// Records the death and raises `ANY_GADGET_DIE` naming `killer`; the entity may be gone.
@@ -961,6 +959,27 @@ mod tests {
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         assert!(records.dead.is_empty());
         assert!(records.oneoff_dead.is_empty());
+    }
+
+    #[test]
+    fn a_gadget_leaving_outside_the_current_suite_is_not_recorded() {
+        let source = format!(
+            "gadgets = {{ {{ config_id = 1, gadget_id = {PLAIN}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, {{ gadgets = {{ 1 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        open_shen_world_group::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        let gadget = harness.gadget(group, 1).unwrap();
+
+        record_left(&mut harness.world, gadget);
+
+        assert_eq!(harness.gadget(group, 1), None);
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert!(records.dead.is_empty());
     }
 
     #[test]

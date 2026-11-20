@@ -100,7 +100,7 @@ pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), Grou
         })?;
 
     fill_monsters_hp(world, group);
-    respawn_first_dead_monster(world, group, &in_suite);
+    respawn_first_dead_monster(world, group);
 
     for monster in &script.monsters {
         let config = monster.config_id;
@@ -108,7 +108,7 @@ pub fn refresh_all_monsters(world: &mut World, group: Entity) -> Result<(), Grou
         if in_suite.contains(&config) || alive {
             continue;
         }
-        if let Err(error) = create_monster(world, group, config) {
+        if let Err(error) = spawn_by_config(world, group, MemberKind::Monster, config) {
             warn!(
                 "group {} monster refresh skipped {config}: {error}",
                 script.id
@@ -136,37 +136,22 @@ fn fill_monsters_hp(world: &mut World, group: Entity) {
 }
 
 /// Official `refreshDeletedMonster` leaves its loop after one respawn, so only the first returns.
-fn respawn_first_dead_monster(world: &mut World, group: Entity, in_suite: &[ConfigId]) {
+fn respawn_first_dead_monster(world: &mut World, group: Entity) {
     let Some(records) = world.get::<GroupRecords>(group) else {
         return;
     };
-    // Official records only current-suite deaths; ours keep every death, so filter here.
     let first = records
         .dead
         .iter()
-        .find(|key| {
-            key.0 == MemberKind::Monster
-                && in_suite.contains(&key.1)
-                && !records.oneoff_dead.contains_key(key)
-        })
+        .find(|key| key.0 == MemberKind::Monster && !records.oneoff_dead.contains_key(key))
         .copied();
     let Some((_, config)) = first else {
         return;
     };
 
-    if let Err(error) = create_monster(world, group, config) {
+    if let Err(error) = spawn_by_config(world, group, MemberKind::Monster, config) {
         warn!("dead monster {config} not respawned: {error}");
     }
-}
-
-/// Official `Group::createMonster`, which always drops the monster's dead record.
-fn create_monster(world: &mut World, group: Entity, config: ConfigId) -> Result<(), GroupError> {
-    spawn_by_config(world, group, MemberKind::Monster, config)?;
-    if let Some(mut records) = world.get_mut::<GroupRecords>(group) {
-        records.dead.remove(&(MemberKind::Monster, config));
-    }
-
-    Ok(())
 }
 
 /// `ScriptLib.RemoveEntityByConfigId` and `KillEntityByConfigId`.
@@ -415,7 +400,7 @@ end
 monsters = {
     { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
     { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
-    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, is_oneoff = true },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
     { config_id = 4, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
 }
 init_config = { suite = 1 }
@@ -460,6 +445,31 @@ suites = { { monsters = { 1, 2, 3 }, rand_weight = 100 } }
         let records = harness.world.get::<GroupRecords>(group).unwrap();
         let dead: Vec<_> = records.dead.iter().map(|(_, config)| config.0).collect();
         assert_eq!(dead, [2, 3]);
+    }
+
+    const ONEOFF_FIRST: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+    { config_id = 3, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 1, 2, 3 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn refresh_all_monsters_passes_over_a_dead_one_off_to_the_next_dead_monster() {
+        let (mut harness, scene) = harness(&[(7, POS, ONEOFF_FIRST)], &[]);
+        let group = harness.load(scene, 7);
+        for config in [1, 2, 3] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        refresh_all_monsters(&mut harness.world, group).unwrap();
+        harness.settle();
+
+        assert_eq!(monsters_alive(&harness, group), [2]);
     }
 
     const OUTSIDE_FIRST: &str = r#"

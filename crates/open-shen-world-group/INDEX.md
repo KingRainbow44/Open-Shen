@@ -15,7 +15,7 @@ and the save parts.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
 - `src/api.rs`: `find_group`, `find_or_load_group`, `member`, `spawn_by_config`,
-  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite
+  `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead
   monster back, the monsters outside the suite spawned), `remove_by_config`, `notify_lua`, the dead group calls, `is_group_registered`, the functions
   053 and 032 call.
 - `src/challenge/`: Group challenges (plan 047), official `ChallengeComp`; see its index.
@@ -40,7 +40,8 @@ and the save parts.
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
-  changes the saved suite or finds it gone), `unload_group`, `clear_group_bin` (official
+  changes the saved suite or finds it gone, which also drops the saved extra suites),
+  `unload_group`, `clear_group_bin` (official
   `clearGroupBin`, also what an `UnregisterCleared` group's unload does; no save stores such a
   group), the unload pass, dropping a despawning scene's groups from 039's `despawning` hook
   (the pass sweeps any left over), the seeds or block store choice, the chunk of a group loaded while Lua runs (loaded in
@@ -81,7 +82,7 @@ and the save parts.
   `collect_dirty_blocks`, `GroupSeeds`, `snapshot_groups`, `load_instance_groups`,
   `reset_instance_groups` (unsaved unloads, fresh reloads, the scene's dead groups recovered), the
   flow group save, and the saved live monsters (pool tide monsters left out, as official
-  `toBin`) respawned outside the suite at load.
+  `toBin`) respawned outside the main suite at load, extra suites' monsters included.
   - [ ] **In-game:** a group script creates a monster outside its suites with `CreateMonster`
     (a camp's reinforcement wave); walk away until the group unloads and come back; the created
     monster is there again unless it was killed.
@@ -104,8 +105,12 @@ and the save parts.
 - `src/proto.rs`: Generated `open_shen.world_group` messages.
 - `src/records.rs`: `GroupRecords` (with the replaceable flag and version), `replaceable`
   (official `isGroupReplaceable`'s save and entry rule; an applied entry stores its version + 1,
-  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_oneoff_death`,
-  `group_cleared`.
+  as `loadGroupFromContext`), `DeathKind`, `on_member_died`, `record_deleted` (official
+  `addDeletedEntityRecord`: only a current-suite monster or gadget stays dead),
+  `record_oneoff_death`, `group_cleared`.
+  - [ ] **In-game:** at a camp whose script adds a monster suite as an extra suite again once its
+    monsters die (a wave camp), kill a wave and let the script add it again; its monsters appear
+    again.
 - `src/region.rs`: `ScriptRegion` containment per shape, `RegionMembers`, `PlayerControlled`,
   `update_regions` for current avatars and player-controlled entities, reload regions.
   - [ ] **In-game:** step into the start region of a seelie; it starts moving along its route.
@@ -121,10 +126,18 @@ and the save parts.
   startup `Vm` and its forks.
 - `src/spawn.rs`: `SpawnSpec`, `SpawnSource` (pool tide monsters included), `MemberBuilders` (048's seam, with gadget state
   get and set), `spawn_member`, `spawn_member_with_values` (server global values seeded before
-  the appear), `remove_member`; regions are built here.
+  the appear), `remove_member`; regions are built here. Every spawn drops the member's dead
+  record, as official `createMonster` and `createGadget`.
+  - [ ] **In-game:** at a group whose script recreates a killed suite monster with
+    `CreateMonster`, kill it, let the script bring it back, then walk away until the group
+    unloads and return; the monster is there again.
 - `src/suite.rs`: `SuiteState`, `refresh_suite_index`, `refresh`, `set_suite`, suite creation,
-  extra suites, `go_to_suite`, `go_back_suite`, and flow suites (`go_to_flow_suite`,
-  `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  extra suites (`restore_extra` at load: triggers, regions and NPCs only, the monsters and gadgets
+  coming from the save as official `initEntity`), `go_to_suite`, `go_back_suite`, and flow suites
+  (`go_to_flow_suite`, `set_flow_suite`, the add, remove and kill extra flow suite calls).
+  - [ ] **In-game:** at a group whose script adds a monster suite as an extra suite, kill one of
+    its monsters, walk away until the group unloads and return; the killed monster stays dead and
+    the others are back.
   - [ ] **In-game:** walk to flow group 133210005 (scene 3, near x -3744, z -325) and solve its
     puzzle step by step; at each step the next suite's gadgets show in their new states without
     the group reloading, and after walking away until it unloads and returning, it is back in

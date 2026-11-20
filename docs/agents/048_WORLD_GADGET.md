@@ -2268,3 +2268,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [11-20-2026] (03:47:34) `QuestGadgetComp` built as designed above; the used gadget also
   leaves its group through `record_left` (official `Group::delEntity`), as the env animal's
   death does. Test seen failing on a `todo!()` stub first.
+- [11-20-2026] (06:59:42) On `fix/world-group-dead-record-gate` (046): a saved part spawns its
+  gadget at load unless the main suite takes it, extra suites included, as official `initEntity`
+  checks only `suite_index_`; 046 no longer creates an extra suite's gadgets at load. This replaces
+  "not in an active suite" in the load rule above. Test
+  `an_extra_suite_comes_back_at_load_with_its_saved_gadgets_only`, seen failing first.
+- [11-20-2026] (07:13:04) On `fix/world-group-dead-record-gate` (046): the gather respawn
+  pass spawns a due point again only when the main suite takes it, the rule the load uses, so a
+  picked extra-suite point no longer regrows alone after a reload while its unpicked neighbours
+  stay gone. This replaces "in the active suites" under Respawn above. Test
+  `a_picked_extra_suite_point_stays_gone_after_a_reload`, seen failing first.

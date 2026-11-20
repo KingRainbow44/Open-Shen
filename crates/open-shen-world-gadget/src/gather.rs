@@ -10,7 +10,7 @@ use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::{FromGroup, Group, GroupLife, MemberKind};
 use open_shen_world_group::records::GroupRecords;
 use open_shen_world_group::spawn_by_config;
-use open_shen_world_group::suite::SuiteState;
+use open_shen_world_group::suite::{SuiteState, suite_script};
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
 use tracing::{debug, warn};
@@ -168,7 +168,7 @@ fn hint_drop(world: &mut World, gadget: Entity, uid: Uid, item: ItemId) {
     send(world, Recipient::Player(uid), hint);
 }
 
-/// Every `check_every` on the wall clock: due points spawn again in the active suites.
+/// Every `check_every` on the wall clock: due points spawn again in the main suite.
 pub(crate) fn respawn_due_gathers(world: &mut World, _: Fired) {
     let now = world.resource::<WallClock>().now();
     let respawn_after = world.resource::<GatherConfig>().respawn_after;
@@ -199,7 +199,7 @@ fn respawn_in(world: &mut World, group: Entity, now: UnixMillis, respawn_after: 
     let script = held.script.clone();
     let state = state.clone();
     for config in respawn {
-        if !in_active_suite(&script, &state, config) {
+        if !in_main_suite(&script, &state, config) {
             continue;
         }
         match spawn_by_config(world, group, MemberKind::Gadget, config) {
@@ -295,15 +295,9 @@ pub(crate) fn schedule_respawns(world: &mut World) {
     }
 }
 
-pub(crate) fn in_active_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
-    std::iter::once(state.main)
-        .chain(state.extra.iter().copied())
-        .filter_map(|suite| {
-            script
-                .suites
-                .get(usize::try_from(suite).ok()?.checked_sub(1)?)
-        })
-        .any(|suite| suite.gadgets.contains(&config))
+/// Main suite only: a load recreates no extra suite's points, as official `initEntity`.
+fn in_main_suite(script: &GroupScript, state: &SuiteState, config: ConfigId) -> bool {
+    suite_script(script, state.main).is_some_and(|main| main.gadgets.contains(&config))
 }
 
 #[cfg(test)]
@@ -549,6 +543,36 @@ mod tests {
         harness.world.resource_mut::<WallClock>().set(later);
         let group = reload(&mut harness, group);
         assert!(harness.gadget(group, 1).is_some());
+    }
+
+    #[test]
+    fn a_picked_extra_suite_point_stays_gone_after_a_reload() {
+        let source = format!(
+            "gadgets = {{\n\
+               {{ config_id = 1, gadget_id = {FLOWER}, pos = {{ x = 150, y = 0, z = 150 }}, \
+                  level = 1, point_type = 1001 }},\n\
+               {{ config_id = 2, gadget_id = {FLOWER}, pos = {{ x = 151, y = 0, z = 150 }}, \
+                  level = 1, point_type = 1001 }},\n\
+             }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ rand_weight = 100 }}, {{ gadgets = {{ 1, 2 }}, rand_weight = 100 }} }}\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        harness.world.insert_resource(GatherConfig {
+            respawn_after: Duration::from_secs(90),
+            check_every: Duration::from_secs(60),
+        });
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).expect("loaded around the anchor");
+        open_shen_world_group::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
+        let flower = harness.gadget(group, 1).unwrap();
+        pick(&mut harness, OWNER, flower).unwrap();
+
+        let group = reload(&mut harness, group);
+        harness.advance(Duration::from_secs(120));
+        assert!(harness.gadget(group, 1).is_none());
+        assert!(harness.gadget(group, 2).is_none());
     }
 
     #[test]

@@ -7,7 +7,7 @@ use open_shen_types::{ConfigId, UnixMillis};
 use crate::event::GroupMonstersCleared;
 use crate::group::{FromGroup, Group, GroupMembers, MemberKind};
 use crate::pool_tide::on_pool_member_died;
-use crate::suite::ChestRecords;
+use crate::suite::{ChestRecords, SuiteState, suite_script};
 use crate::tide::{MonsterTides, TideState, on_tide_member_died};
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -82,12 +82,11 @@ pub fn on_member_died(world: &mut World, member: Entity, from: FromGroup, death:
     {
         members.0.remove(&key);
     }
-    if death == DeathKind::Killed
-        && let Some(oneoff) = script_oneoff(&script, from)
-        && let Some(mut records) = world.get_mut::<GroupRecords>(group)
-    {
-        records.dead.insert(key);
-        if oneoff {
+    if death == DeathKind::Killed {
+        record_deleted(world, from);
+        if script_oneoff(&script, from) == Some(true)
+            && let Some(mut records) = world.get_mut::<GroupRecords>(group)
+        {
             records.oneoff_dead.insert(key, version);
         }
     }
@@ -122,6 +121,38 @@ pub fn record_oneoff_death(world: &mut World, from: FromGroup) {
         records
             .oneoff_dead
             .insert((from.kind, from.config_id), version);
+    }
+}
+
+/// Official `addDeletedEntityRecord`: only a monster or gadget of the current suite is kept dead.
+pub fn record_deleted(world: &mut World, from: FromGroup) {
+    let Some(group) = world.get::<Group>(from.group) else {
+        return;
+    };
+    let suite = world
+        .get::<SuiteState>(from.group)
+        .map_or(0, |state| state.main);
+    if !is_init_config(&group.script, suite, from) {
+        return;
+    }
+
+    if let Some(mut records) = world.get_mut::<GroupRecords>(from.group) {
+        records.dead.insert((from.kind, from.config_id));
+    }
+}
+
+/// Official `isInitConfigId`; a flow group's disk number indexes `suites` there too.
+fn is_init_config(script: &GroupScript, suite: u32, from: FromGroup) -> bool {
+    if script.init_config.suite == 0 {
+        return false;
+    }
+    let Some(suite) = suite_script(script, suite) else {
+        return false;
+    };
+    match from.kind {
+        MemberKind::Monster => suite.monsters.contains(&from.config_id),
+        MemberKind::Gadget => suite.gadgets.contains(&from.config_id),
+        MemberKind::Npc | MemberKind::Region => false,
     }
 }
 
@@ -190,7 +221,7 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
-    fn a_monster_killed_by_kill_extra_suite_is_recorded_and_clears_the_group() {
+    fn a_monster_killed_by_kill_extra_suite_is_not_recorded_and_still_clears_the_group() {
         let setup = Setup {
             groups: &[(7, Vec3::new(150.0, 0.0, 150.0), GROUP)],
             ..Setup::default()
@@ -203,9 +234,43 @@ suites = { { rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
         kill_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.settle();
         let records = harness.world.get::<GroupRecords>(group).unwrap();
-        assert!(records.dead.contains(&(MemberKind::Monster, ConfigId(1))));
+        assert!(records.dead.is_empty());
         assert!(group_cleared(&harness.world, group));
         assert_eq!(harness.events::<GroupMonstersCleared>().len(), 1);
+    }
+
+    const ONEOFF: &str = r#"
+monsters = {
+    { config_id = 1, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1, isOneoff = true },
+    { config_id = 2, monster_id = 1, pos = { x = 150, y = 0, z = 150 }, level = 1 },
+}
+init_config = { suite = 1 }
+suites = { { monsters = { 2 }, rand_weight = 100 }, { monsters = { 1 }, rand_weight = 100 } }
+"#;
+
+    #[test]
+    fn a_oneoff_killed_outside_the_current_suite_keeps_only_its_oneoff_record() {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), ONEOFF)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let group = harness.load(scene, 7);
+        add_extra_suite(&mut harness.world, group, 2).unwrap();
+        for config in [1, 2] {
+            let monster = harness.member(group, MemberKind::Monster, config).unwrap();
+            harness.kill(monster);
+        }
+
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        let dead: Vec<_> = records.dead.iter().map(|(_, config)| config.0).collect();
+        assert_eq!(dead, [2]);
+        assert!(
+            records
+                .oneoff_dead
+                .contains_key(&(MemberKind::Monster, ConfigId(1)))
+        );
     }
 
     #[test]

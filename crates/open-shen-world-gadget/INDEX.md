@@ -116,7 +116,8 @@ monster weapons and the monster death pipeline.
   no curve at its level is refused, `NoGadgetCurve`; props from world-combat's
   `init_gadget_props` at its level, `DieDrop`, then world-ability's `init_gadget_abilities`),
   046's spawn and remove builders (a group gadget at `group_spawn_level`; a kill takes a living
-  gadget's HP to zero), `report_death`, `record_left`, `leave_dead` and `leave_dead_as`
+  gadget's HP to zero), `report_death`, `record_left` (dead record through world-group's
+  `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
   and the `KillHooks::gadget_owner` and `gadget_type` hooks.
@@ -140,7 +141,8 @@ monster weapons and the monster death pipeline.
     open, pick or search.
 - `src/gather.rs`: `Gather`, `GatherConfig`, `Gathered`, `created_gadget_id` (the gather row's
   gadget replaces the script's placeholder), the gather check and pick (`DropHintNotify` to the
-  gatherer first, then dead and gone with `VISION_DIE`), the respawn timer and the load-time
+  gatherer first, then dead and gone with `VISION_DIE`), the respawn timer (main suite points
+  only, as the load) and the load-time
   refresh of due points and of dead points with no refresh record (`GroupLoadHooks::restored`).
   - [ ] **In-game:** stand by a berry bush or sweet flower patch in Starfell Valley; the plants
     show (berries on the bush, apples on their tree) and one can be picked.
@@ -281,10 +283,10 @@ monster weapons and the monster death pipeline.
     stands where the group places it and its name shows.
 - `src/persist.rs`: `GADGET_PARTS`, `SavedGadgets`, `GadgetPart` (state, interactability, talk
   state, worktop options, platform): persistent gadgets and chests per group, saved from live
-  members and applied once, to each member's first spawn after load. A part no active suite
-  takes spawns its gadget outside the suites at load, as official `initEntity`; the load drops
-  the rest (`GroupLoadHooks::created`), and all of them when it picks another suite, the
-  saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
+  members and applied once, to each member's first spawn after load. A part the main suite does
+  not take (an extra suite's included) spawns its gadget at load, as official `initEntity`; the
+  load drops the rest (`GroupLoadHooks::created`), and all of them when it picks another suite,
+  the saved one is gone from the script, or the group is a flow group (`GroupLoadHooks::cleaned`).
   A running `Config` platform marks the parts changed at every save, its index moving with time.
   `MONSTER_PARTS`, `SavedMonsters`: each live member monster's `DroppedHpPercent` in hundredths,
   as official `GroupMonsterBin`, restored to the monster the load's spawn creates; pool tide
