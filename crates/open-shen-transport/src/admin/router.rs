@@ -1,11 +1,12 @@
 use open_shen_common::proto::{MailAttachment, MailBody, MailText, mail_body};
+use open_shen_proto::game::ActionReasonType;
 use open_shen_protobuf::Message;
 use open_shen_types::{CloseReason, PermissionSet, Retcode, Uid, UnixMillis};
 use tracing::{info, warn};
 
 use super::{
-    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, SendMailOp, admin_op,
-    check_grant,
+    AdminError, AdminOutcome, AdminRequest, AnnounceOp, Caller, CallerInfo, GrantItemsOp,
+    SendMailOp, admin_op, check_grant,
 };
 use crate::broker::Broker;
 use crate::catalogue::{dbgate, game, multi, node, sdk};
@@ -15,10 +16,11 @@ use crate::identity::{Region, Scope, ServerId, ServiceKind};
 use crate::incoming::FailStatus;
 use crate::multi::{Partition, PartitionMap};
 use crate::proto::{
-    AccountInfo, AdminCommandReq, AppendAuditReq, AuditEntry, CommandServersReq, CreateAccountReq,
-    FindPlayerReq, GetAccountReq, KickOutcome, KickPlayerReq, ListServersReq, LocatePlayersReq,
-    OnlineCountReq, PlayerLocation, PlayerPresence, PlayerRowSummary, RunCommandReq, SendMailReq,
-    ServerAnnounce, ServerInfo, SetPermissionsReq, find_player_req, get_account_req,
+    AccountInfo, AddOfflineOpReq, AdminCommandReq, AppendAuditReq, AuditEntry, CommandServersReq,
+    CreateAccountReq, FindPlayerReq, GetAccountReq, GrantItems, KickOutcome, KickPlayerReq,
+    ListServersReq, LocatePlayersReq, OfflineOp, OnlineCountReq, PlayerLocation, PlayerPresence,
+    PlayerRowSummary, RunCommandReq, SendMailReq, ServerAnnounce, ServerInfo, SetPermissionsReq,
+    find_player_req, get_account_req, offline_op,
 };
 use crate::typed::Route;
 
@@ -240,6 +242,14 @@ impl AdminRouter {
             )),
             (admin_op::Op::Kick(_), Some(uid)) => self.kick(scope, uid).await,
             (admin_op::Op::SendMail(mail), Some(uid)) => self.send_mail(scope, uid, mail).await,
+            (admin_op::Op::GrantItems(grant), Some(uid)) => {
+                match self.on_game(scope, uid, request).await {
+                    Err(AdminError::PlayerOffline(offline)) if offline == uid => {
+                        self.queue_grant(scope, uid, grant).await
+                    }
+                    ran => ran,
+                }
+            }
             (_, Some(uid)) => self.on_game(scope, uid, request).await,
         }
     }
@@ -310,6 +320,37 @@ impl AdminRouter {
 
         match Retcode(rsp.retcode) {
             Retcode::SUCC => Ok(vec![format!("mail {} sent to {uid}", rsp.mail_id)]),
+            Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
+            refused => Err(AdminError::Rejected(refused)),
+        }
+    }
+
+    /// Multi queues it for the next login and pushes it to a game that took the player since.
+    async fn queue_grant(
+        &self,
+        scope: &Scope,
+        uid: Uid,
+        op: &GrantItemsOp,
+    ) -> Result<Vec<String>, AdminError> {
+        let partition = self.partition_of(scope, uid).await?;
+        let grant = GrantItems {
+            items: op.items.clone(),
+            reason: GM_REASON,
+            ..GrantItems::default()
+        };
+        let request = AddOfflineOpReq {
+            uid: uid.0,
+            op: Some(OfflineOp {
+                op: Some(offline_op::Op::GrantItems(grant)),
+                ..OfflineOp::default()
+            }),
+            ..AddOfflineOpReq::default()
+        };
+        let route = multi::OFFLINE_OP_ADD.to(scope, partition.0);
+        let rsp = self.ask(route, &request, "multi").await?;
+
+        match Retcode(rsp.retcode) {
+            Retcode::SUCC => Ok(vec!["queued for next login".to_owned()]),
             Retcode::PLAYER_NOT_EXIST => Err(AdminError::NotFound(format!("player {uid}"))),
             refused => Err(AdminError::Rejected(refused)),
         }
@@ -566,6 +607,8 @@ impl AdminRouter {
 /// The first locate and one more after a `NotHere`.
 const LOCATE_ATTEMPTS: usize = 2;
 
+const GM_REASON: u32 = ActionReasonType::GM.0.cast_unsigned();
+
 /// The op's name in audit rows.
 pub fn op_name(op: Option<&admin_op::Op>) -> &'static str {
     match op {
@@ -647,16 +690,16 @@ mod tests {
     use tokio::task::JoinHandle;
 
     use super::*;
-    use crate::admin::{CustomOp, GrantItemsOp, KickOp, OnlineCountOp, TeleportOp};
+    use crate::admin::{CustomOp, KickOp, OnlineCountOp, TeleportOp};
     use crate::config::BrokerConfig;
     use crate::identity::Identity;
     use crate::in_process::InProcessBus;
     use crate::incoming::Service;
     use crate::proto::{
-        AdminCommandRsp, AdminErrorCode, AdminOp, AppendAuditRsp, CommandServersRsp,
-        CreateAccountRsp, FindPlayerRsp, GetAccountRsp, KickPlayerRsp, ListServersRsp,
-        LocatePlayersRsp, OnlineCountRsp, RunCommandRsp, SendMailRsp, SetPermissionsRsp,
-        online_count_rsp,
+        AddOfflineOpRsp, AdminCommandRsp, AdminErrorCode, AdminOp, AppendAuditRsp,
+        CommandServersRsp, CreateAccountRsp, FindPlayerRsp, GetAccountRsp, KickPlayerRsp,
+        ListServersRsp, LocatePlayersRsp, OnlineCountRsp, RunCommandRsp, SendMailRsp,
+        SetPermissionsRsp, online_count_rsp,
     };
     use crate::subject::{Delivery, QueueGroup};
 
@@ -740,6 +783,10 @@ mod tests {
             ],
             ..GrantItemsOp::default()
         }))
+    }
+
+    fn teleport() -> AdminRequest {
+        request(admin_op::Op::Teleport(TeleportOp::default()))
     }
 
     fn custom(name: &str) -> AdminRequest {
@@ -940,12 +987,38 @@ mod tests {
             let bus = InProcessBus::new();
             let _node = node(&bus, vec![located(presence, 2)]).await;
             let _audits = answered_audits(&bus).await;
-            let teleport = request(admin_op::Op::Teleport(TeleportOp::default()));
-
-            let ran = router(&bus).run(teleport).await;
+            let ran = router(&bus).run(teleport()).await;
 
             assert_eq!(ran, Err(AdminError::PlayerOffline(UID)), "{presence:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_offline_grant_is_queued_through_multi() {
+        let bus = InProcessBus::new();
+        let _node = node(&bus, vec![located(PlayerPresence::SAVE_WAIT, 2)]).await;
+        let _servers = multi_servers(&bus, 2).await;
+        let answer = |_: &AddOfflineOpReq| AddOfflineOpRsp {
+            seq: 4,
+            ..AddOfflineOpRsp::default()
+        };
+        let multi = broker(&bus, ServiceKind::Multi, 1);
+        let owner = PartitionMap::new(2.try_into().unwrap()).of_uid(UID);
+        let pick = move |multi: &Broker| multi.route_part(&multi::OFFLINE_OP_ADD, owner.0);
+        let mut adds = fake(multi, pick, answer).await;
+        let _audits = answered_audits(&bus).await;
+
+        let ran = router(&bus).run(give()).await;
+
+        assert_eq!(ran.unwrap().lines, ["queued for next login"]);
+        let added = adds.recv().await.unwrap();
+        assert_eq!(added.uid, UID.0);
+        let Some(offline_op::Op::GrantItems(grant)) = added.op.unwrap().op else {
+            panic!("multi got another op");
+        };
+        let item = grant.items[0].clone();
+        assert_eq!((item.item, item.count), (202, 1000));
+        assert_eq!(grant.reason, GM_REASON);
     }
 
     #[tokio::test]
@@ -954,7 +1027,7 @@ mod tests {
         let _node = node(&bus, vec![LocatePlayersRsp::default()]).await;
         let _audits = answered_audits(&bus).await;
 
-        let ran = router(&bus).run(give()).await;
+        let ran = router(&bus).run(teleport()).await;
 
         assert_eq!(ran, Err(AdminError::PlayerOffline(UID)));
     }
@@ -986,7 +1059,7 @@ mod tests {
         let _audits = answered_audits(&bus).await;
         let router = router(&bus);
 
-        let run = tokio::spawn(async move { router.run(give()).await });
+        let run = tokio::spawn(async move { router.run(teleport()).await });
         answer(&mut game, not_here()).await;
         answer(&mut game, not_here()).await;
 
@@ -1578,14 +1651,14 @@ mod tests {
         let mut audits = audits(&bus).await;
         let router = router(&bus);
 
-        let run = tokio::spawn(async move { router.run(give()).await });
+        let run = tokio::spawn(async move { router.run(teleport()).await });
         let append = audits.next().await.unwrap();
         let entry = append.message.entry.clone().unwrap();
         append.reply(&AppendAuditRsp::default()).await.unwrap();
 
         assert!(run.await.unwrap().is_err());
         assert_eq!(entry.caller, "console 1");
-        assert_eq!(entry.op, "grant_items");
+        assert_eq!(entry.op, "teleport");
         assert_eq!(entry.region, "dev");
         assert_eq!(entry.target_uid, UID.0);
         assert_eq!(entry.outcome, "player 100000001 is offline");
