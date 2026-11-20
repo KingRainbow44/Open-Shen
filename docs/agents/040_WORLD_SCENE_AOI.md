@@ -159,6 +159,8 @@ pub enum Visibility {
     Always,
     /// As `Range`, but only by one player (official only_vision_uid).
     OwnerOnly { uid: Uid, level: VisionLevel },
+    /// As `Range`, but never by one player: a client-created entity skips its creator (official).
+    AllBut { uid: Uid, level: VisionLevel },
     /// In the scene, never in a view: team entities, the mp level entity, regions.
     Hidden,
     /// As `Range`, but only by players whose `ActiveParentQuests` holds `quest` (049's NPCs).
@@ -293,7 +295,9 @@ The group vision type filter joins `Viewer` and `can_see` with `group_vision.rs`
 `can_see`: an entity with a non-zero `vision_type` the viewer's final vision type set does not
 hold, never (official `Scene::entityEnterPlayerSightRange` and `notifyEntityAppear` with
 `PlayerViewMgr::isContainGroupVisionType`); then `Hidden` never; `Always` yes; `OwnerOnly` only for
-its uid and then as `Range`; `Quest` only when `quests` holds its quest and then as `Range`;
+its uid and then as `Range`; `AllBut` never for its uid and else as `Range` (official
+`notifyEntityAppear` skips the vision context's `exclude_uid` for a client-created entity, so its
+creator, which already shows it, gets no appear); `Quest` only when `quests` holds its quest and then as `Range`;
 `WithOwner(owner)` as the owner; `Range(level)` when the slot is a cell inside
 `CellRect::around(eye.cells[level], radius)`, or the same room. The player's eye is the cell of
 its `PlayerEyePoint` when it has one, else of its current avatar's `Transform`, in each level
@@ -794,3 +798,5 @@ spawn command to have entities to see):
   `VISION_LEVEL_HALF_REMOTE = 6` (`VISION_LEVEL_NUM = 7`). Its per level distance table holds five
   entries and returns a default past them, and the client carries no server grid width or range,
   so `VisionLevel` gains no variant yet and 046's `half_remote_level` stays.
+- [11-19-2026] (22:20:02) From 048's client gadget review: `Visibility::AllBut { uid, level }`, a
+  ranged visibility that skips one player, so a client gadget reaches every viewer but its creator.
