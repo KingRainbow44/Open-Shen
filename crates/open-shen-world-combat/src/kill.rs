@@ -217,8 +217,11 @@ pub(crate) fn drown_team(world: &mut World, player: Entity) {
         return;
     }
 
-    // Official's empty `ChangeHpContext` has reason `NONE`, which `HpReason` lacks.
-    let change = HpChange::new(0.0, HpReason::SubDrawn);
+    // Official's context has reason `NONE`, which `HpReason` lacks.
+    let change = HpChange {
+        die_type: PlayerDieType::Drawn,
+        ..HpChange::new(0.0, HpReason::SubDrawn)
+    };
     for avatar in living {
         let info = die_info(world, avatar, &change);
         if set_dead_keeping_hp(world, avatar, info).is_ok() {

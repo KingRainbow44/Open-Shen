@@ -642,7 +642,9 @@ pub(crate) fn on_stamina_step(
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{EntityMoveInfo, Vector};
+    use open_shen_proto::game::{
+        self, AvatarLifeStateChangeNotify, EntityMoveInfo, LifeStateChangeNotify, Vector,
+    };
     use open_shen_resources::ConstValueRow;
     use open_shen_types::{FightProp, Guid, LifeState, PeerId, PlayerDieType};
 
@@ -1012,15 +1014,33 @@ mod tests {
     fn stamina_running_out_while_swimming_drowns_every_field_avatar() {
         let mut scene = Scene::new();
         let [fielded, other] = team_in(&mut scene, MotionState::SWIM_MOVE, stamina(300, 100));
+        scene.show(fielded);
+        scene.show(other);
 
         step(&mut scene);
 
         assert_eq!(current(&scene), stamina(0, 0));
         for avatar in [fielded, other] {
-            assert_eq!(life(&scene, avatar), LifeState::Dead);
+            let life = scene.world.get::<Life>(avatar).unwrap();
+            assert_eq!(life.state, LifeState::Dead);
+            assert_eq!(life.die_type, PlayerDieType::Drawn);
             let hp = scene.world.get::<FightProps>(avatar).unwrap().cur_hp();
             assert_eq!(hp, 100.0);
         }
+        let shown = scene.sent::<LifeStateChangeNotify>();
+        assert_eq!(shown.len(), 2);
+        assert!(
+            shown
+                .iter()
+                .all(|(_, notify)| notify.die_type == game::PlayerDieType::DRAWN)
+        );
+        let owned = scene.sent::<AvatarLifeStateChangeNotify>();
+        assert_eq!(owned.len(), 2);
+        assert!(
+            owned
+                .iter()
+                .all(|(_, notify)| notify.die_type == game::PlayerDieType::DRAWN)
+        );
         let last = scene.world.get::<LastDeath>(scene.player).unwrap();
         assert_eq!(last.die_type, PlayerDieType::Drawn);
         let kept = scene.world.get::<StaminaMotion>(fielded).unwrap();
