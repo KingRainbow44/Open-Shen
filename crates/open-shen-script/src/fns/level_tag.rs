@@ -4,8 +4,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_proto::game::Retcode;
 use open_shen_world_scene::ids::LevelTagId;
-use open_shen_world_scene::tags::change_level_tag;
-use open_shen_world_scene::world::owned_world;
+use open_shen_world_scene::tags::{change_level_tag, current_level_tags};
 
 use super::owner_player;
 use crate::bind::bind;
@@ -68,7 +67,7 @@ fn change_to_target_level_tag(cx: &mut ScriptCx, level_tag_id: u32) -> Result<i6
         .get(level_tag_id)
         .ok_or_else(|| no_row(level_tag_id, "level tag"))?;
     let tag = LevelTagId(level_tag_id);
-    if owned_world(cx.world).is_some_and(|owned| owned.level_tags.contains(&tag)) {
+    if current_level_tags(cx.world).contains(&tag) {
         return Ok(Retcode::LEVEL_TAG_ALREADY_EXIST.0.into());
     }
     let series = tables
@@ -121,14 +120,15 @@ mod tests {
         ResourceTable::from_rows(name, rows).unwrap()
     }
 
+    /// The last tag is the series' initial tag.
     fn series(id: u32, tags: Vec<u32>, change_cd_s: u32) -> LevelTagGroupsRow {
         LevelTagGroupsRow {
             id,
+            initial_level_tag_id_list: tags.last().copied().into_iter().collect(),
             level_tag_group_list: vec![LevelTagGroup {
                 level_tag_id_list: tags,
             }],
             change_cd_s,
-            ..LevelTagGroupsRow::default()
         }
     }
 
@@ -201,10 +201,20 @@ mod tests {
             .map(|out| out.packet)
             .collect();
         let tags = LevelTagDataNotify {
-            level_tag_id_list: vec![11],
+            level_tag_id_list: vec![11, 22, 32],
             ..LevelTagDataNotify::default()
         };
         assert!(sent.contains(&tags.into()));
+    }
+
+    #[test]
+    fn an_initial_tag_is_already_active_and_records_no_cooldown() {
+        let (mut harness, group) = harness();
+
+        change(&mut harness, group, 12, 1000);
+        change(&mut harness, group, 11, 1001);
+
+        assert_eq!(harness.log(), ["7 564", "7 0"]);
     }
 
     #[test]
