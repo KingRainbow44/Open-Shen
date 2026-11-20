@@ -54,6 +54,7 @@ pub(crate) struct MpListing {
     pub(crate) world_level: u32,
     pub(crate) head_avatar_id: u32,
     pub(crate) head_costume_id: u32,
+    pub(crate) head_picture_id: u32,
     pub(crate) name_card_id: u32,
     pub(crate) signature: String,
     pub(crate) setting: MpSetting,
@@ -187,6 +188,7 @@ impl MpListing {
             world_level: bin.world_level,
             head_avatar_id: bin.head_avatar_id,
             head_costume_id: bin.head_costume_id,
+            head_picture_id: bin.head_picture_id,
             name_card_id: bin.name_card_id,
             signature: bin.signature,
             setting,
@@ -215,6 +217,7 @@ impl MpListing {
             world_level: self.world_level,
             head_avatar_id: self.head_avatar_id,
             head_costume_id: self.head_costume_id,
+            head_picture_id: self.head_picture_id,
             name_card_id: self.name_card_id,
             signature: self.signature.clone(),
             setting,
@@ -398,6 +401,7 @@ mod tests {
             world_level: 4,
             head_avatar_id: 10000007,
             head_costume_id: 0,
+            head_picture_id: 0,
             name_card_id: 210001,
             signature: String::new(),
             setting: MpSetting::Ask,
@@ -526,6 +530,15 @@ mod tests {
         assert_eq!(expired, [Uid(1)]);
         assert!(directory.get(Uid(1)).is_none());
         assert!(directory.get(Uid(2)).is_some());
+    }
+
+    #[test]
+    fn the_head_picture_survives_the_bin() {
+        let mut listed = listing(1, WorldRole::Solo, Instant::now());
+        listed.head_picture_id = 3000;
+
+        let back = MpListing::from_bin(listed.to_bin(), listed.refreshed).unwrap();
+        assert_eq!(back.head_picture_id, 3000);
     }
 
     fn bin(uid: u32, host_uid: u32, guests: Vec<u32>) -> MpListingBin {
