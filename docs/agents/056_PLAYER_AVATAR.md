@@ -1431,3 +1431,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   fruit, the Mora ratio, the cost, the waste rule) sees one item. The per-entry rule
   `upgrade_in_order` already runs is that check per entry; nothing changed, and the open question
   is closed. The client's fill order of `item_param_list` is still not recovered.
+- [11-20-2026] (01:00:12) Ability groups `Avatar_Player_AbilityGroup_{Boy,Girl}_{Fire,Water,Ice}`
+  (depots 502, 503, 505, 702, 703, 705) are server-side, superseding the 21:25:00 data gap note
+  and the 22:18:21 client recovery line: the 7.2 client's
+  `AbilityGroup_Other_PlayerElementAbility` holds the same 10 groups it has held since 6.7
+  (Common, Wind, Rock, Electric and Grass per gender), and the client receives an avatar's
+  abilities from the server as embryos, so only the official server holds the other three.
+  Recording spec in `079#traveler-pyro-hydro-and-cryo-ability-groups`; until recorded those
+  depots grant nothing. The skill rows' missing `abilityName` is normal and
+  not part of the gap: Electric 10602 and 10605 and Dendro 10117 and 10118 lack it too, and
+  official 3.4 adds no skill `abilityName` to the `SkillDepot` list.
