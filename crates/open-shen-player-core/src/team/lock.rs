@@ -88,7 +88,7 @@ fn trial_outweighs(world: &World, trial: Entity, formal: Entity) -> bool {
 }
 
 /// The guids `ActiveTeam` shows while locked.
-pub(super) fn locked_guids(world: &World, player: Entity) -> Option<&[Guid]> {
+pub fn locked_guids(world: &World, player: Entity) -> Option<&[Guid]> {
     world
         .get::<QuestTeamLock>(player)
         .map(|lock| lock.0.as_slice())

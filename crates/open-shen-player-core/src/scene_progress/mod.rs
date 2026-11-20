@@ -494,7 +494,7 @@ pub fn change_map_area(world: &mut World, player: Entity, area: u32, open: bool)
     true
 }
 
-fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
+pub fn scene_points(world: &World, player: Entity, scene: SceneId) -> Option<&ScenePoints> {
     world.get::<SceneProgress>(player)?.0.get(&scene)
 }
 

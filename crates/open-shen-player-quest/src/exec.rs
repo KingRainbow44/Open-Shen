@@ -172,6 +172,8 @@ pub(crate) static EXECS: &[ExecHandler] = &[
     official(QuestExecType::DelPackItem, items::del_pack_item),
     official(QuestExecType::UnlockPoint, player::unlock_point),
     official(QuestExecType::UnlockArea, player::unlock_area),
+    official(QuestExecType::UnlockForce, player::unlock_force),
+    official(QuestExecType::LockForce, player::lock_force),
     official(
         QuestExecType::ChangeAvatarElemet,
         player::change_avatar_elemet,
@@ -218,6 +220,7 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::RollbackParentQuest,
         quest::rollback_parent_quest,
     ),
+    official(QuestExecType::LockAvatarTeam, trial::lock_avatar_team),
     official(QuestExecType::UnlockAvatarTeam, trial::unlock_avatar_team),
     official(
         QuestExecType::UpdateParentQuestRewardIndex,
@@ -260,10 +263,15 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::RegisterDynamicGroupOnly,
         world::register_dynamic_group_only,
     ),
+    official(QuestExecType::ChangeSkillDepot, player::change_skill_depot),
     official(QuestExecType::AddSceneTag, world::add_scene_tag),
     official(QuestExecType::DelSceneTag, world::del_scene_tag),
     official(QuestExecType::InitTimeVar, time_var::init_time_var),
     official(QuestExecType::ClearTimeVar, time_var::clear_time_var),
+    official(
+        QuestExecType::GrantTrialAvatarAndLockTeam,
+        trial::grant_trial_avatar_and_lock_team,
+    ),
     official(
         QuestExecType::ChangeMapAreaState,
         player::change_map_area_state,
@@ -276,8 +284,20 @@ pub(crate) static EXECS: &[ExecHandler] = &[
         QuestExecType::ChangeSceneLevelTag,
         world::change_scene_level_tag,
     ),
+    official(
+        QuestExecType::UnlockPlayerWorldScene,
+        player::unlock_player_world_scene,
+    ),
+    official(
+        QuestExecType::LockPlayerWorldScene,
+        player::lock_player_world_scene,
+    ),
     official(QuestExecType::FailMaincoop, coop::fail_maincoop),
     official(QuestExecType::ModifyWeatherArea, world::modify_weather_area),
+    official(
+        QuestExecType::GrantTrialAvatarBatchAndLockTeam,
+        trial::grant_trial_avatar_batch_and_lock_team,
+    ),
     official(
         QuestExecType::RefreshWorldQuestFlowGroupSuite,
         world::refresh_world_quest_flow_group_suite,

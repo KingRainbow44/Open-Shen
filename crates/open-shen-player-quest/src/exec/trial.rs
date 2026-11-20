@@ -1,34 +1,29 @@
 //! Trial avatar execs, and the cleanup of trial avatars whose quest no longer keeps them.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::trial::{
-    self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId,
+use open_shen_player_core::avatar::{
+    self,
+    trial::{self, DelNotify, GrantMode, TrialAvatar, TrialGrant, TrialId},
 };
+use open_shen_player_core::team::lock;
 use open_shen_resources::{QuestExec, QuestExecType};
-use open_shen_types::{QuestId, Retcode};
+use open_shen_types::{AvatarId, Guid, QuestId, Retcode};
 use tracing::debug;
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::state::{ParentQuestState, QuestState};
 use crate::{api, tables};
 
-/// Official `GRANT_TRIAL_AVATAR`; `params[1]`, `is_force_grant`, may be left out.
+/// Official `GRANT_TRIAL_AVATAR`.
 pub(super) fn grant_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
-    let params = ExecParams::of(exec);
-    let trial_id = TrialId(params.u32(0)?);
-    let forced = exec.params.len() > 1 && params.flag(1)?;
-    let mode = if forced {
-        GrantMode::Force
-    } else {
-        GrantMode::Compare
-    };
+    let trial_id = TrialId(ExecParams::of(exec).u32(0)?);
+    let mode = grant_mode(exec)?;
 
     let grant = TrialGrant::Quest {
         main: cx.main,
         quest: cx.quest,
     };
-    trial::grant(cx.world, cx.player, trial_id, grant, mode)
-        .map_err(|code| ExecError::Refused(Retcode(code.0)))?;
+    trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)?;
     Ok(())
 }
 
@@ -44,9 +39,101 @@ pub(super) fn remove_trial_avatar(cx: &mut ExecCx, exec: &QuestExec) -> Result<(
     Ok(())
 }
 
-/// Official `unlockTeamAvatarByQuest` skips an empty lock list, and nothing here locks one yet.
-pub(super) fn unlock_avatar_team(_: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+/// Official `LOCK_AVATAR_TEAM`: every param an avatar id, a blank or unreadable one skipped.
+pub(super) fn lock_avatar_team(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let avatar_ids: Vec<AvatarId> = exec
+        .params
+        .iter()
+        .filter(|raw| !raw.trim().is_empty())
+        .filter_map(|raw| raw.parse().ok())
+        .map(AvatarId)
+        .collect();
+
+    lock::lock_avatar_ids(cx.world, cx.player, &avatar_ids).map_err(refused)
+}
+
+/// Official `unlockTeamAvatarByQuest`; no lock held is no error.
+pub(super) fn unlock_avatar_team(cx: &mut ExecCx, _: &QuestExec) -> Result<(), ExecError> {
+    lock::unlock(cx.world, cx.player);
     Ok(())
+}
+
+/// Official `setUpTrialAvatarInTeamAndLockTeam`: the granted avatar is the whole lock team.
+pub(super) fn grant_trial_avatar_and_lock_team(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let trial_id = TrialId(params.u32(0)?);
+    let mode = grant_mode(exec)?;
+
+    let guid = grant_for_lock(cx, trial_id, mode)?;
+    lock::lock_guids(cx.world, cx.player, &[guid]).map_err(refused)
+}
+
+/// Official `setUpTrialAvatarVecInTeamAndLockTeam`: one grant refused takes the others back.
+pub(super) fn grant_trial_avatar_batch_and_lock_team(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let trial_ids = params.list(0, &[','])?;
+    let mode = grant_mode(exec)?;
+
+    let mut granted = Vec::new();
+    let mut guids = Vec::new();
+    for trial_id in trial_ids.into_iter().map(TrialId) {
+        match grant_for_lock(cx, trial_id, mode) {
+            Ok(guid) => {
+                granted.push(trial_id);
+                guids.push(guid);
+            }
+            Err(error) => {
+                for trial_id in granted {
+                    trial::remove(cx.world, cx.player, trial_id, DelNotify::Send);
+                }
+                return Err(error);
+            }
+        }
+    }
+
+    lock::lock_guids(cx.world, cx.player, &guids).map_err(refused)
+}
+
+/// `params[1]`, `is_force_grant`, may be left out.
+fn grant_mode(exec: &QuestExec) -> Result<GrantMode, ExecError> {
+    let forced = exec.params.len() > 1 && ExecParams::of(exec).flag(1)?;
+    Ok(if forced {
+        GrantMode::Force
+    } else {
+        GrantMode::Compare
+    })
+}
+
+/// The granted trial avatar, or the formal one a `Compare` grant kept.
+fn grant_for_lock(cx: &mut ExecCx, trial_id: TrialId, mode: GrantMode) -> Result<Guid, ExecError> {
+    let grant = TrialGrant::Quest {
+        main: cx.main,
+        quest: cx.quest,
+    };
+    if let Some(guid) = trial::grant(cx.world, cx.player, trial_id, grant, mode).map_err(refused)? {
+        return Ok(guid);
+    }
+
+    let data = tables(cx.world);
+    let formal = data
+        .avatar()
+        .trials
+        .get(trial_id.0)
+        .and_then(|row| avatar::by_id(cx.world, cx.player, row.avatar_id()))
+        .and_then(|formal| cx.world.get::<ObjectGuid>(formal));
+    formal
+        .map(|guid| guid.0)
+        .ok_or(ExecError::Refused(Retcode::FAIL))
+}
+
+fn refused(retcode: open_shen_proto::game::Retcode) -> ExecError {
+    ExecError::Refused(Retcode(retcode.0))
 }
 
 /// Official `checkAndClearInvalidTrialAvatar`; `Skip` is the login's silent variant.
@@ -130,6 +217,79 @@ mod tests {
         assert!(unlocked.is_ok());
         assert!(harness.sent().is_empty());
         assert!(harness.intents().is_empty());
+    }
+
+    fn trial_guids(harness: &Harness) -> Vec<Guid> {
+        let world = &harness.world;
+        trial_avatars(world, harness.player)
+            .into_iter()
+            .map(|(_, avatar)| world.get::<ObjectGuid>(avatar).unwrap().0)
+            .collect()
+    }
+
+    fn locked(harness: &Harness) -> Vec<Guid> {
+        lock::locked_guids(&harness.world, harness.player)
+            .map(<[Guid]>::to_vec)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn lock_avatar_team_locks_the_listed_avatars_until_unlocked() {
+        let mut harness = Harness::with_live_quest();
+        run_exec(&mut harness, QUEST, MAIN, grant_trial_avatar, &["1"]).unwrap();
+        let amber = "10000021";
+
+        run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            lock_avatar_team,
+            &[amber, "", "x", amber],
+        )
+        .unwrap();
+        let held = locked(&harness);
+        run_exec(&mut harness, QUEST, MAIN, unlock_avatar_team, &[]).unwrap();
+
+        assert_eq!(held, trial_guids(&harness));
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn lock_avatar_team_with_no_avatar_to_lock_is_refused() {
+        let mut harness = Harness::with_live_quest();
+
+        let refused = run_exec(&mut harness, QUEST, MAIN, lock_avatar_team, &["0"]);
+
+        assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(!lock::is_locked(&harness.world, harness.player));
+    }
+
+    #[test]
+    fn grant_trial_avatar_and_lock_team_locks_the_granted_avatar() {
+        let mut harness = Harness::with_live_quest();
+        let grant = grant_trial_avatar_and_lock_team;
+
+        run_exec(&mut harness, QUEST, MAIN, grant, &["2", "1"]).unwrap();
+        let unknown = run_exec(&mut harness, QUEST, MAIN, grant, &["42"]);
+
+        assert_eq!(trials(&harness)[0].trial_id, OTHER_TRIAL);
+        assert_eq!(locked(&harness), trial_guids(&harness));
+        assert!(matches!(unknown, Err(ExecError::Refused(Retcode::FAIL))));
+    }
+
+    #[test]
+    fn the_batch_grant_locks_every_avatar_or_takes_them_all_back() {
+        let mut harness = Harness::with_live_quest();
+        let batch = grant_trial_avatar_batch_and_lock_team;
+
+        let refused = run_exec(&mut harness, QUEST, MAIN, batch, &["1,42"]);
+        let after_refusal = trials(&harness).len();
+        run_exec(&mut harness, QUEST, MAIN, batch, &["1,2"]).unwrap();
+
+        assert!(matches!(refused, Err(ExecError::Refused(Retcode::FAIL))));
+        assert_eq!(after_refusal, 0);
+        assert_eq!(trials(&harness).len(), 2);
+        assert_eq!(locked(&harness), trial_guids(&harness));
     }
 
     #[test]
