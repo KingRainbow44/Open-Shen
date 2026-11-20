@@ -4,10 +4,11 @@ use open_shen_ecs::prelude::*;
 use open_shen_lua::ScriptEvent;
 use open_shen_player_core::avatar::change_element;
 use open_shen_player_quest::intent::{
-    AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, LockGameTime, LockWeather,
-    NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster, RefreshGroupSuite,
-    RegisterDailyTaskGroups, SetGameTime, SetSceneTag, SetWeatherArea, TagOp,
-    UnregisterDailyTaskGroups,
+    AreaState, ChangeAvatarElement, ChangeLevelTag, FillCurAvatarEnergy, GroupUnload, InitSuite,
+    LockGameTime, LockWeather, NotifyGroupLua, QuestLock, QuestLuaEvent, RefreshGroupMonster,
+    RefreshGroupSuite, RefreshWorldQuestFlowSuite, RegisterDailyTaskGroups, RegisterDynamicGroup,
+    SetGameTime, SetSceneTag, SetWeatherArea, TagOp, UnregisterDailyTaskGroups,
+    UnregisterDynamicGroup,
 };
 use open_shen_proto::game::PropChangeReason;
 use open_shen_types::{GroupId, SceneId, SceneType, Uid};
@@ -17,10 +18,15 @@ use open_shen_world_group::api::{
     find_group, find_or_load_group, notify_lua, refresh_all_monsters,
 };
 use open_shen_world_group::consts::EventType;
-use open_shen_world_group::dynamic::{register_daily_task_groups, unregister_daily_task_groups};
+use open_shen_world_group::dynamic::{
+    Unload, register_daily_task_groups, register_dynamic_group, unregister_daily_task_groups,
+    unregister_dynamic_group,
+};
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::GroupIndex;
-use open_shen_world_group::suite::{ChestRecords, RefreshRequest, SuiteRef, refresh};
+use open_shen_world_group::suite::{
+    ChestRecords, RefreshRequest, SuiteRef, refresh, refresh_world_quest_flow_suite,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::{LevelTagId, SceneTagId, WeatherAreaId};
 use open_shen_world_scene::scene::scene_entity;
@@ -50,6 +56,79 @@ pub(super) fn register_groups(r: &mut Registrar) {
     r.on_intent(notify_group_lua);
     r.on_intent(register_daily_groups);
     r.on_intent(unregister_daily_groups);
+    r.on_intent(register_dynamic);
+    r.on_intent(unregister_dynamic);
+    r.on_intent(refresh_world_quest_flow);
+}
+
+/// Official `execRefreshDynamicGroupsAndSetInitSuite` and the `_ONLY` exec, own world only.
+fn register_dynamic(world: &mut World, intent: RegisterDynamicGroup) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let registered = register_dynamic_group(
+        world,
+        intent.uid,
+        intent.scene_id,
+        intent.group_id,
+        intent.revise_level,
+    );
+    if let Err(error) = registered {
+        warn!("{intent:?} refused: {error}");
+        return;
+    }
+    if intent.suite == InitSuite::Keep {
+        return;
+    }
+
+    let group = scene_entity(world, intent.scene_id)
+        .and_then(|scene| find_group(world, scene, intent.group_id));
+    let Some(group) = group else {
+        debug!("{intent:?}: the group is not loaded, no refresh");
+        return;
+    };
+    let request = RefreshRequest {
+        suite: SuiteRef::Next,
+        exclude_current: false,
+        chest_records: ChestRecords::Clear,
+    };
+    if let Err(error) = refresh(world, group, request) {
+        warn!("{intent:?}: refresh refused: {error}");
+    }
+}
+
+fn unregister_dynamic(world: &mut World, intent: UnregisterDynamicGroup) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let unload = match intent.unload {
+        GroupUnload::Now => Unload::Now,
+        GroupUnload::WhenOutOfRange => Unload::WhenOutOfRange,
+    };
+
+    for group in intent.groups {
+        unregister_dynamic_group(world, intent.uid, intent.scene_id, group, unload);
+    }
+}
+
+/// Official `execRefreshWorldQuestFlowGroupSuite`: a loaded group of the own world, forced.
+fn refresh_world_quest_flow(world: &mut World, intent: RefreshWorldQuestFlowSuite) {
+    if !own_world(world, intent.uid) {
+        debug!("{intent:?} outside the player's own world, ignored");
+        return;
+    }
+    let group = scene_entity(world, intent.scene_id)
+        .and_then(|scene| find_group(world, scene, intent.group_id));
+    let Some(group) = group else {
+        debug!("{intent:?} names no loaded group, ignored");
+        return;
+    };
+
+    if let Err(error) = refresh_world_quest_flow_suite(world, group, intent.suite, true) {
+        warn!("{intent:?} refused: {error}");
+    }
 }
 
 fn register_daily_groups(world: &mut World, intent: RegisterDailyTaskGroups) {
