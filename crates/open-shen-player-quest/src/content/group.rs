@@ -83,6 +83,17 @@ pub(super) fn destroy_gadget(
     first_is(content, gadget_id.0).then_some(Step::Add(1))
 }
 
+pub(super) fn interact_gadget(
+    _: &ContentCx,
+    content: &QuestContent,
+    event: &ContentEvent,
+) -> Option<Step> {
+    let ContentEvent::World(QuestTrigger::InteractGadget { gadget_id }) = *event else {
+        return None;
+    };
+    first_is(content, gadget_id.0).then_some(Step::Add(1))
+}
+
 /// Official `isParamMatch`: the whole `param_str` is the key, no trim.
 pub(super) fn lua_notify(
     _: &ContentCx,
@@ -295,6 +306,27 @@ mod tests {
             destroy_gadget(&cx(&harness), &rock, &destroyed(70300015)),
             None
         );
+    }
+
+    #[test]
+    fn interact_gadget_matches_the_gadget_id() {
+        let harness = Harness::new();
+        let harp = content(QuestContentType::InteractGadget, &[70700016, 0]);
+        let used = |id| {
+            world(QuestTrigger::InteractGadget {
+                gadget_id: GadgetId(id),
+            })
+        };
+        let destroyed = world(QuestTrigger::GadgetDestroyed {
+            gadget_id: GadgetId(70700016),
+        });
+
+        assert_eq!(
+            interact_gadget(&cx(&harness), &harp, &used(70700016)),
+            Some(Step::Add(1))
+        );
+        assert_eq!(interact_gadget(&cx(&harness), &harp, &used(70700017)), None);
+        assert_eq!(interact_gadget(&cx(&harness), &harp, &destroyed), None);
     }
 
     #[test]

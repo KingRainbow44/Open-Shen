@@ -100,3 +100,19 @@ fn prologue_act_one_is_startable_but_for_the_trial_avatar_temples() {
         assert_eq!(found, expected, "main {main}");
     }
 }
+
+/// 20101's harp step is `INTERACT_GADGET`; its temple steps still grant a trial avatar.
+#[test]
+fn main_20101_waits_only_on_the_trial_avatars() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+    let trial = vec![
+        BlockReason::Unsupported(HandlerKind::Exec(QuestExecType::GrantTrialAvatar)),
+        BlockReason::Unsupported(HandlerKind::Exec(QuestExecType::RemoveTrialAvatar)),
+    ];
+
+    let found = startability(data.quest(), MainQuestId(20101), &[]);
+
+    assert_eq!(found, Startability::Blocked(trial));
+}

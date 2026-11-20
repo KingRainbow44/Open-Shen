@@ -12,6 +12,7 @@ use open_shen_world_combat::SkillSucceeded;
 use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, dungeon_of};
 use open_shen_world_gadget::GadgetDied;
 use open_shen_world_gadget::chest::ChestOpened;
+use open_shen_world_gadget::interact::{GadgetInteracted, InteractKind};
 use open_shen_world_gadget::monster::death::MonsterDied;
 use open_shen_world_gadget::state::{GadgetStateChanged, gadget_state};
 use open_shen_world_group::api::member;
@@ -40,6 +41,7 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(group_monsters_cleared);
     r.on_event(monster_died);
     r.on_event(gadget_died);
+    r.on_event(gadget_interacted);
     r.on_event(chest_opened);
     r.on_event(challenge_finished);
     r.on_event(level_tag_changed);
@@ -240,6 +242,15 @@ fn gadget_died(world: &mut World, event: &GadgetDied) {
         group_id: event.group_id,
     };
     daily_to_owner(world, daily);
+}
+
+/// Official `QuestGadgetComp::interact`: only a quest gadget raises it, to its user.
+fn gadget_interacted(world: &mut World, event: &GadgetInteracted) {
+    if event.kind != InteractKind::QuestGadget {
+        return;
+    }
+    let gadget_id = event.gadget_id;
+    to_player(world, event.uid, QuestTrigger::InteractGadget { gadget_id });
 }
 
 /// Official `PlayerDailyTaskComp`'s scene hooks: the scene owner's commissions count.

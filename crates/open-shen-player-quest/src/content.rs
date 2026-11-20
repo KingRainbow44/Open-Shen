@@ -204,6 +204,11 @@ pub(crate) static CONTENTS: &[ContentHandler] = &[
         None,
     ),
     official(
+        QuestContentType::InteractGadget,
+        group::interact_gadget,
+        None,
+    ),
+    official(
         QuestContentType::FinishItemGiving,
         giving::finish_item_giving,
         None,
