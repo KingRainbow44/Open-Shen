@@ -128,7 +128,7 @@ and info hooks, and the moderation callout.
   `LeftQuestSceneRange`, `GroupTriggerFired` (the avatar's player, its
   `TriggerExcelConfigData` id), `MonsterDied` (`KillMonster`
   to the killer, `MonsterDie` to the owner), `GadgetDied` (`GadgetDestroyed` to the owner),
-  `GadgetStateChanged`, `GroupMonstersCleared`,
+  `GadgetInteracted` of a quest gadget (`InteractGadget` to its user), `GadgetStateChanged`, `GroupMonstersCleared`,
   `LevelTagChanged`, `GameHourPassed` and `GameTimeChanged` (the owner) as `QuestTrigger`s,
   `MonsterDied`, `GadgetDied`, `ChestOpened` and a successful `ChallengeFinished` as daily task
   events to the owner, the scene range intents to world-scene, and `raise` for the other seam
@@ -144,7 +144,9 @@ and info hooks, and the moderation callout.
   set, and the daily task groups registered and unregistered through world-group's dynamic
   groups with the intent's revise level, the current avatar's energy filled to its max, and the
   element change (world-combat's `zero_energy`, then player-core's `change_element`);
-  `reaches_group` gives the talk exec the same group lookup.
+  `reaches_group` gives the talk exec the same group lookup. `RefreshGroupMonster` alone looks in
+  the player's current scene, whoever owns it, loading the group (world-group's
+  `refresh_all_monsters`).
   - [ ] **In-game:** on a day whose commissions include a monster commission, travel to its
     marker; its monsters spawn there, and defeating them ticks the commission.
   - [ ] **In-game:** on a quest step whose start refreshes a group suite, accept it; the suite's
@@ -155,6 +157,8 @@ and info hooks, and the moderation callout.
     set hour and the clock in the time menu shows it.
   - [ ] **In-game:** finish sub quest 200931 while standing in scene 3 near x -3579, z -2712; its
     finish exec opens weather area 3137 and rain starts there without a reload.
+  - [ ] **In-game:** in Act III's 388, finish its first step (38801); the three monsters of group
+    133004015 (scene 3, near x 2318, z -71) appear, which its empty suite never spawned.
 - `revive.rs`: The `AvatarDieAnimationEndReq` handler (world-combat's `after_die_animation`, then
   player-core's `replace_current` to the first living field avatar in slot order, or for a dead
   team outside a dungeon `TEAM_DEAD` to the quests, then the team

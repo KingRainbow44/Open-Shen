@@ -2119,3 +2119,19 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   takes only the declared name list after `local`, `for` and `function`, so a later read is no
   longer masked. Each test seen failing first. `GadgetState.chestOpened` stays unbound: a
   script typo official does not bind either.
+- [11-20-2026] (03:34:45) `refresh_all_monsters` design on
+  `feat/player-quest-interact-and-refresh`, for 059's `REFRESH_GROUP_MONSTER`, each official 3.4
+  `Group::refreshAllMonsterInGroup`: `api::refresh_all_monsters(world, group) -> Result<(),
+  GroupError>` refuses a group with no current suite (`NoSuchSuite`), then (1) sets every living
+  monster member to full HP through world-combat's `set_hp_ratio` (`setCurHpFull`, notified);
+  (2) `refreshDeletedMonster`: walks the dead monster records by config id, skips one-off deaths
+  and respawns only the first other one, dropping its record when it spawns (official leaves
+  the loop after one); (3) spawns each script monster outside the current suite that has no live
+  member, through `spawn_by_config` (a dead one-off is refused and logged, as `createMonster`).
+  Nothing is killed or removed. Official also marks each spawned monster for removal when its
+  owner disconnects (`addDisconnectDestroyEntity`); nothing here has that list, so it is not
+  built. Tests: `refresh_all_monsters_spawns_the_monsters_outside_the_suite`,
+  `refresh_all_monsters_respawns_only_the_first_dead_monster`,
+  `refresh_all_monsters_fills_the_living_monsters_hp`.
+- [11-20-2026] (03:47:34) `refresh_all_monsters` built as designed above; its three tests seen
+  failing on a `todo!()` stub first. The owner disconnect removal stays unbuilt.

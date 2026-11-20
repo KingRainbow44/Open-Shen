@@ -295,7 +295,7 @@ pub enum QuestTrigger {
     /// From 049's `MonsterDied`.
     KillMonster { monster_id: MonsterId, group_id: GroupId, config_id: ConfigId },
     GadgetState { group_id: GroupId, config_id: ConfigId, gadget_id: GadgetId, state: u32 },
-    InteractGadget { gadget_id: GadgetId, group_id: GroupId, config_id: ConfigId },
+    InteractGadget { gadget_id: GadgetId },
     /// From 048's `GadgetDied`.
     GadgetDestroyed { group_id: GroupId, config_id: ConfigId },
     OpenChest { gadget_id: GadgetId },
@@ -394,7 +394,7 @@ pub enum QuestLuaEvent { QuestStart(QuestId), QuestFinish(QuestId), Notify { par
 
 pub struct RefreshGroupSuite { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
                                pub suite: QuestSuite }
-pub struct RefreshGroupMonster { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
+pub struct RefreshGroupMonster { pub uid: Uid, pub group_id: GroupId }
 pub struct RegisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId,
                                   pub suite: Option<u32> }
 pub struct UnregisterDynamicGroup { pub uid: Uid, pub scene_id: SceneId, pub group_id: GroupId }
@@ -652,7 +652,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `CHANGE_SKILL_DEPOT` | 4 | avatar id, depot id | 056 `check_set_depot` then `change_element` | M5 | - |
 | `LOCK_AVATAR_TEAM` | 4 | none | 057 `team::lock(TeamLockBy::Quest(main))`; parent `TeamLock` | M5 | - |
 | `GRANT_TRIAL_AVATAR_AND_LOCK_TEAM` | 3 | trial avatar id | 056 `trial::grant`, 057 `team::lock` | M5 | - |
-| `REFRESH_GROUP_MONSTER` | 3 | scene id, group id | intent `RefreshGroupMonster` | M5 | GA |
+| `REFRESH_GROUP_MONSTER` | 3 | group id (the player's current scene) | intent `RefreshGroupMonster` | M5 | GA |
 | `CHANGE_AVATAR_ELEMET` | 2 | element | 056 `check_change_element_to` then `change_element` | M5 | GA |
 | `DEC_QUEST_VAR` | 2 | index, delta | internal | M5 | GA |
 | `UNLOCK_PLAYER_WORLD_SCENE` | 2 | scene id | 057 `scene_progress::unlock_scene` | M5 | A |
@@ -1289,3 +1289,31 @@ None.
   `refreshAllQuestProgress` under one `QuestOperatorGuard`), so a quest a refresh finish or fail
   accepts starts after the record is cleared and reads 0. Test
   `a_post_quest_of_a_login_refresh_finish_ignores_the_recorded_settle`, seen failing first.
+- [11-20-2026] (03:34:45) Story driver design on `feat/player-quest-interact-and-refresh`, each
+  official 3.4. `quest-report` blocks 388 only on `REFRESH_GROUP_MONSTER` and 20101 on
+  `INTERACT_GADGET` and the trial pair.
+  - `INTERACT_GADGET`: official `QuestGadgetComp::interact` raises `InteractGadgetEvent
+    { gadget_id, group_id }` to the interacting player on a `Finish`, then the gadget dies
+    (`LIFE_DEAD`, `VISION_DIE`); `interactCheck` is 0 and only the comp's gadgets raise it. The
+    comp sits on excel type `QuestGadget` (38), which the interact row's comp displaces, and
+    answers `INTERACT_QUEST_GADGET` (14). `onInteractGadget` matches `params[0]` to the gadget id
+    alone, so the trigger is `QuestTrigger::InteractGadget { gadget_id }`, routed by the seam from
+    048's `GadgetInteracted` when its kind is `QuestGadget`. 20101's gadget 70700016 is created
+    by the quest itself (`Q20101ShareConfig`); any gadget spawned through world-gadget's
+    `spawn_gadget` gets the comp, so quest-created gadgets need no extra hook.
+  - `REFRESH_GROUP_MONSTER`: official `execRefreshGroupMonster` reads `params[0]` as the group
+    (strict `strToNum`), finds it in the player's current scene (`Scene::findGroup`, loading it)
+    and runs `Group::refreshAllMonsterInGroup`; the catalog row's scene param is wrong (the 7.2
+    data has one param). The exec pushes `RefreshGroupMonster { uid, group_id }`; the seam
+    runs 046's `refresh_all_monsters`.
+  - Tests: `interact_gadget_matches_the_gadget_id`,
+    `refresh_group_monster_asks_for_the_group_in_params_0`, and the real-pack
+    `main_388_is_startable` and `main_20101_waits_only_on_the_trial_avatars`. In-game: 20101's
+    harp step and 388's monster refresh.
+- [11-20-2026] (03:47:34) Story drivers built as designed above, all `Official`, each test
+  seen failing on a `todo!()` stub (the real-pack pair on the missing table entries): `INTERACT_GADGET` in
+  `CONTENTS` and `REFRESH_GROUP_MONSTER` in `EXECS` (moved out of the waiting lists), the
+  seam's `GadgetInteracted` route and `RefreshGroupMonster` executor. `quest-report`: 388 is
+  startable, 20101 waits only on `GRANT_TRIAL_AVATAR` and `REMOVE_TRIAL_AVATAR`, and 9 more
+  mains are startable (4,477 blocked before, 4,468 after); no main is blocked on either type now.
+  Nothing here is server-side only, so 079 gains nothing.

@@ -54,11 +54,15 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `content/group.rs`: `GADGET_STATE_CHANGE` (its state in `param_str`), `TRIGGER_FIRE` (the
   `TriggerExcelConfigData` id),
   `CLEAR_GROUP_MONSTER`, `MONSTER_DIE`, `KILL_MONSTER`, `DESTROY_GADGET` (the gadget id),
-  `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`).
+  `LUA_NOTIFY` (its `param_str` key), `WORKTOP_SELECT` (`"scene,group,config"` in `param_str`),
+  `INTERACT_GADGET` (the quest gadget's id).
   - [ ] **In-game:** enter a quest's target region; the objective ticks.
   - [ ] **In-game:** on a quest step that asks to destroy a gadget, break it; the objective ticks.
   - [ ] **In-game:** reach a quest step finished by a group script (`LUA_NOTIFY`), do the
     scripted action; the step completes and the next objective shows.
+  - [ ] **In-game:** blocked until 20101's trial avatars and its quest-created gadgets are
+    built; then at 20101's harp step (2010152) use the harp (gadget 70700016); it vanishes, the
+    step completes and the next objective shows.
 - `content/items.rs`: `OBTAIN_ITEM` (the held count), `ITEM_LESS_THAN`, `OBTAIN_VARIOUS_ITEM`
   (its `param_str` list),
   `USE_ITEM`.
@@ -131,7 +135,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   even draw), `NOTIFY_GROUP_LUA` (the quest's state picks the event), `ADD_SCENE_TAG`,
   `DEL_SCENE_TAG`, `CHANGE_SCENE_LEVEL_TAG`, `SET_WEATHER_GADGET` and `MODIFY_WEATHER_AREA` (any
   non-zero state opens), `SET_GAME_TIME` (`request_game_time`, shared with the talk exec; a bad
-  hour is midnight), `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`).
+  hour is midnight), `ADD_CUR_AVATAR_ENERGY` (`FillCurAvatarEnergy`),
+  `REFRESH_GROUP_MONSTER` (`RefreshGroupMonster`, the group in `params[0]`).
   - [ ] **In-game:** in Act I's 353, reach the step that asks for the burst; the burst icon is
     already charged when the step starts.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
@@ -160,7 +165,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** link a clue that lists two partners, then relog; the page draws the link to
     the partner chosen both times.
 - `intent.rs`: `RegisterQuestSceneRange`, `UnregisterQuestSceneRange` and the exec intents
-  `RefreshGroupSuite`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
+  `RefreshGroupSuite`, `RefreshGroupMonster`, `NotifyGroupLua`, `SetSceneTag`, `ChangeLevelTag`, `SetWeatherArea`,
   `LockWeather`, `LockGameTime`, `SetGameTime`, `FillCurAvatarEnergy`, `ChangeAvatarElement`,
   `RegisterDailyTaskGroups`, `UnregisterDailyTaskGroups`.
 - `lib.rs`: `PLUGIN` (adds player-core), the burst ranks, the `Login` refresh and picture repair,
