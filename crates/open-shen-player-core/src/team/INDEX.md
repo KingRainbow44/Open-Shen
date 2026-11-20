@@ -9,8 +9,10 @@ The `player-core/teams` part: team presets and the active team written into the 
 
 ---
 
-- `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`),
-  `write_active`, the `Spawned` cleanup of preset guids and the official team fallbacks.
+- `active.rs`: `active_avatars`, `fill_avatar_data` (the team fields of `AvatarDataNotify`, the
+  temp list of trial avatars included), `write_active` (official `getAvatarTeamWithTempAvatar`: the
+  preset less avatars a trial stands in for, then the trial avatars), `lead_with`, the `Spawned`
+  cleanup of preset guids and the official team fallbacks.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler stands on the field
     and the party setup screen shows four teams with the traveler in team one.
   - [ ] **In-game:** log out and in again; the party setup screen still shows team one selected

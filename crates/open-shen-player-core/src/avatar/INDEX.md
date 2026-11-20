@@ -13,8 +13,9 @@ the avatar save part and the avatar login notifies.
   talents, core proud skill level, extra skill levels, the `skill_map` charges of
   `ModifySkillPoint`, the worn trace effect, equip guids, then the game's `WorldAvatarView` fill of
   the world-owned fields), `avatar_data_notify` (team fields from `team::fill_avatar_data`),
-  `notify_all` (the `AvatarDataNotify` burst part), `write_scene_info` for `AvatarSceneInfo` with
-  its artifacts and its weapon (gadget id from the weapon row, empty ability and renderer blocks),
+  `notify_all` (the `AvatarDataNotify` burst part, trial avatars after the roster), the trial
+  type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
+  its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
   (`AvatarPropNotify` with the level, exp and promote level that changed), `WorldAvatarView` (the
   seam's reader of the avatar's scene entity id, 0 when unset or off field, and its fill of the
@@ -38,9 +39,9 @@ the avatar save part and the avatar login notifies.
     gem, the materials and the Mora leave the bag, and the attributes page shows the new base HP,
     ATK and DEF.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
-  `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned` rebuild of the item
-  summaries, roster, depots, scene info and prop sources, which hides avatars the pack lacks and
-  repeated avatar ids.
+  `by_guid_with_trials`, `count`, `talent_count`, `choose_avatar`, the burst rank, the `Spawned`
+  rebuild of the item summaries, roster, depots, scene info and prop sources, which hides avatars
+  the pack lacks and repeated avatar ids.
 - `obtain.rs`: `obtain`, `ObtainOutcome`, `AddNotify`, `AvatarAddNotify`, the initial weapon
   granted and worn, `constellation_item` and `duplicate_item` (`CONST_VALUE_RARE_GROWTH_PARAM`:
   the constellation material below six, the Masterless Stella Fortuna for a five-star at six)
@@ -55,7 +56,8 @@ the avatar save part and the avatar login notifies.
     sword on the field and in the weapon screen.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and the worn weapon's and artifacts'
-  links (`LinkSlot` index the `EquipType`) included.
+  links (`LinkSlot` index the `EquipType`) included; trial avatars as `TrialAvatarBin`, an unknown
+  grant reason dropped.
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
@@ -95,3 +97,16 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** unlock a trace effect for an owned avatar and apply it in the trail picker;
     the picker shows it owned and worn, and after the next scene entry the effect shows on the
     field.
+- `trial.rs`: Official trial avatars: `TrialId`, `TrialGrant`, `TrialAvatar`, `DelNotify`,
+  `trial_avatars`, `grant` (official `setUpTrialAvatarInTeam` without the lock team or the
+  combat force compare: `AvatarAddNotify`, the temp team's `AvatarTeamUpdateNotify`, then it
+  leads), `remove` and `remove_by_grant` (off the team at once, despawned with its gear and
+  `AvatarDelNotify` in `Phase::Player`), `adjusted_level` (the world level formula of a dynamic
+  trial), `promote_at`, the loadout from the trial, template and trial reliquary rows with the
+  avatar's initial weapon, and the `Spawned` rebuild of saved trial avatars.
+  - [ ] **In-game:** on a fresh account, reach the domain of main quest 306; the granted trial
+    character (Amber) is in the party and leads it, and is gone from the party once the quest
+    removes it.
+  - [ ] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
+  - [ ] **In-game:** with a trial character in the party, switch to the traveler and back with
+    the number keys; both switches go through.
