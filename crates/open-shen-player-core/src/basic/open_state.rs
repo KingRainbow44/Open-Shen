@@ -41,7 +41,7 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     set_many(world, player, [(id, value)]);
 }
 
-/// One `OpenStateChangeNotify` holding only the states that changed; none when nothing did.
+/// One `OpenStateChangeNotify` of the states whose last given value differs; none if none do.
 pub fn set_many(
     world: &mut World,
     player: Entity,
@@ -50,13 +50,9 @@ pub fn set_many(
     let Some(mut open_states) = world.get_mut::<OpenStates>(player) else {
         return;
     };
-    let mut changed = BTreeMap::new();
-    for (id, value) in states {
-        if open_states.get(id) != value {
-            open_states.0.insert(id, value);
-            changed.insert(id, value);
-        }
-    }
+    let mut changed: BTreeMap<_, _> = states.into_iter().collect();
+    changed.retain(|id, value| open_states.get(*id) != *value);
+    open_states.0.extend(&changed);
     if changed.is_empty() {
         return;
     }
@@ -338,6 +334,30 @@ mod tests {
         set_many(&mut harness.world, player, states);
         harness.settle();
         assert!(change_notifies(&mut harness).is_empty());
+    }
+
+    #[test]
+    fn set_many_compares_against_the_value_before_the_call() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let logged = harness.events().len();
+
+        let states = [(30, 1), (30, 0), (31, 1), (31, 2)].map(|(id, v)| (OpenStateId(id), v));
+        set_many(&mut harness.world, player, states);
+        harness.settle();
+
+        assert_eq!(change_notifies(&mut harness), [BTreeMap::from([(31, 2)])]);
+        assert!(!is_open(&harness, 30));
+        let changes: Vec<_> = harness.events()[logged..]
+            .iter()
+            .filter(|event| matches!(event, PlayerEventKind::OpenStateChanged { .. }))
+            .cloned()
+            .collect();
+        let changed = PlayerEventKind::OpenStateChanged {
+            id: OpenStateId(31),
+            value: 2,
+        };
+        assert_eq!(changes, [changed]);
     }
 
     #[test]
