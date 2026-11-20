@@ -455,12 +455,11 @@ is crossed for the first time (bit in `fired_hp_drops`) emits `MonsterHpDropped 
 drop, owners }` for the same seam route (official `Monster::dropChangeHp`). Then, official
 `Monster::onChangeHp`, a group monster raises `SPECIFIC_MONSTER_HP_CHANGE { source_name:
 config_id, param1: config_id, param2: old percent, param3: new percent, param4: monster type
-code, source_eid }` when `percent / 10` changes, each percent whole and truncated. The old
-percent is kept on the monster (`LastHpPercent`, absent is 100) since `HpRatioChanged` carries
-only the new ratio; the new one is that change's own ratio times 100 (subscribers run after a
-whole hit batch, so `FightProps` holds only the last hit). It matches official
-`cur_hp * 100 / max_hp` except rarely at a band edge, exact once world-combat's `HpRatioChanged`
-carries cur and max HP (not built).
+code, source_eid }` when `percent / 10` changes, each percent whole and truncated. Both
+percents come from the `old_hp`, `cur_hp` and `max_hp` that change's own `HpRatioChanged`
+carries, as official: old `(int)(old_hp * 100 / max_hp)`, new `(int)(cur_hp * 100 / max_hp)`,
+in f32, nothing raised when `max_hp` is zero. No per-monster state; subscribers run after a whole
+hit batch, so `FightProps` would hold only the last hit.
 
 ### Environment animals and capture (`env_animal.rs`)
 
@@ -779,7 +778,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   switch on; tests first.
 - [x] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
-- [ ] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
+- [x] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
   `HpRatioChanged` carries cur and max HP.
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
 - [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
@@ -951,8 +950,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
     action.
   - `hp_drop.rs`: `SPECIFIC_MONSTER_HP_CHANGE { source_name: config_id, param1: config_id,
     param2: old percent, param3: new percent, param4: monster type code, source_eid }` to the
-    group when the whole percent's tens digit changes; the old percent is kept on the monster as
-    `LastHpPercent` (absent is 100), the new one is `cur * 100 / max` from `FightProps`.
+    group when the whole percent's tens digit changes; old `(int)(old_hp * 100 / max_hp)` and
+    new `(int)(cur_hp * 100 / max_hp)` from the event, skipped when `max_hp` is zero.
   - `persist.rs`: `MONSTER_PARTS` (`world-gadget/monsters`) saves each live member's
     `DroppedHpPercent` in hundredths, as official `GroupMonsterBin.dropped_hp_percent`; the group's
     initial spawn restores it and the leftovers go with the gadget parts.
@@ -1115,3 +1114,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   OR of `eventTypeList`, Open questions answered). Tests in `monster.rs`, seen failing on a
   `todo!()` stub first; the in-game check (group 133001145's region 145004 in scene 3) is on
   `crates/open-shen-script-world-gadget/INDEX.md`, unticked.
+- [11-20-2026] (16:24:32) On `feat/world-combat-element-share-cd`: world-combat's `HpRatioChanged`
+  carries `old_hp`, `cur_hp` and `max_hp`, so `hp_drop.rs` computes both percents as official
+  `Monster::onChangeHp` (`(int)(hp * 100 / max)` in f32, old from the change itself) and the drop
+  rate as `dropChangeHp`, with its `max_hp` guard. `LastHpPercent` is removed. Test
+  `a_band_edge_percent_truncates_as_official` (just below 900 of 1000 HP reads 89, where the old
+  ratio with its slack read 90), seen failing first. Not run in-game.

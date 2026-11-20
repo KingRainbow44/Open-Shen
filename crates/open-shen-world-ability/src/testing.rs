@@ -388,6 +388,7 @@ const TEST_PLUGIN: Plugin = Plugin {
     build: |r| {
         r.add(crate::PLUGIN);
         r.on_event(record::<AbilityStateChanged>);
+        r.on_event(record::<open_shen_world_combat::ElementReactionTriggered>);
     },
 };
 

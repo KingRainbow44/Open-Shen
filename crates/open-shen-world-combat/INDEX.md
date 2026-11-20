@@ -2,7 +2,7 @@
 
 Creature combat state for one world task: fight props summed from `PropSources`, HP with its
 guards, life state with death and revive, client-reported hits, kills, HP debts, fall damage,
-elemental energy, in-scene stamina, server buffs and satiation.
+elemental energy, in-scene stamina, server buffs, satiation, element auras and share cooldowns.
 
 ## Notes
 
@@ -11,8 +11,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
 ---
 
 - `build.rs`: Compiles `proto/` into package `open_shen.world_combat` with `InternalBuild`.
-- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`) and
-  `StaminaCompBin`; pinned by `proto/schema.lock`.
+- `proto/save.proto`: Save parts `AvatarCombatStateCompBin` (with `ServerBuffBin`),
+  `StaminaCompBin` and `ShareCdCompBin`; pinned by `proto/schema.lock`.
 - `src/buff.rs`: Server buffs, official `BuffComp` and the team buffs of `PlayerAvatarComp`:
   `ServerBuffs` on each avatar, `TeamBuffs` and the buff uid on the player, `add_avatar_buff`,
   `add_team_buff` (refresh, extend and stack, the group delete), expiry on the player's game clock,
@@ -32,6 +32,10 @@ elemental energy, in-scene stamina, server buffs and satiation.
   gadgets left alone, an id outside the player's scene `ENTITY_NOT_EXIST`.
   - [ ] **In-game:** `tp` to Starfell Lake in scene 3 and lure a hilichurl into deep water; it
     plays its drown animation and disappears, and the gate log stops showing 1724 for it.
+- `src/element.rs`: `ElementAura` (one element per applied modifier, by raw modifier id),
+  `ReactionType`, `record_reaction` (official `metaHandleUpdateElementReaction`: a monster's
+  reaction with its trigger found in the monster's scene, code 0 ignored) and
+  `ElementReactionTriggered`.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
@@ -44,7 +48,8 @@ elemental energy, in-scene stamina, server buffs and satiation.
     recharge avatar on the field; the on-field bar rises more than the off-field ones and the
     high recharge avatar gains more than the others.
 - `src/error.rs`: `CombatError`.
-- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars), `AvatarHpChanged`,
+- `src/events.rs`: `LifeStateChanged`, `HpRatioChanged` (non-avatars, with old, current and max
+  HP), `AvatarHpChanged`,
   `SkillSucceeded` (an avatar caster's `EvtDoSkillSuccNotify`).
 - `src/evt.rs`: `EvtBeingHitNotify` and `EvtBeingHitsCombineNotify`: each hit through `take_hit`,
   then the notify forwarded whole about no creature (the combined one always `TO_ALL`, its hits
@@ -59,9 +64,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** jump off the same cliff with Shikanoin Heizou and use his burst in the air
     before landing; no HP is lost on landing, while the same fall without the burst hurts.
 - `src/forward.rs`: The combat notifies official only forwards (`EvtFaceToDirNotify`, bullets,
-  focus, rush move, animator, forced air move, renderers, attack target, die end,
-  `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite vector, else sent to
-  the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
+  focus, rush move, animator, forced air move, renderers, attack target (cached on its monster
+  first), die end, `EvtDoSkillSuccNotify` about an avatar caster): dropped on a non-finite
+  vector, else sent to the viewers of the entity named with the fields its version maps. `EntityAiSyncNotify` goes to
   the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
   whole scene, sender included.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
@@ -103,6 +108,12 @@ elemental energy, in-scene stamina, server buffs and satiation.
     heal number shows (the update notify, then its reason notify).
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
+- `src/invoke.rs`: The `SET_ATTACK_TARGET` route (`AttackTarget` cached on a monster by
+  `cache_attack_target`, shared with `forward.rs`, the forward left to world-scene) and the
+  `SKILL_ANCHOR_POSITION_NTF` route (a finite `SkillAnchor` on any entity, never forwarded,
+  returned in the authority info's `client_extra_info`).
+  - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
+    screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
   `AvatarDied`, `drown_team` (official `allAvatarDie(PLAYER_DIE_DRAWN)`: living field avatars
   dead with HP kept, `LastDeath` `DRAWN`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
@@ -139,10 +150,12 @@ elemental energy, in-scene stamina, server buffs and satiation.
     the death.
   - [ ] **In-game:** revive a fallen avatar with a revive dish; it returns to the party with the
     dish's HP and can be switched in.
-- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, satiation and
-  persistent own buffs per avatar, the persistent team buffs, each buff's pending avatars, the
-  `LastDeath` die type; encoded again while a buff or satiation time runs) and
-  `world-combat/stamina`.
+- `src/persist.rs`: Save parts `world-combat/avatar-combat-state` (HP, energy, life, HP debt,
+  satiation and persistent own buffs per avatar, the persistent team buffs, each buff's pending
+  avatars, the `LastDeath` die type; encoded again while a buff or satiation time runs),
+  `world-combat/stamina` and `world-combat/share-cd`.
+  - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
+    debt bar shows the same debt.
   - [ ] **In-game:** log out with a damaged avatar and log back in; its HP is unchanged on the
     field HP bar and on the party and attributes pages.
 - `src/props/formula.rs`: `max_hp`, `cur_attack`, `cur_defense`, `cur_speed`,
@@ -150,10 +163,10 @@ elemental energy, in-scene stamina, server buffs and satiation.
 - `src/props/gadget.rs`: `GadgetCombat` and `gadget_combat` (official `Gadget::assignProp`: the
   prop row's curve-scaled bases, else the config's flat props, never the creator's) and
   `init_gadget_props` (full HP, alive from 0.01 HP, the config's lock HP and invincible piles).
-- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` restore, `saved_view` (that restore
-  ahead of the first recalc), `CreatureLevel`, `MpScale`, `init_monster_props` (with the config's
-  `isInvincible` and `isLockHP` in the base guard slots), `refresh_mp_props`,
-  `adjust_monster_level`.
+- `src/props/init.rs`: `init_avatar_combat`, `SavedCombat` and `SavedHpDebts` restore (the debt
+  floored at 0), `saved_view` (that restore ahead of the first recalc), `CreatureLevel`,
+  `MpScale`, `init_monster_props` (with the config's `isInvincible` and `isLockHP` in the base
+  guard slots), `refresh_mp_props`, `adjust_monster_level`.
   - [ ] **In-game:** hit a monster whose config sets `isLockHP` (the Abyss Ice slime ball,
     `ConfigMonster_Abyss_Ice_01_SlimeBallV2`) until its bar should empty, walk out of view and
     back; the HP bar shows the same value as before the hits.
@@ -212,6 +225,9 @@ elemental energy, in-scene stamina, server buffs and satiation.
     is refused, and after about thirty seconds plus the decay time eating works again.
   - [ ] **In-game:** eat healing dishes until full, log out and back in at once; the next dish is
     still refused, and eating works again once the rest of the penalty and decay has run.
+- `src/share_cd.rs`: Official `PlayerShareCDComp` with 7.2's `maxChargeNum`: `ShareCooldowns`
+  (charges per id on the player), `check_share_cd` (each cooldown plus `ShareCdBuffer`,
+  `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME`), `update_share_cd`, player or wall time by the row.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the

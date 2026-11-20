@@ -13,11 +13,14 @@ pub struct LifeStateChanged {
 
 impl Event for LifeStateChanged {}
 
-/// Non-avatar creatures only, for HP threshold triggers.
+/// Non-avatar creatures only, for HP threshold triggers; official `onChangeHp` gets `old_hp`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HpRatioChanged {
     pub entity: Entity,
     pub ratio: f32,
+    pub old_hp: f32,
+    pub cur_hp: f32,
+    pub max_hp: f32,
 }
 
 impl Event for HpRatioChanged {}

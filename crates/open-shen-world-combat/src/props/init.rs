@@ -40,6 +40,10 @@ pub struct SavedCombat {
     pub life: LifeState,
 }
 
+/// The loaded `CUR_HP_DEBTS`, beside `SavedCombat` and applied with it.
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct SavedHpDebts(pub f32);
+
 pub(crate) type NewAvatarFilter = (Added<Avatar>, Without<FightProps>);
 
 /// React system: fight props, `Life` and guards on every new avatar.
@@ -58,12 +62,15 @@ pub(crate) fn restore_saved(world: &mut World, entity: Entity) {
     let Some(saved) = world.get::<SavedCombat>(entity).copied() else {
         return;
     };
-    world.entity_mut(entity).remove::<SavedCombat>();
+    let debts = saved_debts(world, entity);
+    world
+        .entity_mut(entity)
+        .remove::<(SavedCombat, SavedHpDebts)>();
     let Some(mut props) = world.get_mut::<FightProps>(entity) else {
         return;
     };
 
-    apply_saved(&mut props, saved);
+    apply_saved(&mut props, saved, debts);
 
     if saved.life == LifeState::Dead {
         world.entity_mut(entity).insert(Life {
@@ -79,12 +86,18 @@ pub fn saved_view(world: &World, avatar: Entity) -> Option<(FightProps, LifeStat
     let sources = world.get::<PropSources>(avatar)?;
     let mut props = FightProps::default();
     refresh(&mut props, sources);
-    apply_saved(&mut props, saved);
+    apply_saved(&mut props, saved, saved_debts(world, avatar));
 
     Some((props, saved.life))
 }
 
-fn apply_saved(props: &mut FightProps, saved: SavedCombat) {
+fn saved_debts(world: &World, avatar: Entity) -> f32 {
+    world
+        .get::<SavedHpDebts>(avatar)
+        .map_or(0.0, |debts| debts.0.max(0.0))
+}
+
+fn apply_saved(props: &mut FightProps, saved: SavedCombat, debts: f32) {
     let hp = if saved.life == LifeState::Dead {
         saved.cur_hp.clamp(0.0, props.max_hp())
     } else if saved.cur_hp <= 0.0 {
@@ -93,6 +106,7 @@ fn apply_saved(props: &mut FightProps, saved: SavedCombat) {
         saved.cur_hp.min(props.max_hp())
     };
     props.set_cur(FightProp::CurHp, hp);
+    props.set_cur(FightProp::CurHpDebts, debts);
     if let Some((_, max_prop, cur_prop)) = props.energy_props() {
         let max = props.get(max_prop, Layer::WithAbility);
         props.set_cur(cur_prop, saved.energy.clamp(0.0, max));
@@ -698,6 +712,23 @@ mod tests {
         let props = scene.world.get::<FightProps>(avatar).unwrap();
         assert_eq!(props.cur_hp(), 321.0);
         assert_eq!(props.energy(), Some((ElementType::Ice, 12.0, 40.0)));
+    }
+
+    #[test]
+    fn a_saved_hp_debt_is_restored_by_the_first_recalc() {
+        let (mut scene, avatar, mut schedule) = avatar_world();
+        let saved = SavedCombat {
+            cur_hp: 321.0,
+            energy: 0.0,
+            life: LifeState::Alive,
+        };
+        let mut entity = scene.world.entity_mut(avatar);
+        entity.insert((saved, SavedHpDebts(750.0)));
+
+        schedule.run(&mut scene.world);
+
+        let props = scene.world.get::<FightProps>(avatar).unwrap();
+        assert_eq!(props.get(FightProp::CurHpDebts, Layer::Base), 750.0);
     }
 
     #[test]

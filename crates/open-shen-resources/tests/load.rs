@@ -402,6 +402,12 @@ fn assert_fixture_item_and_drop_rows(resources: &ResourcePack) {
         item.buffs.get(90002).unwrap().stack_type,
         BuffStackType::Stack
     );
+    let share_cd = item.share_cds.get(90001).unwrap();
+    assert_eq!(
+        (share_cd.cool_down_list.len(), share_cd.max_charge_num),
+        (2, 2)
+    );
+    assert!(item.share_cds.get(90002).unwrap().is_use_real_time);
     let level_2 = item.reliquary_levels.get((1, 2)).unwrap();
     assert_eq!(level_2.add_props[0].value, 178.0);
     assert_eq!(
@@ -2279,6 +2285,11 @@ fn the_real_pack_item_rows_match_the_7_2_data() {
         .iter()
         .filter(|row| row.stack_type == BuffStackType::Stack);
     assert_eq!(stacked.count(), 37);
+    assert_eq!(item.share_cds.len(), 28);
+    let real_time = item.share_cds.iter().filter(|row| row.is_use_real_time);
+    let real_time: Vec<u32> = real_time.map(|row| row.id).collect();
+    assert_eq!(real_time, [20081]);
+    assert_eq!(item.share_cds.get(20050).unwrap().max_charge_num, 2);
     let satiation = item.materials.iter();
     assert_eq!(
         satiation

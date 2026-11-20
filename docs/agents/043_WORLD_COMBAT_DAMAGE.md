@@ -71,7 +71,7 @@ after death and team revive at a statue (041, 057 and the seam).
 ```
 crates/open-shen-world-combat/src/
   ids.rs              InstancedAbilityId, InstancedModifierId (shared with 044)
-  invoke.rs           register_invoke_routes: per-argument handlers on 039's CombatInvokeRoutes
+  invoke.rs           SkillAnchor, AttackTarget: the two routes official stores from
   evt.rs              EvtBeingHitNotify, EvtBeingHitsCombineNotify: hits taken, then forwarded
   forward.rs          the combat notifies official only forwards (trait Forwarded)
   hit.rs              CombatLimits, HitVerdict, validate_hit, take_hit, PendingHits,
@@ -80,10 +80,11 @@ crates/open-shen-world-combat/src/
   kill.rs             kill, on_killed, DieRecords, DieInvincible, start_die_invincible,
                       LastDeath, team_death, CreatureDied, AvatarDied
   fall.rs             FallHurt, FallingDamageRatio, 042's fall damage on every LAND_SPEED entry
-  element.rs          ElementAura, AuraEntry, ReactionReport, record_reaction
+  element.rs          ElementAura, AuraEntry, ReactionType, ReactionReport, record_reaction,
+                      ElementReactionTriggered
   buff.rs             BuffId, ServerBuffUid, ServerBuffs, TeamBuffs, add_avatar_buff, add_team_buff
   satiation.rs        Satiation, SatiationParams, add_satiation, satiation_full, reset_satiation
-  share_cd.rs         ShareCdId, ShareCooldowns, try_start_share_cd
+  share_cd.rs         ShareCdId, ShareCharge, ShareCooldowns, check_share_cd, update_share_cd
   debt.rs             HpDebtLimit, HpDebtChange, split_heal, change_hp_debts, set_hp_debt_limit,
                       clear_hp_debt_limit, heal_paying_debts
 ```
@@ -97,11 +98,36 @@ registers in its `init_world`:
 
 | # | CombatTypeArgument | Handler here | Verdict |
 |---|---|---|---|
-| 0 | `None` | `drop_entry` | `Drop` |
+| 0 | `None` | none: 039 drops an unrouted `Never` argument | `Drop` |
 | 1 | `EvtBeingHit` | `hit::on_being_hit` (below) | `Forward { about: defender }`, or `Drop` |
-| 4 | `SetAttackTarget` | store `AttackTarget(EntityId)` on the monster (not read yet) | `Forward { about: entity }` |
-| 16 | `BeingHealedNtf` | `drop_entry` (the official server treats it as a wrong type) | `Drop` |
-| 17 | `SkillAnchorPositionNtf` | store `SkillAnchor(Vec3)` on the avatar | `Drop` (stored, never forwarded) |
+| 4 | `SetAttackTarget` | `invoke::on_set_attack_target`: `AttackTarget(EntityId)` on a monster (world-gadget does not send it yet) | `Forward { about: None }` |
+| 16 | `BeingHealedNtf` | none: official's `default` (wrong type), which 039 already is | `Drop` |
+| 17 | `SkillAnchorPositionNtf` | `invoke::on_skill_anchor`: a finite `SkillAnchor(Vec3)` on the entity | `Drop` (stored, never forwarded) |
+
+Rows 4 and 17 follow official 3.4 `onCombatInvocationsNotify`. Row 4 caches `attack_target_id` on
+the named entity when it is a monster (`Monster::cacheAttackTargetInfo`) whoever sent it, through
+`cache_attack_target`, which the standalone `EvtSetAttackTargetNotify` also calls, and
+leaves the forward to 039, which resolves the entity from the payload and checks authority as
+official's `checkAuthority = true`. Official `Monster::toClient` sends the cached target as
+`SceneMonsterInfo.attack_target_id`; world-gadget does not fill it yet. Row 17 stores the position
+on any entity the sender's scene finds (`Entity::setSkillAnchorPosition`) and forwards nothing;
+a non-finite position is not stored, since every viewer gets it back (as `forward.rs` drops them); the `InfoHooks::entity` hook
+returns it as `EntityAuthorityInfo.client_extra_info.skill_anchor_position`, as official
+`Entity::toClient`, so appear infos and authority changes carry it. Rows 0 and 16 get no handler:
+039 already drops an unrouted argument official never forwards.
+
+```rust
+#[derive(Component, Clone, Copy, Debug, PartialEq)]
+pub struct SkillAnchor(pub Vec3);
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AttackTarget(pub EntityId);
+pub(crate) fn on_set_attack_target(world: &mut World, ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry) -> InvokeVerdict;
+pub(crate) fn cache_attack_target(world: &mut World, scene: Entity,
+    info: &EvtSetAttackTargetInfo);
+pub(crate) fn on_skill_anchor(world: &mut World, ctx: &InvokeCtx,
+    entry: &mut CombatInvokeEntry) -> InvokeVerdict;
+```
 
 The other arguments are 039's (7 `EntityMove`, 10 `ForceSetPosInfo`, 14 `SyncTransform`) or
 unrouted and forwarded about `None` by 039: 2, 3, 5, 6, 8, 9, 11, 12, 13, 15, 18 (animator
@@ -134,15 +160,15 @@ peers)` (official `forwardSendPacket` with `should_be_authority` false) about th
 `EvtBulletHitNotify` (hit point and normal; `forward_peer` is the peer set),
 `EvtBulletMoveNotify`, `EvtEntityRenderersChangedNotify`, `EvtEntityStartDieEndNotify`,
 `EvtFaceToDirNotify` (face dir), `EvtFaceToEntityNotify`, `EvtRushMoveNotify` (velocity, pos,
-attack target pos, rush to pos), `EvtSetAttackTargetNotify`, and `EvtDoSkillSuccNotify` (forward
+attack target pos, rush to pos), `EvtSetAttackTargetNotify` (its target cached first, as
+official `onEvtSetAttackTargetNotify`), and `EvtDoSkillSuccNotify` (forward
 vector; about its caster only when the caster is an avatar). `EntityAiSyncNotify` goes to
 every other player in the sender's scene (official `Scene::notifyAllPlayer` excluding the
 sender), and `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to every player in it, sender
 included (`notifyAllPlayer` excluding nobody); official's sit-down watcher trigger and the
 avatar's sit-on chair id have no reader yet and are not built. `EvtAiSyncSkillCdNotify` is never
 forwarded and only feeds the AI skill CD cache, so it is not handled. Not built, for want of a
-reader: the `is_server_cache` animator parameter and renderer caches, the monster's cached attack
-target, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
+reader: the `is_server_cache` animator parameter and renderer caches, `EvtDoSkillSuccNotify`'s `SkillEvent` and the AI sync's alert sets.
 
 ```rust
 trait Forwarded: Command {
@@ -422,33 +448,48 @@ The server needs element state for predicates (`ByHasElement`, 045), shields (`E
 and records (watchers, challenges), not to resolve reactions itself under the official model.
 
 ```rust
-#[derive(Component, Clone, Debug, Default)]
-pub struct ElementAura(pub Vec<AuraEntry>);
-pub struct AuraEntry { pub element: ElementType, pub durability: f32,
-    pub modifier: InstancedModifierId }
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ElementAura(Vec<AuraEntry>);
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AuraEntry { pub element: ElementType, pub durability: f32, pub modifier: u32 }
 
 impl ElementAura {
     pub fn has(&self, element: ElementType) -> bool;
-    pub fn attach(&mut self, element: ElementType, durability: f32, modifier: InstancedModifierId);
-    pub fn set_durability(&mut self, modifier: InstancedModifierId, remaining: f32);
-    pub fn detach(&mut self, modifier: InstancedModifierId);
+    pub fn attach(&mut self, element: ElementType, durability: f32, modifier: u32);
+    pub fn set_durability(&mut self, modifier: u32, remaining: f32);
+    pub fn detach(&mut self, modifier: u32);
 }
 
+/// The client's `ElementReactionType` code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReactionType(pub u32);
 
-pub struct ReactionReport { pub target: Entity, pub source: Option<Entity>,
-    pub reaction: ReactionType, pub source_element: ElementType, pub reactor_element: ElementType }
+pub struct ReactionReport { pub target: Entity, pub trigger: EntityId, pub reaction: ReactionType }
+/// Official `metaHandleUpdateElementReaction` past its decode.
 pub fn record_reaction(world: &mut World, report: ReactionReport);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ElementReactionTriggered { pub target: Entity, pub source: Entity,
+    pub reaction: ReactionType, pub source_uid: Option<Uid> }
 ```
 
 An element on a creature is an applied modifier whose config names an `elementType`; 044 calls
 `attach`, `set_durability` (`META_MODIFIER_DURABILITY_CHANGE`) and `detach` from its modifier
-mirror, so `ElementAura` has one writer, world-ability (agent). `InstancedAbilityId(pub u32)` and
-`InstancedModifierId(pub u32)` live in this crate's `ids.rs` because buffs and auras store them
-and world-combat cannot depend on world-ability; 044 re-exports them (agent). `record_reaction`
-is called by 044 for `META_TRIGGER_ELEMENT_REACTION`; it checks both entities are in the
-sender's scene and emits `ElementReactionTriggered { target, source, reaction, source_uid }`.
+mirror, so `ElementAura` has one writer, world-ability (agent). `modifier` is the raw instanced
+modifier id, as `AvatarBuff.modifier_id`: 044's `InstancedModifierId` lives in world-ability,
+which this crate cannot depend on. Not wired here: 044's modifier mirror and the config
+`elementType` (unread by resources) are outside this crate.
+
+`record_reaction` follows official 3.4 `metaHandleUpdateElementReaction`: only a monster's
+ability component handles it, the trigger is looked up in the monster's scene by
+`trigger_entity_id`, and the reaction goes to the scene (`onMonsterTriggerElementReaction`, the
+mist trial stats, not built) and the monster's group challenge (`ChallengeComp::
+onTriggerElementReaction`). Here it emits `ElementReactionTriggered` for those consumers, with
+`source_uid` from `original_player`. A target that is not a monster, a trigger the scene does not
+hold and a reaction code of 0 emit nothing. The last is an agent pick: no client version names
+`element_reaction_type` (7.2 maps only `hit_index`, 6.5 to 7.0 add `trigger_entity_id`), so every
+reaction arrives as 0 until 007 recovers it, and a 0 would only tell consumers nothing happened.
+Meta row 20 in 044's `meta.rs` calls it with the invoke's entity as the target.
 
 ### Server buffs (`buff.rs`)
 
@@ -603,24 +644,49 @@ stay above zero until the next meal and the tag would be encoded again on every 
 
 ### Share cooldowns (`share_cd.rs`)
 
+Official 3.4 `PlayerShareCDComp`, generalised to 7.2's `maxChargeNum`:
+
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShareCdId(pub u32);
 
-#[derive(Component, Clone, Debug, Default)]
-pub struct ShareCooldowns(BTreeMap<ShareCdId, Vec<UnixMillis>>);   // start time per used charge
+/// One use: the `coolDownList` index it took and its start, in player or wall ms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShareCharge { pub index: u32, pub start_ms: u64 }
 
-pub fn try_start_share_cd(world: &mut World, player: Entity, id: ShareCdId)
-    -> Result<(), ShareCdRejected>;
-pub fn send_all_share_cd(world: &mut World, player: Entity);   // AllShareCDDataNotify
+#[derive(Component, Clone, Debug, Default, PartialEq)]
+pub struct ShareCooldowns(BTreeMap<ShareCdId, Vec<ShareCharge>>);   // on the player
+
+/// Official `checkShareCD`.
+pub fn check_share_cd(world: &World, player: Entity, id: ShareCdId) -> Result<(), ShareCdError>;
+/// Official `updateShareCD`: the use at `index` starts now.
+pub fn update_share_cd(world: &mut World, player: Entity, id: ShareCdId, index: u32)
+    -> Result<(), ShareCdError>;
 ```
 
-From `ShareCDExcelConfigData` (28 rows: `coolDownList[{coolDownTime, token}]`, `maxChargeNum`).
-`try_start_share_cd` drops charges whose cooldown elapsed, rejects when `maxChargeNum` charges are
-cooling, else records `now`. Called by 045's `AvatarShareCDSkillStart`. `AllShareCDDataNotify`
-is sent at login and on every scene entry; its `cd_start_time` is in scene time, not wall time
-(AstaPS notes the client shows a wall-clock timestamp as the remaining time otherwise), so the
-send converts `start` through 039's scene clock (agent; in-game check).
+From `ShareCDExcelConfigData` (28 rows in 7.2: `id`, `coolDownList[{coolDownTime, token}]`,
+`maxChargeNum`, and one obfuscated bool, `LPIIIIBBFKM`, set only on row 20081, the row
+AstaPS-Resource marks `isUseRealTime`). Rules, from official 3.4:
+
+- The clock is the player's game time (`PausableClock`, official `getPlayerTimeMs`), or wall
+  time for an `isUseRealTime` row.
+- `check_share_cd`: an unknown row is `Unknown` (official 11101); an id never used passes; a
+  stored index past the row's `coolDownList` is `BadIndex` (11102); `now` below
+  `CONST_VALUE_SHARECD_SERVER_BUFFER_TIME` (1000 ms in 7.2) is `TooEarly` (official -1); then a
+  charge cools while `start + 1000 * coolDownTime(index) > now - buffer`, and the check fails with
+  `Cooling` (11103) when `max(1, maxChargeNum)` charges cool. Official 3.4 has one charge, which is
+  this rule with a maximum of 1.
+- `update_share_cd`: an unknown row or an index past its list fails as above; charges no longer
+  cooling at `now - buffer` are dropped, the new one is pushed, and only the newest
+  `max(1, maxChargeNum)` are kept, so a one-charge row is official's overwrite.
+- Not built: the `cd_token` official sets on update and only its GM command spends;
+  `isUseExternalSystem` (no 7.2 row has it); and `AllShareCDDataNotify`, which official sends at
+  login and on every scene entry with `cd_start_time` the stored start. The 7.2 protocol maps no
+  field of that notify, and from 6.5 its `ShareCDInfo` carries a per-charge list base does not
+  have, so no client this server speaks to could read it (007 recovery).
+- Called by 045's `AvatarShareCDSkillStart` (official `avatarShareCDSkillStartHandler`: the
+  skill's `shareCDId` from `AvatarSkillExcelConfigData`, the action's `shareCDType` as the index,
+  check, then update), which is world-ability's and not built.
 
 ### HP debts (`debt.rs`)
 
@@ -700,9 +766,12 @@ message ServerBuffBin {
   snapshot while an avatar or team buff has a running time or a started satiation is stored above
   zero.
 - New tag `world-combat/share-cd`, scope `Player`, schema 1: `ShareCdCompBin { repeated
-  ShareCdBin entries = 1; }`, `ShareCdBin { uint32 id = 1; repeated uint64 start_ms = 2; }`.
+  ShareChargeBin charges = 1; }`, `ShareChargeBin { uint32 share_cd_id = 1; uint32 index = 2;
+  uint64 start_ms = 3; }`, by ascending id, then in use order (official `ShareCDInfoBin` holds
+  one charge's id, index, start and token).
 - Field 8 of `AvatarCombatBin`: `float cur_hp_debts = 8`, so a debt survives a relog like HP
-  (agent).
+  (agent). It loads as `SavedHpDebts` beside `SavedCombat` (whose literal the game seam's tests
+  build), and the avatar's first recalc writes it back, floored at 0.
 - Field 3 of `AvatarCombatStateCompBin`: `LastDeath`'s die type, as the official
   `PlayerAvatarCompBin.die_type`.
 - `DieRecords`, `DieInvincible`, `ElementAura`, `PendingHits`, `HpDebtLimit` are runtime only.
@@ -725,8 +794,8 @@ Published (world-side subscribers register directly; player-side ones through 03
 - `CreatureDamaged { target, attacker: Option<Entity>, attacker_uid: Option<Uid>, amount: f32,
   element: ElementType }` (049 hate lists, 047 challenges). 051 assumed the name `CreatureHurt`;
   this plan keeps 049's name.
-- `ElementReactionTriggered { target, source: Option<Entity>, reaction: ReactionType,
-  source_uid: Option<Uid> }` (watchers through the seam).
+- `ElementReactionTriggered { target, source: Entity, reaction: ReactionType,
+  source_uid: Option<Uid> }` (047 challenges, watchers through the seam; no subscriber yet).
 - `SkillCast { avatar: Entity, skill_id: u32 }` (not emitted until a consumer is built),
   There is no `ServerBuffRemoved` (buff.rs) and no `DieAnimationEnded`: official emits
   nothing on a die animation's end.
@@ -745,7 +814,7 @@ Sent:
   accepted damage.
 - Then, per accepted hit: 042's fight prop notifies, change-reason notify and, on death, the life
   state notifies.
-- `ServerBuffChangeNotify`, `AvatarSatiationDataNotify`, `AllShareCDDataNotify`.
+- `ServerBuffChangeNotify`, `AvatarSatiationDataNotify`. Not `AllShareCDDataNotify` (share_cd.rs).
 - HP debts: `EntityFightPropUpdateNotify` and `EntityFightPropChangeReasonNotify` for
   `CUR_HP_DEBTS`, `CUR_HP_PAID_DEBTS` and `CUR_HP`, in `heal_paying_debts`' order (debt, paid
   debt, debt reason, paid debt reset, HP, HP reason). The `BEING_HEALED_NTF` entry is not built.
@@ -770,7 +839,10 @@ killed (`apply_pending_hits` runs after 039's handler pushed the forwards).
 Unit tests:
 
 - `invoke.rs`: `skill_anchor_is_stored_and_not_forwarded`,
-  `being_healed_entries_are_dropped`, `set_attack_target_stores_the_target`.
+  `a_stored_skill_anchor_appears_in_the_authority_info`,
+  `set_attack_target_stores_the_target_and_leaves_the_forward_to_039`,
+  `an_attack_target_on_an_avatar_is_not_stored`. No route test for row 16: it has no handler
+  here (039's own drop).
 - `forward.rs`: one test per forwarding rule (by type about the entity, non-finite vector,
   bullet hit peer, skill caster, AI sync to the rest of the scene, sit down and stand up to the
   whole scene, sender outside any scene).
@@ -824,7 +896,9 @@ Unit tests:
   `stamina_running_out_on_land_kills_nobody`, `swimming_in_with_no_stamina_drowns_at_once`,
   `a_forced_zero_die_cost_drowns_the_team_on_land`.
 - `element.rs`: `attach_then_detach_by_modifier_leaves_no_element`,
-  `a_reaction_between_unknown_entities_is_ignored`.
+  `a_reaction_between_unknown_entities_is_ignored`, `a_reaction_on_a_monster_names_its_trigger`,
+  `a_reaction_on_an_avatar_or_of_type_zero_is_ignored`; 044's `meta.rs`:
+  `trigger_element_reaction_records_the_reaction`.
 - `buff.rs`: `an_avatar_buff_notifies_its_avatar_with_a_server_modifier_id`,
   `a_buff_of_the_same_group_replaces_the_old_one`, `a_refreshed_buff_is_deleted_then_added_anew`,
   `an_extended_buff_keeps_its_uid_and_runs_longer`, `a_stacked_buff_is_held_twice`,
@@ -846,8 +920,10 @@ Unit tests:
   `satiation_is_saved_refreshed_to_the_save_time`,
   `a_loaded_full_avatar_decays_from_the_first_scene_entry`,
   `a_decayed_satiation_is_written_back_and_no_longer_encoded`.
-- `share_cd.rs`: `a_share_cd_rejects_when_every_charge_is_cooling`,
-  `an_elapsed_charge_is_reusable`, `share_cd_start_converts_to_scene_time`.
+- `share_cd.rs`: `a_share_cd_never_used_passes`, `a_share_cd_rejects_when_every_charge_is_cooling`,
+  `an_elapsed_charge_is_reusable_after_the_server_buffer`, `a_one_charge_update_overwrites_the_last`,
+  `a_real_time_row_reads_the_wall_clock`, `an_unknown_row_or_index_is_refused`; in `persist.rs`:
+  `share_cooldowns_round_trip`. Resources: `a_share_cd_row_reads_its_list_and_real_time_flag`.
 - `debt.rs`: `split_heal_pays_the_debt_then_heals_up_to_max`, `debt_is_capped_at_twice_max_hp`,
   `debt_never_drops_below_zero_and_reaching_zero_is_pay_finish`,
   `a_debt_change_sends_the_prop_then_its_reason`, `an_unchanged_debt_sends_no_reason`,
@@ -913,9 +989,12 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
 - `debt.rs`:
   - [ ] **In-game:** with an HP-debt avatar in the team, use the skill that takes debt, then heal;
     the debt bar fills, then drains, and HP does not rise until the debt is paid.
-- `share_cd.rs`:
-  - [ ] **In-game:** use a skill with a shared cooldown, then teleport to another region; the
-    cooldown on the button keeps counting down from where it was, not from a huge number.
+- `invoke.rs`:
+  - [ ] **In-game:** in co-op, fight a hilichurl camp the host's client controls; on the guest's
+    screen each hilichurl still turns to and attacks its target (argument 4 still forwarded).
+- `persist.rs`:
+  - [ ] **In-game:** with an HP-debt avatar, take HP debt with its skill, log out and back in; the
+    debt bar shows the same debt.
 
 ## References
 
@@ -965,14 +1044,15 @@ In-game checks, on the entries in `crates/open-shen-world-combat/INDEX.md`:
   `server_damage_matches_captured_hits`.
 - [ ] `kill.rs`: tests, then `DieRecords`, `kill`, `on_killed`, `DieInvincible`, `LastDeath`,
   `team_death`, the events; tell 032 the `team_death` signature.
-- [ ] `invoke.rs`: route tests on a world with 039's routes, then `register_invoke_routes`.
+- [x] `invoke.rs`: handler tests, then `on_set_attack_target` and `on_skill_anchor` registered in
+  `init` (rows 0 and 16 left to 039).
 - [x] `forward.rs`: one forwarding test per rule, then the handlers.
-- [ ] `element.rs`: tests, then the component and `record_reaction`.
-- [ ] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
+- [x] `element.rs`: tests, then the component and `record_reaction`.
+- [x] 017 additions: `BuffRow`, `ShareCdRow`, satiation params.
 - [x] `buff.rs`: tests, then the component, timers, notifies, persistence fields.
 - [x] `satiation.rs`: tests, then implementation; the game seam builds 055's `UseTargets`.
-- [ ] `share_cd.rs`: tests, then implementation and its tag.
-- [ ] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
+- [x] `share_cd.rs`: tests, then implementation and its tag.
+- [x] `debt.rs`: tests, then `split_heal`, `HpDebtLimit`, the three debt functions and field 8;
   tell 045 the signatures.
 - [x] Add the in-game items to `crates/open-shen-world-combat/INDEX.md`; run the full gate.
 - [x] Route the four other official `Avatar::changeStamina` callers through
@@ -1367,3 +1447,30 @@ None.
   `a_land_cost_that_empties_stamina_drowns_nobody` and `a_gm_stamina_of_zero_on_land_drowns_nobody`
   added. The console's persist stamina check is unticked again, since its code changed. 034, 045
   and the indexes now name `change_avatar_stamina`.
+- [11-20-2026] (16:14:59) Design on `feat/world-combat-element-share-cd`, from official 3.4
+  `onCombatInvocationsNotify`, `metaHandleUpdateElementReaction` and `PlayerShareCDComp`, written
+  into the Design, Persistence and Tests sections above: rows 4 and 17 of the route table,
+  `element.rs`, `share_cd.rs` generalised to 7.2's `maxChargeNum`, the `world-combat/share-cd`
+  part and field 8. Changes from the earlier design: rows 0 and 16 get no handler (039 already
+  drops them, as official's `default`), so `being_healed_entries_are_dropped` is not written;
+  `ElementAura` keys a raw modifier id (044's ids stay in world-ability); a share charge keeps its
+  `coolDownList` index and starts in player time, as official `updateShareCD`, not scene time.
+- [11-20-2026] (16:24:32) Built on `feat/world-combat-element-share-cd` as the 16:14:59 design:
+  `invoke.rs` (`SkillAnchor` in the authority info, `AttackTarget`), `element.rs`, `share_cd.rs`
+  with `ShareCdBuffer`, 017's `ShareCdRow` (the fixture pack gains `ShareCDExcelConfigData.json`;
+  the 7.2 pack test pins 28 rows, 20081 the only real time one, 20050 two charges), field 8 through
+  `SavedHpDebts`, and 044's meta row 20 calling `record_reaction`. `HpRatioChanged` now
+  carries `old_hp`, `cur_hp` and `max_hp` for 049's `hp_drop.rs`. Every new test was seen failing
+  on a `todo!()` stub or the unwired row first. Not built: `AllShareCDDataNotify` (no client this
+  server speaks to maps it), the `cd_token`, 045's `AvatarShareCDSkillStart` executor (the only
+  caller of `check_share_cd` and `update_share_cd`), 044's `ElementAura` writer and the config
+  `elementType` it needs, the mist trial reaction stats, and the golden hit capture. In-game checks
+  on `invoke.rs` and `persist.rs`, not run; `element.rs` and `share_cd.rs` have nothing a client
+  shows until those callers exist.
+- [11-20-2026] (17:04:33) Review fixes on `feat/world-combat-element-share-cd`: the standalone
+  `EvtSetAttackTargetNotify` caches its target through `cache_attack_target` before forwarding, as
+  official `onEvtSetAttackTargetNotify` (test
+  `a_standalone_attack_target_is_cached_on_the_monster_and_forwarded`); a non-finite skill anchor
+  is not stored (`a_non_finite_skill_anchor_is_not_stored`); both seen failing first. The element
+  test's out-of-scene case is now a monster without `InScene`, so only the scene guard stops it.
+  `SceneMonsterInfo.attack_target_id` is left to world-gadget.

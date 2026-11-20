@@ -19,6 +19,7 @@ use open_shen_world_scene::scene::players_in_scene;
 use tracing::debug;
 
 use crate::events::SkillSucceeded;
+use crate::invoke::cache_attack_target;
 
 /// A notify forwarded whole: what it is about, and the vectors official checks before that.
 trait Forwarded: Command {
@@ -55,7 +56,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_forwarded::<EvtFaceToDirNotify>);
     r.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
     r.on_notify(on_forwarded::<EvtRushMoveNotify>);
-    r.on_notify(on_forwarded::<EvtSetAttackTargetNotify>);
+    r.on_notify(on_set_attack_target);
 }
 
 fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
@@ -78,6 +79,16 @@ fn on_forwarded<M: Forwarded>(world: &mut World, ctx: &HandlerCtx, msg: M) {
     };
 
     forward_send(world, ctx, about, msg.forward_type(), &peers, msg);
+}
+
+/// Official `onEvtSetAttackTargetNotify`: cached as the combat invoke is, then forwarded.
+fn on_set_attack_target(world: &mut World, ctx: &HandlerCtx, msg: EvtSetAttackTargetNotify) {
+    let scene = world.get::<ScenePresence>(ctx.player).map(|at| at.scene);
+    if let (Some(scene), Some(info)) = (scene, &msg.evt_set_attack_target_info) {
+        cache_attack_target(world, scene, info);
+    }
+
+    on_forwarded(world, ctx, msg);
 }
 
 /// Official `onEvtDoSkillSuccNotify`: about the caster only when it is an avatar.
@@ -148,7 +159,7 @@ fn forward_send<M: Command>(
 }
 
 /// Official `Vector3::isValid`.
-fn is_finite(vector: &Vector) -> bool {
+pub(crate) fn is_finite(vector: &Vector) -> bool {
     vector.x.is_finite() && vector.y.is_finite() && vector.z.is_finite()
 }
 
@@ -358,11 +369,13 @@ impl Forwarded for AnimatorForceSetAirMoveNotify {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::EvtSetAttackTargetInfo;
     use open_shen_types::FightProp;
     use open_shen_world_scene::peer::{Peers, assign_peer};
     use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
+    use crate::invoke::AttackTarget;
     use crate::props::testing::with_base;
     use crate::testing::{GUEST, OWNER, Scene};
 
@@ -422,6 +435,32 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
         assert_eq!(sent[0].1.entity_id, scene.entity_id(seen));
+    }
+
+    #[test]
+    fn a_standalone_attack_target_is_cached_on_the_monster_and_forwarded() {
+        let (mut scene, ctx) = setup();
+        let avatar = scene.avatar(with_base(&[(FightProp::BaseHp, 100.0)]));
+        let attacker = monster(&mut scene);
+        scene.show(attacker);
+        let target = scene.entity_id(avatar);
+        let notify = EvtSetAttackTargetNotify {
+            evt_set_attack_target_info: Some(EvtSetAttackTargetInfo {
+                entity_id: scene.entity_id(attacker),
+                attack_target_id: target,
+                ..EvtSetAttackTargetInfo::default()
+            }),
+            forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+            ..EvtSetAttackTargetNotify::default()
+        };
+
+        on_set_attack_target(&mut scene.world, &ctx, notify);
+
+        let cached = scene.world.get::<AttackTarget>(attacker);
+        assert_eq!(cached, Some(&AttackTarget(EntityId::from_raw(target))));
+        let sent = scene.sent::<EvtSetAttackTargetNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![GUEST]));
     }
 
     #[test]

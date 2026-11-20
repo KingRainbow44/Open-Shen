@@ -4,6 +4,7 @@ pub mod buff;
 pub mod config;
 pub mod debt;
 mod drown;
+pub mod element;
 pub mod energy;
 pub mod error;
 pub mod events;
@@ -13,6 +14,7 @@ mod forward;
 pub mod guard;
 pub mod hit;
 pub mod hp;
+pub mod invoke;
 pub mod kill;
 pub mod life;
 pub mod persist;
@@ -21,6 +23,7 @@ pub mod proto;
 pub mod recompute;
 pub mod revive;
 pub mod satiation;
+pub mod share_cd;
 pub mod stamina;
 
 #[cfg(test)]
@@ -44,6 +47,9 @@ pub use debt::{
     DebtHeal, HpDebtChange, HpDebtLimit, change_hp_debts, clear_hp_debt_limit, heal_paying_debts,
     set_hp_debt_limit, split_heal,
 };
+pub use element::{
+    AuraEntry, ElementAura, ElementReactionTriggered, ReactionReport, ReactionType, record_reaction,
+};
 pub use energy::{
     EnergyGain, EnergyRatios, FieldPosition, add_energy, ball_energy, clear_energy, energy_element,
     item_energy, use_energy_item, zero_energy,
@@ -57,6 +63,7 @@ pub use hit::{
     validate_hit,
 };
 pub use hp::{Blocked, HealAmount, HpChange, HpOutcome, HpReason, change_hp, heal, set_hp_ratio};
+pub use invoke::{AttackTarget, SkillAnchor};
 pub use kill::{
     AvatarDied, CreatureDied, DieInvincible, DieInvincibleWindow, DieRecord, DieRecords, KillHooks,
     LastDeath, is_die_invincible, kill, original_player, start_die_invincible,
@@ -79,6 +86,10 @@ pub use revive::{
     take_all_died_entry, team_death,
 };
 pub use satiation::{Satiation, SatiationParams, add_satiation, reset_satiation, satiation_full};
+pub use share_cd::{
+    ShareCdBuffer, ShareCdError, ShareCdId, ShareCharge, ShareCooldowns, check_share_cd,
+    update_share_cd,
+};
 pub use stamina::{
     StaminaCosts, StaminaHooks, StaminaReason, StaminaRecovery, change_avatar_stamina,
     change_stamina, set_limit, set_temporary_stamina,
@@ -124,6 +135,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(BURST_RANK, props::notify::notify_all);
     r.persist(persist::AVATAR_COMBAT_STATE);
     r.persist(persist::STAMINA);
+    r.persist(persist::SHARE_CD);
 }
 
 fn init(world: &mut World, _: &WorldInit) {
@@ -154,12 +166,17 @@ fn init(world: &mut World, _: &WorldInit) {
         error!("the pack has no usable CONST_VALUE_SATIATION_PARAM, using the 7.2 one");
         SatiationParams::default()
     });
+    let share_cd_buffer = ShareCdBuffer::from_consts(consts).unwrap_or_else(|| {
+        error!("the pack has no usable CONST_VALUE_SHARECD_SERVER_BUFFER_TIME, using the 7.2 one");
+        ShareCdBuffer::default()
+    });
     world.insert_resource(ratios);
     world.insert_resource(costs);
     world.insert_resource(window);
     world.insert_resource(revive_rules);
     world.insert_resource(satiation);
     world.insert_resource(fall_hurt);
+    world.insert_resource(share_cd_buffer);
     world.init_resource::<CombatLimits>();
     world.init_resource::<DamageHooks>();
     world.init_resource::<DieRecords>();
@@ -171,6 +188,7 @@ fn init(world: &mut World, _: &WorldInit) {
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.entity.push(entity_info);
     hooks.entity.push(buff::fill_entity_info);
+    hooks.entity.push(invoke::anchor_info);
     hooks.avatar_enter.push(buff::fill_enter_info);
     hooks.team_avatar.push(buff::fill_team_avatar);
     hooks.joined.push(revive::revive_on_entry);
@@ -180,6 +198,14 @@ fn init(world: &mut World, _: &WorldInit) {
     routes.add(CombatTypeArgument::ENTITY_MOVE, fall::on_entity_move);
     routes.add(CombatTypeArgument::ENTITY_MOVE, stamina::on_entity_move);
     routes.add(CombatTypeArgument::EVT_BEING_HIT, hit::on_being_hit);
+    routes.add(
+        CombatTypeArgument::SET_ATTACK_TARGET,
+        invoke::on_set_attack_target,
+    );
+    routes.add(
+        CombatTypeArgument::SKILL_ANCHOR_POSITION_NTF,
+        invoke::on_skill_anchor,
+    );
 
     let spec = TimerSpec {
         clock: Clock::Wall,

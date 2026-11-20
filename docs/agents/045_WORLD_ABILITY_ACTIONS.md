@@ -1935,3 +1935,6 @@ the design above, official is built:
 - [11-20-2026] (15:40:59) 043 knock-on: `DeductStamina`, `CostStaminaMixin` and the `AvatarSkillStart` cost
   go through 043's `change_avatar_stamina` (`is_swim` as `force_zero_die`, false for the skill
   start); a deduction or cost whose payload does not decode changes nothing, as official.
+- [11-20-2026] (17:04:33) 043 knock-on from `feat/world-combat-element-share-cd`: there is no
+  `try_start_share_cd`. `AvatarShareCDSkillStart` calls `check_share_cd(world, player,
+  ShareCdId(skill.shareCDId))`, then `update_share_cd(.., shareCDType)` with that skill's index.

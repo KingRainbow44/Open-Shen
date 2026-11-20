@@ -97,10 +97,10 @@ pub use excel::inference::{
     InferenceTables, InferenceWordRow,
 };
 pub use excel::item::{
-    BuffRow, BuffStackType, ConstValueRow, ConstValues, EquipAffixRow, FurnitureRow, ItemUse,
-    ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow, ServerBuffType,
-    SpecialFurnitureType, SpeedLimits,
+    BuffRow, BuffStackType, ConstValueRow, ConstValues, CoolDown, EquipAffixRow, FurnitureRow,
+    ItemUse, ItemUseOp, ItemUseTarget, MaterialRow, MaterialType, ReliquaryAffixRow,
+    ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
+    ServerBuffType, ShareCdRow, SpecialFurnitureType, SpeedLimits,
 };
 pub use excel::monster::{
     AnimalDescribeRow, AnimalEntity, EnvAnimalGatherRow, HpDrop, MonsterAffixRow, MonsterCurveRow,

@@ -13,7 +13,6 @@ message AvatarCombatStateCompBin {
   uint32 die_type = 3;
 }
 
-// Field 8 is left for HP debts.
 message AvatarCombatBin {
   uint64 guid = 1;
   float cur_hp = 2;
@@ -24,6 +23,7 @@ message AvatarCombatBin {
   float satiation_penalty_s = 6;
   // The avatar's own persistent buffs, in add order.
   repeated ServerBuffBin buffs = 7;
+  float cur_hp_debts = 8;
 }
 
 // Uids and modifier ids are reallocated on load.
@@ -39,4 +39,16 @@ message ServerBuffBin {
 message StaminaCompBin {
   uint32 cur_persist = 1;
   uint32 cur_temporary = 2;
+}
+
+// Tag `world-combat/share-cd`, scope Player, on the player root: by ascending id, then use order.
+message ShareCdCompBin {
+  repeated ShareChargeBin charges = 1;
+}
+
+// Start in the player's game ms, or wall ms for a real time row.
+message ShareChargeBin {
+  uint32 share_cd_id = 1;
+  uint32 index = 2;
+  uint64 start_ms = 3;
 }

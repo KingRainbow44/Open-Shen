@@ -13,7 +13,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   pack: every main quest with sub quests that have no `Server/QuestAccept.json` row.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
-  buff, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
+  buff, share cooldown, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   weapon level and furniture tables, the monster, env animal
   gather, npc, dungeon, dungeon pass and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon,

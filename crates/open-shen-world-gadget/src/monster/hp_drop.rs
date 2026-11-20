@@ -5,7 +5,7 @@ use open_shen_lua::ScriptEvent;
 use open_shen_proto::game::{ActionReasonType, GadgetBornType};
 use open_shen_resources::HpDrop;
 use open_shen_types::{DropId, MonsterId, Uid};
-use open_shen_world_combat::{FightProps, HpRatioChanged};
+use open_shen_world_combat::HpRatioChanged;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::group::FromGroup;
@@ -38,29 +38,21 @@ pub struct MonsterHpDropped {
 
 impl Event for MonsterHpDropped {}
 
-/// The whole HP percent at the last change; absent means full, as a monster spawns.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LastHpPercent(pub u32);
-
 /// Official `Monster::onChangeHp`: `SPECIFIC_MONSTER_HP_CHANGE` when the tens digit changes.
 pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged) {
     let monster = changed.entity;
-    let (Some(state), Some(from), Some(props)) = (
+    let (Some(state), Some(from)) = (
         world.get::<Monster>(monster),
         world.get::<FromGroup>(monster).copied(),
-        world.get::<FightProps>(monster),
     ) else {
         return;
     };
-    if props.max_hp() < f32::EPSILON {
+    if changed.max_hp < f32::EPSILON {
         return;
     }
     let kind = state.kind.code();
-    let new = percent(changed.ratio);
-    let old = world
-        .get::<LastHpPercent>(monster)
-        .map_or(FULL as u32, |last| last.0);
-    world.entity_mut(monster).insert(LastHpPercent(new));
+    let old = percent(changed.old_hp, changed.max_hp) as u32;
+    let new = percent(changed.cur_hp, changed.max_hp) as u32;
     if old / BAND == new / BAND {
         return;
     }
@@ -81,9 +73,9 @@ pub(crate) fn on_hp_percent_changed(world: &mut World, changed: &HpRatioChanged)
     );
 }
 
-/// Official `cur * 100 / max`, truncated; the slack stops f32 `0.53` reading as 52.
-fn percent(ratio: f32) -> u32 {
-    (f64::from(ratio) * f64::from(FULL) + 1e-5) as u32
+/// Official `hp * 100 / max` in f32, which `onChangeHp` truncates and `dropChangeHp` keeps.
+fn percent(hp: f32, max_hp: f32) -> f32 {
+    hp * FULL / max_hp
 }
 
 /// World-combat's `HpRatioChanged` subscriber.
@@ -96,10 +88,14 @@ pub(crate) fn on_hp_ratio_changed(world: &mut World, changed: &HpRatioChanged) {
     let Some(row) = data.monster().monsters.get(monster_id) else {
         return;
     };
+    if changed.max_hp < f32::EPSILON {
+        return;
+    }
     let dropped = world
         .get::<DroppedHpPercent>(monster)
         .map_or(FULL, |dropped| dropped.0);
-    let (drops, lowest) = crossed(&row.hp_drops, dropped, changed.ratio * FULL);
+    let hp = percent(changed.cur_hp, changed.max_hp);
+    let (drops, lowest) = crossed(&row.hp_drops, dropped, hp);
     if drops.is_empty() {
         return;
     }
@@ -330,12 +326,38 @@ mod tests {
     }
 
     #[test]
-    fn the_percent_matches_official_cur_times_100_over_max() {
-        for max in [100.0_f32, 37.0, 1000.0, 1234.0, 2563.0] {
-            for cur in (0..=max as u32).map(|cur| cur as f32) {
-                let official = (cur * FULL / max) as u32;
-                assert_eq!(percent(cur / max), official, "{cur} of {max}");
-            }
+    fn a_band_edge_percent_truncates_as_official() {
+        let source = format!(
+            "monsters = {{ {{ config_id = 1, monster_id = {SLIME}, \
+               pos = {{ x = 150, y = 0, z = 150 }}, level = 1 }} }}\n\
+             triggers = {{ {{ config_id = 11, name = \"hp\", \
+               event = EventType.EVENT_SPECIFIC_MONSTER_HP_CHANGE, source = \"1\", \
+               action = \"action_hp\", trigger_count = 0 }} }}\n\
+             init_config = {{ suite = 1 }}\n\
+             suites = {{ {{ monsters = {{ 1 }}, triggers = {{ \"hp\" }}, rand_weight = 100 }} }}\n\
+             function action_hp(context, evt) \
+               Record(context, \"hp \" .. evt.param2 .. \" \" .. evt.param3) end\n"
+        );
+        let mut harness = Harness::new(&[(7, AT, source.as_str())]);
+        let scene = harness.big_world();
+        harness.enter(OWNER, scene, AT);
+        let group = harness.group(scene, 7).unwrap();
+        let monster = harness.monster(group, 1).unwrap();
+        harness.log();
+        let below_900 = f32::from_bits(900.0_f32.to_bits() - 1);
+
+        for (old_hp, cur_hp) in [(1000.0, 905.0), (905.0, below_900)] {
+            let changed = HpRatioChanged {
+                entity: monster,
+                ratio: cur_hp / 1000.0,
+                old_hp,
+                cur_hp,
+                max_hp: 1000.0,
+            };
+            emit(&mut harness.world, changed);
+            harness.settle();
         }
+
+        assert_eq!(harness.log(), ["7 hp 100 90", "7 hp 90 89"]);
     }
 }

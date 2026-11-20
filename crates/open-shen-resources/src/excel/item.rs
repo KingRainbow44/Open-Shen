@@ -190,6 +190,26 @@ pub enum BuffStackType {
     Stack,
 }
 
+/// `ShareCDExcelConfigData`: a cooldown several skills share, picked by `coolDownList` index.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShareCdRow {
+    pub id: u32,
+    pub cool_down_list: Vec<CoolDown>,
+    /// 7.2 only; official 3.4 holds one charge.
+    pub max_charge_num: u32,
+    /// 7.2 keys it `LPIIIIBBFKM`, set on row 20081 alone, AstaPS-Resource's one real time row.
+    #[serde(alias = "LPIIIIBBFKM")]
+    pub is_use_real_time: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CoolDown {
+    #[serde(rename = "coolDownTime")]
+    pub cool_down_time_s: f32,
+}
+
 /// `ReliquaryExcelConfigData`: the depots a new artifact rolls its main and sub stats from.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -307,6 +327,13 @@ impl Row for BuffRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.server_buff_id
+    }
+}
+
+impl Row for ShareCdRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
     }
 }
 
@@ -813,6 +840,31 @@ mod tests {
         assert_eq!((bare.time_s, bare.group_id), (-1.0, 0));
         assert_eq!(bare.stack_type, BuffStackType::Refresh);
         assert!(bare.is_del_when_leave_scene && !bare.is_persistent);
+    }
+
+    #[test]
+    fn a_share_cd_row_reads_its_list_and_real_time_flag() {
+        let row: ShareCdRow = serde_json::from_str(
+            r#"{"LPIIIIBBFKM": true, "coolDownList": [{"coolDownTime": 300.0, "token": 1},
+                {"coolDownTime": 300.0}], "id": 20081, "maxChargeNum": 1}"#,
+        )
+        .unwrap();
+        let bare: ShareCdRow =
+            serde_json::from_str(r#"{"coolDownList": [{"coolDownTime": 4.0}, {}], "id": 20603}"#)
+                .unwrap();
+
+        assert_eq!(row.key(), 20081);
+        assert!(row.is_use_real_time);
+        assert_eq!(row.max_charge_num, 1);
+        assert_eq!(row.cool_down_list[1].cool_down_time_s, 300.0);
+        assert!(!bare.is_use_real_time);
+        assert_eq!(bare.max_charge_num, 0);
+        let times: Vec<f32> = bare
+            .cool_down_list
+            .iter()
+            .map(|cd| cd.cool_down_time_s)
+            .collect();
+        assert_eq!(times, [4.0, 0.0]);
     }
 
     #[test]

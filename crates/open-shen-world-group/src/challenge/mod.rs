@@ -1254,7 +1254,14 @@ function action_tagged(context, evt) return 0 end
         }
 
         fn hp_ratio(&mut self, entity: Entity, ratio: f32) {
-            emit(&mut self.harness.world, HpRatioChanged { entity, ratio });
+            let changed = HpRatioChanged {
+                entity,
+                ratio,
+                old_hp: 100.0,
+                cur_hp: ratio * 100.0,
+                max_hp: 100.0,
+            };
+            emit(&mut self.harness.world, changed);
             self.harness.settle();
         }
 

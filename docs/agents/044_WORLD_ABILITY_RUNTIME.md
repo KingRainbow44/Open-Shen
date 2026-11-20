@@ -603,13 +603,13 @@ Meta arguments the server handles, everything else is forward-only:
 | 7 `MetaGlobalFloatValue` | `AbilityScalarValueEntry` | set `GlobalValues` (not `SGV_`) |
 | 8 `MetaClearGlobalFloatValue` | `AbilityScalarValueEntry` | remove it |
 | 9 `MetaAbilityElementStrength` | element strength | store on the instance (recompute input) |
-| 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | `killed`: 043 `kill(DieReason::Ability)`; avatars are never killed this way (Grasscutter's revive bug note) |
+| 11 `MetaSetKilledSetate` | `AbilityMetaSetKilledState` | none: official stores an unread `is_killed_`; 7.2 has no message |
 | 13 `MetaAddNewAbility` | `AbilityMetaAddAbility` | `add_ability(Origin::Client)` with the given id and override map (on 7.2: marks the entity, below) |
 | 14 `MetaRemoveAbility` | ability name | `remove_ability` |
 | 15 `MetaSetModifierApplyEntity` | `AbilityMetaSetModifierApplyEntityId` | set `apply_entity` (relay-only on 7.2) |
 | 16 `MetaModifierDurabilityChange` | `AbilityMetaModifierDurabilityChange` | update durability; `ElementAura::set_durability` |
 | 18 `MetaSetPoseParameter` | `AbilityMetaSetPoseParameter` | store in `PoseParameters` on the entity for late joiners |
-| 19 `MetaUpdateBaseReactionDamage` | `AbilityMetaUpdateBaseReactionDamage` | store for recompute |
+| 19 `MetaUpdateBaseReactionDamage` | not built: `getElementLevelCo` server value, 7.2 lacks `reaction_type` and `source_caster_id`, read only under `use_server_dynamic_value` |
 | 20 `MetaTriggerElementReaction` | `AbilityMetaTriggerElementReaction` | 043 `record_reaction` |
 | 21 `MetaLoseHp` | `AbilityMetaLoseHp` | run the `LoseHP` action at `lose_hp_config_idx` of the modifier's parent instance, else its named config (fixed values only, no caster terms), through 045 |
 | 22 `MetaDurabilityIsZero` | `AbilityMetaDurabilityIsZero` | mark the modifier durability zero |
@@ -1389,3 +1389,16 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   each skill's level proud skill after the inherent ones; step 1.4 points there.
 - [11-20-2026] (15:44:36) 056's level proud skills now count their talents' extra levels, so
   `GrantedTalents[Talent]` carries the raised row's parameters; step 1.4 says so.
+- [11-20-2026] (16:24:32) Meta rows on `feat/world-combat-element-share-cd`, against official 3.4:
+  - Row 20 is built: `meta.rs` calls 043's `record_reaction` with the invoke's entity as target,
+    `trigger_entity_id` and `element_reaction_type` (official `metaHandleUpdateElementReaction`;
+    only a monster's reaction counts). The 7.2 `AbilityMetaTriggerElementReaction` maps only
+    `hit_index` and 6.5 to 7.0 add `trigger_entity_id`, so no client's reaction reaches a consumer
+    until 007 recovers the reaction type. Test `trigger_element_reaction_records_the_reaction`.
+  - Row 11 stays unbuilt, as the 04:25:05 entry says: official stores `killed` in an unread
+    `is_killed_` and never kills, and 7.2 has no `AbilityMetaSetKilledState`.
+  - Row 19 is not built: official `metaHandleUpdateBaseReactionDamage` writes a server dynamic
+    value from `getElementLevelCo` (`ElementCoeffExcelConfigData`, the caster's element level and
+    reaction add hurt props, which `FightProp` lacks) keyed by `reaction_type` and
+    `source_caster_id`, neither mapped in 7.2, and that value is read only under
+    `use_server_dynamic_value` (off).
