@@ -312,7 +312,10 @@ apply window is still open; if agreed, check the guest is still eligible (step 1
 checks minus the in-flight check) and turn the notify into a refusal with
 `REASON_SCENE_CANNOT_ENTER` if not, as `onPlayerApplyEnterMpResultNotify` does; send
 `PlayerApplyEnterMpResultNotify { target_uid, target_nickname, is_agreed, reason }`; if still
-agreed, `leave_world(cx, guest, Transfer(player_uid = host))`.
+agreed, `leave_world(cx, guest, Transfer(player_uid = host))`. Official starts the transfer only
+on the `JoinPlayerSceneReq { target_uid }` the guest's client sends after the agreed notify
+(`onJoinPlayerSceneReq`); here it starts at once, and that request is only answered
+`JoinPlayerSceneRsp` with retcode 0, with no second transfer.
 
 Times, in `[game.coop]`:
 
@@ -823,6 +826,7 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Packets
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
+`JoinPlayerSceneReq` (answered 0, nothing else),
 `GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params and nothing
 else),
 `BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
@@ -1238,3 +1242,14 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   open question 1); the leave removal goes out once the leave goes ahead; the rest of the
   official listing condition is listed case by case; an unticked check for a host that
   blacklists the viewer.
+- [11-20-2026] (14:01:51) The 7.2 client's join, answer, leave and kick requests now decode
+  (009): `PlayerApplyEnterMpReq` 9526, `PlayerApplyEnterMpResultReq` 4544, `BackMyWorldReq` 6686
+  and `SceneKickPlayerReq` 21380, all already registered here. An unticked check on `apply.rs`
+  covers the full join (A requests, B sees the popup and accepts, A loads into B's world).
+  `PlayerApplyEnterHomeResultReq` is listed above as handled but has no handler; its 7.2 candidate
+  is in 009 open question 5.
+- [11-20-2026] (16:08:11) The guest's `JoinPlayerSceneReq` decodes on 7.2 (5840, 009). Official
+  starts the guest's transfer on that request; ours starts it in `apply_result`, which this change
+  keeps. `apply.rs` now answers the request `JoinPlayerSceneRsp` with retcode 0 and does nothing
+  else, so the full join check should show it decoded and no second transfer; an unticked check
+  on `apply.rs` records it.

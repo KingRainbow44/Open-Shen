@@ -26,9 +26,15 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
-  `GetPlayerMpModeAvailabilityReq` handlers, `Applying`, `ApplyBook`, the applying window and
-  apply expiry timers, `serve_apply` (`mp.apply` on the host's game) and `deliver`
-  (`mp.apply_result` on the guest's game, which starts the guest's transfer).
+  `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
+  `ApplyBook`, the applying window and apply expiry timers, `serve_apply` (`mp.apply` on the
+  host's game) and `deliver` (`mp.apply_result` on the guest's game, which starts the guest's
+  transfer).
+  - [ ] **In-game:** with two 7.2 clients, A presses Request to Join on B's card; B sees the join
+    request popup, B accepts, and A loads into B's world next to B.
+  - [ ] **In-game:** with two 7.2 clients, B accepts A's request; the server log shows A's
+    `JoinPlayerSceneReq` answered with `JoinPlayerSceneRsp` retcode 0 or arriving after A left,
+    A's loading screen clears once in B's world, and no second transfer starts.
   - [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
     stays up and that A's client shows the refusal.
   - [ ] **In-game:** A applies to join B and B declines; A's client shows the refusal and A stays
