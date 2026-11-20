@@ -697,8 +697,10 @@ pub fn set_many(
 - At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
   `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
   `set_many` is for admin batches (034's `openstate all`, about 700 rows in 7.2): one
-  `OpenStateChangeNotify` with every changed entry, an `OpenStateChanged` per changed state, so
-  gate's packet frequency limit does not close the session. `set` is `set_many` of one entry.
+  `OpenStateChangeNotify` with every state whose last given value differs from the stored one,
+  an `OpenStateChanged` per such state, so the client reacts to one notify instead of about 700
+  (gate's frequency limit counts client frames only, see Progress). `set` is `set_many` of one
+  entry.
 - A row with no cond and no `defaultState` stays closed until something sets it.
 - `SetOpenStateReq { key, value }` is the official `setOpenStateByClient`: a row missing from the
   pack or without `allowClientOpen` is `FAIL`, any other value is set as sent, and the response
@@ -1577,3 +1579,13 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   unchanged. Test seen failing on `todo!()` first:
   `set_many_sends_one_notify_holding_only_the_changed_states`. `recheck` still sends one notify per
   opened state, as official `setOpenState` does.
+- [11-19-2026] (22:59:00) Review fixes: `set_many` compares each state's last given value with
+  the value before the call, so `[(30, 1), (30, 0)]` on a closed 30 sends nothing (test
+  `set_many_compares_against_the_value_before_the_call`, seen failing first). The session close
+  that prompted `set_many`, from the human's session log: gate's `packets_per_window` (300 client
+  frames a second by default) counts only client frames. About a second after the 710 one-entry
+  notifies, the client sent 287 empty frames of cmd id 6949, which the 7.2 table does not map
+  (normally at most 8 a second), within 150 ms, and gate logged `301 frames inside one window,
+  closing`. The log does not show whether the client sends that cmd per notify or per opened
+  state; if `openstate all` still closes the session, find the flooding cmd in gate's inbound log
+  instead of batching further.
