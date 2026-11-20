@@ -189,6 +189,7 @@ pub struct GameSections {
     pub exploration: ExplorationSection, // [game.exploration] -> TribalRules, 069
     pub coop: CoopSection,               // [game.coop], 033
     pub mail: MailSection,               // [game.mail] -> MailSettings, 065, added later
+    pub debug: DebugSection,             // [game.debug] -> AutoBorn, 031
 }
 
 /// Reads `[game]` (needs `[game.tunnel]`) and `[resources]`; checks `tick_hz` in 1..=60, an
@@ -234,6 +235,7 @@ off or unset by default where they are stricter than the official server (001 pr
 | `[game.player.teams]` | `default_teams = 4`, `max_teams = 20` (AstaPS's `DEFAULT_TEAMS` and `MAX_TEAMS`) | 057 |
 | `[game.coop]` | `applying_window_ms = 10000`, `apply_ttl_ms = 20000` (until the 7.2 client's value is recovered), `enter_ttl_ms = 60000` | 033 |
 | `[game.mail]` | 065's `MailSettings` | 065 |
+| `[game.debug]` | `auto_born = false` (developer switch: a login with no avatar is born as Aether, no born screen; 031's `AutoBorn`) | 031 |
 
 ```rust
 /// `[game.home]`; `Default` ships AstaPS-Resource's pool rows and no slot fallback.
@@ -1144,3 +1146,6 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
   map first only when it is on.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#vision-level-grid-widths-and-ranges`, `079#gather-respawn-and-gather-point-lists`.
+- [11-20-2026] (01:10:03) From 031 (`feat/game-debug-auto-born`): `[game.debug]` with
+  `auto_born = false` joins `GameSections` as `DebugSection`; the preset carries it as login's
+  `AutoBorn` resource.
