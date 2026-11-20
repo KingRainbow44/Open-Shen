@@ -46,7 +46,23 @@ pub struct Teams {
     pub backup_order: Vec<TeamId>,
 }
 
-/// Formal teams 1 to 4 and backups up to 20 (7.x; official 3.4 stops at 10); the rest are 7.2's.
+/// `[game.player.teams]`: 4 formal teams, 20 in all (7.x; official 3.4 stops at 10).
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TeamLimits {
+    pub default_teams: u32,
+    pub max_teams: u32,
+}
+
+impl Default for TeamLimits {
+    fn default() -> Self {
+        Self {
+            default_teams: 4,
+            max_teams: 20,
+        }
+    }
+}
+
+/// The preset's `TeamLimits` and 7.2's constants.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TeamRules {
     pub team_size: usize,
@@ -58,10 +74,11 @@ pub struct TeamRules {
 
 impl Default for TeamRules {
     fn default() -> Self {
+        let limits = TeamLimits::default();
         Self {
             team_size: 4,
-            default_teams: 4,
-            max_teams: 20,
+            default_teams: limits.default_teams,
+            max_teams: limits.max_teams,
             change_avatar_cd: Duration::from_secs(1),
             name_max_chars: 16,
         }
@@ -126,15 +143,25 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, active::on_spawned);
 }
 
+/// The pack's constants under the preset's `TeamLimits`; a world given `TeamRules` keeps them.
 fn init_world(world: &mut World, _: &WorldInit) {
     if world.contains_resource::<TeamRules>() {
         return;
     }
+
     let rules = world
         .get_resource::<GameData>()
         .map(|data| TeamRules::from_consts(&data.0.item().const_values))
         .unwrap_or_default();
-    world.insert_resource(rules);
+    let limits = world
+        .get_resource::<TeamLimits>()
+        .copied()
+        .unwrap_or_default();
+    world.insert_resource(TeamRules {
+        default_teams: limits.default_teams,
+        max_teams: limits.max_teams,
+        ..rules
+    });
 }
 
 #[cfg(test)]
@@ -144,7 +171,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::avatar::by_id;
     use crate::basic::set_born_data;
-    use crate::basic::testing::{AETHER, Harness};
+    use crate::basic::testing::{AETHER, Harness, NOW, UID};
 
     pub(crate) fn born(harness: &mut Harness) -> Guid {
         let player = harness.player;
@@ -186,6 +213,33 @@ pub(crate) mod tests {
         assert_eq!(rules.name_max_chars, 12);
         let missing = TeamRules::from_consts(&ConstValues::default());
         assert_eq!(missing, TeamRules::default());
+    }
+
+    #[test]
+    fn a_world_takes_the_pack_constants_under_the_preset_team_limits() {
+        let data = Harness::spawned().world.resource::<GameData>().clone();
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: data.0.clone(),
+            now: NOW,
+        };
+        let expected = TeamRules {
+            default_teams: 3,
+            max_teams: 10,
+            ..TeamRules::from_consts(&data.0.item().const_values)
+        };
+        let mut world = World::new();
+        world.insert_resource(data);
+        world.insert_resource(TeamLimits {
+            default_teams: 3,
+            max_teams: 10,
+        });
+
+        init_world(&mut world, &init);
+
+        assert_eq!(*world.resource::<TeamRules>(), expected);
     }
 
     #[test]
