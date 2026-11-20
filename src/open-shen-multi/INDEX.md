@@ -40,13 +40,6 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   `friend_caps_at_ask`) and `[multi.match]` (`MatchConfig`: the official match timings),
   `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
   `[resources]` as `resources`.
-- `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
-  ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
-  cap `[multi.social]` sets left unread; `MissingConst`; `DungeonPlayers` (2 for a
-  `DUNGEON_CHESS` match, else 4); the real-pack test of the 7.2 caps, the chess size and the chat
-  length.
-  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
-    200 as its cap next to the count.
 - `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
   and dungeon areas read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
@@ -56,6 +49,13 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     `/metrics` reads `open_shen_node_servers{kind="multi",state="live"} 1`. Start a second multi
     with the same `[multi]` and another server id; it exits with "another multi already serves
     Mail partition Partition(0)" and the first stays live.
+- `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
+  ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
+  cap `[multi.social]` sets left unread; `MissingConst`; `DungeonPlayers` (2 for a
+  `DUNGEON_CHESS` match, else 4); the real-pack test of the 7.2 caps, the chess size and the chat
+  length.
+  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
+    200 as its cap next to the count.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
   `GlobalMailBin`.
 - `src/mail/fake.rs`: Test-only fake dbgate (multi blobs, offline op append, player exists) that
