@@ -39,8 +39,18 @@ pub(crate) enum Judgement {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Back {
     Home,
-    /// The host alone in its own world: nothing to do.
+    /// The host alone in its own single-player world: nothing to do.
     Stay,
+    /// The host of a multiplayer world; the 7.2 client sends this for "Return to Single-Player".
+    ToSingle,
+}
+
+/// How official `changeMyWorldToSingleMode` goes on from here.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum QuitMp {
+    Now,
+    /// Kicked home first; the quit finishes when the last of them has left.
+    AfterKicking(Vec<Uid>),
 }
 
 /// The applicant's side, in official `onPlayerApplyEnterMpReq` order.
@@ -210,8 +220,9 @@ pub(crate) fn can_kick(world: &World, kicker: Uid, target: Uid) -> Result<Entity
 pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
     let owner = world.resource::<WorldState>().owner;
     if world.get::<PlayerUid>(player).map(|uid| uid.0) == Some(owner) {
-        return match players(world) {
-            1 => Ok(Back::Stay),
+        return match world.resource::<WorldState>().mode {
+            WorldMode::Single if players(world) == 1 => Ok(Back::Stay),
+            WorldMode::Multi if !is_entering(world, player) => Ok(Back::ToSingle),
             _ => Err(Retcode::MP_QUIT_MP_INVALID),
         };
     }
@@ -220,6 +231,33 @@ pub(crate) fn can_back(world: &World, player: Entity) -> Result<Back, Retcode> {
     }
 
     Ok(Back::Home)
+}
+
+/// Official `checkKickAllPlayer`, then `isMpToSingleValid` for a host left alone.
+pub(crate) fn quit_mp(world: &World, now: UnixMillis) -> Result<QuitMp, Retcode> {
+    let owner = world.resource::<WorldState>().owner;
+    let mut guests: Vec<Uid> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(uid, _)| uid)
+        .filter(|uid| *uid != owner)
+        .collect();
+    guests.sort();
+    if !guests.is_empty() {
+        for guest in &guests {
+            can_kick(world, owner, *guest)?;
+        }
+        return Ok(QuitMp::AfterKicking(guests));
+    }
+
+    let arriving = world
+        .get_resource::<AllowedGuests>()
+        .map_or(0, |allowed| allowed.arriving(now));
+    if arriving > 0 {
+        return Err(Retcode::MP_QUIT_MP_INVALID);
+    }
+
+    Ok(QuitMp::Now)
 }
 
 fn players(world: &World) -> usize {
@@ -238,6 +276,8 @@ mod tests {
     use open_shen_types::QuestId;
     use open_shen_world_scene::enter::{LeavingWorld, ScenePresence};
     use open_shen_world_scene::kind::SceneKind;
+
+    use open_shen_world_scene::world::set_mode;
 
     use super::*;
     use crate::coop::testing::{self, GUEST, HOST, NOW, into_dungeon, set_mp_setting};
@@ -513,13 +553,47 @@ mod tests {
     }
 
     #[test]
-    fn a_guest_goes_back_and_a_host_only_alone() {
+    fn a_guest_goes_back_and_a_host_of_a_multiplayer_world_goes_single() {
         let (registry, mut world, host) = host_world();
         assert_eq!(can_back(&world, host), Ok(Back::Stay));
         let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         assert_eq!(can_back(&world, host), Err(Retcode::MP_QUIT_MP_INVALID));
+        set_mode(&mut world, WorldMode::Multi);
+        assert_eq!(can_back(&world, host), Ok(Back::ToSingle));
         assert_eq!(can_back(&world, guest), Ok(Back::Home));
         world.entity_mut(guest).insert(LeavingWorld);
         assert_eq!(can_back(&world, guest), Err(Retcode::MP_QUIT_MP_INVALID));
+        world.entity_mut(host).insert(LeavingWorld);
+        assert_eq!(can_back(&world, host), Err(Retcode::MP_QUIT_MP_INVALID));
+    }
+
+    #[test]
+    fn a_lone_host_quits_now_unless_a_guest_is_on_the_way() {
+        let (_, mut world, _) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        assert_eq!(quit_mp(&world, NOW), Ok(QuitMp::Now));
+        let mut allowed = world.get_resource_or_init::<AllowedGuests>();
+        allowed.allow(GUEST, UnixMillis(NOW.0 + 60_000));
+        allowed.reserve(GUEST, NOW, UnixMillis(NOW.0 + 60_000));
+        assert_eq!(quit_mp(&world, NOW), Err(Retcode::MP_QUIT_MP_INVALID));
+    }
+
+    #[test]
+    fn a_host_with_guests_quits_after_kicking_them_all_if_each_can_be_kicked() {
+        let (registry, mut world, _) = host_world();
+        set_mode(&mut world, WorldMode::Multi);
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let second = Uid(30002);
+        testing::player(&mut world, &registry, second, SceneKind::BigWorld);
+        assert_eq!(
+            quit_mp(&world, NOW),
+            Ok(QuitMp::AfterKicking(vec![GUEST, second]))
+        );
+        let player = world.resource::<PlayerIndex>().get(second).unwrap();
+        world.entity_mut(player).insert(LeavingWorld);
+        assert_eq!(
+            quit_mp(&world, NOW),
+            Err(Retcode::MP_TARGET_PLAYER_IN_TRANSFER)
+        );
     }
 }

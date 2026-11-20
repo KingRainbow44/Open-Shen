@@ -939,7 +939,7 @@ mod tests {
         assert_eq!(held, (WorldMode::Multi, true, 0));
         coop.pass(120).await;
         let left = host_world_state(&coop).await;
-        assert_eq!(left, (WorldMode::Single, false, 0));
+        assert_eq!(left, (WorldMode::Multi, false, 0));
         coop.shutdown().await;
     }
 

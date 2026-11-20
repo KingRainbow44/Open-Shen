@@ -62,15 +62,24 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.
 - `judge.rs`: The official guest and host apply checks (`guest_can_apply`, `host_judges`,
-  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back`, `mp_mode_available` and its
+  `agree_slots`, `host_takes_guests`), `can_kick`, `can_back` (a multiplayer host's
+  `BackMyWorldReq` asks for single mode), `quit_mp` and `QuitMp` (official
+  `changeMyWorldToSingleMode`'s checks), `mp_mode_available` and its
   `MpRefusal` (official `checkMpModeAvailability` as far as built: a started `isMpBlock` sub quest
   refuses with the quest ids, then a plot, dreamland or `isBanMpModeDungeon` dungeon with its id);
   `OPEN_STATE_MULTIPLAYER`, `MAX_WORLD_PLAYERS`.
 - `leave.rs`: `BackMyWorldReq` and `SceneKickPlayerReq` handlers, `dissolve` (guests sent home
-  before the host leaves), `left` (`PlayerLeftWorld`, single mode after the last guest, told to
-  the world with `WorldDataNotify`).
+  before the host leaves), `to_single` (the host's single mode: at once when alone, with
+  `WorldDataNotify`, `PlayerQuitFromMpNotify` and `ClientReconnectNotify`; else every guest is
+  kicked first and the quit ends with the last one out), `left` (`PlayerLeftWorld` and the world
+  chat's leave line; the world stays multiplayer).
   - [ ] **In-game:** with two 7.2 clients, A in B's world returns to its own world; B's co-op
-    screen returns to the search page.
+    screen shows B alone with "Return to Single-Player", and B's chat shows A's leave line.
+  - [ ] **In-game:** with B alone in its co-op world, B presses "Return to Single-Player"; B's
+    client reconnects and loads into single-player with its full team, and B's co-op screen
+    shows the search page.
+  - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
+    the host-left message, then B reconnects into single-player as above.
   - [ ] **In-game:** as A in B's world, choose to return to your own world; A's client shows the
     quit, loads into A's world where A stood before joining, and B's world shows A gone.
   - [ ] **In-game:** as B, kick A from the co-op menu; A's client shows the kick and loads into
