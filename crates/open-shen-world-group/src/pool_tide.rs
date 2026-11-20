@@ -186,7 +186,7 @@ pub(crate) fn pool_candidates(
     candidates
 }
 
-/// Official `checkAndAddTideMonster` on a death: round robin past ids a live monster holds.
+/// Official `checkAndAddTideMonster`: round robin past ids a live monster holds.
 pub(crate) fn pool_fill_plan(tide: &PoolMonsterTide, taken: &BTreeSet<ConfigId>) -> PoolPlan {
     let mut plan = PoolPlan {
         picks: Vec::new(),
