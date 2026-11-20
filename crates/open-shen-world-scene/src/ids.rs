@@ -119,8 +119,8 @@ pub(crate) const fn unmarked(id: EntityId) -> EntityId {
     EntityId::from_raw(id.raw() & !CLIENT_ID_BIT)
 }
 
-/// Official `SceneEntity` id the client hard-codes; its category bits mean nothing.
-pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x1380_0001);
+/// The 7.2 client's hard-coded `SceneEntity` id; 3.4's `0x13800001` reads as a monster at shift 27.
+pub const SCENE_ENTITY_ID: EntityId = EntityId::from_raw(0x9810_0001);
 
 /// The entity for a client-sent id (already decoded by the gate), only if it is in `scene`.
 pub fn entity_by_id(world: &World, scene: Entity, id: EntityId) -> Option<Entity> {
@@ -345,7 +345,12 @@ mod tests {
 
     #[test]
     fn no_allocated_id_can_be_the_scene_entity_id() {
-        assert!(open_shen_proto::ENTITY_MAX_INDEX < SCENE_ENTITY_ID.index());
+        assert_eq!(SCENE_ENTITY_ID.category(), None);
+    }
+
+    #[test]
+    fn the_scene_entity_id_is_the_one_the_7_2_client_names_in_its_invokes() {
+        assert_eq!(SCENE_ENTITY_ID.raw(), 0x9810_0001);
     }
 
     #[test]
