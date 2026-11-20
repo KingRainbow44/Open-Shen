@@ -53,6 +53,16 @@ message ItemCompBin
   field 4 history uint32 repeated
   field 5 item_cd_map map<uint32,uint64> repeated
   field 6 currency_debt map<uint32,uint32> repeated
+message MapMarkBin
+  field 1 scene_id uint32 implicit
+  field 2 name string implicit
+  field 3 x float implicit
+  field 4 y float implicit
+  field 5 z float implicit
+  field 6 point_type uint32 implicit
+  field 7 monster_id uint32 implicit
+  field 8 from_type uint32 implicit
+  field 9 quest_id uint32 implicit
 message ProfileBin
   field 1 nickname string implicit
   field 2 signature string implicit
@@ -82,9 +92,12 @@ message ScenePointsBin
   field 4 hidden_points uint32 repeated
   field 5 unhidden_points uint32 repeated
   field 6 group_unlimit_points uint32 repeated
+  field 7 unlocked bool implicit
+  field 8 unlocked_forces uint32 repeated
 message SceneProgressCompBin
   field 1 scenes map<uint32,ScenePointsBin> repeated
   field 2 map_areas map<uint32,bool> repeated
+  field 3 marks MapMarkBin repeated
 message StackBin
   field 1 item_id uint32 implicit
   field 2 guid fixed64 implicit

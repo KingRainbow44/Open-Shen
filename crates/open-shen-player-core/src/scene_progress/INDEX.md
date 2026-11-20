@@ -1,6 +1,7 @@
 # Index of `scene_progress/`
 
-The `player-core/scene-progress` part: the teleport points and areas a player has unlocked.
+The `player-core/scene-progress` part: the teleport points, areas, world scene locks, forces and
+map pins a player owns.
 
 ## Notes
 
@@ -8,6 +9,11 @@ The `player-core/scene-progress` part: the teleport points and areas a player ha
 
 ---
 
+- `marks.rs`: `MapMarks`, `MapMark`, `MarkOp`, `mark_map` (official `onMarkMapReq` without the
+  word filter, `MAX_MAP_MARKS` 350), the `MarkMapReq` handler and `notify_all_marks`
+  (`AllMarkPointNotify`).
+  - [ ] **In-game:** add, rename and remove a custom map pin; each change shows on the map and the
+    pins survive a relog.
 - `mod.rs`: `SceneProgress`, `is_point_unlocked` (official `Scene::isPointUnlocked`),
   `is_area_unlocked`, `check_client_unlock`, `unlock_point` with `ScenePointUnlockNotify`,
   `unlock_area` with `SceneAreaUnlockNotify`, `unlock_all`, `set_point_hidden`,
@@ -15,8 +21,11 @@ The `player-core/scene-progress` part: the teleport points and areas a player ha
   `lock_points` (one notify for the list, none when a point fails),
   `unfreeze_group_limit` with `UnfreezeGroupLimitNotify`, the `GetScenePointRsp` (with its
   `belong_uid`) and `GetSceneAreaRsp` fills, `MapAreas`, `change_map_area` with
-  `MapAreaChangeNotify`, and `map_areas` (a changed area's state, else the `MapAreaConfigData` row, open when `MistOpen`).
+  `MapAreaChangeNotify`, `map_areas` (a changed area's state, else the `MapAreaConfigData` row, open when `MistOpen`), `open_all` (one notify), `unlock_scene` and
+  `lock_scene` (official `unlockPlayerWorldScene` and `lockPlayerWorldScene`, `SceneUnlocked`
+  and `SceneLocked`), `set_forces` (`ForceState`, `ForceChanged` per change).
   - [ ] **In-game:** walk up to a locked waypoint near Mondstadt and activate it; the unlock
     animation plays and the map shows it unlocked, also after a relog.
 - `persist.rs`: `SCENE_PROGRESS`, the `player-core/scene-progress` entry with the changed map
-  areas; a transient dungeon's points are never saved.
+  areas, the world scene lock, the unlocked forces and the map pins; a transient dungeon's
+  points are never saved.

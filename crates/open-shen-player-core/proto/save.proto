@@ -166,6 +166,7 @@ message SceneProgressCompBin {
   map<uint32, ScenePointsBin> scenes = 1;
   // Map area id to open, only for the areas a quest changed.
   map<uint32, bool> map_areas = 2;
+  repeated MapMarkBin marks = 3;
 }
 
 message ScenePointsBin {
@@ -175,4 +176,20 @@ message ScenePointsBin {
   repeated uint32 hidden_points = 4;
   repeated uint32 unhidden_points = 5;
   repeated uint32 group_unlimit_points = 6;
+  // Official `PlayerWorldScene::is_locked_`, kept negated: a world scene starts locked.
+  bool unlocked = 7;
+  repeated uint32 unlocked_forces = 8;
+}
+
+// One custom map pin, official `MapMarkPoint`.
+message MapMarkBin {
+  uint32 scene_id = 1;
+  string name = 2;
+  float x = 3;
+  float y = 4;
+  float z = 5;
+  uint32 point_type = 6;
+  uint32 monster_id = 7;
+  uint32 from_type = 8;
+  uint32 quest_id = 9;
 }

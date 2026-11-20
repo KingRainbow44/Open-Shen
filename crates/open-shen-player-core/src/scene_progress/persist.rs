@@ -3,10 +3,10 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::SceneRow;
-use open_shen_types::{PointId, SceneId};
+use open_shen_types::{PointId, SceneId, Vec3};
 
-use super::{MapAreas, ScenePoints, SceneProgress};
-use crate::proto::{ScenePointsBin, SceneProgressCompBin};
+use super::{MapAreas, MapMark, MapMarks, ScenePoints, SceneProgress};
+use crate::proto::{MapMarkBin, ScenePointsBin, SceneProgressCompBin};
 
 pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
     tag: "player-core/scene-progress",
@@ -19,7 +19,9 @@ pub const SCENE_PROGRESS: PersistEntry = PersistEntry {
 };
 
 fn changed(cx: &DirtyCx) -> bool {
-    changed_on_root::<SceneProgress>(cx) || changed_on_root::<MapAreas>(cx)
+    changed_on_root::<SceneProgress>(cx)
+        || changed_on_root::<MapAreas>(cx)
+        || changed_on_root::<MapMarks>(cx)
 }
 
 /// A transient dungeon's points stay out: official keeps them on the instance.
@@ -27,7 +29,8 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
     let root = cx.root();
     let progress = root.get::<SceneProgress>();
     let map_areas = root.get::<MapAreas>();
-    if progress.is_none() && map_areas.is_none() {
+    let marks = root.get::<MapMarks>();
+    if progress.is_none() && map_areas.is_none() && marks.is_none() {
         return Ok(());
     }
     let data = &cx.world().resource::<GameData>().0;
@@ -44,6 +47,11 @@ fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
             .map(|(scene, points)| (scene.0, points_to_bin(points)))
             .collect(),
         map_areas: map_areas.map(|areas| areas.0.clone()).unwrap_or_default(),
+        marks: marks
+            .iter()
+            .flat_map(|marks| &marks.0)
+            .map(mark_to_bin)
+            .collect(),
         ..Default::default()
     }
     .encode(out);
@@ -64,7 +72,37 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
     if !bin.map_areas.is_empty() {
         entity.insert(MapAreas(bin.map_areas));
     }
+    if !bin.marks.is_empty() {
+        entity.insert(MapMarks(bin.marks.into_iter().map(mark_from_bin).collect()));
+    }
     Ok(())
+}
+
+fn mark_to_bin(mark: &MapMark) -> MapMarkBin {
+    MapMarkBin {
+        scene_id: mark.scene_id.0,
+        name: mark.name.clone(),
+        x: mark.pos.x,
+        y: mark.pos.y,
+        z: mark.pos.z,
+        point_type: mark.point_type as u32,
+        monster_id: mark.monster_id,
+        from_type: mark.from_type as u32,
+        quest_id: mark.quest_id,
+        ..Default::default()
+    }
+}
+
+fn mark_from_bin(bin: MapMarkBin) -> MapMark {
+    MapMark {
+        scene_id: SceneId(bin.scene_id),
+        name: bin.name,
+        pos: Vec3::new(bin.x, bin.y, bin.z),
+        point_type: bin.point_type as i32,
+        monster_id: bin.monster_id,
+        from_type: bin.from_type as i32,
+        quest_id: bin.quest_id,
+    }
 }
 
 fn points_to_bin(points: &ScenePoints) -> ScenePointsBin {
@@ -76,6 +114,8 @@ fn points_to_bin(points: &ScenePoints) -> ScenePointsBin {
         hidden_points: ids(&points.hidden),
         unhidden_points: ids(&points.unhidden),
         group_unlimit_points: ids(&points.group_unlimit),
+        unlocked: points.unlocked,
+        unlocked_forces: points.forces.iter().copied().collect(),
         ..Default::default()
     }
 }
@@ -92,6 +132,8 @@ fn points_from_bin(bin: ScenePointsBin) -> ScenePoints {
         hidden: point_ids(bin.hidden_points),
         unhidden: point_ids(bin.unhidden_points),
         group_unlimit: point_ids(bin.group_unlimit_points),
+        unlocked: bin.unlocked,
+        forces: bin.unlocked_forces.into_iter().collect(),
     }
 }
 
@@ -136,6 +178,8 @@ mod tests {
         teyvat.hidden.insert(PointId(12));
         teyvat.unhidden.insert(PointId(13));
         teyvat.group_unlimit.insert(PointId(14));
+        teyvat.unlocked = true;
+        teyvat.forces.insert(4);
         let saved = harness.world.get::<SceneProgress>(player).unwrap().clone();
 
         let envelope = harness.snapshot();
@@ -144,6 +188,29 @@ mod tests {
         assert_eq!(world.get::<SceneProgress>(player), Some(&saved));
         assert!(is_point_unlocked(world, player, TEYVAT, WAYPOINT));
         assert!(!is_point_unlocked(world, player, SceneId(5), WAYPOINT));
+    }
+
+    #[test]
+    fn map_marks_round_trip() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let pin = MapMark {
+            scene_id: TEYVAT,
+            name: "pin".to_owned(),
+            pos: Vec3::new(1.5, 2.0, -3.0),
+            point_type: 2,
+            monster_id: 21010101,
+            from_type: 1,
+            quest_id: 35104,
+        };
+        let marks = MapMarks(vec![pin]);
+        harness.world.entity_mut(player).insert(marks.clone());
+
+        let envelope = harness.snapshot();
+
+        let restored = Harness::restored(&envelope, NOW, false);
+        let world = &restored.world;
+        assert_eq!(world.get::<MapMarks>(restored.player), Some(&marks));
     }
 
     #[test]
