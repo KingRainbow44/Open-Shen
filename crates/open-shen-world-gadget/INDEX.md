@@ -52,6 +52,15 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** with the weapon bag at its limit, open a chest that drops a weapon; the
     full-bag notice shows and the weapon is not added. With one free slot, a chest dropping two
     weapons adds both.
+- `src/client.rs`: `ClientGadget` and `ClientGadgetLife`, official `GadgetClientComp`: the
+  gadgets the client announces with `EvtCreateGadgetNotify` (arrows, bullets, fields), spawned
+  hidden under the client's own entity id with `Gadget::owner` and abilities, forwarded by
+  `forward_type`; `EvtDestroyGadgetNotify` from the creator only, the creator's `LeftScene`, and a
+  `ByOwner` gadget's owner dying despawn them.
+  - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
+    off the avatar, and the server log has no `client gadget` drop warning.
+  - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
+    sees the gadget and it vanishes when it expires.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.

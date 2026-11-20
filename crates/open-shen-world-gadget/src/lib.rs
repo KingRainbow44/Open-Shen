@@ -1,6 +1,7 @@
 //! Gadgets: the entity kind, its state machine, interactions, chests, gather points, worktops.
 
 pub mod chest;
+pub mod client;
 pub mod consts;
 pub mod death;
 mod elem_ball;
@@ -39,6 +40,7 @@ use open_shen_world_scene::aoi::ViewHooks;
 use open_shen_world_scene::info::{EntityInfoFn, InfoHooks};
 use tracing::debug;
 
+pub use client::{ClientGadget, ClientGadgetLife};
 pub use consts::{GADGET_STATE, GadgetState, GadgetType, SANDBOX_TABLES};
 pub use death::{DieDrop, GadgetDied};
 pub use error::{GadgetError, NoEnvAnimalRefresh, SpawnError};
@@ -79,6 +81,8 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_world_group::PLUGIN);
     r.init_world(init);
     r.on_request(worktop::select_option);
+    r.on_notify(client::on_create);
+    r.on_notify(client::on_destroy);
     r.on_notify(monster::alert::on_alert_change);
     r.on_player(PlayerPhase::Leaving, interact::flush_logs);
     r.on_event(monster::alert::on_left_scene);
@@ -86,6 +90,8 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::hate::on_damaged);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);
+    r.on_event(client::on_owner_died);
+    r.on_event(client::on_left_scene);
     r.on_event(monster::hp_drop::on_hp_ratio_changed);
     r.on_event(monster::hp_drop::on_hp_percent_changed);
     r.on_event(kill_self::on_leave);
