@@ -95,12 +95,14 @@ pub struct LastDeath {
 /// Official `findTopOwner` gives up past this many owners.
 const MAX_OWNER_HOPS: usize = 10;
 
-/// world-gadget's `Gadget` fields, which this crate can't read; unset, a gadget names no murderer.
+/// The `Gadget` and `Monster` fields this crate can't read; unset, a gadget names no murderer.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks {
     pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
     /// The official `EntityType` code of the gadget's excel `type`.
     pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,
+    /// The monster's excel `type` is `MONSTER_BOSS`; unset, every monster drowns.
+    pub monster_is_boss: Option<fn(&World, Entity) -> bool>,
 }
 
 /// Official `getDieInfoFromAttacker`: a monster kills as itself, a gadget as its owner, if any.
@@ -387,6 +389,7 @@ mod tests {
         scene.world.insert_resource(KillHooks {
             gadget_owner: Some(test_owner),
             gadget_type: Some(|world, gadget| world.get::<TestKind>(gadget).map(|kind| kind.0)),
+            ..KillHooks::default()
         });
     }
 

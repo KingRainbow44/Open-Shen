@@ -322,10 +322,11 @@ pub fn start_die_invincible(world: &mut World, player: Entity);
 pub fn is_die_invincible(world: &World, player: Entity) -> bool;
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LastDeath { pub die_type: PlayerDieType, pub murderer: Option<Entity> }  // on the player, die type saved
-/// world-gadget fills both from `Gadget`, which this crate can't read.
+/// world-gadget fills the gadget fields from `Gadget`, the seam `monster_is_boss` from `Monster`.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct KillHooks { pub gadget_owner: Option<fn(&World, Entity) -> Option<Entity>>,
-    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>> }   // official `EntityType` code
+    pub gadget_type: Option<fn(&World, Entity) -> Option<u32>>,   // official `EntityType` code
+    pub monster_is_boss: Option<fn(&World, Entity) -> bool> }     // excel `MONSTER_BOSS`
 
 /// 041's `TeamDeath` for the player, which 032's revive transaction passes to `revive_destination`.
 pub fn team_death(world: &World, player: Entity) -> TeamDeath;
@@ -1209,3 +1210,41 @@ None.
   wiring stays the seam's in-game check. The dungeon revive already notifies through `revive`, as
   official `revivePlayer`. Not built: `clearAllModifier` on the revived avatars (044). Not run
   in-game.
+- [11-20-2026] (10:46:40) Design for `SceneEntityDrownReq` on `feat/world-combat-entity-drown`,
+  from official 3.4 `SceneHandler::onSceneEntityDrownReq`: no current scene answers `FAIL`, an id
+  not in the player's current scene `ENTITY_NOT_EXIST`, anything but a monster (avatar, gadget)
+  `SUCC` with nothing done, a boss `SUCC` with nothing done (official `logAbnormalDie`), any other
+  monster `SUCC` after `kill` under `SubDrawn` (a dead one is left alone, limbo can hold it). The
+  `Rsp` carries only `retcode`, as official. `drown.rs` registers the request; the boss test is a
+  new `KillHooks::monster_is_boss`, which the seam fills from world-gadget's `Monster`. The
+  despawn with `VISION_DIE` is world-gadget's death pipeline on `CreatureDied`, so the handler
+  never despawns. Tests: the monster dies with `DRAWN`, a second request kills nothing, an id of
+  another scene is refused, avatars, gadgets and bosses are left alone, no scene fails. In-game:
+  a monster drowned in deep water dies and the gate stops logging 1724.
+- [11-20-2026] (10:50:56) `SceneEntityDrownReq` built as designed above: `drown.rs`, the
+  `KillHooks::monster_is_boss` field, and the seam's fill in `revive.rs`. Tests
+  `a_drowned_monster_dies_with_the_drown_die_type`,
+  `a_second_request_for_a_dead_monster_kills_nothing`,
+  `a_monster_of_another_scene_is_refused_as_not_existing`, `an_avatar_or_a_gadget_is_left_alone`,
+  `a_boss_is_left_alone` and `a_player_outside_any_scene_fails`, seen failing on a `todo!()` first.
+  The captured 7.2 request (009's golden test, entity id `0x1000_0601` at the 7.2 shift of 27)
+  names a monster, so killing it is what ends the resends. `SceneEntityDrownRsp` has no 7.2 cmd
+  id, so the gate drops the answer for a 7.2 client until 009 maps it. Not built: official's
+  `VISION_DIE` for a monster found already dead (world-gadget's death pipeline despawns it on
+  `CreatureDied`), and the avatar's drowning, official `Avatar::changeStamina` calling
+  `allAvatarDie(PLAYER_DIE_DRAWN)` when a swimming avatar's stamina reaches zero. Not run in-game.
+- [11-20-2026] (11:13:08) Review fixes for `SceneEntityDrownReq`: a monster without HP (its props
+  failed at spawn) is now despawned with `DIE`, as official removes every non-boss, non-limbo
+  drowned monster (`a_monster_without_hp_leaves_the_scene`); the pack test
+  `a_drowned_hilichurl_dies_and_a_drowned_boss_lives` runs the request through the seam's real
+  `monster_is_boss`; the Kills design block names the new field. The resends are expected to end
+  once the monster disappears and `SceneEntityDrownRsp` is mapped for 7.2 (009), not the kill
+  alone as the line above said; unverified in-game. The avatar check in world-combat's index waits
+  on drowning killing the whole team. Not run in-game.
+- [11-20-2026] (11:29:21) Second review fix for `SceneEntityDrownReq`: a drowned monster without
+  HP now goes through `on_killed` (`CreatureDied` under `SubDrawn`) instead of a bare `DIE`
+  despawn, so world-gadget's pipeline raises `MonsterDied` and the group events, takes its weapons
+  and summons, and frees its group slot, as official runs every drowned monster through
+  `Creature::onDie`. Test `a_monster_without_hp_goes_through_the_death_pipeline`, seen failing
+  first. The monster check in world-combat's index now waits on 009 mapping
+  `SceneEntityDrownRsp`. Not run in-game.

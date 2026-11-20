@@ -120,5 +120,6 @@ The game server: world tasks, login and save, offline operations.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the prologue group
   133003901's Paimon region finishing quest 35100 through the seam, every global constant
   table the pack scripts read being installed in the group VM, 35503's tear request spawning the
-  tear that finishes 35504 when picked, its destroy, an unlisted item refused, and the quest NPC
-  destroy (Paimon with none created answers `FAIL`).
+  tear that finishes 35504 when picked, its destroy, an unlisted item refused, the quest NPC
+  destroy (Paimon with none created answers `FAIL`), and `SceneEntityDrownReq` killing a
+  hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`.

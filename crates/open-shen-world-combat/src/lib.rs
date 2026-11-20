@@ -3,6 +3,7 @@
 pub mod buff;
 pub mod config;
 pub mod debt;
+mod drown;
 pub mod energy;
 pub mod error;
 pub mod events;
@@ -113,6 +114,7 @@ fn build(r: &mut Registrar) {
         );
     });
     r.on_request(stamina::on_stamina_step);
+    r.on_request(drown::on_drown);
     r.on_notify(evt::on_being_hit);
     r.on_notify(evt::on_being_hits_combine);
     forward::register(r);

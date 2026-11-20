@@ -10,12 +10,12 @@ use open_shen_proto::game::{
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_combat::{
-    AfterDie, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
+    AfterDie, KillHooks, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
     take_all_died_entry, team_death,
 };
 use open_shen_world_dungeon::{DungeonDeath, on_all_dead};
 use open_shen_world_gadget::Gadget;
-use open_shen_world_gadget::monster::Monster;
+use open_shen_world_gadget::monster::{Monster, MonsterKind};
 use open_shen_world_scene::enter::{
     ScenePresence, TransferReason, begin_transfer, revive_destination,
 };
@@ -31,6 +31,9 @@ pub(super) fn register(r: &mut Registrar) {
         world.insert_resource(ReviveHooks {
             set_current: Some(field_on_entry),
         });
+        if let Some(mut hooks) = world.get_resource_mut::<KillHooks>() {
+            hooks.monster_is_boss = Some(is_boss);
+        }
     });
     r.on_request(avatar_die_animation_end);
     r.on_request(world_player_revive);
@@ -154,6 +157,13 @@ fn field_on_entry(world: &mut World, player: Entity, avatar: Entity) {
     if let Err(retcode) = replace_current(world, player, avatar) {
         debug!("{player} could not field {avatar} on entry: {retcode:?}");
     }
+}
+
+/// World-combat's `KillHooks::monster_is_boss`, for the drown request.
+fn is_boss(world: &World, monster: Entity) -> bool {
+    world
+        .get::<Monster>(monster)
+        .is_some_and(|monster| monster.kind == MonsterKind::Boss)
 }
 
 /// Official `postEnterScene`'s `dieInvincible` after an entry that found the team all dead.
