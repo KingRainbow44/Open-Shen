@@ -12,6 +12,8 @@ use crate::config::AdminTlsConfig;
 
 const CERT_FILE: &str = "cert.pem";
 const KEY_FILE: &str = "key.pem";
+const CERT_TEMP: &str = ".cert.pem.new";
+const KEY_TEMP: &str = ".key.pem.new";
 const GENERATED_VALID_DAYS: i64 = 3653;
 
 /// Bearer tokens never cross a network in clear: only a loopback listen may go without TLS.
@@ -69,8 +71,7 @@ fn generate(dir: &Path, names: &[String]) -> Result<String, AdminServerError> {
     let cert = params.self_signed(&key).map_err(failed)?;
 
     let written = fs::create_dir_all(dir)
-        .and_then(|()| write_private(&dir.join(KEY_FILE), key.serialize_pem().as_bytes()))
-        .and_then(|()| fs::write(dir.join(CERT_FILE), cert.pem()));
+        .and_then(|()| write_pair(dir, key.serialize_pem().as_bytes(), cert.pem().as_bytes()));
     written.map_err(|error| {
         AdminServerError::Config(format!("writing to {}: {error}", dir.display()))
     })?;
@@ -79,6 +80,32 @@ fn generate(dir: &Path, names: &[String]) -> Result<String, AdminServerError> {
     let hex: Vec<String> = digest.iter().map(|byte| format!("{byte:02X}")).collect();
 
     Ok(hex.join(":"))
+}
+
+/// Written under temporary names first, so a failed or killed run never leaves half a pair.
+fn write_pair(dir: &Path, key: &[u8], cert: &[u8]) -> io::Result<()> {
+    let (key_temp, cert_temp) = (dir.join(KEY_TEMP), dir.join(CERT_TEMP));
+    let discard = |paths: &[&Path]| {
+        for path in paths {
+            let _ = fs::remove_file(path);
+        }
+    };
+    discard(&[&key_temp, &cert_temp]);
+
+    let staged = write_private(&key_temp, key)
+        .and_then(|()| fs::write(&cert_temp, cert))
+        .and_then(|()| fs::rename(&cert_temp, dir.join(CERT_FILE)));
+    if let Err(error) = staged {
+        discard(&[&key_temp, &cert_temp]);
+        return Err(error);
+    }
+
+    let placed = fs::rename(&key_temp, dir.join(KEY_FILE));
+    if placed.is_err() {
+        discard(&[&key_temp, &dir.join(CERT_FILE)]);
+    }
+
+    placed
 }
 
 /// Created with mode 0600, so the key is never readable by others even for a moment.
@@ -200,6 +227,30 @@ mod tests {
 
             assert!(is_config_error(server_tls(&scratch.config())), "{present}");
         }
+    }
+
+    #[test]
+    fn a_failed_write_leaves_neither_file_behind() {
+        let scratch = ScratchDir::new("failed");
+        fs::create_dir(scratch.0.join(CERT_TEMP)).unwrap();
+
+        assert!(is_config_error(server_tls(&scratch.config())));
+
+        for name in [CERT_FILE, KEY_FILE, KEY_TEMP] {
+            assert!(!scratch.0.join(name).exists(), "{name} was left behind");
+        }
+    }
+
+    #[test]
+    fn a_temporary_key_left_by_a_killed_run_is_replaced() {
+        let scratch = ScratchDir::new("stale");
+        fs::write(scratch.0.join(KEY_TEMP), "stale").unwrap();
+
+        server_tls(&scratch.config()).unwrap();
+
+        let key = fs::read_to_string(scratch.0.join(KEY_FILE)).unwrap();
+        assert!(key.contains("PRIVATE KEY-----"));
+        assert!(!scratch.0.join(KEY_TEMP).exists());
     }
 
     #[test]
