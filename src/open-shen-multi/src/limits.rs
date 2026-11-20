@@ -1,8 +1,9 @@
-//! The pack's caps multi reads (const table, dungeon rows), with `[multi.social]` overrides.
+//! The pack's caps multi reads (const table, dungeon and match rows), with `[multi.social]` overrides.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 
-use open_shen_resources::{ConstValues, DungeonRow};
+use open_shen_resources::{ConstValues, DungeonTables, MatchRow};
 use open_shen_types::DungeonId;
 
 use crate::config::{BlacklistCap, SocialConfig};
@@ -27,33 +28,88 @@ pub(crate) struct Limits {
     pub(crate) match_sizes: MatchSizes,
 }
 
+/// A general team's confirm time when its row has none.
+const GENERAL_CONFIRM_FALLBACK: Duration = Duration::from_secs(60);
+
 /// The match pools' sizes, each official `initMaxPlayers` read from the pack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct MatchSizes {
     chess: HashSet<DungeonId>,
+    mp_plays: HashMap<u32, u8>,
+    generals: HashMap<u32, GeneralTeam>,
+}
+
+/// Official `GeneralMatchTeam`: full at `players`, confirmed within `confirm`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GeneralTeam {
+    pub(crate) players: u8,
+    pub(crate) confirm: Duration,
 }
 
 impl MatchSizes {
-    pub(crate) fn read<'a>(dungeons: impl IntoIterator<Item = &'a DungeonRow>) -> Self {
-        let chess = dungeons
-            .into_iter()
+    pub(crate) fn read(tables: &DungeonTables) -> Self {
+        let chess = tables
+            .dungeons
+            .iter()
             .filter(|row| row.dungeon_type == "DUNGEON_CHESS")
             .map(|row| row.id)
             .collect();
-        Self { chess }
+        let mp_plays = tables
+            .mp_play_matches
+            .iter()
+            .map(|row| (row.id, players(row.max_players)))
+            .collect();
+        let generals = tables
+            .matches
+            .iter()
+            .map(|row| (row.id, GeneralTeam::read(row)))
+            .collect();
+
+        Self {
+            chess,
+            mp_plays,
+            generals,
+        }
     }
 
     /// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
     pub(crate) fn dungeon(&self, dungeon: DungeonId) -> u8 {
         if self.chess.contains(&dungeon) { 2 } else { 4 }
     }
+
+    /// Official `MpPlayMatchUnit::initMaxPlayers`; `None` without a row.
+    pub(crate) fn mp_play(&self, id: u32) -> Option<u8> {
+        self.mp_plays.get(&id).copied()
+    }
+
+    /// `None` without a `MatchExcelConfigData` row, where official fails the team.
+    pub(crate) fn general(&self, id: u32) -> Option<GeneralTeam> {
+        self.generals.get(&id).copied()
+    }
+}
+
+impl GeneralTeam {
+    fn read(row: &MatchRow) -> Self {
+        let confirm = match row.confirm_secs {
+            0 => GENERAL_CONFIRM_FALLBACK,
+            seconds => Duration::from_secs(u64::from(seconds)),
+        };
+        Self {
+            players: players(row.max_players),
+            confirm,
+        }
+    }
+}
+
+fn players(count: u32) -> u8 {
+    u8::try_from(count).unwrap_or(u8::MAX)
 }
 
 impl Limits {
     /// A cap set in `[multi.social]` is not read from the pack, so its row may be missing.
-    pub(crate) fn read<'a>(
+    pub(crate) fn read(
         values: &ConstValues,
-        dungeons: impl IntoIterator<Item = &'a DungeonRow>,
+        matches: &DungeonTables,
         social: &SocialConfig,
     ) -> Result<Self, MissingConst> {
         let slot = |name, slot| slot_of(values, name, slot);
@@ -84,7 +140,7 @@ impl Limits {
         Ok(Self {
             mail,
             social,
-            match_sizes: MatchSizes::read(dungeons),
+            match_sizes: MatchSizes::read(matches),
         })
     }
 }
@@ -98,7 +154,9 @@ fn slot_of(values: &ConstValues, name: &'static str, slot: usize) -> Result<usiz
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::{Area, ConstValueRow, ResourcePack, ResourcesConfig};
+    use open_shen_resources::{
+        Area, ConstValueRow, DungeonRow, MpPlayMatchRow, ResourcePack, ResourcesConfig, Table,
+    };
 
     use super::*;
 
@@ -122,7 +180,12 @@ mod tests {
 
     #[test]
     fn the_pack_rows_give_the_mail_and_social_caps() {
-        let limits = Limits::read(&official(), [], &SocialConfig::default()).unwrap();
+        let limits = Limits::read(
+            &official(),
+            &DungeonTables::default(),
+            &SocialConfig::default(),
+        )
+        .unwrap();
 
         assert_eq!(limits.mail, MailCaps { normal: 1000 });
         let social = limits.social;
@@ -140,7 +203,9 @@ mod tests {
             friend_caps_at_ask: true,
             ..SocialConfig::default()
         };
-        let limits = Limits::read(&official(), [], &social).unwrap().social;
+        let limits = Limits::read(&official(), &DungeonTables::default(), &social)
+            .unwrap()
+            .social;
 
         assert_eq!((limits.max_friends, limits.max_asks), (60, 5));
         assert_eq!(limits.max_blacklist, usize::MAX);
@@ -149,14 +214,20 @@ mod tests {
             max_blacklist: Some(BlacklistCap::Count(7)),
             ..SocialConfig::default()
         };
-        let limits = Limits::read(&official(), [], &counted).unwrap().social;
+        let limits = Limits::read(&official(), &DungeonTables::default(), &counted)
+            .unwrap()
+            .social;
         assert_eq!(limits.max_blacklist, 7);
     }
 
     #[test]
     fn a_missing_or_zero_slot_refuses_unless_config_sets_that_cap() {
         let mail_only = values(&[(MAIL_MAX_NUM, &["1000"])]);
-        let missing = Limits::read(&mail_only, [], &SocialConfig::default());
+        let missing = Limits::read(
+            &mail_only,
+            &DungeonTables::default(),
+            &SocialConfig::default(),
+        );
         let first = MissingConst {
             name: SOCIAL_CONFIG,
             slot: 0,
@@ -169,10 +240,10 @@ mod tests {
             max_blacklist: Some(BlacklistCap::Count(1)),
             ..SocialConfig::default()
         };
-        assert!(Limits::read(&mail_only, [], &social).is_ok());
+        assert!(Limits::read(&mail_only, &DungeonTables::default(), &social).is_ok());
 
         let zero = values(&[(MAIL_MAX_NUM, &["0"]), (SOCIAL_CONFIG, &["1", "1", "1"])]);
-        let refused = Limits::read(&zero, [], &SocialConfig::default());
+        let refused = Limits::read(&zero, &DungeonTables::default(), &SocialConfig::default());
         let mail = MissingConst {
             name: MAIL_MAX_NUM,
             slot: 0,
@@ -187,12 +258,61 @@ mod tests {
             dungeon_type: kind.to_owned(),
             ..DungeonRow::default()
         };
-        let rows = [row(5101, "DUNGEON_CHESS"), row(5102, "DUNGEON_FIGHT")];
-        let players = MatchSizes::read(&rows);
+        let rows = vec![row(5101, "DUNGEON_CHESS"), row(5102, "DUNGEON_FIGHT")];
+        let tables = DungeonTables {
+            dungeons: Table::from_rows("dungeons", rows).unwrap(),
+            ..DungeonTables::default()
+        };
+        let players = MatchSizes::read(&tables);
 
         assert_eq!(players.dungeon(DungeonId(5101)), 2);
         assert_eq!(players.dungeon(DungeonId(5102)), 4);
         assert_eq!(players.dungeon(DungeonId(9999)), 4);
+    }
+
+    fn match_tables(generals: Vec<MatchRow>, mp_plays: Vec<MpPlayMatchRow>) -> DungeonTables {
+        DungeonTables {
+            matches: Table::from_rows("matches", generals).unwrap(),
+            mp_play_matches: Table::from_rows("mp plays", mp_plays).unwrap(),
+            ..DungeonTables::default()
+        }
+    }
+
+    #[test]
+    fn match_rows_size_the_mp_play_and_general_pools_and_a_missing_row_closes_them() {
+        let general = MatchRow {
+            id: 103801,
+            min_players: 2,
+            max_players: 4,
+            confirm_secs: 10,
+        };
+        let mp_play = MpPlayMatchRow {
+            id: 1,
+            max_players: 3,
+        };
+        let sizes = MatchSizes::read(&match_tables(vec![general], vec![mp_play]));
+
+        assert_eq!(sizes.mp_play(1), Some(3));
+        assert_eq!(sizes.mp_play(2), None);
+        let team = GeneralTeam {
+            players: 4,
+            confirm: Duration::from_secs(10),
+        };
+        assert_eq!(sizes.general(103801), Some(team));
+        assert_eq!(sizes.general(103802), None);
+    }
+
+    #[test]
+    fn a_general_row_without_a_confirm_time_confirms_within_a_minute() {
+        let general = MatchRow {
+            id: 7,
+            max_players: 2,
+            ..MatchRow::default()
+        };
+        let sizes = MatchSizes::read(&match_tables(vec![general], Vec::new()));
+
+        let confirm = sizes.general(7).map(|team| team.confirm);
+        assert_eq!(confirm, Some(Duration::from_secs(60)));
     }
 
     #[test]
@@ -204,9 +324,10 @@ mod tests {
         let config = ResourcesConfig { path: pack.into() };
         let data = ResourcePack::load(&config, &[Area::Item, Area::Dungeon]).unwrap();
         let values = &data.item().const_values;
-        let dungeons = &data.dungeon().dungeons;
+        let tables = data.dungeon();
+        let dungeons = &tables.dungeons;
 
-        let limits = Limits::read(values, dungeons.iter(), &SocialConfig::default()).unwrap();
+        let limits = Limits::read(values, tables, &SocialConfig::default()).unwrap();
         assert_eq!(limits.mail, MailCaps { normal: 1000 });
         let social = limits.social;
         let caps = (social.max_friends, social.max_asks, social.max_blacklist);
@@ -215,6 +336,17 @@ mod tests {
             .iter()
             .find(|row| row.dungeon_type == "DUNGEON_CHESS");
         assert_eq!(limits.match_sizes.dungeon(chess.unwrap().id), 2);
+        assert_eq!(limits.match_sizes.mp_play(1), Some(4));
+        let general = GeneralTeam {
+            players: 4,
+            confirm: Duration::from_secs(10),
+        };
+        assert_eq!(limits.match_sizes.general(103801), Some(general));
+        let swapped = tables
+            .matches
+            .iter()
+            .filter(|row| row.min_players > row.max_players);
+        assert_eq!(swapped.count(), 0);
         let chat_max = values.u32_at("CONST_VALUE_MP_CHAT_PARAM", 1);
         assert_eq!(chat_max, Some(80));
         assert_eq!(open_shen_common::CHAT_TEXT_MAX_CHARS, 80);

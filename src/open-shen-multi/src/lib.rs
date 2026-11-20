@@ -107,8 +107,11 @@ async fn read_limits(config: &MultiConfig) -> Result<Limits, MultiError> {
     let areas = [Area::Item, Area::Dungeon];
     let load = tokio::task::spawn_blocking(move || ResourcePack::load(&resources, &areas));
     let pack = load.await??;
-    let (values, dungeons) = (&pack.item().const_values, &pack.dungeon().dungeons);
-    Ok(Limits::read(values, dungeons.iter(), &config.social)?)
+    Ok(Limits::read(
+        &pack.item().const_values,
+        pack.dungeon(),
+        &config.social,
+    )?)
 }
 
 /// Registers with node only once every subject is served; drops them after unregistering.
