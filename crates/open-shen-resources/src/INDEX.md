@@ -46,6 +46,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   the numbering of every action and mixin by local id: official 3.4 list orders, every 3.4
   action-holding member (absent or empty ones keep their config id), 7.2's `onBeingHealed`, key
   order for types and fields 3.4 lacks.
+- `binout/ability_group.rs`: `AbilityGroupTable`, every `BinOutput/AbilityGroup/**` group by
+  name (a name in two files keeps the first in path order), `AbilityGroup` (target type and
+  `targetAbilities`); a list file or a stray entry without `abilityGroupTargetType` is skipped,
+  read into `AvatarTables.ability_groups`.
 - `binout/entity.rs`: `ConfigEntity` and `EntityAbility`, the `abilities` list of an avatar,
   monster or gadget config (with `lightWeightRemove`), its `combat.property` HP guards
   (`CombatProperty`) and its `move` type (`ConfigMove`).
