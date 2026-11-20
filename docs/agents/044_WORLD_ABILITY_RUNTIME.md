@@ -1312,3 +1312,9 @@ None.
 - [11-19-2026] (21:57:00) An `AbilityGroup` entry that carries `abilityGroupTargetType` but fails to parse now fails
   the load as `PackError::Entry` naming the file and key; entries without the key are still
   skipped.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the moon phase
+  and Hexenzirkel avatars. `MoonPhaseConstValueExcelConfigData`
+  `MOON_PHASE_CONST_VALUE_FEATURE_TAG_ID` is 2001, which `FeatureTagGroupExcelConfigData` puts on
+  ten avatar groups (10000116, 10000119 to 10000122, 10000124 to 10000127, 10000130), and
+  `HexenzirkelTopicExcelConfigData` lists twelve `avatarId`s. Also the unnamed ability key behind
+  the `Hexenzirkel` condition (above).

@@ -954,6 +954,9 @@ None.
     `open-shen-script-world-dungeon` (official: -1 outside a dungeon scene, 0 otherwise, `settle`
     with success or fail unless already settled). Until then the 1,204 rows without pass
     conditions settle only by give up or quit.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#server-group-block-and-scene-lua`, `079#common-lua-module-bodies`, `079#drop-trees`,
+  `079#boss-and-blossom-chests`.
 - [11-19-2026] (22:20:52) Second review fixes on slice A: a player joining a running instance
   again starts with `dead_since` cleared (`used` kept, the pool is shared), so a later team wipe
   sends the die prompt again; `multi_player` counts the players the creating `enter` actually

@@ -1861,3 +1861,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   search for a missing code reaches the client as 9802 (075 maps `HOME_BLUEPRINT_NOT_EXIST` to
   it) and that the zero-`guid_idx` check must not be ported; the publish cleanup is recorded as
   best effort, since with several dbgate instances the delete can overtake the lost save.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`,
+  `079#gacha-banners-and-pools`, `079#battle-pass-seasons`.

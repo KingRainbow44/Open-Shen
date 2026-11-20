@@ -429,3 +429,5 @@ None.
   update whose reply is lost refetches the mailbox, and a lost claim lists the offline ops. New
   tests were seen failing first. One in-game check added on `src/multi/` for a claim's grant,
   unrun.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#mail-by-reason`.

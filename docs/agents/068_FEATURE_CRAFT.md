@@ -803,3 +803,5 @@ None.
   points, cooking, ability cooking, compounds, forging, combine and life effects, and the Tests
   list, now carry the built signatures and test names; the compound `queue_data` note cites the
   recovered 7.2 fields, and the `forge.rs` task is ticked.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#strongbox-output-pools`.

@@ -1774,3 +1774,5 @@ the design above, official is built:
   override sits in gallery 89305 (`GALLERY_TYPE_THE_GREY_LEVEL3`), whose
   `AbilityGroup_TheGrey_AreaLevelOverride_Team` the pack does not define, so the team-entity
   holder is inferred from the name.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#gadget-and-monster-controllers`.

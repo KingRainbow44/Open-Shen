@@ -653,3 +653,9 @@ None.
   longer resets it. Kept: days offline count from the last publish, since official
   `fillBasicBriefData` refreshes `last_login_time` on every publish too. New tests were seen
   failing first; the reworded in-game check is unticked.
+- [11-19-2026] (22:38:47) Client recovery, kept out of 079 (the 7.2 client holds it): the 7.2 cmd
+  ids still unmapped for `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
+  `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
+  `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq`, `PlayerReportReq`,
+  `GetPlayerAskFriendListReq`, `GetFriendShowAvatarInfoReq` and `GetFriendShowNameCardInfoReq`,
+  read from the 7.2 client's cmd id getter as `GetPlayerFriendListReq`'s was, for 009 to map.

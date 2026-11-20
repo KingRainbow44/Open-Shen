@@ -934,3 +934,5 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [11-19-2026] (22:30:00) Second match review fixes: the `rematch_limit` doc names the timeout
   that fails, and Open question 1 names both removal sources (the first fix report's "removal
   rides the update subject" was a recommendation, not built).
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#gcg-ai-trees-and-timing`.

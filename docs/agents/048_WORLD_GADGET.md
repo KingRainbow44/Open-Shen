@@ -2109,3 +2109,13 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   one-off (official `createGadget`), so a kill and create of it in one action leaves it dead.
   1 test added, seen failing first. 032's event routes and the chest drop line now match the
   built `GadgetDied` and `monster_drop` route.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#gadget-and-monster-controllers`, `079#drop-trees`, `079#chest-drop-tags`,
+  `079#chest-drop-fields-in-group-scripts`, `079#boss-and-blossom-chests`, `079#subfield-drops`,
+  `079#drop-landing-and-spread-constants`, `079#gather-respawn-and-gather-point-lists`,
+  `079#gear-start-and-stop-values`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the material
+  `autoEnterBag` flag (a 7.2 `MaterialExcelConfigData` column under an unlocated name, 018's name
+  map); the `DropSubfield` names, which the 7.2 ability configs carry as `subfieldName`; and the
+  drop id of each tree type, the 7.2 `TreeDropExcelConfigData` `dropId` (only the tree behind it is
+  `079#drop-trees`).

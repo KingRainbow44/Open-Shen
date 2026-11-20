@@ -1171,3 +1171,5 @@ None.
   `lua_notify_matches_its_param_str_key`, seen failing first. Still not built: the `LUA_NOTIFY`
   cond (official sets the key parsed as a number while the accepts run; no 7.2 accept uses it)
   and `WORKTOP_SELECT` (`NotifyQuestWorktopSelection` stays unbound).
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#post-34-quest-talk-and-watcher-server-types`.

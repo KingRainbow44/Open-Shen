@@ -1663,3 +1663,15 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `a_transient_dungeons_tags_need_the_owner_inside_and_end_with_the_instance` and
   `owned_world_round_trips_without_a_transient_dungeons_tag_ops`, seen failing first. The
   missing terrain reload is under Open questions.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#server-group-block-and-scene-lua`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the scene meta
+  file `scene<id>.lua` (`begin_pos`, `size`, `born_pos`, `born_rot`, `die_y` and the block list) for
+  scenes new in 7.2. Older clients treat every `Scene/<id>/` Lua file as server-only except that
+  file and its dummy points; recovered by extracting `scene<id>.lua` from the 7.2 client's Lua
+  assets.
+- [11-19-2026] (22:36:17) Client recovery, kept out of 079: the room position in the world is not
+  a missing table. Official `JsonConfigMgr::rewriteScenePointConfig` fills it from the world's main
+  scene points: each `PersonalSceneJumpPoint`'s `tranSceneId` (the room) maps to its `pos`, which
+  `findRoomPositionInWorld` reads. The 7.2 scene point binouts carry those points (scene 3 has 71
+  with `tranSceneId` set, point 1035 to room 1087), so room weather can be built from them.
