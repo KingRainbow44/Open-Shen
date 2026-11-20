@@ -61,7 +61,7 @@ pub(super) struct Settled {
 }
 
 impl MailService {
-    pub(crate) fn new(broker: Broker, config: &MultiConfig) -> Self {
+    pub(crate) fn new(broker: Broker, config: &MultiConfig, caps: MailCaps) -> Self {
         Self {
             store: BlobStore::new(broker.clone()),
             pusher: Pusher::new(broker.clone(), MultiService::Mail),
@@ -72,7 +72,7 @@ impl MailService {
             ),
             globals: AsyncMutex::new(None),
             stuck: Mutex::new(BTreeSet::new()),
-            caps: MailCaps::OFFICIAL,
+            caps,
             default_expire_days: config.mail.default_expire_days,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
@@ -1059,7 +1059,11 @@ mod tests {
         };
         fixture.service.revoke_global(revoke).await.unwrap();
 
-        let restarted = MailService::new(fixture.service.broker().clone(), &MultiConfig::default());
+        let restarted = MailService::new(
+            fixture.service.broker().clone(),
+            &MultiConfig::default(),
+            MailCaps::OFFICIAL,
+        );
         let second = restarted.send_global(send).await.unwrap();
         assert!(second.id > first.id);
     }
@@ -1091,7 +1095,11 @@ mod tests {
             partitions: 2,
             ..MultiConfig::default()
         };
-        let service = MailService::new(fixture.service.broker().clone(), &config);
+        let service = MailService::new(
+            fixture.service.broker().clone(),
+            &config,
+            MailCaps::OFFICIAL,
+        );
         assert!(service.check_owner(Partition(1), 7).is_ok());
         let refused = service.check_owner(Partition(0), 7);
         assert_eq!(refused.unwrap_err().status, FailStatus::BadRequest);

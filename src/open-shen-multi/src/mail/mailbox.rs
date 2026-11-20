@@ -104,6 +104,7 @@ pub(crate) struct MailCaps {
     pub(crate) normal: usize,
 }
 
+#[cfg(test)]
 impl MailCaps {
     /// The 7.2 `CONST_VALUE_MAIL_MAX_NUM`; collected mails would count against their own 1000.
     pub(crate) const OFFICIAL: Self = Self { normal: 1000 };

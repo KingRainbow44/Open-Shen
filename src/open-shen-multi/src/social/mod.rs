@@ -14,9 +14,11 @@ use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 use tokio::time::Instant;
 
+pub(crate) use record::SocialLimits;
+use service::SocialService;
+
 use crate::config::MultiConfig;
 use crate::service::{MultiService, serve_rpc, serve_topic};
-use service::SocialService;
 
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
 
@@ -26,6 +28,7 @@ type Tasks = JoinSet<(MultiService, Partition)>;
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
+    limits: SocialLimits,
     partitions: &[Partition],
     tasks: &mut Tasks,
 ) -> Result<(), BrokerError> {
@@ -33,7 +36,7 @@ pub(crate) async fn start(
         return Ok(());
     }
 
-    let service = Arc::new(SocialService::new(broker.clone(), config));
+    let service = Arc::new(SocialService::new(broker.clone(), config, limits));
     let limit = Arc::new(Semaphore::new(config.max_inflight));
     for &partition in partitions {
         serve_partition(&service, partition, &limit, tasks).await?;

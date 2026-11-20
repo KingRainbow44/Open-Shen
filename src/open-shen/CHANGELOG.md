@@ -96,6 +96,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   when `[multi]` is present; a `[multi]` listing no `services` exits 2. The example file lists
   every multi service.
 - Broker subject `R.dbgate.player.exists`.
+- Multi reads `[resources]` and takes its mail cap and its friend, ask and blacklist caps from the
+  pack's const table; `[multi.social]` `max_friends`, `max_asks` and `max_blacklist` (a count or
+  `"unlimited"`) override the pack, 0 refused.
 
 ### Removed
 

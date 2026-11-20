@@ -110,9 +110,8 @@ pub(crate) struct SocialService {
 }
 
 impl SocialService {
-    pub(crate) fn new(broker: Broker, config: &MultiConfig) -> Self {
+    pub(crate) fn new(broker: Broker, config: &MultiConfig, limits: SocialLimits) -> Self {
         let idle = Duration::from_millis(config.cache_idle_ms);
-        let social = &config.social;
         Self {
             store: BlobStore::new(broker.clone()),
             pusher: Pusher::new(broker.clone(), MultiService::Social),
@@ -120,13 +119,8 @@ impl SocialService {
             records: Slots::new(MultiService::Social, idle),
             briefs: Slots::new(MultiService::Social, idle),
             chats: Slots::new(MultiService::Social, idle),
-            limits: SocialLimits {
-                max_friends: social.max_friends,
-                max_asks: social.max_asks,
-                max_blacklist: social.max_blacklist,
-                friend_caps_at_ask: social.friend_caps_at_ask,
-            },
-            chat_history: social.chat_history,
+            limits,
+            chat_history: config.social.chat_history,
             partitions: PartitionMap::new(
                 NonZeroU16::new(config.partitions).expect("multi config validated at startup"),
             ),
@@ -989,6 +983,14 @@ mod tests {
 
     const GAME: u32 = 4;
 
+    /// The 7.2 pack's `CONST_VALUE_SOCIAL_CONFIG` caps.
+    const LIMITS: SocialLimits = SocialLimits {
+        max_friends: 200,
+        max_asks: 50,
+        max_blacklist: 50,
+        friend_caps_at_ask: false,
+    };
+
     /// uid to the game node reports it online on.
     type Online = Arc<Mutex<HashMap<u32, u32>>>;
 
@@ -1017,7 +1019,7 @@ mod tests {
             let mut services = Vec::new();
             for &partition in served {
                 let multi = broker(&bus, ServiceKind::Multi, u32::from(partition) + 1);
-                let service = Arc::new(SocialService::new(multi, &config));
+                let service = Arc::new(SocialService::new(multi, &config, LIMITS));
                 serve_partition(&service, Partition(partition), &limit, &mut served_tasks)
                     .await
                     .unwrap();
@@ -1263,7 +1265,7 @@ mod tests {
         let mut accepter = SocialRecord::default();
         accepter.asks_in.insert(Uid(7), UnixMillis(1));
         fixture.put_record(4, &accepter);
-        let full: Vec<u32> = (100..145).collect();
+        let full: Vec<u32> = (100..).take(LIMITS.max_friends).collect();
         fixture.put_record(7, &friends(&full));
 
         let refused = fixture.deal(4, 7, true).await;
@@ -1362,7 +1364,11 @@ mod tests {
             partitions: 2,
             ..MultiConfig::default()
         };
-        let peer = SocialService::new(broker(&fixture.bus, ServiceKind::Multi, 20), &config);
+        let peer = SocialService::new(
+            broker(&fixture.bus, ServiceKind::Multi, 20),
+            &config,
+            LIMITS,
+        );
         let multi = broker(&fixture.bus, ServiceKind::Multi, 21);
         let route = multi.route_part(&multi::SOCIAL_PEER_APPLY, partition);
         let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));

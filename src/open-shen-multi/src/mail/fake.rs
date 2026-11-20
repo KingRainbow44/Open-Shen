@@ -14,6 +14,7 @@ use open_shen_transport::{
 };
 use tokio::task::JoinSet;
 
+use super::mailbox::MailCaps;
 use super::service::MailService;
 use crate::config::MultiConfig;
 use crate::proto::MailboxBin;
@@ -77,8 +78,11 @@ impl Fixture {
     pub(crate) async fn new() -> Self {
         let (bus, db, mut tasks) = (InProcessBus::new(), Db::default(), JoinSet::new());
         fake_dbgate(&bus, Arc::clone(&db), &mut tasks).await;
-        let service =
-            MailService::new(broker(&bus, ServiceKind::Multi, 1), &MultiConfig::default());
+        let service = MailService::new(
+            broker(&bus, ServiceKind::Multi, 1),
+            &MultiConfig::default(),
+            MailCaps::OFFICIAL,
+        );
 
         Self {
             bus,

@@ -36,13 +36,18 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight
   cap), `[multi.mail]` (`MailConfig`), `[multi.social]` (`SocialConfig`: friend, ask and
-  blacklist caps, chat history, `friend_caps_at_ask`) and `[multi.match]`
-  (`MatchConfig`: the official match timings), `load_config` and its checks; `[broker]
-  heartbeat_interval_ms` as `heartbeat_interval`.
-  - [ ] **In-game:** open the friend list of an account with a few friends; note the cap the
-    7.2 client shows next to the count, and which `CONST_VALUE_SOCIAL_CONFIG` param
-    (`200, 50, 50, 30, 50, 10`) it matches.
-- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the mail, social
+  blacklist caps over the pack's, `BlacklistCap` with `"unlimited"`, chat history,
+  `friend_caps_at_ask`) and `[multi.match]` (`MatchConfig`: the official match timings),
+  `load_config` and its checks; `[broker] heartbeat_interval_ms` as `heartbeat_interval`,
+  `[resources]` as `resources`.
+- `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
+  ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
+  cap `[multi.social]` sets left unread; `MissingConst`; the real-pack test of the 7.2 caps and
+  the chat length.
+  - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
+    200 as its cap next to the count.
+- `src/lib.rs`: `run` (no services refused, the count check, the `alive` guard, the pack's item
+  area read into `Limits` on a blocking thread, the mail, social
   and offline services, the calendar, the blueprint index, the co-op directory and the match
   pools on partition 0, node presence with the `services` and `partitions` endpoints) and
   `MultiError`.
@@ -166,6 +171,7 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     restarting one multi both still do.
 - `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
   and its offline players sent to the directory and the pools.
-- `tests/run.rs`: `run` on the in-process broker against a stub node: a second multi on a served
+- `tests/run.rs`: `run` on the in-process broker against a stub node, over the resources
+  crate's `pack-minimal`: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
   partitions only.

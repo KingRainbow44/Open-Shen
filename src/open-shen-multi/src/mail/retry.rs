@@ -154,6 +154,7 @@ mod tests {
             service: Arc::new(super::super::service::MailService::new(
                 fixture.service.broker().clone(),
                 &crate::config::MultiConfig::default(),
+                super::super::mailbox::MailCaps::OFFICIAL,
             )),
             ..fixture
         };

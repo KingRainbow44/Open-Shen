@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use open_shen_bootstrap::{ConfigDoc, ConfigError};
+use open_shen_resources::ResourcesConfig;
 use open_shen_transport::BrokerConfig;
 use open_shen_transport::multi::Partition;
 use serde::Deserialize;
@@ -24,6 +26,9 @@ pub struct MultiConfig {
     /// `[broker] heartbeat_interval_ms`, the node presence period, set by `load_config`.
     #[serde(skip)]
     pub heartbeat_interval: Duration,
+    /// `[resources]`, the game's pack, set by `load_config`; `run` reads its const table.
+    #[serde(skip)]
+    pub resources: ResourcesConfig,
 }
 
 impl Default for MultiConfig {
@@ -38,6 +43,9 @@ impl Default for MultiConfig {
             social: SocialConfig::default(),
             r#match: MatchConfig::default(),
             heartbeat_interval: Duration::from_secs(5),
+            resources: ResourcesConfig {
+                path: PathBuf::new(),
+            },
         }
     }
 }
@@ -61,13 +69,13 @@ impl Default for MailConfig {
     }
 }
 
-/// `[multi.social]`; the caps stay config until `CONST_VALUE_SOCIAL_CONFIG`'s params are mapped.
+/// `[multi.social]`; an unset cap is read from the pack's `CONST_VALUE_SOCIAL_CONFIG`.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SocialConfig {
-    pub max_friends: usize,
-    pub max_asks: usize,
-    pub max_blacklist: usize,
+    pub max_friends: Option<usize>,
+    pub max_asks: Option<usize>,
+    pub max_blacklist: Option<BlacklistCap>,
     /// Messages kept per conversation, the official `appendPrivateChat` trim.
     pub chat_history: usize,
     /// Also refuse an ask on either side's friend cap; official 3.4 checks it only at accept.
@@ -77,11 +85,33 @@ pub struct SocialConfig {
 impl Default for SocialConfig {
     fn default() -> Self {
         Self {
-            max_friends: 45,
-            max_asks: 50,
-            max_blacklist: 50,
+            max_friends: None,
+            max_asks: None,
+            max_blacklist: None,
             chat_history: 100,
             friend_caps_at_ask: false,
+        }
+    }
+}
+
+/// `max_blacklist = 50` or `max_blacklist = "unlimited"`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum BlacklistCap {
+    Count(usize),
+    #[serde(with = "unlimited")]
+    Unlimited,
+}
+
+mod unlimited {
+    use serde::{Deserialize, Deserializer, de};
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<(), D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "unlimited" => Ok(()),
+            other => Err(de::Error::custom(format!(
+                "expected \"unlimited\", got {other:?}"
+            ))),
         }
     }
 }
@@ -130,6 +160,7 @@ pub fn load_config(doc: &ConfigDoc) -> Result<MultiConfig, ConfigError> {
     }
 
     config.heartbeat_interval = Duration::from_millis(broker.heartbeat_interval_ms);
+    config.resources = doc.section("resources")?;
 
     Ok(config)
 }
@@ -144,9 +175,12 @@ fn validate(config: &MultiConfig) -> Result<(), (&'static str, String)> {
             config.mail.default_expire_days == 0,
         ),
         ("mail.claim_retry_ms", config.mail.claim_retry_ms == 0),
-        ("social.max_friends", config.social.max_friends == 0),
-        ("social.max_asks", config.social.max_asks == 0),
-        ("social.max_blacklist", config.social.max_blacklist == 0),
+        ("social.max_friends", config.social.max_friends == Some(0)),
+        ("social.max_asks", config.social.max_asks == Some(0)),
+        (
+            "social.max_blacklist",
+            config.social.max_blacklist == Some(BlacklistCap::Count(0)),
+        ),
         ("social.chat_history", config.social.chat_history == 0),
         (
             "match.guest_confirm_ms",
@@ -193,7 +227,9 @@ mod tests {
     use super::*;
 
     fn load_with_env(body: &str, env: &[(&str, &str)]) -> Result<MultiConfig, ConfigError> {
-        let text = format!("[multi]\n{body}\n[broker]\nkind = \"in_process\"\n");
+        let text = format!(
+            "[resources]\npath = \"pack\"\n[broker]\nkind = \"in_process\"\n[multi]\n{body}\n"
+        );
         let env = env
             .iter()
             .map(|&(key, value)| (key.to_owned(), value.to_owned()));
@@ -287,20 +323,41 @@ mod tests {
     }
 
     #[test]
-    fn the_social_section_defaults_and_refuses_zero() {
+    fn the_social_caps_default_to_the_pack_and_refuse_zero() {
         let social = load("").unwrap().social;
         let caps = (social.max_friends, social.max_asks, social.max_blacklist);
-        assert_eq!(caps, (45, 50, 50));
+        assert_eq!(caps, (None, None, None));
         assert_eq!(social.chat_history, 100);
         assert!(!social.friend_caps_at_ask);
+
+        let set = load("[multi.social]\nmax_friends = 60\nmax_blacklist = 9").unwrap();
+        assert_eq!(set.social.max_friends, Some(60));
+        assert_eq!(set.social.max_blacklist, Some(BlacklistCap::Count(9)));
+        let unlimited = load("[multi.social]\nmax_blacklist = \"unlimited\"").unwrap();
+        assert_eq!(
+            unlimited.social.max_blacklist,
+            Some(BlacklistCap::Unlimited)
+        );
+        assert!(load("[multi.social]\nmax_blacklist = \"lots\"").is_err());
         assert!(load("[multi.social]\nchat_text_max_bytes = 500").is_err());
-        let set = load("[multi.social]\nmax_friends = 60").unwrap();
-        assert_eq!(set.social.max_friends, 60);
-        let keys = ["max_friends", "max_asks", "max_blacklist", "chat_history"];
-        for key in keys {
+
+        for key in ["max_friends", "max_asks", "max_blacklist", "chat_history"] {
             let zero = load(&format!("[multi.social]\n{key} = 0"));
             assert_eq!(rejected_key(zero), format!("social.{key}"));
         }
+    }
+
+    #[test]
+    fn the_resources_section_is_the_games_pack_and_required() {
+        let config = load("").unwrap();
+        assert_eq!(config.resources.path, PathBuf::from("pack"));
+
+        let text = "[broker]\nkind = \"in_process\"\n[multi]\n";
+        let missing = load_config(&ConfigDoc::from_parts(text, Vec::new()).unwrap());
+        assert!(
+            matches!(missing, Err(ConfigError::MissingSection(_))),
+            "{missing:?}"
+        );
     }
 
     #[test]
