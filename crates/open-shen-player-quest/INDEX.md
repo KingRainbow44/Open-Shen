@@ -15,5 +15,7 @@ deduction pages, the quest notifies and the quest save part.
   `InferenceWordBin`, `ChapterBin`, `TalkCompBin`, `GivingCompBin`, `GivingRecordBin`; pinned by
   `proto/schema.lock`.
 - `src/`: The crate source, indexed in `src/INDEX.md`.
+- `tests/pack.rs`: Against the real pack (`OPEN_SHEN_TEST_PACK`): a new player's first login
+  accepts the opening quest 35104.
 - `tests/quest_flow.rs`: A two step main quest walked to its end, the second step accepted on the
   first's finish, the player extracted and restored, and the login notifies carry the parent.
