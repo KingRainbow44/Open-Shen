@@ -852,7 +852,8 @@ acting on each other never deadlock, and the lower record is saved last as below
 
 Briefs: the game publishes `UpdatePlayerBriefNotify { uid, brief }` (topic, queue group multi) on
 login, logout and every change to a field below. Multi saves it write-through under the brief
-slot.
+slot, and drops one whose `last_active_ms` is older than the stored brief's, so a publish that
+raced a newer one cannot overwrite it (066's fix review).
 
 ```proto
 // stored as BriefBin; sent as PlayerBrief
@@ -1273,14 +1274,22 @@ impl ServerCalls {
     /// `request` to the partition that owns `owner`, as that player's context.
     pub(crate) async fn request<Q: Message, R: Message>(&self, owner: Uid,
         rpc: &PartitionRpc<Q, R>, request: &Q) -> Result<R, String>;
+    /// `request` to the partition that owns `owner`, as `caller`'s context.
+    pub(crate) async fn request_as<Q: Message, R: Message>(&self, caller: Uid, owner: Uid,
+        rpc: &PartitionRpc<Q, R>, request: &Q) -> Result<R, String>;
+    /// `message` on `topic` of the partition that owns `owner`, as `caller`'s context.
+    #[cfg(feature = "feature-social")]
+    pub(crate) async fn publish<M: Message>(&self, caller: Uid, owner: Uid,
+        topic: &PartitionTopic<M>, message: &M) -> Result<(), String>;
 }
 ```
 
 - Shape picks (agent, from the glue slice): `then` takes the `WorldCx`, since a claim's grant
   goes through 015's `apply_through(cx, ..)`; the error is the glue's text (a node or broker
   failure), since a missing partition count is no `BrokerError`; the tasks are the login
-  service's, which shutdown waits for before it stops the worlds. No `publish` and no region-wide
-  (partition 0) call yet, since no caller needs one; they come with their first caller.
+  service's, which shutdown waits for before it stops the worlds. `publish` and `request_as` came
+  with 066's brief publish, chat read and pair calls, which trace as the caller while a pair's
+  lower uid picks the partition; no region-wide (partition 0) call yet, since no caller needs one.
 - Executor shape: `fn claim_mails(world: &mut World, intent: ClaimMails)` reads
   `ServerCalls`, sends, and in `then` resolves the uid through `PlayerIndex`; a player who left
   this world is dropped at `debug!`. A claim whose grant has a gap waits for 015's list with
@@ -1303,7 +1312,7 @@ impl ServerCalls {
 - What each feature caches (none of it is saved; all of it is refetched on
   `PlayerPhase::Spawned`): 065 `MailboxCache` (the mail list as last fetched, kept current by
   `NewMailNotify` and its own replies); 066 `SocialCache` (friend and blacklist uid sets for co-op,
-  match and chat checks, pending ask count; briefs are fetched per request, never cached); 062
+  match and chat checks, asker uids; briefs are fetched per request, never cached); 062
   `ActivityCalendar`, 063's `BannerWindows` and 064's `BattlePassWindows` (one copy per world of
   their kind's entries at the latest revision, filled by the calls above).
 - Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
@@ -1766,3 +1775,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `chat.read` published), publishes the brief on `social.brief.update` through the new
   `ServerCalls::publish`, and `push.social` is delivered to 066's `on_social_push`. The Game side
   paragraph on `push.social` was reworded by 066's branch, not by this plan's owner.
+- [11-19-2026] (21:15:12) 066's fix review: the Game side's `ServerCalls` block gains `publish`
+  and `request_as` (a pair call traces as its caller, the lower uid only picks the partition), the
+  shape-picks sentence no longer says no `publish` exists, and `SocialCache` holds asker uids, not
+  a pending ask count. `brief.update` now drops a brief older (by `last_active_ms`) than the
+  stored one; the game publishes at most once per settle.
