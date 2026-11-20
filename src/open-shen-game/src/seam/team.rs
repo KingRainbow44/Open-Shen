@@ -1,7 +1,7 @@
 //! Team requests: player-core edits the presets, the scene team follows `ActiveTeam`.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::avatar::by_guid;
+use open_shen_player_core::avatar::by_guid_with_trials;
 use open_shen_player_core::team::{
     TeamId, add_backup, change_avatar, choose_team, del_backup, rename, set_up_team,
 };
@@ -139,10 +139,11 @@ fn change_team_name(
 
 /// Official `isMyAvatarInSceneTeam`: in co-op, only the player's share of the field counts.
 fn is_on_field(world: &World, player: Entity, guid: Guid) -> bool {
-    by_guid(world, player, guid).is_some_and(|avatar| world.get::<OnField>(avatar).is_some())
+    by_guid_with_trials(world, player, guid)
+        .is_some_and(|avatar| world.get::<OnField>(avatar).is_some())
 }
 
-/// Official `checkIsInSafeStateForChangeTeam`, short of locks and trial avatars, none built yet.
+/// Official `checkIsInSafeStateForChangeTeam`, short of the lock teams, none built yet.
 fn check_safe_state(world: &mut World, player: Entity) -> Result<(), Retcode> {
     if in_dungeon(world, player) {
         return Err(Retcode::IS_IN_DUNGEON);
