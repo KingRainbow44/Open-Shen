@@ -2118,3 +2118,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `ServerMessageExcelConfig` (`rewriteServerMessageExcelConfig`), and `ServerMessageNotify.index`
   is a `ServerMessageExcelConfigData` id, not a reminder id; the 7.2 rows lack that column
   (`079#lua-key-server-messages`).
+- [11-20-2026] (02:23:48) For the quest bindings: their results were compared against a
+  `QuestState` table the sandbox never installed, so every such condition raised on a nil global
+  (the prologue's Paimon region, 35100, among them). 046's `consts.rs` now installs `QuestState`
+  with the official 3.4 codes, and `the_quest_state_table_holds_player_quest_codes` in
+  `quest.rs` pins it to player-quest's `QuestState`.

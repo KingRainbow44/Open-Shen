@@ -136,8 +136,35 @@ pub const GROUP_KILL_POLICY: ConstTable;
 pub const ENTITY_TYPE: ConstTable;     // NONE 0, AVATAR 1, MONSTER 2, NPC 3, GADGET 4, REGION 5, ..
 /// Built from 040's `VisionLevel::ALL` and `VisionLevel::from_name`; no second enum here.
 pub const VISION_LEVEL_TYPE: ConstTable;
+pub const QUEST_STATE: ConstTable;     // NONE 0, UNSTARTED 1, UNFINISHED 2, FINISHED 3, FAILED 4
+pub const ELEMENT_TYPE: ConstTable;    // None 0 .. Ice 5, Wind 7, Rock 8; official binds no 6
+pub const SEAL_BATTLE_TYPE: ConstTable;                // KEEP_ALIVE 0, KILL_MONSTER 1, ..
+pub const MULTISTAGE_PLAY_TYPE: ConstTable;            // seven of proto's ten, ..
+pub const MULTISTAGE: ConstTable;                      // data::MultistageStageType, 13 names
+pub const GALLERY_PROGRESS_SCORE_UI_TYPE: ConstTable;  // NONE 0 .. TREASURE 5
+pub const GALLERY_PROGRESS_SCORE_TYPE: ConstTable;     // NONE 0, NO_DEGRADE 1
+pub const EXHIBITION_PLAY_TYPE: ConstTable;            // Challenge 0, Gallery 1
 pub const SANDBOX_TABLES: &[ConstTable];   // this crate's tables; 048 adds GadgetState etc.
 ```
+
+Every global constant table a 7.2 pack script reads is installed: these from official 3.4
+`ScriptLibBase::registerLib`, values from the `data::` name maps
+(`CommonScriptConfig.gen.cpp`, `ConfigQuestType.cpp`) and the 3.4 protos, as plain literals
+(world-group does not depend on player-quest). Without `QuestState` every
+`GetQuestState(...) == QuestState.UNFINISHED` condition raised on a nil global, so prologue
+group 133003901's `ENTER_REGION_84` (TriggerExcel 1053) never fired and 35100 never finished.
+`ElementType` 5 is an unnamed string pointer in the 3.4 decompile; it is bound as `Ice`, the
+name 017's `ElementType` and the 7.2 scripts give code 5. `KeepRotType` is 053's
+(`fns/client.rs`), `GadgetState`, `GadgetBornType`, `RouteType` and `RouteRecordMode` are
+048's. Official binds more tables no 7.2 script reads (`StrikeType`, `GadgetType`,
+`ClimateType`, ...); they are not installed. Tests: the pinned values in `consts.rs`, 053's
+`QuestState` against player-quest's codes, and two pack tests in
+`src/open-shen-game/tests/pack.rs`: `walking_up_to_paimon_finishes_35100` (region 84 entered
+with 35100 accepted past the gate) and `every_global_table_the_pack_scripts_read_is_installed`
+(a token sweep of every script; the tables `Common/` modules read from their including group,
+and `DFAGConfig`, which its one module comments out, are listed as script-side). 35101 starting
+after 35100 is not asserted: its accept honours the gate, and main 351 is blocked on the
+`LockPoint` exec player-quest does not build yet.
 
 Values are the official 3.4 `data::EventType` map. Every one of the 81 names used by the 7.1-era
 scripts in AstaPS-Resource is in it (checked), so no 7.x value is guessed. A trigger whose
@@ -1368,7 +1395,8 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
 
 - `consts.rs`: `event_type_codes_match_the_official_table`,
   `every_event_name_used_by_the_pack_scripts_has_a_code` (fixture list of 81 names),
-  `an_unknown_event_code_never_matches_a_trigger`.
+  `an_unknown_event_code_never_matches_a_trigger`, `quest_state_values_match_the_official_table`,
+  `the_added_tables_hold_the_official_values_and_are_installed`.
 - `trigger.rs`: `an_empty_region_source_matches_only_avatars`,
   `a_zero_region_source_matches_any_entity_type`,
   `a_numeric_region_source_matches_that_entity_type`,
@@ -1948,3 +1976,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `DynamicGroups` registrations stay. Tests
   `a_reset_reloads_a_wanted_instance_group_without_its_state` and
   `a_reset_recovers_only_the_groups_dead_in_its_scene`.
+- [11-20-2026] (02:23:48) Human in-game bug: walking up to Paimon after the opening rescue
+  cutscene did nothing. The sandbox had no `QuestState` table, so every
+  `ScriptLib.GetQuestState(...) == QuestState.UNFINISHED` condition raised on a nil global and
+  group 133003901's `ENTER_REGION_84` (TriggerExcel 1053) never fired. `consts.rs` now installs
+  `QuestState` and every other official 3.4 table the 7.2 scripts read and lacked:
+  `ElementType`, `SealBattleType`, `MultistagePlayType`, `Multistage`,
+  `GalleryProgressScoreUIType`, `GalleryProgressScoreType`, `ExhibitionPlayType` (Constants
+  above). No table the scripts read is unrecovered. Tests seen failing first; in-game check
+  recorded unticked on `consts.rs`, not run.
