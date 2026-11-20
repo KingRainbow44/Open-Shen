@@ -20,12 +20,12 @@ queues, forging with forge points, and combine and conversion at the alchemy tab
 - `src/compound.rs`: `CompoundQueues`, `PlayerCompoundMaterialReq`, `TakeCompoundOutputReq`
   (with the 7.2 claim all, `take_all`), `PlayerCompoundMaterialBoostReq`, `GetCompoundDataReq`
   and `CompoundDataNotify`.
-  - [ ] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect;
+  - [x] **In-game:** start processing two meat at the cooking pot, wait for the timer, collect;
     the processed items arrive and the queue empties. While one item waits and one is ready, the
     pot shows one ready and one waiting, not the reverse.
-  - [ ] **In-game:** at a cooking pot, finish two batches of different processed items (say raw
+  - [x] **In-game:** at a cooking pot, finish two batches of different processed items (say raw
     meat and flour) and press claim all; both outputs enter the bag in one response.
-  - [ ] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
+  - [x] **In-game:** finish a batch of raw meat and one of flour at the cooking pot, give yourself
     raw meat up to its stack limit and press claim all; the flour enters the bag, the raw meat
     stays ready in the pot and the client shows the bag-full notice (the `retcode_list` entry may
     show a second message, 068 Open question 1).
