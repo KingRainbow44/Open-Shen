@@ -50,7 +50,7 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   the player through world-combat's `revive` and `heal` under `AddGm`.
   - [x] **In-game:** take damage from a hilichurl, then type `heal @<uid>` on stdin; the reply
     says `healed <n> avatars` and every team member's HP bar is full again.
-  - [ ] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its
+  - [x] **In-game:** let one team member fall, switch away, type `heal @<uid>` on stdin; its
     portrait is no longer greyed out and switching to it shows a full HP bar.
   - [x] **In-game:** on an account at the end of main quest 353, type `quest accept 35501 @<uid>`
     on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
