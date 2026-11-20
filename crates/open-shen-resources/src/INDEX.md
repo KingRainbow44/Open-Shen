@@ -62,7 +62,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   lacks the key); `ElementReactions`, its attack tag reaction and amplify tables.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
-  `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.
+  `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and the gain items
+  the accept overlay fills.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
   `forbidSimpleUnlock`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from
@@ -224,8 +225,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `Server/GadgetController.json` overlay naming each gadget's controller script (official
   `server_script`, which 7.2 lacks); a gadget listed twice fails the load.
 - `server/quest_accept.rs`: `AcceptData` and `OverlaySource`, the optional
-  `Server/QuestAccept.json` overlay of accept conds, begin execs and the finish and fail combs the
-  7.2 binout leaves `LOGIC_NONE`; a repeated `subId` or an unknown key fails the load.
+  `Server/QuestAccept.json` overlay of accept conds, begin execs, gain items (`{"itemId",
+  "count"}`) and the finish and fail combs the 7.2 binout leaves `LOGIC_NONE`; `seededFrom` is
+  accepted and ignored; a repeated `subId` or an unknown key fails the load.
   - [ ] **In-game:** log in with a fresh account on a pack carrying the seeded overlay and play the
     prologue's first step (35104) to its end; the next step (35100) shows in the quest log.
 - `server/reliquary_weight.rs`: The optional `Server/ReliquaryMainStatWeight.json`,

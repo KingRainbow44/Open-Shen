@@ -1,4 +1,4 @@
-use open_shen_types::{MainQuestId, QuestId};
+use open_shen_types::{ItemCount, MainQuestId, QuestId};
 use serde::Deserialize;
 
 use crate::excel::quest::{LogicType, QuestContent, QuestExec, drop_padding};
@@ -39,6 +39,9 @@ pub struct SubQuestRow {
     pub fail_parent: bool,
     pub is_rewind: bool,
     pub is_mp_block: bool,
+    /// `Server/QuestAccept.json`'s `gainItems`, granted on finish; 7.2 binout rows have none.
+    #[serde(skip)]
+    pub gain_items: Vec<ItemCount>,
 }
 
 impl Row for SubQuestRow {

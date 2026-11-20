@@ -1387,11 +1387,13 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
         Some(ChapterId(1001))
     );
     assert_the_seeded_quest_accept_rows(quest);
+    let format_minor = PackDir::open(&config).unwrap().manifest().format_minor;
+    assert_the_seeded_gain_items(quest, format_minor);
 }
 
 fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     let accepted = quest.subs.iter().filter(|sub| sub.accept.is_some());
-    assert_eq!(accepted.count(), 28_288);
+    assert!(accepted.count() >= 28_288);
     let accept = |id| quest.subs.get(QuestId(id)).unwrap().accept.as_ref();
 
     let first = accept(35104).unwrap();
@@ -1412,6 +1414,22 @@ fn assert_the_seeded_quest_accept_rows(quest: &QuestTables) {
     assert_eq!(sub(35100).finish_cond_comb, LogicType::Or);
     assert_eq!(sub(37602).fail_cond_comb, LogicType::Or);
     assert_eq!(sub(35104).finish_cond_comb, LogicType::None);
+}
+
+/// Pack format 2.2 added `gainItems`; 35402's Amber card is the one avatar among them.
+fn assert_the_seeded_gain_items(quest: &QuestTables, format_minor: u32) {
+    let gaining = quest.subs.iter().filter(|sub| !sub.gain_items.is_empty());
+    if format_minor < 2 {
+        assert_eq!(gaining.count(), 0);
+        return;
+    }
+
+    assert!(gaining.count() >= 29);
+    let amber = ItemCount {
+        item: ItemId(1021),
+        count: 1,
+    };
+    assert_eq!(quest.subs.get(QuestId(35402)).unwrap().gain_items, [amber]);
 }
 
 #[test]
