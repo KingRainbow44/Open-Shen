@@ -142,7 +142,6 @@ impl MpDirectory {
             && !self.host_of.contains_key(&listing.uid)
             && players < MAX_WORLD_PLAYERS
             && !viewer_blacklist.contains(&listing.uid)
-            && !listing.blacklist.contains(&viewer)
     }
 
     /// Drops listings not refreshed within `ttl`.
@@ -422,7 +421,7 @@ mod tests {
     }
 
     #[test]
-    fn joinable_excludes_refusing_guests_full_worlds_and_blacklists_both_ways() {
+    fn joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist() {
         let now = Instant::now();
         let mut directory = MpDirectory::default();
         let mut refusing = listing(2, WorldRole::Solo, now);
@@ -451,7 +450,7 @@ mod tests {
         }
 
         let joinable = directory.joinable(Uid(1), &[Uid(6)], 20, &mut first);
-        assert_eq!(uids(joinable), [7, 8]);
+        assert_eq!(uids(joinable), [5, 7, 8]);
     }
 
     #[test]
