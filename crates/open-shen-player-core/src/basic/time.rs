@@ -3,6 +3,7 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{PlayerSetPauseReq, PlayerSetPauseRsp, PlayerTimeNotify};
 use open_shen_types::UnixMillis;
 
+use super::props::{PlayerProp, PropNotify, write_prop};
 use crate::event::{PlayerEventKind, emit_player};
 use crate::team::facts::WorldFacts;
 
@@ -32,9 +33,14 @@ pub fn register_time(world: &World, player: Entity) -> UnixMillis {
         .map_or(UnixMillis::default(), |registration| registration.at)
 }
 
+/// Official `onFirstLogin` also locks game time and weather; quest execs unlock them later.
 pub(crate) fn on_first_login(world: &mut World, player: Entity) {
     let at = world.resource::<WallClock>().now();
     world.entity_mut(player).insert(Registration { at });
+
+    for lock in [PlayerProp::IsGameTimeLocked, PlayerProp::IsWeatherLocked] {
+        write_prop(world, player, lock, 1, PropNotify::Silent);
+    }
 }
 
 /// The official `setIsPaused`: always accepted, but the clock stops only out of co-op.
@@ -112,6 +118,7 @@ mod tests {
     use open_shen_proto::MessageKind;
 
     use super::*;
+    use crate::basic::props::prop;
     use crate::basic::testing::{Harness, NOW};
 
     fn clock_state(harness: &Harness) -> ClockState {
@@ -162,6 +169,15 @@ mod tests {
         let later = NOW.saturating_add(std::time::Duration::from_secs(86_400 * 3));
         let harness = Harness::restored(&envelope, later, false);
         assert_eq!(register_time(&harness.world, harness.player), NOW);
+    }
+
+    #[test]
+    fn a_first_login_starts_with_game_time_and_weather_locked() {
+        let harness = Harness::spawned();
+        let locked = |key| prop(&harness.world, harness.player, key);
+
+        assert_eq!(locked(PlayerProp::IsGameTimeLocked), 1);
+        assert_eq!(locked(PlayerProp::IsWeatherLocked), 1);
     }
 
     #[test]
