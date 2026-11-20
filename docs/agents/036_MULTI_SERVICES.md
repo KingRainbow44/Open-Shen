@@ -1755,3 +1755,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   global mail across two worlds, and a claim whose grant waits on a held offline op list; the
   last three were checked by breaking the code. The two mail push in-game checks now name a path
   that exists (the bag overflow mail) or wait on 035's global mail command; unrun.
+- [11-19-2026] (21:45:00) Second game glue review fixes: the social push test is renamed
+  `a_social_push_leaves_the_mail_pushes_running`, since it proves only that a social push leaves
+  the mail pushes flowing (the drop is a `debug!` line, so the `push.social` subscription itself
+  stays an in-game matter for 066); the push-only badge check now waits on 035's mail command, as
+  the overflow path refetches the mailbox itself; the runtime `testing.rs` index entry is rewrapped.
