@@ -40,7 +40,7 @@ node bookkeeping, kicks, ping and the client language.
   commit, load, offline op list from the saved cursor, a fresh world for a load from dbgate,
   world call (a transfer login enters the world `coop::admit` picks); `LoginError`, its retcodes,
   failure response, node abort or status.
-  - [ ] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
+  - [x] **In-game:** log in on an existing account; the loading screen clears, the avatar spawns at
     the saved position, and the inventory and party match the last session.
   - [ ] **In-game:** pick an apple, log out from the menu and log back in within 30 seconds; the
     avatar spawns, the apple is still gone, the nearby gadgets appear once with no duplicates,
@@ -59,7 +59,7 @@ node bookkeeping, kicks, ping and the client language.
     relogin prompt and the second spawns where the first stood.
 - `hotfix.rs`: `with_versions`, `PlayerLoginRsp`'s version and resource fields from the session's
   `[[dispatch.hotfix]]` entry, on a successful login only.
-  - [ ] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its
+  - [x] **In-game:** with a `[[dispatch.hotfix]]` entry for the 7.2 client's version (its
     `client_data_version` and `res_version_config` taken from what dispatch serves) and debug
     logging, log in; the gate logs `version V72 detected by Ticket`, the game logs the client
     version with `has a hotfix entry: true`, and the login enters the world and the avatar
