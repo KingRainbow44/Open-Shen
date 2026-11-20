@@ -1,4 +1,4 @@
-use open_shen_protobuf::wire::MAX_FIELD_NUMBER;
+use open_shen_protobuf::wire::{CARRIER_FIELD, MAX_FIELD_NUMBER};
 use open_shen_protobuf::{Mask, MaskStep, entity_id};
 
 use crate::correlate::Numbering;
@@ -251,16 +251,13 @@ impl Codec<'_> {
     fn emit_message(&self, w: &mut Writer, id: MessageId) {
         let message = self.schema.message(id);
         let ty = self.paths.message(self.schema, id);
-        let writes_unknown = matches!(message.role, Role::Shared | Role::Internal);
 
         let mut body = Writer::default();
         for index in 0..message.fields.len() {
             self.field_code(&mut body, id, index, Mode::Len);
         }
         self.origin_code(&mut body, id, Mode::Len);
-        if writes_unknown {
-            body.line("len += m.unknown_fields.encoded_len();");
-        }
+        self.unknown_code(&mut body, id, Mode::Len);
         let fields = body.finish();
         let gate = self.version.then(|| {
             format!(
@@ -294,9 +291,7 @@ impl Codec<'_> {
             self.field_code(&mut fields, id, index, Mode::Encode { count: true });
         }
         self.origin_code(&mut fields, id, Mode::Encode { count: true });
-        if writes_unknown {
-            fields.line("m.unknown_fields.encode(out);");
-        }
+        self.unknown_code(&mut fields, id, Mode::Encode { count: true });
         let fields = fields.finish();
         let mut body = Writer::default();
         if self.version {
@@ -348,6 +343,12 @@ impl Codec<'_> {
             arms.line("payload_origin = ::core::option::Option::Some(origin);");
             arms.close("}");
         }
+        if !self.version && message.role == Role::Base {
+            arms.line(format!(
+                "{} => m.unknown_fields.merge_carried(r)?,",
+                tag_value(CARRIER_FIELD, WIRE_LEN)
+            ));
+        }
         let arms = arms.finish();
         self.payload_locals(w, id, keeps_origin);
         let must_appear: Vec<usize> = (0..message.fields.len())
@@ -367,6 +368,9 @@ impl Codec<'_> {
             w.close("}");
         }
         w.close("}");
+        if self.version && message.role == Role::Base {
+            w.line("m.unknown_fields.set_origin(crate::ORIGIN);");
+        }
         self.payload_resolution(w, id);
         for index in must_appear {
             let number = self
@@ -1130,6 +1134,28 @@ impl Codec<'_> {
             }
             w.close("}");
         }
+    }
+
+    /// A version's unknown fields go back to that version only, through base in `CARRIER_FIELD`.
+    fn unknown_code(&self, w: &mut Writer, id: MessageId, mode: Mode) {
+        let call = match (self.schema.message(id).role, self.version, mode) {
+            (Role::Shared | Role::Internal, _, Mode::Len) => {
+                "len += m.unknown_fields.encoded_len();"
+            }
+            (Role::Shared | Role::Internal, _, Mode::Encode { .. }) => {
+                "m.unknown_fields.encode(out);"
+            }
+            (Role::Base, true, Mode::Len) => {
+                "len += m.unknown_fields.encoded_len_for(crate::ORIGIN);"
+            }
+            (Role::Base, true, Mode::Encode { .. }) => {
+                "m.unknown_fields.encode_for(crate::ORIGIN, out);"
+            }
+            (Role::Base, false, Mode::Len) => "len += m.unknown_fields.carried_len();",
+            (Role::Base, false, Mode::Encode { .. }) => "m.unknown_fields.encode_carried(out);",
+            _ => return,
+        };
+        w.line(call);
     }
 
     /// What `merge_` keeps until both the selector and the payload may have arrived.

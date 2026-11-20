@@ -43,7 +43,8 @@ in `src/`.
   and internal crates; runtime schema loading behind its `runtime` feature.
 - `open-shen-protobuf-fixtures/`: Test-only crates that run the compiler over synthetic schemas.
 - `open-shen-protobuf/`: Wire runtime generated messages call into: `Reader`, encode, `Message`,
-  `DecodeError`, unknown fields, masks, reflection, JSON.
+  `DecodeError`, unknown fields with their version origin and base `CARRIER_FIELD`, masks,
+  reflection, JSON.
 - `open-shen-resources/`: Resource pack reader and typed tables: `pack.toml` pin, `Table`,
   `ResourcePack`.
 - `open-shen-script-player-quest/`: The player-quest binding crate: the quest state read and

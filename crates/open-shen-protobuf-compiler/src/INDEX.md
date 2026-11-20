@@ -14,7 +14,8 @@ The compiler's modules: the schema front end, one emitter per generated part, an
   referent, mask, payload and cmd id checks; produces the version `Numbering` and `Pairing`.
 - `diag.rs`: `Diagnostic`, `Severity`, `Scope`, `DiagnosticKind` and the per-build collector.
 - `emit/codec.rs`: `len_`, `encode_`, `merge_`, `fresh_` per message for one numbering: packed
-  repeats, maps, oneofs, masks, entity id shifts, typed payloads, drop counting, remap gate calls.
+  repeats, maps, oneofs, masks, entity id shifts, typed payloads, drop counting, remap gate calls,
+  unknown fields (a version's back to that version only, carried through base).
 - `emit/dynamic.rs`: `DescriptorSet` statics (base and per version, with command ids and `alts`)
   and `to_dynamic` / `from_dynamic` bodies.
 - `emit/facade.rs`: `Version` over the enabled version crates, client version and first packet

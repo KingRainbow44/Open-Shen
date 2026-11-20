@@ -279,6 +279,36 @@ fn raw_payload_origin_survives_a_base_round_trip() {
 }
 
 #[test]
+fn unknown_fields_inside_a_typed_payload_cross_base_back_to_their_version() {
+    // Hit: damage 1.0, unknown 9 = 7. Entry: the hit, `EVT_BEING_HIT`, unknown 5 = 3.
+    let inner = [0x0d, 0, 0, 0x80, 0x3f, 0x48, 0x07];
+    let entry = [
+        &[0x32, inner.len() as u8][..],
+        &inner,
+        &[0x10, 0x01, 0x28, 0x03],
+    ]
+    .concat();
+    let bytes = listed(Version::V99, &entry);
+    let packet = Packet::from(decode(Version::V99, &bytes));
+    let mut base = Vec::new();
+    packet.encode_base(&mut base);
+    let back = Packet::decode_base(MessageKind::CombatInvocationsNotify, &base).unwrap();
+    assert_eq!(back, packet);
+
+    let mut out = Vec::new();
+    Version::V99.encode(&back, &mut out).unwrap();
+    assert_eq!(out, bytes);
+    let without = CombatInvocationsNotify::try_from(back).unwrap();
+    assert_eq!(
+        encode(Version::V98, without),
+        encode(Version::V98, notify(vec![hit(0, 1.0)]))
+    );
+    let reflected = reflective_decode(Some(Version::V99), &bytes);
+    assert_eq!(reflective_encode(Version::V99, &reflected).0, bytes);
+    assert_eq!(Packet::from(reflective_decode(None, &base)), packet);
+}
+
+#[test]
 fn payload_decoded_from_one_version_re_encodes_with_the_other_versions_numbers() {
     let sent = notify(vec![hit(AVATAR_ONE, 1.0)]);
     let decoded = decode(Version::V98, &encode(Version::V98, sent.clone()));

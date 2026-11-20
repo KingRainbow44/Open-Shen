@@ -160,14 +160,18 @@ fn version_only_fields_land_in_unknown_fields() {
 }
 
 #[test]
-fn base_encode_never_re_emits_unknown_fields_captured_by_a_version() {
-    let packet = Version::V99
-        .decode(CmdId(101), &[0x20, 0x01, 0x78, 0x2a])
-        .unwrap();
-    let mut out = Vec::new();
-    packet.encode_base(&mut out);
-    assert_eq!(out, [0x10, 0x01]);
-    assert_eq!(encode(Version::V99, packet).1, [0x20, 0x01]);
+fn unknown_fields_cross_base_back_to_the_version_that_numbered_them_only() {
+    let bytes = [0x20, 0x01, 0x78, 0x2a];
+    let packet = Version::V99.decode(CmdId(101), &bytes).unwrap();
+    let tunnel = base(packet.clone());
+    // `CARRIER_FIELD` as a length-delimited tag, then origin 99 and field 15.
+    let carried = [0xf2, 0xff, 0xff, 0xff, 0x0f, 0x03, 99, 0x78, 0x2a];
+    assert_eq!(tunnel, [&[0x10, 0x01][..], &carried].concat());
+
+    let back = Packet::decode_base(MessageKind::PingReq, &tunnel).unwrap();
+    assert_eq!(back, packet);
+    assert_eq!(encode(Version::V99, back.clone()).1, bytes);
+    assert_eq!(encode(Version::V98, back).1, [0x40, 0x01]);
 }
 
 #[test]
