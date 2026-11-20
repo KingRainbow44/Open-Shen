@@ -3,6 +3,8 @@ use open_shen_lua::mlua::{self, Lua, Table};
 use open_shen_player_quest::{lua_notify, state};
 use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
 use open_shen_types::{EntityCategory, EntityId, QuestId, Uid};
+use open_shen_world_dungeon::DungeonScene;
+use open_shen_world_dungeon::def::Involve;
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::SceneRoot;
@@ -52,13 +54,17 @@ fn get_quest_state_by_uid(
     Ok(quest_state(cx, player, quest_id))
 }
 
-/// Official passes a single-player dungeon too; no dungeon def reaches the scene yet.
+/// Official `isPlayerScene`, or a dungeon whose involve type is `INVOLVE_ONLY_SINGLE`.
 fn get_host_quest_state(cx: &mut ScriptCx, quest_id: u32) -> Result<i64, ScriptError> {
     let kind = cx
         .world
         .get::<SceneRoot>(cx.frame.scene)
         .map(|root| root.kind);
-    if !matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
+    let single_dungeon = cx
+        .world
+        .get::<DungeonScene>(cx.frame.scene)
+        .is_some_and(|dungeon| dungeon.def.involve == Involve::OnlySingle);
+    if !single_dungeon && !matches!(kind, Some(SceneKind::BigWorld | SceneKind::Room)) {
         return Err(ScriptError::BadArgument {
             name: "context",
             message: format!("{kind:?} is not a player scene"),
@@ -120,13 +126,41 @@ fn quest_state(cx: &ScriptCx, player: Entity, quest_id: u32) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::GameData;
     use open_shen_lua::ScriptEvent;
     use open_shen_player_quest::state::QuestState;
-    use open_shen_types::EntityCategory;
+    use open_shen_resources::{DungeonRow, DungeonTables, ResourcePack, Table};
+    use open_shen_types::{DungeonId, EntityCategory};
+    use open_shen_world_dungeon::{DungeonDef, DungeonScene};
     use open_shen_world_group::consts::QUEST_STATE;
     use open_shen_world_scene::kind::SceneKind;
 
     use crate::testing::{GUEST, Harness, OWNER};
+
+    const SINGLE: DungeonId = DungeonId(1);
+    const MULTIPLE: DungeonId = DungeonId(2);
+
+    /// One `INVOLVE_ONLY_SINGLE` dungeon and one `INVOLVE_SINGLE_MULTIPLE`.
+    fn dungeon(id: DungeonId) -> DungeonScene {
+        let row = |id, involve: &str| DungeonRow {
+            id,
+            involve_type: involve.to_owned(),
+            ..DungeonRow::default()
+        };
+        let rows = vec![
+            row(SINGLE, "INVOLVE_ONLY_SINGLE"),
+            row(MULTIPLE, "INVOLVE_SINGLE_MULTIPLE"),
+        ];
+        let mut pack = ResourcePack::for_tests("7.2.0");
+        pack.set_dungeon(DungeonTables {
+            dungeons: Table::from_rows("DungeonExcelConfigData.json", rows).unwrap(),
+            ..DungeonTables::default()
+        });
+        let def = DungeonDef::resolve(&GameData(Arc::new(pack)), id).unwrap();
+        DungeonScene::new(def, OWNER, None)
+    }
 
     const STATES: &str = "\
 Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 90101))
@@ -192,7 +226,7 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
     }
 
     #[test]
-    fn get_host_quest_state_reads_the_owner_in_a_player_scene_only() {
+    fn get_host_quest_state_reads_the_owner_in_a_player_scene_or_a_single_player_dungeon() {
         let mut harness = Harness::new(
             "Record(context, ScriptLib.GetHostQuestState(context, 90101))\n\
              Record(context, ScriptLib.GetHostQuestState(context, 4242))",
@@ -211,6 +245,14 @@ Record(context, ScriptLib.GetQuestState(context, evt.target_eid, 4242))";
             harness.set_scene_kind(refused);
             assert_eq!(harness.call(), ["-1", "-1"], "{refused:?}");
         }
+
+        harness.set_scene_kind(SceneKind::Dungeon);
+        let scene = harness.scene();
+        harness.world.entity_mut(scene).insert(dungeon(MULTIPLE));
+        assert_eq!(harness.call(), ["-1", "-1"]);
+
+        harness.world.entity_mut(scene).insert(dungeon(SINGLE));
+        assert_eq!(harness.call(), ["2", "0"]);
     }
 
     #[test]
