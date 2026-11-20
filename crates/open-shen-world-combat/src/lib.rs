@@ -48,7 +48,7 @@ pub use energy::{
     item_energy, use_energy_item,
 };
 pub use error::CombatError;
-pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged};
+pub use events::{AvatarHpChanged, HpRatioChanged, LifeStateChanged, SkillSucceeded};
 pub use fall::FallingDamageRatio;
 pub use guard::{GmInvincible, HpGuards, Pile, PileSlot};
 pub use hit::{
