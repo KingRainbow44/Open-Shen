@@ -4,6 +4,7 @@ pub mod audit;
 mod avatar;
 mod dungeon;
 mod equip;
+mod facts;
 mod intents;
 mod interact;
 mod item;
@@ -32,6 +33,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);
     r.add(open_shen_player_core::PLUGIN);
+    facts::register(r);
     routes::register(r);
     intents::register(r);
     crate::multi::mail::register(r);

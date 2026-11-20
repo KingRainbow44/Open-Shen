@@ -1,0 +1,324 @@
+//! Fact writers: player-core's `WorldFacts` and `FieldAvatars`, kept true from world state.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::team::facts::{FieldAvatars, WorldFacts};
+use open_shen_types::Uid;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::{EnteredScene, LeftScene, SceneTeamChanged};
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::team::on_field;
+use open_shen_world_scene::world::WorldState;
+
+use crate::coop::{PlayerJoinedWorld, PlayerLeftWorld};
+
+/// Registered before every other seam route, so quest and watcher routes read fresh facts.
+pub(super) fn register(r: &mut Registrar) {
+    r.on_player(PlayerPhase::Spawned, on_spawned);
+    r.on_event(on_entered_scene);
+    r.on_event(on_left_scene);
+    r.on_event(on_scene_team_changed);
+    r.on_event(on_player_joined_world);
+    r.on_event(on_player_left_world);
+}
+
+fn on_spawned(world: &mut World, _: Entity) {
+    refresh(world);
+}
+
+fn on_entered_scene(world: &mut World, _: &EnteredScene) {
+    refresh(world);
+}
+
+fn on_left_scene(world: &mut World, _: &LeftScene) {
+    refresh(world);
+}
+
+fn on_scene_team_changed(world: &mut World, _: &SceneTeamChanged) {
+    refresh(world);
+}
+
+fn on_player_joined_world(world: &mut World, _: &PlayerJoinedWorld) {
+    refresh(world);
+}
+
+fn on_player_left_world(world: &mut World, _: &PlayerLeftWorld) {
+    refresh(world);
+}
+
+/// Every player's `WorldFacts` and the world's `FieldAvatars`, each written only when it changed.
+fn refresh(world: &mut World) {
+    let players: Vec<Entity> = world
+        .resource::<PlayerIndex>()
+        .iter()
+        .map(|(_, player)| player)
+        .collect();
+    for player in players {
+        let Some(facts) = world_facts(world, player) else {
+            continue;
+        };
+        if world.get::<WorldFacts>(player) != Some(&facts) {
+            world.entity_mut(player).insert(facts);
+        }
+    }
+
+    let field = field_avatars(world);
+    if world.get_resource::<FieldAvatars>() != Some(&field) {
+        world.insert_resource(field);
+    }
+}
+
+/// Official `isInMpMode` inputs: the world owner and its player count, the current scene's kind.
+fn world_facts(world: &World, player: Entity) -> Option<WorldFacts> {
+    let uid = world.get::<PlayerUid>(player)?.0;
+    let owner = world.get_resource::<WorldState>()?.owner;
+    let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
+    let last = WorldFacts::of(world, player);
+    let (scene_id, in_dungeon) = world
+        .get::<ScenePresence>(player)
+        .map_or((last.scene_id, last.in_dungeon), |presence| {
+            (presence.scene_id, presence.kind == SceneKind::Dungeon)
+        });
+
+    Some(WorldFacts {
+        scene_id,
+        players,
+        in_own_world: owner == uid,
+        is_host: owner == uid,
+        in_dungeon,
+    })
+}
+
+/// Every player's field avatars in slot order, players by uid.
+fn field_avatars(world: &World) -> FieldAvatars {
+    let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
+    players.sort_by_key(|(uid, _)| *uid);
+    let avatars = players
+        .into_iter()
+        .flat_map(|(_, player)| on_field(world, player))
+        .collect();
+    FieldAvatars(avatars)
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_player_core::basic::time::set_paused;
+    use open_shen_types::{EntityCategory, EntityId, SceneId};
+    use open_shen_world_dungeon::def::DungeonKind;
+    use open_shen_world_scene::team::OnField;
+    use open_shen_world_scene::world::WorldMode;
+
+    use super::*;
+    use crate::coop::testing::{self, GUEST, HOST};
+    use crate::runtime::WorldKey;
+
+    const DUNGEON: SceneId = SceneId(1001);
+
+    fn bare_world() -> World {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        let root = world.spawn_empty().id();
+        world.insert_resource(WorldState {
+            owner: HOST,
+            mode: WorldMode::Single,
+            main_scene: Some(SceneId(3)),
+            root,
+            owner_pause: ClockState::Running,
+        });
+        world
+    }
+
+    fn player_in(world: &mut World, uid: Uid, scene_id: SceneId, kind: SceneKind) -> Entity {
+        let scene = world.spawn_empty().id();
+        let presence = ScenePresence {
+            scene,
+            scene_id,
+            kind,
+        };
+        world.spawn((PlayerUid(uid), presence)).id()
+    }
+
+    fn facts(world: &World, player: Entity) -> WorldFacts {
+        *world
+            .get::<WorldFacts>(player)
+            .expect("the seam wrote facts")
+    }
+
+    fn field(world: &mut World, player: Entity, slot: u8) -> Entity {
+        let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
+        world
+            .spawn((OnField { slot, weapon_id }, ChildOf(player)))
+            .id()
+    }
+
+    #[test]
+    fn a_lone_owner_gets_single_player_facts() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        refresh(&mut world);
+
+        let expected = WorldFacts {
+            scene_id: SceneId(3),
+            players: 1,
+            in_own_world: true,
+            is_host: true,
+            in_dungeon: false,
+        };
+        assert_eq!(facts(&world, host), expected);
+        assert!(!facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn a_guest_puts_both_players_in_co_op() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        let guest = player_in(&mut world, GUEST, SceneId(3), SceneKind::BigWorld);
+        refresh(&mut world);
+
+        let (host, guest) = (facts(&world, host), facts(&world, guest));
+        assert_eq!(
+            (host.players, host.in_own_world, host.is_host),
+            (2, true, true)
+        );
+        assert_eq!(
+            (guest.players, guest.in_own_world, guest.is_host),
+            (2, false, false)
+        );
+        assert!(host.in_mp() && guest.in_mp());
+    }
+
+    #[test]
+    fn the_last_guest_leaving_writes_one_player_instead_of_removing_the_facts() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        let guest = player_in(&mut world, GUEST, SceneId(3), SceneKind::BigWorld);
+        refresh(&mut world);
+        world.despawn(guest);
+        refresh(&mut world);
+
+        assert_eq!(facts(&world, host).players, 1);
+        assert!(!facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn a_dungeon_scene_sets_in_dungeon() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, DUNGEON, SceneKind::Dungeon);
+        refresh(&mut world);
+
+        assert_eq!(facts(&world, host).scene_id, DUNGEON);
+        assert!(facts(&world, host).in_dungeon);
+    }
+
+    #[test]
+    fn a_player_between_scenes_keeps_its_last_scene_facts() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, DUNGEON, SceneKind::Dungeon);
+        refresh(&mut world);
+        world.entity_mut(host).remove::<ScenePresence>();
+        refresh(&mut world);
+
+        assert_eq!(facts(&world, host).scene_id, DUNGEON);
+        assert!(facts(&world, host).in_dungeon);
+    }
+
+    #[test]
+    fn unchanged_facts_and_field_are_not_rewritten() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        field(&mut world, host, 0);
+        refresh(&mut world);
+        let facts_tick = world
+            .entity(host)
+            .get_ref::<WorldFacts>()
+            .unwrap()
+            .last_changed();
+        let field_tick = world.resource_ref::<FieldAvatars>().last_changed();
+        world.increment_change_tick();
+        refresh(&mut world);
+
+        let entity = world.entity(host);
+        assert_eq!(
+            entity.get_ref::<WorldFacts>().unwrap().last_changed(),
+            facts_tick
+        );
+        assert_eq!(
+            world.resource_ref::<FieldAvatars>().last_changed(),
+            field_tick
+        );
+    }
+
+    #[test]
+    fn field_avatars_list_every_players_field_in_slot_order() {
+        let mut world = bare_world();
+        let host = player_in(&mut world, HOST, SceneId(3), SceneKind::BigWorld);
+        let guest = player_in(&mut world, GUEST, SceneId(3), SceneKind::BigWorld);
+        let guest_avatar = field(&mut world, guest, 0);
+        let second = field(&mut world, host, 1);
+        let first = field(&mut world, host, 0);
+        refresh(&mut world);
+
+        let expected = FieldAvatars(vec![first, second, guest_avatar]);
+        assert_eq!(*world.resource::<FieldAvatars>(), expected);
+    }
+
+    #[test]
+    fn entering_a_dungeon_reaches_the_facts_through_the_route() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        testing::into_dungeon(&mut world, host, DungeonKind::Plot);
+        let scene_id = world.get::<ScenePresence>(host).unwrap().scene_id;
+        let entered = EnteredScene {
+            uid: HOST,
+            scene_id,
+            kind: SceneKind::Dungeon,
+            owner_uid: HOST,
+        };
+        emit(&mut world, entered);
+        testing::emitted::<EnteredScene>(&mut world, &registry);
+
+        assert_eq!(facts(&world, host).scene_id, scene_id);
+        assert!(facts(&world, host).in_dungeon);
+    }
+
+    #[test]
+    fn a_guest_leaving_the_world_returns_the_host_to_single_player() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        assert!(facts(&world, host).in_mp());
+        world.despawn(guest);
+        let key = WorldKey {
+            kind: WorldKind::Big,
+            owner: HOST,
+        };
+        crate::coop::left(&mut world, key, GUEST);
+        testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
+
+        assert_eq!(facts(&world, host).players, 1);
+        assert!(!facts(&world, host).in_mp());
+    }
+
+    #[test]
+    fn a_guest_arriving_resumes_the_hosts_paused_clock() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        if world.get::<PausableClock>(host).is_none() {
+            world
+                .entity_mut(host)
+                .insert(PausableClock::new(0, testing::NOW));
+        }
+        set_paused(&mut world, host, ClockState::Paused);
+        assert_eq!(
+            world.get::<PausableClock>(host).unwrap().state(),
+            ClockState::Paused
+        );
+        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        testing::emitted::<PlayerJoinedWorld>(&mut world, &registry);
+
+        let clock = world.get::<PausableClock>(host).unwrap();
+        assert_eq!(clock.state(), ClockState::Running);
+    }
+}
