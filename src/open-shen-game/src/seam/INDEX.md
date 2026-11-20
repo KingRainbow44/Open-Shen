@@ -178,8 +178,9 @@ and info hooks, and the moderation callout.
   dungeon the player is in counts too), scene and level tags, weather areas opened and closed on
   their row's world or room scene, the weather and clock locks, and the forward-only game time
   set, and the daily task groups registered and unregistered through world-group's dynamic
-  groups with the intent's revise level, the current avatar's energy filled to its max, and the
-  element change (world-combat's `zero_energy`, then player-core's `change_element`);
+  groups with the intent's revise level, the current avatar's energy filled to its max, the
+  element change (world-combat's `zero_energy`, then player-core's `change_element`), and the
+  field avatars revived at the hurt revive percent and refilled by `ReviveTeam`;
   `reaches_group` gives the talk exec the same group lookup. `RefreshGroupMonster` alone looks in
   the player's current scene, whoever owns it, loading the group (world-group's
   `refresh_all_monsters`). Quest dynamic groups register with their revise level, a
