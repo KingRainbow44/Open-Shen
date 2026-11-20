@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    AddProp, AvatarTables, ReliquarySetRow, ResourcePack, Table, TalentMixin, avatar_base_props,
-    weapon_base_props,
+    AddProp, AvatarTables, ProudSkillRow, ReliquarySetRow, ResourcePack, Table, TalentMixin,
+    avatar_base_props, weapon_base_props,
 };
 use open_shen_types::{AbilityHash, AvatarId, ElementType, FightProp, SkillDepotId, SkillId};
 use tracing::warn;
@@ -159,7 +159,7 @@ struct TalentRow<'a> {
     add_props: &'a [AddProp],
 }
 
-/// Unlocked talents in id order, then inherent proud skills in id order.
+/// Official `foreachMyTalent`: talents, inherent proud skills, then each skill's level proud skill.
 fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRow<'a>> {
     let mut rows = Vec::new();
     for talent in depot
@@ -184,7 +184,28 @@ fn talent_rows<'a>(tables: &'a AvatarTables, depot: &DepotState) -> Vec<TalentRo
             add_props: &proud.add_props,
         });
     }
+    for (&skill, &level) in &depot.skill_levels {
+        if let Some(proud) = skill_proud_skill(tables, skill, level) {
+            rows.push(TalentRow {
+                open_config: &proud.open_config,
+                params: &proud.param_list,
+                add_props: &proud.add_props,
+            });
+        }
+    }
     rows
+}
+
+/// Official `SkillDepot::addSkillTalent`; none for a skill with no proud skill group.
+fn skill_proud_skill(tables: &AvatarTables, skill: SkillId, level: u32) -> Option<&ProudSkillRow> {
+    let group = tables.skills.get(skill)?.proud_skill_group_id;
+    if group == 0 {
+        return None;
+    }
+    tables
+        .proud_skills
+        .iter()
+        .find(|row| row.proud_skill_group_id == group && row.level == level)
 }
 
 /// Official `getProp` and `getTargetAbilitiesFromTalent` over every talent, in order.
@@ -426,8 +447,9 @@ mod tests {
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
         AETHER, AETHER_DEPOT_ABILITY, AETHER_WIND_ABILITIES, AETHER_WIND_DEPOT, AQUILA_FAVONIA,
-        CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, PASSIVE_ABILITY, PROMOTE_PASSIVE_ABILITY,
-        RELIC, RELIC_NECKLACE, RELIC_SET, TALENT_ABILITY, TALENTS,
+        CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, OTHER_SKILL_LEVEL_ABILITY, PASSIVE_ABILITY,
+        PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET, SKILL_LEVEL_ABILITY,
+        TALENT_ABILITY, TALENTS,
     };
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
@@ -681,6 +703,64 @@ mod tests {
             deltas.into_iter().collect::<Vec<_>>(),
             [(SkillId(90032), 1)]
         );
+    }
+
+    #[test]
+    fn talent_sources_follow_official_order_with_each_skill_s_level_proud_skill_last() {
+        let harness = crate::basic::testing::Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let skill_levels = [(90011, 1), (90021, 2), (90031, 2), (90032, 1)]
+            .into_iter()
+            .map(|(skill, level)| (SkillId(skill), level))
+            .collect();
+        let depot = DepotState {
+            skill_levels,
+            talents: [TalentId(TALENTS[0])].into(),
+            inherent_proud: [ProudSkillId(903_101)].into(),
+        };
+
+        let sources = talent_sources(data.avatar(), &depot);
+
+        let configs: Vec<_> = sources
+            .talents
+            .iter()
+            .map(|talent| (talent.open_config.as_str(), talent.params.clone()))
+            .collect();
+        assert_eq!(
+            configs,
+            [
+                (TALENT_ABILITY, vec![0.5]),
+                (PASSIVE_ABILITY, vec![2.0]),
+                (OTHER_SKILL_LEVEL_ABILITY, vec![]),
+                (SKILL_LEVEL_ABILITY, vec![1.5]),
+            ]
+        );
+        let abilities = [
+            TALENT_ABILITY,
+            PASSIVE_ABILITY,
+            OTHER_SKILL_LEVEL_ABILITY,
+            SKILL_LEVEL_ABILITY,
+        ]
+        .map(AbilityHash::of);
+        assert_eq!(sources.abilities, abilities);
+    }
+
+    #[test]
+    fn a_skill_upgrade_swaps_its_proud_skill_in_the_talent_source() {
+        let (mut harness, avatar, guid) = with_other();
+        fund(&mut harness, &[(GEM, 1), (ItemId(202), 200)]);
+        let player = harness.player;
+        assert!(!granted(&harness.world, avatar).contains(&AbilityHash::of(SKILL_LEVEL_ABILITY)));
+
+        let skill = SkillId(90031);
+        let plan = crate::avatar::check_skill_upgrade(&harness.world, player, guid, skill, 1);
+        crate::avatar::upgrade_skill(&mut harness.world, plan.unwrap());
+
+        assert!(granted(&harness.world, avatar).contains(&AbilityHash::of(SKILL_LEVEL_ABILITY)));
+        let talents = harness.world.get::<GrantedTalents>(avatar).unwrap();
+        let last = talents.iter().last().unwrap();
+        assert_eq!(last.1.open_config, SKILL_LEVEL_ABILITY);
+        assert_eq!(last.1.params, [1.5]);
     }
 
     fn with_other() -> (Harness, Entity, Guid) {

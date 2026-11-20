@@ -127,6 +127,9 @@ pub(crate) const TALENT_ABILITY: &str = "Other_Constellation_1";
 pub(crate) const PASSIVE_ABILITY: &str = "Other_Passive_1";
 /// The ability and open config of `OTHER_AVATAR`'s promote 1 passive.
 pub(crate) const PROMOTE_PASSIVE_ABILITY: &str = "Other_Passive_2";
+/// Open configs of the level 2 proud skills of skill 90031 and of skill 90021 (a higher id).
+pub(crate) const SKILL_LEVEL_ABILITY: &str = "Other_Skill_90031_Level_2";
+pub(crate) const OTHER_SKILL_LEVEL_ABILITY: &str = "Other_Skill_90021_Level_2";
 /// The 7.2 Masterless Stella Fortuna, `CONST_VALUE_RARE_GROWTH_PARAM`'s item.
 pub(crate) const STELLA: ItemId = ItemId(104_300);
 /// Made-up trace effects of `OTHER_AVATAR` and of Aether.
@@ -778,7 +781,13 @@ fn proud_rows() -> Vec<ProudSkillRow> {
                 item: GEM,
                 count: 1,
             }],
+            open_config: SKILL_LEVEL_ABILITY.to_owned(),
+            param_list: vec![1.5],
             ..proud(930_102, 9301, 2)
+        },
+        ProudSkillRow {
+            open_config: OTHER_SKILL_LEVEL_ABILITY.to_owned(),
+            ..proud(990_102, 9021, 2)
         },
         ProudSkillRow {
             break_level: 1,
@@ -849,6 +858,14 @@ fn open_configs() -> OpenConfigTable {
         (
             PROMOTE_PASSIVE_ABILITY.to_owned(),
             vec![add(PROMOTE_PASSIVE_ABILITY)],
+        ),
+        (
+            SKILL_LEVEL_ABILITY.to_owned(),
+            vec![add(SKILL_LEVEL_ABILITY)],
+        ),
+        (
+            OTHER_SKILL_LEVEL_ABILITY.to_owned(),
+            vec![add(OTHER_SKILL_LEVEL_ABILITY)],
         ),
     ];
     OpenConfigTable::from_files(vec![file.into_iter().collect()])

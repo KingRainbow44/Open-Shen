@@ -77,7 +77,8 @@ the avatar save part and the avatar login notifies.
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
-  `rebuild_talent` (unlocked talents then inherent proud skills: `addProps` into
+  `rebuild_talent` (official `foreachMyTalent` order: unlocked talents, inherent proud skills,
+  then each skill's proud skill at its level by skill id: `addProps` into
   `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
   into `GrantedTalents`), `depot_abilities` and `rebuild_depot` (the current depot's
   `skillDepotAbilityGroup` targets into `GrantedAbilities` under `SkillDepot`, official
@@ -90,12 +91,17 @@ the avatar save part and the avatar login notifies.
     shown includes the Dull Blade's 23 base ATK.
   - [ ] **In-game:** unlock the anemo traveler's second constellation; the attributes page shows
     Energy Recharge 16% higher than before.
+  - [ ] **In-game:** open the talents page of an avatar with a constellation and an ascension
+    passive; the skills, passives and constellations are listed in the client's own order with
+    their levels. Raise its elemental skill to level 2 and use it; the damage follows the level 2
+    numbers the page shows, without a relog.
   - [x] **In-game:** finish the born screen, log out, wait for the save, log in again; no born
     screen shows and the same traveler is on the field at level 1.
 - `skill.rs`: `DepotState` (skill levels, unlocked talents, inherent proud skills), `ProudSkillId`,
   `TalentId`, `open_depot` (the skills and inherent proud skills a depot opens, official
-  `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` with the `AvatarSkillUpgradeReq`
-  handler (official `upgradeAvatarSkill`), `check_unlock_talent` and `unlock_talent` with the
+  `checkOpenSkillDepot`), `check_skill_upgrade` and `upgrade_skill` (which rebuilds `Talent`)
+  with the `AvatarSkillUpgradeReq` handler (official `upgradeAvatarSkill`),
+  `check_unlock_talent` and `unlock_talent` with the
   `UnlockAvatarTalentReq` handler (official `unlockTalent`), `extra_levels` (the
   `AddTalentExtraLevel` bonus by proud skill group, official `findTalent` slots), then the new
   talent's `ProudSkillExtraLevelNotify` and `AvatarSkillMaxChargeCountNotify` in mixin order.

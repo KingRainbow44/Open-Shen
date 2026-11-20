@@ -144,6 +144,7 @@ pub fn upgrade_skill(world: &mut World, plan: SkillPlan) -> u32 {
     *level += 1;
     let new_level = *level;
     world.entity_mut(avatar).insert(depots);
+    props::rebuild_talent(world, avatar);
     info::write_scene_info(world, avatar);
 
     let (Some((player, uid)), Some(guid)) = (
