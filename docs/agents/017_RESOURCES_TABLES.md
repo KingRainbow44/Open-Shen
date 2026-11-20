@@ -516,7 +516,7 @@ named where the 7.2 key is obfuscated or absent (rule 3: until then the field re
   `get`; a chest twice, or a row with neither drop field, fails the load.
 - `MaterialRow`: `gadget_id` (`gadgetId`, the drop's model, 0 when absent), `is_split_drop`
   (`isSplitDrop`, 287 rows in 7.2), `material_type` (`MaterialType`: `FakeAbsorbate`, `Wood`,
-  `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
+  `Avatar` (055's avatar card use count), `Other`) and `auto_enter_bag` (`autoEnterBag`, the 3.4 name; no 7.2 key carries it until 018's
   map locates it, so it reads false unless the optional `Server/DropMaterial.json` row's
   `autoPick` sets it; an overlay item without a material row, or listed twice, fails the load)
   (048). `ReliquaryRow`: `gadget_id` (048).

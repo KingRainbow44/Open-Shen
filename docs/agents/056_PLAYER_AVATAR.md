@@ -218,9 +218,11 @@ New avatar:
    the world fields. Emit `AvatarObtained`.
 
 Duplicate (the avatar id is already in `Roster`): `duplicate_item(pack, avatar_id,
-talent_count)` is granted with the same reason, `AddNoGachaAvatarCardNotify { avatar_id, item_id:
-card, is_transfer_to_item, transfer_item_list, reason }` is sent, and `repeat_count` rises; with
-no transfer item, `is_transfer_to_item` is false and the list is empty (agent).
+talent_count)` is granted with the same reason and `AddNoGachaAvatarCardNotify { item_id: card,
+is_transfer_to_item, transfer_item_list, reason }` is sent, no `avatar_id`, as official
+`internalUseItem`'s repeat branch. Official also raises the avatar's repeat count, which only
+picks the server-only `AvatarCardChangeExcelConfig` row (079); it is not built. With no transfer
+item, `is_transfer_to_item` is false and the list is empty (agent).
 `duplicate_item` follows `CONST_VALUE_RARE_GROWTH_PARAM` (7.2: `[5, 225, 104300, 7016, 6]`):
 below `[4]` (6) constellations the result is one constellation material, `mainCostItemId` of the
 current depot's first talent; at six or more, an avatar whose `qualityType` is five-star
@@ -1597,3 +1599,11 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `a_new_avatar_stays_out_of_a_current_team_of_four`, `a_new_avatar_stays_out_of_the_team_in_co_op`
   (the last two passed before the change, as guards); `a_new_avatar_has_level_one_...` now expects
   `is_in_team` true for a player with no team, as official counts an empty team as room.
+- [11-20-2026] (06:36:32) Review fixes on `feat/player-core-gain-avatar-on-use`: a duplicate's
+  `AddNoGachaAvatarCardNotify` leaves `avatar_id` unset, as official `internalUseItem` sets it
+  only for a new avatar; the Obtaining section no longer claims a repeat count rise, which is not
+  built (it only feeds the server-only repeat award, 079). Tests:
+  `a_duplicate_card_becomes_the_constellation_material` and 055's
+  `a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card` assert
+  `avatar_id` 0, seen failing first; `a_new_avatar_joins_a_current_team_of_exactly_three` pins
+  the `enter_saved_team` boundary, seen failing against a `<= 1` threshold.

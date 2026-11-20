@@ -361,7 +361,9 @@ so the seam calls it once per line. Each plan names its check at the call site; 
 3. `UsedOnGain` is not stored: as official `autoUseItem`, each op runs once per line (name card,
    profile picture, avatar card through 056's `gain_from_card` with the grant's reason), the
    item is reported obtained at the granted count, and `ItemUsed { item, count }` follows with
-   the count capped at the row's `stackLimit`. The other on-gain ops (costume, flycloak, weapon
+   the count capped at 1 for a `MATERIAL_AVATAR` card, then at the row's `stackLimit`. Official
+   `autoUseItem` stores the uncapped remainder in the bag; it is dropped here (agent: nothing
+   stores a `useOnGain` item yet, so the checks and `room_for` leave it no room). The other on-gain ops (costume, flycloak, weapon
    skin, trace effect, talent material) are unbuilt and their
    materials stay `None` (step 2); `UseOpOnGain { item_id, op, params, count }`, which 066 and 074
    assume for ops only a leaf understands, is not built either.
@@ -1524,3 +1526,7 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `a_second_avatar_card_turns_into_the_constellation_material_and_names_the_card`,
   `a_card_with_an_initial_level_raises_the_new_avatar_to_it`, and the real-pack
   `the_act_one_avatar_cards_classify_and_name_their_avatars`.
+- [11-20-2026] (06:36:32) Review fixes on `feat/player-core-gain-avatar-on-use`: grant step 3 uses
+  an avatar card line once, as official `autoUseItem` caps a `MATERIAL_AVATAR` row's use count at
+  1 (017's `MaterialType` gains `Avatar`), and step 3 names the dropped remainder as a known
+  divergence. Test `an_avatar_card_line_of_two_is_used_once`, seen failing first.
