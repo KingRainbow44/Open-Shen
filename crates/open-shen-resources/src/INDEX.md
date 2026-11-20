@@ -59,7 +59,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   name; an absent folder loads none, a name in two files keeps the first.
 - `binout/global_combat.rs`: `DefaultAbilities`, `ConfigGlobalCombat.defaultAbilities` under plain
   names (`monterEliteAbilityName` as spelt; `nonHumanoidMoveAbilities` also read from 7.2's
-  `ECKEKIALKKH`, `None` while the pack lacks both); `ElementReactions`, its attack tag reaction and amplify tables.
+  `ECKEKIALKKH`, `None` while the pack lacks both); `ElementReactions`, its attack tag reaction
+  and amplify tables.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel.

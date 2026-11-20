@@ -194,9 +194,10 @@ curated data and need a converter for every inspection. A binary format can come
   these maps are per version. The 7.2 rename table for `LevelEntity` (66 files, every key except
   `$type` obfuscated) and `Common/ConfigGlobalCombat.json` (`defaultAbilities.IJAKKGBINDD` ->
   `defaultTeamAbilities`, whose values are `TeamAbility_*` names; `ECKEKIALKKH`, `DGMMHCBBEJK`)
-  lives here (agent); until it exists 017 reads neither. 044 identifies which of `ECKEKIALKKH`
-  (1 entry) and `DGMMHCBBEJK` (12), if either, is the dungeon ability list from the 7.2 data and
-  client; that key is then added here as `dungeonAbilities`, the 3.4 name. If neither is, the
+  lives here (agent). `ECKEKIALKKH` (1 entry) is `nonHumanoidMoveAbilities` (row below), which
+  017 reads through a serde alias until this table names it. 044 identifies whether
+  `DGMMHCBBEJK` (12), the only `dungeonAbilities` candidate, is the dungeon ability list from the
+  7.2 data and client; if so it is added here as `dungeonAbilities`, the 3.4 name. If not, the
   table gets no such entry and 044 runs on the 3.4 behaviour. The 7.2
   `Ability` table must name `LimitHpDebtsByTagMixin`'s `LEKFLPFPKLC` (ratio) and `GLMIOJMEJMA`
   (tags) and the heal tag predicate `EKFEGIIACOL`, which is a `$type` value, not a key, so that
@@ -978,8 +979,9 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
   `levelDefaultAbilities`, `levelElementAbilities`, `evaluateGlobalValueAbilities`,
   `levelItemAbilities`, `levelSBuffAbilities`, `dungeonAbilities`, `defaultTeamAbilities`,
   `defaultMPLevelAbilities` and `defaultAvatarAbilities` (hk4e-sources
-  `json_data_auto/ConfigGlobalCombat.cpp`); 7.2 spells all but three of those lists. Of its two
-  unnamed lists, `ECKEKIALKKH` holds only `Unique_AbilityCrash` (crash damage on `onCrash`, which
+  `json_data_auto/ConfigGlobalCombat.cpp`); 7.2 names 7 of those 11 (six lists and
+  `monterEliteAbilityName`), with three obfuscated keys for the four missing names.
+  `IJAKKGBINDD` is `defaultTeamAbilities`; of the other two unnamed lists, `ECKEKIALKKH` holds only `Unique_AbilityCrash` (crash damage on `onCrash`, which
   only a non-humanoid mover raises), and AstaPS reads the list holding only that ability as
   `nonHumanoidMoveAbilities`, matched to a named 4.0 file by content. 017 reads the key through a
   serde alias until the 7.2 rename table names it; the table entry and its `names/SOURCES.md` row

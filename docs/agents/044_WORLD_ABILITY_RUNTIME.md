@@ -364,9 +364,10 @@ pub fn init_server_entity_abilities(world: &mut World, entity: Entity, kind: Ser
   the `abilities` of the scene's level entity configs. The dungeon list is the 3.4
   `defaultAbilities.dungeonAbilities`, added only when the scene is a dungeon scene
   (`AbilityComp::getAllStaticConfigAbilities`). In 7.2 it comes from 018's 7.2
-  `ConfigGlobalCombat` rename entry: `ECKEKIALKKH` (1 entry) or `DGMMHCBBEJK` (12), whichever the
-  7.2 data and the client show is the dungeon list. If neither is, this plan runs on the 3.4
-  behaviour with no 7.2 list to add: a dungeon scene gets the level lists alone.
+  `ConfigGlobalCombat` rename entry for `DGMMHCBBEJK` (12), the only candidate left
+  (`ECKEKIALKKH` is `nonHumanoidMoveAbilities`, read through an alias), if the 7.2 data and the
+  client show it is the dungeon list. If not, this plan runs on the 3.4 behaviour with no 7.2
+  list to add: a dungeon scene gets the level lists alone.
 - `ServerEntity::Team`: `defaultTeamAbilities` (6 `TeamAbility_*` names in 7.2), the level entity
   configs' `teamAbilities`, then the player's ability groups (`AbilityGroups`, below) and team
   resonance.
@@ -1348,3 +1349,7 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `ConfigMonster_Hili_None_01`), seen failing before the alias. The same branch makes ability and
   combat invokes keep the client's unknown fields when forwarded (007's entry). In-game checks on
   world-ability `src/grant.rs` and world-scene `src/invoke.rs`, not run.
+- [11-20-2026] (06:12:00) Review fixes on the same branch: the dungeon list text above, 018's name
+  map paragraph and 017 now name `DGMMHCBBEJK` as the only `dungeonAbilities` candidate, and
+  world-gadget's `KillSelf` kill-challenge check no longer waits on the key. The reflective codec
+  passes a shared message's unknown fields raw (006's entry).

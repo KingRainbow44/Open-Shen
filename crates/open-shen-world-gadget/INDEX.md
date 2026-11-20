@@ -168,9 +168,7 @@ monster weapons and the monster death pipeline.
   from a non-empty 7.2 `configIdArray` is spared.
   - [ ] **In-game:** start a kill challenge on a group whose monster ends itself with `KillSelf`
     (a cicin bursting, or a self-destructing slime); the challenge counter counts it, its drop
-    appears, and after a relog no copy of it lingers in the scene. Needs monster `Abilities`:
-    blocked while the pack leaves `nonHumanoidMoveAbilities` unnamed, until plan 018 names its
-    7.2 key.
+    appears, and after a relog no copy of it lingers in the scene.
   - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
     "ability KillSelf not implemented" line.
