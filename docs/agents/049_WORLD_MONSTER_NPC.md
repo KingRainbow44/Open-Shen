@@ -567,7 +567,8 @@ bad client input with a throttled `warn!` and return nothing; there is no new er
 Dead and one-off monsters are 046's `world-group/group` records; a monster's HP is not saved (an
 unloaded group respawns living monsters at full HP, as official). `MONSTER_PARTS`
 (`world-gadget/monsters`, scope Group) keeps official `GroupMonsterBin.dropped_hp_percent`, the
-hp drop watermark in hundredths, for each live member monster with one; the group's load restores
+hp drop watermark in hundredths, for each live member monster with one but a pool tide's
+(046's `FromMonsterPool`, official `toBin` skips them); the group's load restores
 it to the monster its spawn creates and drops the rest with the gadget parts, as official
 `initEntity` clears `monster_bin_map_`. Not built: official `initEntity` also respawns a saved
 living monster outside the init suite.
@@ -679,7 +680,7 @@ Unit tests:
   `specific_monster_hp_change_fires_on_each_ten_percent_band`,
   `hits_batched_in_one_notify_each_raise_their_own_hp_change`,
   `the_percent_matches_official_cur_times_100_over_max`; `persist.rs` (built):
-  `the_hp_drop_watermark_survives_a_reload`.
+  `the_hp_drop_watermark_survives_a_reload`, `a_pool_monster_is_not_saved`.
 - `env_animal.rs`: `catching_an_env_animal_plans_its_gather_items`,
   `catching_an_env_animal_removes_it_with_a_pickup_and_records_no_kill`,
   `a_caught_env_animal_stays_gone_through_a_reload_until_a_refresh`,
@@ -1019,3 +1020,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `MemberBuilders::arrival_point`, a point with a reach event at the client's index only. Test
   `an_arrival_names_the_array_and_point_of_a_reach_event_index_only`, seen failing on a `todo!()`
   stub. In-game check recorded unticked on `monster/route.rs`; not run.
+- [11-20-2026] (02:03:32) Review fix: `MONSTER_PARTS` leaves out a pool tide's monster (046's
+  `FromMonsterPool`), as official `Group::toBin` skips a monster with a pool id. Test
+  `a_pool_monster_is_not_saved`, seen failing before the fix.

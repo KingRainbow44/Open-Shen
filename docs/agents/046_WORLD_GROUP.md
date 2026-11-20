@@ -325,8 +325,9 @@ The load mesh is built once with it, as the official server builds it at config 
 - Levels: only the first four, Normal, LittleRemote, Remote and Super, get a mesh; each takes its
   cell width from 040's `VisionTable` (official `findGridWidth`). Nearby and SuperNearby have none.
 - A group goes into the mesh of its `max_vision_range_level`, which official starts at Normal and
-  raises only for a pool monster whose level sees farther (`GroupScriptConfig::rewriteGroup`); 019
-  extracts no monster pools, so every scripted group sits in the Normal mesh until it does.
+  raises only for a pool monster whose level sees farther (`GroupScriptConfig::rewriteGroup`). 019
+  reads scene 3's pool file (`Vm::load_monster_pools`) but not a group's own `monster_pools`
+  list, which `rewriteGroup` walks, so no group is raised for its pool monsters yet.
 - Cells a group fills, each a square reaching `r` cells either side of a coordinate in its
   mesh, the id appended once per cell (official `fillGroupToLoadMesh`), in this order:
   - the group's own `pos`, `r = 1`;
@@ -727,8 +728,8 @@ monsters, gadgets, regions, NPCs. A member is skipped when its config id is in
 `records.oneoff_dead`, or in `records.dead` (killed since the last refresh), or already present.
 Entities created by `ScriptLib.CreateMonster` or `CreateGadget` outside any suite and saved as
 `persistent` are re-created after the suite (official "create dynamic monster"). For monsters
-that is every live monster at save (official `GroupBin.monster_map`, save field 12
-`persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
+that is every live monster at save but a pool tide's (official `GroupBin.monster_map`, save
+field 12 `persistent_extra`): at load, one outside the main suite and not a dead one-off spawns again after
 the suites; `cleanBin` forgets the list. A change to `GroupMembers` dirties the group state, so a
 monster created or removed after a periodic save is saved again. A monster's `dropped_hp_percent` is not saved (049).
 
@@ -934,12 +935,13 @@ pub fn start_tide(world: &mut World, group: Entity, index: u32, configs: Vec<Con
     total: u32, min_alive: u32, max_alive: u32) -> Result<(), GroupError>;
 /// The plan also returns the advanced round-robin cursor (agent: skipped ids move it too).
 pub(crate) struct TidePlan { pub configs: Vec<ConfigId>, pub next: usize, pub finish: bool }
-pub(crate) fn tide_spawn_plan(tide: &MonsterTide) -> TidePlan;   // pure, tested
+pub(crate) fn tide_spawn_plan(tide: &MonsterTide, taken: &BTreeSet<ConfigId>) -> TidePlan;
 ```
 
 `tide_spawn_plan` (official `checkAndAddTideMonster`): when running and `alive < min_alive`, take
-config ids round-robin from `next`, skipping ids already alive, until `alive == max_alive`, at
-most 100 per call; reaching `created == total` (total not 0) below `max_alive` sets `finish`
+config ids round-robin from `next`, skipping ids any live monster member holds (`taken`, official
+`findEntityByConfigId<Monster>`, so a suite's monster is not spawned twice), until `alive ==
+max_alive`, at most 100 per call; reaching `created == total` (total not 0) below `max_alive` sets `finish`
 instead of spawning. Each spawn raises `MONSTER_TIDE_CREATE { source_name: index, param1: config
 id }`. A tide member's death raises `MONSTER_TIDE_DIE { source_name: index, param1: killed }`, and
 a running tide refills. A fill whose plan says `finish` (after its spawns) calls `finish_tide`
@@ -978,6 +980,7 @@ pub struct PoolTideSpec {
     pub min_alive: u32,
     pub max_alive: u32,
     pub values: BTreeMap<String, f32>,
+    pub fill: PoolFill,         // OnDeath, or OnTimer { every_s, count } from fill_time
 }
 pub fn start_pool_tide(world: &mut World, group: Entity, index: u32, spec: PoolTideSpec)
     -> Result<(), GroupError>;
@@ -990,18 +993,26 @@ pub fn resume_pool_tide(world: &mut World, group: Entity, index: u32) -> bool;
 `pool_candidates` binds each pool monster, in pool order, to the first free point it admits
 (free: no live pool monster holds it, and no earlier monster took it in this call); the copy takes
 the point's config id, position and rotation, and no drop. A start is refused for an unknown
-pool, an index held in any state, or fewer candidates than `max_alive`. `pool_fill_plan` runs when
-the live count is below `min_alive`: up to 32 spawns, stopping at `max_alive`, finishing once
-`created` reaches `total` (so a total of 0 finishes at once), round robin from `next` past config
-ids any group member holds. Events, all with `source_name` the index:
+pool, an index held in any state, or fewer candidates than `max_alive`. `pool_fill_plan` stops at
+`max_alive`, finishes once `created` reaches `total` (so a total of 0 finishes at once) and goes
+round robin from `next` past config ids any live monster member holds. Official
+`PoolMonsterTideFillType` picks when it runs (`fill_time` 0 or not): `OnDeath` runs at the start,
+on a running tide's death and on a resume, only below `min_alive`, at most 32 spawns; `OnTimer`
+runs at the start and then whenever `fill_time` seconds passed since the last fill, whatever is
+alive, at most `fill_count` spawns, and a death never refills it. The group's 1 s check
+(`PoolFillTimer`, official `PoolMonsterTideComp`'s scene timer, on the scene clock) runs while it
+holds a timer tide; the fill times are wall clock, official `getNowMs`. A pause stores its time,
+a resume adds the paused span to the last fill and refills only once due (official
+`resumeMonsterTide`). `fill_time` with a `fill_count` of 0 is refused in the binding, as official
+`addMonsterTide`. Events, all with `source_name` the index:
 `POOL_MONSTER_TIDE_CREATE { source_eid, param1: created, param2: fills }`,
 `POOL_MONSTER_TIDE_DIE { source_eid, param1: created - alive }` (even while paused), and
 `POOL_MONSTER_TIDE_OVER { param1: created - alive }`. A finished tide goes once it has no monster
 alive. A clear removes its monsters silently with no event; a suite clean drops every pool tide.
-Pool monsters carry `SpawnSource::PoolMonster` (official sets no `is_from_script`). Official
-`toBin` skips them; here they land in `persistent_extra` with the other live monsters, but a point
-id names no script monster, so the load drops them (agent). Not built: `point_array_id`
-routes and `fill_time` timer fills (no 7.2 script uses either; the binding refuses them with -1).
+Pool monsters carry `SpawnSource::PoolMonster` (official sets no `is_from_script`) and the
+`FromMonsterPool` marker; as official `toBin`, neither `persistent_extra` nor 049's monster part
+saves a monster with it. Not built: `point_array_id` routes (no 7.2 script sets one; the binding
+refuses it with -1) and official's GM press mode, which forces `fill_time` to 1.
 
 ### Regions (`region.rs`)
 
@@ -1333,7 +1344,7 @@ message GroupStateCompBin {
   map<uint32, uint32> trigger_counts = 9;    // trigger config id -> count
   fixed64 last_refresh_ms = 10;
   uint32 revise_level = 11;
-  repeated uint32 persistent_extra = 12;     // live monsters at save, official `monster_map`
+  repeated uint32 persistent_extra = 12;     // live non-pool monsters, official `monster_map`
 }
 message MemberRef { uint32 kind = 1; uint32 config_id = 2; }   // kind: 1 monster 2 gadget 3 npc
 message OneoffRecord { MemberRef member = 1; uint32 version = 2; }
@@ -1468,7 +1479,9 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
 - `spawn.rs`: `values_spawn_on_the_member_and_reach_its_appear_without_a_change_notify`,
   `a_failed_build_despawns_the_seeded_placeholder`.
 - `tide.rs`: `tide_spawn_plan_fills_up_to_max_alive_when_below_min`,
-  `tide_spawn_plan_skips_config_ids_already_alive`, `tide_spawn_plan_stops_at_the_total`,
+  `tide_spawn_plan_skips_config_ids_already_alive`,
+  `tide_spawn_plan_skips_config_ids_another_live_monster_holds`,
+  `tide_spawn_plan_stops_at_the_total`,
   `tide_spawn_plan_finishes_once_the_total_spawned_and_the_live_count_is_below_min`,
   `a_tide_finishes_when_every_monster_is_killed`,
   `a_tide_finishes_once_its_total_spawned_and_the_live_count_drops_below_min`.
@@ -1477,7 +1490,11 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `a_pool_tide_refills_on_death_finishes_at_its_total_and_goes_with_its_last_monster`,
   `a_pool_tide_refuses_a_held_index_and_more_alive_than_it_has_points`,
   `a_paused_pool_tide_raises_die_but_refills_only_once_resumed`,
-  `clearing_a_pool_tide_removes_its_monsters_with_no_event`.
+  `clearing_a_pool_tide_removes_its_monsters_with_no_event`,
+  `pool_fill_plan_on_a_timer_skips_the_min_gate_and_caps_at_the_fill_count`,
+  `a_resumed_timer_tide_does_not_count_its_pause_towards_the_next_fill`,
+  `a_timer_pool_tide_fills_on_its_timer_only_and_drops_the_timer_once_gone`; 049's
+  `a_pool_monster_is_not_saved` covers the save.
 - `region.rs`: `sphere_cubic_cylinder_and_polygon_contain_their_points`,
   `entering_and_leaving_a_region_raise_one_event_each`,
   `a_monster_entering_a_source_2_region_raises_no_enter`,
@@ -2049,3 +2066,12 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   seen failing on a `todo!()` stub. Agent picks: unordered points keep script order (official
   hash order); a death no tide holds raises nothing (official falls back to tide 0); point array
   routes and `fill_time` timer fills are not built (no 7.2 script uses them).
+- [11-20-2026] (02:03:32) Review fixes on the pool tides. `fill_time` is used by the 7.2 pack
+  (`Activity_BattleMushroomMonster_BattleGroup.lua` passes it; pool 36002's wave sets 60 s, 3 at
+  a time), so official `FILL_ON_TIMER` is built: `PoolFill`, the 1 s `PoolFillTimer` check, the
+  pause and resume shift; the earlier "no 7.2 script uses `fill_time`" was wrong. Both tide kinds
+  now skip config ids a live monster member holds (official `findEntityByConfigId<Monster>`; the
+  plain tide skipped only its own). Pool monsters carry `FromMonsterPool` and are left out of
+  both save parts, as official `toBin`, replacing the agent pick that saved them. The load mesh
+  note now says 019 reads scene 3's pools but no group's `monster_pools`. Four tests, each seen
+  failing first.

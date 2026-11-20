@@ -1219,7 +1219,10 @@ Official 3.4 `script_lib.cpp` for each. "Own", "0 own" and "named" as in the mon
 - Not bound: `DropSubfield` (no subfield drop runtime: official reads the gadget's or monster's
   ability `subfield` config and its drop tree) and `CreateGadgetWave` (a random grid layout of a
   suite's gadgets that kills the last wave by HP; no 7.1-era call). The pool tides are bound
-  over 046's `pool_tide.rs` (human, 2026-11-19: build them now, M3).
+  over 046's `pool_tide.rs` (human, 2026-11-19: build them now, M3). `AutoPoolMonsterTide` reads
+  `fill_time` and `fill_count` (missing is 0): a `fill_time` makes a timer tide, refused with a
+  `fill_count` of 0 as official `addMonsterTide`; a nonzero `point_array_id` is -1 (routes
+  unbuilt, no 7.2 call sets one).
 
 Tests: one per row group with logic of its own: pause and continue and their refusals, the end
 event with `end_type` and the kill without die events, the 0-own lookup of `KillMonsterTide`, the
@@ -2139,3 +2142,8 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `sgv_map` keys are not checked against the ability strings. Test
   `pool_monster_tides_start_pause_resume_end_and_clear_as_official`, seen failing on a `todo!()`
   stub.
+- [11-20-2026] (02:03:32) Review fix: the 7.2 pack does call `AutoPoolMonsterTide` with a
+  `fill_time` (`Activity_BattleMushroomMonster_BattleGroup.lua`, through the wave configs of
+  pools 36002 and 36048), so the earlier "no 7.2 call sets either" was wrong for `fill_time`. The
+  binding now starts an official timer tide (046's `PoolFill::OnTimer`) and refuses `fill_time`
+  with a `fill_count` of 0; only `point_array_id` stays -1. The test above gained both cases.
