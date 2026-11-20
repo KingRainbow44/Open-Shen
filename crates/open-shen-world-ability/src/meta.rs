@@ -143,6 +143,11 @@ fn handle_state(
                 debug!("{entity}: modifier {key:?} durability is not finite, dropped");
                 return Ok(());
             }
+            // 7.2 names neither float, so its values arrive as unknown fields 5 and 9.
+            if change.remain_durability == 0.0 && change.reduce_durability == 0.0 {
+                debug!("{entity}: modifier {key:?} durability without named values, kept");
+                return Ok(());
+            }
             modifier.durability = Some(Durability {
                 remaining: change.remain_durability,
                 reduce_ratio: change.reduce_durability,
@@ -1047,6 +1052,34 @@ mod tests {
         let durability = meta.modifier(7).unwrap().durability.unwrap();
         assert_eq!((durability.remaining, durability.reduce_ratio), (20.0, 0.5));
         assert!(matches!(missing, Err(AbilityError::NoModifier(..))));
+    }
+
+    #[test]
+    fn an_empty_7_2_durability_change_keeps_the_stored_durability() {
+        let mut meta = Meta::new();
+        add_guarded(&mut meta, 7).unwrap();
+        let empty = || {
+            AbilityData::AbilityMetaModifierDurabilityChange(
+                AbilityMetaModifierDurabilityChange::default(),
+            )
+        };
+        let change = AbilityMetaModifierDurabilityChange {
+            remain_durability: 20.0,
+            reduce_durability: 0.5,
+            ..AbilityMetaModifierDurabilityChange::default()
+        };
+
+        meta.run(on_modifier(7), empty()).unwrap();
+        assert_eq!(meta.modifier(7).unwrap().durability, None);
+        meta.run(
+            on_modifier(7),
+            AbilityData::AbilityMetaModifierDurabilityChange(change),
+        )
+        .unwrap();
+        meta.run(on_modifier(7), empty()).unwrap();
+
+        let durability = meta.modifier(7).unwrap().durability.unwrap();
+        assert_eq!((durability.remaining, durability.reduce_ratio), (20.0, 0.5));
     }
 
     #[test]
