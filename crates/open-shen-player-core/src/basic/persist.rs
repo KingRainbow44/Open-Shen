@@ -229,6 +229,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::basic::resin::OPEN_STATE_RESIN;
     use crate::basic::testing::{Harness, NOW};
 
     #[test]
@@ -325,7 +326,11 @@ mod tests {
         entity.insert((
             profile.clone(),
             audits.clone(),
-            OpenStates(BTreeMap::from([(OpenStateId(1), 1), (OpenStateId(48), 2)])),
+            OpenStates(BTreeMap::from([
+                (OpenStateId(1), 1),
+                (OPEN_STATE_RESIN, 1),
+                (OpenStateId(48), 2),
+            ])),
             resin,
             GuidSeq(41),
             PausableClock::new(12_345, NOW),

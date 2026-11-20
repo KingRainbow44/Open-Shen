@@ -8,6 +8,7 @@ use tracing::error;
 
 use super::open_state::OpenStateId;
 use super::props::{self, is_open};
+use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::item::{Cost, Currency, check_cost, check_grant, count, grant, pay};
 
 /// The official resin proxy's open state; the 7.2 row opens by default.
@@ -106,7 +107,9 @@ pub fn on_changed(world: &mut World, player: Entity) {
     };
     let next_add_at = match record.next_add_at {
         _ if value >= rules.regen_cap => None,
-        None => Some(now.saturating_add(rules.regen_every)),
+        None if is_open(world, player, OPEN_STATE_RESIN) => {
+            Some(now.saturating_add(rules.regen_every))
+        }
         kept => kept,
     };
     if next_add_at != record.next_add_at {
@@ -151,6 +154,16 @@ fn recover(world: &mut World, player: Entity) {
     let Some(record) = world.get::<ResinRecord>(player).copied() else {
         return;
     };
+    // Official `onRefresh` and `onLogin`: a closed state regens nothing and drops the deadline.
+    if !is_open(world, player, OPEN_STATE_RESIN) {
+        if record.next_add_at.is_some() {
+            let mut record = world.get_mut::<ResinRecord>(player).expect("checked above");
+            record.next_add_at = None;
+        }
+        on_changed(world, player);
+        return;
+    }
+
     let value = count(world, player, RESIN);
     let (regened, next_add_at) = regen(value, record.next_add_at, now, &rules);
     if next_add_at != record.next_add_at {
@@ -175,6 +188,29 @@ fn recover(world: &mut World, player: Entity) {
     if !report.obtained.iter().any(|item| item.item_id == RESIN) {
         on_changed(world, player);
     }
+}
+
+/// Official `PlayerItemComp::onOpenStateChange`, which reacts to the resin state opening only.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    if let PlayerEventKind::OpenStateChanged { id, value } = event.kind
+        && id == OPEN_STATE_RESIN
+        && value != 0
+    {
+        on_opened(world, event.player);
+    }
+}
+
+/// Official `AutoRecoverItemProxy::onOpenStateChange`: the regen cap as a gift, if it fits.
+fn on_opened(world: &mut World, player: Entity) {
+    let rules = world.resource::<ResinRules>().clone();
+    if count(world, player, RESIN).saturating_add(rules.regen_cap) > rules.hard_max {
+        return;
+    }
+    let gift = [ItemCount {
+        item: RESIN,
+        count: rules.regen_cap,
+    }];
+    grant(world, player, &gift, ActionReasonType::QUEST_REWARD.into());
 }
 
 fn reschedule(world: &mut World, player: Entity, at: Option<UnixMillis>, now: UnixMillis) {
@@ -241,7 +277,7 @@ mod tests {
 
     use super::*;
     use crate::basic::guid::GuidSeq;
-    use crate::basic::open_state;
+    use crate::basic::open_state::{self, OpenStates};
     use crate::basic::testing::{Harness, NOW};
     use crate::event::PlayerEventKind;
 
@@ -300,6 +336,10 @@ mod tests {
         *harness.world.get::<ResinRecord>(harness.player).unwrap()
     }
 
+    fn no_timer(harness: &Harness) -> bool {
+        harness.world.get::<ResinTimer>(harness.player).is_none()
+    }
+
     fn resin(harness: &Harness) -> u32 {
         count(&harness.world, harness.player, RESIN)
     }
@@ -330,8 +370,17 @@ mod tests {
         }
     }
 
+    /// Opens the resin state without the event, so no opening gift lands, and starts the regen.
+    fn open_quietly(harness: &mut Harness) {
+        let player = harness.player;
+        let mut states = harness.world.get_mut::<OpenStates>(player).unwrap();
+        states.0.insert(OPEN_STATE_RESIN, 1);
+        on_changed(&mut harness.world, player);
+    }
+
     fn with_resin(value: u32) -> Harness {
         let mut harness = Harness::spawned();
+        open_quietly(&mut harness);
         give(&mut harness, RESIN, value);
         harness.settle();
         harness.sent();
@@ -431,7 +480,7 @@ mod tests {
         let mut harness = with_resin(20);
         give(&mut harness, RESIN, 180);
         assert_eq!(record(&harness).next_add_at, None);
-        assert_ne!(next_deadline(&harness.world), Some(after(8)));
+        assert!(no_timer(&harness));
         assert_eq!(resin_changes(&mut harness), [change(200, None, 0)]);
 
         harness.set_now(after(3));
@@ -450,10 +499,87 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_closed_resin_state_starts_no_regen() {
+        let mut harness = Harness::spawned();
+        give(&mut harness, RESIN, 20);
+        assert_eq!(record(&harness).next_add_at, None);
+        assert!(no_timer(&harness));
+        assert_eq!(resin_changes(&mut harness), [change(20, None, 0)]);
+    }
+
+    #[test]
+    fn a_timer_fired_after_the_state_closed_stops_the_regen() {
+        let mut harness = with_resin(20);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        harness.settle();
+        harness.sent();
+
+        harness.set_now(after(8));
+        fire_due(&mut harness.world, &mut |_| {});
+        assert_eq!(resin(&harness), 20);
+        assert_eq!(record(&harness).next_add_at, None);
+        assert!(no_timer(&harness));
+        assert_eq!(resin_changes(&mut harness), [change(20, None, 0)]);
+    }
+
+    #[test]
+    fn a_login_while_the_state_is_closed_catches_nothing_up() {
+        let mut harness = with_resin(20);
+        let player = harness.player;
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        let envelope = harness.snapshot();
+
+        let harness = Harness::restored(&envelope, after(60), false);
+        assert_eq!(resin(&harness), 20);
+        assert_eq!(record(&harness).next_add_at, None);
+        assert!(no_timer(&harness));
+    }
+
+    #[test]
+    fn opening_the_resin_state_grants_the_regen_cap_as_a_quest_reward() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, RESIN, 5);
+        harness.settle();
+        harness.sent();
+
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        harness.settle();
+        assert_eq!(resin(&harness), 205);
+        assert_eq!(record(&harness).next_add_at, None);
+        let gift = harness.events().into_iter().any(|event| {
+            matches!(event, PlayerEventKind::ItemsObtained { items, reason }
+                if reason == ActionReasonType::QUEST_REWARD && items[0].count == 200)
+        });
+        assert!(gift);
+        assert_eq!(resin_changes(&mut harness), [change(205, None, 0)]);
+    }
+
+    #[test]
+    fn opening_grants_nothing_past_the_hard_max_less_the_cap() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        give(&mut harness, RESIN, 1_801);
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        harness.settle();
+        assert_eq!(resin(&harness), 1_801);
+
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 0);
+        let cost = Cost(vec![ItemCount {
+            item: RESIN,
+            count: 1,
+        }]);
+        let token = check_cost(&harness.world, player, &cost, ActionReasonType::NONE).unwrap();
+        pay(&mut harness.world, token);
+        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
+        harness.settle();
+        assert_eq!(resin(&harness), 2_000);
+    }
+
     fn funded(primogems: u32) -> Harness {
         let mut harness = with_resin(0);
-        let player = harness.player;
-        open_state::set(&mut harness.world, player, OPEN_STATE_RESIN, 1);
         give(&mut harness, PRIMOGEM, primogems);
         harness.settle();
         harness.sent();

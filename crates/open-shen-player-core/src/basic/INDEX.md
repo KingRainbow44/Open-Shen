@@ -82,8 +82,10 @@ daily reset, registration time, guids, born data, the login burst and the save e
     swim into deep water; the player can dive and the dive stamina bar shows.
 - `resin.rs`: `ResinRecord`, `ResinRules`, the pure `regen`, `on_changed` and `send_change`
   with `ResinChangeNotify` (also sent in 055's login burst), the wall regen timer and the
-  `Spawned` catch-up, `OPEN_STATE_RESIN` and `buy`, which no handler calls yet (`BuyResinReq` has
-  no command id).
+  `Spawned` catch-up, `OPEN_STATE_RESIN` (no regen while it is closed, the regen cap granted when
+  it opens) and `buy`, which no handler calls yet (`BuyResinReq` has no command id).
+  - [ ] **In-game:** finish the born screen on a fresh account; the resin menu shows 200 original
+    resin and no regen timer.
   - [ ] **In-game:** with original resin below 200, open the resin menu and wait eight minutes;
     the counter rises by one and its timer restarts. Log out for sixteen minutes and back in; two
     more are added and the menu shows the regen timer at once.
