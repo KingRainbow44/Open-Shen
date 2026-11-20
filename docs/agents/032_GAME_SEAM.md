@@ -1494,3 +1494,5 @@ None.
 - [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`), edited in place: the 049
   dependency line adds `rescale_monsters`, and the `PlayerJoinedWorld`/`PlayerLeftWorld` route
   names the second subscriber, `routes::register_gadget`, gated on world-gadget.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#drop-trees`, `079#monster-drop-tags`, `079#item-output-limits`.

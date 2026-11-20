@@ -980,3 +980,5 @@ files:
 - [11-18-2026] (16:29:02) Second review fix: the wrong-method fallback is set again on the
   assembled routers, so on the merged listener a POST to `/query_region_list` logs `unhandled` and
   answers 404 like the sdk's own routes; the e2e and `run` tests cover it.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#gacha-banners-and-pools`.

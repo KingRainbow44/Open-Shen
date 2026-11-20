@@ -2,6 +2,7 @@
 
 pub mod audit;
 mod avatar;
+mod dungeon;
 mod equip;
 mod intents;
 mod interact;
@@ -36,6 +37,9 @@ fn build(r: &mut Registrar) {
     team::register(r);
     revive::register(r);
     item::register(r);
+    if r.has(open_shen_world_dungeon::PLUGIN.name) {
+        dungeon::register(r);
+    }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
         monster_drop::register(r);
@@ -61,6 +65,7 @@ fn build(r: &mut Registrar) {
         r.on_intent(crate::console::chat::on_contact_message);
         let login = open_shen_ecs::prelude::PlayerPhase::Login;
         r.on_player(login, crate::console::chat::on_login);
+        crate::multi::social::register(r);
     }
 }
 
@@ -78,6 +83,7 @@ mod tests {
             "world-ability",
             "world-group",
             "world-gadget",
+            "world-dungeon",
             "script",
             #[cfg(feature = "script-world-ability")]
             "script-world-ability",
@@ -93,6 +99,8 @@ mod tests {
             "feature-mail",
             #[cfg(feature = "feature-social")]
             "feature-social",
+            #[cfg(feature = "feature-tower")]
+            "feature-tower",
             "game-login",
             "game-coop",
             "game-seam",

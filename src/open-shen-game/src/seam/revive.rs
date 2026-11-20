@@ -13,12 +13,14 @@ use open_shen_world_combat::{
     AfterDie, LastDeath, ReviveHooks, after_die_animation, start_die_invincible,
     take_all_died_entry, team_death,
 };
+use open_shen_world_dungeon::{DungeonDeath, on_all_dead};
 use open_shen_world_gadget::Gadget;
 use open_shen_world_gadget::monster::Monster;
 use open_shen_world_scene::enter::{
     ScenePresence, TransferReason, begin_transfer, revive_destination,
 };
 use open_shen_world_scene::events::TransferFinished;
+use open_shen_world_scene::ids::InScene;
 use open_shen_world_scene::kind::SceneKind;
 use tracing::debug;
 
@@ -65,7 +67,7 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
         .get::<ScenePresence>(player)
         .map(|presence| presence.kind);
     if kind == Some(SceneKind::Dungeon) {
-        debug!("{player}: the whole team died in a dungeon, which has no revive yet");
+        dungeon_all_dead(world, player, uid);
         return Retcode::SUCC;
     }
     super::quest::raise(world, player, QuestTrigger::TeamDead);
@@ -95,6 +97,26 @@ fn all_dead(world: &mut World, player: Entity, uid: Uid) -> Retcode {
     };
     send(world, Recipient::Player(uid), notify);
     Retcode::SUCC
+}
+
+/// The dungeon's own prompt (`DungeonPlayerDieNotify`) replaces `WorldPlayerDieNotify`.
+fn dungeon_all_dead(world: &mut World, player: Entity, uid: Uid) {
+    let Some(scene) = world
+        .get::<ScenePresence>(player)
+        .map(|presence| presence.scene)
+    else {
+        return;
+    };
+    let last = world.get::<LastDeath>(player).copied().unwrap_or_default();
+    let murderer = last
+        .murderer
+        .and_then(|murderer| world.get::<InScene>(murderer))
+        .map(|in_scene| in_scene.id);
+    let death = DungeonDeath {
+        die_type: last.die_type,
+        murderer,
+    };
+    on_all_dead(world, scene, uid, death);
 }
 
 fn world_player_revive(

@@ -499,3 +499,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#battle-pass-seasons`.

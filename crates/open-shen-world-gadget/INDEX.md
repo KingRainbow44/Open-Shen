@@ -228,7 +228,8 @@ monster weapons and the monster death pipeline.
 - `src/monster/level.rs`: `group_spawn_level`, official `Group::getAdjustedLevel`: a group
   monster's or gadget's script level plus world-group's `GroupRecords::revise_level`, through
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
-  sets `is_ignore_world_level_revise` or the group is in a dungeon scene. `mp_scale`, the
+  sets `is_ignore_world_level_revise` or the group is in a dungeon scene without a
+  `DungeonWorldLevel` (a dynamic level dungeon's created world level, which it then uses). `mp_scale`, the
   world's player count for co-op scaling, and `rescale_monsters`, official
   `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.

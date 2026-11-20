@@ -2109,3 +2109,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   through the scene encounter component, which no crate builds, and 060's reward cap row is
   unrecovered. Test `finish_rand_task_answers_0_in_the_big_world_and_minus_one_elsewhere`, seen
   failing on a `todo!()` stub first. The catalogue row (M5, provider `QUEST`) is unchanged.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#common-lua-module-bodies`, `079#subfield-drops`, `079#gather-respawn-and-gather-point-lists`,
+  `079#random-tasks-and-encounter-quests`, `079#lua-key-server-messages`,
+  `079#post-34-scriptlib-and-region-behaviour`.
+- [11-19-2026] (22:36:17) For the owner: the `SendServerMessageByLuaKey` row in the table above
+  names the wrong table. Official resolves the key through the `lua_keys` column of
+  `ServerMessageExcelConfig` (`rewriteServerMessageExcelConfig`), and `ServerMessageNotify.index`
+  is a `ServerMessageExcelConfigData` id, not a reminder id; the 7.2 rows lack that column
+  (`079#lua-key-server-messages`).

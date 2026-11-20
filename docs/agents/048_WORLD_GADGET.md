@@ -2179,6 +2179,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   (unmapped in 7.2), `ClientGadget` without `guid`, camp and a second owner. 8 tests, each seen
   failing on a `todo!()` stub, plus 039's id test seen failing first. The 7.2 id mark is an open
   question; the rest of the section is a Task.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
+  `079#gadget-and-monster-controllers`, `079#drop-trees`, `079#chest-drop-tags`,
+  `079#chest-drop-fields-in-group-scripts`, `079#boss-and-blossom-chests`, `079#subfield-drops`,
+  `079#drop-landing-and-spread-constants`, `079#gather-respawn-and-gather-point-lists`,
+  `079#gear-start-and-stop-values`.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): the material
+  `autoEnterBag` flag (a 7.2 `MaterialExcelConfigData` column under an unlocated name, 018's name
+  map); the `DropSubfield` names, which the 7.2 ability configs carry as `subfieldName`; and the
+  drop id of each tree type, the 7.2 `TreeDropExcelConfigData` `dropId` (only the tree behind it is
+  `079#drop-trees`).
 - [11-19-2026] (22:27:48) Client gadget review fixes on `fix/world-gadget-client-gadgets`:
   client gadgets spawn `Visibility::AllBut` the creator (040's new variant) with
   `ClientGadgetInfo` in the appear, replacing `Hidden`; 043's `original_player` walks the gadget

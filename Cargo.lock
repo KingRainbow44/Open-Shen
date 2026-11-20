@@ -2318,6 +2318,7 @@ dependencies = [
  "open-shen-feature-craft",
  "open-shen-feature-mail",
  "open-shen-feature-social",
+ "open-shen-feature-tower",
  "open-shen-game",
  "open-shen-gate",
  "open-shen-multi",
@@ -2554,9 +2555,29 @@ name = "open-shen-feature-social"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "open-shen-common",
  "open-shen-ecs",
+ "open-shen-player-core",
  "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
  "open-shen-types",
+ "tracing",
+]
+
+[[package]]
+name = "open-shen-feature-tower"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
 ]
 
 [[package]]
@@ -2574,6 +2595,7 @@ dependencies = [
  "open-shen-feature-craft",
  "open-shen-feature-mail",
  "open-shen-feature-social",
+ "open-shen-feature-tower",
  "open-shen-lua",
  "open-shen-player-core",
  "open-shen-player-quest",
@@ -2590,6 +2612,7 @@ dependencies = [
  "open-shen-types",
  "open-shen-world-ability",
  "open-shen-world-combat",
+ "open-shen-world-dungeon",
  "open-shen-world-gadget",
  "open-shen-world-group",
  "open-shen-world-scene",
@@ -3065,6 +3088,24 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "open-shen-world-scene",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
+name = "open-shen-world-dungeon"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-types",
+ "open-shen-world-combat",
+ "open-shen-world-gadget",
+ "open-shen-world-group",
  "open-shen-world-scene",
  "thiserror",
  "tracing",

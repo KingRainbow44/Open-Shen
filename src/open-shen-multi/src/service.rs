@@ -217,6 +217,35 @@ where
     Ok(())
 }
 
+/// Serves `topic` like `serve_topic`, but each message after the previous one's handler returns.
+pub(crate) async fn serve_topic_in_order<M, F, Fut>(
+    broker: &Broker,
+    topic: &PartitionTopic<M>,
+    (service, partition): (MultiService, Partition),
+    tasks: &mut JoinSet<(MultiService, Partition)>,
+    handle: F,
+) -> Result<(), BrokerError>
+where
+    M: Message + Send + 'static,
+    F: Fn(M) -> Fut + Send + 'static,
+    Fut: Future<Output = Result<(), Fail>> + Send + 'static,
+{
+    let route = broker.topic_part(topic, partition.0);
+    let delivery = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+    let mut messages = broker.subscribe(&route, delivery).await?;
+    tasks.spawn(async move {
+        while let Some(delivered) = messages.next().await {
+            if let Err(fail) = handle(delivered.message).await {
+                warn!("{} message dropped: {}", service.label(), fail.reason);
+            }
+        }
+
+        (service, partition)
+    });
+
+    Ok(())
+}
+
 /// Each service on each served partition, a region-wide one only on partition 0.
 pub(crate) fn assignments(
     services: &[MultiService],
@@ -284,6 +313,8 @@ pub(crate) async fn serve_alive(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_transport::catalogue::multi::MATCH_UNIT_MEMBER;
+    use open_shen_transport::proto::MatchMemberNotify;
     use open_shen_transport::{BrokerConfig, Identity, InProcessBus, Region, Scope, ServerId};
 
     use super::*;
@@ -337,5 +368,41 @@ mod tests {
             (MultiService::Social, Partition(0)),
         ];
         ensure_alone(&second, &free).await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_ordered_topic_handles_a_slow_message_before_the_next_one() {
+        let bus = InProcessBus::new();
+        let (multi, game) = (broker(&bus, 1), broker(&bus, 2));
+        let (seen, mut order) = tokio::sync::mpsc::channel(4);
+        let handle = move |notify: MatchMemberNotify| {
+            let seen = seen.clone();
+            async move {
+                if notify.uid == 1 {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                }
+                seen.send(notify.uid).await.unwrap();
+                Ok(())
+            }
+        };
+        let mut tasks = JoinSet::new();
+        let tag = (MultiService::Match, Partition(0));
+        serve_topic_in_order(&multi, &MATCH_UNIT_MEMBER, tag, &mut tasks, handle)
+            .await
+            .unwrap();
+
+        let route = game.topic_part(&MATCH_UNIT_MEMBER, 0);
+        for uid in [1, 2] {
+            let notify = MatchMemberNotify {
+                uid,
+                ..MatchMemberNotify::default()
+            };
+            game.publish(&route, &notify, &Context::default())
+                .await
+                .unwrap();
+        }
+
+        assert_eq!(order.recv().await, Some(1));
+        assert_eq!(order.recv().await, Some(2));
     }
 }

@@ -24,8 +24,10 @@ in `src/`.
   forge points, combine and conversion.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
-- `open-shen-feature-social/`: Social: in M2 the server contact in every friend list, private
-  chat to it and its history.
+- `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the
+  showcase and private chat through multi, and the server contact in every friend list.
+- `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,
+  the monthly rollover, team select, floor star chests, the record handbook.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.
@@ -60,6 +62,8 @@ in `src/`.
   override values, the ability invoke stream, client init, ability sync for late joiners.
 - `open-shen-world-combat/`: Creature combat state: fight props from `PropSources`, HP and its
   guards, life state, energy, in-scene stamina, the combat save parts.
+- `open-shen-world-dungeon/`: Dungeons: definitions and pass rules, one instance per dungeon
+  scene, entering, quitting and restarting, revives and way points, settle and its countdown.
 - `open-shen-world-gadget/`: Gadgets: spawning from group members, states, interact checks,
   chests, world drops and pickup, gather points with respawn, worktops, the gadget save part.
 - `open-shen-world-group/`: Groups: block save units, load and unload around anchors, suites,

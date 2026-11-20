@@ -823,6 +823,10 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `is_true_life_time_by_owner` and the rest stay unmapped. Golden test
   `v72_evt_create_gadget_notify_is_3100_with_the_captured_numbering`, seen failing first. Gap
   summary: 1151 base fields absent, 578 commands without a cmd id.
+- [11-19-2026] (22:18:21) Client recovery, kept out of 079 (the 7.2 client holds it): 7.2 cmd ids
+  the 079 sweep met unmapped: `ReliquaryDecomposeReq`, `TeamMoonPhaseChangeNotify` (named in the 7.2
+  name translation, no cmd id) and `TeamHexenzirkelChangeNotify`; and fields: the base
+  `meet_cond_list` and `expire_cond_list` of `ActivityCondStateChangeNotify`, which v72 lacks.
 - [11-19-2026] (22:27:48) Review of 048's client gadgets: the `init_euler_angles` evidence in
   `overrides.json` now says what the packets hold (y the heading, and in a few packets x and z a
   small pitch and roll), not "only y"; the mapping is unchanged. The 7.2 client's life rule for a

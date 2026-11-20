@@ -248,6 +248,47 @@ pub(crate) fn rebuild_talent(world: &mut World, avatar: Entity) {
     GrantedTalents::set(&mut talents, AbilitySource::Talent, sources.talents);
 }
 
+/// Official `getCurSkillDepotAbilitiesFromAbilityGroup`: the depot group's targets, in order.
+pub fn depot_abilities(tables: &AvatarTables, depot: SkillDepotId) -> Vec<AbilityHash> {
+    let Some(name) = tables
+        .skill_depots
+        .get(depot)
+        .map(|row| row.skill_depot_ability_group.as_str())
+        .filter(|name| !name.is_empty())
+    else {
+        return Vec::new();
+    };
+    let Some(group) = tables.ability_groups.get(name) else {
+        warn!(
+            "depot {} names ability group {name}, which the pack lacks",
+            depot.0
+        );
+        return Vec::new();
+    };
+
+    group
+        .target_abilities
+        .iter()
+        .map(|ability| AbilityHash::of(&ability.ability_name))
+        .collect()
+}
+
+/// `GrantedAbilities` is not saved: call it on obtain, on `Spawned` and on every depot change.
+pub(crate) fn rebuild_depot(world: &mut World, avatar: Entity) {
+    let Some(depot) = world
+        .get::<AvatarDepots>(avatar)
+        .map(|depots| depots.current)
+    else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let abilities = depot_abilities(data.avatar(), depot);
+
+    let mut entity = world.entity_mut(avatar);
+    let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+    GrantedAbilities::set(&mut granted, AbilitySource::SkillDepot, abilities);
+}
+
 /// Weapon base, sub stat and refinement props; artifact main and sub stats; active set bonuses.
 pub fn equip_props(pack: &ResourcePack, weapon: Option<&Weapon>, relics: &[&Reliquary]) -> PropMap {
     let mut props = PropMap::default();
@@ -384,8 +425,9 @@ mod tests {
     use crate::avatar::{AddNotify, ProudSkillId, TalentId, check_unlock_talent, unlock_talent};
     use crate::basic::props::{PlayerProp, set_prop};
     use crate::basic::testing::{
-        AQUILA_FAVONIA, CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, PASSIVE_ABILITY,
-        PROMOTE_PASSIVE_ABILITY, RELIC, RELIC_NECKLACE, RELIC_SET, TALENT_ABILITY, TALENTS,
+        AETHER, AETHER_DEPOT_ABILITY, AETHER_WIND_ABILITIES, AETHER_WIND_DEPOT, AQUILA_FAVONIA,
+        CONSTELLATION, GEM, Harness, NOW, OTHER_AVATAR, PASSIVE_ABILITY, PROMOTE_PASSIVE_ABILITY,
+        RELIC, RELIC_NECKLACE, RELIC_SET, TALENT_ABILITY, TALENTS,
     };
 
     fn value(props: &PropMap, prop: FightProp) -> f32 {
@@ -751,6 +793,67 @@ mod tests {
             AbilityHash::of(PASSIVE_ABILITY),
         ];
         assert_eq!(granted(world, avatar), abilities);
+    }
+
+    fn with_aether() -> (Harness, Entity) {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let reason = ActionReasonType::ADD_AVATAR;
+        crate::avatar::obtain(&mut harness.world, player, AETHER, reason, AddNotify::Skip);
+        let avatar = crate::avatar::by_id(&harness.world, player, AETHER).unwrap();
+        (harness, avatar)
+    }
+
+    fn hashes(names: &[&str]) -> Vec<AbilityHash> {
+        names.iter().map(|name| AbilityHash::of(name)).collect()
+    }
+
+    #[test]
+    fn depot_abilities_are_the_depot_group_s_targets_in_order() {
+        let harness = Harness::spawned();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let tables = data.avatar();
+
+        let wind = depot_abilities(tables, AETHER_WIND_DEPOT);
+        assert_eq!(wind, hashes(&AETHER_WIND_ABILITIES));
+        let missing_group = SkillDepotId(9002);
+        assert!(depot_abilities(tables, missing_group).is_empty());
+        let no_group = SkillDepotId(9003);
+        assert!(depot_abilities(tables, no_group).is_empty());
+        assert!(depot_abilities(tables, SkillDepotId(42)).is_empty());
+    }
+
+    #[test]
+    fn an_obtained_avatar_s_depot_group_is_in_the_skill_depot_source() {
+        let (harness, aether) = with_aether();
+
+        let common = hashes(&[AETHER_DEPOT_ABILITY]);
+        assert_eq!(granted(&harness.world, aether), common);
+    }
+
+    #[test]
+    fn a_depot_change_swaps_the_skill_depot_source() {
+        let (mut harness, aether) = with_aether();
+        let mut depots = harness.world.get::<AvatarDepots>(aether).unwrap().clone();
+        depots.current = AETHER_WIND_DEPOT;
+        harness.world.entity_mut(aether).insert(depots);
+
+        rebuild_depot(&mut harness.world, aether);
+
+        let wind = hashes(&AETHER_WIND_ABILITIES);
+        assert_eq!(granted(&harness.world, aether), wind);
+    }
+
+    #[test]
+    fn a_restored_avatar_s_depot_group_is_in_the_skill_depot_source() {
+        let (mut harness, _) = with_aether();
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+
+        let world = &restored.world;
+        let aether = crate::avatar::by_id(world, restored.player, AETHER).unwrap();
+        assert_eq!(granted(world, aether), hashes(&[AETHER_DEPOT_ABILITY]));
     }
 
     #[test]

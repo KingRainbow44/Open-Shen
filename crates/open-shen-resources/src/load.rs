@@ -6,7 +6,7 @@ use tracing::{info, warn};
 
 use crate::area::{
     Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, WatcherTables, WeaponTables,
+    MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
 };
 use crate::binout::ability::AbilityTables;
 use crate::config::ResourcesConfig;
@@ -28,6 +28,7 @@ pub struct ResourcePack {
     monster: Option<MonsterTables>,
     npc: Option<NpcTables>,
     dungeon: Option<DungeonTables>,
+    tower: Option<TowerTables>,
     ability: Option<AbilityTables>,
     drop: Option<DropTables>,
     quest: Option<QuestTables>,
@@ -60,6 +61,7 @@ impl ResourcePack {
             monster,
             npc,
             dungeon,
+            tower,
             ability,
             drop,
             quest,
@@ -77,6 +79,7 @@ impl ResourcePack {
             let monster = wants(Area::Monster).then(|| scope.spawn(|| MonsterTables::load(pack)));
             let npc = wants(Area::Npc).then(|| scope.spawn(|| NpcTables::load(pack)));
             let dungeon = wants(Area::Dungeon).then(|| scope.spawn(|| DungeonTables::load(pack)));
+            let tower = wants(Area::Tower).then(|| scope.spawn(|| TowerTables::load(pack)));
             let ability = wants(Area::Ability).then(|| scope.spawn(|| AbilityTables::load(pack)));
             let drop = wants(Area::Drop).then(|| scope.spawn(|| DropTables::load(pack)));
             let quest = wants(Area::Quest).then(|| scope.spawn(|| QuestTables::load(pack)));
@@ -93,6 +96,7 @@ impl ResourcePack {
                 join(monster),
                 join(npc),
                 join(dungeon),
+                join(tower),
                 join(ability),
                 join(drop),
                 join(quest),
@@ -113,6 +117,7 @@ impl ResourcePack {
             monster: collect(monster, &mut errors),
             npc: collect(npc, &mut errors),
             dungeon: collect(dungeon, &mut errors),
+            tower: collect(tower, &mut errors),
             ability: collect(ability, &mut errors),
             drop: collect(drop, &mut errors),
             quest: collect(quest, &mut errors),
@@ -153,6 +158,7 @@ impl ResourcePack {
             monster: None,
             npc: None,
             dungeon: None,
+            tower: None,
             ability: None,
             drop: None,
             quest: None,
@@ -196,6 +202,10 @@ impl ResourcePack {
 
     pub fn set_dungeon(&mut self, tables: DungeonTables) {
         self.dungeon = Some(tables);
+    }
+
+    pub fn set_tower(&mut self, tables: TowerTables) {
+        self.tower = Some(tables);
     }
 
     pub fn set_ability(&mut self, tables: AbilityTables) {
@@ -281,6 +291,12 @@ impl ResourcePack {
         self.dungeon
             .as_ref()
             .expect("dungeon tables requested at startup")
+    }
+
+    pub fn tower(&self) -> &TowerTables {
+        self.tower
+            .as_ref()
+            .expect("tower tables requested at startup")
     }
 
     pub fn ability(&self) -> &AbilityTables {
@@ -373,6 +389,9 @@ impl ResourcePack {
         }
         if let Some(dungeon) = &self.dungeon {
             counts.extend(dungeon.row_counts());
+        }
+        if let Some(tower) = &self.tower {
+            counts.extend(tower.row_counts());
         }
         if let Some(ability) = &self.ability {
             counts.extend(ability.row_counts());

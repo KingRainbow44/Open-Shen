@@ -5,15 +5,16 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
-    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
-    ConstValueRow, ConstValues, CountRange, CurveInfo, DropEntry, DropRow, DropTables,
-    EquipAffixRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp,
-    ItemUseTarget, LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable,
-    OpenStateCond, OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow,
-    PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow, ReliquaryLevelRow,
-    ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow, ResourcePack, SpecialFurnitureType, Table,
-    TalentMixin, TalentType, WeaponLevelRow, WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
+    AbilityGroup, AbilityGroupTable, AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow,
+    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
+    AvatarTalentRow, AvatarTraceEffectRow, ConstValueRow, ConstValues, CountRange, CurveInfo,
+    DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow, FurnitureRow,
+    InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget, LevelLockRow,
+    MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond, OpenStateCondType,
+    OpenStateRow, OverflowTransformRow, PlayerLevelRow, PropGrowCurve, ProudSkillRow, QualityType,
+    ReliquaryAffixRow, ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryRow, ReliquarySetRow,
+    ResourcePack, SpecialFurnitureType, Table, TalentMixin, TalentType, WeaponLevelRow,
+    WeaponPromoteRow, WeaponProp, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, DropId, ElementType, EquipType, FightProp, GadgetId, ItemCount, ItemId,
@@ -33,6 +34,12 @@ pub(crate) const UID: Uid = Uid(10001);
 pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const AETHER: AvatarId = AvatarId(10_000_005);
 pub(crate) const LUMINE: AvatarId = AvatarId(10_000_007);
+/// Aether's second depot, made up like 7.2's 504, with a depot group of its own.
+pub(crate) const AETHER_WIND_DEPOT: SkillDepotId = SkillDepotId(9004);
+/// The targets of Aether's depot groups, made up like 7.2's 501 and 504 groups.
+pub(crate) const AETHER_DEPOT_ABILITY: &str = "Test_PlayerBoy_ExtraAttack_Common";
+pub(crate) const AETHER_WIND_ABILITIES: [&str; 2] =
+    ["Test_PlayerBoy_ExtraAttack_Wind", "Test_Player_UziExplode"];
 /// Made up, as are the depot ids below.
 pub(crate) const OTHER_AVATAR: AvatarId = AvatarId(10_000_901);
 /// Made up, with an `initialWeapon` no weapon row has.
@@ -194,6 +201,7 @@ fn test_pack() -> ResourcePack {
         talents: Table::from_rows("talents", talent_rows()).unwrap(),
         open_configs: open_configs(),
         trace_effects: Table::from_rows("traces", trace_effect_rows()).unwrap(),
+        ability_groups: ability_groups(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -532,11 +540,12 @@ fn avatar_rows() -> Vec<AvatarRow> {
     ]
 }
 
-/// The travelers' depots are shaped like 7.2's 501: one skill, no energy skill.
+/// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.
 fn depot_rows() -> Vec<AvatarSkillDepotRow> {
-    let traveler = |id: u32, skill: u32| AvatarSkillDepotRow {
+    let traveler = |id: u32, skill: u32, group: &str| AvatarSkillDepotRow {
         id: SkillDepotId(id),
         skills: vec![SkillId(skill), SkillId(0), SkillId(0), SkillId(0)],
+        skill_depot_ability_group: group.to_owned(),
         ..Default::default()
     };
     let open = |proud_skill_group_id, need_avatar_promote_level| InherentProudSkillOpen {
@@ -552,7 +561,36 @@ fn depot_rows() -> Vec<AvatarSkillDepotRow> {
         inherent_proud_skill_opens: vec![open(9031, 0), open(9032, 1)],
         ..Default::default()
     };
-    vec![traveler(9001, 90011), traveler(9002, 90021), other]
+    vec![
+        traveler(9001, 90011, "Test_AbilityGroup_Boy_Common"),
+        traveler(9002, 90021, "Test_AbilityGroup_Girl_Fire"),
+        other,
+        traveler(AETHER_WIND_DEPOT.0, 90011, "Test_AbilityGroup_Boy_Wind"),
+    ]
+}
+
+fn ability_groups() -> AbilityGroupTable {
+    let group = |names: &[&str]| AbilityGroup {
+        target_type: "ABILITY_GROUP_TARGET_AVATAR".to_owned(),
+        target_abilities: names
+            .iter()
+            .map(|name| EntityAbility {
+                ability_name: (*name).to_owned(),
+                ..EntityAbility::default()
+            })
+            .collect(),
+    };
+    let file = [
+        (
+            "Test_AbilityGroup_Boy_Common".to_owned(),
+            group(&[AETHER_DEPOT_ABILITY]),
+        ),
+        (
+            "Test_AbilityGroup_Boy_Wind".to_owned(),
+            group(&AETHER_WIND_ABILITIES),
+        ),
+    ];
+    AbilityGroupTable::from_files(vec![file.into_iter().collect()])
 }
 
 fn skill_rows() -> Vec<AvatarSkillRow> {

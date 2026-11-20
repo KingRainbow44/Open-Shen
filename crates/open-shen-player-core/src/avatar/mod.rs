@@ -130,6 +130,7 @@ fn on_spawned(world: &mut World, player: Entity) {
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);
         props::rebuild_talent(world, avatar);
+        props::rebuild_depot(world, avatar);
         info::write_scene_info(world, avatar);
     }
     world.entity_mut(player).insert(roster);

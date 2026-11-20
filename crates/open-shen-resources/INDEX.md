@@ -15,18 +15,20 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   buff, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon level and furniture tables, the monster, env animal
-  gather, npc and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon and
+  gather, npc, dungeon, dungeon pass and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon and
   weather areas,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,
   `Server/DropMaterial.json` and the main and sub stat weight overlays, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
-  table (two forge update rows), two global watcher and two push tip rows; no copied game data.
+  table (two forge update rows), two global watcher and two push tip rows, a tower schedule with
+  three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row; no
+  copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene (weather areas and triggers included), avatar and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
-  personal line counts among them) with the quest accept seed, the 7.2 craft rows, the 7.2 global watcher and push tip rows), skipped
+  personal line counts among them) with the quest accept seed, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 tower rows), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.

@@ -799,6 +799,8 @@ spawn command to have entities to see):
   `VISION_LEVEL_HALF_REMOTE = 6` (`VISION_LEVEL_NUM = 7`). Its per level distance table holds five
   entries and returns a default past them, and the client carries no server grid width or range,
   so `VisionLevel` gains no variant yet and 046's `half_remote_level` stays.
+- [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
+  `079#vision-level-grid-widths-and-ranges`.
 - [11-19-2026] (22:20:02) From 048's client gadget review: `Visibility::AllBut { uid, level }`, a
   ranged visibility that skips one player, so a client gadget reaches every viewer but its creator.
 - [11-19-2026] (22:55:01) 048's second client gadget review: `Visibility::AllBut` is gone, since

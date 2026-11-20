@@ -38,6 +38,8 @@ pub enum ScenePointKind {
     PersonalSceneJumpPoint,
     DungeonEntry,
     DungeonExit,
+    DungeonWayPoint,
+    DungeonSlipRevivePoint,
     SceneBuildingPoint,
     SceneVehicleSummonPoint,
     /// Any `$type` the server does not implement, or none.
@@ -89,7 +91,9 @@ mod tests {
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
                   "type": "TOWER", "forbidSimpleUnlock": true},
-            "9": {"alias": "", "pos": {"z": 2.0}}
+            "9": {"alias": "", "pos": {"z": 2.0}},
+            "10": {"$type": "DungeonWayPoint", "tranPos": {"x": 3.0}, "unlocked": true},
+            "11": {"$type": "DungeonSlipRevivePoint"}
         },
         "IFNMLHIOCPN": {}
     }"#;
@@ -104,6 +108,17 @@ mod tests {
         );
         assert_eq!(points.get(PointId(7)).unwrap().kind, ScenePointKind::Other);
         assert_eq!(points.get(PointId(9)).unwrap().kind, ScenePointKind::Other);
+    }
+
+    #[test]
+    fn dungeon_way_and_slip_revive_points_read_their_own_kinds() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let way = points.get(PointId(10)).unwrap();
+        assert_eq!(way.kind, ScenePointKind::DungeonWayPoint);
+        assert_eq!(way.tran_pos, Vec3::new(3.0, 0.0, 0.0));
+        let slip = points.get(PointId(11)).unwrap();
+        assert_eq!(slip.kind, ScenePointKind::DungeonSlipRevivePoint);
     }
 
     #[test]

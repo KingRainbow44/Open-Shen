@@ -1,0 +1,309 @@
+//! Test-only tower tables and `Harness`: one restored player, three avatars, a tower pack.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{self, AddNotify};
+use open_shen_player_core::item;
+use open_shen_proto::Packet;
+use open_shen_proto::game::ActionReasonType;
+use open_shen_resources::{
+    AvatarRow, AvatarTables, DropTables, ItemTables, LocalTime, MaterialRow, OpenStateRow,
+    ResourcePack, RewardRow, Table, TowerFloorRow, TowerLevelRow, TowerRewardRow,
+    TowerScheduleDetail, TowerScheduleRow, TowerTables, WeaponRow, WeaponTables,
+};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC, inside `SCHEDULE`.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+/// 2026-10-16 to 11-16, `FLOOR_4` opening a week after `FLOOR_3`.
+pub(crate) const PREVIOUS_SCHEDULE: u32 = 1;
+/// 2026-11-16 to 12-16, both floors at once.
+pub(crate) const SCHEDULE: u32 = 2;
+pub(crate) const REWARD_GROUP: u32 = 2;
+
+pub(crate) const FLOOR_1: u32 = 901;
+pub(crate) const FLOOR_2: u32 = 902;
+pub(crate) const FLOOR_3: u32 = 911;
+pub(crate) const FLOOR_4: u32 = 912;
+pub(crate) const GROUP_1: u32 = 91;
+
+/// The reward group's star chests for floor index 3; `FLOOR_3`'s own row names others.
+pub(crate) const GROUP_STARS_3: RewardId = RewardId(8301);
+pub(crate) const GROUP_STARS_6: RewardId = RewardId(8302);
+pub(crate) const GROUP_STARS_9: RewardId = RewardId(8303);
+pub(crate) const FLOOR_STARS_3: RewardId = RewardId(8401);
+pub(crate) const FLOOR_STARS_6: RewardId = RewardId(8402);
+pub(crate) const GROUP_ROOM_1: RewardId = RewardId(8501);
+pub(crate) const FIRST_PASS: RewardId = RewardId(8601);
+
+pub(crate) const GEM: ItemId = ItemId(9001);
+
+pub(crate) const KEQING: AvatarId = AvatarId(10000901);
+pub(crate) const BENNETT: AvatarId = AvatarId(10000902);
+pub(crate) const XIANGLING: AvatarId = AvatarId(10000903);
+const BLADE: ItemId = ItemId(11901);
+
+pub(crate) fn at(text: &str) -> UnixMillis {
+    LocalTime::parse(text).unwrap().at_offset(0)
+}
+
+fn local(text: &str) -> LocalTime {
+    LocalTime::parse(text).unwrap()
+}
+
+fn detail(floors: &[u32], open: &str) -> TowerScheduleDetail {
+    TowerScheduleDetail {
+        floor_list: floors.to_vec(),
+        open_time: local(open),
+    }
+}
+
+/// `SCHEDULE`'s row; tests copy it under another id.
+pub(crate) fn schedule_row(schedule_id: u32) -> TowerScheduleRow {
+    TowerScheduleRow {
+        schedule_id,
+        entrance_floor_id: vec![FLOOR_1, FLOOR_2],
+        schedules: vec![detail(&[FLOOR_3, FLOOR_4], "2026-11-16 04:00:00")],
+        close_time: local("2026-12-16 03:59:59"),
+        reward_group: REWARD_GROUP,
+    }
+}
+
+fn floor(floor_id: u32, floor_index: u32, team_num: u32) -> TowerFloorRow {
+    TowerFloorRow {
+        floor_id,
+        floor_index,
+        level_group_id: floor_id - 810,
+        team_num,
+        unlock_star_count: 6,
+        ..TowerFloorRow::default()
+    }
+}
+
+fn levels(level_group_id: u32) -> [TowerLevelRow; 3] {
+    [1, 2, 3].map(|level_index| TowerLevelRow {
+        level_id: level_group_id * 100 + level_index,
+        level_group_id,
+        level_index,
+        first_pass_reward_id: FIRST_PASS,
+        ..TowerLevelRow::default()
+    })
+}
+
+pub(crate) fn tower_tables() -> TowerTables {
+    let previous = TowerScheduleRow {
+        schedule_id: PREVIOUS_SCHEDULE,
+        schedules: vec![
+            detail(&[FLOOR_3], "2026-10-16 04:00:00"),
+            detail(&[FLOOR_4], "2026-10-23 04:00:00"),
+        ],
+        close_time: local("2026-11-16 03:59:59"),
+        reward_group: 1,
+        ..schedule_row(PREVIOUS_SCHEDULE)
+    };
+    let floors = vec![
+        floor(FLOOR_1, 1, 1),
+        floor(FLOOR_2, 2, 2),
+        TowerFloorRow {
+            reward_id_three_stars: FLOOR_STARS_3,
+            reward_id_six_stars: FLOOR_STARS_6,
+            ..floor(FLOOR_3, 3, 2)
+        },
+        floor(FLOOR_4, 4, 2),
+    ];
+    let levels = [FLOOR_1, FLOOR_2, FLOOR_3, FLOOR_4]
+        .into_iter()
+        .flat_map(|floor_id| levels(floor_id - 810))
+        .collect();
+    let group = TowerRewardRow {
+        reward_group: REWARD_GROUP,
+        floor: 3,
+        reward_id_3_stars: GROUP_STARS_3,
+        reward_id_6_stars: GROUP_STARS_6,
+        reward_id_9_stars: GROUP_STARS_9,
+        reward_id_room: vec![GROUP_ROOM_1],
+    };
+    TowerTables {
+        schedules: Table::from_rows("schedules", vec![previous, schedule_row(SCHEDULE)]).unwrap(),
+        floors: Table::from_rows("floors", floors).unwrap(),
+        levels: Table::from_rows("levels", levels).unwrap(),
+        rewards: Table::from_rows("rewards", vec![group]).unwrap(),
+        ..TowerTables::default()
+    }
+}
+
+fn reward(reward_id: RewardId, count: u32) -> RewardRow {
+    RewardRow {
+        reward_id,
+        reward_item_list: vec![ItemCount { item: GEM, count }],
+    }
+}
+
+fn avatar_tables() -> AvatarTables {
+    let avatar = |id| AvatarRow {
+        id,
+        initial_weapon: BLADE,
+        ..AvatarRow::default()
+    };
+    let avatars = vec![avatar(KEQING), avatar(BENNETT), avatar(XIANGLING)];
+    AvatarTables {
+        avatars: Table::from_rows("avatars", avatars).unwrap(),
+        ..AvatarTables::default()
+    }
+}
+
+fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(avatar_tables());
+    let blade = WeaponRow {
+        id: BLADE,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![blade]).unwrap(),
+        ..WeaponTables::default()
+    });
+    let gem = MaterialRow {
+        id: GEM,
+        item_type: ItemType::Material,
+        stack_limit: 99_999,
+        ..MaterialRow::default()
+    };
+    pack.set_item(ItemTables {
+        materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        ..ItemTables::default()
+    });
+    let rewards = vec![
+        reward(GROUP_STARS_3, 1),
+        reward(GROUP_STARS_6, 10),
+        reward(GROUP_STARS_9, 100),
+        reward(FLOOR_STARS_3, 1000),
+        reward(FLOOR_STARS_6, 1000),
+    ];
+    pack.set_drops(DropTables {
+        rewards: Table::from_rows("rewards", rewards).unwrap(),
+        ..DropTables::default()
+    });
+    pack.set_tower(tower_tables());
+    pack
+}
+
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login with an empty save, three avatars, the login notifies dropped.
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        for avatar_id in [KEQING, BENNETT, XIANGLING] {
+            let reason = ActionReasonType::GM;
+            avatar::obtain(
+                &mut harness.world,
+                harness.player,
+                avatar_id,
+                reason,
+                AddNotify::Skip,
+            );
+        }
+        let player = harness.player;
+        harness
+            .registry
+            .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    /// Gives the pack a closed `OPEN_STATE` row; 7.2 has none, which reads as open.
+    pub fn close_tower(&mut self) {
+        let closed = OpenStateRow {
+            id: crate::OPEN_STATE.0,
+            ..OpenStateRow::default()
+        };
+        let mut pack = test_pack();
+        let mut avatars = avatar_tables();
+        avatars.open_states = Table::from_rows("open states", vec![closed]).unwrap();
+        pack.set_avatar(avatars);
+        self.world.resource_mut::<GameData>().0 = Arc::new(pack);
+    }
+
+    pub fn guid(&self, avatar_id: AvatarId) -> Guid {
+        let avatar = avatar::by_id(&self.world, self.player, avatar_id).unwrap();
+        self.world.get::<ObjectGuid>(avatar).unwrap().0
+    }
+
+    pub fn count(&self, item_id: ItemId) -> u32 {
+        item::count(&self.world, self.player, item_id)
+    }
+
+    pub fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    /// Moves the wall clock to `now` and fires the timers due by then.
+    pub fn advance_to(&mut self, now: UnixMillis) {
+        self.set_now(now);
+        fire_due(&mut self.world, &mut |_| {});
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// Every sent message of type `M`, decoded, in send order.
+    pub fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}
