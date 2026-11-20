@@ -30,8 +30,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/blueprint/mod.rs`: `start`: serves `blueprint.publish`, `blueprint.lookup` and
   `blueprint.delete` on partition 0.
 - `src/blueprint/service.rs`: `BlueprintService`: publish (a random free key, redrawn when taken,
-  deleted again when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`) and owner-only delete
-  over `BlobKind::Blueprint`, no cache.
+  deleted again, best effort, when its save fails), lookup (`HOME_BLUEPRINT_NOT_EXIST`) and
+  owner-only delete over `BlobKind::Blueprint`, no cache.
   - [ ] **In-game:** once the game glue sends blueprint calls, publish a home blueprint on
     account A and search its share code from account B; B sees A's layout in the preview.
 - `src/config.rs`: `[multi]` (`MultiConfig`: services, partitions, serve, cache idle, in-flight

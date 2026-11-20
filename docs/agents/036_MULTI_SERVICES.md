@@ -1198,16 +1198,21 @@ message DeleteBlueprintRsp { int32 retcode = 1; }
 - `publish` draws at most 8 keys; eight taken keys answer `HOME_BLUEPRINT_GEN_SHARE_CODE_FAIL`
   (9812), so a full or broken index never loops (agent). The 256 KiB cap is on `arrangement`.
 - A `publish` whose save fails with anything but `Stale` deletes its key, best effort, before
-  answering the failure: a lost reply may have stored a record whose code nobody was told (agent).
-- Official 3.4 (agent): the index lives in multiserver's activity service, in Redis, and a
-  missing code answers `HOME_BLUEPRINT_NOT_EXIST` (9803) there too. Its share code is the decimal
+  answering the failure: a lost reply may have stored a record whose code nobody was told. With
+  several dbgate instances the delete can overtake the lost save, so the record can still be left
+  (agent).
+- Official 3.4 (agent): the index lives in multiserver's activity service, in Redis. A search for
+  a missing or not-copyable code gets an empty brief list from multiserver, which the game sends
+  the client as `HOME_BLUEPRINT_SHARE_CODE_INVALID` (9802); searching one's own code is 9801, and
+  only the detail and update paths answer 9803. So 075 maps `Lookup`'s `HOME_BLUEPRINT_NOT_EXIST`
+  to 9802 on `HomeSearchBlueprintRsp`. Its share code is the decimal
   `(blueprint_guid_idx << 32) | uid`, the per-player index bumped by the game, so 10 to 20 digits
   and unique by construction; 9812 is the game's answer once word-filter regenerations pass
   `HomeBlueprintGenShareCodeRetryTimes`, not a key collision. Multi's ten-digit random `u32` code
   and its 8-draw 9812 are deliberate departures: the official code needs per-player game state
-  multi does not hold. The game answers `HOME_BLUEPRINT_SHARE_CODE_INVALID` (9802) for a code
-  that does not parse or carries a zero `guid_idx` before asking multi; that is 075's check
-  before `Lookup`.
+  multi does not hold. Before `Lookup`, 075 answers 9802 only for a code that does not parse as
+  multi's ten-digit `ShareCode`; official's zero-`guid_idx` check must not be ported, since every
+  multi code has a zero high dword.
 
 ### Subjects
 
@@ -1533,10 +1538,12 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   `multiserver/src/handler/offline_msg_handler.cpp`, `offline_op_handler.cpp` (two queues merged
   here); `multiserver/src/handler/activity_handler.cpp` (also the blueprint index:
   `onServerHomeSaveBlueprintDataReq`, `onServerHomeDeleteBlueprintDataReq`,
-  `onServerHomeGetBlueprintDetailDataReq`).
+  `onServerHomeGetBlueprintDetailDataReq`, `onServerHomeGetBlueprintBriefDataReq`: an empty list
+  for a missing code).
 - hk4e-sources: `hk4e_common/src/redis_op_home.cpp` (the blueprint records in Redis);
   `gameserver/src/home/home_blueprint/home_blueprint_comp.cpp` (`onSearchBlueprintReq`: 9802 for
-  a bad code); `gameserver/src/player/home/player_home_comp.cpp` (`getNextBlueprintGuid`,
+  a bad code, 9801 for one's own; `onServerHomeGetBlueprintBriefDataRsp`: 9802 for an empty or
+  not-copyable list); `gameserver/src/player/home/player_home_comp.cpp` (`getNextBlueprintGuid`,
   `handleCreateBlueprintReq`: the share code and its 9812).
 - hk4e-sources: `hk4e_proto/src/server_only/cmd_mail.server.pb.cc`, `cmd_social.server.pb.cc`,
   `cmd_offline_op.server.pb.cc`, `bin_common.server.pb.cc` (`MailBin`, `OfflineMsgBin`,
@@ -1780,3 +1787,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   share code shape, 9812 and 9802 with their References, and Metrics says per-subject failures
   are counted on the caller's broker only. The lost-reply publish test was seen failing first;
   the metric changes compute nothing and have no unit test. No in-game check added.
+- [11-19-2026] (22:40:00) Second metrics and blueprint review fixes: the official note now says a
+  search for a missing code reaches the client as 9802 (075 maps `HOME_BLUEPRINT_NOT_EXIST` to
+  it) and that the zero-`guid_idx` check must not be ported; the publish cleanup is recorded as
+  best effort, since with several dbgate instances the delete can overtake the lost save.
