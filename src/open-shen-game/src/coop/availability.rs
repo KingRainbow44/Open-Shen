@@ -2,12 +2,11 @@
 
 use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::{
-    Changed, Component, Entity, IntoScheduleConfigs, Phase, PlayerIndex, Registrar, World,
+    Changed, Component, Entity, IntoScheduleConfigs, Or, Phase, Registrar, World,
 };
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::{set_prop, set_prop_and_notify};
-use open_shen_player_quest::event::{ParentQuestStateChanged, QuestStateChanged};
-use open_shen_types::Uid;
+use open_shen_player_quest::state::QuestBook;
 use open_shen_world_scene::enter::ScenePresence;
 
 use super::judge::mp_mode_available;
@@ -15,10 +14,8 @@ use crate::login::burst::RANK_MP;
 
 pub(super) fn register(r: &mut Registrar) {
     r.login_notify(RANK_MP, notify_all);
-    r.on_event(on_quest_state);
-    r.on_event(on_parent_state);
     r.react(|schedule| {
-        schedule.add_systems(refresh_moved.in_set(Phase::Player));
+        schedule.add_systems(refresh_changed.in_set(Phase::Player));
     });
 }
 
@@ -44,109 +41,195 @@ fn refresh(world: &mut World, player: Entity) {
     set_prop(world, player, PlayerProp::IsMpModeAvailable, available);
 }
 
-fn refresh_uid(world: &mut World, uid: Uid) {
-    if let Some(player) = world.resource::<PlayerIndex>().get(uid) {
-        refresh(world, player);
-    }
-}
-
-fn on_quest_state(world: &mut World, changed: &QuestStateChanged) {
-    refresh_uid(world, changed.uid);
-}
-
-fn on_parent_state(world: &mut World, changed: &ParentQuestStateChanged) {
-    refresh_uid(world, changed.uid);
-}
-
-fn refresh_moved(world: &mut World, moved: &mut QueryState<Entity, Changed<ScenePresence>>) {
-    let moved: Vec<Entity> = moved.iter(world).collect();
-    for player in moved {
+/// Watches the book, not quest events: removing or rolling back a sub quest raises none.
+fn refresh_changed(
+    world: &mut World,
+    changed: &mut QueryState<Entity, Or<(Changed<ScenePresence>, Changed<QuestBook>)>>,
+) {
+    let changed: Vec<Entity> = changed.iter(world).collect();
+    for player in changed {
         refresh(world, player);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_ecs::prelude::{Outbox, Registry, SettleLimits};
+    use std::sync::Arc;
+
+    use open_shen_ecs::prelude::{GameData, Outbox, Registry, Schedule, SettleLimits, settle};
+    use open_shen_player_quest::state::QuestBook;
+    use open_shen_player_quest::{Gate, force_accept};
     use open_shen_proto::MessageKind;
     use open_shen_proto::game::PlayerPropNotify;
+    use open_shen_resources::{
+        MainQuestRow, QuestContent, QuestContentType, QuestTables, ResourcePack, SubQuestRow,
+        Table, TypeName,
+    };
+    use open_shen_types::{MainQuestId, QuestId};
     use open_shen_world_dungeon::def::DungeonKind;
     use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::coop::testing::{self, HOST, into_dungeon};
+    use crate::runtime::testing::{LEVEL, fixture_pack};
 
-    /// Every value of prop 10018 sent so far, one per `PlayerPropNotify` carrying it.
-    fn sent_availability(world: &mut World) -> Vec<i64> {
-        let id = PlayerProp::IsMpModeAvailable.id();
-        world
-            .resource_mut::<Outbox>()
-            .take()
-            .into_iter()
-            .filter(|sent| sent.packet.kind() == MessageKind::PlayerPropNotify)
-            .filter_map(|sent| {
-                let notify = PlayerPropNotify::try_from(sent.packet).unwrap();
-                notify.prop_map.get(&id).map(|value| value.val)
-            })
-            .collect()
+    const BLOCKING: QuestId = QuestId(90101);
+
+    /// One react schedule for the whole test: a fresh one sees every component as changed.
+    struct Host {
+        registry: Arc<Registry>,
+        world: World,
+        react: Schedule,
+        player: Entity,
     }
 
-    fn settle(world: &mut World, registry: &Registry) {
-        let mut react = registry.build_react();
-        let limits = SettleLimits::default();
-        open_shen_ecs::prelude::settle(world, registry.routes(), &mut react, limits);
+    impl Host {
+        fn placed(registry: Arc<Registry>, data: Option<ResourcePack>) -> Self {
+            let mut world = testing::world(&registry, HOST);
+            if let Some(data) = data {
+                world.insert_resource(GameData(Arc::new(data)));
+            }
+            let player = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+            let react = registry.build_react();
+
+            Self {
+                registry,
+                world,
+                react,
+                player,
+            }
+        }
+
+        fn logged_in() -> Self {
+            let mut host = Self::placed(testing::registry(), None);
+            host.login();
+            host
+        }
+
+        fn login(&mut self) {
+            self.registry.run_login_burst(&mut self.world, self.player);
+        }
+
+        fn settle(&mut self) {
+            let routes = self.registry.routes();
+            let limits = SettleLimits::default();
+            settle(&mut self.world, routes, &mut self.react, limits);
+        }
+
+        /// Every value of prop 10018 sent so far, one per `PlayerPropNotify` carrying it.
+        fn sent(&mut self) -> Vec<i64> {
+            let id = PlayerProp::IsMpModeAvailable.id();
+            self.world
+                .resource_mut::<Outbox>()
+                .take()
+                .into_iter()
+                .filter(|sent| sent.packet.kind() == MessageKind::PlayerPropNotify)
+                .filter_map(|sent| {
+                    let notify = PlayerPropNotify::try_from(sent.packet).unwrap();
+                    notify.prop_map.get(&id).map(|value| value.val)
+                })
+                .collect()
+        }
     }
 
-    fn logged_in() -> (std::sync::Arc<Registry>, World, Entity) {
-        let registry = testing::registry();
-        let mut world = testing::world(&registry, HOST);
-        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        registry.run_login_burst(&mut world, host);
-        (registry, world, host)
+    /// The fixture pack whose only quest, `BLOCKING`, carries `isMpBlock` and never finishes.
+    fn blocking_pack() -> ResourcePack {
+        let sub = SubQuestRow {
+            id: BLOCKING,
+            main: MainQuestId(901),
+            order: 1,
+            is_mp_block: true,
+            finish_cond: vec![QuestContent {
+                kind: TypeName::Known(QuestContentType::FinishPlot),
+                ..QuestContent::default()
+            }],
+            ..SubQuestRow::default()
+        };
+        let main = MainQuestRow {
+            id: MainQuestId(901),
+            ..MainQuestRow::default()
+        };
+        let quests = QuestTables::new(
+            Table::from_rows("mains", vec![main]).unwrap(),
+            Table::from_rows("subs", vec![sub]).unwrap(),
+            Table::default(),
+            Table::default(),
+        );
+        let mut pack = fixture_pack();
+        pack.set_quest(quests);
+
+        pack
+    }
+
+    fn with_quests() -> Arc<Registry> {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::login::plugin());
+        registrar.add(open_shen_player_quest::PLUGIN);
+        registrar.add(crate::coop::plugin());
+        registrar.add(crate::seam::PLUGIN);
+        registrar.persist(LEVEL);
+
+        Arc::new(registrar.finish().unwrap())
     }
 
     #[test]
     fn the_login_burst_sends_mp_mode_available() {
-        let (_, mut world, _) = logged_in();
-        assert_eq!(sent_availability(&mut world), [1]);
+        let mut host = Host::logged_in();
+        assert_eq!(host.sent(), [1]);
     }
 
     #[test]
     fn a_plot_dungeon_flips_mp_mode_off_and_leaving_flips_it_back() {
-        let (registry, mut world, host) = logged_in();
-        settle(&mut world, &registry);
-        sent_availability(&mut world);
-        let big_world = *world.get::<ScenePresence>(host).unwrap();
+        let mut host = Host::logged_in();
+        host.settle();
+        host.sent();
+        let big_world = *host.world.get::<ScenePresence>(host.player).unwrap();
 
-        into_dungeon(&mut world, host, DungeonKind::Plot);
-        settle(&mut world, &registry);
-        assert_eq!(sent_availability(&mut world), [0]);
+        into_dungeon(&mut host.world, host.player, DungeonKind::Plot);
+        host.settle();
+        assert_eq!(host.sent(), [0]);
 
-        world.entity_mut(host).insert(big_world);
-        settle(&mut world, &registry);
-        assert_eq!(sent_availability(&mut world), [1]);
+        host.world.entity_mut(host.player).insert(big_world);
+        host.settle();
+        assert_eq!(host.sent(), [1]);
     }
 
     #[test]
     fn nothing_is_sent_before_the_login_burst() {
-        let registry = testing::registry();
-        let mut world = testing::world(&registry, HOST);
-        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
-        settle(&mut world, &registry);
-        assert!(sent_availability(&mut world).is_empty());
+        let mut host = Host::placed(testing::registry(), None);
+        host.settle();
+        assert!(host.sent().is_empty());
 
-        registry.run_login_burst(&mut world, host);
-        assert_eq!(sent_availability(&mut world), [1]);
+        host.login();
+        assert_eq!(host.sent(), [1]);
+    }
+
+    #[test]
+    fn a_quest_dropped_from_the_book_without_an_event_flips_mp_mode_back() {
+        let mut host = Host::placed(with_quests(), Some(blocking_pack()));
+        host.login();
+        host.settle();
+        assert_eq!(host.sent(), [1]);
+
+        force_accept(&mut host.world, host.player, BLOCKING, Gate::Skip).unwrap();
+        host.settle();
+        assert_eq!(host.sent(), [0]);
+
+        host.world
+            .entity_mut(host.player)
+            .insert(QuestBook::default());
+        host.settle();
+        assert_eq!(host.sent(), [1]);
     }
 
     #[test]
     fn an_unchanged_availability_sends_no_notify() {
-        let (registry, mut world, host) = logged_in();
-        settle(&mut world, &registry);
-        assert_eq!(sent_availability(&mut world), [1]);
+        let mut host = Host::logged_in();
+        host.settle();
+        assert_eq!(host.sent(), [1]);
 
-        into_dungeon(&mut world, host, DungeonKind::Fight);
-        settle(&mut world, &registry);
-        assert!(sent_availability(&mut world).is_empty());
+        into_dungeon(&mut host.world, host.player, DungeonKind::Fight);
+        host.settle();
+        assert!(host.sent().is_empty());
     }
 }
