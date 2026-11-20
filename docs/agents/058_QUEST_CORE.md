@@ -128,6 +128,7 @@ pub struct QuestBook {
     pub(crate) parents: BTreeMap<MainQuestId, ParentQuest>,
     pub(crate) chapters: BTreeMap<ChapterId, Chapter>,
     pub(crate) global_vars: BTreeMap<u32, i32>,             // only values != the row default
+    pub(crate) dynamic_groups: BTreeMap<(SceneId, GroupId), DynamicGroupReg>,
 }
 
 pub struct SubQuest {
@@ -147,7 +148,7 @@ pub struct ParentQuest {
     pub children: BTreeMap<QuestId, QuestState>, // child_quest_state_list
     pub quest_vars: [i32; 5],                    // official ParentQuest ctor: always five
     pub quest_var_seq: u32,                      // bumped on every var write
-    pub time_vars: BTreeMap<u32, u32>,           // key -> unix second, keys 0 to 9
+    pub time_vars_secs: BTreeMap<u32, u32>,      // index -> unix time
     pub reward_index: u32,
     pub total_finish_count: u32,
     pub today_finish_count: u32,
@@ -161,6 +162,7 @@ pub struct ParentQuest {
 pub enum TeamLock { Free, Locked }
 pub struct Chapter { pub id: ChapterId, pub state: ChapterState, pub notified: Notified }
 pub enum Notified { No, Yes }
+pub struct DynamicGroupReg { pub suite: Option<u32>, pub by: QuestId }
 ```
 
 Rules (from `PlayerQuestComp`, `Quest`, `ParentQuest`):
@@ -309,8 +311,9 @@ finish removes it.
 
 ### Login and daily refresh
 
-- `PlayerPhase::Login`: start the time var check timer when a parent holds a time var. No
-  dynamic group registration is saved or re-pushed (official saves none, see 059's progress).
+- `PlayerPhase::Spawned`: re-push
+  `RegisterDynamicGroup` for every `dynamic_groups` entry (046 asks for this); schedule the
+  time-var timers.
 - `PlayerPhase::Login` (official `refreshQuestComp`, in this order): refresh every live quest's
   state-driven contents; roll back every unfinished parent whose current child has `isRewind`
   (official `tryRollbackAllParentQuest`, the checkpoint return players see after logging out
@@ -356,10 +359,10 @@ finish removes it.
   for a key with a row, re-runs the global var accepts and queues
   `QuestOp::Update(ContentEvent::GlobalVar)`
   (no `RefreshKey`; superseded by 059's slice A build).
-- Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars[key] = now`. Notify
-  `QuestUpdateQuestTimeVarNotify { time_var_map }` with `parent_quest_id` unset, as official.
-  Contents and conds `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` are re-checked by one 300 s
-  repeating wall-clock timer per player (official `onQuestTimeVarCheckTimer`), never stopped.
+- Time vars (`INIT_TIME_VAR`, `CLEAR_TIME_VAR`): `time_vars_secs[index] = now`. Notify
+  `QuestUpdateQuestTimeVarNotify { parent_quest_id, time_var_map }`. Contents and conds
+  `TIME_VAR_GT_EQ` and `TIME_VAR_PASS_DAY` are re-checked by one wall-clock timer per player set
+  to the earliest pending deadline (official `onQuestTimeVarCheckTimer`), and at login.
 
 ### Facts (`facts.rs`)
 
@@ -698,6 +701,7 @@ message QuestCompBin {
   repeated ParentQuestBin parents = 2;
   repeated ChapterBin chapters = 3;
   map<uint32, sint32> global_vars = 4;
+  repeated DynamicGroupBin dynamic_groups = 5;
 }
 message SubQuestBin {
   uint32 quest_id = 1; uint32 state = 2;
@@ -717,6 +721,8 @@ message InferencePageBin { uint32 page_id = 1; repeated InferenceWordBin words =
 message InferenceWordBin { uint32 word_id = 1; uint32 unlocked_by = 2; bool interpreted = 3;
                            bool associated = 4; bool submitted = 5; uint32 associated_with = 6; }
 message ChapterBin { uint32 chapter_id = 1; uint32 state = 2; bool notified = 3; }
+message DynamicGroupBin { uint32 scene_id = 1; uint32 group_id = 2; uint32 suite = 3;
+                          uint32 by_quest = 4; }
 ```
 
 Load rules (agent): a quest whose row no longer exists is dropped with `warn!` (a pack update
@@ -834,7 +840,7 @@ Unit tests:
 - `vars.rs`: `a_server_var_write_bumps_the_sequence_once`,
   `a_client_var_request_moves_neither_the_sequence_nor_the_client`,
   `an_unset_global_var_reads_its_row_default`,
-  `time_var.rs`'s `the_check_timer_accepts_quests_waiting_on_a_time_var_cond`.
+  `the_time_var_timer_targets_the_earliest_deadline`.
 - `gate.rs`: `a_main_quest_with_a_sub_quest_lacking_accept_data_is_blocked`,
   `an_unknown_type_name_blocks_and_is_named_in_the_reason`,
   `a_leaf_cond_blocks_only_when_its_plugin_is_absent`,
@@ -937,8 +943,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [x] `persist.rs` and `proto/save.proto`: round-trip tests, then the entry.
 - [x] `notify.rs` and the rank 700 burst hook; the `Login` hook and the `DailyRefresh` event
   subscriber.
-- [x] The time var check timer at login (059's `time_var.rs`); dynamic group re-registration
-  dropped, as official saves none.
+- [ ] The `Spawned` hook: dynamic group re-registration and the time-var timers (no
+  `QuestIndex`: 059 updates scan the live quests).
 - [x] `handlers.rs`: tests, then registration.
 - [ ] `scripts.rs` data types; the game crate's startup reader (task for 032's owner).
 - [x] Integration test `tests/quest_flow.rs`; record the in-game items; run the full gate.
@@ -1122,5 +1128,16 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
 - [11-20-2026] (06:57:55) Time vars built in 059's slice B (`time_var.rs`): saved in
   `ParentQuestBin.time_vars_secs` (field 6), sent in `ParentQuest.time_var_map`, checked by a 300 s
   repeating timer as official instead of a deadline timer. `QuestBook.dynamic_groups`,
-  `DynamicGroupBin` and the `Spawned` re-push are dropped: official saves no dynamic group
-  registration, matching 046's human ruling.
+  `DynamicGroupBin` and the `Spawned` re-push are not built: official `GroupsReplacementMgr`
+  keeps `reg_groups_map_` in memory only and `afterPlayerLogin` clears the saves of groups no
+  login registration re-registered, so only the begin execs a login rollback reruns register
+  again. Contract changes against the design above, for this plan's owner to fold in:
+  - `QuestBook` has no `dynamic_groups`, `DynamicGroupReg` and `DynamicGroupBin` do not exist,
+    and `QuestCompBin` field 5 is unused.
+  - `ParentQuest.time_vars_secs` is `time_vars` (key 0 to 9 to unix second); the notify leaves
+    `parent_quest_id` unset, as official.
+  - The `Spawned` hook item is replaced by a `Login` hook that starts the check timer when a
+    parent holds a time var; the timer repeats every 300 s and is never stopped, with a first
+    check as it starts (official `tryStartCheckQuestTimeVarTimer`), not a deadline timer.
+  - The `vars.rs` test `the_time_var_timer_targets_the_earliest_deadline` is replaced by
+    `time_var.rs`'s timer tests.
