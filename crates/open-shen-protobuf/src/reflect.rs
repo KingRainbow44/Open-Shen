@@ -13,7 +13,7 @@ use crate::entity_id;
 use crate::error::DecodeError;
 use crate::mask::Mask;
 use crate::unknown::UnknownFields;
-use crate::wire::{MAX_FIELD_NUMBER, WireType, tag, tag_field};
+use crate::wire::{CARRIER_FIELD, MAX_FIELD_NUMBER, WireType, tag, tag_field};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DescriptorSet {
@@ -193,6 +193,9 @@ fn encode_message(
     }
     if n.origin == 0 {
         encode_raw_origin(fields, m, out);
+        m.unknown_fields.encode_carried(out);
+    } else {
+        m.unknown_fields.encode_for(n.origin, out);
     }
 }
 
@@ -308,6 +311,11 @@ pub fn merge_dynamic(
             pending.origin = Some(origin);
             continue;
         }
+        let is_carrier = n.origin == 0 && number == CARRIER_FIELD;
+        if is_carrier && wire_type == WireType::LengthDelimited {
+            m.unknown_fields.merge_carried(r)?;
+            continue;
+        }
         let Some(index) = fields.iter().position(|field| field.number == number) else {
             r.read_unknown(tag, &mut m.unknown_fields)?;
             continue;
@@ -319,6 +327,9 @@ pub fn merge_dynamic(
         if !merge_field(n, fields, index, wire_type, &mut m.fields, r)? {
             r.read_unknown(tag, &mut m.unknown_fields)?;
         }
+    }
+    if n.origin != 0 {
+        m.unknown_fields.set_origin(n.origin);
     }
     keep_last_map_values(fields, &mut m.fields);
     if has_payload {
