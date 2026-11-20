@@ -259,22 +259,25 @@ pub(crate) fn unreserve(old: &str, target: &str) -> String {
             lock.package
         );
     };
-    let Some(at) = message
+    if !message.is_reserved(number) {
+        panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}");
+    }
+
+    message.reserved = message
         .reserved
         .iter()
-        .position(|(start, end)| (*start..=*end).contains(&number))
-    else {
-        panic!("{UNRESERVE_ENV}: {message_name} does not reserve {number}");
-    };
-
-    let (start, end) = message.reserved.remove(at);
-    if start < number {
-        message.reserved.push((start, number - 1));
-    }
-    if number < end {
-        message.reserved.push((number + 1, end));
-    }
+        .flat_map(|&(start, end)| {
+            if (start..=end).contains(&number) {
+                let below = (start < number).then(|| (start, number - 1));
+                [below, (number < end).then(|| (number + 1, end))]
+            } else {
+                [Some((start, end)), None]
+            }
+        })
+        .flatten()
+        .collect();
     message.reserved.sort_unstable();
+    message.reserved.dedup();
 
     lock.render()
 }
@@ -828,6 +831,15 @@ mod tests {
         assert_eq!(
             unreserve(&old, "open_shen.proto.Point.4"),
             with_point_line("  reserved 5-6\n")
+        );
+    }
+
+    #[test]
+    fn unreserve_splits_every_range_holding_the_number() {
+        let old = with_point_line("  reserved 4-6\n  reserved 4-7\n");
+        assert_eq!(
+            unreserve(&old, "open_shen.proto.Point.5"),
+            with_point_line("  reserved 4\n  reserved 6\n  reserved 6-7\n")
         );
     }
 
