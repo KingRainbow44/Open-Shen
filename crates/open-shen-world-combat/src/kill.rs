@@ -4,16 +4,20 @@ use std::collections::VecDeque;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::MotionState;
 use open_shen_resources::{ConstValues, KillSelfType};
 use open_shen_types::{EntityCategory, EntityId, Guid, PlayerDieType, Uid, UnixMillis};
 use open_shen_world_scene::entity::{EntityKind, PlayerOwned};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::team::{current_avatar, on_field};
 
 use crate::energy::zero_energy;
-use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, forced_die_type};
+use crate::hp::{HpChange, HpOutcome, HpReason, change_hp, die_info, forced_die_type};
+use crate::life::{is_alive, set_dead_keeping_hp};
 use crate::props::FightProps;
 use crate::props::notify::avatar_owner;
 use crate::satiation::reset_satiation;
+use crate::stamina::StaminaMotion;
 
 /// Official `clearDieCreatureRecord` forgets a death a second after it.
 const DIE_RECORD_LIFETIME: Duration = Duration::from_secs(1);
@@ -193,7 +197,40 @@ pub(crate) fn on_killed(world: &mut World, entity: Entity, change: &HpChange) {
         }
         zero_energy(world, entity);
         reset_satiation(world, entity);
+        if let Some(mut motion) = world.get_mut::<StaminaMotion>(entity) {
+            motion.state = MotionState::STANDBY;
+        }
     }
+}
+
+/// Official `allAvatarDie(PLAYER_DIE_DRAWN)`: each living field avatar dead with its HP kept.
+pub(crate) fn drown_team(world: &mut World, player: Entity) {
+    let current = current_avatar(world, player);
+    if current.is_none_or(|current| world.get::<InScene>(current).is_none()) {
+        return;
+    }
+    let living: Vec<Entity> = on_field(world, player)
+        .into_iter()
+        .filter(|avatar| is_alive(world, *avatar))
+        .collect();
+    if living.is_empty() {
+        return;
+    }
+
+    // Official's empty `ChangeHpContext` has reason `NONE`, which `HpReason` lacks.
+    let change = HpChange::new(0.0, HpReason::SubDrawn);
+    for avatar in living {
+        let info = die_info(world, avatar, &change);
+        if set_dead_keeping_hp(world, avatar, info).is_ok() {
+            on_killed(world, avatar, &change);
+        }
+    }
+
+    let last = LastDeath {
+        die_type: PlayerDieType::Drawn,
+        murderer: None,
+    };
+    world.entity_mut(player).insert(last);
 }
 
 /// Official `Creature::findOriginalPlayer`: up the gadget owners, then an owned uid or `ChildOf`.
@@ -583,6 +620,27 @@ mod tests {
             murderer: Some(monster),
         };
         assert_eq!(last, Some(expected));
+    }
+
+    #[test]
+    fn a_team_already_dead_is_not_drowned_twice() {
+        let mut scene = Scene::new();
+        let first = scene.avatar(props());
+        let second = scene.avatar_with(Guid::new(OWNER, 8), props());
+        scene.field(first, 0);
+        scene.field(second, 1);
+        for avatar in [first, second] {
+            kill(&mut scene.world, avatar, HpReason::SubMonster, None);
+        }
+        scene.events::<AvatarDied>();
+        scene.clear();
+
+        drown_team(&mut scene.world, scene.player);
+
+        assert!(scene.events::<AvatarDied>().is_empty());
+        assert!(scene.kinds().is_empty());
+        let last = scene.world.get::<LastDeath>(scene.player).unwrap();
+        assert_eq!(last.die_type, PlayerDieType::KillByMonster);
     }
 
     #[derive(Component)]

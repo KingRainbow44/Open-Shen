@@ -16,6 +16,7 @@ use open_shen_world_scene::ids::{InScene, entity_by_id};
 use open_shen_world_scene::invoke::{InvokeCtx, InvokeVerdict};
 use tracing::trace;
 
+use crate::kill::drown_team;
 use crate::life::is_alive;
 
 /// Official `procStaminaInTimer` runs on a 200 ms player timer.
@@ -183,6 +184,42 @@ pub fn change_stamina(
     new.cur_persist
 }
 
+/// Official `Avatar::changeStamina`: `change_stamina`, then the drown check for `avatar`.
+pub(crate) fn change_avatar_stamina(
+    world: &mut World,
+    player: Entity,
+    avatar: Entity,
+    delta: i32,
+    reason: StaminaReason,
+) -> StaminaValue {
+    let after = change_stamina(world, player, delta, reason);
+
+    let swimming = world
+        .get::<StaminaMotion>(avatar)
+        .is_some_and(|motion| is_swimming(motion.state));
+    let left = world.get::<Stamina>(player).map(|stamina| {
+        stamina
+            .cur_persist
+            .0
+            .saturating_add(stamina.cur_temporary.0)
+    });
+    if swimming && left == Some(0) {
+        drown_team(world, player);
+    }
+
+    after
+}
+
+fn is_swimming(state: MotionState) -> bool {
+    matches!(
+        state,
+        MotionState::SWIM_MOVE
+            | MotionState::SWIM_IDLE
+            | MotionState::SWIM_DASH
+            | MotionState::SWIM_JUMP
+    )
+}
+
 /// A GM write; no cost or recovery sets the temporary stamina, so nothing clamps it.
 pub fn set_temporary_stamina(world: &mut World, player: Entity, value: StaminaValue) {
     let Some(old) = world.get::<Stamina>(player).copied() else {
@@ -301,7 +338,7 @@ fn tick_avatar(world: &mut World, player: Entity, avatar: Entity) {
         }
         TickKind::SwimDash => {
             let cost = hundredths(costs.swim_dash_per_second * tick);
-            change_stamina(world, player, -cost, StaminaReason::Motion);
+            change_avatar_stamina(world, player, avatar, -cost, StaminaReason::Motion);
         }
         TickKind::Hold => {}
         TickKind::Recover => {
@@ -524,26 +561,26 @@ pub(crate) fn on_entity_move(
         .get::<Transform>(avatar)
         .map_or(Vec3::default(), |transform| transform.rot);
     let in_alert = in_monster_alert(world, ctx.player);
-    if let Some(cost) = motion_cost(
+    let cost = motion_cost(
         &prev,
         motion.state,
         cur_points,
         slope_angle(rot),
         &costs,
         in_alert,
-    ) {
+    );
+    if let Some(cost) = cost {
         next.state = cost.kept;
         next.last_sub = cost.last_sub;
-        if cost.delta != 0.0 {
-            change_stamina(
-                world,
-                ctx.player,
-                hundredths(cost.delta),
-                StaminaReason::Motion,
-            );
-        }
     }
     world.entity_mut(avatar).insert(next);
+
+    // Official keeps the new state first and charges even a zero cost: it runs the drown check.
+    if let Some(cost) = cost {
+        let delta = hundredths(cost.delta);
+        change_avatar_stamina(world, ctx.player, avatar, delta, StaminaReason::Motion);
+    }
+
     keep
 }
 
@@ -593,7 +630,13 @@ pub(crate) fn on_stamina_step(
         MotionState::SWIM_MOVE | MotionState::SWIM_IDLE | MotionState::SWIM_JUMP => costs.swim,
         _ => 0.0,
     };
-    change_stamina(world, ctx.player, -hundredths(cost), StaminaReason::Motion);
+    change_avatar_stamina(
+        world,
+        ctx.player,
+        avatar,
+        -hundredths(cost),
+        StaminaReason::Motion,
+    );
     rsp(Retcode::SUCC)
 }
 
@@ -601,10 +644,12 @@ pub(crate) fn on_stamina_step(
 mod tests {
     use open_shen_proto::game::{EntityMoveInfo, Vector};
     use open_shen_resources::ConstValueRow;
-    use open_shen_types::{FightProp, LifeState, PeerId};
+    use open_shen_types::{FightProp, Guid, LifeState, PeerId, PlayerDieType};
 
     use super::*;
+    use crate::kill::LastDeath;
     use crate::life::Life;
+    use crate::props::FightProps;
     use crate::props::testing::with_base;
     use crate::testing::{OWNER, Scene};
 
@@ -927,6 +972,81 @@ mod tests {
         let costs = StaminaCosts::default();
         let cost = hundredths(costs.climb_cost(slope_angle(Vec3::new(-40.0, 0.0, 0.0))));
         assert_eq!(current(&scene), stamina(5_000 - cost as u32, 0));
+    }
+
+    /// Two field avatars, the current one in `state` for both the scene and the stamina motion.
+    fn team_in(scene: &mut Scene, state: MotionState, start: Stamina) -> [Entity; 2] {
+        let current = player(scene, start, 10_000);
+        let guid = Guid::new(OWNER, 8);
+        let other = scene.avatar_with(guid, with_base(&[(FightProp::BaseHp, 100.0)]));
+        scene.field(current, 0);
+        scene.field(other, 1);
+
+        let kept = StaminaMotion {
+            state,
+            ..StaminaMotion::default()
+        };
+        scene
+            .world
+            .entity_mut(current)
+            .insert((motion(state), kept));
+        [current, other]
+    }
+
+    fn step(scene: &mut Scene) {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: scene.player,
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let req = SceneAvatarStaminaStepReq::default();
+        on_stamina_step(&mut scene.world, &ctx, req);
+    }
+
+    fn life(scene: &Scene, avatar: Entity) -> LifeState {
+        scene.world.get::<Life>(avatar).unwrap().state
+    }
+
+    #[test]
+    fn stamina_running_out_while_swimming_drowns_every_field_avatar() {
+        let mut scene = Scene::new();
+        let [fielded, other] = team_in(&mut scene, MotionState::SWIM_MOVE, stamina(300, 100));
+
+        step(&mut scene);
+
+        assert_eq!(current(&scene), stamina(0, 0));
+        for avatar in [fielded, other] {
+            assert_eq!(life(&scene, avatar), LifeState::Dead);
+            let hp = scene.world.get::<FightProps>(avatar).unwrap().cur_hp();
+            assert_eq!(hp, 100.0);
+        }
+        let last = scene.world.get::<LastDeath>(scene.player).unwrap();
+        assert_eq!(last.die_type, PlayerDieType::Drawn);
+        let kept = scene.world.get::<StaminaMotion>(fielded).unwrap();
+        assert_eq!(kept.state, MotionState::STANDBY);
+    }
+
+    #[test]
+    fn stamina_running_out_on_land_kills_nobody() {
+        let mut scene = Scene::new();
+        let [fielded, other] = team_in(&mut scene, MotionState::CLIMB, stamina(50, 0));
+
+        step(&mut scene);
+
+        assert_eq!(current(&scene), stamina(0, 0));
+        assert_eq!(life(&scene, fielded), LifeState::Alive);
+        assert_eq!(life(&scene, other), LifeState::Alive);
+    }
+
+    #[test]
+    fn swimming_in_with_no_stamina_drowns_at_once() {
+        let mut scene = Scene::new();
+        let [fielded, _] = team_in(&mut scene, MotionState::FLY, stamina(0, 0));
+
+        move_to(&mut scene, fielded, MotionState::SWIM_IDLE);
+
+        assert_eq!(life(&scene, fielded), LifeState::Dead);
     }
 
     #[test]

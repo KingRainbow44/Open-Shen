@@ -157,7 +157,7 @@ pub fn change_hp(world: &mut World, entity: Entity, change: HpChange) -> HpOutco
 const DIE_MOVE_SEQ_LEAD: u32 = 50;
 
 /// A fall carries the landing's seq, not official's previous one: world-scene stores it first.
-fn die_info(world: &World, entity: Entity, change: &HpChange) -> DieInfo {
+pub(crate) fn die_info(world: &World, entity: Entity, change: &HpChange) -> DieInfo {
     let last_seq = world
         .get::<Motion>(entity)
         .map_or(0, |motion| motion.last_reliable_seq);

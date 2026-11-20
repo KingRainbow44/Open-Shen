@@ -33,9 +33,6 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** once `SceneEntityDrownRsp` has a 7.2 cmd id (009), `tp` to Starfell Lake
     in scene 3 and lure a hilichurl into deep water; it plays its drown animation and
     disappears, and the gate log stops showing 1724 for it.
-  - [ ] **In-game:** once drowning kills the whole team, swim an avatar in deep water until stamina
-    runs out; the drown animation plays, the team loads back in at the shore, and the gate log
-    shows no repeated 1724.
 - `src/energy.rs`: `EnergyGain`, `FieldPosition`, `EnergyRatios`
   (`CONST_VALUE_ENERGY_RECHANGE_RATIO`), `ball_energy`, `energy_element`, `add_energy` (one avatar
   or the scene team), `item_energy` and `use_energy_item` (the `ITEM_USE_ADD_ELEM_ENERGY` and
@@ -108,13 +105,14 @@ elemental energy, in-scene stamina, server buffs and satiation.
   - [ ] **In-game:** fight a boss with a phase that cannot be killed before a scripted transition;
     its HP bar stops at the threshold during that phase and drops again after it.
 - `src/kill.rs`: `kill`, `on_killed` (after every killing `change_hp`), `CreatureDied`,
-  `AvatarDied`, `DieRecords` (a second, as official), `original_player` (up the gadget owners to
+  `AvatarDied`, `drown_team` (official `allAvatarDie(PLAYER_DIE_DRAWN)`: living field avatars
+  dead with HP kept, `LastDeath` `DRAWN`), `DieRecords` (a second, as official), `original_player` (up the gadget owners to
   the player, official `findOriginalPlayer`), `DieInvincible` and its
   window (`CONST_VALUE_DIE_INVINCIBLE_CONFIG`) on the player, `LastDeath` (die type and murderer
   of the player's last avatar death), `KillHooks` and `attacker_die_info` (official
   `getDieInfoFromAttacker`: a monster, else a gadget's owner), `attacker_reason` (official
   `getAttackerChangeHpReason`, `SubEnvir` for a `Lightning` gadget). An avatar's death zeroes
-  its energy and resets its satiation.
+  its energy, resets its satiation and sets its kept motion state back to `STANDBY`.
   - [ ] **In-game:** let an avatar with a full burst bar die, then revive it with a revive dish;
     its burst bar is empty, and stays empty after a relog.
   - [ ] **In-game:** let the whole team die, revive at a statue; for about five seconds after the
@@ -198,12 +196,12 @@ elemental energy, in-scene stamina, server buffs and satiation.
     avatar revives at a statue/waypoint.
   - [ ] **In-game:** let the whole team die to monsters and press revive; after the loading screen
     every avatar stands with about a third of its max HP.
-  - [ ] **In-game:** once drowning kills the whole team, drown with a full-HP team; after the
-    loading screen the team stands back at the shore, each avatar a tenth of its max HP down.
-  - [ ] **In-game:** once drowning kills the whole team, drown it with the current avatar at or
-    below a tenth of its max HP and another above; the living one loads in as the current avatar.
-  - [ ] **In-game:** once drowning kills the whole team, swim until stamina runs out and drown;
-    after the loading screen the stamina wheel is about a third full, not empty.
+  - [ ] **In-game:** drown with a full-HP team; after the loading screen the team stands back at
+    the shore, each avatar a tenth of its max HP down.
+  - [ ] **In-game:** drown with the current avatar at or below a tenth of its max HP and another
+    above; the living one loads in as the current avatar.
+  - [ ] **In-game:** swim until stamina runs out and drown; after the loading screen the stamina
+    wheel is about a third full, not empty.
 - `src/satiation.rs`: `Satiation`, `SatiationParams` (`CONST_VALUE_SATIATION_PARAM`), official
   `refresh`, `is_full` and `add`, `satiation_full`, `add_satiation` (props 1003 and 1004, then
   `AvatarSatiationDataNotify`), `reset_satiation`, `start_decay_on_entry` (the
@@ -216,11 +214,15 @@ elemental energy, in-scene stamina, server buffs and satiation.
 - `src/stamina.rs`: `StaminaRecovery`, `StaminaMotion`, `StaminaCosts`, `StaminaHooks` (the
   monster alert that picks the dash cost slot), `change_stamina`,
   `set_limit`, `set_temporary_stamina` (the console's GM write), the 200 ms drain and recovery timer, the `ENTITY_MOVE` motion costs and the
-  `SceneAvatarStaminaStepReq` handler.
+  `SceneAvatarStaminaStepReq` handler. `change_avatar_stamina` (official `Avatar::changeStamina`,
+  for the motion change, swim dash tick and step costs) drowns the team (`drown_team`) when a
+  swimming avatar's stamina reaches zero.
   - [ ] **In-game:** sprint until stamina runs low, then stand still; the stamina wheel drains
     while sprinting, waits about 1.5 s, then refills, and is never corrected by a jump.
   - [ ] **In-game:** climb a cliff and swim across a lake; the wheel drains while climbing and
     swimming and refills on land.
   - [ ] **In-game:** sprint until the wheel is half empty and log out at once; after logging back
     in the wheel starts from the same value.
+  - [ ] **In-game:** swim an avatar in deep water until stamina runs out; the drown animation
+    plays, the team loads back in at the shore, and the gate log shows no repeated 1724.
 - `src/testing.rs`: Test harness: one scene, its owner viewing it, creatures placed by hand.
