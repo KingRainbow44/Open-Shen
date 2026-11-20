@@ -612,7 +612,7 @@ fn apply(
     }
 }
 
-/// Official `autoUseItem`: ops run once; reported, used up to its stack limit, never stored.
+/// Official `autoUseItem`, minus the bag: up to `use_count` is used and the rest is lost.
 fn use_on_gain(
     world: &mut World,
     player: Entity,
@@ -642,12 +642,18 @@ fn use_on_gain(
     }
 
     let used = row.map_or(count, |row| use_count(row, count));
+    if count > used {
+        let lost = count - used;
+        warn!("{lost} of item {item} lost: official `autoUseItem` stores the unused remainder");
+        report.lost.push(ItemCount { item, count: lost });
+    }
+
     let event = PlayerEventKind::ItemUsed { item, count: used };
     emit_player(world, player, event);
 
     report.obtained.push(ObtainedItem {
         item_id: item,
-        count,
+        count: used,
         guid: None,
         new: false,
         by_overflow_transform: false,
@@ -1717,9 +1723,15 @@ mod tests {
         let mut harness = Harness::spawned();
         let player = harness.player;
 
-        give(&mut harness, &[(OTHER_CARD, 2)]);
+        let report = give(&mut harness, &[(OTHER_CARD, 2)]);
         harness.settle();
 
+        assert_eq!(report.lost, items(&[(OTHER_CARD, 1)]));
+        let card = report
+            .obtained
+            .iter()
+            .find(|line| line.item_id == OTHER_CARD);
+        assert_eq!(card.map(|line| line.count), Some(1));
         assert_eq!(crate::avatar::count(&harness.world, player), 1);
         assert_eq!(count(&harness.world, player, CONSTELLATION), 0);
         let used = PlayerEventKind::ItemUsed {
@@ -1732,9 +1744,10 @@ mod tests {
     #[test]
     fn a_use_on_gain_item_is_reported_used_up_to_its_stack_limit() {
         let mut harness = Harness::spawned();
-        give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
+        let report = give(&mut harness, &[(PICTURE_ITEM, 1_001)]);
         harness.settle();
 
+        assert_eq!(report.lost, items(&[(PICTURE_ITEM, 1)]));
         let used = PlayerEventKind::ItemUsed {
             item: PICTURE_ITEM,
             count: 1_000,
