@@ -141,7 +141,9 @@ impl ResourcePack {
             _ => 0,
         };
         if cycles > 0 {
-            warn!("resources: {cycles} drop rows close a cycle, which official refuses to load");
+            warn!(
+                "resources: {cycles} drop or chest material ids close a cycle, which official refuses to load"
+            );
         }
         let counts = resources.row_counts();
         info!(

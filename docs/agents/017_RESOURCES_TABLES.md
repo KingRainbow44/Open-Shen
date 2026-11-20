@@ -705,8 +705,9 @@ pub enum CountRange { Fixed(u32), Uniform(u32, u32), Fractional { floor: u32, up
    nothing.
 6. More than 999 queue pops, or a queue longer than 999, stops the roll and keeps what was
    gathered (`warn!`); this is also what ends a cycle at runtime. A cycle in the table is counted
-   by 016's validation (`drop::cycles`, logged at `warn!`) and fails `validate --strict` (018),
-   since the official loader refuses one (`checkIsDropTreeHasLoop`). The walk is official's: an
+   by 016's validation (`drop::cycles`, logged at `warn!` when both the Drop and Item areas
+   load) and fails `validate --strict` (018), since the official loader refuses one
+   (`checkIsDropTreeHasLoop`). The walk is official's: an
    id with a material row is followed only through each `ITEM_USE_OPEN_RANDOM_CHEST` use's first
    param, checked before the drop rows, and a drop row only through entries with a nonzero weight
    and maximum count (a decimal count's maximum is its floor plus one). `dangling_references`
