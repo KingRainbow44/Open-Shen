@@ -1,8 +1,10 @@
-//! The game's side of multi: `ServerCalls`, multi's pushes and the mail glue.
+//! The game's side of multi: `ServerCalls`, multi's pushes, the mail and social glue.
 
 pub(crate) mod mail;
 pub(crate) mod mailbox;
 pub(crate) mod push;
+#[cfg(feature = "feature-social")]
+pub(crate) mod social;
 
 use std::future::Future;
 
@@ -75,13 +77,38 @@ impl ServerCalls {
         rpc: &PartitionRpc<Q, R>,
         request: &Q,
     ) -> Result<R, String> {
-        let partition = partition_of(&self.broker, owner).await?;
+        self.request_as(owner, owner, rpc, request).await
+    }
+
+    /// `request` to the partition that owns `owner`, as `caller`'s context.
+    pub(crate) async fn request_as<Q: Message, R: Message>(
+        &self,
+        caller: Uid,
+        owner: Uid,
+        rpc: &PartitionRpc<Q, R>,
+        request: &Q,
+    ) -> Result<R, String> {
+        let context = Context::for_player(caller);
+        let partition = partition_of(&self.broker, owner, &context).await?;
         let route = self.broker.route_part(rpc, partition.0);
-        let reply = self
-            .broker
-            .request(&route, request, &Context::for_player(owner))
-            .await;
+        let reply = self.broker.request(&route, request, &context).await;
         reply.map_err(|error| error.to_string())
+    }
+
+    /// `message` on `topic` of the partition that owns `owner`, as `caller`'s context.
+    #[cfg(feature = "feature-social")]
+    pub(crate) async fn publish<M: Message>(
+        &self,
+        caller: Uid,
+        owner: Uid,
+        topic: &open_shen_transport::PartitionTopic<M>,
+        message: &M,
+    ) -> Result<(), String> {
+        let context = Context::for_player(caller);
+        let partition = partition_of(&self.broker, owner, &context).await?;
+        let route = self.broker.topic_part(topic, partition.0);
+        let sent = self.broker.publish(&route, message, &context).await;
+        sent.map_err(|error| error.to_string())
     }
 }
 
@@ -91,15 +118,13 @@ pub(crate) fn calls(world: &World) -> ServerCalls {
 }
 
 /// `uid`'s partition, from the count the region's multis register with node.
-async fn partition_of(broker: &Broker, uid: Uid) -> Result<Partition, String> {
+async fn partition_of(broker: &Broker, uid: Uid, context: &Context) -> Result<Partition, String> {
     let request = ListServersReq {
         kind: u32::from(ServiceKind::Multi as u8),
         ..ListServersReq::default()
     };
     let route = broker.route(&node::SERVER_LIST);
-    let listed = broker
-        .request(&route, &request, &Context::for_player(uid))
-        .await;
+    let listed = broker.request(&route, &request, context).await;
     let rsp = listed.map_err(|error| format!("node did not list the multis: {error}"))?;
     if rsp.retcode != Retcode::SUCC.0 {
         return Err(format!("node answered retcode {}", rsp.retcode));

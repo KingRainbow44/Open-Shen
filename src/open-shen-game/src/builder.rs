@@ -17,6 +17,7 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_world_combat::PLUGIN,
         open_shen_world_group::PLUGIN,
         open_shen_world_gadget::PLUGIN,
+        open_shen_world_dungeon::PLUGIN,
         open_shen_script::PLUGIN,
         #[cfg(feature = "script-world-ability")]
         open_shen_script_world_ability::PLUGIN,
@@ -32,6 +33,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_feature_mail::PLUGIN,
         #[cfg(feature = "feature-social")]
         open_shen_feature_social::PLUGIN,
+        #[cfg(feature = "feature-tower")]
+        open_shen_feature_tower::PLUGIN,
     ]
 }
 

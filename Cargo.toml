@@ -36,6 +36,7 @@ open-shen-ecs = { path = "crates/open-shen-ecs" }
 open-shen-feature-craft = { path = "crates/open-shen-feature-craft" }
 open-shen-feature-mail = { path = "crates/open-shen-feature-mail" }
 open-shen-feature-social = { path = "crates/open-shen-feature-social" }
+open-shen-feature-tower = { path = "crates/open-shen-feature-tower" }
 open-shen-game = { path = "src/open-shen-game" }
 open-shen-gate = { path = "src/open-shen-gate" }
 open-shen-kcp = { path = "crates/open-shen-kcp" }
@@ -61,6 +62,7 @@ open-shen-transport = { path = "crates/open-shen-transport" }
 open-shen-types = { path = "crates/open-shen-types" }
 open-shen-world-ability = { path = "crates/open-shen-world-ability" }
 open-shen-world-combat = { path = "crates/open-shen-world-combat" }
+open-shen-world-dungeon = { path = "crates/open-shen-world-dungeon" }
 open-shen-world-gadget = { path = "crates/open-shen-world-gadget" }
 open-shen-world-group = { path = "crates/open-shen-world-group" }
 open-shen-world-scene = { path = "crates/open-shen-world-scene" }

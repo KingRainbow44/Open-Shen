@@ -5,7 +5,7 @@ use open_shen_feature_mail::cache::MailboxCache;
 use open_shen_feature_mail::reply;
 use open_shen_proto::game::MailData;
 use open_shen_transport::catalogue::game;
-use open_shen_transport::proto::{NewMailNotify, SocialPushNotify, social_push_notify};
+use open_shen_transport::proto::{NewMailNotify, SocialPushNotify};
 use open_shen_transport::{BrokerError, Delivery};
 use open_shen_types::Uid;
 use tokio::task::JoinHandle;
@@ -35,7 +35,7 @@ pub(crate) async fn start(
                 () = stop.cancelled() => break,
                 Some(push) = mails.next() => on_new_mail(&env, push.message),
                 Some(_) = globals.next() => on_global_mail(&env),
-                Some(push) = socials.next() => on_social_push(push.message),
+                Some(push) = socials.next() => on_social_push(&env, push.message),
             }
         }
     }))
@@ -77,8 +77,46 @@ fn on_global_mail(env: &RuntimeEnv) {
     });
 }
 
-/// Feature-social has no receiving hook yet, so each push is dropped here.
-fn on_social_push(notify: SocialPushNotify) {
+#[cfg(feature = "feature-social")]
+fn on_social_push(env: &RuntimeEnv, notify: SocialPushNotify) {
+    let uid = Uid(notify.uid);
+    let Some(push) = notify.push.and_then(super::social::social_push) else {
+        return debug!("empty social push for {uid} dropped");
+    };
+    let Some(world) = env.login.locator.world_of(uid) else {
+        return debug!("social push for {uid}, who is not here, skipped");
+    };
+
+    env.login.spawn(async move {
+        let ran = world
+            .run(move |cx| deliver_social(cx.world, uid, push))
+            .await;
+        if let Err(error) = ran {
+            debug!("social push for {uid} skipped: {error}");
+        }
+    });
+}
+
+/// Without a cache the player's spawn fetch is still to come, and will read the change itself.
+#[cfg(feature = "feature-social")]
+fn deliver_social(world: &mut World, uid: Uid, push: open_shen_feature_social::call::SocialPush) {
+    use open_shen_feature_social::cache::SocialCache;
+
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return debug!("social push for {uid}, who left, skipped");
+    };
+    if world.get::<SocialCache>(player).is_none() {
+        return;
+    }
+
+    open_shen_feature_social::call::on_social_push(world, player, push);
+}
+
+/// Without the social feature nothing receives a push, so each is dropped here.
+#[cfg(not(feature = "feature-social"))]
+fn on_social_push(_: &RuntimeEnv, notify: SocialPushNotify) {
+    use open_shen_transport::proto::social_push_notify;
+
     let arm = match notify.push {
         Some(social_push_notify::Push::Asked(_)) => "asked",
         Some(social_push_notify::Push::Added(_)) => "added",
@@ -109,7 +147,7 @@ mod tests {
     use open_shen_ecs::prelude::{PlayerIndex, Plugin, Registrar, Registry};
     use open_shen_feature_mail::cache::MailboxCache;
     use open_shen_proto::{MessageKind, Packet};
-    use open_shen_transport::proto::FriendAsked;
+    use open_shen_transport::proto::{FriendAsked, social_push_notify};
 
     use super::*;
     use crate::config::LoginSaveConfig;
@@ -279,6 +317,46 @@ mod tests {
         multi.push_mail(new_mail(UID, 9)).await;
 
         lands(&harness, 9).await;
+        harness.shutdown().await;
+    }
+
+    #[cfg(feature = "feature-social")]
+    #[tokio::test(start_paused = true)]
+    async fn a_social_push_reaches_the_social_cache_of_a_player_here() {
+        use open_shen_feature_social::cache::{SocialCache, is_friend};
+        use open_shen_transport::proto::FriendAdded;
+
+        let (harness, multi, _pushes) = logged_in().await;
+        let befriended = |cx: &mut WorldCx<'_>| {
+            let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+            is_friend(cx.world, player, Uid(OTHER))
+        };
+        harness
+            .world(UID)
+            .run(|cx| {
+                let player = cx.world.resource::<PlayerIndex>().get(Uid(UID)).unwrap();
+                cx.world.entity_mut(player).insert(SocialCache::default());
+            })
+            .await
+            .unwrap();
+        let added = FriendAdded {
+            uid: OTHER,
+            ..FriendAdded::default()
+        };
+        let push = SocialPushNotify {
+            uid: UID,
+            push: Some(social_push_notify::Push::Added(added)),
+            ..SocialPushNotify::default()
+        };
+
+        multi.push_social(push).await;
+
+        within(async {
+            while !harness.world(UID).run(befriended).await.unwrap() {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+        })
+        .await;
         harness.shutdown().await;
     }
 

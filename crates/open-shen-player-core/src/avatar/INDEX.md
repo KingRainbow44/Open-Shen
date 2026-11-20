@@ -61,7 +61,9 @@ the avatar save part and the avatar login notifies.
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
   `rebuild_talent` (unlocked talents then inherent proud skills: `addProps` into
   `PropSources::Talent`, `AddAbility` hashes into `GrantedAbilities`, open configs with `paramList`
-  into `GrantedTalents`), `fight_prop_map` totals (the `Ability` source reaches only max HP and
+  into `GrantedTalents`), `depot_abilities` and `rebuild_depot` (the current depot's
+  `skillDepotAbilityGroup` targets into `GrantedAbilities` under `SkillDepot`, official
+  `getCurSkillDepotAbilitiesFromAbilityGroup`), `fight_prop_map` totals (the `Ability` source reaches only max HP and
   max energy, as official).
   - [ ] **In-game:** in co-op, the host stands in Bennett's burst field while the guest joins,
     which resends the team's `AvatarInfo`, then opens the attributes page; ATK shows the unbuffed

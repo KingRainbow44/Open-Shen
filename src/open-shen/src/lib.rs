@@ -25,6 +25,8 @@ pub mod feature {
     pub use open_shen_feature_mail as mail;
     #[cfg(feature = "feature-social")]
     pub use open_shen_feature_social as social;
+    #[cfg(feature = "feature-tower")]
+    pub use open_shen_feature_tower as tower;
 }
 
 pub mod servers {

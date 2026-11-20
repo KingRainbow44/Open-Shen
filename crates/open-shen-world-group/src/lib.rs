@@ -42,7 +42,7 @@ pub use dynamic::{
     unregister_dynamic_group,
 };
 pub use error::GroupError;
-pub use persist::{GroupSeeds, load_instance_groups, snapshot_groups};
+pub use persist::{GroupSeeds, load_instance_groups, reset_instance_groups, snapshot_groups};
 pub use records::group_cleared;
 pub use suite::{
     add_extra_flow_suite, add_extra_suite, go_back_suite, go_to_flow_suite, go_to_suite,

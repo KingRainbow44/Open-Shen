@@ -97,7 +97,7 @@ pub(crate) fn record(world: &mut World, player: Entity, from: Uid, to: Uid, text
     send(world, Recipient::Player(viewer), notify);
 }
 
-fn seconds(now: UnixMillis) -> u32 {
+pub(crate) fn seconds(now: UnixMillis) -> u32 {
     u32::try_from(now.0 / 1000).unwrap_or(u32::MAX)
 }
 

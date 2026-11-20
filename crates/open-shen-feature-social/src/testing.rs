@@ -1,0 +1,105 @@
+//! Test-only helpers: the calls a handler pushed, a filled cache, briefs and the packets sent.
+
+use open_shen_common::proto::PlayerBrief;
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Packet;
+use open_shen_types::{ClientSeq, Uid};
+
+use crate::cache::{CacheState, SocialCache};
+use crate::call::{BriefEntry, SocialCall};
+use crate::contact::ContactMessage;
+use crate::contact::tests::UID;
+
+#[derive(Resource, Default)]
+struct Captured {
+    calls: Vec<SocialCall>,
+    messages: Vec<ContactMessage>,
+}
+
+const CAPTURE: Plugin = Plugin {
+    name: "test-capture",
+    api: 1,
+    build: |r| {
+        r.on_intent::<SocialCall>(|world, call| {
+            world.get_resource_or_init::<Captured>().calls.push(call);
+        });
+        r.on_intent::<ContactMessage>(|world, message| {
+            world
+                .get_resource_or_init::<Captured>()
+                .messages
+                .push(message);
+        });
+    },
+};
+
+fn settled(world: &mut World) -> Captured {
+    let mut registrar = Registrar::new();
+    registrar.add(CAPTURE);
+    let registry = registrar.finish().unwrap();
+    let limits = SettleLimits::default();
+    settle(world, registry.routes(), &mut Schedule::default(), limits);
+    world.remove_resource::<Captured>().unwrap_or_default()
+}
+
+/// The `SocialCall`s pushed since the last settle, in order.
+pub(crate) fn calls(world: &mut World) -> Vec<SocialCall> {
+    settled(world).calls
+}
+
+/// The `SocialCall`s and `ContactMessage`s pushed since the last settle.
+pub(crate) fn calls_and_messages(world: &mut World) -> (Vec<SocialCall>, Vec<ContactMessage>) {
+    let captured = settled(world);
+    (captured.calls, captured.messages)
+}
+
+pub(crate) fn ctx(player: Entity) -> HandlerCtx {
+    HandlerCtx {
+        uid: UID,
+        player,
+        client_seq: ClientSeq(7),
+        sent_ms: None,
+    }
+}
+
+pub(crate) fn ready(world: &mut World, player: Entity, friends: &[u32], asks: &[u32]) {
+    let cache = SocialCache {
+        state: CacheState::Ready,
+        friends: friends.iter().copied().map(Uid).collect(),
+        asks: asks.iter().copied().map(Uid).collect(),
+        ..SocialCache::default()
+    };
+    world.entity_mut(player).insert(cache);
+}
+
+pub(crate) fn packets(world: &mut World) -> Vec<Packet> {
+    let sent = world.resource_mut::<Outbox>().take();
+    sent.into_iter().map(|sent| sent.packet).collect()
+}
+
+pub(crate) fn player_brief(uid: u32, nickname: &str) -> PlayerBrief {
+    PlayerBrief {
+        uid,
+        nickname: nickname.to_owned(),
+        level: 30,
+        ..PlayerBrief::default()
+    }
+}
+
+pub(crate) fn entry(uid: u32, nickname: &str, friend: bool) -> BriefEntry {
+    BriefEntry {
+        brief: player_brief(uid, nickname),
+        online: true,
+        friend,
+        ..BriefEntry::default()
+    }
+}
+
+/// The one packet sent since the last take.
+pub(crate) fn only(world: &mut World) -> Packet {
+    only_of(packets(world))
+}
+
+pub(crate) fn only_of(packets: Vec<Packet>) -> Packet {
+    let [packet] = <[Packet; 1]>::try_from(packets).expect("exactly one packet");
+    packet
+}

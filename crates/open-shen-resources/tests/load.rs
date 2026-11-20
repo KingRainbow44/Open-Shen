@@ -7,7 +7,7 @@ use std::time::Instant;
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalEntity, Area, BuffStackType, CombatProperty,
     CookFoodType, CountRange, DropEntry, DynamicFloat, GivingMethod, ItemUseOp, ItemUseTarget,
-    Lang, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
+    Lang, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
     OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, QualityType,
     QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType, ResourcePack,
     ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType,
@@ -15,9 +15,10 @@ use open_shen_resources::{
     WorldAreaType, key_hash,
 };
 use open_shen_types::{
-    AbilityHash, AvatarId, ChapterId, DropId, ElementType, EquipType, FightProp, GadgetId, GroupId,
-    ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId, QuestId, RewardId,
-    SceneId, SceneType, SkillDepotId, SkillId, TalkId, Vec3, WeaponType,
+    AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
+    GadgetId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, MonsterId, NpcId, PointId,
+    QuestId, RewardId, SceneId, SceneType, SkillDepotId, SkillId, TalkId, UnixMillis, Vec3,
+    WeaponType,
 };
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -218,6 +219,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
     assert!(watcher.globals.get(902).unwrap().is_disuse);
     assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
+    assert_fixture_tower_rows(resources);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
     assert_fixture_avatar_rows(resources);
@@ -343,6 +345,11 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     assert!(resources.npc().npcs.contains(NpcId(1)));
     let challenge = resources.dungeon().challenges.get(1).unwrap();
     assert_eq!(challenge.challenge_type, "CHALLENGE_KILL_COUNT");
+    let dungeon = resources.dungeon().dungeons.get(DungeonId(1)).unwrap();
+    assert_eq!(dungeon.scene_id, SceneId(1001));
+    assert_eq!(dungeon.pass_cond, 1);
+    let pass = resources.dungeon().passes.get(1).unwrap();
+    assert_eq!(pass.conds[0].param, [1001001, 0, 0]);
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
@@ -881,6 +888,62 @@ fn a_vision_overlay_with_a_typo_fails_the_load() {
 
     assert_eq!(errors.len(), 1);
     assert_eq!(error_path(&errors[0]), "Server/VisionLevel.json");
+}
+
+fn assert_fixture_tower_rows(resources: &ResourcePack) {
+    let tower = resources.tower();
+    let schedule = tower.schedules.get(1).unwrap();
+    assert_eq!(schedule.entrance_floor_id, [901, 902]);
+    assert_eq!(schedule.schedules.len(), 1);
+    assert_eq!(
+        schedule.schedules[0].open_time,
+        LocalTime::parse("2030-01-01 04:00:00").unwrap()
+    );
+    assert_eq!(tower.floors.get(909).unwrap().team_num, 2);
+    assert_eq!(tower.levels.get(9101).unwrap().level_group_id, 91);
+    assert_eq!(
+        tower.rewards.get((1, 1)).unwrap().reward_id_3_stars,
+        RewardId(1)
+    );
+    assert_eq!(tower.buffs.get(1).unwrap().buff_id, 9001);
+    let pinned = tower.overrides.get(1).unwrap();
+    assert_eq!(pinned.schedule_id, 1);
+    assert_eq!(pinned.start, UnixMillis(1_925_006_400_000));
+}
+
+#[test]
+fn a_tower_override_naming_an_unknown_schedule_fails_the_load() {
+    let unknown = r#"[{"id": 1, "scheduleId": 7, "start": "2031-01-01T04:00:00Z",
+        "end": "2031-02-01T04:00:00Z"}]"#;
+    let backwards = r#"[{"id": 1, "scheduleId": 1, "start": "2031-02-01T04:00:00Z",
+        "end": "2031-01-01T04:00:00Z"}]"#;
+
+    for (name, overlay) in [("unknown", unknown), ("backwards", backwards)] {
+        let changes = [("Server/TowerScheduleOverride.json", Some(overlay))];
+        let pack = TempPack::new(&format!("tower-override-{name}"), &changes);
+
+        let errors = pack.load_areas(&[Area::Tower]).unwrap_err();
+
+        assert_eq!(errors.len(), 1, "{name}");
+        assert!(
+            matches!(&errors[0], PackError::Invalid { path, row: 0, .. }
+                if path == "Server/TowerScheduleOverride.json"),
+            "{name}: {:?}",
+            errors[0]
+        );
+    }
+}
+
+#[test]
+fn the_tower_override_is_optional() {
+    let pack = TempPack::new(
+        "no-tower-override",
+        &[("Server/TowerScheduleOverride.json", None)],
+    );
+
+    let resources = pack.load_areas(&[Area::Tower]).unwrap();
+
+    assert!(resources.tower().overrides.is_empty());
 }
 
 fn assert_fixture_player_rows(resources: &ResourcePack) {
@@ -1649,6 +1712,22 @@ fn the_real_pack_monster_rows_match_the_7_2_data() {
     assert!(monster.env_animal_gathers.contains(butterfly));
     assert_eq!(resources.npc().npcs.len(), 15494);
     assert_eq!(resources.dungeon().challenges.len(), 963);
+    let dungeon = resources.dungeon();
+    assert_eq!(dungeon.dungeons.len(), 2426);
+    assert_eq!(dungeon.passes.len(), 405);
+    let fight = dungeon.dungeons.get(DungeonId(6)).unwrap();
+    assert_eq!(fight.scene_id, SceneId(20007));
+    assert_eq!(fight.involve_type, "INVOLVE_ONLY_SINGLE");
+    assert_eq!(fight.revive_max_count, 5);
+    assert_eq!(fight.settle_shows[0], "SETTLE_SHOW_TIME_COST");
+    let dynamic = dungeon.dungeons.iter().filter(|row| row.is_dynamic_level);
+    assert_eq!(dynamic.count(), 401);
+    let kill_type = dungeon.passes.get(4).unwrap();
+    assert_eq!(
+        kill_type.conds[0].cond_type,
+        "DUNGEON_COND_KILL_TYPE_MONSTER"
+    );
+    assert_eq!(kill_type.conds[0].param, [2, 2, 0]);
     let world_levels = &resources.scene().world_levels;
     assert_eq!(world_levels.len(), 9);
     assert_eq!(world_levels.get(1).unwrap().monster_level, 26);
@@ -1744,6 +1823,25 @@ fn the_real_pack_avatar_rows_match_the_7_2_data() {
             .unwrap()
             .skill_depot_ability_group,
         "Avatar_Player_AbilityGroup_Boy_Wind"
+    );
+    let lumine = avatar.skill_depots.get(SkillDepotId(701)).unwrap();
+    let group = avatar
+        .ability_groups
+        .get(&lumine.skill_depot_ability_group)
+        .unwrap();
+    let targets: Vec<_> = group
+        .target_abilities
+        .iter()
+        .map(|ability| ability.ability_name.as_str())
+        .collect();
+    assert_eq!(targets, ["Avatar_PlayerGirl_ExtraAttack_Common"]);
+    assert_eq!(avatar.ability_groups.len(), 748);
+    let fire = avatar.skill_depots.get(SkillDepotId(502)).unwrap();
+    assert!(
+        avatar
+            .ability_groups
+            .get(&fire.skill_depot_ability_group)
+            .is_none()
     );
     assert_eq!(
         avatar.skill_depots.get(SkillDepotId(10501)).unwrap().skills,
@@ -2187,4 +2285,46 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
         .filter(|row| row.trigger_config.trigger.known().is_none())
         .count();
     assert_eq!(unknown, 0);
+}
+
+#[test]
+fn the_real_pack_tower_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Tower]).unwrap();
+
+    let tower = resources.tower();
+    let counts = (
+        tower.schedules.len(),
+        tower.floors.len(),
+        tower.levels.len(),
+        tower.rewards.len(),
+        tower.buffs.len(),
+    );
+    assert_eq!(counts, (126, 145, 435, 180, 36));
+    assert!(tower.overrides.is_empty());
+    let schedule = tower.schedules.get(125).unwrap();
+    assert_eq!(
+        schedule.entrance_floor_id,
+        (1001..=1008).collect::<Vec<_>>()
+    );
+    assert_eq!(schedule.schedules.len(), 1);
+    assert_eq!(schedule.schedules[0].floor_list, [1134, 1135, 1142, 1143]);
+    let open = LocalTime::parse("2026-11-16 04:00:00").unwrap();
+    assert_eq!(schedule.schedules[0].open_time, open);
+    let close = LocalTime::parse("2026-12-16 03:59:59").unwrap();
+    assert_eq!(schedule.close_time, close);
+    assert_eq!(schedule.reward_group, 15);
+    let floor = tower.floors.get(1008).unwrap();
+    assert_eq!((floor.floor_index, floor.team_num), (8, 2));
+    assert!(tower.floors.iter().all(|row| row.unlock_star_count == 6));
+    let level = tower.levels.get(1).unwrap();
+    assert_eq!((level.level_group_id, level.level_index), (1, 1));
+    assert_eq!(level.first_pass_reward_id, RewardId(621001));
+    assert_eq!(level.conds.len(), 3);
+    let reward = tower.rewards.get((15, 9)).unwrap();
+    assert_eq!(reward.reward_id_9_stars, RewardId(610053));
+    assert_eq!(reward.reward_id_room.len(), 3);
 }

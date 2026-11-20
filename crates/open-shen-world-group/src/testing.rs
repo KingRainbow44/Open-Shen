@@ -358,6 +358,7 @@ fn pack() -> ResourcePack {
     pack.set_dungeon(DungeonTables {
         challenges: ResourceTable::from_rows("DungeonChallengeConfigData.json", challenges())
             .unwrap(),
+        ..DungeonTables::default()
     });
     pack
 }
