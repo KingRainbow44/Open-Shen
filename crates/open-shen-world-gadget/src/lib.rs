@@ -107,6 +107,7 @@ fn init(world: &mut World, _: &WorldInit) {
         alive: is_alive,
         state: state::gadget_state,
         set_state: set_member_state,
+        arrival_point: monster::route::arrival_point,
     });
     world
         .resource_mut::<VmInstallers>()

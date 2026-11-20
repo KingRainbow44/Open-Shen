@@ -257,7 +257,11 @@ monster weapons and the monster death pipeline.
 - `src/monster/route.rs`: `MonsterRoute` and `set_monster_route`, official
   `Monster::setupMonsterRoute`: a point array route built as a platform's, with reach events, speed
   level and arrive range, sent to viewers in `MonsterPointArrayRouteUpdateNotify` and on appear in
-  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`.
+  `SceneMonsterInfo` and, for the 7.2 client, `SceneEntityAiInfo`; `arrival_point`, 046's
+  `MemberBuilders` hook for a client `PLATFORM_ARRIVAL` (a route point with a reach event only).
+  - [ ] **In-game:** at group 133301512 below, once the fungus walks its route to a reach event
+    point, the server log shows the group's `PLATFORM_ARRIVAL` trigger with the point array id
+    and point id; a client arrival at another point raises nothing.
   - [ ] **In-game:** alone in group 133301512 (scene 3, near x -858, y 235, z 3897), walk into
     region 512004 and up to the fungus 512001 until it is startled; `Activity_CatchMushroomMonster`
     calls `SetPlatformPointArray` on it (point array 330100006) and it runs to the chosen point.

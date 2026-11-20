@@ -974,8 +974,9 @@ pub(crate) fn next_check_ms(route: &SimRoute, simulated: &Simulated) -> Option<u
   `target_eid`, `param1` to `param3` from the first three of `param_list`, and the sender's
   `uid`, and goes to the source's group. `AVATAR_NEAR_PLATFORM` overwrites `param1` with the
   source's config id. `PLATFORM_ARRIVAL` needs a monster on a point array route (official
-  `Monster::getMonsterRoute`), which nothing builds yet, so it is dropped with a log, as official
-  drops one whose monster has no route.
+  `Monster::getMonsterRoute`) whose point at `param1` has a reach event, read through 046's
+  `MemberBuilders::arrival_point` (049's `MonsterRoute`); it then carries `param1` the config id,
+  `param2` the point array id and `param3` the point id. Anything else is dropped with a log.
 
 ### Gears (`gear.rs`)
 

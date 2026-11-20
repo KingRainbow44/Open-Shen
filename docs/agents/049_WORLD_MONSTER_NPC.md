@@ -266,8 +266,12 @@ official 3.4, and in `SceneEntityAiInfo.monster_route`, where the 7.2 client rea
 009's base gap rule; v65 to v70 lack it and v72 lacks the other, so each client gets one copy.
 
 Not built: the route is not simulated or saved (official keeps neither), official's monster tide
-routes (`PoolMonsterTideComp`, 046's tides), and 046's `PLATFORM_ARRIVAL` from
-`ClientScriptEventNotify`, which reads this route but lives in world-group, below this crate.
+routes (`PoolMonsterTideComp`, 046's tides). 046's `PLATFORM_ARRIVAL` from
+`ClientScriptEventNotify` reads this route through `MemberBuilders::arrival_point`, which
+world-gadget installs (`monster::route::arrival_point`, official `onClientScriptEventNotify`): the
+source must hold a `MonsterRoute` whose point at `param1` exists and has a reach event; the event
+then carries `param1` the monster's config id, `param2` the point array id and `param3` the
+point's id. A gadget source is dropped, as official's `Monster` cast.
 
 ### Level and scaling (`level.rs`)
 
@@ -773,7 +777,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `env_animal.rs`: tests, then the catch through 048's `plan` and 032's seam.
 - [x] `route.rs`: tests, then `set_monster_route`, the route in both info fields and 053's
   `SetPlatformPointArray` on a monster.
-- [ ] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
+- [x] 046: `PLATFORM_ARRIVAL` from `ClientScriptEventNotify` on a monster with a route.
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [ ] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
@@ -794,10 +798,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 1. `SceneEntityAiInfo.monster_route = 9` for the 7.2 client rests on AstaPS alone: its 7.2 tree
    types field 9 `MonsterRoute` but lacks the client's fields 11 and 12, and the 7.2
    `SceneMonsterInfo` has no route field. Confirm 9 against the 7.2 client, or accept it as built?
-2. Where does `PLATFORM_ARRIVAL` for a routed monster live? World-group's
-   `ClientScriptEventNotify` handler cannot read `MonsterRoute`, which world-gadget holds above it.
-   Options: a hook world-gadget installs into that handler, or moving the handler up into
-   world-gadget. Not built either way.
+2. Answered (human, 2026-11-19): `PLATFORM_ARRIVAL` for a routed monster is a hook world-gadget
+   installs into world-group's handler (`MemberBuilders::arrival_point`), see Progress.
 
 ## Progress
 
@@ -1012,3 +1014,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#scene-environment-zones`, `079#gadget-and-monster-controllers`, `079#monster-drop-tags`,
   `079#drop-landing-and-spread-constants`.
+- [11-20-2026] (00:49:48) Open question 2 answered by the human ("hook from world-gadget into
+  world-group's handler"): `monster::route::arrival_point` is 046's
+  `MemberBuilders::arrival_point`, a point with a reach event at the client's index only. Test
+  `an_arrival_names_the_array_and_point_of_a_reach_event_index_only`, seen failing on a `todo!()`
+  stub. In-game check recorded unticked on `monster/route.rs`; not run.

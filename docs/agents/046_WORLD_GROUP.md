@@ -768,6 +768,10 @@ pub struct MemberBuilders {
     pub remove: fn(&mut World, Entity, RemoveMode),
     /// Whether `KillIfAlive` kills it; official kills only a `LIFE_ALIVE` creature with HP.
     pub alive: fn(&World, Entity) -> bool,
+    pub state: fn(&World, Entity) -> Option<u32>,
+    pub set_state: fn(&mut World, Entity, u32),
+    /// A monster route's point array and point id at a reach event index (049's route).
+    pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1974,3 +1978,13 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `update_regions` drains. A despawn or a scene change stays silent. Test
   `a_player_controlled_monster_released_in_a_region_raises_leave_region`, seen failing first;
   `a_player_controlled_monster_despawned_in_a_region_leaves_silently` guards the silent case.
+- [11-20-2026] (00:49:48) 049 open question 2 answered by the human: `PLATFORM_ARRIVAL` for a
+  route monster hooks from world-gadget into this crate's handler. `MemberBuilders` gained
+  `arrival_point`; `on_client_script_event` takes `PLATFORM_ARRIVAL` when it names the source's
+  point array and point id (official `onClientScriptEventNotify`), and overwrites `param1` to
+  `param3` with the config id, array id and point id. Tests
+  `platform_arrival_takes_the_route_point_the_member_builders_name` (seen failing first) and
+  `platform_arrival_off_a_reach_event_point_is_dropped`.
+- [11-20-2026] (00:49:48) Human answer (2026-11-19) on flow gadget routes, "follow official":
+  already as built (a disk `route_id` of 0 keeps the script's, `is_started` apart from
+  `start_route`, `platform_info` read only for `MOVING_PLATFORM_USE_CONFIG`); nothing changed.

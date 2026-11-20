@@ -112,6 +112,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 alive: test_alive,
                 state: |world, entity| world.get::<TestGadget>(entity).map(|held| held.state),
                 set_state: test_set_state,
+                arrival_point: |_, _, index| (index == 2).then_some((40, 41)),
             });
         });
         r.on_event(record::<GroupTriggerFired>);

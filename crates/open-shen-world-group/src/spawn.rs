@@ -85,6 +85,8 @@ pub struct MemberBuilders {
     pub state: fn(&World, Entity) -> Option<u32>,
     /// Official `Gadget::setState`; the current state is a no-op.
     pub set_state: fn(&mut World, Entity, u32),
+    /// A monster route's point array and point id at a reach event index, for `PLATFORM_ARRIVAL`.
+    pub arrival_point: fn(&World, Entity, i64) -> Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

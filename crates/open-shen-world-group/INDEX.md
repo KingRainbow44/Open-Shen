@@ -70,8 +70,8 @@ and the save parts.
     `group 133217118 weathers [0] at climate 1: held back`, as weather area 3118 is sunny there.
 - `src/packet.rs`: The `ExecuteGroupTriggerReq` handler (`CLIENT_EXECUTE`, at most once per 5 s
   per member, answered with `ExecuteGroupTriggerRsp`'s retcode) and the
-  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`; `PLATFORM_ARRIVAL`
-  dropped: a monster's route is held in world-gadget, above this crate).
+  `ClientScriptEventNotify` handler (`CLIENT_EXECUTE`, `AVATAR_NEAR_PLATFORM`, and
+  `PLATFORM_ARRIVAL` for a monster route point `MemberBuilders::arrival_point` accepts).
   - [ ] **In-game:** walk up to a seelie waiting at the start of its route; the server log shows
     the group's `AVATAR_NEAR_PLATFORM` trigger, and a seelie whose script starts on it moves off.
 - `src/persist.rs`: `GROUP_STATE` and `SCENE_GROUPS` entries, `DeadGroups`, `BlockStore`,

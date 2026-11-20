@@ -111,6 +111,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 alive: test_alive,
                 state: |_, _| None,
                 set_state: |_, _, _| {},
+                arrival_point: |_, _, _| None,
             });
             world.resource_mut::<VmInstallers>().0.push(install_probe);
         });
