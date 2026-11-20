@@ -64,6 +64,10 @@ pub(crate) fn gadget_type(world: &World, gadget: Entity) -> Option<u32> {
     Some(world.get::<Gadget>(gadget)?.kind.code())
 }
 
+/// Official `QuestGadgetComp`: using it raises 059's `INTERACT_GADGET`, then it dies.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct QuestGadget;
+
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GadgetStateComp(pub u32);
 
@@ -320,6 +324,10 @@ fn insert_kind(
         GadgetType::Gear => {
             world.entity_mut(entity).insert(Gear::default());
             crate::gear::start(world, entity);
+        }
+        // An interact row's comp is added first and takes the slot this comp needs.
+        GadgetType::QuestGadget if script.and_then(|script| script.interact_id).is_none() => {
+            world.entity_mut(entity).insert(QuestGadget);
         }
         _ => {}
     }
