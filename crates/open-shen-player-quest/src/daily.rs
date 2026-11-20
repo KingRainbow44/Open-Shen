@@ -764,7 +764,7 @@ pub(crate) fn set_var(
     Ok(())
 }
 
-/// Official `onDailyTaskFilterCityReq`; unregistered until the protocol gives the req a command id.
+/// Official `onDailyTaskFilterCityReq`; not registered yet, so no client reaches it.
 pub fn on_filter_city(
     world: &mut World,
     ctx: &HandlerCtx,
