@@ -1265,5 +1265,6 @@ None.
   map ops (no game executor yet; 5, 6, 12 and 13 held), an offline grant through multi's
   `offline_op.add` (not served yet, still `PlayerOffline`), export and import, audit read,
   maintenance and the bulk replace, bans, deletes and reactivation, global mail and the calendar,
-  the offline op kinds, the dead-letter list and `proto_op`. The facade's `admin` feature and the
-  compose `admin` and `cli` services (022, 038) wait for their own tasks.
+  the offline op kinds, the dead-letter list and `proto_op`. The facade gained the `admin`
+  feature and `servers::admin` (its server-library test requires them); starting admin in the
+  all-in-one and the compose `admin` and `cli` services (022, 038) wait for their own tasks.
