@@ -820,3 +820,7 @@ None.
   placed point whose scene the pack lacks; test
   `trans_scene_dummy_point_fails_on_an_unknown_placed_scene_or_outside_the_own_world`, seen
   failing first. The 054 `TransferPlayer` dependency is replaced by `TransferToScenePoint`.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `DailyTaskFilterCityReq` is 4468 (`city_id` 14) and became base command 1740.
+  `SaveCoopDialogReq` and `Rsp` are not recovered: the coop module sends no request carrying a main
+  coop id and a dialog id.

@@ -230,6 +230,7 @@ costume. A zero `profile_picture_id` takes the 3.4 `avatar_id` path (official
 `GetProfilePictureDataRsp` (base commands 1734 and 1735; the 7.2 client: 21907 and 27386, list at
 14; 5 is the head frame list), below. Any profile change rebuilds `PlayerCard` and emits
 `PlayerEventKind::ProfileChanged`.
+14), below. Any profile change rebuilds `PlayerCard` and emits `PlayerEventKind::ProfileChanged`.
 
 On every `Login`, `DefaultNameCard` is added to the unlocked name cards and worn when no name card
 is, silently (official `PlayerSocialComp::onLogin`); the store is `Profile.name_cards`, so this is
@@ -1705,3 +1706,6 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   - Overflow hint: the notify matches official `triggerItemAddEvent` (the converted Mora in both
     lists, merged). The 7.2 client handles reason 38 (`ACTION_REASON_GM`) on a branch of its own;
     whether it shows a popup there was not recovered. Not settled; no server change.
+- [11-20-2026] (11:30:16) Correction to the 11-19-2026 (23:12:04) line, from 009's batch 4:
+  `GetProfilePictureDataRsp.special_profile_picture_list` is 27386's field 14; field 5 is the head
+  frame list, which the client merges with the default frame. v72 now maps the list to 14.

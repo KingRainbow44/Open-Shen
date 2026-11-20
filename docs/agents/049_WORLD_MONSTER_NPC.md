@@ -1033,3 +1033,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   is back when its group loads again.
 - [11-20-2026] (11:47:15) Step 6's `DeathCause` dropped: 047 traced `UnnaturalCount` to an
   official condition no challenge type composes, so the death carries no cause for challenges.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `SceneEntityAiInfo.monster_route` at 9 is confirmed: the field's type is the client's
+  monster route class, and `MonsterPointArrayRouteUpdateNotify` carries the same field.

@@ -1536,3 +1536,9 @@ Legendary Key limit (a `[game.player.bag]` setting, default 3).
   `an_avatar_card_line_of_two_is_used_once` and
   `a_use_on_gain_item_is_reported_used_up_to_its_stack_limit`, seen failing first; the real pack
   card test asserts `MaterialType::Avatar`. The 017 body edit moved to a 017 progress line.
+- [11-20-2026] (11:30:16) From 009's batch 4 (`fix/proto-v72-batch-4`), recovered from the 7.2
+  client: `WeaponAwakenReq` is 21900 (`target_weapon_guid` 3, `item_guid_list` 8,
+  `awaken_material_count` 10); base keeps the old shape and gains the 7.2 fields as `item_guid_list`
+  4 and `awaken_material_count` 5. `ReliquaryUpgradeRsp` `old_level` 7 and `cur_level` 15 are
+  confirmed: the result screen plays the level up only when they differ and counts 15 minus 7. The
+  7.2 shape's handler is not built.
