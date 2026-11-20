@@ -9,7 +9,7 @@ use open_shen_resources::{
 use open_shen_types::{AbilityHash, ElementType};
 
 use super::facts::FieldAvatars;
-use crate::avatar::{AvatarCore, AvatarDepots};
+use crate::avatar::{AvatarCore, AvatarDepots, TrialAvatar, write_scene_info};
 
 /// Official counts nothing below four elemental avatars on the field.
 const MIN_COUNTED_AVATARS: u32 = 4;
@@ -61,14 +61,31 @@ fn holds(row: &TeamResonanceRow, counts: &HashMap<ElementType, u32>) -> bool {
     met && (row.cond != TeamResonanceCond::AllDifferent || distinct)
 }
 
-/// React schedule, `Phase::Player`, when `FieldAvatars` changes.
+/// The ids `AvatarInfo` and `SceneAvatarInfo` list as `team_resonance_list`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TeamResonances(pub Vec<u32>);
+
+/// Run condition: `FieldAvatars` changed, or a field avatar's element or promote level did.
+pub(crate) fn field_changed(
+    field: Option<Res<FieldAvatars>>,
+    avatars: Query<(), Or<(Changed<AvatarDepots>, Changed<AvatarCore>)>>,
+) -> bool {
+    field.is_some_and(|field| {
+        field.is_changed() || field.0.iter().any(|avatar| avatars.contains(*avatar))
+    })
+}
+
+/// React schedule, `Phase::Player`; official skips trial avatars in both count and grant.
 pub(crate) fn rebuild(world: &mut World) {
-    let field = world
+    let formal: Vec<Entity> = world
         .get_resource::<FieldAvatars>()
         .map(|field| field.0.clone())
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|avatar| world.get::<TrialAvatar>(*avatar).is_none())
+        .collect();
     let data = world.resource::<GameData>().0.clone();
-    let members: Vec<FieldMember> = field
+    let members: Vec<FieldMember> = formal
         .iter()
         .filter_map(|avatar| member(world, data.avatar(), *avatar))
         .collect();
@@ -78,14 +95,14 @@ pub(crate) fn rebuild(world: &mut World) {
     let benched: Vec<Entity> = world
         .query::<(Entity, &GrantedTalents)>()
         .iter(world)
-        .filter(|(avatar, talents)| !field.contains(avatar) && has_resonance(talents))
+        .filter(|(avatar, talents)| !formal.contains(avatar) && has_resonance(talents))
         .map(|(avatar, _)| avatar)
         .collect();
     for avatar in benched {
-        write(world, avatar, Vec::new(), Vec::new());
+        write(world, avatar, Vec::new(), Vec::new(), &[]);
     }
-    for avatar in field {
-        write(world, avatar, talents.clone(), abilities.clone());
+    for avatar in formal {
+        write(world, avatar, talents.clone(), abilities.clone(), &active);
     }
 }
 
@@ -139,26 +156,40 @@ fn write(
     avatar: Entity,
     talents: Vec<GrantedTalent>,
     abilities: Vec<AbilityHash>,
+    active: &[u32],
 ) {
     let mut entity = world.entity_mut(avatar);
     let mut granted = entity.entry::<GrantedTalents>().or_default().into_mut();
     GrantedTalents::set(&mut granted, AbilitySource::TeamResonance, talents);
     let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
     GrantedAbilities::set(&mut granted, AbilitySource::TeamResonance, abilities);
+
+    let shown = entity.get::<TeamResonances>().map_or(&[][..], |ids| &ids.0);
+    if shown == active {
+        return;
+    }
+    if active.is_empty() {
+        entity.remove::<TeamResonances>();
+    } else {
+        entity.insert(TeamResonances(active.to_vec()));
+    }
+    write_scene_info(world, avatar);
 }
 
 #[cfg(test)]
 mod tests {
-    use open_shen_types::SkillDepotId;
+    use open_shen_types::{Guid, MainQuestId, QuestId, SkillDepotId};
 
     use super::*;
-    use crate::basic::testing::Harness;
+    use crate::avatar::{TrialAvatar, TrialGrant, TrialId, avatar_info};
+    use crate::basic::testing::{Harness, UID};
     use crate::scene_progress::tests::WIND_RESONANCE_CONFIG;
 
     const FIRE: u32 = 10101;
     const FIRE_STRONG: u32 = 10102;
     const WATER: u32 = 10201;
     const ALL_DIFFERENT: u32 = 10801;
+    const WIND: u32 = 10301;
 
     fn row(id: u32, group: u32, counts: &[(ElementType, u32)]) -> TeamResonanceRow {
         let mut row = TeamResonanceRow {
@@ -262,7 +293,35 @@ mod tests {
         let avatar = Avatar {
             avatar_id: crate::basic::testing::OTHER_AVATAR,
         };
-        harness.world.spawn((avatar, core, depots)).id()
+        let count = harness
+            .world
+            .query::<&Avatar>()
+            .iter(&harness.world)
+            .count();
+        let guid = ObjectGuid(Guid::new(UID, 9000 + count as u32));
+        harness.world.spawn((avatar, core, depots, guid)).id()
+    }
+
+    fn trial_avatar(harness: &mut Harness) -> Entity {
+        let avatar = wind_avatar(harness);
+        let trial = TrialAvatar {
+            trial_id: TrialId(1),
+            grant: TrialGrant::Quest {
+                main: MainQuestId(306),
+                quest: QuestId(30602),
+            },
+        };
+        harness.world.entity_mut(avatar).insert(trial);
+        avatar
+    }
+
+    fn resonance_ids(world: &World, avatar: Entity) -> (Vec<u32>, Vec<u32>) {
+        let info = avatar_info(world, avatar).unwrap().team_resonance_list;
+        let scene = world
+            .get::<AvatarSceneInfo>(avatar)
+            .map(|scene| scene.0.team_resonance_list.clone())
+            .unwrap_or_default();
+        (info, scene)
     }
 
     fn resonance_talents(world: &World, avatar: Entity) -> Vec<GrantedTalent> {
@@ -300,5 +359,61 @@ mod tests {
         assert!(resonance_talents(&harness.world, field[0]).is_empty());
         assert!(resonance_talents(&harness.world, field[3]).is_empty());
         assert!(resonance_talents(&harness.world, bench).is_empty());
+    }
+
+    #[test]
+    fn a_trial_avatar_is_neither_counted_nor_granted_a_resonance() {
+        let mut harness = Harness::spawned();
+        let formal: Vec<Entity> = (0..4).map(|_| wind_avatar(&mut harness)).collect();
+        let trial = trial_avatar(&mut harness);
+        let mut field = formal.clone();
+        field.push(trial);
+        harness.world.insert_resource(FieldAvatars(field));
+        rebuild(&mut harness.world);
+        let five = resonance_talents(&harness.world, formal[0]).len();
+
+        let three_and_a_trial = vec![formal[0], formal[1], formal[2], trial];
+        harness
+            .world
+            .insert_resource(FieldAvatars(three_and_a_trial));
+        rebuild(&mut harness.world);
+
+        assert_eq!(five, 1);
+        assert!(resonance_talents(&harness.world, formal[0]).is_empty());
+        assert!(resonance_talents(&harness.world, trial).is_empty());
+    }
+
+    #[test]
+    fn the_field_avatars_carry_the_active_resonance_ids() {
+        let mut harness = Harness::spawned();
+        let field: Vec<Entity> = (0..4).map(|_| wind_avatar(&mut harness)).collect();
+        harness.world.insert_resource(FieldAvatars(field.clone()));
+        rebuild(&mut harness.world);
+        let active = resonance_ids(&harness.world, field[0]);
+
+        harness
+            .world
+            .insert_resource(FieldAvatars(field[..3].to_vec()));
+        rebuild(&mut harness.world);
+
+        assert_eq!(active, (vec![WIND], vec![WIND]));
+        assert_eq!(resonance_ids(&harness.world, field[0]), (vec![], vec![]));
+        assert_eq!(resonance_ids(&harness.world, field[3]), (vec![], vec![]));
+    }
+
+    #[test]
+    fn changing_a_field_avatars_depot_moves_the_resonance() {
+        let mut harness = Harness::spawned();
+        let field: Vec<Entity> = (0..4).map(|_| wind_avatar(&mut harness)).collect();
+        harness.world.insert_resource(FieldAvatars(field.clone()));
+        harness.settle();
+        let before = resonance_talents(&harness.world, field[0]).len();
+
+        let mut depots = harness.world.get_mut::<AvatarDepots>(field[3]).unwrap();
+        depots.current = SkillDepotId(9001);
+        harness.settle();
+
+        assert_eq!(before, 1);
+        assert!(resonance_talents(&harness.world, field[0]).is_empty());
     }
 }

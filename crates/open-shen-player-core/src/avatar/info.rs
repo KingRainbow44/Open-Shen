@@ -116,6 +116,10 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         born_time: born_secs(core),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
+        team_resonance_list: world
+            .get::<team::resonance::TeamResonances>(avatar)
+            .map(|ids| ids.0.clone())
+            .unwrap_or_default(),
         ..Default::default()
     };
     if let Some(fill) = world
@@ -221,6 +225,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         inherent_proud_skill_list: info.inherent_proud_skill_list,
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
+        team_resonance_list: info.team_resonance_list,
         trace_effect_id: info.trace_effect_id,
         weapon_skin_id: info.weapon_skin_id,
         wearing_flycloak_id: info.wearing_flycloak_id,

@@ -11,7 +11,6 @@ pub mod resonance;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use bevy_ecs::schedule::common_conditions::resource_exists_and_changed;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_resources::ConstValues;
@@ -149,7 +148,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, active::on_spawned);
     registrar.react(|schedule| {
         schedule.add_systems(active::follow_world_facts.in_set(Phase::Player));
-        let changed = resource_exists_and_changed::<facts::FieldAvatars>;
+        let changed = resonance::field_changed;
         schedule.add_systems(resonance::rebuild.run_if(changed).in_set(Phase::Player));
     });
 }
