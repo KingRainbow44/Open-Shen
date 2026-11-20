@@ -53,8 +53,8 @@ entering a dungeon (`050_WORLD_DUNGEON`); the service framework, partitions, `Pu
   `PartitionTopic`, `Broker::{route_part, topic_part}`, `Incoming`, `Sender`, `Context`, catalogue
   lines `R.multi.mp.status.*`, `R.multi.match.unit.*`, `R.multi.gcg.duel.create`,
   `R.game.{id}.match.result`.
-- `028_NODE`: `PlayerStatusNotify` on `R.node.player.status` (subscribed with the multi queue
-  group, which S3 of 011 gives its own copy), `PlayerPresence`.
+- `028_NODE`: `PlayerStatusNotify` on `R.node.player.status` (a fanout subscription in each
+  process serving `mp` or `match`), `PlayerPresence`.
 - `010_INTERNAL_MESSAGES`: `GamePayload::{from_packet, to_packet}`.
 - `076_GCG_ENGINE`: `Duel`, `DuelSetup` (with `timers: Option<PhaseTimers>`), `SeatSetup`,
   `DeckList`, `Controller`, `Operation`, `Output`, `Pack`, `Outcome`, `EndReason`, `CardCatalog`,
@@ -175,8 +175,12 @@ impl MpDirectory {
 - Agent picks from the build: `MpListing` keeps no `game` (nothing reads it; node locates a
   player); `host_of` is built from the hosts' guest lists only, and a guest's own `GuestOf` role
   answers `host_of` first, so a guest listed by its host alone is never joinable; node's
-  `player.status` is read by one subscription per process (`status.rs`) that feeds both the
-  directory and the pools, since two subscriptions in the multi queue group would split it.
+  `player.status` is read by one fanout subscription per process (`status.rs`) that feeds both
+  the directory and the pools, so `mp` and `match` served by two processes each see every status.
+- The update and remove topics, like `match.unit.member`, are served in delivery order
+  (`serve_topic_in_order`), never a task per message, so one game's notifies on one subject
+  reach the actor in the order it published them. Order across the two subjects is not kept;
+  see Open questions.
 
 ```proto
 enum MpSettingKind { MP_SETTING_KIND_NONE = 0; MP_SETTING_KIND_REFUSE = 1; MP_SETTING_KIND_ASK = 2;
@@ -892,7 +896,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 
 ## Open questions
 
-None.
+1. An `UpdateMpStatusNotify` published just before a `RemoveMpStatusNotify` travels on another
+   subject and can reach the directory after it, relisting a logged-out player until the 180 s
+   expiry. Recommended: the removal rides the update subject (an `UpdateMpStatusNotify` without
+   a listing, naming the uid), so one game's notifies keep their order; the alternative is a
+   per-uid version on both messages, which needs a counter that survives a move between games.
 
 ## Progress
 
@@ -916,3 +924,9 @@ None.
   login, co-op and profile code). `MatchNewRuleExcelConfigData`'s candidates stay unconfirmed
   (marked agent under Data) and the monster think time is not located: the 7.2 rule rows carry
   one list, `PAIFIHPOAHB` (1 to 10), not a think time. Three in-game checks added, unrun.
+- [11-19-2026] (21:07:51) Review fixes: the mp update and remove topics and `match.unit.member`
+  are served in delivery order (`serve_topic_in_order`, test seen failing against the spawning
+  `serve_topic`); `AddMatchUnitReq` with a zero or repeated uid is a bad request; a pool with no
+  units, teams or wait samples is dropped after each pass; node's `player.status` is a fanout
+  subscription; the `rematch_limit` doc and the in-game items name what they wait on. Open: the
+  update and remove order across their two subjects (Open questions 1).

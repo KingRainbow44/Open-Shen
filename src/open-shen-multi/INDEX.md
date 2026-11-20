@@ -78,19 +78,22 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   card game) with their confirm, dismissal and AI seat; `MatchEffect`, `RemoveReason`,
   `MatchError`.
 - `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, the other kinds
-  refused until their table data or duel host exists), the game of each queued player, and
+  refused until their table data or duel host exists; a pool left idle dropped after each pass),
+  unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
-  - [ ] **In-game:** clients A, B, C each start co-op matching for the same domain; one becomes
-    the host and the other two get the confirm prompt; after they accept, they load into the
-    host's world, the host opens the domain team at the entrance, and all three enter together.
-  - [ ] **In-game:** in the same setup, C declines; C's matching stops and the host keeps
-    matching.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Clients A, B, C each start co-op matching for the same domain; one becomes the host and the
+    other two get the confirm prompt; after they accept, they load into the host's world, the
+    host opens the domain team at the entrance, and all three enter together.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription. In
+    the same setup, C declines; C's matching stops and the host keeps matching.
 - `src/matching/unit.rs`: `MatchUnitId`, `MatchKind`, `MatchPlayer`, `Identity`, `Slot`,
   `GcgUnit`, `MatchUnit`, `NewPlayerRule` and `PoolRules`.
 - `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample, expiry) and `start`, the
   `mp.status.*` actor on partition 0.
-  - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
-    sees A with the right level and name card; B joins and A's world shows two players.
+  - [ ] **In-game:** waits on 033's mp status publish. Set world to "enter freely" on client A;
+    client B opens the co-op list and sees A with the right level and name card; B joins and A's
+    world shows two players.
 - `src/offline.rs`: `append`: one offline op to dbgate under a request id, timeouts retried, the
   answer judged queued, refused or unsettled; `OfflineService` and `start`: `offline_op.add` (a
   drawn request id for 0, one dbgate try, retcodes for a full queue or a missing player, the
@@ -106,8 +109,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   player is online on; saving and pending players count as offline.
 - `src/service.rs`: `MultiService` and its labels, the region-wide set, the `(service,
   partition)` assignments, the `alive` subjects and the guard that asks them; `Fail`,
-  `serve_rpc` (a partition subject served under the in-flight cap) and `serve_topic` (a
-  queue-group topic that waits for a permit).
+  `serve_rpc` (a partition subject served under the in-flight cap), `serve_topic` (a
+  queue-group topic that waits for a permit) and `serve_topic_in_order` (one message at a time,
+  in delivery order).
 - `src/slots.rs`: `Slots`, `Slot` and `SlotGuard`: per-key cache with one async lock per key,
   load on miss, `lock_pair` in key order, the idle sweep.
 - `src/social/bin.rs`: `SocialRecord` and `Conversation` to and from `SocialBin` and `ChatBin`,
@@ -140,8 +144,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   - [ ] **In-game:** with `partitions = 2` and two multi processes, A and B in different
     partitions become friends and chat; both lists and both histories match, and after
     restarting one multi both still do.
-- `src/status.rs`: `follow_offline`, node's `player.status` read once and its offline players sent
-  to the directory and the pools.
+- `src/status.rs`: `follow_offline`, node's `player.status` read once per process as a fanout
+  and its offline players sent to the directory and the pools.
 - `tests/run.rs`: `run` on the in-process broker against a stub node: a second multi on a served
   partition, another partition count, no services, the mail and social subjects of served
   partitions only.
