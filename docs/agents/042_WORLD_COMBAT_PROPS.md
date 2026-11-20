@@ -534,11 +534,12 @@ pub struct GadgetCombat { pub base: Vec<(FightProp, f32)>, pub lock_hp: bool, pu
   `MonsterMultiPlayerExcelConfigData` row whose `PropValue[players - 2]` for `HP_MP_PERCENT` and
   `ATTACK_MP_PERCENT` goes into `PropSource::Extra` (the multiplicative factor in `max_hp` and
   `cur_attack`). When the world's player count changes, monsters already spawned rescale in M6
-  through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every group monster
-  in the world's big world scenes (official `Monster::refreshMpProp`, called from `PlayerWorld::onPlayerCountChange`
-  through `Group::refreshMonsterMpProp`): it swaps the `PropSource::Extra` percents for the new
-  count, recalculates, keeps the HP ratio (`cur_hp = max_hp * old_ratio`, 1 if that is below
-  1e-7) and sends `MAX_HP`, `CUR_ATTACK` and `CUR_HP` in `EntityFightPropUpdateNotify`.
+  through `refresh_mp_props(world, entity, MpScale)`, which 049 calls for every living group
+  monster in the world's big world scenes (official `Monster::refreshMpProp`, called from
+  `PlayerWorld::onPlayerCountChange` through `Group::refreshMonsterMpProp`): it swaps the
+  `PropSource::Extra` percents for the new count, recalculates, keeps the HP ratio
+  (`cur_hp = max_hp * old_ratio`, 1 if that is below 1e-7) and sends `MAX_HP`, `CUR_ATTACK`
+  and `CUR_HP` in `EntityFightPropUpdateNotify`.
 - Gadget (official 3.4 `Gadget::assignProp`, corrected from this plan's first text, which read
   every gadget's HP from its config): a `GadgetPropExcelConfigData` row by gadget id gives each
   of `BASE_HP`, `BASE_ATTACK` and `BASE_DEFENSE` whose base is not 0 as the base times (or plus,
@@ -978,3 +979,6 @@ None.
   and the two alert slot tests.
 - [11-19-2026] (13:10:00) Review fix: the player's alert set is also cleared on a same-scene
   entry (official `disappearInCurScene`), at world-gadget's `SceneInitFinished`; 049 says how.
+- [11-19-2026] (19:56:00) 049 M6 (`feat/world-gadget-mp-rescale`), edited in place in the Co-op
+  item: `refresh_mp_props`'s caller, world-gadget's `rescale_monsters`, covers only living group
+  monsters in big world scenes (official `PlayerWorld::onPlayerCountChange`), not every monster.

@@ -310,13 +310,14 @@ pub fn spawn_level(world: &World, scene: Entity, base_level: u32, policy: LevelP
   the base level when that is not positive. Grasscutter uses `max(base, L)`. 042 ports the
   official formula and pins it with a golden test; this plan only calls it.
 - Co-op: 042 applies `MonsterMultiPlayerExcelConfigData` (7.2: 5 rows of HP and ATK percents per
-  extra player) at spawn from 042's `MpScale { players }`, the count of `players_in_scene`.
-  When the world's player count changes, every group monster already in its big world scenes
-  rescales to the new count (official `PlayerWorld::onPlayerCountChange` walks `SCENE_WORLD`
-  scenes only, then `Group::refreshMonsterMpProp`, `Monster::refreshMpProp`), through 042's
-  `refresh_mp_props`: `level::rescale_monsters`, which the game seam calls on 033's
-  `PlayerJoinedWorld` and `PlayerLeftWorld`. The count is `PlayerIndex`'s, held guests included,
-  as at spawn. Built in M6 with the co-op transfer.
+  extra player) at spawn from 042's `MpScale { players }`, the world's `PlayerIndex` count,
+  held guests included, clamped to 1..=4 (`level::mp_scale`). When the world's player count
+  changes, every living group monster already in its big world scenes rescales to the new count
+  (official `PlayerWorld::onPlayerCountChange` walks `SCENE_WORLD` scenes only, then
+  `Group::refreshMonsterMpProp`, `Monster::refreshMpProp`), through 042's `refresh_mp_props`:
+  `level::rescale_monsters`, which the game seam calls on 033's `PlayerJoinedWorld` and
+  `PlayerLeftWorld`. A monster already dead and waiting for its death pipeline is skipped, so it
+  keeps 0 HP (official removes it from its group at once). Built in M6 with the co-op transfer.
 
 ### Affixes (`affix.rs`)
 
@@ -666,7 +667,8 @@ Unit tests:
   `both_death_events_carry_the_die_reason`, `a_script_kill_takes_a_monster_with_hp_to_zero_first`;
   open `a_fall_death_is_not_natural`.
 - `level.rs` (M6, built): `a_player_count_change_rescales_monsters_in_the_scene`,
-  `a_player_count_change_leaves_dungeon_monsters_alone`.
+  `a_player_count_change_leaves_dungeon_monsters_alone`,
+  `a_player_leaving_rescales_monsters_back`, `a_dying_monster_is_not_rescaled`.
 - `world_spawns.rs`: `a_block_without_a_script_loads_its_overlay_spawns_when_enabled`,
   `the_overlay_is_ignored_when_disabled_or_when_the_block_has_a_script`.
 - `hp_drop.rs` (built): `each_hp_threshold_drops_once`,
@@ -1001,3 +1003,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `a_player_count_change_leaves_dungeon_monsters_alone`, seen failing on a `todo!()` stub first.
   In-game check on `monster/level.rs` (a guest joins, the HP bar shows the rescaled maximum)
   recorded unticked; not run.
+- [11-19-2026] (19:56:00) Review fixes on `feat/world-gadget-mp-rescale`: `rescale_monsters`
+  skips a monster whose `Life` is not `Alive`, so one killed but not yet through the death
+  pipeline no longer comes back at 1 HP; tests `a_dying_monster_is_not_rescaled` (seen failing
+  first) and `a_player_leaving_rescales_monsters_back` (the leave path, passes on the built code).
+  The co-op paragraph names one count, `mp_scale`'s, for spawn and rescale. Plans 032 and 042 got
+  Progress lines for their in-place edits, 033 one for the extra subscriber.

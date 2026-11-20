@@ -216,7 +216,7 @@ monster weapons and the monster death pipeline.
   world-combat's `adjust_monster_level` at the world owner's `WorldLevel`, unless the block entry
   sets `is_ignore_world_level_revise` or the group is in a dungeon scene. `mp_scale`, the
   world's player count for co-op scaling, and `rescale_monsters`, official
-  `PlayerWorld::onPlayerCountChange`: group monsters in big world scenes take the new count
+  `PlayerWorld::onPlayerCountChange`: living group monsters in big world scenes take the new count
   through world-combat's `refresh_mp_props`.
   - [ ] **In-game:** count the normal attacks the same hilichurl in a Mondstadt camp takes on an
     account at world level 0 and on one at world level 2 or higher; the higher world level takes
