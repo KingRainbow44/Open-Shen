@@ -72,8 +72,8 @@ teams (050); the play team entity contents (051); home scenes (052).
   `TransPointUnlocked`. `TransferPlayer` lives in player-core, which cannot name `TransferDest`;
   its executor in 032 maps player-core's destination to `TransferDest` (reconcile there). 032's
   `ChangeAvatarReq` order says the scene team "sends `SceneTeamUpdateNotify`" on a switch; this
-  plan sends it only when the team's members change, and then before the replace pair (below,
-  kept in sync with 057's team change order).
+  plan sends it only when the team's members change, and then with no replace pair (below;
+  057's team change order still lists the pair, reported).
 - 033_GAME_COOP_TRANSFER: must subscribe to `CrossWorldTransfer` and call `begin_arrival` after
   `restore_player` in the target world (reported, see 033). It calls `is_entering`,
   `in_own_main_world` and `in_dungeon` (below), `jump_in_place` for the host when the first guest
@@ -545,21 +545,23 @@ count changed (`Res<WorldState>` change or a join or leave in this settle):
 1. `team` is the scene's `TeamOverride` entry for the player, else `active.avatars`; `desired =
    field_avatars(team, current, allowed_avatars(..))`, with `current` the first of `team` when
    `active.current` is not in it.
-2. Avatars leaving the field: remove `OnField`, `InScene` (ids freed).
-3. Avatars joining: allocate ids, insert `InScene`, `OnField`, `Transform` and `Motion` copied from
+2. Avatars joining: allocate ids, insert `InScene`, `OnField`, `Transform` and `Motion` copied from
    the current avatar, `Visibility::Hidden`.
-4. Current changed: remove the old current from sight with `VISION_REPLACE`, move `CurrentAvatar`
-   and `Visibility::Always`, place the new one at the old one's `Transform` with `VISION_REPLACE`
-   and `param` = the old entity id (official `VISION_REPLACE`, AstaPS `replaceEntity`); emit
-   `AvatarSwitched { uid, from: Guid, to: Guid }`.
-5. Members changed: `SceneTeamUpdateNotify` to every world player; emit `SceneTeamChanged { uid }`.
+3. Current changed: remove the old current from sight, move `CurrentAvatar` and
+   `Visibility::Always`, place the new one at the old one's `Transform` with `param` = the old
+   entity id; emit `AvatarSwitched { uid, from: Guid, to: Guid }`. A pure switch uses
+   `VISION_REPLACE` (official `changeCurAvatar(guid, true)`, AstaPS `replaceEntity`); inside a
+   member change it uses `VISION_REPLACE_NO_NOTIFY`, so nothing is pushed (official
+   `setSceneTeamAndAddToScene` calls `changeCurAvatar(guid, false)`).
+4. Members changed: avatars leaving the field (the old current among them) lose `OnField`, then
+   `SceneTeamUpdateNotify` (the final field, the new current marked) goes to every world player
+   and `SceneTeamChanged { uid }` is emitted; the leavers are then despawned (`InScene` removed,
+   ids freed), as official deletes them after `notifySceneTeamUpdate`.
 
-State changes run in step order; only the push order differs: when the members changed, step 5's
-`SceneTeamUpdateNotify` (built after both state changes) is pushed before step 4's replace pair.
 Order to the switching player for a pure switch: disappear (replace), appear (replace), then 032's
-`ChangeAvatarRsp`. For a team change: `SceneTeamUpdateNotify`, then the replace pair (if the
-current changed), then `SetUpAvatarTeamRsp` (Starlight (kitkat-multiverse) on 7.0 and AstaPS on
-7.2 both send the scene team first; 057's team change order matches). A switch to a dead avatar
+`ChangeAvatarRsp`. For a team change: `SceneTeamUpdateNotify` alone, then `SetUpAvatarTeamRsp`;
+the client takes the new current from the notify (official 3.4; Starlight (kitkat-multiverse) on
+7.0 and AstaPS on 7.2 send a replace pair after it instead). A switch to a dead avatar
 is refused before this by 032 through 043's life state.
 
 `SceneTeamUpdateNotify { is_in_mp, scene_team_avatar_list }`: per world player in peer order, per
@@ -763,8 +765,7 @@ post:             [team fit after the entry], [EnteredScene subscribers],
 leave:            DelTeamEntityNotify (whole scene), [disappears],
                   ScenePlayerInfoNotify (remaining players)
 switch:           disappear (replace), appear (replace), ChangeAvatarRsp
-team change:      SceneTeamUpdateNotify, [disappear (replace), appear (replace)],
-                  SetUpAvatarTeamRsp
+team change:      SceneTeamUpdateNotify, SetUpAvatarTeamRsp
 ```
 
 ## Data
@@ -840,6 +841,8 @@ Unit tests:
   `field_avatars_keeps_the_current_avatar_when_truncating`,
   `switching_sends_replace_disappear_then_appear_with_the_old_id`,
   `a_pure_switch_sends_no_scene_team_update`, `a_member_change_sends_one_scene_team_update`,
+  `removing_the_current_avatar_sends_one_scene_team_update_without_it`,
+  `a_team_change_switches_the_current_avatar_without_replace_notifies`,
   `a_guest_joining_shrinks_the_host_team_to_two`, `weapon_ids_are_allocated_with_avatars`,
   `a_team_override_replaces_the_field_team`,
   `a_switch_in_a_room_scene_keeps_the_room_of_the_old_avatar`.
@@ -889,8 +892,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
-    party's first member and the party bar lists the new members (scene team update before the
+    party's first member and the party bar lists the new members (scene team update alone, no
     replace pair).
+  - [ ] **In-game:** with a trial avatar leading, finish the quest step that removes it; the
+    party bar loses the trial slot.
   - [ ] **In-game:** in co-op, the guest joins; the host's party bar shrinks to two, both players
     see each other's avatars and names, and switching on either side shows on the other.
 - `membership.rs`:
@@ -1089,3 +1094,12 @@ None.
   039's `SceneDummyPoints` (the 7.2 pack's `scene<s>_dummy_points.lua`); test
   `a_dummy_point_resolves_to_its_pos_and_rot_and_a_missing_one_is_not_found_config`, seen
   failing first. 060's `TRANS_SCENE_DUMMY_POINT` still waits on its own ungating.
+- [11-20-2026] (08:03:13) On `fix/world-scene-removed-current-team-notify`: a member change that
+  dropped the current avatar (a quest removing a leading trial avatar) sent a
+  `SceneTeamUpdateNotify` still listing it as current, since the notify was built before the
+  switch took it off the field; the 7.2 client kept its party slot. Now official 3.4's
+  `setSceneTeamAndAddToScene` order: the switch inside a member change is silent
+  (`VISION_REPLACE_NO_NOTIFY`), the leavers lose `OnField`, the notify carries the final field
+  with the new current marked, then the leavers are despawned (Scene team). Tests
+  `removing_the_current_avatar_sends_one_scene_team_update_without_it` and
+  `a_team_change_switches_the_current_avatar_without_replace_notifies`, both seen failing first.

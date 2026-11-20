@@ -145,25 +145,38 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
             field.slot = u8::try_from(slot).expect("a team holds at most four avatars");
         }
     }
+
+    // Official team changes swap silently; the client takes the lead from the scene team update.
+    if old_current != Some(current) {
+        let kind = if held == desired {
+            VisionType::REPLACE
+        } else {
+            VisionType::REPLACE_NO_NOTIFY
+        };
+        switch_current(world, uid, old_current, current, base.0, kind);
+    }
+    if held == desired {
+        return;
+    }
+
     let leaving: Vec<Entity> = held
         .iter()
         .copied()
-        .filter(|avatar| !desired.contains(avatar) && Some(*avatar) != old_current)
+        .filter(|avatar| !desired.contains(avatar))
         .collect();
-    take_off(world, presence.scene, &leaving);
-    if held != desired {
-        let notify = scene_team_update(world);
-        send(world, Recipient::World { except: None }, notify);
-        emit(world, SceneTeamChanged { uid });
+    for avatar in &leaving {
+        take_off_field(world, *avatar, presence.scene);
     }
-    if old_current != Some(current) {
-        switch_current(world, uid, old_current, current, base.0);
-        if let Some(old) = old_current
-            && !desired.contains(&old)
-        {
-            take_off(world, presence.scene, &[old]);
-        }
-    }
+
+    let notify = scene_team_update(world);
+    send(world, Recipient::World { except: None }, notify);
+    emit(world, SceneTeamChanged { uid });
+
+    let replace = VisionContext {
+        kind: VisionType::REPLACE,
+        param: 0,
+    };
+    despawn_entities(world, &leaving, replace);
 }
 
 fn field_joiners(
@@ -208,22 +221,15 @@ fn field_joiners(
     Ok(())
 }
 
-fn take_off(world: &mut World, scene: Entity, avatars: &[Entity]) {
-    if avatars.is_empty() {
-        return;
-    }
-    let replace = VisionContext {
-        kind: VisionType::REPLACE,
-        param: 0,
-    };
-    despawn_entities(world, avatars, replace);
-    for avatar in avatars {
-        take_off_field(world, *avatar, scene);
-    }
-}
-
-/// Official `VISION_REPLACE`: the old one leaves, the new one appears where it stood.
-fn switch_current(world: &mut World, uid: Uid, old: Option<Entity>, new: Entity, at: Transform) {
+/// Official `changeCurAvatar`: the old one leaves, the new one appears where it stood.
+fn switch_current(
+    world: &mut World,
+    uid: Uid,
+    old: Option<Entity>,
+    new: Entity,
+    at: Transform,
+    kind: VisionType,
+) {
     let old_in = old.and_then(|old| world.get::<InScene>(old).copied());
     let old_id = old_in.map(|in_scene| in_scene.id);
     if let (Some(old), Some(in_scene)) = (old, old_in)
@@ -234,15 +240,12 @@ fn switch_current(world: &mut World, uid: Uid, old: Option<Entity>, new: Entity,
     }
     if let Some(old) = old {
         world.entity_mut(old).remove::<CurrentAvatar>();
-        let replace = VisionContext {
-            kind: VisionType::REPLACE,
-            param: 0,
-        };
+        let replace = VisionContext { kind, param: 0 };
         set_visibility(world, old, Visibility::Hidden, replace);
     }
     world.entity_mut(new).insert((CurrentAvatar, at));
     let replace = VisionContext {
-        kind: VisionType::REPLACE,
+        kind,
         param: old_id.map_or(0, |id| id.raw()),
     };
     set_visibility(world, new, Visibility::Always, replace);
@@ -404,5 +407,72 @@ mod tests {
         assert_eq!(harness.world.get::<OnField>(third).unwrap().slot, 0);
         assert_eq!(on_field(&harness.world, owner), [third, first]);
         assert!(harness.sent::<SceneEntityAppearNotify>().is_empty());
+    }
+
+    #[test]
+    fn removing_the_current_avatar_sends_one_scene_team_update_without_it() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let [first, second] = on_field(&harness.world, owner)[..] else {
+            unreachable!()
+        };
+        harness.clear_sent();
+
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![second],
+            current: second,
+        });
+        harness.settle();
+
+        let updates = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(updates.len(), 1);
+        let guid = |avatar: Entity| harness.world.get::<ObjectGuid>(avatar).unwrap().0.0;
+        let listed: Vec<(u64, bool)> = updates[0]
+            .1
+            .scene_team_avatar_list
+            .iter()
+            .map(|avatar| (avatar.avatar_guid, avatar.is_player_cur_avatar))
+            .collect();
+        assert_eq!(listed, [(guid(second), true)]);
+        assert!(harness.world.get::<InScene>(first).is_none());
+        assert!(harness.world.get::<OnField>(first).is_none());
+        assert_eq!(on_field(&harness.world, owner), [second]);
+    }
+
+    #[test]
+    fn a_team_change_switches_the_current_avatar_without_replace_notifies() {
+        let mut harness = testing::harness();
+        let owner = harness.entered_owner();
+        let first = on_field(&harness.world, owner)[0];
+        let third = harness.team_avatar(harness.owner, 3);
+        harness.clear_sent();
+
+        harness.world.entity_mut(owner).insert(ActiveTeam {
+            avatars: vec![third, first],
+            current: third,
+        });
+        harness.settle();
+
+        assert!(harness.sent::<SceneEntityDisappearNotify>().is_empty());
+        assert!(harness.sent::<SceneEntityAppearNotify>().is_empty());
+        let updates = harness.sent::<SceneTeamUpdateNotify>();
+        assert_eq!(updates.len(), 1);
+        let current: Vec<bool> = updates[0]
+            .1
+            .scene_team_avatar_list
+            .iter()
+            .map(|avatar| avatar.is_player_cur_avatar)
+            .collect();
+        assert_eq!(current, [true, false]);
+        assert!(harness.world.get::<CurrentAvatar>(third).is_some());
+        assert_eq!(
+            harness.world.get::<Visibility>(third),
+            Some(&Visibility::Always)
+        );
+        assert_eq!(
+            harness.world.get::<Visibility>(first),
+            Some(&Visibility::Hidden)
+        );
+        assert_eq!(harness.events::<AvatarSwitched>().len(), 1);
     }
 }
