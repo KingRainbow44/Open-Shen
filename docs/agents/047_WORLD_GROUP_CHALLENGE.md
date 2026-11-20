@@ -668,12 +668,20 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 
 ## Open questions
 
-- The 7.2 `DungeonChallengeConfigData` gives some children `isSuccessWhenNotSettled` (the
-  sandworm's 2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a field 3.4 lacks;
-  `DungeonChallengeRow` parses it as `is_success_when_not_settled` but nothing reads it. As
-  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father;
-  the 7.2 client likely expects a success there. Does the server read the field and settle such
-  a child as a success when its time runs out?
+- The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
+  2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks;
+  `DungeonChallengeRow` parses it as `is_success_when_not_settled` and nothing reads it. As
+  built, `SURVIVE_IN_TIME` fails at its deadline as 3.4 does, which fails the sandworm father.
+  What does the server do with the flag? Not settled by the 7.2 client: its challenge row holds
+  eight bools filled by a per-row bit mask, and no reader of them was found, so neither which
+  bool this is nor what the client does with it is known. In official 3.4 a child settles
+  (`onChildSettle`) on every finish, a timeout included; only a child still running when its
+  father ends goes unsettled (no settle, sent as a live `ChallengeBrief`). Flagged rows include
+  `TRIGGER_COUNT` children with no time condition and `SURVIVE` (`AllTime`, which already
+  succeeds at its time), so the name reads as "an unsettled child counts as a success when its
+  father ends", not "a timed-out child succeeds". The sandworm script treats both outcomes of
+  2012003 alike (stops the father as a success, spawns the chest). Settle with a capture of a
+  father ending over a running flagged child, or the client's reader of the flag.
 
 ## Progress
 
@@ -754,3 +762,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   every monster death of its group (0: any) with no cause check, meets at its limit and calls
   `setMeet` already at init. Not built (unreachable); the design's `DeathCause` is dropped as
   non-official, and the rule text says so.
+- [11-20-2026] (11:36:24) `isSuccessWhenNotSettled`, human answer "verify via 7.2 client, then
+  build": not settled by static recovery, so nothing built; the open question records what was
+  found and why the timed-out-child-succeeds pick is not supported.
