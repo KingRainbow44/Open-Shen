@@ -103,11 +103,10 @@ fn open_state(world: &mut World, player: Entity, args: &[String]) -> Result<Vec<
         && all == "all"
     {
         let data = world.resource::<GameData>().0.clone();
-        let ids: Vec<u32> = data.avatar().open_states.iter().map(|row| row.id).collect();
-        for &id in &ids {
-            open_state::set(world, player, OpenStateId(id), 1);
-        }
-        return Ok(vec![format!("opened {} open states", ids.len())]);
+        let rows = &data.avatar().open_states;
+        let states = rows.iter().map(|row| (OpenStateId(row.id), 1));
+        open_state::set_many(world, player, states);
+        return Ok(vec![format!("opened {} open states", rows.len())]);
     }
 
     let (id, value) = match args {
