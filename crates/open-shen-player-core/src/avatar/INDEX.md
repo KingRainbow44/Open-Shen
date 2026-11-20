@@ -126,7 +126,7 @@ the avatar save part and the avatar login notifies.
     character (Amber) is in the party and leads it, and is gone from the party once the quest
     removes it.
   - [ ] **In-game:** same for main quest 307 (Kaeya) and 308 (Lisa).
-  - [ ] **In-game:** with a trial character in the party, switch to the traveler and back with
+  - [x] **In-game:** with a trial character in the party, switch to the traveler and back with
     the number keys; both switches go through.
   - [ ] **In-game:** own Amber, level her well past 20 and put her in the party, then reach
     306's domain; your own Amber stays in the party and no trial Amber is added.
