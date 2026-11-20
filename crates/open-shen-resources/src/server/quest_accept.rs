@@ -37,7 +37,7 @@ pub(crate) struct QuestAcceptRow {
     pub finish_cond_comb: LogicType,
     #[serde(default)]
     pub fail_cond_comb: LogicType,
-    /// Official `quest_item_id_list`, granted on finish; no 7.2 binout row carries it.
+    /// Official `quest_item_id_list`; written only while the binout sub quest carries none.
     #[serde(default)]
     pub gain_items: Vec<GainItem>,
     pub source: OverlaySource,

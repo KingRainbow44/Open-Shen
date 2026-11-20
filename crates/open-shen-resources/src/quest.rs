@@ -376,7 +376,9 @@ fn attach_accept(subs: &mut [SubQuestRow], rows: Vec<QuestAcceptRow>) -> Result<
         };
         let sub = &mut subs[index];
         sub.accept = Some(data);
-        sub.gain_items = gain_items;
+        if sub.gain_items.is_empty() {
+            sub.gain_items = gain_items;
+        }
         fill_comb(&mut sub.finish_cond_comb, finish_comb);
         fill_comb(&mut sub.fail_cond_comb, fail_comb);
     }
@@ -607,6 +609,37 @@ mod tests {
             error.to_string(),
             "Server/QuestAccept.json: row 1: duplicate key 2"
         );
+    }
+
+    #[test]
+    fn an_accept_row_never_replaces_the_gain_items_the_binout_carries() {
+        let own = ItemCount {
+            item: ItemId(100502),
+            count: 1,
+        };
+        let row = QuestAcceptRow {
+            sub_id: QuestId(2),
+            accept_cond_comb: Default::default(),
+            accept_cond: Vec::new(),
+            begin_exec: Vec::new(),
+            finish_cond_comb: Default::default(),
+            fail_cond_comb: Default::default(),
+            gain_items: vec![GainItem {
+                item_id: ItemId(1021),
+                count: 1,
+            }],
+            source: OverlaySource::FanSeed,
+            _seeded_from: IgnoredAny,
+        };
+        let mut subs = vec![SubQuestRow {
+            id: QuestId(2),
+            gain_items: vec![own],
+            ..SubQuestRow::default()
+        }];
+
+        attach_accept(&mut subs, vec![row]).unwrap();
+
+        assert_eq!(subs[0].gain_items, [own]);
     }
 
     #[test]

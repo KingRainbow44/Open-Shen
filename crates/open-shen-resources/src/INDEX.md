@@ -62,8 +62,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   lacks the key); `ElementReactions`, its attack tag reaction and amplify tables.
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
-  `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and the gain items
-  the accept overlay fills.
+  `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items
+  (`gainItems`), which the accept overlay fills only while the binout carries none.
 - `binout/scene_point.rs`: `ScenePoints`, `ScenePoint` (area, gadget, `unlocked`,
   `forbidSimpleUnlock`), `ScenePointKind` (`$type` with dungeon way and slip revive points,
   `Other` for the rest, `is_trans_point` for the official `SceneTransPoint` classes) and `TransPointType` (`type`) from

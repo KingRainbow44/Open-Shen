@@ -1,6 +1,7 @@
 use open_shen_types::{ItemCount, MainQuestId, QuestId};
 use serde::Deserialize;
 
+use crate::excel::item_counts;
 use crate::excel::quest::{LogicType, QuestContent, QuestExec, drop_padding};
 use crate::server::quest_accept::AcceptData;
 use crate::table::Row;
@@ -39,8 +40,8 @@ pub struct SubQuestRow {
     pub fail_parent: bool,
     pub is_rewind: bool,
     pub is_mp_block: bool,
-    /// `Server/QuestAccept.json`'s `gainItems`, granted on finish; 7.2 binout rows have none.
-    #[serde(skip)]
+    /// Granted on finish; 7.2 binout rows carry none, so `Server/QuestAccept.json` seeds them.
+    #[serde(deserialize_with = "item_counts")]
     pub gain_items: Vec<ItemCount>,
 }
 
@@ -53,6 +54,8 @@ impl Row for SubQuestRow {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_types::ItemId;
+
     use super::*;
     use crate::excel::quest_type::{QuestContentType, QuestExecType, TypeName};
 
@@ -95,5 +98,20 @@ mod tests {
             TypeName::Known(QuestExecType::RollbackQuest)
         );
         assert!(second.accept.is_none());
+    }
+
+    #[test]
+    fn a_sub_quest_reads_its_own_gain_items_without_padding() {
+        let sub: SubQuestRow = serde_json::from_str(
+            r#"{"subId": 35402, "mainId": 354,
+                "gainItems": [{"itemId": 1021, "count": 1}, {}]}"#,
+        )
+        .unwrap();
+
+        let gain = ItemCount {
+            item: ItemId(1021),
+            count: 1,
+        };
+        assert_eq!(sub.gain_items, [gain]);
     }
 }
