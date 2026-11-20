@@ -69,6 +69,8 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   - [ ] **In-game:** with B alone in B's world and B's co-op setting on anything but "no
     entry", A refreshes the co-op screen's list of nearby players; B is listed. B enters a
     domain alone; within a few seconds A's search for B shows the not-found message.
+  - [ ] **In-game:** with B online but co-op not yet unlocked (below its adventure rank or
+    quest), A searches B's UID; A sees the not-found message, and B is not in A's nearby list.
 - `service.rs`: `CoopService`, `start`: the `mp.apply`, `mp.apply_result` and `home.drop`
   subjects of this game.
 - `testing.rs`: Test-only: co-op test worlds and players, the `Coop` harness (one game or two on
