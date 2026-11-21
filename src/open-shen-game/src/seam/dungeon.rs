@@ -12,7 +12,7 @@ use open_shen_types::{DungeonId, PointId, Retcode, Uid};
 use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
 use open_shen_world_dungeon::{
     CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
-    enter,
+    check_enter, enter,
 };
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
@@ -70,11 +70,8 @@ fn player_enter_dungeon(
 /// A candidate team enters whole, then disbands without a notify, as official.
 fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Result<(), Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
-
-    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
-    if uid != Some(world.resource::<WorldOwner>().uid) {
-        return Err(Retcode::MP_IN_MP_MODE);
-    }
+    // The lone requester first, so a guest gets official's plot-in-MP before `MP_IN_MP_MODE`.
+    check_enter(world, &plan).map_err(|error| error.retcode())?;
 
     let team =
         candidate::team_players(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
@@ -199,15 +196,17 @@ mod tests {
     use open_shen_player_core::item::{BagLimits, count};
     use open_shen_resources::{
         DropTables, DungeonRow, DungeonTables, ItemTables, MaterialRow, ResourcePack, RewardRow,
-        Table, WeaponTables,
+        SceneRow, SceneTables, Table, WeaponTables,
     };
-    use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, UnixMillis};
+    use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, SceneType, UnixMillis};
     use open_shen_world_dungeon::candidate::CandidateMember;
     use open_shen_world_dungeon::{DungeonDef, PlayerSettle, PlayerStats, SettleResult};
 
     use super::*;
 
     const DUNGEON: DungeonId = DungeonId(4044);
+    const PLOT: DungeonId = DungeonId(4045);
+    const DUNGEON_SCENE: SceneId = SceneId(20_007);
     const ORE: ItemId = ItemId(104_011);
     const FIRST_PASS: RewardId = RewardId(9_000_000);
     const OWNER: Uid = Uid(1);
@@ -217,13 +216,28 @@ mod tests {
         let mut pack = ResourcePack::for_tests("7.2.0");
         let row = DungeonRow {
             id: DUNGEON,
-            scene_id: SceneId(20_007),
+            scene_id: DUNGEON_SCENE,
             first_pass_reward_preview_id: FIRST_PASS,
             ..DungeonRow::default()
         };
+        let plot = DungeonRow {
+            id: PLOT,
+            scene_id: DUNGEON_SCENE,
+            dungeon_type: "DUNGEON_PLOT".to_owned(),
+            ..DungeonRow::default()
+        };
         pack.set_dungeon(DungeonTables {
-            dungeons: Table::from_rows("dungeons", vec![row]).unwrap(),
+            dungeons: Table::from_rows("dungeons", vec![row, plot]).unwrap(),
             ..DungeonTables::default()
+        });
+        let scene = SceneRow {
+            id: DUNGEON_SCENE,
+            scene_type: SceneType::Dungeon,
+            ..SceneRow::default()
+        };
+        pack.set_scene(SceneTables {
+            scenes: Table::from_rows("scenes", vec![scene]).unwrap(),
+            ..SceneTables::default()
         });
         let ore = MaterialRow {
             id: ORE,
@@ -311,13 +325,18 @@ mod tests {
         assert_eq!(daily(&world, OWNER), Some(2));
     }
 
+    fn owned_by(world: &mut World, uid: Uid) {
+        let owner = WorldOwner {
+            uid,
+            kind: WorldKind::Big,
+        };
+        world.insert_resource(owner);
+    }
+
     #[test]
     fn a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode() {
         let mut world = world();
-        let owner = WorldOwner {
-            uid: OWNER,
-            kind: WorldKind::Big,
-        };
+        owned_by(&mut world, OWNER);
         let leader = CandidateMember {
             uid: OWNER,
             avatars: Vec::new(),
@@ -328,7 +347,6 @@ mod tests {
             members: vec![leader],
             ..CandidateTeam::default()
         };
-        world.insert_resource(owner);
         world.insert_resource(team);
         let guest = player(&world, GUEST);
 
@@ -336,6 +354,18 @@ mod tests {
         let refused = enter_checked(&mut world, guest, plan);
 
         assert_eq!(refused, Err(Retcode::MP_IN_MP_MODE));
+    }
+
+    #[test]
+    fn a_guest_asking_for_a_plot_dungeon_in_co_op_gets_plot_in_mp_first() {
+        let mut world = world();
+        owned_by(&mut world, OWNER);
+        let guest = player(&world, GUEST);
+
+        let plan = plan_from(&world, guest, PLOT, PointId(0));
+        let refused = enter_checked(&mut world, guest, plan);
+
+        assert_eq!(refused, Err(Retcode::DUNGEON_CANNOT_ENTER_PLOT_IN_MP));
     }
 
     #[test]

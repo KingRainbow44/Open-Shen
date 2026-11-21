@@ -566,8 +566,9 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
   `DungeonCandidateTeamSetChangingAvatarReq { is_changing_avatar }` update the member. Slots are
   recomputed with `slot_count` whenever the member count changes.
 - Entering: the leader's `PlayerEnterDungeonReq` for the team's dungeon is checked by
-  `check_enter`: a sender who is not the world owner `RETCODE_MP_IN_MP_MODE` (the seam, ahead of
-  the team), a member who is not the leader `RETCODE_FAIL` (members gone from the world drop out
+  `check_enter`: the seam first runs `check_enter` on the lone sender, ahead of the team, so a
+  guest gets `DUNGEON_CANNOT_ENTER_PLOT_IN_MP` for a plot dungeon, then `RETCODE_MP_IN_MP_MODE`,
+  as official `enterDungeon`; a member who is not the leader `RETCODE_FAIL` (members gone from the world drop out
   first), anyone not
   ready `RETCODE_DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY`, an avatar chosen twice
   `..._HAS_REPEAT_AVATAR`, a member below the dungeon's `limitLevel` `..._SOMEONE_LEVEL_LIMIT`.
