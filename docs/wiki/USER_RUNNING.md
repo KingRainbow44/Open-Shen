@@ -35,6 +35,7 @@ stacks use:
 | 4222/tcp, 8222/tcp | NATS and its monitoring | no |
 | 5432/tcp | Postgres | no |
 | 22301/tcp | The game servers' tunnel | no |
+| 22400/tcp | Each region's admin server, gRPC over TLS, published on `127.0.0.1` only | no |
 
 The gates speak UDP. A firewall rule or port forward that only covers TCP lets the client
 through the login screens and then fails at the door.
@@ -108,6 +109,52 @@ it before you have your own Turnstile keys, use Cloudflare's test keys, which pa
 site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA`. Swap in
 your own before players arrive.
 
+### The first administrator
+
+Each region project runs an admin server and a `cli` service that talks to it (see
+[The admin server](#the-admin-server)). The admin server accepts one token, `ops`, which holds
+every permission; its value is `ADMIN_TOKEN` in the region's env file, 32 bytes or more
+(`openssl rand -base64 24`). The `cli` service sends it for you, so an administrator account is
+one command. The password is read from stdin, one line, never from an argument:
+
+```sh
+printf '%s\n' 'a long password' | docker compose -p open-shen-eu \
+    -f resources/region-compose.yml --env-file resources/eu.env \
+    run --rm -T cli account create admin --permissions '*'
+```
+
+Accounts live in the global stack, so an account made through any region's admin server can log
+in to every region.
+
+### Permission sets
+
+An account's permissions are a comma-separated list of nodes:
+
+- `command.give` lets the player run `give` on themselves; `command.give.others` aims it at
+  another player too.
+- A trailing `.*` grants everything under it: `command.*` is every game command, `*` is
+  everything.
+- A leading `-` takes a node away whatever else grants it: `command.*,-command.give.others` gives
+  every command, but `give` only to oneself.
+
+Set one account's permissions, or swap one set for another on every account holding exactly it:
+
+```sh
+docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env \
+    run --rm cli account permissions 7 'command.*,-command.give.others'
+docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env \
+    run --rm cli account permissions-replace 'command.give' 'command.give,command.tp'
+```
+
+In the game the same is `permission set <account_id> <set>` and `permission replace <from> <to>`,
+typed on a game server's console or sent to the Server contact by a player holding
+`admin.account.permissions`. A change reaches players who are online without a relog.
+
+Whoever changes a set is held to the grant guard: every node handed out, and every node the
+account held before, must be covered by the changer's own set. A moderator with `command.*` and
+`admin.account.permissions` can hand out game commands, but cannot make an administrator, nor
+change an administrator's account. The `ops` token and the game's console hold everything.
+
 ## Deploying
 
 A deployment is one global Compose project (NATS, the accounts database, sdk, dispatch and the
@@ -154,6 +201,34 @@ The tunnel between a gate and a game server always runs TLS when it crosses TCP,
 certificate files to manage: each game process generates its own certificate at start and the
 gate pins it.
 
+### The admin server
+
+Each region runs `admin`, the operator API the `cli` service calls. It listens on port 22400,
+published on the host's loopback only; set `ADMIN_PORT` in the env file to give a second region
+on one host another port. On its first start it generates a TLS certificate for the names
+`localhost` and `admin` and keeps it, with its key, in the project's `admin-tls` volume, so it
+survives restarts and image updates. Removing the volume makes a new one.
+
+The `cli` service mounts that volume and trusts the certificate, and is never started by `up`:
+
+```sh
+docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env \
+    run --rm cli server list
+```
+
+A CLI outside the stack, on the same host, needs the certificate copied out first, and reads the
+token from `OPEN_SHEN_ADMIN_TOKEN`:
+
+```sh
+docker compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env \
+    cp admin:/data/cert.pem ./eu-admin.pem
+OPEN_SHEN_ADMIN_TOKEN=<token> open-shen-cli --endpoint https://localhost:22400 \
+    --ca eu-admin.pem server list
+```
+
+From another machine, forward the port over SSH (`ssh -L 22400:127.0.0.1:22400 <host>`) rather
+than publishing it: the certificate names only `localhost` and `admin`.
+
 ## Adding a region, a game or a gate
 
 **A region** is another region project. Add its name to `REGIONS` and `DISPATCH_REGIONS` in
@@ -188,7 +263,13 @@ does not work here, since every copy needs its own id and every gate its own por
   exec db pg_dump -U open_shen region > eu.sql`. SQLite files are safe to copy only while their
   servers are stopped.
 - **Maintenance windows.** A region's `stop_server` entry in its dispatch config (`begin`, `end`,
-  `message`, `allow_ips`) shows players the maintenance notice for that window.
+  `message`, `allow_ips`) shows players the maintenance notice for that window. To open or end
+  one without a restart, `cli maintenance set <region> --begin <time> --end <time> --message
+  <text>` (times in RFC 3339, `--allow-ip` once per address that may still log in) and `cli
+  maintenance clear <region>`; a window set this way takes the place of the config's.
+- **Audit log.** Every admin call, and every console or chat command that got as far as a
+  decision, leaves a row: `cli audit list` shows the newest first, narrowed with `--since`,
+  `--until`, `--caller 'token ops'` or `--caller 'player <uid>'`, `--uid` and `--limit`.
 - **Stub overrides and announcements.** sdk serves the files in `[sdk] static_dir`. To use one in
   the global stack, mount a folder into the sdk container read-only and set
   `OPEN_SHEN__SDK__STATIC_DIR` to its path there.
