@@ -9,7 +9,7 @@ use open_shen_player_core::basic::set_prop;
 use open_shen_proto::game::{
     MatchReason, MatchType, MpSettingType, PlayerMatchInfoNotify, PlayerMatchStopNotify,
 };
-use open_shen_types::{ClientSeq, DungeonId, Uid, UnixMillis};
+use open_shen_types::{DungeonId, Uid, UnixMillis};
 use tracing::debug;
 
 use crate::request::CancelMatch;
@@ -63,12 +63,6 @@ impl MatchTarget {
         }
         notify
     }
-}
-
-/// The client's request context, kept until multi answers the start.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PendingReply {
-    pub client_seq: ClientSeq,
 }
 
 /// A player's answer to a confirm prompt or an invite.
@@ -128,11 +122,8 @@ impl RemoveReason {
 pub enum MatchState {
     #[default]
     Idle,
-    /// Sent to multi, reply pending.
-    Starting {
-        target: MatchTarget,
-        reply: PendingReply,
-    },
+    /// Answered and sent to multi, its reply pending.
+    Starting { target: MatchTarget },
     Queued {
         target: MatchTarget,
         begin: UnixMillis,

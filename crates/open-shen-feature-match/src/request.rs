@@ -15,9 +15,7 @@ use open_shen_types::{DungeonId, Retcode, Uid};
 use tracing::debug;
 
 use crate::facts::MatchFacts;
-use crate::match_state::{
-    self, MatchReply, MatchState, MatchTarget, PendingReply, RemoveReason, secs,
-};
+use crate::match_state::{self, MatchReply, MatchState, MatchTarget, RemoveReason, secs};
 use crate::punish::{self, MatchPunish};
 use crate::{MAX_WORLD_PLAYERS, join};
 
@@ -138,7 +136,7 @@ pub enum MultiReply {
     Started {
         estimate: Duration,
     },
-    /// The start; a broker timeout arrives as `FAIL`.
+    /// The start, already answered: the match stops; a broker timeout arrives as `FAIL`.
     Failed(Retcode),
     /// `MATCH_NOT_IN_MATCH` when multi held no unit, so no removal push follows.
     Cancelled(Result<(), Retcode>),
@@ -254,28 +252,25 @@ fn check_general(
     Ok(())
 }
 
-/// Answered once multi replies (`on_match_reply`), or at once on a local refusal.
+/// Official `onPlayerStartMatchReq`: answered before multi is called, multi's reply follows.
 pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatchReq) {
-    let target = match check_start(world, ctx.player, &req) {
-        Ok(target) => target,
-        Err(retcode) => {
-            let punish_end_time = punish_end(world, ctx.player, &req, retcode);
-            let rsp = PlayerStartMatchRsp {
-                retcode: retcode.0,
-                punish_end_time,
-                match_type: req.match_type,
-                dungeon_id: req.dungeon_id,
-                mp_play_id: req.mp_play_id,
-                mechanicus_difficult_level: req.mechanicus_difficult_level,
-                match_id: req.match_id,
-                ..PlayerStartMatchRsp::default()
-            };
-            world.resource_mut::<Outbox>().respond(ctx, rsp);
-            return;
-        }
+    let checked = check_start(world, ctx.player, &req);
+    let retcode = checked.err().unwrap_or(Retcode::SUCC);
+    let rsp = PlayerStartMatchRsp {
+        retcode: retcode.0,
+        punish_end_time: punish_end(world, ctx.player, &req, retcode),
+        match_type: req.match_type,
+        dungeon_id: req.dungeon_id,
+        mp_play_id: req.mp_play_id,
+        mechanicus_difficult_level: req.mechanicus_difficult_level,
+        match_id: req.match_id,
+        ..PlayerStartMatchRsp::default()
     };
+    world.resource_mut::<Outbox>().respond(ctx, rsp);
 
-    begin(world, ctx, target);
+    if let Ok(target) = checked {
+        begin(world, ctx, target);
+    }
 }
 
 fn punish_end(world: &World, player: Entity, req: &PlayerStartMatchReq, retcode: Retcode) -> u32 {
@@ -291,12 +286,9 @@ fn punish_end(world: &World, player: Entity, req: &PlayerStartMatchReq, retcode:
 
 /// Official `startMatch`: every type but a card game opens the world to matched guests.
 fn begin(world: &mut World, ctx: &HandlerCtx, target: MatchTarget) {
-    let reply = PendingReply {
-        client_seq: ctx.client_seq,
-    };
     world
         .entity_mut(ctx.player)
-        .insert(MatchState::Starting { target, reply });
+        .insert(MatchState::Starting { target });
 
     let uids = match target {
         MatchTarget::Gcg { .. } => vec![ctx.uid],
@@ -316,21 +308,6 @@ fn begin(world: &mut World, ctx: &HandlerCtx, target: MatchTarget) {
             players,
         },
     );
-}
-
-fn start_rsp(target: MatchTarget, retcode: Retcode) -> PlayerStartMatchRsp {
-    let mut rsp = PlayerStartMatchRsp {
-        retcode: retcode.0,
-        match_type: target.match_type(),
-        match_id: target.match_id(),
-        ..PlayerStartMatchRsp::default()
-    };
-    match target {
-        MatchTarget::Dungeon(dungeon) => rsp.dungeon_id = dungeon.0,
-        MatchTarget::MpPlay(id) => rsp.mp_play_id = id,
-        MatchTarget::General { .. } | MatchTarget::Gcg { .. } => {}
-    }
-    rsp
 }
 
 /// Official `onPlayerCancelMatchReq`: answered at once, the stop follows multi's removal push.
@@ -421,7 +398,7 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
     let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
 
     match (state, reply) {
-        (MatchState::Starting { target, reply }, MultiReply::Started { estimate }) => {
+        (MatchState::Starting { target }, MultiReply::Started { estimate }) => {
             let begin = world.resource::<WallClock>().now();
             let queued = MatchState::Queued {
                 target,
@@ -429,16 +406,20 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
                 estimate,
             };
             world.entity_mut(player).insert(queued);
-            answer_start(world, player, uid, reply, start_rsp(target, Retcode::SUCC));
             match_state::broadcast_info(world, player);
             join::start_sync(world, player);
         }
-        (MatchState::Starting { target, reply }, MultiReply::Failed(retcode)) => {
-            world.entity_mut(player).insert(MatchState::Idle);
-            answer_start(world, player, uid, reply, start_rsp(target, retcode));
-            if !matches!(target, MatchTarget::Gcg { .. }) {
-                match_state::set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
-            }
+        (MatchState::Idle, MultiReply::Started { .. }) => {
+            debug!("{uid}'s match stopped before multi added it, removing the unit");
+            let cancel = CancelMatch {
+                uid,
+                reason: RemoveReason::Cancelled,
+            };
+            request(world, cancel);
+        }
+        (MatchState::Starting { .. }, MultiReply::Failed(retcode)) => {
+            debug!("multi refused {uid}'s match ({retcode:?})");
+            match_state::stop(world, player, MatchReason::FAILED);
         }
         (state, MultiReply::Cancelled(Err(retcode))) if !state.is_idle() => {
             debug!("{uid}'s cancel found no unit in multi ({retcode:?}), stopped here");
@@ -450,22 +431,6 @@ pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
         }
         (state, reply) => debug!("match reply {reply:?} for {uid} in {state:?}, nothing to do"),
     }
-}
-
-fn answer_start(
-    world: &mut World,
-    player: Entity,
-    uid: Uid,
-    reply: PendingReply,
-    rsp: PlayerStartMatchRsp,
-) {
-    let ctx = HandlerCtx {
-        uid,
-        player,
-        client_seq: reply.client_seq,
-        sent_ms: None,
-    };
-    world.resource_mut::<Outbox>().respond(&ctx, rsp);
 }
 
 /// Official `onLogout`: a match still running is cancelled and the world closed to strangers.
@@ -494,7 +459,7 @@ pub(crate) fn on_leaving(world: &mut World, player: Entity) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{PlayerMatchInfoNotify, PlayerMatchStopNotify, PlayerPropNotify};
+    use open_shen_proto::game::{PlayerMatchInfoNotify, PlayerMatchStopNotify};
 
     use super::*;
     use crate::testing::*;
@@ -533,7 +498,8 @@ mod tests {
         assert_eq!(uids, [HOST, GUEST]);
         assert_eq!(starts[0].players[0].nickname, "host");
         assert!(matches!(harness.state(), MatchState::Starting { .. }));
-        assert!(harness.sent_of::<PlayerStartMatchRsp>().is_empty());
+        let rsp = harness.sent_of::<PlayerStartMatchRsp>();
+        assert_eq!((rsp[0].retcode, rsp[0].dungeon_id), (0, DUNGEON.0));
     }
 
     #[test]
@@ -657,9 +623,10 @@ mod tests {
     }
 
     #[test]
-    fn a_multi_reply_moves_starting_to_queued_and_answers_the_request() {
+    fn a_multi_reply_moves_starting_to_queued_and_broadcasts_the_info() {
         let mut harness = Harness::host_with_guest();
         start(&mut harness, MatchType::DUNGEON);
+        harness.sent();
         let estimate = Duration::from_secs(90);
 
         on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
@@ -667,14 +634,9 @@ mod tests {
 
         let state = harness.state();
         assert!(matches!(state, MatchState::Queued { estimate: e, .. } if e == estimate));
-        let sent: Vec<_> = harness
-            .sent()
-            .into_iter()
-            .filter(|packet| PlayerPropNotify::try_from(packet.clone()).is_err())
-            .collect();
-        let rsp = PlayerStartMatchRsp::try_from(sent[0].clone()).unwrap();
-        assert_eq!((rsp.retcode, rsp.dungeon_id), (0, DUNGEON.0));
-        let info = PlayerMatchInfoNotify::try_from(sent[1].clone()).unwrap();
+        let sent = harness.sent();
+        assert_eq!(sent.len(), 1);
+        let info = PlayerMatchInfoNotify::try_from(sent[0].clone()).unwrap();
         assert_eq!(
             (info.dungeon_id, info.estimate_match_cost_time),
             (DUNGEON.0, 90)
@@ -683,9 +645,10 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_start_returns_to_idle_with_the_retcode() {
+    fn a_failed_start_stops_the_match_and_resets_the_setting() {
         let mut harness = Harness::alone();
         start(&mut harness, MatchType::DUNGEON);
+        harness.sent();
 
         on_match_reply(
             &mut harness.world,
@@ -695,9 +658,30 @@ mod tests {
         harness.settle();
 
         assert_eq!(harness.state(), MatchState::Idle);
-        let rsp = harness.sent_of::<PlayerStartMatchRsp>();
-        assert_eq!(rsp[0].retcode, Retcode::MP_MATCH_FULL.0);
+        let stops = harness.sent_of::<PlayerMatchStopNotify>();
+        assert_eq!(stops[0].reason, MatchReason::FAILED);
         assert_eq!(harness.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
+    }
+
+    #[test]
+    fn a_start_multi_accepts_after_the_match_stopped_removes_the_unit_again() {
+        let mut harness = Harness::alone();
+        start(&mut harness, MatchType::DUNGEON);
+        let lost = Err(Retcode::MATCH_NOT_IN_MATCH);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Cancelled(lost));
+        harness.settle();
+        harness.captured();
+
+        let estimate = Duration::from_secs(1);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+
+        assert_eq!(harness.state(), MatchState::Idle);
+        let cancel = CancelMatch {
+            uid: HOST,
+            reason: RemoveReason::Cancelled,
+        };
+        assert_eq!(harness.captured().cancels, [cancel]);
     }
 
     #[test]
