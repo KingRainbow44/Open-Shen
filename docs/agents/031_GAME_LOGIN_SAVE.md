@@ -503,6 +503,7 @@ its official slot and the burst keeps the official order. `PlayerDataNotify` com
 | 5800 | GroupLink | `GroupLinkAllNotify` | 069 |
 | 5900 | Fishing | `PlayerFishingDataNotify` | 069 |
 | 6000 | Fireworks | `FireworksReformDataNotify`, `FireworksLaunchDataNotify` | 072 |
+| 6300 | Ugc | `UgcNotify`, then `UgcDungeonStarredDungeonAndRoomNotify` | 073 |
 | 6700 | AranaraCollection | `AranaraCollectionDataNotify` | 069 |
 | 6800 | GCG | `GCGBasicDataNotify` and the rest of 074's list, then `GCGGameBriefDataNotify` if a duel is active | 074 |
 | 6900 | none (post-3.4) | the tribe data notify, once recovered | 069 |
