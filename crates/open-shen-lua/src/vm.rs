@@ -10,8 +10,8 @@ use tracing::warn;
 use crate::cache::ScriptCache;
 use crate::config::group::{GroupScript, MonsterPoolScript, extract_group, extract_pools};
 use crate::config::scene::{
-    BlockScript, DummyPointScript, SceneScript, extract_block, extract_dummy_points,
-    extract_replacements, extract_scene,
+    BlockScript, DummyPointScript, SceneScript, VisionTypeMutex, extract_block,
+    extract_dummy_points, extract_replacements, extract_scene, extract_vision_type_mutex,
 };
 use crate::context::{ContextFields, ScriptEvent, context_table, event_table};
 use crate::error::{BudgetExhausted, Failure, LuaError, classify};
@@ -161,6 +161,16 @@ impl Vm {
         let result = match self.run(&path) {
             Err(LuaError::NotFound { .. }) => return Ok(Vec::new()),
             ran => ran.and_then(|env| extract_dummy_points(&TableReader::root(env, &path))),
+        };
+        self.reported(&path, result)
+    }
+
+    /// No file is no table, as official `loadAllSceneScript` skips a missing one.
+    pub fn load_vision_type_mutex(&mut self, scene: SceneId) -> Result<VisionTypeMutex, LuaError> {
+        let path = format!("Scene/{scene}/scene{scene}_vision_type_mutex.lua");
+        let result = match self.run(&path) {
+            Err(LuaError::NotFound { .. }) => return Ok(VisionTypeMutex::new()),
+            ran => ran.and_then(|env| extract_vision_type_mutex(&TableReader::root(env, &path))),
         };
         self.reported(&path, result)
     }
