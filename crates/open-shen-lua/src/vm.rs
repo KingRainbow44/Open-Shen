@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
 
-use mlua::{HookTriggers, Lua, Table, Value, Variadic, VmState};
+use mlua::{HookTriggers, IntoLua, Lua, Table, Value, Variadic, VmState};
 use open_shen_types::{BlockId, GroupId, MainQuestId, SceneId};
 use serde::Deserialize;
 use tracing::warn;
@@ -32,6 +32,22 @@ impl Default for VmLimits {
             memory_bytes: 64 << 20,
             instructions_per_call: 5_000_000,
         }
+    }
+}
+
+/// One argument after the context in a gadget controller call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallArg {
+    Int(i64),
+    Bool(bool),
+}
+
+impl IntoLua for CallArg {
+    fn into_lua(self, _: &Lua) -> mlua::Result<Value> {
+        Ok(match self {
+            Self::Int(value) => Value::Integer(value),
+            Self::Bool(value) => Value::Boolean(value),
+        })
     }
 }
 
@@ -315,9 +331,9 @@ impl Vm {
         function: &str,
         host: &mut C,
         context: &ContextFields,
-        args: &[i64],
+        args: &[CallArg],
     ) -> Result<i64, LuaError> {
-        let value = self.call(key, function, host, context, Args::Integers(args))?;
+        let value = self.call(key, function, host, context, Args::Values(args))?;
         Ok(integer_return(key, function, value))
     }
 
@@ -346,7 +362,7 @@ impl Vm {
             let context = context_table(lua, context, host)?;
             match args {
                 Args::Event(event) => body.call::<Value>((context, event_table(lua, event)?)),
-                Args::Integers(values) => {
+                Args::Values(values) => {
                     body.call::<Value>((context, Variadic::from_iter(values.iter().copied())))
                 }
             }
@@ -516,7 +532,7 @@ impl ChunkLoader {
 
 enum Args<'a> {
     Event(&'a ScriptEvent),
-    Integers(&'a [i64]),
+    Values(&'a [CallArg]),
 }
 
 /// Lua's own float to integer conversion: `1.0` reads as 1, `1.5` and `2^63` do not convert.
@@ -909,12 +925,33 @@ end";
         )]);
         let key = ChunkKey::Gadget("Lift".into());
         vm.load_chunk(key.clone(), "Gadget/Lift.lua").unwrap();
-        let three = vm.call_with_args(&key, "OnClientExecuteReq", &mut (), &context(), &[1, 2, 3]);
+        let args = [1, 2, 3].map(CallArg::Int);
+        let three = vm.call_with_args(&key, "OnClientExecuteReq", &mut (), &context(), &args);
         assert_eq!(three.unwrap(), 7123);
-        let one = vm.call_with_args(&key, "OnTimer", &mut (), &context(), &[42]);
+        let one = vm.call_with_args(&key, "OnTimer", &mut (), &context(), &[CallArg::Int(42)]);
         assert_eq!(one.unwrap(), 42);
         let missing = vm.call_with_args(&key, "OnBeHurt", &mut (), &context(), &[]);
         assert!(matches!(missing, Err(LuaError::MissingFunction { .. })));
+    }
+
+    #[test]
+    fn a_call_with_args_passes_a_bool_as_a_lua_boolean() {
+        let mut vm = test_vm(&[(
+            "Gadget/Torch.lua",
+            "function OnBeHurt(context, element_type, strike_type, is_host)\n\
+                 if is_host == true then return element_type end\n\
+                 return -1\n\
+             end",
+        )]);
+        let key = ChunkKey::Gadget("Torch".into());
+        vm.load_chunk(key.clone(), "Gadget/Torch.lua").unwrap();
+        let hurt = |vm: &mut Vm, is_host| {
+            let args = [CallArg::Int(1), CallArg::Int(0), CallArg::Bool(is_host)];
+            vm.call_with_args(&key, "OnBeHurt", &mut (), &context(), &args)
+                .unwrap()
+        };
+        assert_eq!(hurt(&mut vm, true), 1);
+        assert_eq!(hurt(&mut vm, false), -1);
     }
 
     #[test]

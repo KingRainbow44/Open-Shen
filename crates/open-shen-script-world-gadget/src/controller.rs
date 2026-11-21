@@ -1,6 +1,7 @@
 //! Gadget controller callers: client request, ability action, gear timer, `ExecuteGadgetLua`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_lua::CallArg;
 use open_shen_lua::mlua::{self, FromLuaMulti, Lua, MultiValue, Table, Value};
 use open_shen_proto::game::{ExecuteGadgetLuaReq, ExecuteGadgetLuaRsp, Retcode};
 use open_shen_resources::{ActionParams, ConfigAction};
@@ -47,7 +48,12 @@ pub(crate) fn execute_gadget_lua(world: &mut World, gadget: Entity, params: [i64
         debug!("{gadget} has no gadget controller to run {ON_CLIENT_EXECUTE_REQ}");
         return Retcode::FAIL;
     };
-    match call_gadget(world, &call, ON_CLIENT_EXECUTE_REQ, &params) {
+    match call_gadget(
+        world,
+        &call,
+        ON_CLIENT_EXECUTE_REQ,
+        &params.map(CallArg::Int),
+    ) {
         Ok(true) => Retcode::SUCC,
         Ok(false) => {
             debug!(
@@ -125,7 +131,7 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
         group: None,
         ..call
     };
-    if let Err(error) = call_gadget(world, &call, ON_DIE, &[0, 0]) {
+    if let Err(error) = call_gadget(world, &call, ON_DIE, &[CallArg::Int(0); 2]) {
         debug!("{ON_DIE} on {gadget}: {error}");
     }
 }
@@ -141,7 +147,7 @@ pub(crate) fn on_gear_ticked(world: &mut World, ticked: &GearTicked) {
         ..call
     };
     let now_s = i64::from(ticked.now_s);
-    if let Err(error) = call_gadget(world, &call, ON_TIMER, &[now_s]) {
+    if let Err(error) = call_gadget(world, &call, ON_TIMER, &[CallArg::Int(now_s)]) {
         debug!("{ON_TIMER} on {}: {error}", ticked.gadget);
     }
 }
@@ -180,7 +186,7 @@ fn execute_in_call(lua: &Lua, context: &Table, args: ExecuteArgs) -> i64 {
         gadget_call(cx.world, gadget)
             .ok_or_else(|| ScriptError::NoController(format!("of {gadget_id:?}").into()))
     };
-    let params = [param1, param2, param3].map(i64::from);
+    let params = [param1, param2, param3].map(|param| CallArg::Int(param.into()));
     match call_gadget_in_call(lua, context, resolve, ON_CLIENT_EXECUTE_REQ, &params) {
         Ok(true) => 0,
         Ok(false) => {
