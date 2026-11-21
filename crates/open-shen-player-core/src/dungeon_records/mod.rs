@@ -1,5 +1,6 @@
 //! The player's dungeon records: first passes, today's clears and the weekly boss discounts.
 
+mod entry;
 mod persist;
 mod weekly_boss;
 
@@ -14,6 +15,7 @@ use tracing::warn;
 use crate::event::{PlayerEvent, PlayerEventKind, emit_player};
 use crate::item::{ActionReason, grant_or_mail};
 
+pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
 pub use weekly_boss::{
     WeeklyBossCost, WeeklyBossRules, count_weekly_discount, is_weekly_boss_chest, weekly_boss_cost,
