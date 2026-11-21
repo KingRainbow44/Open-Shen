@@ -39,7 +39,7 @@ use crate::excel::exploration::{
     CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReviseLevelGrowRow,
+    ReputationQuestRow, ReputationRequestRow, ReviseLevelGrowRow,
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
@@ -70,6 +70,7 @@ use crate::excel::scene::{
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
 };
+use crate::excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 use crate::excel::watcher::{GlobalWatcherRow, PushTipsRow};
 use crate::excel::weapon::{WeaponCurveRow, WeaponLevelRow, WeaponPromoteRow, WeaponRow};
 use crate::excel::{UnknownField, warn_unknown};
@@ -193,8 +194,13 @@ const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigD
 const REPUTATION_CITY_EXCEL: &str = "ExcelBinOutput/ReputationCityExcelConfigData.json";
 const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigData.json";
 const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelConfigData.json";
+const REPUTATION_REQUEST_EXCEL: &str = "ExcelBinOutput/ReputationRequestExcelConfigData.json";
 const REPUTATION_QUEST_EXCEL: &str = "ExcelBinOutput/ReputationQuestExcelConfigData.json";
 const REPUTATION_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ReputationEntranceExcelConfigData.json";
+const TRIBE_EXCEL: &str = "ExcelBinOutput/TribalReputationExcelConfigData.json";
+const TRIBE_LEVEL_EXCEL: &str = "ExcelBinOutput/TribalReputationLevelExcelConfigData.json";
+const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelConfigData.json";
+const TRIBE_QUEST_EXCEL: &str = "ExcelBinOutput/TribalReputationQuestExcelConfigData.json";
 const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
@@ -518,6 +524,7 @@ pub struct ExplorationTables {
     pub reputation_levels: Table<ReputationLevelRow>,
     pub reputation_explores: Table<ReputationExploreRow>,
     pub reputation_quests: Table<ReputationQuestRow>,
+    pub reputation_requests: Table<ReputationRequestRow>,
     /// Keyed by city and entrance.
     pub reputation_entrances: Table<ReputationEntranceRow>,
     pub investigations: Table<InvestigationRow>,
@@ -527,6 +534,11 @@ pub struct ExplorationTables {
     pub offering_levels: Table<OfferingLevelRow>,
     pub offering_open_states: Table<OfferingOpenStateRow>,
     pub offering_versions: Table<OfferingVersionRow>,
+    pub tribes: Table<TribeRow>,
+    /// Keyed by tribe and level.
+    pub tribe_levels: Table<TribeLevelRow>,
+    pub tribe_explores: Table<TribeExploreRow>,
+    pub tribe_quests: Table<TribeQuestRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1215,6 +1227,7 @@ impl ExplorationTables {
             reputation_levels: load.read_table(REPUTATION_LEVEL_EXCEL),
             reputation_explores: load.read_table(REPUTATION_EXPLORE_EXCEL),
             reputation_quests: load.read_table(REPUTATION_QUEST_EXCEL),
+            reputation_requests: load.read_table(REPUTATION_REQUEST_EXCEL),
             reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
             investigations: load.read_table(INVESTIGATION_EXCEL),
             investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
@@ -1222,6 +1235,10 @@ impl ExplorationTables {
             offering_levels: load.read_table(OFFERING_LEVEL_EXCEL),
             offering_open_states: load.read_table(OFFERING_OPEN_STATE_EXCEL),
             offering_versions: load.read_table(OFFERING_VERSION_EXCEL),
+            tribes: load.read_table(TRIBE_EXCEL),
+            tribe_levels: load.read_table(TRIBE_LEVEL_EXCEL),
+            tribe_explores: load.read_table(TRIBE_EXPLORE_EXCEL),
+            tribe_quests: load.read_table(TRIBE_QUEST_EXCEL),
         };
         load.finish(tables)
     }
@@ -1240,6 +1257,7 @@ impl ExplorationTables {
             self.reputation_levels.len(),
             self.reputation_explores.len(),
             self.reputation_quests.len(),
+            self.reputation_requests.len(),
             self.reputation_entrances.len(),
             self.investigations.len(),
             self.investigation_targets.len(),
@@ -1247,6 +1265,10 @@ impl ExplorationTables {
             self.offering_levels.len(),
             self.offering_open_states.len(),
             self.offering_versions.len(),
+            self.tribes.len(),
+            self.tribe_levels.len(),
+            self.tribe_explores.len(),
+            self.tribe_quests.len(),
         ]
     }
 }

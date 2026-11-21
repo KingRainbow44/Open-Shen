@@ -29,6 +29,7 @@ pub(crate) mod scene;
 pub(crate) mod shop;
 pub(crate) mod talk;
 pub(crate) mod tower;
+pub(crate) mod tribal;
 pub(crate) mod watcher;
 pub(crate) mod watcher_type;
 pub(crate) mod weapon;

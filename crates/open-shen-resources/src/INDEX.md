@@ -147,7 +147,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `CityLevelupRow` (`WorldAreaAction`s without padding),
   `OfferingLevelRow` (`OfferingActionType`), `OfferingVersionRow`, `OfferingOpenStateRow`
   (`OfferingMaxLevelLimit`), `ExploreAreaTotalRow` (with `reputationRatio`),
-  `ReputationCityRow`, `ReputationLevelRow`, `ReputationExploreRow`, `ReputationQuestRow`,
+  `ReputationCityRow`, `ReputationLevelRow` (request counts under their scrambled keys too),
+  `ReputationRequestRow`, `ReputationExploreRow`, `ReputationQuestRow`,
   `ReputationEntranceRow` (`ReputationEntrance`, `EntranceCond` without padding),
   `InvestigationRow`, `InvestigationTargetRow` (a watcher `TriggerConfig`) and
   `InvestigationMonsterRow` (`MapMarkCreateType`, `MapMarkCreateCondition`).
@@ -233,6 +234,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `TowerScheduleDetail`s (padding dropped, a bad time fails the load), `TowerFloorRow`,
   `TowerLevelRow` with `TowerCond`s, `TowerRewardRow` (by reward group and floor index),
   `TowerBuffRow`.
+- `excel/tribal.rs`: 069's recovered Natlan tribe rows: `TribeRow`, `TribeLevelRow` (levels 0 to
+  4), `TribeExploreRow` and `TribeQuestRow` (keyed by parent quest).
 - `excel/watcher.rs`: `TriggerConfig` (the shared `triggerConfig`, params padded to five),
   `WatcherPredicate` and `WatcherPredicateType`, `GlobalWatcherRow`, `PushTipsRow`.
 - `excel/watcher_type.rs`: `WatcherTriggerType`, every 7.1 client and 7.2 data `TRIGGER_*` name,

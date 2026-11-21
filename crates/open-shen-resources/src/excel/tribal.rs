@@ -1,0 +1,120 @@
+use open_shen_types::{ItemId, MainQuestId, RewardId};
+use serde::Deserialize;
+
+use crate::table::Row;
+
+/// `TribalReputationExcelConfigData`: one Natlan tribe; post-3.4, its rules are recovered.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribeRow {
+    pub tribe_id: u32,
+    pub city_id: u32,
+    /// An official `OpenStateType` name; no 7.2 id is known for the tribal ones.
+    pub open_state: String,
+    pub explore_area_vec: Vec<u32>,
+    /// The item a reward grants to pay this tribe's exp.
+    pub virtual_item_id: ItemId,
+}
+
+impl Row for TribeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.tribe_id
+    }
+}
+
+/// `TribalReputationLevelExcelConfigData`: levels 0 to 4, the pack leaving out zero values.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribeLevelRow {
+    pub tribe_id: u32,
+    pub level: u32,
+    pub next_level_exp: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for TribeLevelRow {
+    type Key = (u32, u32);
+
+    fn key(&self) -> (u32, u32) {
+        (self.tribe_id, self.level)
+    }
+}
+
+/// `TribalReputationExploreExcelConfigData`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribeExploreRow {
+    pub explore_id: u32,
+    pub tribe_id: u32,
+    /// The percent of the tribe's areas this reward needs.
+    pub explore_progress: u32,
+    pub reward_id: RewardId,
+}
+
+impl Row for TribeExploreRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.explore_id
+    }
+}
+
+/// `TribalReputationQuestExcelConfigData`; rows have no id, so the parent quest keys them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribeQuestRow {
+    pub tribe_id: u32,
+    pub parent_quest_id: MainQuestId,
+    pub reward_id: RewardId,
+}
+
+impl Row for TribeQuestRow {
+    type Key = MainQuestId;
+
+    fn key(&self) -> MainQuestId {
+        self.parent_quest_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tribe_rows_read_their_7_2_keys() {
+        let tribe: TribeRow = serde_json::from_str(
+            r#"{"cityId": 6, "exploreAreaVec": [46], "order": 2, "tribeId": 1,
+                "openState": "OPEN_STATE_TRIBAL_REPUTATION_HOOKWALKER", "virtualItemId": 319}"#,
+        )
+        .unwrap();
+        let first: TribeLevelRow =
+            serde_json::from_str(r#"{"id": 1, "nextLevelExp": 500, "tribeId": 1}"#).unwrap();
+        let last: TribeLevelRow =
+            serde_json::from_str(r#"{"id": 30, "level": 4, "rewardId": 2060064, "tribeId": 6}"#)
+                .unwrap();
+        let explore: TribeExploreRow = serde_json::from_str(
+            r#"{"exploreId": 1, "exploreProgress": 20, "rewardId": 2060101, "tribeId": 1}"#,
+        )
+        .unwrap();
+        let quest: TribeQuestRow = serde_json::from_str(
+            r#"{"order": 100, "parentQuestId": 15000, "rewardId": 2060108, "tribeId": 1}"#,
+        )
+        .unwrap();
+
+        assert_eq!((tribe.key(), tribe.city_id), (1, 6));
+        assert_eq!(tribe.explore_area_vec, [46]);
+        assert_eq!(tribe.virtual_item_id, ItemId(319));
+        assert_eq!(first.key(), (1, 0));
+        assert_eq!(first.next_level_exp, 500);
+        assert_eq!(last.key(), (6, 4));
+        assert_eq!(
+            (last.next_level_exp, last.reward_id),
+            (0, RewardId(2060064))
+        );
+        assert_eq!((explore.key(), explore.explore_progress), (1, 20));
+        assert_eq!(quest.key(), MainQuestId(15000));
+        assert_eq!(quest.tribe_id, 1);
+    }
+}

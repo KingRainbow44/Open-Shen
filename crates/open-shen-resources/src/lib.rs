@@ -110,7 +110,7 @@ pub use excel::exploration::{
     OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
     OfferingOpenStateRow, OfferingVersionRow, ReputationCityRow, ReputationEntrance,
     ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReviseLevelGrowRow, WorldAreaAction,
+    ReputationRequestRow, ReviseLevelGrowRow, WorldAreaAction,
 };
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
 pub use excel::gacha::{
@@ -177,6 +177,7 @@ pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
     TowerScheduleDetail, TowerScheduleRow,
 };
+pub use excel::tribal::{TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow};
 pub use excel::watcher::{
     GlobalWatcherRow, PushTipsRow, TRIGGER_PARAM_COUNT, TriggerConfig, WatcherPredicate,
     WatcherPredicateType,

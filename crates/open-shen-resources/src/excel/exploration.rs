@@ -505,6 +505,12 @@ pub struct ReputationLevelRow {
     pub level: u32,
     pub next_level_exp: u32,
     pub reward_id: RewardId,
+    pub request_group_id: u32,
+    /// Packs built before 018's name map carry the 7.2 dump's scrambled keys; both read 3.
+    #[serde(alias = "LBPGCPBMBBK")]
+    pub request_num: u32,
+    #[serde(alias = "OOHICIKJAHN")]
+    pub request_accept_num: u32,
 }
 
 impl Row for ReputationLevelRow {
@@ -512,6 +518,26 @@ impl Row for ReputationLevelRow {
 
     fn key(&self) -> (u32, u32) {
         (self.city_id, self.level)
+    }
+}
+
+/// `ReputationRequestExcelConfigData`: one bulletin board request; a weight of 0 is never drawn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ReputationRequestRow {
+    pub request_id: u32,
+    pub group_id: u32,
+    pub npc_id: u32,
+    pub quest_id: QuestId,
+    pub reward_id: RewardId,
+    pub weight: u32,
+}
+
+impl Row for ReputationRequestRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.request_id
     }
 }
 
@@ -899,6 +925,34 @@ mod tests {
         assert_eq!(level.next_level_exp, 400);
         assert_eq!(level.reward_id, RewardId(2010001));
         assert_eq!(last.next_level_exp, 0);
+        let requests = (
+            level.request_group_id,
+            level.request_num,
+            level.request_accept_num,
+        );
+        assert_eq!(requests, (5, 3, 3));
+    }
+
+    #[test]
+    fn a_reputation_level_reads_its_request_counts_by_their_names() {
+        let level: ReputationLevelRow = serde_json::from_str(
+            r#"{"cityId": 1, "level": 1, "requestAcceptNum": 2, "requestGroupId": 5,
+                "requestNum": 4}"#,
+        )
+        .unwrap();
+        let request: ReputationRequestRow = serde_json::from_str(
+            r#"{"groupId": 1, "npcId": 1521, "questId": 7070101, "requestId": 1001,
+                "rewardId": 2010110, "weight": 20}"#,
+        )
+        .unwrap();
+
+        assert_eq!((level.request_num, level.request_accept_num), (4, 2));
+        assert_eq!(
+            (request.key(), request.group_id, request.npc_id),
+            (1001, 1, 1521)
+        );
+        assert_eq!(request.quest_id, QuestId(7070101));
+        assert_eq!((request.reward_id, request.weight), (RewardId(2010110), 20));
     }
 
     #[test]
