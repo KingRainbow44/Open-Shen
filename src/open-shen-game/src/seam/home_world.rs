@@ -8,7 +8,7 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, HomeBasicInfo, HomeBasicInfoNotify, HomeChangeModuleReq, HomeChangeModuleRsp,
+    ActionReasonType, HomeBasicInfoNotify, HomeChangeModuleReq, HomeChangeModuleRsp,
     HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
     HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
     HomeSceneInitFinishReq, HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq,
@@ -17,12 +17,14 @@ use open_shen_proto::game::{
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
-use open_shen_world_home::edit::{EditMode, EditState, check_update};
+use open_shen_world_home::edit::{EditState, check_update};
 use open_shen_world_home::module::{change_module, choose_first_module, current_module};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
 use open_shen_world_home::validate::furniture_needed;
-use open_shen_world_home::{comfort, home_root, notify_after_init, notify_field, plant};
+use open_shen_world_home::{
+    comfort, home_root, notify_after_init, notify_basic_info, notify_field, plant,
+};
 use open_shen_world_scene::events::EnteredScene;
 use tracing::warn;
 
@@ -74,14 +76,7 @@ fn entered_home_scene(world: &mut World, event: &EnteredScene) {
     if event.uid == world.resource::<WorldOwner>().uid {
         sync_owner_facts(world, root, player);
     }
-    let Some(info) = basic_info(world) else {
-        return;
-    };
-    let notify = HomeBasicInfoNotify {
-        basic_info: Some(info),
-        ..HomeBasicInfoNotify::default()
-    };
-    send(world, Recipient::Player(event.uid), notify);
+    notify_basic_info(world, Recipient::Player(event.uid));
     let comfort = comfort::info_notify(world);
     send(world, Recipient::Player(event.uid), comfort);
 }
@@ -107,30 +102,6 @@ fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
     {
         warn!("first home module {} refused on entry: {error}", first.0);
     }
-}
-
-/// 052's part of `HomeBasicInfo` with its `HomeLevel`; `None` outside a home world.
-pub(crate) fn basic_info(world: &World) -> Option<HomeBasicInfo> {
-    let root = home_root(world)?;
-    let level = world.get::<HomeLevel>(root).copied().unwrap_or_default();
-    let card = world
-        .get::<HomeOwnerCard>(root)
-        .cloned()
-        .unwrap_or_default();
-    let editing = world.get::<EditState>(root);
-    let module = current_module(world);
-
-    Some(HomeBasicInfo {
-        owner_nick_name: card.nickname,
-        limited_shop_info: Some(shop::shop_info(world)),
-        cur_module_id: module.map_or(0, |module| module.module_id),
-        is_in_edit_mode: editing.is_some_and(|state| state.mode != EditMode::Normal),
-        exp: level.exp,
-        home_owner_uid: world.resource::<WorldOwner>().uid.0,
-        cur_room_scene_id: module.map_or(0, |module| module.room_scene.0),
-        level: level.level,
-        ..HomeBasicInfo::default()
-    })
 }
 
 fn current_room(world: &World) -> Option<SceneId> {
@@ -192,15 +163,8 @@ fn on_update_arrangement(
     let proposed = SceneArrangement::from_client(&info);
     let room = current_room(world);
     let result = update_arrangement(world, ctx.player, ctx.uid, proposed);
-    if result.is_ok()
-        && current_room(world) != room
-        && let Some(info) = basic_info(world)
-    {
-        let notify = HomeBasicInfoNotify {
-            basic_info: Some(info),
-            ..HomeBasicInfoNotify::default()
-        };
-        send(world, Recipient::World { except: None }, notify);
+    if result.is_ok() && current_room(world) != room {
+        notify_basic_info(world, Recipient::World { except: None });
     }
     HomeUpdateArrangementInfoRsp {
         retcode: retcode(result),
@@ -519,22 +483,6 @@ mod tests {
 
         let module = current_module(&world).map(|module| module.module_id);
         assert_eq!(module, Some(1));
-    }
-
-    #[test]
-    fn home_basic_info_takes_level_and_exp_from_home_level() {
-        let (mut world, _) = home(shop_pack(), SATURDAY, &[]);
-        let root = home_root(&world).unwrap();
-        world
-            .entity_mut(root)
-            .insert(HomeLevel { level: 3, exp: 120 });
-
-        let info = basic_info(&world).unwrap();
-
-        assert_eq!((info.level, info.exp), (3, 120));
-        assert_eq!(info.home_owner_uid, OWNER.0);
-        assert!(!info.is_in_edit_mode);
-        assert_eq!(info.limited_shop_info.unwrap().uid, OWNER.0);
     }
 
     #[test]
