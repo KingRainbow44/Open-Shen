@@ -25,6 +25,7 @@ use open_shen_world_group::vm::ScriptInputs;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::PlayerLocation;
 use open_shen_world_scene::scene::scene_entity;
+use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_event(chest_opened);
@@ -214,8 +215,12 @@ fn info(candidate: &Candidate) -> InvestigationMonsterInfo {
 }
 
 /// The 7.2 client reads only `investigation_monster_list`, so every candidate goes in, best first.
-fn monster(world: &World, player: Entity, row: &InvestigationMonsterRow) -> InvestigationMonster {
-    let mut found = candidates(world, player, row);
+fn monster(
+    world: &World,
+    player: Entity,
+    row: &InvestigationMonsterRow,
+    mut found: Vec<Candidate>,
+) -> InvestigationMonster {
     let scene_id = WorldFacts::of(world, player).scene_id;
     let pos = world
         .get::<PlayerLocation>(player)
@@ -263,7 +268,17 @@ fn on_get_investigation_monster(
                 lock_state,
                 ..InvestigationMonster::default()
             }),
-            MonsterListing::Open => monster_list.push(monster(world, ctx.player, row)),
+            MonsterListing::Open => {
+                let found = candidates(world, ctx.player, row);
+                if found.is_empty() {
+                    debug!(
+                        "enemy {} has no monster in its group scripts; left out",
+                        row.id
+                    );
+                    continue;
+                }
+                monster_list.push(monster(world, ctx.player, row, found));
+            }
         }
     }
 
@@ -567,6 +582,21 @@ suites = {
         fn camp_monster_alive(&self, config: ConfigId) -> bool {
             is_alive(&self.world, BIG_WORLD, CAMP, config)
         }
+
+        fn enemies(&mut self) -> Vec<u32> {
+            let ctx = HandlerCtx {
+                uid: OWNER,
+                player: self.owner,
+                client_seq: Default::default(),
+                sent_ms: None,
+            };
+            let req = GetInvestigationMonsterReq {
+                city_id_list: vec![1],
+                ..GetInvestigationMonsterReq::default()
+            };
+            let rsp = on_get_investigation_monster(&mut self.world, &ctx, req);
+            rsp.monster_list.iter().map(|monster| monster.id).collect()
+        }
     }
 
     #[test]
@@ -613,6 +643,13 @@ suites = {
         harness.settle();
 
         assert!(!harness.camp_monster_alive(ConfigId(1)));
+    }
+
+    #[test]
+    fn an_enemy_with_no_place_in_any_group_script_is_left_out() {
+        let mut harness = Harness::new();
+
+        assert_eq!(harness.enemies(), [ENEMY_IN_CAMP]);
     }
 
     fn at(x: f32, scene: u32, is_alive: bool, is_area_locked: bool) -> Candidate {
