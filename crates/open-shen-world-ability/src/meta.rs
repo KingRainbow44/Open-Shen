@@ -408,14 +408,13 @@ fn add_new_ability(
     if let Some(id) = id
         && let Some(abilities) = world.get::<Abilities>(entity)
         && let Some(embryo) = abilities.embryo(id)
+        && abilities.get(id).is_some()
     {
         if embryo.name != name.0 || embryo.override_name != override_name {
             return Err(AbilityError::HeldEmbryo(entity, id));
         }
         // The 7.2 client echoes every embryo after init; official answers each with a fail.
-        if abilities.get(id).is_some() {
-            return Ok(());
-        }
+        return Ok(());
     }
 
     if let Some(id) = id {
@@ -1076,6 +1075,34 @@ mod tests {
             AbilityError::HeldEmbryo(_, InstancedAbilityId(1))
         ));
         assert_eq!(meta.instance(1).config.hash, AVATAR_CONFIG_ABILITY);
+        let block = ability_control_block(&meta.harness.world, meta.avatar);
+        assert_eq!(block, before);
+    }
+
+    #[test]
+    fn a_client_add_at_an_embryo_id_the_client_removed_is_accepted() {
+        let mut meta = Meta::new();
+        let before = ability_control_block(&meta.harness.world, meta.avatar);
+        let remove = AbilityData::Raw {
+            argument: AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY,
+            origin: 0,
+            bytes: Vec::new(),
+        };
+        meta.run(on(1), remove).unwrap();
+        let added = AbilityMetaAddAbility {
+            ability: Some(AbilityAppliedAbility {
+                ability_name: Some(named("Test_Shield")),
+                instanced_ability_id: 1,
+                ..AbilityAppliedAbility::default()
+            }),
+            ..AbilityMetaAddAbility::default()
+        };
+
+        meta.run(on(0), AbilityData::AbilityMetaAddNewAbility(added))
+            .unwrap();
+
+        assert_eq!(meta.instance(1).config.hash, SHIELD);
+        assert_eq!(meta.instance(1).origin, Origin::Client);
         let block = ability_control_block(&meta.harness.world, meta.avatar);
         assert_eq!(block, before);
     }
