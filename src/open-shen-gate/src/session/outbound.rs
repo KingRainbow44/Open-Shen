@@ -1,11 +1,12 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Instant;
 
 use metrics::counter;
 use open_shen_crypto::XorPad;
-use open_shen_proto::game::PacketHead;
-use open_shen_proto::{CmdId, Message, Packet, Version};
+use open_shen_proto::game::{CombatInvocationsNotify, PacketHead};
+use open_shen_proto::{CmdId, Message, MessageKind, Packet, Version};
 use open_shen_types::{ClientSeq, CloseReason, UnixMillis};
 use tracing::{debug, warn};
 
@@ -130,8 +131,15 @@ impl<'s> Outbound<'s> {
         flush: Flush,
         key: OutboundKey,
     ) {
+        let pushed = client_seq == ClientSeq::NONE;
         let client_seq = self.head_seq(client_seq);
-        let message = seal_frame(&self.session.cipher, cmd_id, body, client_seq, key);
+        let body = if pushed {
+            stamp_combat_seq(version, cmd_id, client_seq, body)
+        } else {
+            Cow::Borrowed(body)
+        };
+
+        let message = seal_frame(&self.session.cipher, cmd_id, &body, client_seq, key);
         gate_metrics::count_frame(Direction::Outbound, version.name());
         let conv = self.session.handle.conv;
         let command = DriverCmd::Send {
@@ -141,6 +149,25 @@ impl<'s> Outbound<'s> {
         };
         self.session.queued.push(command);
     }
+}
+
+/// The 7.2 client orders a pushed `CombatInvocationsNotify` by its body seq, not the head's.
+fn stamp_combat_seq(version: Version, cmd_id: CmdId, seq: ClientSeq, body: &[u8]) -> Cow<'_, [u8]> {
+    if version.kind(cmd_id) != Some(MessageKind::CombatInvocationsNotify) {
+        return Cow::Borrowed(body);
+    }
+    let stamp = Packet::CombatInvocationsNotify(Box::new(CombatInvocationsNotify {
+        client_sequence_id: seq.0,
+        ..CombatInvocationsNotify::default()
+    }));
+
+    // Appended, not re-encoded: the last value wins, and fan-out keeps its one shared encode.
+    let mut stamped = body.to_vec();
+    if version.encode(&stamp, &mut stamped).is_err() {
+        return Cow::Borrowed(body);
+    }
+
+    Cow::Owned(stamped)
 }
 
 /// Counts and logs the invoke entries `version`'s encoder will leave out of `packet`.
@@ -297,20 +324,30 @@ mod tests {
         assert_eq!(decoded, rsp);
     }
 
+    /// Head seq, cmd id and body of each queued frame.
+    async fn sent_frames(
+        core: &mut SessionCore,
+        commands: &mut mpsc::Receiver<DriverCmd>,
+    ) -> Vec<(u32, CmdId, Vec<u8>)> {
+        core.flush_queued().await.unwrap();
+
+        let mut frames = Vec::new();
+        while let Ok(DriverCmd::Send { mut message, .. }) = commands.try_recv() {
+            let mut cipher = Cipher::new(region_pad());
+            let frame = cipher.open(&mut message, &LimitsConfig::default()).unwrap();
+            let head = PacketHead::decode(frame.head).unwrap();
+            frames.push((head.client_sequence_id, frame.cmd_id, frame.body.to_vec()));
+        }
+
+        frames
+    }
+
     async fn head_seqs(
         core: &mut SessionCore,
         commands: &mut mpsc::Receiver<DriverCmd>,
     ) -> Vec<u32> {
-        core.flush_queued().await.unwrap();
-
-        let mut seqs = Vec::new();
-        while let Ok(DriverCmd::Send { mut message, .. }) = commands.try_recv() {
-            let mut cipher = Cipher::new(region_pad());
-            let frame = cipher.open(&mut message, &LimitsConfig::default()).unwrap();
-            seqs.push(PacketHead::decode(frame.head).unwrap().client_sequence_id);
-        }
-
-        seqs
+        let frames = sent_frames(core, commands).await;
+        frames.into_iter().map(|(seq, ..)| seq).collect()
     }
 
     #[tokio::test]
@@ -333,6 +370,61 @@ mod tests {
             .unwrap();
 
         assert_eq!(head_seqs(&mut core, &mut commands).await, [1, 40, 2, 3]);
+    }
+
+    #[tokio::test]
+    async fn a_pushed_combat_notify_carries_its_head_seq_in_the_body_too() {
+        let (mut core, mut commands) = detected();
+        let mut outbound = Outbound::new(&mut core);
+        let pushed = combat(vec![CombatInvokeEntry::default()]);
+        let mut shared = Vec::new();
+        let cmd_id = Version::V72.encode(&pushed, &mut shared).unwrap();
+
+        outbound
+            .send(&pushed, ClientSeq::NONE, Flush::Now, OutboundKey::Current)
+            .unwrap();
+        outbound
+            .send_encoded(cmd_id, &shared, ClientSeq::NONE, Flush::Now)
+            .unwrap();
+
+        let frames = sent_frames(&mut core, &mut commands).await;
+        let mut seqs = Vec::new();
+        for (head_seq, cmd_id, body) in frames {
+            let Packet::CombatInvocationsNotify(notify) =
+                Version::V72.decode(cmd_id, &body).unwrap()
+            else {
+                panic!("not a CombatInvocationsNotify");
+            };
+            // 7.2 numbers `client_sequence_id` 4: tag 0x20, then the varint.
+            assert_eq!(body[shared.len()..], [0x20, head_seq as u8]);
+            assert_eq!(notify.client_sequence_id, head_seq);
+            seqs.push(head_seq);
+        }
+
+        assert_eq!(seqs, [1, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_response_or_another_kind_keeps_its_body() {
+        let (mut core, mut commands) = detected();
+        let mut outbound = Outbound::new(&mut core);
+        let echoed = combat(vec![CombatInvokeEntry::default()]);
+        let mut combat_body = Vec::new();
+        let combat_cmd = Version::V72.encode(&echoed, &mut combat_body).unwrap();
+
+        outbound
+            .send(&echoed, ClientSeq(40), Flush::Now, OutboundKey::Current)
+            .unwrap();
+        outbound
+            .send_encoded(CmdId(9), &[0x08, 0x01], ClientSeq::NONE, Flush::Now)
+            .unwrap();
+
+        let frames = sent_frames(&mut core, &mut commands).await;
+        let expected = [
+            (40, combat_cmd, combat_body),
+            (1, CmdId(9), vec![0x08, 0x01]),
+        ];
+        assert_eq!(frames, expected);
     }
 
     #[tokio::test]

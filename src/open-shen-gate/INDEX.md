@@ -164,7 +164,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
   close kept, and `on_closed` awaiting routing's close work.
 - `src/session/outbound.rs`: `Outbound` (`send`, `send_encoded`, `switch_to_session`,
   `close_after_flush`, `version`, `handle`): encode per version, head (a response's request seq,
-  else the session's next pushed seq from 1), frame, seal, queue on the session for
+  else the session's next pushed seq from 1, which a pushed `CombatInvocationsNotify` also gets
+  appended as its body `client_sequence_id`), frame, seal, queue on the session for
   `flush_queued`; `count_left_out` for `Raw` invoke entries another version cannot read.
   - [ ] **In-game:** with two 7.2 clients in one co-op world, B walks; on A's client B's avatar
     walks to the same spot, and the reverse.
