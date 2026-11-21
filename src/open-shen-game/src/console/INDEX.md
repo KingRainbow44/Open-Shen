@@ -31,9 +31,10 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `recharge`,
-  `permission`, `openstate`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
-  report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
-  custom command, `all` as one `OpenStateChangeNotify`.
+  `permission`, `openstate`, `relog`) and their parsers into `AdminOp` or an `AccountCall`;
+  `quest_report`, the live report that both `quest-report` and a uid 0 `QuestReport` op print;
+  `openstate` runs as a custom command, `all` as one `OpenStateUpdateNotify` of every stored
+  state; `relog` (alias `reconnect`) is custom too and sends the target a `ClientReconnectNotify`.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -44,11 +45,14 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `give 202 1` to the Server contact then works without a relog. From a player holding only
     `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
     permission.
-  - [x] **In-game:** on a freshly started gate and an account still in the opening quests, run
+  - [ ] **In-game:** on a freshly started gate and an account still in the opening quests, run
     `openstate all`; the session stays open, gate logs at most one `over the rate limit` line and
     none ending in `closing` (record the frames and elapsed it logs: once measured at 519 in 5.11 s
     for a burst of 484 empty `GetWidgetQuickSlotListReq`, cmd id 6949), the Paimon menu, chat and
-    the menu's other buttons show at once, and stay after a relog.
+    the menu's other buttons show at once, and stay after a relog. Since it is one
+    `OpenStateUpdateNotify`, gate's inbound log shows no burst of hundreds of cmd id 6949.
+  - [ ] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`,
+    the client returns to the login screen, reconnects by itself and enters the world again.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [x] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
