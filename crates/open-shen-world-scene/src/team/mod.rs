@@ -88,6 +88,16 @@ pub fn resized_field(field: &[Entity], current: Entity, allowed: u32) -> Vec<Ent
     lead.chain(rest).take(allowed).collect()
 }
 
+/// A co-op cut field keeps its members while it still fits: official mp only moves the lead.
+fn next_field(held: &[Entity], team: &[Entity], current: Entity, allowed: u32) -> Vec<Entity> {
+    let cut =
+        held.len() == usize::try_from(allowed).unwrap_or(usize::MAX) && held.len() < team.len();
+    if cut && held.contains(&current) && held.iter().all(|avatar| team.contains(avatar)) {
+        return held.to_vec();
+    }
+    field_avatars(team, current, allowed)
+}
+
 pub(crate) fn world_host(world: &World, uid: Uid) -> Host {
     if world.resource::<WorldState>().owner == uid {
         Host::Yes
@@ -144,8 +154,8 @@ pub(crate) fn sync_player_team(world: &mut World, player: Entity) {
     };
     let players = u32::try_from(world.resource::<PlayerIndex>().len()).unwrap_or(u32::MAX);
     let allowed = allowed_avatars(players, world_host(world, uid));
-    let desired = field_avatars(&team.avatars, current, allowed);
     let held = on_field(world, player);
+    let desired = next_field(&held, &team.avatars, current, allowed);
     let old_current = current_avatar(world, player);
     if held == desired && old_current == Some(current) {
         return;
@@ -551,6 +561,50 @@ mod tests {
         let owner_uid = harness.owner;
         let events = harness.events::<SceneTeamChanged>();
         assert!(!events[changed..].contains(&SceneTeamChanged { uid: owner_uid }));
+    }
+
+    #[test]
+    fn a_switch_in_a_cut_field_keeps_its_members_and_order() {
+        let mut harness = testing::harness();
+        let (owner, team) = four_avatar_owner(&mut harness);
+        set_mode(&mut harness.world, WorldMode::Multi);
+        harness.add_player(Uid(20));
+        harness.arrive_until_init(Uid(20));
+        harness.done_and_post(Uid(20));
+        assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
+        harness.clear_sent();
+
+        harness.world.get_mut::<ActiveTeam>(owner).unwrap().current = team[0];
+        harness.settle();
+
+        assert_eq!(on_field(&harness.world, owner), [team[2], team[0]]);
+        assert!(harness.world.get::<CurrentAvatar>(team[0]).is_some());
+        assert!(harness.sent::<SceneTeamUpdateNotify>().is_empty());
+        let gone = harness.sent::<SceneEntityDisappearNotify>();
+        assert!(!gone.is_empty());
+        assert!(
+            gone.iter()
+                .all(|(_, n)| n.disappear_type == VisionType::REPLACE)
+        );
+        let shown = harness.sent::<SceneEntityAppearNotify>();
+        assert!(!shown.is_empty());
+        assert!(
+            shown
+                .iter()
+                .all(|(_, n)| n.appear_type == VisionType::REPLACE)
+        );
+    }
+
+    #[test]
+    fn next_field_keeps_a_cut_field_and_follows_the_team_otherwise() {
+        let team = entities(4);
+        let cut = [team[2], team[0]];
+        assert_eq!(next_field(&cut, &team, team[0], 2), cut);
+        assert_eq!(next_field(&cut, &team, team[1], 2), [team[0], team[1]]);
+        assert_eq!(next_field(&cut, &team[1..], team[2], 2), [team[1], team[2]]);
+        assert_eq!(next_field(&cut, &team, team[0], 4), team);
+        let reordered = [team[1], team[0], team[2], team[3]];
+        assert_eq!(next_field(&team, &reordered, team[0], 4), reordered);
     }
 
     #[test]
