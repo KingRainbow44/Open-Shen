@@ -208,7 +208,7 @@ impl Duel {
             if self.life(guid) != Some(Life::Defeated) {
                 continue;
             }
-            self.defeat(guid);
+            fired.extend(self.defeat(catalog, guid));
             let event = Event {
                 character: Some(guid),
                 ..Event::at(TriggerPoint::CharacterDefeated, self.owner(guid))
@@ -241,7 +241,8 @@ impl Duel {
         }
     }
 
-    fn defeat(&mut self, guid: CardGuid) {
+    /// Strips the character; its attachments' `LeavePlay` triggers come back (`onDelCard`).
+    fn defeat(&mut self, catalog: &CardCatalog, guid: CardGuid) -> Vec<Action> {
         let owner = self.owner(guid);
         self.emit(Msg::CharDie { card: guid });
         self.stats[owner.index()].defeated_characters += 1;
@@ -254,9 +255,15 @@ impl Duel {
         character.aura.clear();
         let attachments = std::mem::take(&mut character.attachments);
         if attachments.is_empty() {
-            return;
+            return Vec::new();
         }
+        let mut left = Vec::new();
         for card in &attachments {
+            let event = Event {
+                card: Some(*card),
+                ..Event::at(TriggerPoint::LeavePlay, owner)
+            };
+            left.extend(self.collect(catalog, &event));
             let state = self.cards.get_mut(card).expect("attachments exist");
             state.zone = Zone::Removed;
             state.attached_to = None;
@@ -267,6 +274,8 @@ impl Duel {
             cards: attachments,
             reason: Reason::CharacterDie,
         });
+
+        left
     }
 
     fn all_defeated(&self, controller: Controller) -> bool {
@@ -288,7 +297,10 @@ mod tests {
     use crate::error::OpError;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
-    use crate::testing::{T0, give_omni, in_main, msgs, set_hp};
+    use open_shen_resources::GcgCardType;
+
+    use crate::script::{Place, Target};
+    use crate::testing::{T0, create, give_omni, in_main, msgs, set_hp, with_card};
 
     fn normal_attack() -> Operation {
         Operation::Attack {
@@ -393,6 +405,32 @@ mod tests {
             .unwrap();
         assert_eq!(duel.phase(), Phase::Main);
         assert_eq!(duel.awaiting(), &Awaiting::Action { who: Controller::A });
+    }
+
+    #[test]
+    fn a_defeated_characters_attachments_run_their_leave_play() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            900_001,
+            GcgCardType::State,
+            r#""triggers": [{"point": "LeavePlay", "then": [{"type": "Damage",
+                "element": "Piercing", "amount": 1, "target": "OpponentActive"}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let [a, b] = Controller::ALL.map(|side| duel.active(side).unwrap());
+        let on = Place::Status {
+            on: Target::Character,
+        };
+        let status = create(&mut duel, &catalog, Controller::B, 900_001, on);
+        set_hp(&mut duel, b, 1);
+
+        duel.apply(&catalog, Controller::A, normal_attack(), T0)
+            .unwrap();
+
+        assert_eq!(duel.card(status).unwrap().zone, Zone::Removed);
+        assert_eq!(duel.character(a).unwrap().hp, 9);
     }
 
     #[test]
