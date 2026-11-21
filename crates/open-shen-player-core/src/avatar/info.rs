@@ -114,6 +114,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         trial_avatar_info: super::trial::trial_info(world, avatar),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
+        pending_promote_reward_list: super::level::pending_promote_rewards(world, avatar),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
         team_resonance_list: world

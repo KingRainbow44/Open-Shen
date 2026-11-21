@@ -1,18 +1,22 @@
 //! Avatar exp, upgrades with exp books and promotion.
 
+use std::collections::BTreeSet;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActionReasonType, AvatarPromoteReq, AvatarPromoteRsp, ProudSkillChangeNotify, Retcode,
+    ActionReasonType, AvatarPromoteGetRewardReq, AvatarPromoteGetRewardRsp, AvatarPromoteReq,
+    AvatarPromoteRsp, ProudSkillChangeNotify, Retcode,
 };
 use open_shen_resources::{
     AvatarPromoteRow, AvatarTables, ConstValues, ItemUseOp, MaterialRow, MaterialType, QualityType,
+    reward,
 };
-use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, RewardId};
 
 use super::{AvatarCore, AvatarDepots, by_guid, info, props};
 use crate::basic::open_state::OpenStateId;
 use crate::event::{PlayerEventKind, emit_player};
-use crate::item::{Cost, CostToken, check_cost, pay};
+use crate::item::{ActionReason, Cost, CostToken, check_cost, check_grant, grant, pay};
 
 pub(super) const MORA: ItemId = ItemId(202);
 const OPEN_STATE_AVATAR_PROMOTE: OpenStateId = OpenStateId(3);
@@ -29,6 +33,10 @@ pub(crate) struct ExpApplied {
     pub level: u32,
     pub exp: u32,
 }
+
+/// Formal avatars: promote levels whose reward was taken, official `taken_promote_reward_level_vec_`.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct TakenPromoteRewards(pub BTreeSet<u32>);
 
 /// Built only by `check_upgrade`.
 #[derive(Debug)]
@@ -423,6 +431,85 @@ pub(crate) fn on_avatar_promote(
     }
 }
 
+/// Official `takeAvatarPromoteReward`: every refusal is `FAIL` but the bag check's own.
+pub fn take_promote_reward(
+    world: &mut World,
+    player: Entity,
+    guid: Guid,
+    promote_level: u32,
+) -> Result<RewardId, Retcode> {
+    let avatar = by_guid(world, player, guid).ok_or(Retcode::FAIL)?;
+    let (Some(avatar_id), Some(core)) = (
+        world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id),
+        world.get::<AvatarCore>(avatar),
+    ) else {
+        return Err(Retcode::FAIL);
+    };
+    if core.promote_level < promote_level {
+        return Err(Retcode::FAIL);
+    }
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.avatar().avatars.get(avatar_id).ok_or(Retcode::FAIL)?;
+    let reward_id = row
+        .avatar_promote_reward_level_list
+        .iter()
+        .position(|level| *level == promote_level)
+        .and_then(|index| row.avatar_promote_reward_id_list.get(index))
+        .copied()
+        .ok_or(Retcode::FAIL)?;
+    let taken = world.get::<TakenPromoteRewards>(avatar);
+    if taken.is_some_and(|taken| taken.0.contains(&promote_level)) {
+        return Err(Retcode::FAIL);
+    }
+
+    let items = reward::items(&data, reward_id).map_err(|_| Retcode::FAIL)?;
+    let reason = ActionReason::new(ActionReasonType::AVATAR_PROMOTE_REWARD);
+    check_grant(world, player, &items, reason)?;
+    grant(world, player, &items, reason);
+    let mut entity = world.entity_mut(avatar);
+    let mut taken = entity.entry::<TakenPromoteRewards>().or_default().into_mut();
+    taken.0.insert(promote_level);
+
+    Ok(reward_id)
+}
+
+/// Official `FormalAvatar::toClient`: every reward level of the row not taken, reached or not.
+pub(super) fn pending_promote_rewards(world: &World, avatar: Entity) -> Vec<u32> {
+    let Some(avatar_id) = world
+        .get::<Avatar>(avatar)
+        .filter(|_| super::is_formal(world, avatar))
+        .map(|avatar| avatar.avatar_id)
+    else {
+        return Vec::new();
+    };
+    let data = &world.resource::<GameData>().0;
+    let Some(row) = data.avatar().avatars.get(avatar_id) else {
+        return Vec::new();
+    };
+    let taken = world.get::<TakenPromoteRewards>(avatar);
+    row.avatar_promote_reward_level_list
+        .iter()
+        .copied()
+        .filter(|level| !taken.is_some_and(|taken| taken.0.contains(level)))
+        .collect()
+}
+
+/// Official `onAvatarPromoteGetRewardReq`: the reward id is filled only on success.
+pub(crate) fn on_avatar_promote_get_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: AvatarPromoteGetRewardReq,
+) -> AvatarPromoteGetRewardRsp {
+    let taken = take_promote_reward(world, ctx.player, Guid(req.avatar_guid), req.promote_level);
+    AvatarPromoteGetRewardRsp {
+        retcode: taken.err().unwrap_or(Retcode::SUCC).0,
+        avatar_guid: req.avatar_guid,
+        promote_level: req.promote_level,
+        reward_id: taken.map_or(0, |reward| reward.0),
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use open_shen_proto::MessageKind;
@@ -433,8 +520,10 @@ mod tests {
     use super::*;
     use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
+    use crate::avatar::avatar_info;
     use crate::basic::testing::{
-        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, ORE, OTHER_AVATAR, WANDERERS_ADVICE,
+        AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD,
+        WANDERERS_ADVICE,
     };
     use crate::item::{count, grant};
 
@@ -859,5 +948,63 @@ mod tests {
             ..AvatarTables::default()
         };
         assert_eq!(total_exp_to(&empty, 20), 0);
+    }
+
+    #[test]
+    fn a_promote_reward_is_listed_until_taken_and_granted_once() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        let pending = avatar_info(&harness.world, avatar).unwrap();
+        assert_eq!(pending.pending_promote_reward_list, [1]);
+        let early = take_promote_reward(&mut harness.world, player, guid, 1);
+        assert_eq!(early, Err(Retcode::FAIL));
+
+        set_core(&mut harness, avatar, 20, 0, 1);
+        let taken = take_promote_reward(&mut harness.world, player, guid, 1);
+        assert_eq!(taken, Ok(PROMOTE_REWARD));
+        assert_eq!(count(&harness.world, player, ItemId(202)), 1000);
+        let again = take_promote_reward(&mut harness.world, player, guid, 1);
+        assert_eq!(again, Err(Retcode::FAIL));
+        assert_eq!(count(&harness.world, player, ItemId(202)), 1000);
+        let info = avatar_info(&harness.world, avatar).unwrap();
+        assert!(info.pending_promote_reward_list.is_empty());
+
+        let envelope = harness.snapshot();
+        let restored = Harness::restored(&envelope, NOW, false);
+        let avatar = by_id(&restored.world, restored.player, OTHER_AVATAR).unwrap();
+        let info = avatar_info(&restored.world, avatar).unwrap();
+        assert!(info.pending_promote_reward_list.is_empty());
+    }
+
+    #[test]
+    fn a_level_without_a_reward_and_a_stranger_s_avatar_are_refused() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let player = harness.player;
+        set_core(&mut harness, avatar, 20, 0, 1);
+
+        let unlisted = take_promote_reward(&mut harness.world, player, guid, 0);
+        assert_eq!(unlisted, Err(Retcode::FAIL));
+        let stranger = take_promote_reward(&mut harness.world, player, Guid(9), 1);
+        assert_eq!(stranger, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_promote_reward_handler_echoes_the_request_and_names_the_reward_on_success() {
+        let (mut harness, avatar, guid) = with_avatar();
+        let ctx = harness.ctx();
+        let req = AvatarPromoteGetRewardReq {
+            avatar_guid: guid.0,
+            promote_level: 1,
+            ..Default::default()
+        };
+        let refused = on_avatar_promote_get_reward(&mut harness.world, &ctx, req.clone());
+        assert_eq!(refused.retcode, Retcode::FAIL.0);
+        assert_eq!((refused.avatar_guid, refused.promote_level), (guid.0, 1));
+        assert_eq!(refused.reward_id, 0);
+
+        set_core(&mut harness, avatar, 20, 0, 1);
+        let rsp = on_avatar_promote_get_reward(&mut harness.world, &ctx, req);
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!(rsp.reward_id, PROMOTE_REWARD.0);
     }
 }

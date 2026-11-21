@@ -1,6 +1,7 @@
 //! The avatar roster: obtaining avatars, the `Roster` index, the avatar save part and notifies.
 
 mod depot;
+mod fashion;
 pub mod force;
 mod info;
 mod level;
@@ -19,11 +20,12 @@ use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use depot::{DepotPlan, change_element, check_change_element_to};
+pub use fashion::CostumeId;
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
-    AvatarExpOutcome, PromotePlan, UpgradePlan, add_exp, check_promote, check_upgrade, max_level,
-    promote, upgrade, upgrade_in_order,
+    AvatarExpOutcome, PromotePlan, TakenPromoteRewards, UpgradePlan, add_exp, check_promote,
+    check_upgrade, max_level, promote, take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
 pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
@@ -122,6 +124,11 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
         .map_or(0, |state| state.talents.len() as u32)
 }
 
+/// Neither a trial nor a mirror avatar; true for one `Roster` hides.
+pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
+    world.get::<AvatarCore>(avatar).is_some() && world.get::<TrialAvatar>(avatar).is_none()
+}
+
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
     world.get::<ChooseAvatar>(player).map(|choose| choose.0)
 }
@@ -131,6 +138,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
+    registrar.on_request(level::on_avatar_promote_get_reward);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
     registrar.on_request(skin::on_avatar_change_trace_effect);

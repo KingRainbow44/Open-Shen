@@ -5,11 +5,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_proto::Packet;
 use open_shen_resources::{
-    AbilityGroup, AbilityGroupTable, AddProp, AvatarCurveRow, AvatarHeroEntityRow, AvatarLevelRow,
-    AvatarPromoteRow, AvatarRow, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables,
-    AvatarTalentRow, AvatarTraceEffectRow, AvatarWeaponSkinRow, ConstValueRow, ConstValues,
-    CountRange, CurveInfo, DropEntry, DropRow, DropTables, EntityAbility, EquipAffixRow,
-    FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
+    AbilityGroup, AbilityGroupTable, AddProp, AvatarCostumeRow, AvatarCurveRow,
+    AvatarHeroEntityRow, AvatarIdentityType, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
+    AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
+    AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DropEntry, DropRow,
+    DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
+    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType,
+    FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse,
+    ItemUseOp, ItemUseTarget,
     LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
@@ -27,7 +30,7 @@ use super::cond::{self, CondKind};
 use super::profile::{DefaultNameCard, NameLimits, ProfilePictureId};
 use super::props::StaminaRules;
 use super::resin::ResinRules;
-use crate::avatar::{TraceEffectId, TrialId, WeaponSkinId};
+use crate::avatar::{CostumeId, TraceEffectId, TrialId, WeaponSkinId};
 use crate::event::{PlayerEvent, PlayerEventKind};
 use crate::intent::{SendOverflowMail, SubmitAudit};
 
@@ -172,6 +175,30 @@ pub(crate) const PICTURE_ITEM: ItemId = ItemId(320_001);
 pub(crate) const NAME_CARD_ITEM: ItemId = ItemId(210_002);
 /// A made-up furniture item with `stackLimit` 2.
 pub(crate) const CHAIR: ItemId = ItemId(900_201);
+/// `OTHER_AVATAR`'s promote 1 reward: 1000 Mora.
+pub(crate) const PROMOTE_REWARD: RewardId = RewardId(200_010);
+/// `OTHER_AVATAR`'s friendship level 10 reward: `NAME_CARD_ITEM`.
+pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
+/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, all made up.
+pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
+pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
+pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
+/// Made up: `ITEM_USE_GAIN_COSTUME` of `OTHER_COSTUME` on gain, as 7.2's 340000.
+pub(crate) const COSTUME_ITEM: ItemId = ItemId(900_305);
+/// Made up, unlocked by `OTHER_COSTUME`, as 7.2's `PROFILE_PICTURE_UNLOCK_BY_COSTUME` rows.
+pub(crate) const COSTUME_PICTURE: ProfilePictureId = ProfilePictureId(990_002);
+/// Made up: `OTHER_AVATAR`'s `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, as 7.2's 6002 for Ayaka.
+pub(crate) const TALENT_MATERIAL_ITEM: ItemId = ItemId(900_306);
+/// `OTHER_AVATAR`'s friendship entries: always finished, from friendship level 2, never finished.
+pub(crate) const OPEN_FETTER: u32 = 990_401;
+pub(crate) const LEVEL_2_FETTER: u32 = 990_402;
+pub(crate) const UNFINISHED_FETTER: u32 = 990_403;
+/// Made up: opens at rank 14 with its 4 and 8 hour rewards; the second also needs `WAYPOINT`.
+pub(crate) const EXPEDITION: u32 = 101;
+pub(crate) const WAYPOINT_EXPEDITION: u32 = 102;
+/// The 7.2 `needExp` of friendship levels 1 to 10.
+pub(crate) const FETTER_EXP_7_2: [u32; 10] =
+    [1000, 1550, 2050, 2600, 3175, 3750, 4350, 4975, 5650, 6325];
 
 /// Level 2's reward: Mora and ores, as the 7.2 level rewards are.
 pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(200_002);
@@ -257,6 +284,11 @@ fn test_pack() -> ResourcePack {
         trials: Table::from_rows("trials", trial_rows()).unwrap(),
         trial_templates: Table::from_rows("trial templates", trial_template_rows()).unwrap(),
         trial_reliquaries: Table::from_rows("trial relics", trial_relic_rows()).unwrap(),
+        costumes: Table::from_rows("costumes", costume_rows()).unwrap(),
+        fetter_levels: Table::from_rows("fetter levels", fetter_level_rows()).unwrap(),
+        fetter_cards: MultiTable::from_rows("fetter cards", fetter_card_rows()),
+        fetters: MultiTable::from_rows("fetters", fetter_rows()),
+        expeditions: Table::from_rows("expeditions", expedition_rows()).unwrap(),
         ..Default::default()
     });
     pack.set_weapon(weapon_tables());
@@ -482,6 +514,11 @@ fn profile_picture_rows() -> Vec<ProfilePictureRow> {
             ProfilePictureUnlockType::ByItem,
             PICTURE_ITEM.0,
         ),
+        picture(
+            COSTUME_PICTURE,
+            ProfilePictureUnlockType::ByCostume,
+            OTHER_COSTUME.0,
+        ),
     ]
 }
 
@@ -617,6 +654,112 @@ fn material_rows() -> Vec<MaterialRow> {
         material(STELLA, 2000, false),
         exp_book(WANDERERS_ADVICE, "1000"),
         exp_book(HEROS_WIT, "20000"),
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainCostume,
+                use_param: vec![OTHER_COSTUME.0.to_string()],
+            }],
+            ..material(COSTUME_ITEM, 1, true)
+        },
+        MaterialRow {
+            item_use: vec![ItemUse {
+                use_op: ItemUseOp::GainAvatarTalentMaterial,
+                use_param: vec![OTHER_AVATAR.0.to_string()],
+            }],
+            ..material(TALENT_MATERIAL_ITEM, 1000, true)
+        },
+    ]
+}
+
+/// `OTHER_AVATAR`'s default outfit and costume, and Aether's costume.
+fn costume_rows() -> Vec<AvatarCostumeRow> {
+    let costume = |id: CostumeId, character_id, item_id, is_default| AvatarCostumeRow {
+        skin_id: id.0,
+        character_id,
+        item_id,
+        is_default,
+    };
+    vec![
+        costume(OTHER_DEFAULT_COSTUME, OTHER_AVATAR, ItemId(0), true),
+        costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
+        costume(AETHER_COSTUME, AETHER, ItemId(900_307), false),
+    ]
+}
+
+fn fetter_level_rows() -> Vec<FetterLevelRow> {
+    (1..=10)
+        .zip(FETTER_EXP_7_2)
+        .map(|(fetter_level, need_exp)| FetterLevelRow {
+            fetter_level,
+            need_exp,
+        })
+        .collect()
+}
+
+fn fetter_card_rows() -> Vec<FetterCardRow> {
+    vec![FetterCardRow {
+        avatar_id: OTHER_AVATAR,
+        fetter_level: 10,
+        reward_id: FETTER_REWARD,
+    }]
+}
+
+fn fetter_rows() -> Vec<FetterRow> {
+    let cond = |cond_type, param_list: Vec<u32>| FetterCond {
+        cond_type,
+        param_list,
+    };
+    let fetter = |fetter_id, open_conds, finish_conds| FetterRow {
+        fetter_id,
+        avatar_id: OTHER_AVATAR,
+        open_conds,
+        finish_conds,
+    };
+    vec![
+        fetter(OPEN_FETTER, vec![], vec![]),
+        fetter(
+            LEVEL_2_FETTER,
+            vec![
+                cond(FetterCondType::AvatarLevel, vec![1]),
+                cond(FetterCondType::FetterLevel, vec![2]),
+            ],
+            vec![],
+        ),
+        fetter(
+            UNFINISHED_FETTER,
+            vec![],
+            vec![
+                cond(FetterCondType::AvatarLevel, vec![1]),
+                cond(FetterCondType::NotOpen, vec![]),
+            ],
+        ),
+    ]
+}
+
+fn expedition_rows() -> Vec<ExpeditionRow> {
+    let reward = |htime| ExpeditionTimeReward {
+        htime,
+        reward_drop_id: LOOT_CHEST_DROP,
+    };
+    let level = ExpeditionOpenCond {
+        cond_type: ExpeditionOpenCondType::Level,
+        para: 14,
+        para2: 0,
+    };
+    let waypoint = ExpeditionOpenCond {
+        cond_type: ExpeditionOpenCondType::Point,
+        para: 10,
+        para2: 3,
+    };
+    let expedition = |id, open_condition_vec| ExpeditionRow {
+        id,
+        city_id: 1,
+        open_condition_vec,
+        time_reward_vec: vec![reward(4), reward(8)],
+    };
+    vec![
+        expedition(EXPEDITION, vec![level, ExpeditionOpenCond::default()]),
+        expedition(WAYPOINT_EXPEDITION, vec![level, waypoint]),
     ]
 }
 
@@ -698,12 +841,13 @@ fn avatar_rows() -> Vec<AvatarRow> {
         cand_skill_depot_ids: vec![SkillDepotId(9001), AETHER_WIND_DEPOT],
         ..avatar(AETHER, 9001)
     };
-    vec![
-        aether,
-        avatar(LUMINE, 9002),
-        avatar(OTHER_AVATAR, 9003),
-        unarmed,
-    ]
+    let other = AvatarRow {
+        avatar_identity_type: AvatarIdentityType::Normal,
+        avatar_promote_reward_level_list: vec![1],
+        avatar_promote_reward_id_list: vec![PROMOTE_REWARD],
+        ..avatar(OTHER_AVATAR, 9003)
+    };
+    vec![aether, avatar(LUMINE, 9002), other, unarmed]
 }
 
 /// Travelers' depots are shaped like 7.2's 501; Lumine's names a group the pack lacks, as 702.
@@ -1056,6 +1200,7 @@ fn player_level_rows() -> Vec<PlayerLevelRow> {
             level,
             exp,
             reward_id: reward_of(level),
+            expedition_limit_add: u32::from(matches!(level, 26 | 31 | 36)),
             ..Default::default()
         })
         .collect()
@@ -1075,6 +1220,14 @@ fn reward_rows() -> Vec<RewardRow> {
         RewardRow {
             reward_id: OVERFLOW_REWARD,
             reward_item_list: vec![line(FINE_ORE, u32::MAX), line(FINE_ORE, 1)],
+        },
+        RewardRow {
+            reward_id: PROMOTE_REWARD,
+            reward_item_list: vec![line(ItemId(202), 1000)],
+        },
+        RewardRow {
+            reward_id: FETTER_REWARD,
+            reward_item_list: vec![line(NAME_CARD_ITEM, 1)],
         },
     ]
 }
@@ -1151,6 +1304,8 @@ fn open_state_rows() -> Vec<OpenStateRow> {
             ],
         ),
         row(45, false, false, vec![]),
+        row(39, false, false, vec![cond(OpenStateCondType::PlayerLevel, 14)]),
+        row(54, true, false, vec![]),
         row(1404, false, false, vec![reputation]),
         row(
             9001,
@@ -1213,6 +1368,7 @@ fn const_values() -> ConstValues {
             "CONST_VALUE_RARE_GROWTH_PARAM",
             &["5", "225", "104300", "7016", "6"],
         ),
+        row("CONST_VALUE_EXPEDITION_INIT_LIMIT", &["2"]),
     ];
     ConstValues::from_rows("consts", rows).unwrap()
 }

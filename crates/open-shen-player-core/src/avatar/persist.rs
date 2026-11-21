@@ -5,7 +5,7 @@ use tracing::warn;
 
 use super::{
     AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, DepotState, ProudSkillId, TalentId,
-    TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe, WeaponSkinId,
+    TakenPromoteRewards, TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
 use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, TrialAvatarBin};
@@ -28,6 +28,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<Wardrobe>(cx)
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
+        || changed_on_objects::<TakenPromoteRewards>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -99,6 +100,10 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
+        }
+        if !avatar.taken_promote_rewards.is_empty() {
+            let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
+            cx.world().entity_mut(entity).insert(taken);
         }
     }
     for trial in bin.trials {
@@ -240,6 +245,10 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
         weapon_skin_id: fashion
             .and_then(|fashion| fashion.weapon_skin)
             .map_or(0, |skin| skin.0),
+        taken_promote_rewards: object
+            .get::<TakenPromoteRewards>()
+            .map(|taken| taken.0.iter().copied().collect())
+            .unwrap_or_default(),
         ..Default::default()
     })
 }
