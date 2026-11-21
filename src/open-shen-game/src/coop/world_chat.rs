@@ -1,6 +1,8 @@
 //! Typed lines and icons on the world chat channel.
 
-use open_shen_ecs::prelude::{Component, HandlerCtx, Recipient, Registrar, World, send};
+use open_shen_ecs::prelude::{
+    Component, HandlerCtx, Recipient, Registrar, World, WorldKind, WorldOwner, send,
+};
 use open_shen_proto::game::chat_info::Content;
 use open_shen_proto::game::{ChatInfo, PlayerChatCDNotify, PlayerChatReq, PlayerChatRsp};
 use open_shen_types::Retcode;
@@ -32,10 +34,12 @@ impl ChatPace {
         if self.last_secs != 0 && now < self.last_secs.saturating_add(INTERVAL_SECS) {
             return Err(Retcode::CHAT_FREQUENTLY);
         }
+
         let cooldown_end = self.cooldown_start_secs.saturating_add(COOLDOWN_SECS);
         if self.cooldown_start_secs != 0 && now < cooldown_end {
             return Err(Retcode::CHAT_CD);
         }
+
         Ok(())
     }
 
@@ -84,7 +88,11 @@ fn chat(world: &mut World, ctx: &HandlerCtx, req: PlayerChatReq) -> Result<(), R
     if world.get::<ScenePresence>(ctx.player).is_none() {
         return Err(Retcode::FAIL);
     }
-    if world.resource::<WorldState>().mode != WorldMode::Multi {
+    // Official `HomeWorld::isInMpMode` is always true.
+    let home = world
+        .get_resource::<WorldOwner>()
+        .is_some_and(|owner| owner.kind == WorldKind::Home);
+    if !home && world.resource::<WorldState>().mode != WorldMode::Multi {
         return Err(Retcode::MP_NOT_IN_MP_MODE);
     }
 
@@ -268,6 +276,20 @@ mod tests {
 
         assert_eq!(retcode, Retcode::MP_NOT_IN_MP_MODE);
         assert!(sent.is_empty());
+    }
+
+    #[test]
+    fn a_home_world_counts_as_multiplayer_whatever_its_mode() {
+        let mut world = host_and_guest(WorldMode::Single);
+        world.insert_resource(WorldOwner {
+            uid: HOST,
+            kind: WorldKind::Home,
+        });
+
+        let (retcode, sent) = chat_as(&mut world, HOST, text("hi"));
+
+        assert_eq!(retcode, Retcode::SUCC);
+        assert_eq!(sent.len(), 1);
     }
 
     #[test]
