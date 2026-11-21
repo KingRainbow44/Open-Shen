@@ -104,6 +104,12 @@ fn build(r: &mut Registrar) {
     {
         exploration::register(r);
     }
+    #[cfg(feature = "feature-exploration")]
+    if r.has(open_shen_feature_exploration::PLUGIN.name)
+        && r.has(open_shen_player_quest::PLUGIN.name)
+    {
+        exploration::register_quest(r);
+    }
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);

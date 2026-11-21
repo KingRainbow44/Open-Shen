@@ -88,7 +88,9 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** after leveling, ascending or equipping, open the attributes page; the stats
     match the new level and the worn equipment.
 - `exploration.rs`: Explore points from `ChestOpened` and `Gathered`, `GetInvestigationMonsterReq`,
-  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring.
+  and the `NotifyOfferingGroup`, `GroupRequest` and `BlossomReads` (`can_register_groups`) wiring;
+  with player-quest, `CityLevelChanged` and `AranaraStateChanged` as quest triggers, the
+  `SetAranaraCollection` executor and the city, request and Aranara `WorldReads`.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the
