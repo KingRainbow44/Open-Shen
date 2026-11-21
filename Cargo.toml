@@ -43,6 +43,7 @@ open-shen-feature-achievement = { path = "crates/open-shen-feature-achievement" 
 open-shen-feature-craft = { path = "crates/open-shen-feature-craft" }
 open-shen-feature-gacha = { path = "crates/open-shen-feature-gacha" }
 open-shen-feature-mail = { path = "crates/open-shen-feature-mail" }
+open-shen-feature-shop = { path = "crates/open-shen-feature-shop" }
 open-shen-feature-social = { path = "crates/open-shen-feature-social" }
 open-shen-feature-tower = { path = "crates/open-shen-feature-tower" }
 open-shen-feature-widget = { path = "crates/open-shen-feature-widget" }

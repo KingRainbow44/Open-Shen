@@ -1,0 +1,339 @@
+//! What a player sees of one goods row: visibility, the bought count this cycle, what is left.
+
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_resources::{ShopGoodsRow, ShopPrecondition};
+use open_shen_types::{QuestId, UnixMillis};
+
+use super::GoodsRecord;
+use super::refresh::{self, RefreshCycle};
+use super::rotate::Window;
+
+pub struct GoodsCtx<'a> {
+    pub now: UnixMillis,
+    pub player_level: u32,
+    pub rules: DailyRules,
+    pub quest_finished: &'a dyn Fn(QuestId) -> bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    Hidden,
+    /// Listed, but the level range or a quest precondition is not met yet.
+    Shown,
+    Buyable,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Remaining {
+    Unlimited,
+    Left(u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GoodsView {
+    pub visible: Visibility,
+    pub bought: u32,
+    pub remaining: Remaining,
+    pub next_refresh: Option<UnixMillis>,
+}
+
+pub fn goods_view(row: &ShopGoodsRow, record: Option<&GoodsRecord>, cx: &GoodsCtx) -> GoodsView {
+    let bought = bought_now(row, record, cx.now, cx.rules);
+    let remaining = match row.buy_limit {
+        0 => Remaining::Unlimited,
+        limit => Remaining::Left(limit.saturating_sub(bought)),
+    };
+    let next_refresh = refresh::next_refresh(cycle(row), begin(row, cx.rules), cx.now, cx.rules);
+
+    GoodsView {
+        visible: visibility(row, cx),
+        bought,
+        remaining,
+        next_refresh,
+    }
+}
+
+/// Official `isGoodsDisplaySatisfied`, then the level range and precondition of `checkBuyGoods`.
+fn visibility(row: &ShopGoodsRow, cx: &GoodsCtx) -> Visibility {
+    let level = cx.player_level;
+    if level < row.min_show_level || !Window::of(row, cx.rules).contains(cx.now) {
+        return Visibility::Hidden;
+    }
+    let Some(holds) = precondition_holds(row, cx.quest_finished) else {
+        return Visibility::Hidden;
+    };
+
+    let in_range = (row.min_player_level..=row.max_player_level).contains(&level);
+    if in_range && holds {
+        Visibility::Buyable
+    } else {
+        Visibility::Shown
+    }
+}
+
+/// The row's begin time, or the epoch for a row without one.
+pub(crate) fn begin(row: &ShopGoodsRow, rules: DailyRules) -> UnixMillis {
+    Window::of(row, rules).begin.unwrap_or_default()
+}
+
+pub(crate) fn cycle(row: &ShopGoodsRow) -> RefreshCycle {
+    RefreshCycle::of(row.refresh_type, row.refresh_param)
+}
+
+/// Official `refreshAndGetShopGoodsBoughtNum`: a purchase before the row's begin counts none.
+pub fn bought_now(
+    row: &ShopGoodsRow,
+    record: Option<&GoodsRecord>,
+    now: UnixMillis,
+    rules: DailyRules,
+) -> u32 {
+    let Some(record) = record else {
+        return 0;
+    };
+    let begin = begin(row, rules);
+    if record.last_buy < begin {
+        return 0;
+    }
+
+    if refresh::same_cycle(cycle(row), begin, record.last_buy, now, rules) {
+        record.bought
+    } else {
+        0
+    }
+}
+
+/// The quest preconditions, as official `checkPreconditionSatisfy`; `None` for any other kind.
+fn precondition_holds(
+    row: &ShopGoodsRow,
+    quest_finished: &dyn Fn(QuestId) -> bool,
+) -> Option<bool> {
+    let list = row
+        .precondition_param_list
+        .first()
+        .map_or("", String::as_str);
+    let quests = || list.split(',').map(|id| id.trim().parse().map(QuestId));
+    let finished = |quest: Result<QuestId, _>| quest.is_ok_and(quest_finished);
+    match row.precondition {
+        ShopPrecondition::None => Some(true),
+        ShopPrecondition::QuestFinish => Some(finished(list.trim().parse().map(QuestId))),
+        ShopPrecondition::QuestFinishAll => Some(quests().all(finished)),
+        ShopPrecondition::QuestFinishAny => Some(quests().any(finished)),
+        ShopPrecondition::Other => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_resources::{LocalTime, ShopRefreshType};
+
+    use super::*;
+
+    const DONE: QuestId = QuestId(1200608);
+
+    fn at(text: &str) -> UnixMillis {
+        LocalTime::parse(text).unwrap().at_offset(0)
+    }
+
+    fn row() -> ShopGoodsRow {
+        ShopGoodsRow {
+            goods_id: 201001,
+            begin_time: LocalTime::parse("2019-12-01 00:00:00"),
+            end_time: LocalTime::parse("2035-01-01 00:00:00"),
+            min_show_level: 1,
+            min_player_level: 10,
+            max_player_level: 99,
+            buy_limit: 5,
+            refresh_type: ShopRefreshType::Daily,
+            refresh_param: 1,
+            ..ShopGoodsRow::default()
+        }
+    }
+
+    fn view(row: &ShopGoodsRow, record: Option<GoodsRecord>, level: u32, now: &str) -> GoodsView {
+        let finished = |quest: QuestId| quest == DONE;
+        let cx = GoodsCtx {
+            now: at(now),
+            player_level: level,
+            rules: DailyRules::default(),
+            quest_finished: &finished,
+        };
+        goods_view(row, record.as_ref(), &cx)
+    }
+
+    fn bought(count: u32, when: &str) -> Option<GoodsRecord> {
+        Some(GoodsRecord {
+            bought: count,
+            last_buy: at(when),
+        })
+    }
+
+    #[test]
+    fn goods_outside_their_window_are_hidden() {
+        let row = row();
+
+        assert_eq!(
+            view(&row, None, 30, "2019-11-30 12:00:00").visible,
+            Visibility::Hidden
+        );
+        assert_eq!(
+            view(&row, None, 30, "2035-01-01 00:00:01").visible,
+            Visibility::Hidden
+        );
+        assert_eq!(
+            view(&row, None, 30, "2026-11-21 12:00:00").visible,
+            Visibility::Buyable
+        );
+    }
+
+    #[test]
+    fn goods_without_a_window_are_always_in_time() {
+        let row = ShopGoodsRow {
+            begin_time: None,
+            end_time: None,
+            ..row()
+        };
+
+        assert_eq!(
+            view(&row, None, 30, "2050-01-01 00:00:00").visible,
+            Visibility::Buyable
+        );
+    }
+
+    #[test]
+    fn goods_below_min_show_level_are_hidden() {
+        let row = ShopGoodsRow {
+            min_show_level: 20,
+            ..row()
+        };
+
+        assert_eq!(
+            view(&row, None, 19, "2026-11-21 12:00:00").visible,
+            Visibility::Hidden
+        );
+    }
+
+    #[test]
+    fn goods_outside_the_level_range_are_shown_but_not_buyable() {
+        let row = row();
+
+        assert_eq!(
+            view(&row, None, 9, "2026-11-21 12:00:00").visible,
+            Visibility::Shown
+        );
+        let capped = ShopGoodsRow {
+            max_player_level: 20,
+            ..row
+        };
+        assert_eq!(
+            view(&capped, None, 21, "2026-11-21 12:00:00").visible,
+            Visibility::Shown
+        );
+    }
+
+    #[test]
+    fn bought_resets_after_a_cycle_boundary() {
+        let row = row();
+        let record = bought(3, "2026-11-21 10:00:00");
+
+        let today = view(&row, record, 30, "2026-11-21 23:00:00");
+        let tomorrow = view(&row, record, 30, "2026-11-22 04:00:00");
+
+        assert_eq!((today.bought, today.remaining), (3, Remaining::Left(2)));
+        assert_eq!(
+            (tomorrow.bought, tomorrow.remaining),
+            (0, Remaining::Left(5))
+        );
+        assert_eq!(today.next_refresh, Some(at("2026-11-22 04:00:00")));
+    }
+
+    #[test]
+    fn a_purchase_before_the_row_begin_counts_none() {
+        let row = ShopGoodsRow {
+            refresh_type: ShopRefreshType::None,
+            begin_time: LocalTime::parse("2026-11-01 00:00:00"),
+            ..row()
+        };
+
+        let view = view(
+            &row,
+            bought(5, "2026-10-01 00:00:00"),
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(view.bought, 0);
+    }
+
+    #[test]
+    fn a_zero_buy_limit_is_unlimited() {
+        let row = ShopGoodsRow {
+            buy_limit: 0,
+            ..row()
+        };
+
+        let view = view(
+            &row,
+            bought(40, "2026-11-21 10:00:00"),
+            30,
+            "2026-11-21 12:00:00",
+        );
+
+        assert_eq!(view.remaining, Remaining::Unlimited);
+    }
+
+    #[test]
+    fn an_unknown_precondition_hides_the_goods() {
+        let row = ShopGoodsRow {
+            precondition: ShopPrecondition::Other,
+            ..row()
+        };
+
+        assert_eq!(
+            view(&row, None, 30, "2026-11-21 12:00:00").visible,
+            Visibility::Hidden
+        );
+    }
+
+    #[test]
+    fn quest_finish_any_needs_one_of_the_quests() {
+        let gated = |list: &str| ShopGoodsRow {
+            precondition: ShopPrecondition::QuestFinishAny,
+            precondition_param_list: vec![list.to_owned(), String::new()],
+            ..row()
+        };
+
+        let one = view(&gated("1200608,7218505"), None, 30, "2026-11-21 12:00:00");
+        let none = view(&gated("7218505"), None, 30, "2026-11-21 12:00:00");
+
+        assert_eq!(one.visible, Visibility::Buyable);
+        assert_eq!(none.visible, Visibility::Shown);
+    }
+
+    #[test]
+    fn quest_finish_all_needs_every_quest() {
+        let row = ShopGoodsRow {
+            precondition: ShopPrecondition::QuestFinishAll,
+            precondition_param_list: vec!["1200608,7218505".to_owned()],
+            ..row()
+        };
+
+        assert_eq!(
+            view(&row, None, 30, "2026-11-21 12:00:00").visible,
+            Visibility::Shown
+        );
+    }
+
+    #[test]
+    fn quest_finish_needs_its_one_quest() {
+        let row = ShopGoodsRow {
+            precondition: ShopPrecondition::QuestFinish,
+            precondition_param_list: vec!["1200608".to_owned(), String::new()],
+            ..row()
+        };
+
+        assert_eq!(
+            view(&row, None, 30, "2026-11-21 12:00:00").visible,
+            Visibility::Buyable
+        );
+    }
+}

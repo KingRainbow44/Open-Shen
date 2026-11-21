@@ -1,0 +1,310 @@
+//! Test-only shop tables over made-up items, and a `Harness` with one restored level 30 player.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::basic::props::PlayerProp;
+use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_proto::Packet;
+use open_shen_proto::game::{ActionReasonType, ShopGoods};
+use open_shen_resources::{
+    AvatarTables, ConstValueRow, ConstValues, ItemTables, LocalTime, MaterialRow, MultiTable,
+    OpenStateRow, ResourcePack, ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
+    ShopmallEntranceRow, Table, WeaponTables,
+};
+use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, Uid, UnixMillis};
+
+use crate::shop::{GoodsRecord, ShopRecords};
+
+pub(crate) const UID: Uid = Uid(10001);
+/// 2026-11-18 12:00 UTC, a Wednesday.
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+pub(crate) const PAIMON: u32 = 1001;
+pub(crate) const CITY: u32 = 1002;
+pub(crate) const CARD_SHOP: u32 = 2000;
+const MCOIN_SHOP: u32 = 903;
+pub(crate) const CITY_OPEN_STATE: u32 = 1002;
+pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
+
+pub(crate) const MORA: ItemId = ItemId(202);
+pub(crate) const GEM: ItemId = ItemId(9001);
+pub(crate) const LIMITED_ITEM: ItemId = ItemId(9101);
+pub(crate) const CARD_A_ITEM: ItemId = ItemId(9102);
+pub(crate) const CARD_B_ITEM: ItemId = ItemId(9103);
+pub(crate) const ROTATE_LIST: [ItemId; 3] = [ItemId(9201), ItemId(9202), ItemId(9203)];
+
+/// 100 Mora and 3 gems for 2 items, 5 a day.
+pub(crate) const LIMITED: u32 = 100_001;
+pub(crate) const EXPIRED: u32 = 100_002;
+/// Needs adventure rank 40.
+pub(crate) const HIGH_LEVEL: u32 = 100_003;
+/// Monthly from 2020-10-01, one a month for a gem.
+pub(crate) const ROTATING: u32 = 100_004;
+pub(crate) const CITY_GOODS: u32 = 100_005;
+/// One gem each, unlimited.
+pub(crate) const CARD_A: u32 = 200_001;
+pub(crate) const CARD_B: u32 = 200_002;
+const ROTATE_ID: u32 = 77;
+
+pub(crate) fn at(text: &str) -> UnixMillis {
+    LocalTime::parse(text).unwrap().at_offset(0)
+}
+
+fn local(text: &str) -> Option<LocalTime> {
+    LocalTime::parse(text)
+}
+
+fn material(id: ItemId) -> MaterialRow {
+    MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit: 9999,
+        ..MaterialRow::default()
+    }
+}
+
+fn gems(count: u32) -> Vec<ItemCount> {
+    vec![ItemCount { item: GEM, count }]
+}
+
+fn goods(goods_id: u32, shop_type: u32, item_id: ItemId) -> ShopGoodsRow {
+    ShopGoodsRow {
+        goods_id,
+        shop_type,
+        item_id,
+        item_count: 1,
+        cost_items: gems(1),
+        begin_time: local("2019-12-01 00:00:00"),
+        end_time: local("2035-01-01 00:00:00"),
+        min_show_level: 1,
+        min_player_level: 1,
+        max_player_level: 99,
+        ..ShopGoodsRow::default()
+    }
+}
+
+pub(crate) fn shop_tables() -> ShopTables {
+    let shop = |shop_type, open_state| ShopRow {
+        shop_id: shop_type,
+        shop_type,
+        open_state,
+        ..ShopRow::default()
+    };
+    let shops = vec![
+        shop(PAIMON, 0),
+        shop(CITY, CITY_OPEN_STATE),
+        shop(CARD_SHOP, 0),
+    ];
+    let limited = ShopGoodsRow {
+        item_count: 2,
+        cost_items: gems(3),
+        cost_scoin: 100,
+        buy_limit: 5,
+        refresh_type: ShopRefreshType::Daily,
+        refresh_param: 1,
+        ..goods(LIMITED, PAIMON, LIMITED_ITEM)
+    };
+    let expired = ShopGoodsRow {
+        end_time: local("2026-01-01 00:00:00"),
+        ..goods(EXPIRED, PAIMON, LIMITED_ITEM)
+    };
+    let high_level = ShopGoodsRow {
+        min_player_level: 40,
+        ..goods(HIGH_LEVEL, PAIMON, LIMITED_ITEM)
+    };
+    let rotating = ShopGoodsRow {
+        begin_time: local("2020-10-01 04:00:01"),
+        buy_limit: 1,
+        refresh_type: ShopRefreshType::Monthly,
+        refresh_param: 1,
+        rotate_id: ROTATE_ID,
+        ..goods(ROTATING, PAIMON, ItemId(0))
+    };
+    let goods_rows = vec![
+        limited,
+        expired,
+        high_level,
+        rotating,
+        goods(CITY_GOODS, CITY, LIMITED_ITEM),
+        goods(CARD_A, CARD_SHOP, CARD_A_ITEM),
+        goods(CARD_B, CARD_SHOP, CARD_B_ITEM),
+    ];
+    let rotates = ROTATE_LIST
+        .iter()
+        .enumerate()
+        .map(|(order, &item_id)| ShopRotateRow {
+            rotate_id: ROTATE_ID,
+            item_id,
+            rotate_order: order as u32 + 1,
+        })
+        .collect();
+    let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
+
+    ShopTables {
+        shops: Table::from_rows("shops", shops).unwrap(),
+        goods: Table::from_rows("goods", goods_rows).unwrap(),
+        mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
+        rotates: MultiTable::from_rows("rotates", rotates),
+        ..ShopTables::default()
+    }
+}
+
+fn item_tables() -> ItemTables {
+    let mut ids = vec![GEM, LIMITED_ITEM, CARD_A_ITEM, CARD_B_ITEM];
+    ids.extend(ROTATE_LIST);
+    let batch = ConstValueRow {
+        name: "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT".to_owned(),
+        value: vec![BATCH_LIMIT_IN_TESTS.to_string()],
+    };
+    ItemTables {
+        materials: Table::from_rows("materials", ids.into_iter().map(material).collect()).unwrap(),
+        const_values: ConstValues::from_rows("const values", vec![batch]).unwrap(),
+        ..ItemTables::default()
+    }
+}
+
+fn avatar_tables(closed: &[u32]) -> AvatarTables {
+    let rows = closed.iter().map(|&id| OpenStateRow {
+        id,
+        ..OpenStateRow::default()
+    });
+    AvatarTables {
+        open_states: Table::from_rows("open states", rows.collect()).unwrap(),
+        ..AvatarTables::default()
+    }
+}
+
+pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(avatar_tables(closed));
+    pack.set_item(item_tables());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_shop(shop_tables());
+    pack
+}
+
+pub(crate) struct Harness {
+    registry: Arc<Registry>,
+    pub world: World,
+    react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A spawned level 30 player, its login notifies dropped.
+    pub(crate) fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack(&[])),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        set_prop(
+            &mut harness.world,
+            harness.player,
+            PlayerProp::PlayerLevel,
+            30,
+        );
+        let player = harness.player;
+        harness
+            .registry
+            .run_player_hooks(&mut harness.world, PlayerPhase::Login, player);
+        harness.settle();
+        harness.sent();
+        harness
+    }
+
+    pub(crate) fn ctx(&self) -> HandlerCtx {
+        HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: ClientSeq(7),
+            sent_ms: None,
+        }
+    }
+
+    /// Gives the pack closed rows for `ids`; a state without a row reads as open.
+    pub(crate) fn close_open_state(&mut self, id: u32) {
+        self.world.resource_mut::<GameData>().0 = Arc::new(test_pack(&[id]));
+    }
+
+    /// The goods as `GetShopReq` shows them, which is what a client sends back.
+    pub(crate) fn client_goods(&self, goods_id: u32) -> ShopGoods {
+        let data = self.world.resource::<GameData>().0.clone();
+        let row = data.shop().goods.get(goods_id).unwrap();
+        crate::shop::handlers::goods_proto(&self.world, self.player, row).unwrap()
+    }
+
+    pub(crate) fn record(&self, goods_id: u32) -> Option<GoodsRecord> {
+        let records = self.world.get::<ShopRecords>(self.player)?;
+        records.goods.get(&goods_id).copied()
+    }
+
+    pub(crate) fn give(&mut self, item_id: ItemId, count: u32) {
+        let line = ItemCount {
+            item: item_id,
+            count,
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+        self.sent();
+    }
+
+    pub(crate) fn count(&self, item_id: ItemId) -> u32 {
+        item::count(&self.world, self.player, item_id)
+    }
+
+    pub(crate) fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    pub(crate) fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    pub(crate) fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    pub(crate) fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}

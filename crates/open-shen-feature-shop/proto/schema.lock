@@ -1,0 +1,31 @@
+# open_shen.feature_shop; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message BattlePassCompBin
+  field 1 season_id uint32 implicit
+  field 2 schedule_id uint32 implicit
+  field 3 level uint32 implicit
+  field 4 point uint32 implicit
+  field 5 cycle_points uint32 implicit
+  field 6 track uint32 implicit
+  field 7 taken RewardTakenBin repeated
+  field 8 viewed bool implicit
+  field 9 missions MissionBin repeated
+  field 10 mail_sent bool implicit
+  field 11 cycle uint32 implicit
+  field 12 mission_refresh_ms uint64 implicit
+message GoodsRecordBin
+  field 1 goods_id uint32 implicit
+  field 2 bought uint32 implicit
+  field 3 last_buy_ms uint64 implicit
+message MissionBin
+  field 1 mission_id uint32 implicit
+  field 2 status uint32 implicit
+message RechargeCompBin
+  field 1 card_config_id uint32 implicit
+  field 2 card_expire_ms uint64 implicit
+  field 3 card_last_reward_ms uint64 implicit
+message RewardTakenBin
+  field 1 level uint32 implicit
+  field 2 track uint32 implicit
+  field 3 reward_id uint32 implicit
+message ShopCompBin
+  field 1 goods GoodsRecordBin repeated

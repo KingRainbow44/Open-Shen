@@ -1,0 +1,31 @@
+//! Shops and goods: refresh cycles, rotating goods, visibility, buying and the shop requests.
+
+pub mod buy;
+pub mod goods;
+pub(crate) mod handlers;
+pub mod refresh;
+pub mod rotate;
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::UnixMillis;
+
+/// Purchases by goods id; a record of goods the pack no longer has is kept.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShopRecords {
+    pub goods: BTreeMap<u32, GoodsRecord>,
+}
+
+/// Official `ShopGoodsRecord`: the count as of `last_buy`, before any cycle reset.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct GoodsRecord {
+    pub bought: u32,
+    pub last_buy: UnixMillis,
+}
+
+/// From `[game.shop]`; `rotate_anchor` replaces every rotating row's own begin time.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShopRules {
+    pub rotate_anchor: Option<UnixMillis>,
+}
