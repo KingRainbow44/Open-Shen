@@ -13,7 +13,7 @@ required-features = ["all-servers"]
 
 [features]
 default = ["full"]
-full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres"]
+full = ["all-servers", "all-logic", "all-scripts", "sqlite", "postgres", "mysql", "mongodb"]
 all-servers = ["sdk", "dispatch", "gate", "node", "game", "dbgate", "multi", "admin"]
 all-logic = ["player-quest", "feature-craft", "feature-gacha", "feature-mail", "feature-social",
              "feature-tower", "feature-widget"]
@@ -49,6 +49,8 @@ script-world-gadget = ["world-group", "world-gadget", "open-shen-game/script-wor
 
 sqlite = ["open-shen-data/sqlite"]
 postgres = ["open-shen-data/postgres"]
+mysql = ["open-shen-data/mysql"]
+mongodb = ["open-shen-data/mongodb"]
 
 [dependencies]
 metrics = { workspace = true }

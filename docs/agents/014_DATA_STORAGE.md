@@ -26,7 +26,8 @@ Registration for production deployments."
 Builds `crates/open-shen-data`: the storage layer that `sdk` and `dbgate` open, and nothing else
 opens. It owns:
 
-- the backend abstraction and two backends (SQLite, Postgres) on `sqlx`;
+- the backend abstraction, three backends (SQLite, Postgres, MySQL) on `sqlx` and one on the
+  `mongodb` driver;
 - the schema, as embedded migrations per backend;
 - row models for accounts, account tokens, uid allocation, player rows, block rows, home rows, the
   offline operation queue and its dead-letter list (rules in 015), wish history, and sdk's runtime
@@ -64,7 +65,8 @@ Left to other plans:
 - External crates, checked on crates.io on 2026-11-16: `sqlx = "0.9.0"` (MSRV 1.94, below the
   pinned nightly), `zstd = "0.14"` (latest 0.14.4; blob frame, see 015; confirm
   `encode_all` and `decode_all` still exist before use), `thiserror`, `tracing`, `serde`,
-  `tokio`, `metrics = "0.24.6"`.
+  `tokio`, `metrics = "0.24.6"`; after M6 `mongodb = "3.10.2"` (checked 2026-11-20, MSRV 1.88)
+  with `compat-3-3-0`, `bson-3`, `rustls-tls` and `dns-resolver` only, and sqlx's `mysql`.
 
 ```toml
 sqlx = { version = "0.9.0", default-features = false, features = [
@@ -110,7 +112,9 @@ upsert syntax still differs per backend.
    instead of being atomic, as the official `SaveBlockDataRsp.block_succ_save_map` does. The
    `account_name` triggers (0009) write inside the account statement, so it stays one statement.
    The Postgres offline op append also upserts its uid's `offline_op_trimmed` row inside the
-   same statement, to lock it (human; the upsert form is agent, open question 1).
+   same statement, to lock it (human; the upsert form is agent, open question 1). The MySQL and
+   MongoDB appends have no such statement, so each runs in a transaction that writes that row
+   first (agent).
 2. Timestamps are `INTEGER`/`BIGINT` columns holding Unix milliseconds (`UnixMillis` in the Rust
    API), ids are `i64` columns holding `u32` values, blobs are raw bytes. No database-specific
    types (no `TIMESTAMPTZ`, no JSON columns, no arrays).
@@ -119,26 +123,108 @@ upsert syntax still differs per backend.
    also read their uid's `offline_op_trimmed` row by key.
 4. Secondary indexes only on the columns listed below.
 
-MongoDB mapping, for when it is added: one collection per table, `_id` = primary key; the
-conditional save is `update_one({_id: uid, data_version: {$lte: v}}, {$set: ...}, upsert)`, where a
-duplicate-key error on the upsert means the stored version is newer (stale); uid allocation and
-offline op sequence use the same unique-key retry. `account_name` becomes a unique multikey index
-on a `names` array in the account document. MongoDB has multi-document transactions only on a
-replica set or sharded cluster; the player purge uses one there, and on a standalone server runs
-its statements in order with the race rule 1 names.
+MongoDB mapping: one collection per table, a single-column primary key as `_id` and a composite
+one as plain fields under a unique compound index; the conditional save is
+`update_one({<key>, data_version: {$lte: v}}, {$set: ...}, upsert)`, where a duplicate-key error
+on the upsert means the stored version is newer (stale); uid allocation uses the same unique-key
+retry. The offline op append runs in a transaction that writes the uid's trim mark document
+first, so a racing append or trim gets a write conflict and retries. `account_name` becomes a
+unique multikey index on a `names` array in the account document. MongoDB has multi-document
+transactions only on a replica set or sharded cluster, so the backend refuses a standalone server
+(agent, open question 2) and every MongoDB purge and append runs in a transaction.
+
+### MySQL and MongoDB backends (agent)
+
+Added after M6 as the `mysql` and `mongodb` features, both in `default` beside `sqlite` and
+`postgres`, so the workspace gate builds and lints them. dbgate and sdk enable all four, and the
+all-in-one binary's `full` forwards them. `Backend` gains `MySql` (`mysql:`) and
+`MongoDb` (`mongodb:` and `mongodb+srv:`), and both default to a pool of 16, like Postgres.
+
+MySQL (`src/mysql.rs`, `MySqlStore`, sqlx's `mysql` without `mysql-rsa`, so MySQL 8's default
+`caching_sha2_password` needs the TLS sqlx prefers): MySQL 8.0.13 or later, for its `TEXT`
+default; the suite ran on MySQL 8.4 and MariaDB 11. Neither has `RETURNING` on every statement,
+nor `ON CONFLICT`.
+
+- `migrations/mysql/` holds the same numbered files. Tables are InnoDB, `utf8mb4` with the
+  `utf8mb4_bin` collation, so names compare byte for byte as in SQLite and Postgres (its PAD
+  SPACE rule still treats trailing spaces as equal). Keyed text is `VARCHAR(255)`, other text
+  `TEXT`, blobs `LONGBLOB`, integers `BIGINT`, `key` and `blob` are quoted with backticks.
+  `offline_op.request_id` is `NULL` for none, since MySQL has no partial unique index. The
+  `account_name` triggers are three, as on SQLite.
+- Every `RETURNING` becomes `rows_affected` (sqlx sets `CLIENT_FOUND_ROWS`, so it counts matched
+  rows), `last_insert_id`, or a select by key after the write.
+- Saves are the official update-then-insert: `UPDATE ... WHERE <key> AND data_version <= ?`;
+  no row matched inserts; a duplicate key reads the stored version and returns `Stale` when it
+  is newer, else retries, at most 8 times.
+- The offline op append runs in a transaction that first upserts the uid's trim mark row
+  (`ON DUPLICATE KEY UPDATE seq = seq`, an exclusive row lock even before the uid's first trim),
+  then reads the mark, the live `MAX(seq)` and `COUNT(*)` with `FOR UPDATE`, then inserts. Every
+  append and the trim's mark step for one uid queue on that row, the Postgres guarantee.
+- The player purge raises the mark from a read of the live `MAX(seq)` and an upsert, two
+  statements, since MySQL refuses a trigger that writes a table its statement reads.
+- A deadlock (`40001`) on the uid allocation, the offline op append and the wish append counts
+  as a lost race, like a unique violation, and retries; racing account creates and renames
+  deadlock on the `account_name` keys and rerun too, so the loser sees the name taken.
+- `connect` migrates under its own `GET_LOCK` with a 600 s wait: MariaDB reads sqlx's
+  `GET_LOCK(name, -1)` as invalid and locks nothing. The lock name is
+  `open_shen_migrate.<SHA1 of the database name>`, since MySQL refuses one over 64 characters,
+  and a lock not granted (timeout or error) is `DataError::MySqlMigrationLock`, never a migrate
+  without it.
+- A statement is one packet: MariaDB's default `max_allowed_packet` of 16 MiB (MySQL 8's is 64 MiB)
+  refuses a save whose blob is near it with a driver error. SQLite and Postgres take it. Only a
+  multi blob, with the transport payload cap raised, can get near it: dbgate's `verify` caps
+  player, home and block blobs at `BlobKind::max_sealed`.
+
+MongoDB (`src/mongo.rs`, `MongoStore`, the `mongodb` crate 3.10 with `bson-3`, `rustls-tls` and
+`dns-resolver`): the URL must name its database (`mongodb://host/region-dev`); `connect` refuses a
+URL without one and a server whose `hello` shows neither a replica set nor `mongos`.
+
+- One collection per table, as the mapping above. A single-key table keeps its key in `_id`; a
+  composite key (`block`, `multi_blob`, `offline_op`, `offline_op_dead`,
+  `offline_op_trimmed_request`, `gacha_record`) keeps plain fields under a unique compound index.
+  Values are `Int64`, blobs `Binary` (generic), absent values `Null`; `connect` creates every
+  index (no ledger: collections need no migration).
+- `connect` raises the `version` of the `counter` document `schema` to `SCHEMA_VERSION`, the
+  highest ledger number this backend maps, with `$max`, and refuses a database already stamped
+  higher (`DataError::MongoSchemaTooNew`), so an older binary never runs against a newer schema.
+  The ledger test pins `SCHEMA_VERSION` to the ledger's highest number, so every new migration
+  forces a look at this mapping.
+- A document holds 16 MiB, so a blob over 16 MiB less 64 KiB (room for the key and summary
+  fields) is `DataError::MongoBlobTooLarge` before the write, on every save. SQLite and Postgres
+  take it. Player, home and block blobs stay far below it (dbgate's `verify` caps them at
+  `BlobKind::max_sealed`); only a multi blob, with the transport payload cap raised past 16 MiB,
+  can reach it.
+- `account.id` and `admin_audit.id` come from `find_one_and_update` with `$inc` on a `counter`
+  document per table, so a failed insert leaves a gap, as Postgres identities do.
+- Saves are the mapping's upsert; a duplicate key reads the stored version and returns `Stale`
+  when it is newer, else retries, at most 8 times.
+- The offline op append runs in a transaction that first increments an `appends` field on the
+  uid's trim mark document (upserting it), then reads the mark, the live top seq and the count,
+  then inserts. Two appends, or an append and a trim's mark step, for one uid write that document,
+  so the later one gets a write conflict and retries from a fresh snapshot.
+- The player purge runs each uid in one transaction, as on SQL. Every other operation is a single
+  document write, or reads followed by writes that stay safe to rerun, as rule 1 asks.
+- The trim's last issued seq is two reads, live top seq first, then the mark: a trim raises the
+  mark before it deletes, so a racing trim cannot hide a seq between them.
+- Settings are listed by reading every key in order and keeping those that start with the prefix;
+  the table holds a few dozen rows.
+- A zero `limit` returns nothing without a query, since MongoDB reads a zero limit as none.
 
 ### Module layout
 
 ```
 crates/open-shen-data/
-  Cargo.toml              features: default = ["sqlite", "postgres"]
+  Cargo.toml              features: default = ["sqlite", "postgres", "mysql", "mongodb"]
   migrations/sqlite/0001_initial.sql      and every later number in the ledger below
   migrations/postgres/0001_initial.sql
+  migrations/mysql/0001_initial.sql
   src/lib.rs              pub use of the items below
   src/config.rs           DatabaseConfig, Backend, url parsing
   src/store.rs            Store enum, dispatch to backends
   src/sqlite.rs           SqliteStore (cfg feature "sqlite")
   src/postgres.rs         PgStore (cfg feature "postgres")
+  src/mysql.rs            MySqlStore (cfg feature "mysql")
+  src/mongo.rs            MongoStore (cfg feature "mongodb")
   src/rows.rs             row and write models
   src/blob.rs             SealedBlob frame (layout in 015)
   src/error.rs            DataError
@@ -146,8 +232,9 @@ crates/open-shen-data/
 ```
 
 `blob.rs`, `rows.rs` and the non-sqlx `DataError` variants compile with
-`default-features = false`; `Store`, the backends, `config.rs` and `DataError::{Sql, Migrate}`
-are gated on `any(feature = "sqlite", feature = "postgres")`. The game and multi depend on
+`default-features = false`; `Store`, `config.rs` and `DataError::BackendDisabled` are gated on
+any backend feature, `DataError::{Sql, Migrate}` on any of the three sqlx ones,
+`MySqlMigrationLock` on `mysql` and the MongoDB variants on `mongodb`. The game and multi depend on
 `open-shen-data` with `default-features = false` for `SealedBlob`, `BlobKind`, `DataVersion` and
 the offline op rows, so they never compile a database driver (001: only dbgate and sdk open a
 database).
@@ -156,6 +243,8 @@ database).
 
 The single allocation list of migration numbers. A plan takes the next free number by adding its
 row here in the same change; a number is never reused, and an applied file is never edited.
+MongoDB has no files: the same change maps the migration onto `src/mongo.rs` and raises its
+`SCHEMA_VERSION` to the new number.
 
 | Number | File | Owning plan | Adds |
 |---|---|---|---|
@@ -343,17 +432,18 @@ an applied migration is never edited (sqlx checksums them).
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
-    pub url: String,                 // "sqlite://data/region-dev.db" | "postgres://..."
-    pub max_connections: Option<u32>, // None: 4 for SQLite, 16 for Postgres (human)
+    pub url: String,                 // "sqlite://data/region-dev.db" | "postgres://..." | ...
+    pub max_connections: Option<u32>, // None: 4 for SQLite, 16 for Postgres (human), MySQL, MongoDB
     pub acquire_timeout: Duration,   // TOML `acquire_timeout_ms`, default 10 s
     pub sqlite_busy_timeout: Duration, // TOML `sqlite_busy_timeout_ms`, default 5 s, not Postgres
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Backend { Sqlite, Postgres }
+pub enum Backend { Sqlite, Postgres, MySql, MongoDb }
 
 impl Backend {
-    /// Scheme decides the backend: `sqlite:`, `postgres:` or `postgresql:`.
+    /// Scheme decides the backend: `sqlite:`, `postgres:`, `postgresql:`, `mysql:`, `mongodb:` or
+    /// `mongodb+srv:`.
     pub fn from_url(url: &str) -> Result<Self, DataError>;
 }
 
@@ -712,6 +802,18 @@ pub enum DataError {
     Corrupt { table: &'static str, key: String, column: &'static str, detail: String },
     #[error("blob: {0}")]
     Blob(#[from] BlobError),
+    #[error("mongodb: {0}")]
+    Mongo(#[from] mongodb::error::Error),       // feature "mongodb", as the two below
+    #[error("the mongodb url names no database")]
+    MongoNoDatabase,
+    #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
+    MongoStandalone,
+    #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
+    MongoSchemaTooNew { stored: i64, known: i64 },
+    #[error("a {size} byte blob is over the {limit} bytes a mongodb document leaves it")]
+    MongoBlobTooLarge { size: usize, limit: usize },
+    #[error("the mysql migration lock was not granted (GET_LOCK returned {0:?})")]
+    MySqlMigrationLock(Option<i64>),    // feature "mysql"
 }
 ```
 
@@ -758,7 +860,16 @@ None. No resource pack table is read.
 Unit tests in `config.rs` and `blob.rs`; one integration suite in `tests/store.rs`, written once
 as functions taking `&Store` and instantiated for SQLite in memory always, and for Postgres when
 `OPEN_SHEN_TEST_POSTGRES_URL` is set (printed as skipped otherwise; a run without it reports the
-Postgres half as not run).
+Postgres half as not run). MySQL and MongoDB follow the same rule with
+`OPEN_SHEN_TEST_MYSQL_URL` and `OPEN_SHEN_TEST_MONGODB_URL` (a replica set or mongos URL with no
+database path; each test makes its own database). The suite's lists say where each test runs:
+`memory` on every backend, `file` on every backend (SQLite on a temporary file), `raw` on every
+backend (a raw read or write: SQL, or the MongoDB driver), `sql` on the three SQL backends (raw
+SQL, triggers, the migration ledger), `server_sql` on Postgres and MySQL, `mongodb_only` on
+MongoDB. The MongoDB purge's abort when its `purge_after` clear matches nothing has no test:
+only a trigger can reactivate a uid inside the purge, and MongoDB has none. For the same reason
+the MongoDB append's race against an append and its trim has no test: nothing can stall an append
+after it picks its seq.
 
 - `sqlite_and_postgres_url_schemes_select_their_backend`
 - `a_url_without_a_supported_scheme_is_rejected_with_the_url_named`
@@ -766,7 +877,8 @@ Postgres half as not run).
 - `a_misspelt_database_key_is_rejected_instead_of_keeping_the_default`
 - `database_timeouts_are_read_as_integer_milliseconds`
 - `migrations_apply_to_an_empty_database_and_a_second_connect_applies_none`
-- `a_database_with_an_unknown_newer_migration_refuses_to_connect`
+- `a_database_with_an_unknown_newer_migration_refuses_to_connect` (on MongoDB, a `schema`
+  version above `SCHEMA_VERSION`)
 - `creating_an_account_with_a_taken_username_returns_username_taken`
 - `usernames_and_emails_are_matched_case_insensitively`
 - `permissions_round_trip_through_the_account_row`
@@ -815,14 +927,20 @@ Postgres half as not run).
 - `a_purge_never_deletes_an_op_appended_after_its_mark` (a trigger stands in for the racing
   append, against the purge, where the cap at the mark is the only guard; SQLite on a temporary
   file, and Postgres, where the trigger also fires on update since appends create the mark row)
-- `an_append_racing_an_append_and_its_trim_never_reuses_their_seq` (Postgres only: a trigger
-  stalls one append after it picked its seq while a second append and a trim run, for a uid's
-  first op, a uid with only the zero mark and a uid with a real trim mark; a second trigger holds
-  an append in its mark upsert, after its snapshot, while the stalled append commits and a trim
-  removes it, and its seq must land above the trim; every poll gives up after 10 s)
+- `an_append_racing_an_append_and_its_trim_never_reuses_their_seq` (Postgres and MySQL: a
+  trigger stalls one append after it picked its seq while a second append and a trim run, for a
+  uid's first op, a uid with only the zero mark and a uid with a real trim mark; a second trigger
+  holds an append in its mark upsert while the stalled append commits and a trim removes it, and
+  its seq must land above the trim; every poll gives up after 10 s. MySQL stalls on `GET_LOCK`
+  and switches the second trigger on with a lock, not a table, since a table read in a trigger
+  takes a shared row lock; the racer's row lock wait is read from
+  `performance_schema.data_lock_waits` on MySQL 8 and `INNODB_LOCK_WAITS` on MariaDB, polled
+  150 ms apart since MariaDB refreshes it only after 100 ms without a read. Without the mark row
+  lock, MySQL 8.4 reissues seq 1 and MariaDB 11 aborts the stalled append, so both fail it)
 - `purging_a_player_raises_its_trim_mark_past_every_op`
 - `a_purge_that_fails_for_one_player_keeps_it_whole_and_purges_the_rest` (a trigger fails the
-  last delete of the older uid; SQLite on a temporary file, and Postgres)
+  last delete of the older uid on SQL; on MongoDB a `collMod` validator on `player_uid` refuses
+  that uid's `purge_after` clear)
 - `a_purge_that_cannot_clear_purge_after_keeps_the_players_data` (a trigger stands in for a
   reactivate between the deletes and the clear; SQLite on a temporary file, and Postgres)
 - `a_repeat_delete_keeps_the_first_grace`
@@ -832,7 +950,18 @@ Postgres half as not run).
 - `concurrent_creates_never_give_one_name_two_accounts` (SQLite on a temporary file, and
   Postgres)
 - `migration_0009_claims_the_names_of_existing_accounts`
-- `every_migration_file_has_a_row_in_the_migration_ledger`
+- `every_migration_file_has_a_row_in_the_migration_ledger` (MySQL ships the same files too, and
+  MongoDB's `SCHEMA_VERSION` must equal the highest ledger number)
+- `mysql_and_mongodb_url_schemes_select_their_backend`
+- `a_second_connect_keeps_the_stored_rows`
+- `a_zero_limit_returns_no_rows` (MongoDB reads a zero limit as none)
+- `a_mongodb_url_without_a_database_is_refused`
+- `a_standalone_mongodb_server_is_refused` (when `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL` is set)
+- `a_mysql_database_with_a_64_character_name_migrates` (the migration lock name stays at 64)
+- `a_blob_over_the_mongodb_document_limit_is_refused_by_name` (a player and a multi blob of
+  16 MiB are `MongoBlobTooLarge`; a blob of exactly the limit saves)
+- `concurrent_connects_to_a_fresh_database_all_migrate_it` also runs on MySQL, where it caught
+  MariaDB ignoring sqlx's own migration lock.
 
 `cargo check -p open-shen-data --no-default-features` (the game's build) must pass too; the
 workspace gate alone does not build that feature set.
@@ -842,6 +971,8 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
 - [ ] **In-game:** with dbgate on SQLite, log in on a new account, walk to a waypoint, log out,
   restart every server, log in again; the avatar spawns where it logged out.
 - [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
+- [ ] **In-game:** repeat the first check with dbgate on MySQL; same result.
+- [ ] **In-game:** repeat the first check with dbgate on a MongoDB replica set; same result.
 - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
   on account B, then on A again; A shows its original uid and B a different one.
 
@@ -895,8 +1026,10 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   transaction that rolls back when the clear misses.
 - [x] Trim bound: an `upto` above the uid's last issued seq is `DataError::TrimPastIssued`.
 - [x] Postgres append race: the append locks the trim mark row in a CTE; race test first.
-- [ ] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
+- [x] After M6: MySQL and MongoDB backends as new `Store` variants and features, the suite in
   `tests/store.rs` instantiated for each.
+- [x] dbgate, sdk and the all-in-one binary forward the `mysql` and `mongodb` features, so a
+  deployment can pick them.
 
 ## Open questions
 
@@ -904,7 +1037,14 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
    before a uid's first trim, so the agent built an `ON CONFLICT DO UPDATE` upsert of the mark row
    in the CTE instead. It costs one row write per Postgres append and a `(uid, 0)` mark row for
    every uid that ever got an op. Keep the upsert, or switch to a literal `FOR UPDATE` and accept
-   the race before a uid's first trim? Recommended: keep the upsert. Built: the upsert.
+   the race before a uid's first trim? Recommended: keep the upsert. Built: the upsert, and the
+   MySQL append takes the same row lock.
+2. The MongoDB mapping lets a standalone server run the purge without a transaction, but says
+   nothing of the offline op append, whose seq and queue limit races only a transaction closes.
+   The built backend refuses a standalone server at connect. Keep that, or accept a standalone
+   server with those races (or with a per-uid seq counter that drops the exact 1000 limit)?
+   Recommended: keep the refusal; a one-member replica set is a single `mongod` flag and one
+   command. Built: the refusal.
 
 ## Progress
 
@@ -994,3 +1134,25 @@ In-game checks (recorded on the `store.rs` entry of `crates/open-shen-data/src/I
   ban stays `BAN_PERMANENT` in `banned_until`; the gate turns it into an end 50 years after the
   refusal when it answers `BLACK_UID`, for account and region bans alike. No store call stops
   revoking: the revoke choices are sdk's `Accounts`.
+- [11-20-2026] (23:23:50) MySQL and MongoDB backends built as the `mysql` and `mongodb` features,
+  both in `default`. The suite gained `file`, `sql` and `server_sql` lists and runs on all four
+  backends; every MySQL and MongoDB test was seen failing on `todo!()` stubs first, then the
+  whole suite ran green against MySQL 8.4, MariaDB 11 and a one-member MongoDB 8.0 replica set,
+  with SQLite and Postgres 17 unchanged. Three things the stubs did not show were found on the
+  way and fixed: racing MySQL account creates deadlock on the `account_name` keys and now retry,
+  MariaDB ignores sqlx's `GET_LOCK(name, -1)` so the MySQL backend takes its own migration lock
+  (the concurrent connect test caught it), and MongoDB reads a zero limit as none
+  (`a_zero_limit_returns_no_rows`, seen failing first). A standalone MongoDB server is refused,
+  open question 2. Exposing the features in dbgate, sdk and the all-in-one binary is a new open
+  task. Two new in-game checks, both unticked.
+- [11-21-2026] (01:50:38) Review fixes. MongoDB stamps a schema version on connect and refuses a
+  database stamped newer, pinned to the ledger by its test; refuses a blob over its document
+  limit by name; reads the live top seq before the trim mark. MySQL checks that its migration
+  lock was granted and hashes the database name into it. The append race test runs on MySQL and
+  MariaDB too, and the raw-access tests and the one-player purge failure test on MongoDB, through
+  the new `raw` list. dbgate, sdk and the all-in-one binary forward `mysql` and `mongodb`, so the
+  open task is done. Every new test was seen failing first except the ported ones, which pass on
+  the existing code; the MySQL race test fails once the append's mark row lock is removed. No new
+  in-game checks.
+- [11-21-2026] (02:13:37) Second review: the untested MongoDB append race, the MySQL test user's
+  privileges in `DEV_SETUP.md` and the blob ceilings' reach are recorded.

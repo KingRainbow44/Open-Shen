@@ -1,20 +1,48 @@
 use open_shen_types::{AccountId, Uid};
 
-#[cfg(any(feature = "sqlite", feature = "postgres"))]
+#[cfg(any(
+    feature = "sqlite",
+    feature = "postgres",
+    feature = "mysql",
+    feature = "mongodb"
+))]
 use crate::Backend;
 use crate::{BlobError, OfflineOpSeq};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DataError {
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("database: {0}")]
     Sql(#[from] sqlx::Error),
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("migration: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    #[cfg(feature = "mongodb")]
+    #[error("mongodb: {0}")]
+    Mongo(#[from] mongodb::error::Error),
+    #[cfg(feature = "mongodb")]
+    #[error("the mongodb url names no database")]
+    MongoNoDatabase,
+    #[cfg(feature = "mongodb")]
+    #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
+    MongoStandalone,
+    #[cfg(feature = "mongodb")]
+    #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
+    MongoSchemaTooNew { stored: i64, known: i64 },
+    #[cfg(feature = "mongodb")]
+    #[error("a {size} byte blob is over the {limit} bytes a mongodb document leaves it")]
+    MongoBlobTooLarge { size: usize, limit: usize },
+    #[cfg(feature = "mysql")]
+    #[error("the mysql migration lock was not granted (GET_LOCK returned {0:?})")]
+    MySqlMigrationLock(Option<i64>),
     #[error("database url `{0}` has no supported scheme")]
     UnsupportedUrl(String),
-    #[cfg(any(feature = "sqlite", feature = "postgres"))]
+    #[cfg(any(
+        feature = "sqlite",
+        feature = "postgres",
+        feature = "mysql",
+        feature = "mongodb"
+    ))]
     #[error("backend {0:?} is not compiled into this binary")]
     BackendDisabled(Backend),
     #[error("username `{0}` is taken")]

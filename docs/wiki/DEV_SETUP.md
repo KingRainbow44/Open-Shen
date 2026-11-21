@@ -30,6 +30,14 @@ A few test suites need something outside the repository and are skipped when it 
   against a real NATS server.
 - `OPEN_SHEN_TEST_POSTGRES_URL`, for example `postgres://user:password@127.0.0.1/open_shen_test`,
   runs the storage tests against Postgres as well as SQLite.
+- `OPEN_SHEN_TEST_MYSQL_URL`, for example `mysql://user:password@127.0.0.1`, runs them against
+  MySQL or MariaDB; the user creates and drops databases, creates triggers and reads lock waits
+  (`PROCESS`, and `SELECT` on `performance_schema`), so root on a throwaway server is simplest.
+- `OPEN_SHEN_TEST_MONGODB_URL`, for example `mongodb://127.0.0.1/?replicaSet=rs0`, runs them
+  against MongoDB. It must reach a replica set or `mongos` and name no database; each test makes
+  its own.
+- `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL`, for example `mongodb://127.0.0.1:27018/`, a standalone
+  `mongod`, checks that the storage refuses one.
 - `OPEN_SHEN_TEST_PACK`, the path of a resource pack folder, runs the tests that read real game
   data.
 

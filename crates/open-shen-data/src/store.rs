@@ -1,9 +1,15 @@
+use std::fmt::Display;
+use std::num::NonZeroU64;
 use std::time::Instant;
 
 use metrics::{counter, histogram};
 use open_shen_types::{AccountId, BlockId, PermissionSet, Uid, UnixMillis};
 use tracing::{debug, info, warn};
 
+#[cfg(feature = "mongodb")]
+use crate::mongo::MongoStore;
+#[cfg(feature = "mysql")]
+use crate::mysql::MySqlStore;
 #[cfg(feature = "postgres")]
 use crate::postgres::PgStore;
 #[cfg(feature = "sqlite")]
@@ -20,6 +26,10 @@ pub enum Store {
     Sqlite(SqliteStore),
     #[cfg(feature = "postgres")]
     Postgres(PgStore),
+    #[cfg(feature = "mysql")]
+    MySql(MySqlStore),
+    #[cfg(feature = "mongodb")]
+    MongoDb(MongoStore),
 }
 
 /// Times the call into `db_operation_seconds` and counts its errors in `db_errors_total`.
@@ -31,6 +41,10 @@ macro_rules! forward {
                 Store::Sqlite(store) => store.$operation($($arg),*).await,
                 #[cfg(feature = "postgres")]
                 Store::Postgres(store) => store.$operation($($arg),*).await,
+                #[cfg(feature = "mysql")]
+                Store::MySql(store) => store.$operation($($arg),*).await,
+                #[cfg(feature = "mongodb")]
+                Store::MongoDb(store) => store.$operation($($arg),*).await,
             }
         })
         .await
@@ -52,6 +66,10 @@ impl Store {
             Self::Sqlite(_) => Backend::Sqlite,
             #[cfg(feature = "postgres")]
             Self::Postgres(_) => Backend::Postgres,
+            #[cfg(feature = "mysql")]
+            Self::MySql(_) => Backend::MySql,
+            #[cfg(feature = "mongodb")]
+            Self::MongoDb(_) => Backend::MongoDb,
         }
     }
 
@@ -61,6 +79,10 @@ impl Store {
             Self::Sqlite(store) => store.close().await,
             #[cfg(feature = "postgres")]
             Self::Postgres(store) => store.close().await,
+            #[cfg(feature = "mysql")]
+            Self::MySql(store) => store.close().await,
+            #[cfg(feature = "mongodb")]
+            Self::MongoDb(store) => store.close().await,
         }
     }
 
@@ -432,7 +454,17 @@ async fn open(backend: Backend, config: &DatabaseConfig) -> Result<(Store, usize
             let (store, applied) = PgStore::connect(config).await?;
             Ok((Store::Postgres(store), applied))
         }
-        // Reachable only in a build with one backend feature off.
+        #[cfg(feature = "mysql")]
+        Backend::MySql => {
+            let (store, applied) = MySqlStore::connect(config).await?;
+            Ok((Store::MySql(store), applied))
+        }
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let (store, applied) = MongoStore::connect(config).await?;
+            Ok((Store::MongoDb(store), applied))
+        }
+        // Reachable only in a build with a backend feature off.
         #[allow(unreachable_patterns)]
         disabled => Err(DataError::BackendDisabled(disabled)),
     }
@@ -468,5 +500,62 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
             );
             counter!("db_saves_total", "table" => table, "outcome" => "stale").increment(1);
         }
+    }
+}
+
+pub(crate) const INSERT_ATTEMPTS: u32 = 8;
+pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
+
+pub(crate) fn read_u32(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u32, DataError> {
+    u32::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+pub(crate) fn read_u64(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u64, DataError> {
+    u64::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+fn corrupt(table: &'static str, key: impl Display, column: &'static str, value: i64) -> DataError {
+    DataError::Corrupt {
+        table,
+        key: key.to_string(),
+        column,
+        detail: value.to_string(),
+    }
+}
+
+/// Saturates at `i64::MAX`, which is also `BAN_PERMANENT`, so "forever" stays forever.
+pub(crate) fn stored_millis(at: UnixMillis) -> i64 {
+    stored_u64(at.0)
+}
+
+pub(crate) fn stored_u64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// Bit-for-bit, not saturating: a replay request id uses all 64 bits.
+pub(crate) fn stored_bits(value: NonZeroU64) -> i64 {
+    value.get() as i64
+}
+
+pub(crate) fn random_replay_request() -> NonZeroU64 {
+    NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN)
+}
+
+pub(crate) fn token_kind(code: i64) -> Option<TokenKind> {
+    match code {
+        1 => Some(TokenKind::Session),
+        2 => Some(TokenKind::Combo),
+        4 => Some(TokenKind::Authkey),
+        _ => None,
     }
 }
