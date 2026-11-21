@@ -28,8 +28,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     look at the activity; the expired part shows as ended, matching the client's own countdown.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
-- `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) followed by the finished
-  `ActivityInfoNotify` of each record the login settled, `GetActivityInfoReq`,
+- `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300) after the finished
+  `ActivityInfoNotify` of each record the login settled or removed, `GetActivityInfoReq`,
   `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
   `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
   client's `ActivityPlayOpenAnimNotify`.
@@ -40,7 +40,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` and `ActivityCondId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity.
-- `src/info.rs`: `ActivityInfo` and the schedule list built from a record.
+- `src/info.rs`: `ActivityInfo` (a finished one never ends after now) and the schedule list
+  built from a record.
 - `src/kind.rs`: `ActivityKind` (hooks, `base`), `ActivityKinds` from the builder, `KINDS` (none
   designed yet) and the type code lookup; a type with no 3.4 code runs on the base.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
@@ -48,15 +49,22 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
   the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
-  refresh on login, level up, daily refresh, quest and quest global var changes; a settled record's
-  finished info goes out before the record is dropped, held for the burst at login.
+  refresh on login, level up, daily refresh, quest and quest global var changes; settled infos go
+  out ahead of the schedule, a record whose schedule left the calendar is dropped only at login
+  after its finished info is held for the burst, and one cut short by a removal reopens afresh.
   - [ ] **In-game:** with the player in the world, run `open-shen-cli activity calendar set
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
     reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
   - [ ] **In-game:** run the same `set` command, see Wavebinder in Events Overview, log out to
-    the title screen without closing the client, run the same `remove` command, then log back in;
-    Events Overview does not list Wavebinder.
+    the title screen from the in-game menu without closing the client (the server holds the
+    player for two minutes), run the same `remove` command within those two minutes, then log
+    back in; Events Overview does not list Wavebinder.
+  - [ ] **In-game:** as above, but wait more than two minutes after the `remove` before logging
+    back in, so the hold ends and the login loads the save; Events Overview does not list
+    Wavebinder.
+  - [ ] **In-game:** run the same `set` and `remove` commands with the player in the world, then
+    the same `set` again; Events Overview lists Wavebinder again without relogging.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
