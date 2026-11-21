@@ -520,7 +520,8 @@ Protocol remaps (026): `proto_op` lists the region's live gates with `R.node.ser
 sends the request to each `R.gate.{id}.proto.<op>` in server id order, so every gate reads the
 same numbering. One gate failing does not stop the rest: each gate gets a line (`gate 1: ok`,
 `gate 2: <error>`, load warnings indented below), and the audit outcome counts the failures.
-When every gate fails, the call is `BadArgument` with the lines joined by `; `.
+When every gate fails, the call is `BadArgument` with the lines joined by `; `, or
+`Unavailable("gate")` when every failure was unavailable or timed out, so a script can retry.
 Dispatch, which also encodes per version, is not reached; a `RegionInfo` remap belongs in the
 protocol repository.
 
@@ -1100,6 +1101,7 @@ Unit tests:
   `proto_remap_reaches_every_live_gate_and_reports_each`,
   `a_failing_gate_does_not_stop_the_remap_on_the_others`,
   `a_proto_op_no_gate_took_is_an_error_naming_each_gate`,
+  `a_proto_op_no_gate_answered_is_unavailable`,
   `mail_and_offline_grants_go_to_the_partition_owning_the_uid`,
   `run_command_goes_to_a_game_that_registered_the_command`,
   `run_command_prefers_the_registered_game_holding_the_target`,
@@ -1169,6 +1171,11 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
 - [ ] **In-game:** `player ban <uid> --reason test` while the player is in the world; the client
   is kicked, and logging in again stops at the black-uid prompt after the account login, which
   shows the ban's end date and reason.
+- [ ] **In-game:** after `player ban <uid>`, `player unban <uid>`; logging in again passes the
+  black-uid check and reaches the world.
+- [ ] **In-game:** `player delete <uid>`; after the account login, the login is refused as an
+  unknown player; `player reactivate <uid>` inside the grace; the same login reaches the world
+  with its save.
 - [ ] **In-game:** `account delete <id>`; the login is refused as an unknown account;
   `account reactivate <id>` inside the grace; the same login reaches the world with its save.
 - [ ] **In-game:** `player recharge <uid> mcoin <config_id>` with the player online; Genesis
@@ -1195,7 +1202,10 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   cause; the next login applies it and the list no longer shows it.
 - [ ] **In-game:** `player quest <uid> accept <id>` on a quest whose main quest 058's
   startability gate blocks prints the refusal; with `--force` it prints `accepted quest <id>` and
-  the quest shows in the log. `server quest-report` prints the live report.
+  the quest shows in the log. `server quest-report` prints the live report, after 034's
+  executor.
+- [ ] **In-game:** `player unlockmap <uid>` on a fresh account in the world; the map shows every
+  waypoint unlocked and every area open, after 034's executor.
 - [ ] **In-game:** export a logged-out player, log in and play until the region database holds
   more `block` rows for the uid than the export has blocks, log out, import the export; the row
   count matches the export again, and the next login reaches the world in the exported state.
@@ -1387,3 +1397,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   the all-gates-failed error is `BadArgument` with the gate lines joined, and the kick failure is
   `Internal`. Not taken: mapping `QuestReport`'s `NotHere` to `Unavailable("game")` before 034,
   which would read as an outage.
+- [11-21-2026] (00:31:12) Second review fixes on `feat/transport-admin-router-ops`: a proto op
+  whose every gate was unavailable or timed out is `Unavailable("gate")` (CLI exit 4), not
+  `BadArgument`; the in-game list gains the uid unban, uid delete and reactivate, and unlock map
+  checks the CLI index already had, and the quest report check waits on 034's executor.
