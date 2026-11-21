@@ -128,6 +128,8 @@ struct Writes {
     in_flight: bool,
     /// The operation count the last finished write held; `None` before the first.
     written: Option<usize>,
+    /// The settles are queued, so the snapshot goes once no write is in flight.
+    settled: bool,
 }
 
 type WriteDone = (DuelId, Result<DataVersion, StoreError>, usize);
@@ -382,14 +384,11 @@ impl Shard {
                     let id = room.id;
                     shared.seat(&room);
                     self.rooms.insert(id, room);
-                    self.writes.insert(
-                        id,
-                        Writes {
-                            version: stored.version,
-                            in_flight: false,
-                            written: None,
-                        },
-                    );
+                    let writes = Writes {
+                        version: stored.version,
+                        ..Writes::default()
+                    };
+                    self.writes.insert(id, writes);
                     self.write(id);
                 }
                 Err(error) => {
@@ -418,6 +417,10 @@ impl Shard {
             }
             Err(error) => warn!("snapshot of duel {} not written: {error}", id.0),
         }
+        if writes.settled {
+            self.delete(id.0.get());
+            return;
+        }
         self.write(id);
     }
 
@@ -434,8 +437,19 @@ impl Shard {
                 self.shared.unseat(room);
             }
             self.settle(settles);
+            self.forget_snapshot(id);
+            return;
         }
         self.write(id);
+    }
+
+    /// A restart must not replay a settled room; a write still in flight deletes on landing.
+    fn forget_snapshot(&mut self, id: DuelId) {
+        let writes = self.writes.entry(id).or_default();
+        writes.settled = true;
+        if !writes.in_flight {
+            self.delete(id.0.get());
+        }
     }
 
     /// Publishes in order from this one actor, so each viewer's packets stay in client order.
@@ -466,8 +480,8 @@ impl Shard {
             return;
         };
         let writes = self.writes.entry(id).or_default();
-        if writes.in_flight || writes.written == Some(room.ops.len()) || !room_needs_snapshot(room)
-        {
+        let stopped = writes.settled || !room_needs_snapshot(room);
+        if writes.in_flight || stopped || writes.written == Some(room.ops.len()) {
             return;
         }
 
