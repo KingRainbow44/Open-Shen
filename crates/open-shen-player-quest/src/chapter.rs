@@ -47,6 +47,9 @@ pub(crate) fn set_state(
         emit(world, changed);
     }
     send_chapter(world, player, chapter);
+    if changed {
+        crate::tribal::chapter_changed(world, player, chapter, state);
+    }
 }
 
 /// Official `findChapterConfigByParentQuestId`: the chapter the main row names.

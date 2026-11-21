@@ -171,7 +171,7 @@ pub use excel::player::{
 };
 pub use excel::quest::{
     ChapterRow, LogicType, MainQuestRow, MainQuestType, PlayMode, QuestCond, QuestContent,
-    QuestExec, QuestGlobalVarRow,
+    QuestExec, QuestGlobalVarRow, TribalChapterRow,
 };
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};

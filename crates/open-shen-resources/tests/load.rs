@@ -307,6 +307,10 @@ fn assert_fixture_quest_rows(resources: &ResourcePack) {
         quest.chapter_ended_by(QuestId(90102)),
         Some(ChapterId(9001))
     );
+    assert_eq!(
+        quest.tribal_chapters.get(1).unwrap().chapter_id,
+        ChapterId(9001)
+    );
     assert_eq!(quest.global_vars.get(9002).unwrap().default_value, 1);
     let later = &quest.subs.get(QuestId(90201)).unwrap().finish_cond[0].kind;
     assert_eq!(
@@ -1614,6 +1618,11 @@ fn the_real_pack_quest_rows_match_the_7_2_data() {
     assert_eq!(quest.mains.len(), 4543);
     assert_eq!(quest.subs.len(), 34249);
     assert_eq!(quest.chapters.len(), 436);
+    assert_eq!(quest.tribal_chapters.len(), 18);
+    assert_eq!(
+        quest.tribal_chapters.get(4).unwrap().chapter_id,
+        ChapterId(2055)
+    );
     assert_eq!(quest.global_vars.len(), 1510);
     assert_eq!(quest.inference.pages.len(), 55);
     assert_eq!(quest.inference.words.len(), 296);

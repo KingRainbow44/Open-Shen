@@ -12,7 +12,9 @@ use crate::excel::daily_task::DailyTaskTables;
 use crate::excel::giving::GivingTables;
 use crate::excel::inference::InferenceTables;
 use crate::excel::personal_line::PersonalLineRow;
-use crate::excel::quest::{ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow};
+use crate::excel::quest::{
+    ChapterRow, LogicType, MainQuestRow, QuestGlobalVarRow, TribalChapterRow,
+};
 use crate::excel::quest_type::QuestCondType;
 use crate::excel::rand_task::RandTaskTables;
 use crate::excel::talk::TalkTables;
@@ -23,6 +25,7 @@ use crate::table::{Row, Table};
 
 const MAIN_QUEST_EXCEL: &str = "ExcelBinOutput/MainQuestExcelConfigData.json";
 const CHAPTER_EXCEL: &str = "ExcelBinOutput/ChapterExcelConfigData.json";
+const TRIBAL_CHAPTER_EXCEL: &str = "ExcelBinOutput/TribalQuestChapterExcelConfigData.json";
 const GLOBAL_VAR_EXCEL: &str = "ExcelBinOutput/QuestGlobalVarConfigData.json";
 const INFERENCE_PAGE_EXCEL: &str = "ExcelBinOutput/InferencePageExcelConfigData.json";
 const INFERENCE_WORD_EXCEL: &str = "ExcelBinOutput/InferenceWordExcelConfigData.json";
@@ -51,6 +54,7 @@ pub struct QuestTables {
     pub mains: Table<MainQuestRow>,
     pub subs: Table<SubQuestRow>,
     pub chapters: Table<ChapterRow>,
+    pub tribal_chapters: Table<TribalChapterRow>,
     pub global_vars: Table<QuestGlobalVarRow>,
     pub inference: InferenceTables,
     pub talk: TalkTables,
@@ -232,6 +236,7 @@ impl QuestTables {
         let mut errors = Vec::new();
         let mains = read_table(pack, MAIN_QUEST_EXCEL, &mut errors);
         let chapters = read_table(pack, CHAPTER_EXCEL, &mut errors);
+        let tribal_chapters = read_table(pack, TRIBAL_CHAPTER_EXCEL, &mut errors);
         let global_vars = read_table(pack, GLOBAL_VAR_EXCEL, &mut errors);
         let inference = InferenceTables::new(
             read_table(pack, INFERENCE_PAGE_EXCEL, &mut errors),
@@ -290,6 +295,7 @@ impl QuestTables {
                 rand_task,
                 coop,
                 personal_lines,
+                tribal_chapters,
                 ..Self::new(mains, subs, chapters, global_vars)
             })
         } else {
@@ -302,6 +308,7 @@ impl QuestTables {
             self.mains.len(),
             self.subs.len(),
             self.chapters.len(),
+            self.tribal_chapters.len(),
             self.global_vars.len(),
             self.inference.pages.len(),
             self.inference.words.len(),
