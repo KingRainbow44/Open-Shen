@@ -350,12 +350,18 @@ message CreateGcgDuelRsp {
   uint32 verify_code = 3;
   GamePayload brief = 4;           // GCGGameBriefDataNotify with is_new_game set
 }
-message GcgInitFinishNotify { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
+message GcgInitFinishNotify {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 uid = 3;
+  uint32 game = 4;                 // sender's game server, rebinds a seat that was away; 0 keeps it
+}
 message GcgOperateNotify {
   uint32 duel_id = 1;
   uint32 verify_code = 2;
   uint32 uid = 3;
   GamePayload request = 4;         // GCGOperationReq
+  uint32 game = 5;                 // as GcgInitFinishNotify.game
 }
 message GcgAskDuelReq { uint32 duel_id = 1; uint32 verify_code = 2; uint32 uid = 3; }
 message GcgAskDuelRsp { int32 retcode = 1; GamePayload duel = 2; }   // duel: GCGAskDuelRsp
