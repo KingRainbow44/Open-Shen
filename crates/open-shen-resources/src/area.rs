@@ -66,6 +66,7 @@ use crate::excel::player::{
     PlayerLevelRow, ProfilePictureRow,
 };
 use crate::excel::reward::RewardRow;
+use crate::excel::routine::{RoutineDetailRow, RoutineTypeRow};
 use crate::excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow,
     SceneRow, SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
@@ -206,6 +207,8 @@ const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelCon
 const REPUTATION_REQUEST_EXCEL: &str = "ExcelBinOutput/ReputationRequestExcelConfigData.json";
 const REPUTATION_QUEST_EXCEL: &str = "ExcelBinOutput/ReputationQuestExcelConfigData.json";
 const REPUTATION_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ReputationEntranceExcelConfigData.json";
+const ROUTINE_DETAIL_EXCEL: &str = "ExcelBinOutput/RoutineDetailExcelConfigData.json";
+const ROUTINE_TYPE_EXCEL: &str = "ExcelBinOutput/RoutineTypeExcelConfigData.json";
 const TRIBE_EXCEL: &str = "ExcelBinOutput/TribalReputationExcelConfigData.json";
 const TRIBE_LEVEL_EXCEL: &str = "ExcelBinOutput/TribalReputationLevelExcelConfigData.json";
 const TRIBE_EXPLORE_EXCEL: &str = "ExcelBinOutput/TribalReputationExploreExcelConfigData.json";
@@ -541,6 +544,8 @@ pub struct ExplorationTables {
     pub reputation_requests: Table<ReputationRequestRow>,
     /// Keyed by city and entrance.
     pub reputation_entrances: Table<ReputationEntranceRow>,
+    pub routine_details: Table<RoutineDetailRow>,
+    pub routine_types: Table<RoutineTypeRow>,
     pub investigations: Table<InvestigationRow>,
     pub investigation_targets: Table<InvestigationTargetRow>,
     pub investigation_monsters: Table<InvestigationMonsterRow>,
@@ -1248,6 +1253,8 @@ impl ExplorationTables {
             reputation_quests: load.read_table(REPUTATION_QUEST_EXCEL),
             reputation_requests: load.read_table(REPUTATION_REQUEST_EXCEL),
             reputation_entrances: load.read_table(REPUTATION_ENTRANCE_EXCEL),
+            routine_details: load.read_table(ROUTINE_DETAIL_EXCEL),
+            routine_types: load.read_table(ROUTINE_TYPE_EXCEL),
             investigations: load.read_table(INVESTIGATION_EXCEL),
             investigation_targets: load.read_table(INVESTIGATION_TARGET_EXCEL),
             investigation_monsters: load.read_table(INVESTIGATION_MONSTER_EXCEL),
@@ -1283,6 +1290,8 @@ impl ExplorationTables {
             self.reputation_quests.len(),
             self.reputation_requests.len(),
             self.reputation_entrances.len(),
+            self.routine_details.len(),
+            self.routine_types.len(),
             self.investigations.len(),
             self.investigation_targets.len(),
             self.investigation_monsters.len(),

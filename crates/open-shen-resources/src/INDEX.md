@@ -218,6 +218,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
+- `excel/routine.rs`: 069's `RoutineTypeRow` (its two counts under scrambled keys too),
+  `RoutineType` with its 3.4 code, `RoutineDetailRow` and its finish content.
 - `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint` and
   `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `CityRow` (`CityConfigData`),
   `MapAreaRow` and `MapAreaState`,

@@ -165,6 +165,9 @@ pub use excel::quest::{
 pub use excel::quest_type::{QuestCondType, QuestContentType, QuestExecType, TypeName, TypeNamed};
 pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
+pub use excel::routine::{
+    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
+};
 pub use excel::scene::{
     CityRow, HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow,
     MapAreaState, RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow,

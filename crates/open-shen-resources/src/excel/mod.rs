@@ -27,6 +27,7 @@ pub(crate) mod quest;
 pub(crate) mod quest_type;
 pub(crate) mod rand_task;
 pub(crate) mod reward;
+pub(crate) mod routine;
 pub(crate) mod scene;
 pub(crate) mod shop;
 pub(crate) mod talk;

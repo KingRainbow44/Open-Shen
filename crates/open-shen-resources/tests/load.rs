@@ -13,10 +13,10 @@ use open_shen_resources::{
     MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
     OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
     QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
-    RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    key_hash,
+    RefreshType, ResourcePack, ResourcesConfig, RoutineType, ScenePointKind, SceneRouteType,
+    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
+    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType,
+    ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2945,6 +2945,18 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
     assert_eq!(tables.aranara_collections.len(), 15);
     let catalog = tables.aranara_collections.get(15).unwrap();
     assert_eq!(catalog.kind.code(), Some(1));
+
+    let snow_mountain = tables.routine_types.get(RoutineType::SnowMountain).unwrap();
+    assert_eq!(
+        (snow_mountain.refresh_num, snow_mountain.reward_limit_num),
+        (5, 5)
+    );
+    assert_eq!(snow_mountain.refresh_id, 800001);
+    assert_eq!(tables.routine_details.len(), 28);
+    let backups = tables.routine_details.iter().filter(|row| row.is_backup);
+    assert_eq!(backups.count(), 6);
+    let special = tables.routine_details.iter().filter(|row| row.tag == 209);
+    assert_eq!(special.count(), 10);
 }
 
 #[test]

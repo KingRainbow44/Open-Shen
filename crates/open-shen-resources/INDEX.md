@@ -29,7 +29,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row,
   one city's reputation, request, explore and entrance rows, one tribe with its level, explore and
   quest rows, one bounty with its monster, region and two groups, one
-  Aranara collection row, and one handbook chapter, target and enemy,
+  Aranara collection row, one routine type and one routine row, and one handbook chapter, target and enemy,
   one card game character, skill and rule row with the other card game tables empty, the four
   `CONST_VALUE_GCG_*` limits, the shop, battle pass and product tables empty, two statue level
   rows, one offering's level, version and open state rows, and one blossom refresh with two
