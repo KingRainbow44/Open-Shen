@@ -131,6 +131,7 @@ src/open-shen-game/src/coop/
   home.rs     EnterHome executor, HomeEnterReq serve, home world start and stop, kicked visitors
   matchjoin.rs  set_world_mp_mode, pre_approve; SetWorldMpMode, PreApproveGuests, JoinHostWorld
   search.rs   GetWorldMpInfoReq; GetOnlinePlayerInfoReq, GetOnlinePlayerListReq: cards from multi
+  world_chat.rs  PlayerChatReq: typed lines and icons on the world chat channel
 proto: game.proto in open-shen-transport (messages below)
 ```
 
@@ -439,6 +440,34 @@ scene to the new count (041's `resize_fields`, official `SceneTeam::resizeAvatar
 joining a world that stayed multiplayer, or a third or fourth player, still shrinks the fields
 already there; a player in another scene, such as a dungeon, keeps its field through switches
 until its own next entry fits it.
+
+Typed lines and icons on the world chat channel are `coop/world_chat.rs`, official 3.4
+`SceneHandler::onPlayerChatReq` in its order. `PlayerChatReq { chat_info, channel_id }` is
+answered `PlayerChatRsp` with: -1 when the sender has no scene; 1211 (`MP_NOT_IN_MP_MODE`) when
+the world is not in multiplayer mode (official `isInMpMode`: a home world always counts); -1 when
+the content is neither `text` nor `icon`; 800 (`CHAT_FREQUENTLY`) within `MpChatInterval` of the
+sender's last line; 799 (`CHAT_CD`) within `MpChatCheckCD` of a cooldown's start; for text, -1
+when it trims to nothing, else official `checkStrUtf8Len` against `MpChatTextMaxLen` with its raw
+codes, 130 (`NICKNAME_UTF8_ERROR`, a control character or a 4-byte character) and 131
+(`NICKNAME_TOO_LONG`, past 80 characters). An icon (the chat panel's sticker, the only emoji that
+passes) is not checked. A passing line is the request's `chat_info` with `uid` and `time`
+(seconds) stamped and the text replaced by its trimmed form, sent as `PlayerChatNotify` with the
+request's `channel_id`, then the response 0. Channel 0 (`CHANNEL_TEAM`) goes to every world
+player, sender included (official `World::addChatInfo` -> `notifyAllPlayer`); another channel goes
+to its members (official `chat_channel_uid_map_`), and as no extra channel is built that is
+nobody, still answered 0. Each line passed counts toward the flood check, kept per player in the
+`ChatPace` component (runtime only, as official keeps it on the per-player handler): the last
+line's time, and a count within an `MpChatCheckInterval` window; the line that takes the count
+past `MpChatCheckNum` starts the cooldown and sends the sender `PlayerChatCDNotify { over_time:
+now + MpChatCheckCD }` before the response. The limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM`
+row, slots cached count 100, `MpChatTextMaxLen` 80, `MpChatInterval` 1 s, `MpChatCheckInterval` 8
+s, `MpChatCheckNum` 8, `MpChatCheckCD` 60 s, kept as constants and pinned to the pack by a test.
+Not built: the chat ban (798 `CHAT_FORBIDDEN` with `chat_forbidden_endtime`; official sets the end
+time from the operator's `ServerBlockPlayerChatNotify` or login `FeatureBlockInfo`, and nothing
+here has a ban), the word filter (official's local mode passes every line and the remote mode is
+an operator HTTP service; its self-only and intercept verdicts follow it), the `chat_info_que_`
+history (no reader in 3.4; `PullRecentChatReq` is private chat's), and the dungeon-without-a-world
+branch (1116 when alone), since every scene here runs in a world.
 
 ```rust
 // coop/mod.rs; world events, pushed on the host's world (mechanism 1)
@@ -927,15 +956,14 @@ runtime only; an apply in flight is lost on a crash and the client times out.
 ## Packets
 
 Handled (`on_request` unless noted): `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq`,
-`JoinPlayerSceneReq` (answered 0, nothing else),
-`GetPlayerMpModeAvailabilityReq` (`mp_mode_available`'s refusal with its params and nothing
-else),
-`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`. `TryEnterHomeReq` is 075's
+`JoinPlayerSceneReq` (answered 0, nothing else), `GetPlayerMpModeAvailabilityReq`
+(`mp_mode_available`'s refusal with its params and nothing else), `BackMyWorldReq`,
+`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `PlayerChatReq`. `TryEnterHomeReq` is 075's
 and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
-`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target),
-`BackMyWorldReq`, `SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`,
-and with `on_notify`, answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq`
-is 075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
+`GetPlayerMpModeAvailabilityReq` (runs `guest_can_apply` without a target), `BackMyWorldReq`,
+`SceneKickPlayerReq`, `PlayerApplyEnterHomeResultReq`, `GetWorldMpInfoReq`, and with `on_notify`,
+answered after multi, `GetOnlinePlayerInfoReq` and `GetOnlinePlayerListReq`. `TryEnterHomeReq` is
+075's and `HomeKickPlayerReq` 052's; this plan executes the `EnterHome` intent and the
 `HomeVisitorKicked` event they produce.
 
 Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
@@ -944,7 +972,8 @@ Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 `PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
 `PlayerQuitFromHomeNotify` (back to own world, kick), `WorldDataNotify` (the multiplayer flag
 on a mode switch), `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify` (each guest's arrival, to
-the players already there), `PlayerChatNotify` (the world chat's enter and leave lines),
+the players already there), `PlayerChatNotify` (the world chat's enter and leave lines, and
+each typed line), `PlayerChatRsp`, `PlayerChatCDNotify` (a sender's flood cooldown),
 `ClientReconnectNotify` (the host's quit from multiplayer); `JoinPlayerFailNotify` and
 `JoinHomeWorldFailNotify` through 031.
 
@@ -962,7 +991,8 @@ so the client shows the reason before its loading screen; `BackMyWorldRsp` befor
 ## Data
 
 None directly. The multiplayer and home open state ids are read by 054 from
-`OpenStateConfigData`, which exists for 7.2.
+`OpenStateConfigData`, which exists for 7.2. The world chat's limits are the 7.2 client's
+`CONST_VALUE_MP_CHAT_PARAM` row (`ConstValueExcelConfigData`), kept as constants a pack test pins.
 
 ## Tests
 
@@ -1032,6 +1062,18 @@ Unit tests:
   `a_lone_host_quits_now_unless_a_guest_is_on_the_way`,
   `a_host_with_guests_quits_after_kicking_them_all_if_each_can_be_kicked` (`judge.rs`),
   `a_hint_is_a_system_line_from_the_player_on_the_world_channel` (`chat.rs`).
+- `world_chat.rs`:
+  `a_line_reaches_every_world_player_trimmed_and_stamped_with_the_sender_and_time`,
+  `an_icon_reaches_the_world_as_it_came`,
+  `a_line_on_another_channel_reaches_nobody_and_is_answered_zero`,
+  `a_world_out_of_multiplayer_refuses_with_not_in_mp_mode`,
+  `a_sender_without_a_scene_or_content_fails`,
+  `text_is_checked_after_trimming_with_the_raw_utf8_codes`,
+  `a_rejected_text_sends_nothing_and_does_not_count`,
+  `a_second_line_within_the_interval_is_too_frequent`,
+  `the_ninth_line_in_the_window_starts_the_cooldown_and_tells_the_sender`,
+  `the_count_restarts_once_the_window_has_passed`,
+  `the_chat_limits_match_the_7_2_mp_chat_param_row` (with `OPEN_SHEN_TEST_PACK`).
 - `tests/transfer.rs` (two game servers in one process, in-process broker and tunnels, a fake gate
   driving `TunnelEvent::Transfer`): `a_guest_moves_across_servers_and_keeps_its_items`,
   `a_guest_moves_within_one_server_through_the_same_steps`,
@@ -1091,6 +1133,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   shows the search page, not the co-op player list.
 - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
   B's preset members.
+- [ ] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
+  clients show it under A's name, and B's reply shows on both.
 
 ## References
 
@@ -1122,6 +1166,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
     `gameserver/src/scene/player_scene_comp.cpp` (`joinPlayerScene`, `backMyWorld`,
     `joinHomeScene`, `jumpInplace` with `ENTER_REASON_HOST_FROM_SINGLE_TO_MP`),
     `gameserver/src/scene/scene.cpp` (peer ids, `genNewEntityId`).
+  - `gameserver/src/handler/scene_handler.cpp` (`onPlayerChatReq`: the world chat's checks, the
+    flood check and `PlayerChatCDNotify`), `gameserver/src/scene/world.cpp` (`addChatInfo`),
+    `gameserver/src/scene/world.hpp` (`notifyChatChannelPlayer`: channel 0 to every player),
+    `hk4e_common/src/hk4e_utils.cpp` (`checkStrUtf8Len`: 130 and 131),
+    `hk4e_data/src/txt_data_manual/ConstValueExcelConfig.cpp` (the `mp_chat_*` limits).
   - `gameserver/src/gameserver_service.cpp` (`packetThreadRoute`: a transfer login runs on the
     host's thread, `addTransferPlayer`).
   - `nodeserver/src/service/home_mgr.cpp` (home owner to game server),
@@ -1187,6 +1236,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [ ] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
+- [x] `world_chat.rs`: `PlayerChatReq` on the world chat channel with its retcodes and flood
+  check; tests first.
 - [x] `availability.rs`: prop `IS_MP_MODE_AVAILABLE` at login and on a flip, with the quest
   check in `mp_mode_available`; tests first.
 - [x] `mp_mode_available` returns official's retcode and `param_list`; the availability probe and
@@ -1425,7 +1476,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the host's `BackMyWorldReq` in a multiplayer world runs `changeMyWorldToSingleMode` (Leaving
   and kicking), ending with `ClientReconnectNotify`, and the host's relogin after it lands in a
   single-player world. Not built: the host's field widening on a guest leaving (team resize),
-  `PlayerChatReq` (typed co-op chat), `ChatChannelDataNotify` for the extra channels. The HUD 1P
+  ~~`PlayerChatReq` (typed co-op chat)~~, `ChatChannelDataNotify` for the extra channels. The HUD 1P
   marker is open question 3. New unticked checks on `admit.rs`, `leave.rs` and world-scene's
   `membership.rs`; the `leave.rs` back-to-my-world check is reworded for the world staying
   multiplayer. Tests seen failing first; the relogin test passed at once (existing behaviour).
@@ -1465,3 +1516,17 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   that stayed multiplayer left the host's field at four, since only the host's jump in place cut
   it. Each scene entry now cuts every other field (041's `resize_fields`). New unticked check on
   world-scene's `team/mod.rs`. Not run in-game.
+- [11-20-2026] (20:03:17) On `feat/game-coop-world-chat`: `PlayerChatReq` is built in
+  `coop/world_chat.rs` after official `onPlayerChatReq` (struck from the 17:49:37 not-built list):
+  typed lines and icons go to every world player on channel 0, sender included, with official's
+  retcodes (-1, 1211, 800, 799, 130, 131) and the per-player flood check sending
+  `PlayerChatCDNotify`; the limits are the 7.2 `CONST_VALUE_MP_CHAT_PARAM` row, pinned by a pack
+  test. `chat.rs` now shares `now` and `world_line` with it. Not built: the chat ban (798), the
+  word filter, the world's unread chat history and the dungeon-without-a-world branch (1116), as
+  the Design section says. New unticked check on `world_chat.rs`. Tests seen failing on `todo!()`
+  stubs first; the pack test pins constants and passed at once.
+- [11-20-2026] (21:20:00) Review fixes on `feat/game-coop-world-chat`: a home world counts as
+  multiplayer for world chat (official `HomeWorld::isInMpMode`), test
+  `a_home_world_counts_as_multiplayer_whatever_its_mode`; `PlayerChatReq` moved to the handled
+  list; a keyboard emoji in text is refused (130), only the panel's sticker passes (new unticked
+  check). The co-op chat check (line, sticker, reply on both clients) is seen working in game.

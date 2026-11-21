@@ -12,6 +12,7 @@ mod search;
 mod service;
 #[cfg(test)]
 pub(crate) mod testing;
+mod world_chat;
 
 use std::time::Duration;
 
@@ -118,6 +119,7 @@ fn build(r: &mut Registrar) {
     leave::register(r);
     home::register(r);
     search::register(r);
+    world_chat::register(r);
     crate::multi::mp::register(r);
 }
 

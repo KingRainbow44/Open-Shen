@@ -1,7 +1,8 @@
 # Index of `coop/`
 
 Co-op: applying to and joining another player's world, the transfer target admission, leaving,
-the host's kick, the dissolve, the home claim matching, and the co-op screen's player search.
+the host's kick, the dissolve, the home claim matching, the co-op screen's player search, and
+the world chat channel.
 
 ## Notes
 
@@ -57,7 +58,8 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
   - [ ] **In-game:** enter a story (plot) domain; the Co-Op Mode button shows the red badge, and
     after leaving the domain it is active again.
 - `chat.rs`: `Hint` and `hint`, the world chat channel's enter and leave system lines (official
-  `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`).
+  `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel`); `WORLD_CHANNEL`, `now` and
+  `world_line`, the channel's `PlayerChatNotify`.
 - `home.rs`: `HomeClaim`, the `CrossWorldTransfer` handler (only the own big world is reachable),
   `on_drop` for `home.drop` and `on_conflicting_homes`, which match the claim and log that the
   unload is not built.
@@ -117,3 +119,10 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
 - `testing.rs`: Test-only: co-op test worlds and players, `into_dungeon`, the queued packets
   (`sent`, `mp_flags`), the `Coop` harness (one game or two on one bus, a fake `player.locate`,
   the gate's side of a transfer).
+- `world_chat.rs`: `PlayerChatReq` handler (official `onPlayerChatReq`): typed lines and icons to
+  every world player on channel 0, its retcodes, and `ChatPace`, the per-player flood check with
+  `PlayerChatCDNotify`; the 7.2 `CONST_VALUE_MP_CHAT_PARAM` limits.
+  - [x] **In-game:** with A in B's world, A types a message and an emoji in the co-op chat; both
+    clients show it under A's name, and B's reply shows on both.
+  - [ ] **In-game:** with A in B's world, A sends a line holding a system-keyboard emoji; the send
+    fails (130) and B sees nothing.
