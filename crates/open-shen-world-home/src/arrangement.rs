@@ -272,18 +272,17 @@ impl SceneArrangement {
         self.stairs.iter_mut().for_each(&mut take);
     }
 
-    /// Ids and counts of every placed piece, main house, doors and stairs included.
-    pub fn furniture_counts(&self) -> BTreeMap<ItemId, u32> {
-        let mut counts = BTreeMap::new();
-        for furniture in self.all_furniture() {
-            *counts.entry(furniture.furniture_id).or_default() += 1;
-        }
+    /// Official `furniture_arrange_count_map`: doors and stairs once per id, then every piece.
+    pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32> {
+        let mut counts: BTreeMap<ItemId, u32> = self
+            .doors
+            .iter()
+            .chain(&self.stairs)
+            .map(|piece| (piece.furniture_id, 1))
+            .collect();
         for block in self.blocks.values() {
-            for animal in &block.animals {
-                *counts.entry(animal.furniture_id).or_default() += 1;
-            }
-            for field in &block.fields {
-                *counts.entry(field.furniture_id).or_default() += 1;
+            for piece in block.persistent.iter().chain(&block.deployed) {
+                *counts.entry(piece.furniture_id).or_default() += 1;
             }
         }
         counts
@@ -565,7 +564,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         owner,
         module_id,
         scene_id,
-        furniture_counts: module.furniture_counts(),
+        furniture_counts: module.arrange_counts(),
         placed_avatars: module.placed_avatars(),
         suites_with_avatar: proposed
             .blocks
@@ -582,7 +581,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         state.last_update = Some(now);
     }
     if let Some(mut fields) = entity.get_mut::<HomeFields>() {
-        sync_fields(&mut fields, module_id, &proposed);
+        sync_fields(&mut fields, tables, module_id, &proposed);
     }
     if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
         sync_frames(&mut frames, tables, module_id, &proposed);
@@ -651,7 +650,7 @@ mod tests {
     use open_shen_resources::{DefaultBlock, DefaultDjinn};
 
     use super::*;
-    use crate::testing::sample;
+    use crate::testing::{CAT, DOOR, FIELD, MAIN_HOUSE, STAIR, TABLE, sample};
 
     #[test]
     fn a_client_arrangement_round_trips_except_comfort() {
@@ -671,16 +670,19 @@ mod tests {
     }
 
     #[test]
-    fn furniture_counts_include_doors_stairs_and_the_main_house() {
-        let counts = sample().furniture_counts();
+    fn arrange_counts_take_each_door_and_stair_id_once_and_every_placed_piece() {
+        let mut arrangement = sample();
+        arrangement.doors.push(arrangement.doors[0]);
 
-        assert_eq!(counts[&ItemId(370101)], 2);
-        assert_eq!(counts[&ItemId(3750102)], 1);
-        assert_eq!(counts[&ItemId(364302)], 1);
-        assert_eq!(counts[&ItemId(364402)], 1);
-        assert_eq!(counts[&ItemId(376102)], 1);
-        assert_eq!(counts[&ItemId(369101)], 1);
-        assert_eq!(counts[&ItemId(372501)], 1);
+        let counts = arrangement.arrange_counts();
+
+        assert_eq!(counts[&TABLE], 2);
+        assert_eq!(counts[&MAIN_HOUSE], 1);
+        assert_eq!(counts[&DOOR], 1);
+        assert_eq!(counts[&STAIR], 1);
+        assert_eq!(counts[&CAT], 1);
+        assert_eq!(counts[&FIELD], 1);
+        assert_eq!(counts.get(&ItemId(376102)), None);
     }
 
     #[test]

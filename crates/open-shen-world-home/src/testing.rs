@@ -42,6 +42,8 @@ pub(crate) const SEED: ItemId = ItemId(130001);
 pub(crate) const SPROUT_SECS: u32 = 86_400;
 pub(crate) const GROW_SECS: u32 = 252_000;
 pub(crate) const COMPANION: AvatarId = AvatarId(10000047);
+/// `COMPANION`'s furniture, special type `NPC`, which nobody owns as an item.
+pub(crate) const COMPANION_FURNITURE: ItemId = ItemId(368101);
 pub(crate) const SECOND_COMPANION: AvatarId = AvatarId(10000048);
 /// A Monday 00:00 UTC.
 pub(crate) const MONDAY: UnixMillis = UnixMillis(1_700_438_400_000);
@@ -112,6 +114,7 @@ fn default_piece(id: ItemId) -> DefaultFurniture {
     }
 }
 
+/// The main house is also a deployed piece of block 1, as in the 7.2 default saves.
 fn exterior_save() -> DefaultArrangement {
     let block = |block_id: u32| DefaultBlock {
         block_id,
@@ -121,8 +124,10 @@ fn exterior_save() -> DefaultArrangement {
         }],
         ..DefaultBlock::default()
     };
+    let mut first = block(1);
+    first.deploy_furniture_list = vec![default_piece(MAIN_HOUSE)];
     DefaultArrangement {
-        block_arrangement_info_list: vec![block(1), block(2)],
+        block_arrangement_info_list: vec![first, block(2)],
         born_pos: Vec3::new(798.0, 319.0, 108.0),
         is_set_born_pos: true,
         main_house: default_piece(MAIN_HOUSE),
@@ -222,6 +227,10 @@ pub(crate) fn tables() -> HomeTables {
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
                 furniture_row(ItemId(360101), 0, 0, 0, ""),
                 HomeFurnitureRow {
+                    special_furniture_type: "NPC".to_owned(),
+                    ..furniture_row(COMPANION_FURNITURE, 0, 0, 0, "")
+                },
+                HomeFurnitureRow {
                     special_furniture_type: "CoopPictureFrame".to_owned(),
                     ..furniture_row(FRAME, 0, 0, 0, "")
                 },
@@ -233,7 +242,7 @@ pub(crate) fn tables() -> HomeTables {
             vec![
                 HomeNpcRow {
                     avatar_id: COMPANION,
-                    furniture_id: ItemId(368101),
+                    furniture_id: COMPANION_FURNITURE,
                     npc_id: NpcId(9047),
                 },
                 HomeNpcRow {
@@ -361,13 +370,19 @@ pub(crate) fn piece(id: ItemId, guid: u32) -> Furniture {
     }
 }
 
-/// Exterior block 1 with every kind of entry filled.
+/// Exterior block 1 with every kind of entry filled; the field, house and cat are also deployed.
 pub(crate) fn sample() -> SceneArrangement {
     let block = BlockArrangement {
         block_id: 1,
         unlocked: true,
         persistent: vec![piece(FLOOR, 1)],
-        deployed: vec![piece(TABLE, 2), piece(TABLE, 3)],
+        deployed: vec![
+            piece(TABLE, 2),
+            piece(TABLE, 3),
+            piece(FIELD, 7),
+            piece(MAIN_HOUSE, 8),
+            piece(CAT, 11),
+        ],
         suites: vec![FurnitureSuite {
             suite_id: 1001,
             guid: 4,

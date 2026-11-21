@@ -165,7 +165,7 @@ mod tests {
         let comfort = scene_comfort(&tables, &scene);
 
         assert_eq!(comfort.total, 0);
-        assert_eq!(comfort.blocks[&1], 10 + 100 + 100);
+        assert_eq!(comfort.blocks[&1], 10 + 100 + 100 + 30);
     }
 
     #[test]

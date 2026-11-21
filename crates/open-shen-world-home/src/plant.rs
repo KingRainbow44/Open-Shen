@@ -172,14 +172,23 @@ pub fn weed(world: &mut World, uid: Uid, field_guid: u32, index: u32) -> Result<
 }
 
 /// Official `updateFieldData`: a moved field keeps its crops, a removed one drops them.
-pub(crate) fn sync_fields(fields: &mut HomeFields, module_id: u32, arrangement: &SceneArrangement) {
+pub(crate) fn sync_fields(
+    fields: &mut HomeFields,
+    tables: &HomeTables,
+    module_id: u32,
+    arrangement: &SceneArrangement,
+) {
     let scene_id = arrangement.scene_id;
     let mut kept = BTreeMap::new();
     for placed in arrangement.blocks.values().flat_map(|block| &block.fields) {
         let key = (module_id, scene_id, placed.guid);
+        let slots = tables
+            .farm_fields
+            .get(placed.furniture_id)
+            .map_or(placed.sub_fields.len(), |row| row.slot_count as usize);
         let field = fields.0.remove(&key).unwrap_or_else(|| Field {
             furniture_id: placed.furniture_id,
-            subs: vec![SubField::default(); placed.sub_fields.len()],
+            subs: vec![SubField::default(); slots],
         });
         kept.insert(key, field);
     }
@@ -336,7 +345,7 @@ mod tests {
         exterior.blocks.get_mut(&1).unwrap().fields = vec![placed(GUID, 1.0)];
         let arrangement = exterior.clone();
         let mut fields = world.get_mut::<HomeFields>(root).unwrap();
-        sync_fields(&mut fields, 1, &arrangement);
+        sync_fields(&mut fields, &crate::testing::tables(), 1, &arrangement);
         world
     }
 
@@ -472,9 +481,26 @@ mod tests {
         let mut moved = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         moved.blocks.get_mut(&1).unwrap().fields = vec![placed(GUID, 50.0)];
 
-        sync_fields(&mut world.get_mut::<HomeFields>(root).unwrap(), 1, &moved);
+        sync_fields(
+            &mut world.get_mut::<HomeFields>(root).unwrap(),
+            &crate::testing::tables(),
+            1,
+            &moved,
+        );
 
         assert_eq!(sub(&world, 0).seed, Some(SEED));
+    }
+
+    #[test]
+    fn a_new_field_takes_its_sub_fields_from_the_slot_count() {
+        let mut fields = HomeFields::default();
+        let mut arrangement = crate::testing::sample();
+        let block = arrangement.blocks.get_mut(&1).unwrap();
+        block.fields[0].sub_fields.truncate(2);
+
+        sync_fields(&mut fields, &crate::testing::tables(), 1, &arrangement);
+
+        assert_eq!(fields.0[&(1, EXTERIOR, 7)].subs.len(), 4);
     }
 
     #[test]
@@ -484,7 +510,12 @@ mod tests {
         let mut removed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
         removed.blocks.get_mut(&1).unwrap().fields = vec![placed(GUID + 1, 1.0)];
 
-        sync_fields(&mut world.get_mut::<HomeFields>(root).unwrap(), 1, &removed);
+        sync_fields(
+            &mut world.get_mut::<HomeFields>(root).unwrap(),
+            &crate::testing::tables(),
+            1,
+            &removed,
+        );
 
         let fields = &world.get::<HomeFields>(root).unwrap().0;
         assert!(!fields.contains_key(&(1, EXTERIOR, GUID)));

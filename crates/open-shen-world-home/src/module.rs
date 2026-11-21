@@ -73,11 +73,14 @@ impl ModuleState {
         [self.exterior, self.room_scene]
     }
 
-    /// Placed furniture of every scene of the module, rooms not chosen now included.
-    pub fn furniture_counts(&self) -> BTreeMap<ItemId, u32> {
+    /// Official `getFurnitureArrangeCountMap`: the exterior's and the current room's counts.
+    pub fn arrange_counts(&self) -> BTreeMap<ItemId, u32> {
         let mut counts = BTreeMap::new();
-        for arrangement in self.scenes.values() {
-            for (id, count) in arrangement.furniture_counts() {
+        for scene in self.live_scenes() {
+            let Some(arrangement) = self.scenes.get(&scene) else {
+                continue;
+            };
+            for (id, count) in arrangement.arrange_counts() {
                 *counts.entry(id).or_default() += count;
             }
         }

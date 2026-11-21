@@ -183,7 +183,7 @@ mod tests {
 
     fn facts(world: &World) -> ArrangementFacts {
         ArrangementFacts {
-            owned_furniture: current_module(world).unwrap().furniture_counts(),
+            owned_furniture: current_module(world).unwrap().arrange_counts(),
             home_level: 1,
             ..ArrangementFacts::default()
         }
