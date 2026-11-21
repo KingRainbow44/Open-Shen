@@ -1,6 +1,7 @@
 //! `WidgetReportReq` and the world's answers to detectors: hints, misses, collected points.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::item;
 use open_shen_proto::game::{
     ClientCollectorData, ClientCollectorDataNotify, OneoffGatherPointDetectorData,
     OneoffGatherPointDetectorDataNotify, SkyCrystalDetectorData,
@@ -11,6 +12,7 @@ use open_shen_types::{ItemId, Retcode};
 use crate::config::WidgetConfig;
 use crate::kind::WidgetKind;
 use crate::send_to;
+use crate::slot::WidgetSlots;
 use crate::state::{DetectorHint, WidgetState};
 use crate::use_plan::on_detect_failed;
 
@@ -67,12 +69,21 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
     }
 }
 
-/// Official `onClientReport`, by the material's kind.
+/// Official `onClientReport`, by the material's kind; an unowned widget is not found.
 pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
     let config = WidgetConfig::find(&data, material).ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
+    if item::count(world, player, material) == 0 {
+        return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
+    }
+    if req.is_client_collect && kind == WidgetKind::ClientCollector {
+        let slots = world.get::<WidgetSlots>(player);
+        if slots.and_then(|slots| slots.quick_use) != Some(material) {
+            return Err(Retcode::WIDGET_NOT_SET_QUICK_USE);
+        }
+    }
 
     let mut entity = world.entity_mut(player);
     let mut state = entity.entry::<WidgetState>().or_default().into_mut();
@@ -226,6 +237,8 @@ mod tests {
     #[test]
     fn a_client_collect_report_adds_points_and_notifies() {
         let mut harness = Harness::new();
+        harness.give(COLLECTOR, 1);
+        harness.slot(COLLECTOR);
         let req = WidgetReportReq {
             is_client_collect: true,
             ..report_req(COLLECTOR)
@@ -243,8 +256,26 @@ mod tests {
     }
 
     #[test]
+    fn a_report_needs_an_owned_widget_and_a_collect_a_slotted_one() {
+        let mut harness = Harness::new();
+        let collect = WidgetReportReq {
+            is_client_collect: true,
+            ..report_req(COLLECTOR)
+        };
+
+        let unowned = report(&mut harness.world, harness.player, &collect);
+        harness.give(COLLECTOR, 1);
+        let unslotted = report(&mut harness.world, harness.player, &collect);
+
+        assert_eq!(unowned, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
+        assert_eq!(unslotted, Err(Retcode::WIDGET_NOT_SET_QUICK_USE));
+        assert!(harness.state().collectors.is_empty());
+    }
+
+    #[test]
     fn clearing_a_missing_hint_is_refused() {
         let mut harness = Harness::new();
+        harness.give(DETECTOR, 1);
         let clear = WidgetReportReq {
             is_clear_hint: true,
             ..report_req(DETECTOR)
