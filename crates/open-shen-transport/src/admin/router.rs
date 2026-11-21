@@ -467,6 +467,9 @@ impl AdminRouter {
         self.record(caller, &name, &scope, None, outcome).await;
 
         match sent? {
+            report if report.unreached == report.gates => {
+                Err(AdminError::Unavailable("gate".to_owned()))
+            }
             report if report.failed == report.gates => {
                 Err(AdminError::BadArgument(report.lines.join("; ")))
             }
@@ -1145,6 +1148,9 @@ impl AdminRouter {
                     report.lines.extend(indented);
                 }
                 Err(error) => {
+                    if matches!(error, AdminError::Unavailable(_) | AdminError::Timeout(_)) {
+                        report.unreached += 1;
+                    }
                     report.failed += 1;
                     report.lines.push(format!("gate {id}: {error}"));
                 }
@@ -1498,6 +1504,8 @@ struct GateReport {
     lines: Vec<String>,
     gates: usize,
     failed: usize,
+    /// Failed as unavailable or timed out, so a retry may land.
+    unreached: usize,
 }
 
 const GM_REASON: u32 = ActionReasonType::GM.0.cast_unsigned();
@@ -3709,6 +3717,21 @@ mod tests {
         let lines = "gate 1: no field SceneEntityInfo.entity_id; \
                      gate 2: no field SceneEntityInfo.entity_id";
         assert_eq!(ran, Err(AdminError::BadArgument(lines.to_owned())));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_proto_op_no_gate_answered_is_unavailable() {
+        let bus = InProcessBus::new();
+        let servers = vec![
+            server_info(ServiceKind::Gate, 1, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 2, ServerStatus::LIVE),
+        ];
+        let _lists = listed(&bus, servers).await;
+        let _audits = answered_audits(&bus).await;
+
+        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+
+        assert_eq!(ran, Err(AdminError::Unavailable("gate".to_owned())));
     }
 
     #[tokio::test]
