@@ -13,6 +13,7 @@ world-gadget = ["world-group"]
 world-dungeon = ["world-gadget"]
 player-quest = []
 feature-craft = ["dep:open-shen-feature-craft"]
+feature-gacha = ["dep:open-shen-feature-gacha"]
 # Links the crate either way: the mail glue sends overflow mails with or without the plugin.
 feature-mail = []
 feature-social = ["dep:open-shen-feature-social"]
@@ -30,6 +31,7 @@ open-shen-common = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-feature-craft = { workspace = true, optional = true }
+open-shen-feature-gacha = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }

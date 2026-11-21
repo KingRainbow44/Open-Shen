@@ -101,6 +101,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Multi reads `[resources]` and takes its mail cap and its friend, ask and blacklist caps from the
   pack's const table; `[multi.social]` `max_friends`, `max_asks` and `max_blacklist` (a count or
   `"unlimited"`) override the pack, 0 refused.
+- The `feature-gacha` Cargo feature (in `full` through `all-logic`) and plugin, and
+  `open_shen::feature::gacha`: wishes on banners opened by operator calendar entries, with the
+  game storing wish records through dbgate's `gacha.append` and asking sdk's `authkey.issue` for
+  the history page. `[sdk] gacha_history_days` (180, 0 lists everything) bounds sdk's
+  `GET /gacha/record`, and a `gacha_record.html` in `static_dir` replaces its page.
 
 ### Removed
 
