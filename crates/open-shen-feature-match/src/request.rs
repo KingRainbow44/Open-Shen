@@ -222,7 +222,7 @@ fn check_dungeon(world: &World, player: Entity, dungeon: DungeonId) -> Result<()
     }
 }
 
-/// Official `checkGeneralMatch` without the activity checks, which are stub-only.
+/// Official `checkGeneralMatch`; every activity sub type is closed, activities being stub-only.
 fn check_general(
     world: &World,
     player: Entity,
@@ -235,6 +235,9 @@ fn check_general(
         .matches
         .get(match_id)
         .ok_or(Retcode::MP_MATCH_PLAY_NOT_OPEN)?;
+    if !matches!(row.match_sub_type.as_str(), "" | "MATCH_SUB_TYPE_NONE") {
+        return Err(Retcode::ACTIVITY_CLOSE);
+    }
     let now = world.resource::<WallClock>().now();
     let banned = world
         .get::<MatchPunish>(player)
@@ -576,6 +579,20 @@ mod tests {
 
         assert_eq!(crowded, Err(Retcode::MP_IN_MP_MODE));
         assert_eq!(unknown, Err(Retcode::MP_MATCH_PLAY_NOT_OPEN));
+    }
+
+    #[test]
+    fn a_general_match_of_an_activity_is_closed_before_the_ban_check() {
+        let mut harness = Harness::alone();
+        harness.ban(ACTIVITY_MATCH, 600);
+        let req = PlayerStartMatchReq {
+            match_id: ACTIVITY_MATCH,
+            ..start_req(MatchType::GENERAL)
+        };
+
+        let checked = check_start(&harness.world, harness.host, &req);
+
+        assert_eq!(checked, Err(Retcode::ACTIVITY_CLOSE));
     }
 
     #[test]

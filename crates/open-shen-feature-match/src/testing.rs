@@ -38,6 +38,7 @@ pub(crate) const CHESS_DUNGEON: DungeonId = DungeonId(5104);
 pub(crate) const DYNAMIC_DUNGEON: DungeonId = DungeonId(5105);
 /// A general match row, and the card game match id the tests reuse.
 pub(crate) const GENERAL: u32 = 7;
+pub(crate) const ACTIVITY_MATCH: u32 = 8;
 pub(crate) const GALLERY_DRAFT: u32 = 1001;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
 
@@ -123,6 +124,12 @@ fn dungeon_tables() -> DungeonTables {
         min_player_num: 2,
         max_player_num: 4,
         confirm_secs: 10,
+        match_sub_type: "MATCH_SUB_TYPE_NONE".to_owned(),
+    };
+    let activity = MatchRow {
+        id: ACTIVITY_MATCH,
+        match_sub_type: "MATCH_SUB_TYPE_HIDE".to_owned(),
+        ..MatchRow::default()
     };
     let punishes = [(1, 60), (2, 180), (3, 1800)]
         .map(|(times, punish_secs)| MatchPunishRow { times, punish_secs });
@@ -132,7 +139,7 @@ fn dungeon_tables() -> DungeonTables {
     ];
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),
-        matches: Table::from_rows("matches", vec![general]).unwrap(),
+        matches: Table::from_rows("matches", vec![general, activity]).unwrap(),
         match_punishes: Table::from_rows("punishes", punishes.into()).unwrap(),
         drafts: Table::from_rows("drafts", drafts).unwrap(),
         ..DungeonTables::default()
