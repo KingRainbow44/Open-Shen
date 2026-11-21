@@ -534,10 +534,13 @@ impl Duel {
     }
 
     /// A card placed from the hand takes its starting tokens, each announced.
-    pub(crate) fn start_tokens(&mut self, catalog: &CardCatalog, card: CardGuid) {
+    pub(crate) fn start_tokens(&mut self, catalog: &CardCatalog, card: CardGuid) -> Vec<Action> {
+        let mut actions = Vec::new();
         for (token, value) in self.starting_tokens(catalog, card) {
-            self.set_token(catalog, card, token, value, Reason::PlayCard);
+            actions.extend(self.set_token(catalog, card, token, value, Reason::PlayCard));
         }
+
+        actions
     }
 
     /// Adds `id` to `place`, or refreshes the copy already there; a new card runs its `on_use`.
@@ -599,19 +602,21 @@ impl Duel {
             self.stats[controller.index()].summons_created += 1;
         }
 
+        let mut actions = Vec::new();
+        let life = self.cards[&card].tokens.get(&TokenKey::LIFE);
+        if life.is_some_and(|life| *life <= 0) {
+            actions.extend(self.leave_play(catalog, card, Reason::Effect));
+        }
         let skills = catalog
             .card(id)
             .map(|def| def.skills.clone())
             .unwrap_or_default();
-        let mut actions: Vec<Action> = skills
-            .into_iter()
-            .map(|skill| Action::UseSkill {
-                source: card,
-                skill,
-                from_seq: 0,
-                use_kind: SkillUse::Effect,
-            })
-            .collect();
+        actions.extend(skills.into_iter().map(|skill| Action::UseSkill {
+            source: card,
+            skill,
+            from_seq: 0,
+            use_kind: SkillUse::Effect,
+        }));
         let event = Event {
             card: Some(card),
             ..Event::at(TriggerPoint::EnterPlay, controller)
@@ -907,6 +912,24 @@ mod tests {
             },
         );
         assert_eq!(duel.next_guid, full);
+    }
+
+    #[test]
+    fn a_created_card_with_no_usage_left_leaves_play_at_once() {
+        let catalog = status(
+            r#""usage": {"count": 0}, "triggers": [{"point": "LeavePlay", "then": [
+                {"type": "Damage", "element": "Piercing", "amount": 1,
+                 "target": "OpponentActive"}]}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+
+        assert_eq!(duel.cards[&status].zone, Zone::Removed);
+        assert!(duel.character(a).unwrap().attachments.is_empty());
+        assert_eq!(hp(&duel, &[b]), [9]);
     }
 
     #[test]

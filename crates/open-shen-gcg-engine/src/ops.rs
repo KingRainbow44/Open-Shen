@@ -444,12 +444,12 @@ impl Duel {
         self.fields[who.index()].hand.retain(|guid| *guid != card);
         let stays = !matches!(placement, Placement::Event);
         self.place(who, card, placement);
+        let mut actions = consumed(revised.used);
         if stays {
-            self.start_tokens(catalog, card);
+            actions.extend(self.start_tokens(catalog, card));
         }
         self.stats[who.index()].cards_played += 1;
         self.fields[who.index()].round_vars.plays += 1;
-        let mut actions = consumed(revised.used);
         actions.extend(def.skills.iter().map(|skill| Action::UseSkill {
             source: card,
             skill: *skill,
