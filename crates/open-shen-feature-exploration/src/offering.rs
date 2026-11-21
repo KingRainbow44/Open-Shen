@@ -19,7 +19,7 @@ use open_shen_resources::{
 use open_shen_types::{GroupId, ItemCount, Retcode};
 use tracing::{debug, warn};
 
-use crate::events::NotifyOfferingGroup;
+use crate::events::{NotifyOfferingGroup, OfferingLevelChanged};
 use crate::{open_state as names, reward, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -327,6 +327,15 @@ fn upgrade(world: &mut World, player: Entity, row: &OfferingLevelRow) {
         }
     }
     open_state::recheck(world, player, CondKind::OfferingLevel);
+
+    if let Some(uid) = uid {
+        let changed = OfferingLevelChanged {
+            uid,
+            offering_id: row.offering_id,
+            level: row.level,
+        };
+        emit(world, changed);
+    }
 }
 
 /// Official `takeLevelReward`; it clears the new cap flag before any check, as official.
@@ -625,6 +634,23 @@ mod tests {
             level: 2,
         };
         assert_eq!(harness.intents_of::<NotifyOfferingGroup>(), [notify]);
+    }
+
+    #[test]
+    fn each_level_reached_emits_offering_level_changed() {
+        let mut harness = Harness::new();
+        harness.open_offerings();
+        harness.give(FRUIT, 4);
+
+        harness.offer(OFFERING_STEP);
+        harness.offer(OFFERING_STEP);
+
+        let levels: Vec<_> = harness
+            .events_of::<OfferingLevelChanged>()
+            .iter()
+            .map(|event| (event.uid, event.offering_id, event.level))
+            .collect();
+        assert_eq!(levels, [(UID, OFFERING_STEP, 2), (UID, OFFERING_STEP, 3)]);
     }
 
     #[test]

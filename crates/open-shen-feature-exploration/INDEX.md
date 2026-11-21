@@ -31,8 +31,8 @@ list).
   conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
-- `src/events.rs`: `CityLevelChanged`, `BlossomProgressFinished`, and the intents
-  `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
+- `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`, and the
+  intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.

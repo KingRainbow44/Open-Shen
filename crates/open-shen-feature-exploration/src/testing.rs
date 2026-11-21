@@ -44,6 +44,7 @@ use open_shen_types::{
 use crate::blossom::BlossomReads;
 use crate::events::{
     BlossomProgressFinished, CityActionRequested, CityLevelChanged, NotifyOfferingGroup,
+    OfferingLevelChanged,
 };
 use crate::groups::GroupRequest;
 use crate::{city, investigation, offering, reputation};
@@ -646,6 +647,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.on_event(record_event::<CityLevelChanged>);
         registrar.on_intent(record_intent::<CityActionRequested>);
         registrar.on_intent(record_intent::<NotifyOfferingGroup>);
+        registrar.on_event(record_event::<OfferingLevelChanged>);
         registrar.on_intent(record_intent::<GroupRequest>);
         registrar.on_event(record_event::<BlossomProgressFinished>);
     },

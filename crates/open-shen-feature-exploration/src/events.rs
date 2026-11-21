@@ -37,6 +37,16 @@ pub struct NotifyOfferingGroup {
 
 impl Intent for NotifyOfferingGroup {}
 
+/// One per level reached, official `OfferingLevelupEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OfferingLevelChanged {
+    pub uid: Uid,
+    pub offering_id: u32,
+    pub level: u32,
+}
+
+impl Event for OfferingLevelChanged {}
+
 /// Official `FinishBlossomProgressEvent`, once per player in the camp owner's world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BlossomProgressFinished {
