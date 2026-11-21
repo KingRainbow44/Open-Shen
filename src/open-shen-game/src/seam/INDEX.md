@@ -74,7 +74,10 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
-  `RuntimeEnv::audits`), `RequestSave` (save's `request_save`).
+  `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
+  `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's
+  `heal`, `add_energy`, `revive` and `add_avatar_buff` for `HealAvatar`, `AddAvatarEnergy`,
+  `ReviveAvatar` and `AddServerBuff`; `DelServerBuff` has none yet.
 - `interact.rs`: The `GadgetInteractReq` handler: world-gadget's `plan` and `record_distance`,
   player-core's `check_cost`, the reward rolled with `drop::roll` at the player's level, a chest
   roll split and landed by world-gadget's `split_drops`, then `check_loose` for a chest or
@@ -265,7 +268,8 @@ and info hooks, and the moderation callout.
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
-  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included).
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included);
+  `map_dest` and `map_reason` from player-core's transfer types to world-scene's.
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
   - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
@@ -305,6 +309,8 @@ and info hooks, and the moderation callout.
     setup screen refuses a change with the quest lock message until the quest unlocks it.
   - [ ] **In-game:** in co-op, change your co-op team from the party screen; your share of the
     field shows the picked avatars led by the picked lead.
+- `txn.rs`: `transact` (a check that may send only its refusal notify, then an apply that
+  cannot fail) and `Rejected`; no handler uses it yet.
 - `watcher.rs`: Routes into player-watcher's `feed`: a finished quest or parent quest, a monster
   death for its killer (`MonsterKilled`), world-gadget's `BossKilledByHate` for each uid on it, a
   scene entry (dungeon or not), and an avatar death to a monster or a gadget it owns, as the

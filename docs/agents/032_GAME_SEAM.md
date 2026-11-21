@@ -444,7 +444,13 @@ Each item: intent, who pushes it, what the executor calls.
 - `HealAvatar { avatar: Guid, amount: HealAmount }` (054): player-core, features;
   `heal(world, avatar, amount, HpReason::AddItem)`.
 - `AddAvatarEnergy`, `ReviveAvatar`, `AddServerBuff`, `DelServerBuff` (054): player-core,
-  features; world-combat.
+  features; world-combat. `AddAvatarEnergy { avatar, amount }`: `add_energy(world, avatar,
+  EnergyGain::Flat(amount), PropChangeReason::NONE, &[])` (agent: the intent carries no reason).
+  `ReviveAvatar { avatar, hp_ratio }`: `revive(world, avatar, ReviveHp::Ratio(hp_ratio),
+  HpReason::AddRevive)` (agent, as the item revive). `AddServerBuff { avatar, buff_id, secs }`:
+  `add_avatar_buff(world, avatar, BuffId(buff_id), ms)`, `secs` truncated to milliseconds as
+  044's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff` is blocked:
+  world-combat's `del_avatar_buff` is private, so it has no executor until 042 exports it.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
 - `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core item use without a
   target.
@@ -560,18 +566,26 @@ added here with its reason; `bridges.rs` is created with the first one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rejected(pub Retcode);
 
-/// Every check runs on `&World`; `apply` starts only after all of them passed and cannot fail.
+/// `check` writes nothing but its refusal notify; `apply` runs only once it passed, and cannot fail.
 pub(crate) fn transact<P>(
     world: &mut World,
-    check: impl FnOnce(&World) -> Result<P, Rejected>,
+    check: impl FnOnce(&mut World) -> Result<P, Rejected>,
     apply: impl FnOnce(&mut World, P),
 ) -> Result<(), Rejected>;
 ```
 
 Rules (agent):
 
-- Check functions on both sides take `&World`, so the compiler proves they mutate nothing. They
-  use direct entity access (`get`, `entity`), not cached query states.
+- Check functions take `&World` where they can, so the compiler proves they mutate nothing. They
+  use direct entity access (`get`, `entity`), not cached query states. The exception is a check
+  that sends its own refusal notify: 055's `check_grant` and `check_loose` send
+  `CheckAddItemExceedLimitNotify`, and `check_use` runs them, so those take `&mut World`. The
+  check half of `transact` is therefore `&mut World` (deviation from the `&World` closure first
+  designed here, which no bag-checking transaction could use), and the rule it follows is a
+  convention: a check writes nothing but that notify.
+- `begin_transfer` (041) and 057's `unlock_point` are fallible all-or-nothing writes: a refusal
+  changes nothing, but they cannot sit in an `apply` that cannot fail. The scene handlers
+  (crossing 1) therefore order their own steps and do not go through `transact`.
 - Pay, act and grant take a plan or token that only a check function can build
   (`CostToken`, `InteractPlan`, `UsePlan`), so they need no second validation and return no error.
 - Within one world task nothing runs between check and apply, so no locking and no rollback.
@@ -677,7 +691,8 @@ pub(crate) fn map_reason(reason: player_core::TransferReason) -> world_scene::Tr
 - `TransferReason`: `Quest` to `Lua`, `Waypoint` to `TransPoint`, `Command` to `Gm`, `ItemUse`
   to `ClientTransmit`, `Dungeon` to `DungeonQuit`.
 
-The scene handlers are transactions:
+The scene handlers check first and call the fallible `begin_transfer` last, outside `transact`
+(mechanism 5):
 
 ```rust
 fn scene_trans_to_point(world: &mut World, ctx: &HandlerCtx, req: SceneTransToPointReq)
@@ -1204,7 +1219,8 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 
 ## Tasks
 
-- [ ] `txn.rs`: tests, then `transact` and `Rejected`.
+- [x] `txn.rs`: tests, then `transact` and `Rejected` (check on `&mut World`, mechanism 5).
+  - [ ] Move the equip, item use and interact handlers onto `transact`; nothing calls it yet.
 - [x] `mod.rs`: plugin skeleton with the skip-and-order tests.
 - [x] `routes.rs` and `facts.rs`: pure translator and fact tests, then the subscribers, starting
   with the scene rows (milestone 1 needs them).
@@ -1212,7 +1228,11 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     for 071; `ActiveParentQuests` (040, 058) has no writer yet; the `QuestFacts` rows are not
     built (mechanism 8 replaced them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
-- [ ] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
+  - [x] 054's `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar` and
+    `AddServerBuff`, with `every_seam_intent_has_exactly_one_executor` over player-core's and
+    player-quest's intents and `an_intent_for_an_unknown_guid_is_dropped`.
+  - [ ] `DelServerBuff`, once 042 exports world-combat's `del_avatar_buff`.
+- [x] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
 - [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
   count, `split_drops`, `check_loose` and `grant`, after 017's `drop::roll` and 048's
@@ -1230,6 +1250,15 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     `split_drops` and the integration tests are not built.
   - [x] `equip.rs` from 056 (M4): `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq`
     handlers; no integration tests.
+  - [x] `tests/seam.rs` on the 7.2 pack with fixture drop rows:
+    `wearing_equipment_updates_both_avatars_when_swapping`,
+    `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
+    `a_rejected_chest_interaction_charges_nothing` and
+    `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`.
+  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` and
+    `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` wait for
+    the boss chest and statue paths; `a_settled_dungeon_grants_rewards_once_per_player` for the
+    dungeon settle rewards (`dungeon.rs` grants none yet).
 - [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
   `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
@@ -1631,3 +1660,16 @@ None.
   leaves. The seam index swaps the resonance check (nothing reads `FieldAvatars` until 057's
   resonance rebuild) for a matched-host and a home-owner clock check. 054 and 033 now describe
   `in_mp()` with `world_mp` and the refresh after `set_world_mp_mode`.
+- [11-20-2026] (22:22:15) `txn.rs`, the 054 executors and the seam integration suite
+  (`feat/game-seam-transfer-txn`). `transact` takes its check on `&mut World`: 055's
+  `check_grant` and `check_loose` send their own exceed notify, so the `&World` closure first
+  designed could not hold a bag check (the 19:32:41 deviation); the scene handlers stay outside
+  it, since `begin_transfer` and `unlock_point` can still refuse after their checks. Nothing
+  calls `transact` yet. Executors for `TransferPlayer` (`map_dest`, `map_reason`, then
+  `begin_transfer`, a refusal logged at `warn!`), `HealAvatar`, `AddAvatarEnergy`,
+  `ReviveAvatar` and `AddServerBuff`, each on an `Avatar` its guid names; agent picks:
+  `PropChangeReason::NONE` for the energy and `HpReason::AddRevive` for the revive.
+  `DelServerBuff` has no executor (world-combat's `del_avatar_buff` is private). Nothing pushes
+  these intents yet, so they carry no in-game check. `tests/seam.rs` runs on the pack named by
+  `OPEN_SHEN_TEST_PACK` with fixture drop rows, since drops are server-only data; the chest
+  refusal is a failed roll (`FAIL`), as a drop line naming no item or row answers.
