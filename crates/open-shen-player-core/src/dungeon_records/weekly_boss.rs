@@ -156,6 +156,12 @@ fn discounts_used(world: &World, player: Entity) -> u32 {
     }
 }
 
+/// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
+pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32 {
+    let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
+    (day + 3).rem_euclid(7) as u32 + 1
+}
+
 /// Weeks start on Monday at the daily reset hour; 1970-01-01 was a Thursday.
 fn week_of(at: UnixMillis, rules: DailyRules) -> i64 {
     let day = (at.0 as i64 + reset_shift_ms(rules)).div_euclid(DAY_MS);
@@ -329,5 +335,28 @@ mod tests {
         let monday = weekly_boss_cost(&harness.world, player, &rules(), 60);
 
         assert_eq!((sunday.resin, monday.resin), (60, 30));
+    }
+
+    #[test]
+    fn the_week_day_turns_at_the_daily_reset_not_at_midnight() {
+        let rules = DailyRules::default();
+        let before = UnixMillis(MONDAY_RESET.0 - 1);
+        let saturday_noon = UnixMillis(MONDAY_RESET.0 - 40 * 3_600_000);
+
+        assert_eq!(week_day(MONDAY_RESET, rules), 1);
+        assert_eq!(week_day(before, rules), 7);
+        assert_eq!(week_day(saturday_noon, rules), 6);
+    }
+
+    #[test]
+    fn the_week_day_follows_the_region_utc_offset() {
+        let rules = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: 8 * 60,
+        };
+        let local_monday_reset = UnixMillis(MONDAY_RESET.0 - 8 * 3_600_000);
+
+        assert_eq!(week_day(local_monday_reset, rules), 1);
+        assert_eq!(week_day(UnixMillis(local_monday_reset.0 - 1), rules), 7);
     }
 }

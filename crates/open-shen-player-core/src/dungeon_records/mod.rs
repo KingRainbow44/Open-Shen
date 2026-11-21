@@ -18,7 +18,8 @@ use crate::item::{ActionReason, grant_or_mail};
 pub use entry::entry_info;
 pub use persist::DUNGEON_RECORDS;
 pub use weekly_boss::{
-    WeeklyBossCost, WeeklyBossRules, count_weekly_discount, is_weekly_boss_chest, weekly_boss_cost,
+    WeeklyBossCost, WeeklyBossRules, count_weekly_discount, is_weekly_boss_chest, week_day,
+    weekly_boss_cost,
 };
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
