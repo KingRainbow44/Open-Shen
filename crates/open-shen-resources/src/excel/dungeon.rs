@@ -105,6 +105,45 @@ impl Row for DungeonSerialRow {
     }
 }
 
+/// A daily domain's dungeons by weekday, keyed by the ids an entrance's `dungeonRandomList` names.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DailyDungeonRow {
+    pub id: u32,
+    pub monday: Vec<DungeonId>,
+    pub tuesday: Vec<DungeonId>,
+    pub wednesday: Vec<DungeonId>,
+    pub thursday: Vec<DungeonId>,
+    pub friday: Vec<DungeonId>,
+    /// 7.2 keeps it as `CHGDPBMNDEF`, the one key equal to `wednesday` on every row.
+    #[serde(alias = "CHGDPBMNDEF")]
+    pub saturday: Vec<DungeonId>,
+    pub sunday: Vec<DungeonId>,
+}
+
+impl DailyDungeonRow {
+    /// Official `getTimeWeekDay` numbering, Monday 1 to Sunday 7; any other day lists nothing.
+    pub fn on(&self, week_day: u32) -> &[DungeonId] {
+        match week_day {
+            1 => &self.monday,
+            2 => &self.tuesday,
+            3 => &self.wednesday,
+            4 => &self.thursday,
+            5 => &self.friday,
+            6 => &self.saturday,
+            7 => &self.sunday,
+            _ => &[],
+        }
+    }
+}
+
+impl Row for DailyDungeonRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
 /// `logicType` is absent (official `LOGIC_NONE`, read as and) on all but 10 of 405 7.2 rows.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -253,6 +292,43 @@ mod tests {
         assert_eq!(serials[0].key(), 1003);
         assert_eq!((serials[0].max_take_num, serials[0].take_cost), (1, 60));
         assert_eq!((serials[1].max_take_num, serials[1].take_cost), (5, 0));
+    }
+
+    #[test]
+    fn a_7_2_daily_dungeon_row_reads_saturday_from_its_obfuscated_key() {
+        let rows: Vec<DailyDungeonRow> = serde_json::from_str(
+            r#"[{"BKPGBKOFMOJ": [5254, 5255, 5256, 5257], "BMAGHBNPNNM": [5254, 5255, 5256, 5257],
+                "CHGDPBMNDEF": [5262], "JAENLHGBHJO": [5254, 5255, 5256, 5257], "friday": [5258],
+                "id": 17, "monday": [5254], "sunday": [5254, 5255, 5256, 5257],
+                "thursday": [5254], "tuesday": [5258], "wednesday": [5262]}]"#,
+        )
+        .unwrap();
+        let row = &rows[0];
+
+        assert_eq!(row.key(), 17);
+        assert_eq!(row.saturday, [DungeonId(5262)]);
+        assert_eq!(row.sunday.len(), 4);
+    }
+
+    #[test]
+    fn each_week_day_lists_its_own_dungeons_and_no_other_day_lists_any() {
+        let day = |id| vec![DungeonId(id)];
+        let row = DailyDungeonRow {
+            id: 17,
+            monday: day(1),
+            tuesday: day(2),
+            wednesday: day(3),
+            thursday: day(4),
+            friday: day(5),
+            saturday: day(6),
+            sunday: day(7),
+        };
+
+        for week_day in 1..=7 {
+            assert_eq!(row.on(week_day), [DungeonId(week_day)]);
+        }
+        assert!(row.on(0).is_empty());
+        assert!(row.on(8).is_empty());
     }
 
     #[test]

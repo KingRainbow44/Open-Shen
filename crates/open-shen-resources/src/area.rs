@@ -27,7 +27,8 @@ use crate::excel::craft::{
     ForgeUpdateRow,
 };
 use crate::excel::dungeon::{
-    DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow, DungeonSerialRow,
+    DailyDungeonRow, DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow,
+    DungeonSerialRow,
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
@@ -208,6 +209,7 @@ const MONSTER_AFFIX_EXCEL: &str = "ExcelBinOutput/MonsterAffixExcelConfigData.js
 const MONSTER_MULTI_PLAYER_EXCEL: &str = "ExcelBinOutput/MonsterMultiPlayerExcelConfigData.json";
 const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfigData.json";
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
+const DAILY_DUNGEON_EXCEL: &str = "ExcelBinOutput/DailyDungeonConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
@@ -379,6 +381,7 @@ pub struct NpcTables {
 #[derive(Debug, Default)]
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
+    pub dailies: Table<DailyDungeonRow>,
     pub dungeons: Table<DungeonRow>,
     pub entries: Table<DungeonEntryRow>,
     pub passes: Table<DungeonPassRow>,
@@ -1100,6 +1103,7 @@ impl DungeonTables {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
+            dailies: load.read_table(DAILY_DUNGEON_EXCEL),
             dungeons: load.read_table(DUNGEON_EXCEL),
             entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
@@ -1113,6 +1117,7 @@ impl DungeonTables {
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
             self.challenges.len(),
+            self.dailies.len(),
             self.dungeons.len(),
             self.entries.len(),
             self.passes.len(),

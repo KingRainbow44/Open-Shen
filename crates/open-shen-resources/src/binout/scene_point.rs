@@ -31,6 +31,8 @@ pub struct ScenePoint {
     pub trans_type: TransPointType,
     /// On a `DungeonEntry`: the dungeons its panel lists, in panel order.
     pub dungeon_ids: Vec<DungeonId>,
+    /// On a daily domain's `DungeonEntry`: `DailyDungeonConfigData` ids, listed after `dungeonIds`.
+    pub dungeon_random_list: Vec<u32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -90,6 +92,7 @@ mod tests {
                   "tranSceneId": 3, "unlocked": true},
             "3": {"$type": "SceneTransPoint", "type": "TOWER"},
             "5": {"$type": "DungeonEntry", "type": "PORTAL", "dungeonIds": [5010, 5008]},
+            "6": {"$type": "DungeonEntry", "dungeonRandomList": [17, 18, 19, 20]},
             "7": {"$type": "DungeonQuitPoint", "pos": {"x": 1.0}},
             "8": {"$type": "SceneTransPoint", "areaId": 42, "gadgetId": 70110009,
                   "type": "TOWER", "forbidSimpleUnlock": true},
@@ -183,6 +186,17 @@ mod tests {
         let entry = points.get(PointId(5)).unwrap();
         assert_eq!(entry.dungeon_ids, [DungeonId(5010), DungeonId(5008)]);
         assert!(points.get(PointId(1)).unwrap().dungeon_ids.is_empty());
+    }
+
+    #[test]
+    fn a_daily_domain_entry_reads_its_random_list() {
+        let points: ScenePoints = serde_json::from_str(POINTS).unwrap();
+
+        let daily = points.get(PointId(6)).unwrap();
+        assert_eq!(daily.dungeon_random_list, [17, 18, 19, 20]);
+        assert!(daily.dungeon_ids.is_empty());
+        let entry = points.get(PointId(5)).unwrap();
+        assert!(entry.dungeon_random_list.is_empty());
     }
 
     #[test]

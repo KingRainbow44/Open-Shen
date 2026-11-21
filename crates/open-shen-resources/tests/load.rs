@@ -364,6 +364,8 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     let entry = resources.dungeon().entries.get(1).unwrap();
     assert_eq!(entry.cooldown_tips_dungeon_id, [DungeonId(1)]);
     assert_eq!(resources.dungeon().serials.get(1003).unwrap().take_cost, 60);
+    let daily = resources.dungeon().dailies.get(17).unwrap();
+    assert_eq!(daily.on(6), [DungeonId(5262)]);
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
