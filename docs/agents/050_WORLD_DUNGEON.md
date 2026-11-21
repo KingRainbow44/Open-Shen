@@ -788,7 +788,8 @@ Unit tests:
   `the_leader_entering_another_dungeon_leaves_the_team_behind`,
   `a_member_leaving_the_lone_leader_behind_dismisses_the_team`,
   `a_disconnected_leader_dismisses_the_team_as_a_disconnect`,
-  `leaving_the_world_takes_a_member_off_the_team`,
+  `a_member_leaving_the_world_from_a_pair_dismisses_the_team`,
+  `a_member_leaving_the_world_leaves_a_team_of_three_standing`,
   `a_kick_sends_the_team_info_before_the_leave_notify`,
   `a_successful_invite_emits_candidate_team_started`,
   `a_refused_invite_emits_no_candidate_team_started`.

@@ -797,6 +797,8 @@ mod tests {
     use super::*;
     use crate::testing::{CHESS, COOP, ENTRANCE, GUEST, Harness, OWNER};
 
+    const THIRD: Uid = Uid(3);
+
     /// The owner and a guest whose avatars differ from the owner's.
     fn co_op() -> Harness {
         let mut harness = Harness::new();
@@ -834,12 +836,12 @@ mod tests {
         Retcode(rsp.retcode)
     }
 
-    fn reply(harness: &mut Harness, is_accept: bool) -> Retcode {
+    fn reply(harness: &mut Harness, uid: Uid, is_accept: bool) -> Retcode {
         let req = DungeonCandidateTeamReplyInviteReq {
             is_accept,
             ..DungeonCandidateTeamReplyInviteReq::default()
         };
-        let rsp: DungeonCandidateTeamReplyInviteRsp = harness.request(GUEST, req);
+        let rsp: DungeonCandidateTeamReplyInviteRsp = harness.request(uid, req);
         Retcode(rsp.retcode)
     }
 
@@ -860,7 +862,7 @@ mod tests {
         }
         assert_eq!(create(harness, OWNER, dungeon), Retcode::SUCC);
         assert_eq!(invite(harness, GUEST), Retcode::SUCC);
-        assert_eq!(reply(harness, true), Retcode::SUCC);
+        assert_eq!(reply(harness, GUEST, true), Retcode::SUCC);
     }
 
     fn team(harness: &Harness) -> &CandidateTeam {
@@ -934,7 +936,7 @@ mod tests {
         invite(&mut harness, GUEST);
 
         harness.advance(Duration::from_secs(11));
-        let late = reply(&mut harness, true);
+        let late = reply(&mut harness, GUEST, true);
 
         assert_eq!(late, Retcode::MP_REPLY_TIMEOUT);
         assert_eq!(team(&harness).members.len(), 1);
@@ -1087,7 +1089,7 @@ mod tests {
     }
 
     #[test]
-    fn leaving_the_world_takes_a_member_off_the_team() {
+    fn a_member_leaving_the_world_from_a_pair_dismisses_the_team() {
         let mut harness = co_op();
         joined(&mut harness, COOP);
         let guest = harness.player(GUEST);
@@ -1095,18 +1097,50 @@ mod tests {
         on_leaving_world(&mut harness.world, guest);
         harness.settle();
 
-        assert!(
-            team(&harness)
-                .members
-                .iter()
-                .all(|member| member.uid != GUEST)
-        );
+        assert_eq!(team(&harness).dungeon_id, None);
         let left = harness.sent::<DungeonCandidateTeamPlayerLeaveNotify>();
         assert_eq!(left.len(), 1);
         assert_eq!(
             left[0].1.reason,
             DungeonCandidateTeamPlayerLeaveReason::TPLR_NORMAL
         );
+        assert_eq!(harness.sent::<DungeonCandidateTeamDismissNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_member_leaving_the_world_leaves_a_team_of_three_standing() {
+        let mut harness = co_op();
+        harness.add_guest_as(THIRD);
+        joined(&mut harness, COOP);
+        let third = harness.player(THIRD);
+        harness.world.entity_mut(third).insert(PlayerLevel(20));
+        assert_eq!(invite(&mut harness, THIRD), Retcode::SUCC);
+        assert_eq!(reply(&mut harness, THIRD, true), Retcode::SUCC);
+        harness.world.resource_mut::<Outbox>().take();
+        let guest = harness.player(GUEST);
+
+        on_leaving_world(&mut harness.world, guest);
+        harness.settle();
+
+        let team = team(&harness);
+        let members: Vec<Uid> = team.members.iter().map(|member| member.uid).collect();
+        assert_eq!(members, [OWNER, THIRD]);
+        assert_eq!(team.dungeon_id, Some(COOP));
+        let kinds: Vec<_> = harness
+            .world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|entry| entry.packet.kind())
+            .collect();
+        let info = kinds
+            .iter()
+            .position(|kind| *kind == DungeonCandidateTeamInfoNotify::KIND);
+        let leave = kinds
+            .iter()
+            .position(|kind| *kind == DungeonCandidateTeamPlayerLeaveNotify::KIND);
+        assert!(matches!((info, leave), (Some(info), Some(leave)) if info < leave));
+        assert!(!kinds.contains(&DungeonCandidateTeamDismissNotify::KIND));
     }
 
     #[test]
