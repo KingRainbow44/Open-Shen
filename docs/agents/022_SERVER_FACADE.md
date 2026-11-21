@@ -930,7 +930,8 @@ Behaviour (agent where not named by the human):
    mounts its own `health()` only in its `run` (023), since axum panics on a route mounted twice.
    Database defaults (014), used when the file gives no URL: sdk opens
    `sqlite://data/accounts.db` and each region's dbgate `sqlite://data/region-<name>.db`,
-   `<name>` being the region.
+   `<name>` being the region. sdk's `pack_path`, when the file gives none, is `[resources] path`,
+   so `listPriceTier` lists the pack's recharge tiers (024).
 3. `[server] region` is required. Every server uses `[server] id`; ids are unique per kind, so
    one process can give every kind id 1.
 4. Each server gets `Broker::in_process(&bus, identity, &broker_config)` and runs inside its span.
