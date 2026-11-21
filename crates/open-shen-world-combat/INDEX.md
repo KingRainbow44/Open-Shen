@@ -71,7 +71,7 @@ elemental energy, in-scene stamina, server buffs, satiation, element auras and s
   alert list to world-gadget as `AiSyncAlerts` and goes to the rest of the sender's scene; `EvtAvatarSitDownNotify` and `EvtAvatarStandUpNotify` to the
   whole scene, sender included, as is `MassiveEntityElementOpBatchNotify` unless its durability
   or shape is not finite (no `op_idx`: 7.2 maps no field for it).
-  - [ ] **In-game:** in co-op, A sets a grass bush on fire with Amber near B; B sees the bush
+  - [x] **In-game:** in co-op, A sets a grass bush on fire with Amber near B; B sees the bush
     burn too.
   - [ ] **In-game:** in co-op, the host aims a bow (focus), fires charged shots and uses a dash
     skill near the guest; the guest sees the host aim, the arrows fly and hit, and the dash move.

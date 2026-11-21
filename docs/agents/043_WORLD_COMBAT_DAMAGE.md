@@ -1479,3 +1479,6 @@ None.
   now sends it to the whole scene as official `onMassiveEntityElementOpBatchNotify`, dropped when
   its durability or a shape vector is not finite. Official stamps a per-scene `op_idx` first; the
   7.2 mapping has no field for it, so the notify goes out as the client sent it.
+- [11-21-2026] (06:55:00) In-game: in co-op the guest's Amber set the host's grass on fire and both
+  clients showed it burning, with `MassiveEntityElementOpBatchNotify` sent to both; the
+  `forward.rs` check is ticked.
