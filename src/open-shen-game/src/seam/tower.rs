@@ -126,7 +126,8 @@ fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
     let Some(row) = data.tower().buffs.get(intent.buff.0) else {
         return;
     };
-    if let Err(error) = tower::add_buff(world, player, BuffId(row.buff_id)) {
+    let lasting = row.lasting_type != progress::LASTING_IMMEDIATE;
+    if let Err(error) = tower::add_buff(world, player, BuffId(row.buff_id), lasting) {
         debug!(
             "{} tower buff {:?} not added: {error}",
             intent.uid, intent.buff

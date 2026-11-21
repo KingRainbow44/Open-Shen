@@ -133,6 +133,8 @@ pub struct TowerRun {
     pub level_index: u32,
     pub buffs: Vec<BuffId>,
     pub stars: Vec<StarCond>,
+    /// Immediate picks made on the way in, put on once at the arrival.
+    pending: Vec<BuffId>,
     /// 1-based indices of the conditions failed at the last check.
     failed: BTreeSet<u32>,
     timing: BTreeMap<(GroupId, ChallengeIndex), Timing>,
@@ -148,6 +150,7 @@ impl TowerRun {
             level_index: plan.level_index,
             buffs: plan.buffs,
             stars: plan.stars,
+            pending: Vec::new(),
             failed: BTreeSet::new(),
             timing: BTreeMap::new(),
             timer: None,
@@ -400,20 +403,27 @@ pub fn surrender(world: &mut World, player: Entity) -> Result<(), DungeonError> 
     Ok(())
 }
 
-/// Official `addTowerTeamBuff`; a pick made before the arrival goes on at it.
-pub fn add_buff(world: &mut World, player: Entity, buff: BuffId) -> Result<(), DungeonError> {
+/// Official `addTowerTeamBuff`; a lasting pick goes on at every arrival, an immediate one once.
+pub fn add_buff(
+    world: &mut World,
+    player: Entity,
+    buff: BuffId,
+    lasting: bool,
+) -> Result<(), DungeonError> {
     let uid = world
         .get::<PlayerUid>(player)
         .ok_or(DungeonError::NotInDungeon)?
         .0;
     let scene = live_level(world, player, uid).ok_or(DungeonError::NotInDungeon)?;
-    if let Some(mut run) = world.get_mut::<TowerRun>(scene)
-        && !run.buffs.contains(&buff)
-    {
-        run.buffs.push(buff);
-    }
-
     let arrived = dungeon_of(world, player) == Some(scene) && !is_entering(world, player);
+
+    if let Some(mut run) = world.get_mut::<TowerRun>(scene) {
+        if lasting && !run.buffs.contains(&buff) {
+            run.buffs.push(buff);
+        } else if !lasting && !arrived {
+            run.pending.push(buff);
+        }
+    }
     if arrived {
         put_on(world, player, buff);
     }
@@ -457,13 +467,14 @@ pub(crate) fn on_transfer_finished(world: &mut World, finished: &TransferFinishe
     let Some(player) = world.resource::<PlayerIndex>().get(finished.uid) else {
         return;
     };
-    let Some(run) = world.get::<TowerRun>(scene) else {
+    let Some(mut run) = world.get_mut::<TowerRun>(scene) else {
         return;
     };
     if run.uid != finished.uid {
         return;
     }
-    let (buffs, armed) = (run.buffs.clone(), run.timer.is_some());
+    let pending = std::mem::take(&mut run.pending);
+    let (buffs, armed) = ([run.buffs.clone(), pending].concat(), run.timer.is_some());
 
     del_all_buffs(world, player);
     for buff in buffs {
@@ -834,7 +845,7 @@ mod tests {
         let scene = enter_level(&mut harness.world, player, level).unwrap();
         harness.settle();
 
-        add_buff(&mut harness.world, player, BLESSING).unwrap();
+        add_buff(&mut harness.world, player, BLESSING, true).unwrap();
         let before_arrival = team_buffs(&harness);
         harness.arrive(OWNER);
 
@@ -851,6 +862,38 @@ mod tests {
             reason: TransferReason::ForceDragBack,
         };
         on_transfer_finished(&mut harness.world, &finished);
+    }
+
+    #[test]
+    fn an_immediate_pick_after_the_arrival_goes_on_only_once() {
+        let mut harness = Harness::new();
+        let scene = enter_tower(&mut harness, plan(TOWER, vec![LEFT_TIME]));
+        let player = harness.player(OWNER);
+
+        add_buff(&mut harness.world, player, BLESSING, false).unwrap();
+        let picked = team_buffs(&harness);
+        transfer_within(&mut harness, DUNGEON_SCENE);
+
+        assert_eq!(picked, [BLESSING]);
+        assert!(team_buffs(&harness).is_empty());
+        let run = harness.world.get::<TowerRun>(scene).unwrap();
+        assert!(run.buffs.is_empty());
+    }
+
+    #[test]
+    fn an_immediate_pick_before_the_arrival_goes_on_at_it_once() {
+        let mut harness = Harness::new();
+        let player = harness.player(OWNER);
+        enter_level(&mut harness.world, player, plan(TOWER, vec![LEFT_TIME])).unwrap();
+        harness.settle();
+
+        add_buff(&mut harness.world, player, BLESSING, false).unwrap();
+        harness.arrive(OWNER);
+        let arrived = team_buffs(&harness);
+        transfer_within(&mut harness, DUNGEON_SCENE);
+
+        assert_eq!(arrived, [BLESSING]);
+        assert!(team_buffs(&harness).is_empty());
     }
 
     #[test]

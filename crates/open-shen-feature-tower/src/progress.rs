@@ -11,7 +11,7 @@ use open_shen_types::{DungeonId, Guid, Retcode, Uid, UnixMillis};
 use crate::{TowerBuffId, TowerFloorId, handlers, schedule, team};
 
 const LASTING_FLOOR: &str = "TOWER_BUFF_LASTING_FLOOR";
-const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
+pub const LASTING_IMMEDIATE: &str = "TOWER_BUFF_LASTING_IMMEDIATE";
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TowerProgress {
