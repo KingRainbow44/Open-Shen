@@ -152,6 +152,8 @@ pub(crate) struct NewPlayerRule {
 pub(crate) struct PoolRules {
     /// A host's world cap, or a team's size.
     pub(crate) max_players: u8,
+    /// A team forms from this many, a general team below `max_players`.
+    pub(crate) min_players: u8,
     pub(crate) guest_confirm: Duration,
     pub(crate) rematch_limit: u32,
     pub(crate) slot: Duration,

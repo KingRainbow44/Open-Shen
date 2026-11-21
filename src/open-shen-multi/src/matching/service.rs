@@ -16,29 +16,25 @@ use super::bin::{Clock, notifies};
 use super::pool::{MatchEffect, MatchError, Pool, RemoveReason};
 use super::unit::{GcgUnit, MatchKind, MatchPlayer, MatchUnit, PoolRules};
 use crate::config::MatchConfig;
-use crate::limits::DungeonPlayers;
+use crate::limits::MatchSizes;
 use crate::service::Fail;
 
 /// The pools of every match kind and the game each queued player is on.
 pub(super) struct MatchService {
     broker: Broker,
     config: MatchConfig,
-    dungeon_players: DungeonPlayers,
+    match_sizes: MatchSizes,
     pools: BTreeMap<MatchKind, Pool>,
     games: HashMap<Uid, ServerId>,
     rng: StdRng,
 }
 
 impl MatchService {
-    pub(super) fn new(
-        broker: Broker,
-        config: MatchConfig,
-        dungeon_players: DungeonPlayers,
-    ) -> Self {
+    pub(super) fn new(broker: Broker, config: MatchConfig, match_sizes: MatchSizes) -> Self {
         Self {
             broker,
             config,
-            dungeon_players,
+            match_sizes,
             pools: BTreeMap::new(),
             games: HashMap::new(),
             rng: StdRng::seed_from_u64(rand::random()),
@@ -269,21 +265,35 @@ impl MatchService {
             .find(|&uid| self.pools.values().any(|pool| pool.holds(uid)))
     }
 
-    /// Dungeons only: the other kinds need table data multi does not load, or a duel host.
+    /// `None` keeps the kind closed: a general id without a row, any card game.
     fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
-        let MatchKind::Dungeon(dungeon) = kind else {
-            return None;
+        let config = &self.config;
+        let gcg_confirm = Duration::from_millis(config.gcg_team_confirm_ms);
+        let (min_players, max_players, team_confirm) = match kind {
+            MatchKind::Dungeon(dungeon) => {
+                let max = self.match_sizes.dungeon(dungeon);
+                (max, max, gcg_confirm)
+            }
+            MatchKind::MpPlay(id) => {
+                let max = self.match_sizes.mp_play(id);
+                (max, max, gcg_confirm)
+            }
+            MatchKind::General(id) => {
+                let team = self.match_sizes.general(id)?;
+                (team.min_players, team.max_players, team.confirm)
+            }
+            MatchKind::Gcg(_) => return None,
         };
 
-        let config = &self.config;
         Some(PoolRules {
-            max_players: self.dungeon_players.max(dungeon),
+            max_players,
+            min_players,
             guest_confirm: Duration::from_millis(config.guest_confirm_ms),
             rematch_limit: config.rematch_limit,
             slot: Duration::from_millis(config.slot_ms),
             host_timeout: Duration::from_millis(config.host_timeout_ms),
             sync_timeout: Duration::from_millis(config.sync_timeout_ms),
-            team_confirm: Duration::from_millis(config.gcg_team_confirm_ms),
+            team_confirm,
             new_player: None,
         })
     }
@@ -315,7 +325,7 @@ fn retcode(error: &MatchError) -> Retcode {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_resources::DungeonRow;
+    use open_shen_resources::{DungeonRow, DungeonTables, MatchRow, MpPlayMatchRow, Table};
     use open_shen_transport::proto::{MatchKindBin, MatchPlayerInfo, MatchRemoveReason};
     use open_shen_transport::{FailStatus, InProcessBus, ServiceKind};
     use open_shen_types::DungeonId;
@@ -325,7 +335,7 @@ mod tests {
 
     fn service() -> MatchService {
         let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
-        MatchService::new(multi, MatchConfig::default(), DungeonPlayers::default())
+        MatchService::new(multi, MatchConfig::default(), MatchSizes::default())
     }
 
     fn dungeon(uids: &[u32], target_id: u32) -> AddMatchUnitReq {
@@ -352,7 +362,11 @@ mod tests {
             dungeon_type: "DUNGEON_CHESS".to_owned(),
             ..DungeonRow::default()
         };
-        let players = DungeonPlayers::read([&chess]);
+        let tables = DungeonTables {
+            dungeons: Table::from_rows("dungeons", vec![chess]).unwrap(),
+            ..DungeonTables::default()
+        };
+        let players = MatchSizes::read(&tables);
         let service = MatchService::new(multi, MatchConfig::default(), players);
 
         let max = |id| {
@@ -362,6 +376,36 @@ mod tests {
                 .max_players
         };
         assert_eq!((max(5101), max(5102)), (2, 4));
+    }
+
+    #[tokio::test]
+    async fn mp_play_and_general_pools_open_and_the_card_game_stays_closed() {
+        let general = MatchRow {
+            id: 103801,
+            min_player_num: 2,
+            max_player_num: 4,
+            confirm_secs: 10,
+        };
+        let mp_play = MpPlayMatchRow {
+            id: 1,
+            max_players: 3,
+        };
+        let tables = DungeonTables {
+            matches: Table::from_rows("matches", vec![general]).unwrap(),
+            mp_play_matches: Table::from_rows("mp plays", vec![mp_play]).unwrap(),
+            ..DungeonTables::default()
+        };
+        let multi = broker(&InProcessBus::new(), ServiceKind::Multi, 1);
+        let sizes = MatchSizes::read(&tables);
+        let service = MatchService::new(multi, MatchConfig::default(), sizes);
+
+        let team = service.rules(MatchKind::General(103801)).unwrap();
+        assert_eq!((team.min_players, team.max_players), (2, 4));
+        assert_eq!(team.team_confirm, Duration::from_secs(10));
+        let mp_play = |id| service.rules(MatchKind::MpPlay(id)).unwrap().max_players;
+        assert_eq!((mp_play(1), mp_play(2)), (3, 4));
+        assert!(service.rules(MatchKind::General(1)).is_none());
+        assert!(service.rules(MatchKind::Gcg(1)).is_none());
     }
 
     #[tokio::test]

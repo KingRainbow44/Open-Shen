@@ -51,9 +51,10 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     Mail partition Partition(0)" and the first stays live.
 - `src/limits.rs`: `Limits`, the mail cap (`CONST_VALUE_MAIL_MAX_NUM` slot 0) and the friend,
   ask and blacklist caps (`CONST_VALUE_SOCIAL_CONFIG` slots 0 to 2) from the pack, each social
-  cap `[multi.social]` sets left unread; `MissingConst`; `DungeonPlayers` (2 for a
-  `DUNGEON_CHESS` match, else 4); the real-pack test of the 7.2 caps, the chess size and the chat
-  length.
+  cap `[multi.social]` sets left unread; `MissingConst`; `MatchSizes` (2 for a
+  `DUNGEON_CHESS` match, else 4; the mp play caps, 4 without a row; `GeneralTeam`, the general
+  match's min and max players and confirm time); the real-pack test of the 7.2 caps, the match
+  sizes and the chat length.
   - [ ] **In-game:** open the friend list of an account with a few friends; the 7.2 client shows
     200 as its cap next to the count.
 - `src/mail/bin.rs`: `Mailbox` and `Mail` to and from `MailboxBin` and `MailBin`, `GlobalMail` from
@@ -97,14 +98,20 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   actor with a 1 s match pass.
 - `src/matching/pool.rs`: `Pool`, one official match pool: host and guest placement (world level,
   room, blacklists, the 20-host sample, official 3.4's new player comparator), slots, finish,
-  timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general and
-  card game) with their confirm, dismissal and AI seat; `MatchEffect`, `RemoveReason`,
-  `MatchError`.
-- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeons only, sized by
-  `DungeonPlayers`, the other kinds refused until their table data or duel host exists; a pool
-  left idle dropped after each pass),
+  timeouts, confirm timeouts and rematches, member reports and syncs; team pools (general, formed
+  from its minimum, and card game) with their confirm, dismissal and AI seat; `MatchEffect`,
+  `RemoveReason`, `MatchError`.
+- `src/matching/service.rs`: `MatchService`: the pools by kind (dungeon, mp play and general,
+  sized by `MatchSizes`; a general id without a row, and the card game until a duel host
+  exists, refused; a pool left idle dropped after each pass),
   unit checks (players, distinct non-zero uids), the game of each queued player, and
   `MatchResultNotify` pushes to it.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Two clients start the general match of an open minigame event; both get the confirm prompt,
+    and after both accept the team forms.
+  - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
+    Two clients start general match 103801 (a ley line challenge row); both get the confirm
+    prompt with two players queued, and the team forms without a third or fourth.
   - [ ] **In-game:** waits on 071's match intents and the game's `match.result` subscription.
     Clients A, B, C each start co-op matching for the same domain; one becomes the host and the
     other two get the confirm prompt; after they accept, they load into the host's world, the
@@ -119,7 +126,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/metrics.rs`: Metric names and recorders: requests, failures and in-flight per service and
   partition, slot loads and evictions, stale saves, the mail retry set, offline appends per
   service and partition, pushes and the calendar revision.
-- `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample, expiry) and `start`, the
+- `src/mp.rs`: `MpDirectory` (listings, `host_of`, the joinable sample of all but the viewer and
+  its blacklist, expiry) and `start`, the
   `mp.status.*` actor on partition 0.
   - [ ] **In-game:** set world to "enter freely" on client A; client B opens the co-op list and
     sees A with the right level and name card; B joins and A's world shows two players.

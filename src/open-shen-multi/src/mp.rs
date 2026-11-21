@@ -20,8 +20,6 @@ use tracing::debug;
 use crate::config::MultiConfig;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 
-/// A world holds at most four players, host included.
-const MAX_WORLD_PLAYERS: usize = 4;
 /// The game refreshes every 60 s; three missed refreshes drop the listing.
 const LISTING_TTL: Duration = Duration::from_secs(180);
 /// About what the client's co-op list shows.
@@ -104,7 +102,7 @@ impl MpDirectory {
         self.host_of.get(&uid).copied()
     }
 
-    /// Hosts the viewer may join, a random sample of at most `limit`; `below(n)` draws `0..n`.
+    /// All but the viewer and its blacklist, as official; at most `limit`, `below(n)` in `0..n`.
     pub(crate) fn joinable(
         &self,
         viewer: Uid,
@@ -115,7 +113,7 @@ impl MpDirectory {
         let mut hosts: Vec<&MpListing> = self
             .by_uid
             .values()
-            .filter(|listing| self.may_join(listing, viewer, viewer_blacklist))
+            .filter(|listing| listing.uid != viewer && !viewer_blacklist.contains(&listing.uid))
             .collect();
         hosts.sort_unstable_by_key(|listing| listing.uid);
 
@@ -128,20 +126,6 @@ impl MpDirectory {
         hosts.truncate(picked);
 
         hosts
-    }
-
-    fn may_join(&self, listing: &MpListing, viewer: Uid, viewer_blacklist: &[Uid]) -> bool {
-        let players = match &listing.role {
-            WorldRole::Solo => 1,
-            WorldRole::Hosting { guests } => 1 + guests.len(),
-            WorldRole::GuestOf(_) => return false,
-        };
-
-        listing.uid != viewer
-            && listing.setting != MpSetting::Refuse
-            && !self.host_of.contains_key(&listing.uid)
-            && players < MAX_WORLD_PLAYERS
-            && !viewer_blacklist.contains(&listing.uid)
     }
 
     /// Drops listings not refreshed within `ttl`.
@@ -421,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist() {
+    fn joinable_drops_only_the_viewer_and_the_viewers_blacklist() {
         let now = Instant::now();
         let mut directory = MpDirectory::default();
         let mut refusing = listing(2, WorldRole::Solo, now);
@@ -450,20 +434,7 @@ mod tests {
         }
 
         let joinable = directory.joinable(Uid(1), &[Uid(6)], 20, &mut first);
-        assert_eq!(uids(joinable), [5, 7, 8]);
-    }
-
-    #[test]
-    fn a_guest_listed_only_by_its_host_is_not_joinable() {
-        let now = Instant::now();
-        let mut directory = MpDirectory::default();
-        let hosting = WorldRole::Hosting {
-            guests: vec![Uid(4)],
-        };
-        directory.update(listing(3, hosting, now));
-        directory.update(listing(4, WorldRole::Solo, now));
-
-        assert_eq!(uids(directory.joinable(Uid(1), &[], 20, &mut first)), [3]);
+        assert_eq!(uids(joinable), [2, 3, 4, 5, 7, 8]);
     }
 
     #[test]
@@ -583,8 +554,9 @@ mod tests {
         };
         let list = game.route_part(&multi::MP_STATUS_LIST, 0);
         let listed = game.request(&list, &viewer, &Context::default()).await;
-        let uids: Vec<u32> = listed.unwrap().listings.iter().map(|l| l.uid).collect();
-        assert_eq!(uids, [1]);
+        let mut uids: Vec<u32> = listed.unwrap().listings.iter().map(|l| l.uid).collect();
+        uids.sort_unstable();
+        assert_eq!(uids, [1, 2]);
         let get = game.route_part(&multi::MP_STATUS_GET, 0);
         let guest = GetMpStatusReq {
             uid: 2,

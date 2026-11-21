@@ -753,6 +753,10 @@ The publish, `multi/mp.rs`, as 037 states it:
 #[derive(Component)]
 struct LastListing(MpListingBin);
 
+/// Runtime only: `NO_ENTER` left the last listing up unrefreshed, so the next pass republishes.
+#[derive(Component)]
+struct Held;
+
 /// Runtime only: a rebind reruns the `Login` hooks, which must not start a second refresh.
 #[derive(Component)]
 struct RefreshTimer;
@@ -761,25 +765,38 @@ struct RefreshTimer;
 #[derive(Resource, Default)]
 struct LastPublish(Option<oneshot::Receiver<()>>);
 
-/// From `PlayerCard`, the world's owner and players, and 066's blacklist; `None` to be unlisted.
-pub(crate) fn listing(world: &World, player: Entity) -> Option<MpListingBin>;
+/// What official `updateMpPlayerInfo` leaves on the directory for a player.
+enum Verdict {
+    List(MpListingBin),
+    /// `MP_PLAYER_NOT_ENTERABLE`: official sends nothing, so the last listing stays up.
+    Hold,
+    Unlist,
+}
+
+/// `enterable`, then the card: from `PlayerCard`, the owner's guests and 066's blacklist.
+fn verdict(world: &World, player: Entity) -> Verdict;
+
+/// Official `checkMpSceneEnterable` in its order, as far as this server holds the facts.
+fn enterable(world: &World, player: Entity) -> Result<(), Retcode>;
 
 /// Whether `player`'s listing is up; a leave reads it before its extract despawns the player.
 pub(crate) fn is_listed(world: &World, player: Entity) -> bool;
 
-/// A transfer stays listed: its target world lists the player again at login.
-pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason);
+/// Every reason unlists: a transfer's target never lists a guest, nor anyone in a home.
+pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason);
 ```
 
 - The card gives nickname, level, world level, the head image (`head_avatar_id`,
   `head_costume_id`, and `head_picture_id`, a new `MpListingBin` field 13 for the 7.x profile
   picture), name card, signature and the mp setting (`NO_ENTER` to `REFUSE`, `ENTER_FREELY` to
-  `FREE`, `ENTER_AFTER_APPLY` to `ASK`). The world's owner lists the other players as `guests`
-  (sorted); anyone else names the owner as `host_uid`. The blacklist is 066's
-  `cache::blacklist`, sorted, empty without `feature-social`.
+  `FREE`, `ENTER_AFTER_APPLY` to `ASK`; `REFUSE` never goes out, since `NO_ENTER` holds). Only
+  the world's owner is listed; it lists the other players as `guests` (sorted) and `host_uid`
+  stays 0. The blacklist is 066's `cache::blacklist`, sorted, empty without `feature-social`.
 - Published at login, at the end of every react pass in which it differs from `LastListing`
-  (setting, role, level or profile changed), and every 60 s from a repeating wall timer the
-  player owns, started once per player (`RefreshTimer`; a rebind reruns the `Login` hooks).
+  (setting, role, level or profile changed) or follows a hold, and every 60 s from a repeating
+  wall timer the player owns, started once per player (`RefreshTimer`; a rebind reruns the
+  `Login` hooks). Login and the timer publish only a `List` verdict, as official
+  `onMpUpdateTimer` refreshes only a passing player.
   Region subjects go to partition 0 through `ServerCalls::request_region` and `publish_region`.
 - Each world sends its mp statuses in order: every publish waits for the one before it
   (`LastPublish`). Multi serves the update and remove topics on separate tasks, so the order
@@ -789,27 +806,39 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, reason: LeaveReason);
   the logout removal and by the dungeon unlist below. Worlds are not ordered against each other
   either: an update from a transfer's source world still in flight can land after the target
   world's login publish and stay until the next change or refresh.
-- `RemoveMpStatusNotify` from `save::leave` once the leave goes ahead (an aborted, re-entered
-  leave sends nothing; a kick, a held or failed extract and a foreign write still unlist), for a
-  player that was listed, except `LeaveReason::Transfer` (the target world publishes at its
-  login, and a removal could overtake that update, 037 open question 1). Not from a `Leaving`
-  hook: world-scene's hook strips `LeavingWorld` before later hooks run, and an aborted leave
-  keeps the player, so nothing goes out until the leave is certain.
+- `RemoveMpStatusNotify` from `save::leave` once the leave goes ahead (an aborted, re-entered leave
+  sends nothing; a kick, a held or failed extract and a foreign write still unlist), for a player
+  that was listed, a transfer included: only an owner is listed, and the world it moves to lists it
+  neither as a guest nor at home (1215 usually unlists it first on a move to another owner's
+  world, but no react pass need run before the extract). `reason` is unused now; dropping it
+  touches `save::leave`. Not from a
+  `Leaving` hook: world-scene's hook strips `LeavingWorld` before later hooks run, and an aborted
+  leave keeps the player, so nothing goes out until the leave is certain.
 - Official lists a player only while `PlayerMpComp::checkMpSceneEnterable(0)` passes
   (`updateMpPlayerInfo`, also run from a 10 s timer), and sends `DelMpStatusNotify` when it stops
   passing, except for `MP_PLAYER_NOT_ENTERABLE` (1205, setting `NO_ENTER`), which keeps the last
-  listing. Built, each removing the listing in the react pass where it starts failing and
-  republishing when it passes again: `MP_OPEN_STATE_FAIL` (1223, `OPEN_STATE_MULTIPLAYER` not
-  open) and `MP_PLAYER_IN_DUNGEON` (1236, in a dungeon while the world is in single mode).
-  Not built (open task below), the rest in official order: `checkMpSceneEnterable`'s multistage,
-  gallery and transfer guard blocks (1240, 1233, 1251) and a `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE`
-  scene (1248); then `checkMyWorldEnterable`'s mp block (1226), a scene the player does not own
-  (-1, a guest), mp mode unavailable (1204), `NO_ENTER` (1205: a player who logs in with it is
-  never listed, since nothing passed to send an update), a full world (1208), an unconnected
-  player (1210), 1212, 1215, a battle with a direct type (1227), a draft (1235) and a world that
-  forbids other players (1233, `isForbidOtherPlayerEnter`). Until then a search finds a guest, a
-  full host or a `NO_ENTER` player, which official answers `PLAYER_NOT_ONLINE`, and multi's
-  `joinable` keeps refusing players, guests and full worlds out of the list.
+  listing and stops refreshing it. `enterable` runs official's checks in order: neither a current
+  (`ScenePresence`) nor a destination (`Entering`) scene (-1); then `checkMyWorldEnterable`: a world
+  that is not a big world (-1, official's scene without a player world), a player that does not own
+  the world (-1, every guest), `OPEN_STATE_MULTIPLAYER` not open (1223), `mp_mode_available` failing
+  (1204), `NO_ENTER` (1205), a full world (1208, `MAX_WORLD_PLAYERS` present), an owner leaving for
+  a world someone else owns (`LeavingWorld` with the `CrossWorldTransfer` destination owner kept as
+  `LeavingFor`, 1215: official's destination scene owned by someone else, so a move to the owner's
+  own home keeps the listing) and a dungeon while the world is in single mode (1236). Any failure
+  but 1205 removes the listing in the react pass where it starts and republishes when it passes
+  again. 1205 keeps a listing that is up (`Held`): it is not refreshed, so multi drops it after
+  180 s, a later failure of any other check sends nothing either (official acts only when
+  enterable flips), and the first pass that passes again republishes it even when unchanged, as
+  official's edge does. A player who logs in with `NO_ENTER`
+  is never listed.
+- Off, no fact on this server for them: a current or destination scene whose
+  `SceneExcelConfigData.mpType` is `SCENE_MP_SINGLE_PLAYER_SINGLE_MODE` (1248, scene 1068 in 7.2;
+  `SceneRow` does not read `mpType`, and adding the field breaks an exhaustive `SceneRow` literal
+  in world-scene's `testing.rs`), the multistage, gallery and transfer guard blocks (1240, 1233,
+  1251), the mp block (1226), an unconnected player (1210: the world holds no session, so a
+  player held for reconnect stays listed until the grace ends), a battle with a direct type
+  (1227), a draft (1235) and a world that forbids other players (1233,
+  `isForbidOtherPlayerEnter`). 1212 (the owner missing from its own world) cannot fail here.
 
 The handlers, `search.rs`, both `on_notify`, answered once multi replies:
 
@@ -823,11 +852,11 @@ The handlers, `search.rs`, both `on_notify`, answered once multi replies:
   one card per listing. Official `onGetPlayerMpStatusListRsp` drops only the viewer and the uids
   in the viewer's blacklist after multi answers; a host that blacklists the viewer stays listed,
   and its card's `blacklist_uid_list` lets the client refuse. Multi's `joinable` drops the same
-  two, plus refusing players, guests and full worlds, which official keeps out by not listing
-  them (above).
+  two and nothing else; refusing players, guests and full worlds are never listed (above).
 - A card is `OnlinePlayerInfo` from a listing: the profile fields, `blacklist_uid_list`, and
-  `cur_player_num_in_world` from the role (1 alone, 1 plus the guests as host, 1 plus the host's
-  guests from `GetMpStatusRsp.host` as a guest, 0 when that host is unlisted).
+  `cur_player_num_in_world` from the role (1 alone, 1 plus the guests as host). The guest branch
+  (1 plus the host's guests from `GetMpStatusRsp.host`, 0 when that host is unlisted) is
+  unreachable now: the game lists no guest, so a guest's uid answers `PLAYER_NOT_ONLINE`.
 - Multi unreachable or failing answers `FAIL` (official's initial retcode), logged on a
   power-of-two throttle.
 - Not built: `MP_IS_BLOCK` (1226, no mp block exists), `FEATURE_CLOSED` (142, no feature switch),
@@ -851,17 +880,25 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `a_listed_target_answers_its_card`, `a_card_carries_the_listing_profile`,
 `a_cards_world_count_follows_the_role`, `the_list_answers_one_card_per_listing`,
 `the_world_info_answers_whether_the_world_is_in_co_op`), `multi/mp.rs`
-(`a_solo_owner_is_listed_with_its_card`, `the_owner_lists_its_guests_and_a_guest_its_host`,
-`a_changed_listing_replaces_the_last_one`, `a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`,
-`a_dungeon_in_co_op_keeps_the_listing`,
+(`a_solo_owner_is_listed_with_its_card`,
+`the_owner_lists_its_guests_and_a_guest_is_unlisted_whatever_its_setting`,
+`a_changed_listing_replaces_the_last_one`,
+`no_enter_holds_the_last_listing_until_the_player_opens_again`,
+`a_held_listing_stays_up_when_an_earlier_check_fails_too`,
+`a_player_logging_in_with_no_enter_is_never_listed`,
+`a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
+`an_owner_leaving_for_another_world_is_unlisted`,
+`an_owner_leaving_for_its_own_home_stays_listed`,
+`co_op_unavailable_unlists_a_player_before_its_dungeon_counts`,
+`a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`, `a_dungeon_in_co_op_keeps_the_listing`,
 `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`,
 `a_second_login_keeps_the_one_refresh_timer`, `a_publish_waits_for_the_one_before_it`, and on the
 in-process broker `a_logout_takes_the_player_off_the_directory`,
 `a_host_entering_a_dungeon_alone_leaves_the_directory` and
-`a_guest_moving_to_the_host_stays_listed`),
+`a_guest_moving_to_the_host_leaves_the_directory`),
 multi's `mp.rs` (`the_head_picture_survives_the_bin`,
-`joinable_excludes_refusing_guests_full_worlds_and_the_viewers_blacklist`). The client's screens
-are in-game checks.
+`joinable_drops_only_the_viewer_and_the_viewers_blacklist`). The client's screens are in-game
+checks.
 
 ## Persistence
 
@@ -1132,11 +1169,16 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the 1236 listing condition, each test seen failing first.
 - [x] `multi/mp.rs`: the 1223 listing condition (`OPEN_STATE_MULTIPLAYER`), its test seen failing
   first.
-- [ ] `multi/mp.rs`: the rest of official `checkMpSceneEnterable` as the listing condition
-  (multistage 1240, gallery 1233, transfer guard 1251, single-player scene 1248, mp block 1226,
-  guest -1, mp mode unavailable 1204, `NO_ENTER` from login 1205, full world 1208, unconnected
-  1210, 1212, 1215, direct battle 1227, draft 1235, world forbidding entry 1233), then make
-  multi's `joinable` drop only the viewer and its blacklist.
+- [x] `multi/mp.rs`: the rest of official `checkMpSceneEnterable` that has facts here as the
+  listing condition (no scene and non-big world -1, guest -1, mp mode
+  unavailable 1204, `NO_ENTER` 1205 holding the last listing, full world 1208, leaving owner
+  1215), then multi's `joinable` dropping only the viewer and its blacklist; each test seen
+  failing first.
+- [ ] `multi/mp.rs`: the listing conditions without a fact on this server yet: single player
+  scene 1248 (`SceneRow.mp_type` first), multistage 1240,
+  gallery 1233, transfer guard 1251, mp block 1226, unconnected 1210 (needs the session state on
+  `&World`, or an unlist from `save::hold`), direct battle 1227, draft 1235, world forbidding entry
+  1233.
 - [ ] `apply.rs`: rework the `GetPlayerMpModeAvailabilityReq` (3902) handler on the availability
   `fix/game-mp-mode-available` builds. Blocked until that branch is on main.
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
@@ -1395,3 +1437,22 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   in order, topped up from `ActiveTeam` to the new allowed count, one `SceneTeamUpdateNotify`),
   called by `coop::left` after the chat leave line. This builds the team resize the earlier
   entries list as not built. New unticked check on `leave.rs`. Tests seen failing first.
+- [11-20-2026] (18:06:07) On `feat/multi-coop-listing-match-tables`: the listing condition is
+  official `checkMpSceneEnterable` as far as this server has the facts. Built: no scene and a
+  non-big world (-1), every guest (-1), mp mode unavailable (1204), `NO_ENTER` (1205) holding the
+  last listing unrefreshed (`Held`, `Verdict::Hold`), a full world (1208) and an owner leaving its
+  world (1215), in official order; multi's `joinable` drops only the viewer and its blacklist. A
+  listed player's leave now always removes its listing, a transfer included, since the target world
+  never lists a guest (`a_guest_moving_to_the_host_leaves_the_directory`, seen failing with the
+  transfer exception kept). Still off, no fact: 1248 (`mpType` is not read), 1240, 1233, 1251, 1226,
+  1210, 1227, 1235 and the forbidding world (open task). Every new test was seen failing on a
+  `todo!()` stub first. Three in-game checks added on `src/multi/`, unrun.
+- [11-20-2026] (19:20:16) Review fixes on `feat/multi-coop-listing-match-tables`: 1215 fails only
+  for an owner bound for a world someone else owns (`LeavingFor`, kept from the
+  `CrossWorldTransfer` destination), so a move to the owner's own home keeps the listing, as
+  official; a held (1205) listing stays up when another check fails later, since official sends
+  nothing while enterable stays false. The guest card branch of `search.rs` is recorded as
+  unreachable. Both new tests were seen failing first. `search.rs`'s ticked uid search check is
+  unticked, since the listing behind it changed.
+- [11-20-2026] (19:42:52) Second review fixes on `feat/multi-coop-listing-match-tables`: the
+  Tests paragraph lists the two listing tests the first review fixes added.

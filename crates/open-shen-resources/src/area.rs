@@ -35,6 +35,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
+use crate::excel::matching::{MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
     MonsterMultiPlayerRow, MonsterRow,
@@ -186,6 +187,8 @@ const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
+const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
+const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -340,6 +343,9 @@ pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
     pub dungeons: Table<DungeonRow>,
     pub passes: Table<DungeonPassRow>,
+    /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
+    pub matches: Table<MatchRow>,
+    pub mp_play_matches: Table<MpPlayMatchRow>,
 }
 
 #[derive(Debug, Default)]
@@ -973,6 +979,8 @@ impl DungeonTables {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dungeons: load.read_table(DUNGEON_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
+            matches: load.read_table(MATCH_EXCEL),
+            mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
         };
         load.finish(tables)
     }
@@ -982,6 +990,8 @@ impl DungeonTables {
             self.challenges.len(),
             self.dungeons.len(),
             self.passes.len(),
+            self.matches.len(),
+            self.mp_play_matches.len(),
         ]
     }
 }
