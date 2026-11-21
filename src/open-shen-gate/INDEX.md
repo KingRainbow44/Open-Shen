@@ -58,7 +58,8 @@ detection, the per-version decode and encode, limits and the operator protocol c
 - `src/routing/login.rs`: `PlayerLoginReq`: token and `target_uid` checks, the session's fields
   overwritten (the client's transfer fields pass unless `zero_fresh_transfer_fields`), node's
   `login.begin`, the open batch (`TunnelSessionOpen` with uid, account, epoch, current peer
-  address, the ticket's client version and the session's trace, the login, then parked packets),
+  address, the ticket's client version, the detected protocol version's name and the session's
+  trace, the login, then parked packets),
   `LoginAbortNotify`
   and the unreachable report on a failed tunnel.
   - [ ] **In-game:** stop the game server, then log in; the gate answers `PlayerLoginRsp` with
