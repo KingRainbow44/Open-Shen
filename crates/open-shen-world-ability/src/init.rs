@@ -4,6 +4,7 @@ use open_shen_proto::game::{
     ClientAbilityInitFinishNotify,
 };
 use open_shen_types::Uid;
+use open_shen_world_scene::enter::{EnterState, Entering};
 use open_shen_world_scene::invoke::InvokeCtx;
 use open_shen_world_scene::scene::players_in_scene;
 use open_shen_world_scene::team::entities::TeamEntity;
@@ -154,6 +155,13 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         );
         return None;
     };
+    if reloading_own(world, &sender, entity) {
+        debug!(
+            "ability init from {} for its own {entity} while its entry begins, dropped",
+            ctx.uid
+        );
+        return None;
+    }
     if !can_handle(world, &sender, entity) {
         debug!(
             "ability init from {} for {entity} it has no authority over",
@@ -162,6 +170,14 @@ fn handled_entity(world: &World, ctx: &HandlerCtx, entity_id: u32) -> Option<(In
         return None;
     }
     Some((sender, entity))
+}
+
+/// The client unloads its own avatars when an entry begins; official has them out of the scene.
+fn reloading_own(world: &World, sender: &InvokeCtx, entity: Entity) -> bool {
+    let notified = world
+        .get::<Entering>(sender.player)
+        .is_some_and(|entering| entering.state == EnterState::Notified);
+    notified && owner_of(world, entity).is_some_and(|(owner, _)| owner == sender.player)
 }
 
 fn dispatch_into<'a>(
@@ -212,8 +228,9 @@ fn finish_init(world: &mut World, entity: Entity) {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{
-        AbilityScalarValueEntry, AbilityString, EntityAbilityInvokeEntry, ForwardType, VisionType,
-        ability_invoke_entry::AbilityData, ability_scalar_value_entry, ability_string,
+        AbilityInvokeArgument, AbilityInvokeEntryHead, AbilityScalarValueEntry, AbilityString,
+        EntityAbilityInvokeEntry, ForwardType, VisionType, ability_invoke_entry::AbilityData,
+        ability_scalar_value_entry, ability_string,
     };
     use open_shen_resources::AbilityState;
     use open_shen_types::Vec3;
@@ -438,6 +455,54 @@ mod tests {
             harness.sent::<ClientAbilityChangeNotify>(),
             [(Recipient::Players(vec![GUEST]), msg)]
         );
+    }
+
+    #[test]
+    fn removals_sent_while_a_reload_begins_leave_the_avatar_whole() {
+        let mut harness = Harness::new();
+        let scene = harness.big_world();
+        let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
+        let held: Vec<InstancedAbilityId> = harness
+            .world
+            .get::<Abilities>(avatar)
+            .unwrap()
+            .iter()
+            .map(|instance| instance.id)
+            .collect();
+        assert!(!held.is_empty());
+        let player = harness.player(OWNER);
+        open_shen_world_scene::enter::jump_in_place(&mut harness.world, player)
+            .unwrap()
+            .unwrap();
+        let id = harness.entity_id(avatar);
+        let removals = held
+            .iter()
+            .map(|ability| AbilityInvokeEntry {
+                entity_id: id,
+                forward_type: ForwardType::TO_ALL_EXCEPT_CUR,
+                head: Some(AbilityInvokeEntryHead {
+                    instanced_ability_id: ability.0,
+                    ..AbilityInvokeEntryHead::default()
+                }),
+                ability_data: AbilityData::Raw {
+                    argument: AbilityInvokeArgument::ABILITY_META_REMOVE_ABILITY,
+                    origin: 0,
+                    bytes: Vec::new(),
+                },
+                ..AbilityInvokeEntry::default()
+            })
+            .collect();
+        let msg = ClientAbilityChangeNotify {
+            entity_id: id,
+            invokes: removals,
+            ..ClientAbilityChangeNotify::default()
+        };
+
+        let ctx = harness.ctx(OWNER);
+        on_ability_change(&mut harness.world, &ctx, msg);
+
+        let abilities = harness.world.get::<Abilities>(avatar).unwrap();
+        assert_eq!(abilities.iter().count(), held.len());
     }
 
     #[test]
