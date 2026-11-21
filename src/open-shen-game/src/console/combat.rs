@@ -1,0 +1,414 @@
+//! The custom `killall` and `energy` commands.
+
+use open_shen_ecs::prelude::{Entity, World};
+use open_shen_proto::game::PropChangeReason;
+use open_shen_types::GroupId;
+use open_shen_world_combat::{
+    Blocked, EnergyGain, HpOutcome, HpReason, add_energy, kill, original_player,
+};
+use open_shen_world_gadget::{Monster, MonsterKind, kill_monster};
+use open_shen_world_group::group::FromGroup;
+use open_shen_world_scene::aoi::PlayerView;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::team::{current_avatar, on_field};
+
+const KILL_ALL_USAGE: &str = "usage: killall [all|group_id]";
+
+/// Which monsters `killall` kills.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KillScope {
+    /// Official GM `GROUP KILL_ALL_MONSTER all`, and `KILL MONSTER ALL` in a dungeon.
+    Scene,
+    /// Official GM `GROUP KILL_ALL_MONSTER <group_id>`.
+    Group(GroupId),
+    /// Official GM `KILL MONSTER ALL` outside a dungeon: those in this player's view.
+    SeenBy(Entity),
+}
+
+/// Official GM `KILL MONSTER ALL`, or `GROUP KILL_ALL_MONSTER` given an argument.
+pub(super) fn kill_all(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    let chosen = match args {
+        [] => None,
+        [word] if word.eq_ignore_ascii_case("all") => Some(KillScope::Scene),
+        [id] => {
+            let id = id.parse().map_err(|_| KILL_ALL_USAGE)?;
+            Some(KillScope::Group(GroupId(id)))
+        }
+        _ => return Err(KILL_ALL_USAGE.to_owned()),
+    };
+    let presence = world
+        .get::<ScenePresence>(player)
+        .ok_or("the player is in no scene")?;
+    let (scene, kind) = (presence.scene, presence.kind);
+
+    let scope = chosen.unwrap_or(if kind == SceneKind::Dungeon {
+        KillScope::Scene
+    } else {
+        KillScope::SeenBy(player)
+    });
+    let killer = current_avatar(world, player);
+    let killed = kill_monsters(world, scene, scope, killer);
+    Ok(vec![format!("killed {killed} monsters")])
+}
+
+/// `killall`'s kill, public for the group test; returns how many died.
+pub fn kill_monsters(
+    world: &mut World,
+    scene: Entity,
+    scope: KillScope,
+    killer: Option<Entity>,
+) -> usize {
+    let mut monsters = world.query::<(Entity, &Monster, &InScene, Option<&FromGroup>)>();
+    let in_scope = |entity: Entity, from: Option<&FromGroup>| match scope {
+        KillScope::Scene => true,
+        KillScope::Group(group) => from.is_some_and(|from| from.group_id == group),
+        KillScope::SeenBy(player) => world
+            .get::<PlayerView>(player)
+            .is_some_and(|view| view.visible.contains_key(&entity)),
+    };
+    let doomed: Vec<Entity> = monsters
+        .iter(world)
+        .filter(|(entity, monster, in_scene, from)| {
+            in_scene.scene == scene
+                && monster.kind != MonsterKind::Partner
+                && in_scope(*entity, *from)
+        })
+        .map(|(entity, ..)| entity)
+        .collect();
+
+    let killer_uid = killer.and_then(|killer| original_player(world, killer));
+    let mut killed = 0;
+    for monster in doomed {
+        match kill(world, monster, HpReason::SubGm, killer) {
+            HpOutcome::Killed { .. } => killed += 1,
+            // No HP to take: world-gadget's script kill runs the pipeline straight away.
+            HpOutcome::Unchanged(Blocked::NotACreature) => {
+                kill_monster(world, monster, killer_uid);
+                killed += 1;
+            }
+            _ => {}
+        }
+    }
+
+    killed
+}
+
+/// Official `ENERGY INFINITE ON`'s fill, given to the whole field team and not kept full.
+pub(super) fn energy(
+    world: &mut World,
+    player: Entity,
+    args: &[String],
+) -> Result<Vec<String>, String> {
+    if !args.is_empty() {
+        return Err("usage: energy".to_owned());
+    }
+
+    let team = on_field(world, player);
+    for &avatar in &team {
+        // Clamped to the avatar's max energy.
+        let fill = EnergyGain::Flat(f32::MAX);
+        add_energy(world, avatar, fill, PropChangeReason::GM, &[]);
+    }
+
+    Ok(vec![format!("filled the energy of {} avatars", team.len())])
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_ecs::prelude::{
+        Outbox, PLUGIN_API, PlayerIndex, Plugin, PropMap, PropSource, PropSources, Registrar,
+        Resource, Schedule, SettleLimits, SignalQueue, WallClock, settle, spawn_object,
+        spawn_player,
+    };
+    use open_shen_proto::game::MonsterBornType;
+    use open_shen_types::{
+        ConfigId, EntityCategory, EntityId, FightProp, Guid, LifeState, MonsterId, Uid, UnixMillis,
+    };
+    use open_shen_world_combat::{
+        CreatureDied, DieRecords, FightProps, Life, refresh, set_hp_ratio,
+    };
+    use open_shen_world_gadget::{Monster, MonsterKind};
+    use open_shen_world_group::group::{FromGroup, MemberKind};
+    use open_shen_world_scene::aoi::{PlayerView, ViewState};
+    use open_shen_world_scene::ids::InScene;
+    use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::peer::Peer;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+    use super::*;
+
+    const UID: Uid = Uid(100_000_001);
+    const BURST: f32 = 80.0;
+
+    fn args(words: &[&str]) -> Vec<String> {
+        words.iter().map(|&word| word.to_owned()).collect()
+    }
+
+    fn world() -> (World, Entity, Entity) {
+        let mut world = World::new();
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        world.register_component::<Peer>();
+        let player = spawn_player(&mut world, UID).unwrap();
+        let scene = world.spawn_empty().id();
+        let view = PlayerView {
+            scene: Some(scene),
+            state: ViewState::Active,
+            ..PlayerView::default()
+        };
+        world.entity_mut(player).insert(view);
+        (world, player, scene)
+    }
+
+    /// Alive at full HP on `base` props.
+    fn alive_with(world: &mut World, entity: Entity, base: &[(FightProp, f32)]) {
+        world.entity_mut(entity).insert(PropSources::default());
+        let mut sources = world.get_mut::<PropSources>(entity).unwrap();
+        PropSources::set(&mut sources, PropSource::Base, PropMap(base.to_vec()));
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(entity).unwrap());
+        world.entity_mut(entity).insert((props, Life::ALIVE));
+        set_hp_ratio(world, entity, 1.0);
+    }
+
+    /// A pyro avatar of `player` with an 80 energy burst and none charged.
+    fn avatar(
+        world: &mut World,
+        player: Entity,
+        scene: Entity,
+        seq: u32,
+        slot: Option<u8>,
+    ) -> Entity {
+        let avatar = spawn_object(world, player, Guid::new(UID, seq)).unwrap();
+        let base = [
+            (FightProp::BaseHp, 1000.0),
+            (FightProp::MaxFireEnergy, BURST),
+        ];
+        alive_with(world, avatar, &base);
+        let id = EntityId::new(EntityCategory::Avatar, seq).unwrap();
+        world.entity_mut(avatar).insert(InScene { scene, id });
+
+        if let Some(slot) = slot {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, seq).unwrap();
+            world.entity_mut(avatar).insert(OnField { slot, weapon_id });
+        }
+        avatar
+    }
+
+    fn charged(world: &World, avatar: Entity) -> f32 {
+        let (_, cur, _) = world.get::<FightProps>(avatar).unwrap().energy().unwrap();
+        cur
+    }
+
+    #[test]
+    fn energy_fills_every_field_avatar_and_leaves_the_bench() {
+        let (mut world, player, scene) = world();
+        let current = avatar(&mut world, player, scene, 1, Some(0));
+        world.entity_mut(current).insert(CurrentAvatar);
+        let off_field = avatar(&mut world, player, scene, 2, Some(1));
+        let benched = avatar(&mut world, player, scene, 3, None);
+
+        let filled = energy(&mut world, player, &[]);
+
+        assert_eq!(
+            filled,
+            Ok(vec!["filled the energy of 2 avatars".to_owned()])
+        );
+        assert_eq!(charged(&world, current), BURST);
+        assert_eq!(charged(&world, off_field), BURST);
+        assert_eq!(charged(&world, benched), 0.0);
+    }
+
+    #[test]
+    fn energy_takes_no_arguments() {
+        let (mut world, player, _) = world();
+
+        let refused = energy(&mut world, player, &args(&["all"]));
+
+        assert_eq!(refused, Err("usage: energy".to_owned()));
+    }
+
+    /// A monster of `scene` with 500 HP, in group `group` when given.
+    fn monster(
+        world: &mut World,
+        scene: Entity,
+        seq: u32,
+        kind: MonsterKind,
+        group: u32,
+    ) -> Entity {
+        let state = Monster {
+            monster_id: MonsterId(21010101),
+            kind,
+            born: MonsterBornType::DEFAULT,
+            level: 1,
+            pose_id: 0,
+            init_pose_id: 0,
+            affixes: Vec::new(),
+            is_elite: false,
+            title_id: 0,
+            special_name_id: 0,
+            ai_config_id: 0,
+            drop: None,
+            drop_tag: None,
+            weapons: Vec::new(),
+        };
+        let id = EntityId::new(EntityCategory::Monster, seq).unwrap();
+        let monster = world.spawn((state, InScene { scene, id })).id();
+        alive_with(world, monster, &[(FightProp::BaseHp, 500.0)]);
+
+        if group != 0 {
+            let from = FromGroup {
+                group: world.spawn_empty().id(),
+                group_id: GroupId(group),
+                config_id: ConfigId(seq),
+                kind: MemberKind::Monster,
+            };
+            world.entity_mut(monster).insert(from);
+        }
+        monster
+    }
+
+    fn alive(world: &World, entity: Entity) -> bool {
+        world.get::<Life>(entity).unwrap().state == LifeState::Alive
+    }
+
+    #[test]
+    fn killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes() {
+        let (mut world, _, scene) = world();
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DieRecords>();
+        let elsewhere = world.spawn_empty().id();
+        let camp = monster(&mut world, scene, 1, MonsterKind::Ordinary, 7);
+        let other_camp = monster(&mut world, scene, 2, MonsterKind::Boss, 8);
+        let spawned = monster(&mut world, scene, 3, MonsterKind::Ordinary, 0);
+        let partner = monster(&mut world, scene, 4, MonsterKind::Partner, 7);
+        let far = monster(&mut world, elsewhere, 5, MonsterKind::Ordinary, 7);
+
+        let one_group = kill_monsters(&mut world, scene, KillScope::Group(GroupId(7)), None);
+        let camp_dead = !alive(&world, camp);
+        let rest = kill_monsters(&mut world, scene, KillScope::Scene, None);
+
+        assert_eq!((one_group, rest), (1, 2));
+        assert!(camp_dead);
+        assert!(!alive(&world, other_camp));
+        assert!(!alive(&world, spawned));
+        assert!(alive(&world, partner));
+        assert!(alive(&world, far));
+    }
+
+    #[test]
+    fn killall_takes_at_most_one_group_id_or_all() {
+        let (mut world, player, _) = world();
+        let usage = Err("usage: killall [all|group_id]".to_owned());
+
+        assert_eq!(kill_all(&mut world, player, &args(&["camp"])), usage);
+        assert_eq!(kill_all(&mut world, player, &args(&["7", "8"])), usage);
+        assert_eq!(kill_all(&mut world, player, &args(&["all", "7"])), usage);
+    }
+
+    /// `player` stands in `scene`, of `kind`, with a current avatar on the field.
+    fn present(world: &mut World, player: Entity, scene: Entity, kind: SceneKind) -> Entity {
+        world.insert_resource(WallClock::new(UnixMillis(1_795_003_200_000)));
+        world.init_resource::<DieRecords>();
+        let presence = ScenePresence {
+            scene,
+            scene_id: open_shen_types::SceneId(3),
+            kind,
+        };
+        world.entity_mut(player).insert(presence);
+
+        let current = avatar(world, player, scene, 1, Some(0));
+        world.entity_mut(current).insert(CurrentAvatar);
+        current
+    }
+
+    fn see(world: &mut World, player: Entity, monster: Entity) {
+        let id = world.get::<InScene>(monster).unwrap().id;
+        let mut view = world.get_mut::<PlayerView>(player).unwrap();
+        view.visible.insert(monster, id);
+    }
+
+    /// Every `CreatureDied` waiting in the queue.
+    fn deaths(world: &mut World) -> Vec<CreatureDied> {
+        #[derive(Resource, Default)]
+        struct Seen(Vec<CreatureDied>);
+
+        fn record(world: &mut World, died: &CreatureDied) {
+            world.resource_mut::<Seen>().0.push(died.clone());
+        }
+
+        let mut registrar = Registrar::new();
+        registrar.add(Plugin {
+            name: "deaths",
+            api: PLUGIN_API,
+            build: |r| r.on_event(record),
+        });
+        let registry = registrar.finish().unwrap();
+        world.init_resource::<Seen>();
+
+        let limits = SettleLimits::default();
+        settle(world, registry.routes(), &mut Schedule::default(), limits);
+        world.remove_resource::<Seen>().unwrap().0
+    }
+
+    #[test]
+    fn killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        let near = monster(&mut world, scene, 11, MonsterKind::Ordinary, 7);
+        let nearer = monster(&mut world, scene, 12, MonsterKind::Ordinary, 0);
+        let unseen = monster(&mut world, scene, 13, MonsterKind::Ordinary, 7);
+        see(&mut world, player, near);
+        see(&mut world, player, nearer);
+
+        let killed = kill_all(&mut world, player, &[]);
+
+        assert_eq!(killed, Ok(vec!["killed 2 monsters".to_owned()]));
+        assert!(!alive(&world, near));
+        assert!(!alive(&world, nearer));
+        assert!(alive(&world, unseen));
+        let id = world.get::<InScene>(near).unwrap().id;
+        let now = world.resource::<WallClock>().now();
+        assert!(
+            world
+                .resource::<DieRecords>()
+                .find(scene, id, now)
+                .is_some()
+        );
+        let killers: Vec<_> = deaths(&mut world).iter().map(|died| died.killer).collect();
+        assert_eq!(killers, [Some(UID), Some(UID)]);
+    }
+
+    #[test]
+    fn killall_all_and_killall_in_a_dungeon_kill_the_whole_scene() {
+        let (mut world, player, scene) = world();
+        present(&mut world, player, scene, SceneKind::BigWorld);
+        monster(&mut world, scene, 11, MonsterKind::Ordinary, 7);
+        let (mut dungeon, guest, room) = self::world();
+        present(&mut dungeon, guest, room, SceneKind::Dungeon);
+        monster(&mut dungeon, room, 11, MonsterKind::Ordinary, 7);
+        monster(&mut dungeon, room, 12, MonsterKind::Ordinary, 0);
+
+        let all = kill_all(&mut world, player, &args(&["ALL"]));
+        let in_dungeon = kill_all(&mut dungeon, guest, &[]);
+
+        assert_eq!(all, Ok(vec!["killed 1 monsters".to_owned()]));
+        assert_eq!(in_dungeon, Ok(vec!["killed 2 monsters".to_owned()]));
+    }
+
+    #[test]
+    fn killall_outside_a_scene_is_refused() {
+        let (mut world, player, _) = world();
+
+        let refused = kill_all(&mut world, player, &[]);
+
+        assert_eq!(refused, Err("the player is in no scene".to_owned()));
+    }
+}

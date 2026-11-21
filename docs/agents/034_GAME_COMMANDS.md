@@ -136,6 +136,7 @@ src/open-shen-game/src/console/
   stdin.rs      run_stdin
   serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
   exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
+  combat.rs     the custom killall and energy commands
   commands.rs   the stock CommandSpec list and their parsers
 ```
 
@@ -234,6 +235,8 @@ pub enum CommandError {
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force]` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
+| `killall` | `kill_all_monster` | `killall [all\|group_id]` | `command.killall` | Online | custom | 043, 049 |
+| `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
@@ -286,6 +289,36 @@ collide with avatar ids, so they are refused as unknown, and the other `AVATAR` 
 (`ADD_BATCH`, `DEL`, `CHANGE`, `ELEM` and the trial and slot ones) are not built. A name
 resolves through the pack's name index (`NameKind::Avatar`, `ArgReader::id`) in English only, as
 the world running a custom command does not know the caller's language (agent).
+`killall [all|group_id]` takes official GM `KILL MONSTER ALL`'s scope bare: in a dungeon every
+monster of the target's scene, elsewhere only those in the target's view (`PlayerView.visible`,
+our stand-in for official's `getSurroundEntities` around the avatar, so no radius argument). With
+`all` it is official `GROUP KILL_ALL_MONSTER all` (`Group::setAllMonsterKilledByGm` on every
+group), the whole scene; with a group id, `GROUP KILL_ALL_MONSTER <group_id>`, that group only.
+Each monster goes to zero HP through 043's `kill` under `SUB_GM`, so it dies through the normal
+path (life state, 049's death pipeline with drops, group records, `ANY_MONSTER_DIE`, 047's
+challenge and 051's seal battle counts); one spawned without HP or `Life` goes through
+world-gadget's `kill_monster`, the pipeline straight away. It answers `killed <n> monsters`.
+Agent picks: the view scope for a bare `killall` (the human asked for nearby monsters), and from
+official `KILL MONSTER ALL` in every scope: `MONSTER_PARTNER` monsters are spared, a monster
+outside any group (a `spawn`) dies too, and the killer is the target's current avatar, so the
+kill and its drops are the player's. Named `killall` as requested, with the official name as its
+alias.
+
+`energy` fills every avatar of the target's scene team to its max energy through 042's
+`add_energy` under `PropChangeReason::GM`. Official GM `ENERGY INFINITE ON` loops
+`foreachMyAvatarInSceneTeam` but its lambda fills `context->avatar`, the current avatar only;
+filling every field avatar is an agent pick from the request. Not built: the infinite flag that
+keeps it full, and official `ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
+Potion activity, not to avatar energy.
+
+```rust
+/// Which monsters `killall` kills.
+pub enum KillScope { Scene, Group(GroupId), SeenBy(Entity) }
+
+/// `killall`'s kill, public for the group test; returns how many died.
+pub fn kill_monsters(world: &mut World, scene: Entity, scope: KillScope,
+    killer: Option<Entity>) -> usize;
+```
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
@@ -796,6 +829,15 @@ Unit tests:
   `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
   `a_custom_op_for_a_game_without_it_is_unknown_command`,
   `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
+- `combat.rs`: `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`,
+  `killall_takes_at_most_one_group_id_or_all`,
+  `killall_in_the_big_world_kills_what_the_player_sees_as_the_current_avatar`,
+  `killall_all_and_killall_in_a_dungeon_kill_the_whole_scene`,
+  `killall_outside_a_scene_is_refused`, `energy_fills_every_field_avatar_and_leaves_the_bench`,
+  `energy_takes_no_arguments`.
+- `tests/groups.rs` (the real group, gadget and script plugins):
+  `killall_unlocks_the_camp_chest_through_the_death_pipeline`,
+  `killall_runs_the_pipeline_for_monsters_spawned_without_hp`.
 
 In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
@@ -837,6 +879,15 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `give 202 1` to the Server contact then works without a relog. From a player holding only
   `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
   permission.
+- [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
+  `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
+  `killed 3 monsters` and the three hilichurls fall and fade out.
+- [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
+  group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
+  the seal's count, it reaches 10 of 10 and the seal opens.
+- [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
+  `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full,
+  the current avatar's burst castable at once.
 
 ## References
 
@@ -898,6 +949,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
+- [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
 
 ## Open questions
 
@@ -1145,4 +1197,24 @@ None.
   `avatar_add_refuses_a_player_still_on_the_born_screen`,
   `avatar_add_takes_an_english_avatar_name` and the unknown-name case of
   `avatar_add_refuses_an_owned_or_unknown_avatar_and_a_bad_line`. In-game check still unticked,
+- [11-21-2026] (15:37:19) Human request (2026-11-21) on `feat/game-console-kill-energy`, for
+  testers to finish a seal battle: new stock `killall [group_id]` (alias `kill_all_monster`,
+  node `command.killall`, Online, custom), official GM `GROUP KILL_ALL_MONSTER`, killing through
+  043's `kill` under `SUB_GM` so 049's pipeline, group records, 047's challenges and 051's seal
+  battles count each death; and `energy` (node `command.energy`, Online, custom), the fill of
+  official GM `ENERGY INFINITE ON`, through 042's `add_energy`. Both live in `console/combat.rs`.
+  Agent picks (Stock commands above): partners spared, ungrouped monsters killed, the current
+  avatar as killer, no radius, no infinite flag. Tests seen failing on `todo!()` stubs first: the
+  five `combat.rs` tests and `tests/groups.rs`'s
+  `killall_unlocks_the_camp_chest_through_the_death_pipeline`. Three in-game checks recorded
+  unticked in `console/INDEX.md`, not run.
+- [11-21-2026] (16:56:11) Review fixes on `feat/game-console-kill-energy`: a bare `killall` now
+  takes official `KILL MONSTER ALL`'s scope (the whole scene in a dungeon, elsewhere the target's
+  `PlayerView.visible`, superseding the scene-wide pick above), `killall all` is official
+  `GROUP KILL_ALL_MONSTER all` over the scene, and a monster spawned without HP dies through
+  world-gadget's `kill_monster`. New `KillScope` replaces `kill_monsters`'s group argument.
+  `energy` reworded: official `ENERGY INFINITE ON` fills only the current avatar, filling the
+  field team is an agent pick. Tests seen failing first: the two new `combat.rs` scope tests on
+  `todo!()` stubs, `killall_runs_the_pipeline_for_monsters_spawned_without_hp` without the
+  fallback. The first `killall` in-game check reworded to clear the view first; still unticked,
   not run.

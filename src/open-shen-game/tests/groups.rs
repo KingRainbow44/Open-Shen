@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::persist::WorldRole;
 use open_shen_ecs::prelude::*;
+use open_shen_game::console::combat::{KillScope, kill_monsters};
 use open_shen_game::save::envelope::{open_block, seal_block};
 use open_shen_lua::{SandboxSpec, ScriptCache, Vm, VmLimits};
 use open_shen_resources::{
@@ -11,8 +12,10 @@ use open_shen_resources::{
     ResourcePack, SceneRow, SceneTables, Table,
 };
 use open_shen_types::{
-    ConfigId, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2, Vec3,
+    ConfigId, FightProp, GadgetId, GroupId, MonsterId, SceneId, SceneType, Uid, UnixMillis, Vec2,
+    Vec3,
 };
+use open_shen_world_combat::{FightProps, Life, refresh, set_hp_ratio};
 use open_shen_world_gadget::{GadgetState, gadget_state, kill_monster};
 use open_shen_world_group::group::{GroupOrigin, MemberKind};
 use open_shen_world_group::load::{GroupLoadConfig, UnloadReason, load_group, unload_group};
@@ -255,6 +258,25 @@ impl OwnerWorld {
         self.settle();
     }
 
+    /// The test pack has no level curves, so its monsters spawn without HP or `Life`.
+    fn give_hp(&mut self, group: Entity) {
+        for config in [1, 2] {
+            let monster =
+                member(&self.world, group, MemberKind::Monster, ConfigId(config)).unwrap();
+            let mut entity = self.world.entity_mut(monster);
+            let mut sources = entity.entry::<PropSources>().or_default().into_mut();
+            PropSources::set(
+                &mut sources,
+                PropSource::Base,
+                PropMap(vec![(FightProp::BaseHp, 100.0)]),
+            );
+            let mut props = FightProps::default();
+            refresh(&mut props, &sources);
+            entity.insert((props, Life::ALIVE));
+            set_hp_ratio(&mut self.world, monster, 1.0);
+        }
+    }
+
     fn chest_state(&self, group: Entity) -> Option<u32> {
         let chest = member(&self.world, group, MemberKind::Gadget, CHEST_CONFIG)?;
         gadget_state(&self.world, chest)
@@ -289,6 +311,39 @@ fn a_chest_group_unlocks_after_its_monsters_die() {
     assert_eq!(owner.chest_state(camp), Some(GadgetState::CHEST_LOCKED));
 
     owner.kill(camp, 2);
+    assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
+}
+
+#[test]
+fn killall_unlocks_the_camp_chest_through_the_death_pipeline() {
+    let mut owner = OwnerWorld::new(SceneKind::BigWorld);
+    let camp = owner.load_camp();
+    owner.give_hp(camp);
+
+    let other_group = kill_monsters(
+        &mut owner.world,
+        owner.scene,
+        KillScope::Group(GroupId(CAMP + 1)),
+        None,
+    );
+    let killed = kill_monsters(&mut owner.world, owner.scene, KillScope::Scene, None);
+    owner.settle();
+
+    assert_eq!((other_group, killed), (0, 2));
+    assert_eq!(owner.monster_count(camp), 0);
+    assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
+}
+
+#[test]
+fn killall_runs_the_pipeline_for_monsters_spawned_without_hp() {
+    let mut owner = OwnerWorld::new(SceneKind::BigWorld);
+    let camp = owner.load_camp();
+
+    let killed = kill_monsters(&mut owner.world, owner.scene, KillScope::Scene, None);
+    owner.settle();
+
+    assert_eq!(killed, 2);
+    assert_eq!(owner.monster_count(camp), 0);
     assert_eq!(owner.chest_state(camp), Some(GadgetState::DEFAULT));
 }
 

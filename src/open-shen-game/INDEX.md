@@ -147,8 +147,8 @@ The game server: world tasks, login and save, offline operations.
   whether this build moves it, as text or JSON; fails on bad arguments or a pack load error.
 - `tests/groups.rs`: Groups on the real scene, group, gadget and script plugins with a
   hand-written pack: a camp's chest unlocking after its monsters die, a group keeping its
-  state through a block save, the block codec and a fresh world, and a room group keeping its
-  opened chest after the room despawns.
+  state through a block save, the block codec and a fresh world, a room group keeping its
+  opened chest after the room despawns, and `killall`'s kill unlocking the camp chest.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the prologue group
   133003901's Paimon region finishing quest 35100 through the seam, every global constant
   table the pack scripts read being installed in the group VM, 35503's tear request spawning the
