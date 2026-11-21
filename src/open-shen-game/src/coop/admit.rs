@@ -1,6 +1,6 @@
 //! Admission: which world and role a login with a transfer target enters, and the arrival there.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::{
     Entity, PlayerCard, PlayerIndex, PlayerUid, Recipient, Registrar, Resource, WallClock, World,
@@ -69,15 +69,15 @@ impl AllowedGuests {
     }
 }
 
-/// Guests announced by `arrived` whose world enter has not run; official `slot_info_map_`.
+/// Nicknames of guests `arrived` announced, until their world enter; official `slot_info_map_`.
 #[derive(Resource, Debug, Default)]
-struct PreEntered(BTreeSet<Uid>);
+struct PreEntered(BTreeMap<Uid, String>);
 
-/// True once for a guest `arrived` announced, until its world enter or its leave takes it.
-pub(super) fn take_pre_entered(world: &mut World, guest: Uid) -> bool {
+/// The nickname of a guest `arrived` announced, once, until its world enter or leave takes it.
+pub(super) fn take_pre_entered(world: &mut World, guest: Uid) -> Option<String> {
     world
         .get_resource_mut::<PreEntered>()
-        .is_some_and(|mut pre_entered| pre_entered.0.remove(&guest))
+        .and_then(|mut pre_entered| pre_entered.0.remove(&guest))
 }
 
 pub(crate) enum Admission {
@@ -283,14 +283,23 @@ pub(crate) fn arrived(world: &mut World, guest: Uid) {
     if let Some(mut allowed) = world.get_resource_mut::<AllowedGuests>() {
         allowed.arriving.remove(&guest);
     }
-    world.get_resource_or_init::<PreEntered>().0.insert(guest);
+
+    let nickname = world
+        .resource::<PlayerIndex>()
+        .get(guest)
+        .and_then(|player| world.get::<PlayerCard>(player))
+        .map(|card| card.0.nickname.clone())
+        .unwrap_or_default();
+    world
+        .get_resource_or_init::<PreEntered>()
+        .0
+        .insert(guest, nickname.clone());
 
     // Not to the guest: unattached, it would read this ahead of its `PlayerLoginRsp`.
     let others = Recipient::World {
         except: Some(guest),
     };
-    let pre_enter = pre_enter(world, guest);
-    send(world, others, pre_enter);
+    send(world, others, pre_enter(guest, nickname, State::START));
 }
 
 /// Official `playerEnter`, run from the guest's `SceneInitFinishReq` ahead of its scene burst.
@@ -298,7 +307,7 @@ pub(super) fn entered(world: &mut World, player: Entity) {
     let Some(guest) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };
-    if !take_pre_entered(world, guest) {
+    if take_pre_entered(world, guest).is_none() {
         return;
     }
 
@@ -315,18 +324,12 @@ pub(super) fn entered(world: &mut World, player: Entity) {
     emit(world, PlayerJoinedWorld { host, uid: guest });
 }
 
-/// Official `playerPreEnter`'s START notify; the `TIMEOUT` for a no-show is not built.
-fn pre_enter(world: &World, guest: Uid) -> PlayerPreEnterMpNotify {
-    let nickname = world
-        .resource::<PlayerIndex>()
-        .get(guest)
-        .and_then(|player| world.get::<PlayerCard>(player))
-        .map(|card| card.0.nickname.clone())
-        .unwrap_or_default();
+/// Official `notifyPreEnterMpPlayer`: `START` from `playerPreEnter`, `TIMEOUT` as a slot ends.
+pub(super) fn pre_enter(guest: Uid, nickname: String, state: State) -> PlayerPreEnterMpNotify {
     PlayerPreEnterMpNotify {
         uid: guest.0,
         nickname,
-        state: State::START,
+        state,
         ..PlayerPreEnterMpNotify::default()
     }
 }
