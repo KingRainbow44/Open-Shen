@@ -221,6 +221,8 @@ mod tests {
             "player-watcher",
             #[cfg(feature = "feature-achievement")]
             "feature-achievement",
+            #[cfg(feature = "feature-activity")]
+            "feature-activity",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
             #[cfg(feature = "feature-exploration")]
