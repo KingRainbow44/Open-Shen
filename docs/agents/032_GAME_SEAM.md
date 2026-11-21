@@ -99,7 +99,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `entry::dungeons_at`, `relax_time`, `statue::{plan, apply, StatuePlan}`, `tower::{enter_level,
   surrender, add_buff, outcome, TowerLevelPlan}`, events `DungeonStarted`, `DungeonSettled {
   scene, dungeon_id, result: SettleResult, players }`, `DungeonStatueClaimed`,
-  `TowerEnterFailed { uid, attempt }`, `CandidateTeamStarted { host }` (after
+  `TowerEnterFailed { uid, attempt, live }`, `CandidateTeamStarted { host }` (after
   every successful `DungeonCandidateTeamInviteReq`).
 - 051 world-play: events `GalleryStarted`, `GallerySettled { scene, gallery_id, uid, result }`.
 - 052 world-home and 075 feature-home: `HomeLevel { level, exp }`, `add_home_exp(world, exp,
@@ -143,7 +143,8 @@ side, which this plan only calls (the world, player and feature plans named per 
   player, ActivityCondId, CondActive)`, events
   `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged`; 070 feature-tower:
   `on_dungeon_settled(world, player, &TowerSettle)`, `on_enter_failed`, intents
-  `EnterTowerLevel`, `SelectTowerBuff`, `SurrenderTowerLevel`, its `TowerEnterLevelReq` checks.
+  `SelectTowerBuff`, `SurrenderTowerLevel`, `progress::enter_level` (the `TowerEnterLevelReq`
+  checks, returning the Rsp and the `EnterTowerLevel` to run).
 - Leaf features (each route `#[cfg]`-gated on its feature): 066 `blacklist(world, player)`; 069
   `on_group_signal(world, owner, GroupSignal)`, `explore::on_explore_event`, hunting, routine and
   blossom feeds, `aranara::set_state(world, player, id, state)`, events `CityLevelChanged`,
@@ -320,8 +321,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   discount in `BossChestComp` (048 calls `count_weekly_discount`), never on a statue claim.
 - `CandidateTeamStarted { host }` (050, after a successful `DungeonCandidateTeamInviteReq`): 071
   `match_state::on_team_started(world, host)`, which interrupts a host still matching.
-- `TowerEnterFailed { uid, attempt }` (050): feature-tower's `on_enter_failed` (070), which
-  returns that attempt to `TeamsChosen`; the tower team lock comes off unless still in a level.
+- `TowerEnterFailed { uid, attempt, live }` (050): feature-tower's `on_enter_failed` (070), which
+  returns that attempt to the `live` one, else to `TeamsChosen`; the tower team lock comes off
+  only when nothing is live and the player is in no dungeon.
 - `DungeonLeft` (050): the tower team lock the seam put on comes off.
 - `GallerySettled { scene, gallery_id, uid, result }` (world-play, 051):
   `feature_activity::on_play_settled` with a `PlaySettle` built here (crossing 5).
@@ -461,11 +463,7 @@ Each item: intent, who pushes it, what the executor calls.
   `check_enter`, `enter`. `TransferPlayer` has no dungeon destination; a dungeon is entered only
   through this intent. A dungeon match never pushes it: matched players enter through 050's
   candidate team at the entrance (071).
-- `EnterTowerLevel` (070, `tower.rs`): build 050's `TowerLevelPlan` (star conditions from the
-  level row, buff ids to their `TowerBuffExcelConfigData` buff, the point from the spire only),
-  put the first chosen team on through player-core's quest team lock (not over a quest's own
-  lock), then `tower::enter_level(world, player, plan)`; an `Err` comes back as 050's
-  `TowerEnterFailed`. `SelectTowerBuff { uid, buff }` (070): `tower::add_buff`.
+- `SelectTowerBuff { uid, buff }` (070, `tower.rs`): `tower::add_buff`.
   `SurrenderTowerLevel { uid }` (070): `world_dungeon::tower::surrender(world, player)`.
 - `LeaveDungeon { uid }` (074): 050 `quit(world, player, QuitReason::Client)`.
 - `StartGallery { uid, gallery_id }` (062): feature-activity; world-play.
@@ -813,10 +811,15 @@ intents. Lua reads of activity state are mechanism 7.
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
   the response.
-- 070's `EnterTowerLevel` intent (pushed by its own `TowerEnterLevelReq` handler): the executor
-  builds 050's `TowerLevelPlan` and calls `tower::enter_level(world, player, plan)`; a failure is
-  050's `TowerEnterFailed`, routed to 070. `SurrenderTowerLevel` calls `tower::surrender`,
-  `SelectTowerBuff` `tower::add_buff`. Built in `tower.rs`, not `dungeon_entry.rs`.
+- `TowerEnterLevelReq { enter_point_id }` (official `enterTowerLevelDungeon`): 070's
+  `progress::enter_level` checks and returns the Rsp and an `EnterTowerLevel`; the handler builds
+  050's `TowerLevelPlan` (star conditions from the level row, buff ids to their
+  `TowerBuffExcelConfigData` buff, the point from the spire only), puts the first chosen team on
+  through player-core's quest team lock (not over a quest's own lock), then calls
+  `tower::enter_level(world, player, plan)`; an `Err` is the Rsp's retcode, and 050's
+  `TowerEnterFailed` rolls 070's run back. The entry notifies precede the Rsp.
+  `SurrenderTowerLevel` calls `tower::surrender`, `SelectTowerBuff` `tower::add_buff`. Built in
+  `tower.rs`, not `dungeon_entry.rs`.
 
 ### Crossing 7: home
 
@@ -1063,8 +1066,8 @@ Handled here, all with `on_request` so the response follows every notify it caus
 `SetUpAvatarTeamReq`, `ChooseCurAvatarTeamReq`, `ChangeAvatarReq`, `AvatarDieAnimationEndReq`,
 `AvatarUpgradeReq`, `WearEquipReq`, `TakeoffEquipReq`, `UseItemReq`, `GadgetInteractReq`,
 `DungeonEntryInfoReq`, `PlayerEnterDungeonReq`, `HomeLimitedShopInfoReq`,
-`HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`. `TowerEnterLevelReq` is 070's
-handler; the seam executes its intent. Sent here: `DungeonSettleNotify`, for a tower level with
+`HomeLimitedShopGoodsListReq`, `HomeLimitedShopBuyGoodsReq`, `TowerEnterLevelReq` (070's
+checks, then 050's entry). Sent here: `DungeonSettleNotify`, for a tower level with
 the `TowerLevelEndNotify` 070 returns inside; `HomeBasicInfoNotify`; `PlayerMatchStopNotify` for an
 unprovided matched play. Every other packet named above is sent by
 the called crate. The orderings are listed per crossing and example.
@@ -1087,7 +1090,7 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_route_for_a_player_outside_this_world_does_nothing`,
   `pause_changed_reaches_the_world_clock`.
 - `tower.rs`: `the_level_plan_takes_the_level_conds_and_the_buff_rows`,
-  `tower_settle_is_built_from_settle_result_and_player_stats`.
+  `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.
 - `routes.rs` also: `scene_unlock_events_update_scene_unlock_facts`,
   `activity_facts_are_keyed_by_activity_id_not_schedule_id`,
   `gcg_exp_overflow_sets_the_quest_fact`,
@@ -1281,8 +1284,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs` once `DungeonEntryInfoReq` has a 7.2 id,
   and after 070; `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
-- [x] 070's rows: `tower.rs` with the three tower executors, the `TowerEnterFailed` and
-  `DungeonLeft` routes and the settle notify's tower part; the intents test rows.
+- [x] 070's rows: `tower.rs` with the `TowerEnterLevelReq` handler, two tower executors, the
+  `TowerEnterFailed` and `DungeonLeft` routes and the settle notify's tower part; the intents
+  test rows.
 - [ ] Leaf rows (066, 067, 068, 069, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
   match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
@@ -1722,3 +1726,9 @@ None.
   `onDungeonSettle`), replacing the plan's separate tower notify. The tower team goes on through
   player-core's quest team lock until 041's `TeamOverride` exists. Not built: tower fight
   statistics (`PlayerStats.fight`), which 050 does not collect.
+- [11-21-2026] (04:12:34) Tower review fixes in `seam/tower.rs`: `TowerEnterLevelReq` moved from
+  070 into the seam, which runs 070's checks, then 050's entry, so the Rsp carries a refusal's
+  retcode, as official `enterTowerLevelDungeon`; `EnterTowerLevel` is no longer an intent and
+  its intents test row is gone. `TowerEnterFailed` names the attempt still live, which 070 goes
+  back to and whose team stays locked. Test renamed to
+  `tower_settle_is_built_from_the_outcome_and_the_met_conditions`.

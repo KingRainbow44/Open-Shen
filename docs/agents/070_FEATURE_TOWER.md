@@ -25,7 +25,7 @@ the hand-off of a level entry to the world.
 
 Left to other plans: the tower floor runtime (dungeon scene, the two halves, the challenge timer,
 live star conditions, the mid-level team change, mirror avatars, settle) is 050_WORLD_DUNGEON; the
-crossing glue (route of `DungeonSettled`, executor of `EnterTowerLevel`) is 032_GAME_SEAM; reward
+crossing glue (route of `DungeonSettled`, the `TowerEnterLevelReq` answer) is 032_GAME_SEAM; reward
 granting is player-core (055); teams outside the tower are 057.
 
 ## Depends on
@@ -52,7 +52,7 @@ granting is player-core (055); teams outside the tower are 057.
   `world_dungeon::tower::enter_level(&mut World, Entity, TowerLevelPlan)
   -> Result<Entity, DungeonError>`, built by 032 from `EnterTowerLevel`;
   `world_dungeon::tower::surrender` and `add_buff`; 050's event
-  `TowerEnterFailed { uid, attempt }`, which an `Err` from `enter_level` also emits;
+  `TowerEnterFailed { uid, attempt, live }`, which an `Err` from `enter_level` also emits;
   `TowerLevelStarCondNotify` and `TowerMiddleLevelChangeTeamNotify` are sent by 050.
 
 Crate dependencies: `open-shen-ecs`, `open-shen-player-core`, `open-shen-player-quest`,
@@ -71,7 +71,7 @@ crates/open-shen-feature-tower/
   src/progress.rs   TowerProgress: chosen teams, current level, buffs
   src/team.rs       team validation (pure)
   src/reward.rs     floor star and first-pass reward ids (pure)
-  src/settle.rs     on_dungeon_settled, TowerSettle, FightCounters
+  src/settle.rs     on_dungeon_settled, TowerSettle
   src/handlers.rs   the tower requests
   src/persist.rs    PersistEntry and save/load
 ```
@@ -230,7 +230,9 @@ closed (`OPEN_STATE_NOT_OPEN`); no schedule (`TOWER_NOT_OPEN`); a floor id outsi
 reset and notified; `teams.len() == teamNum` (`TOWER_TEAM_NUM_ERROR`); each team 1..=4 avatars
 (`FAIL`); each guid an owned formal avatar (`CAN_NOT_FIND_AVATAR`); no avatar in two teams
 (`DUPLICATE_AVATAR`). Ok moves the run to `TeamsChosen` at level 1 of the floor, as official
-`internalCreateCurLevelRecord`. The official in-transfer and in-dungeon checks belong to 050.
+`internalCreateCurLevelRecord`. A run `InLevel` gets `IS_IN_DUNGEON` (158) before the reset, as
+official refuses while the tower dungeon is unsettled; the official in-transfer check (170)
+belongs to 050, which refuses a level entry during a transfer.
 
 ### Entering a level (`progress.rs`)
 
@@ -239,8 +241,10 @@ Built from official 3.4 `onTowerEnterLevelReq` and `enterTowerLevelDungeon`.
 `NOT_IN_SELF_SCENE`; no run (`Idle`, which a finished floor also is) or a run a rollover marked
 `reset_pending` gets `TOWER_NOT_RECORD`; a missing floor or level row `FAIL`. Any other state
 enters, `InLevel` included: the client sends the same request for the next level and for a retry
-from inside the level, and 050 settles the left level as a cancel. The handler pushes, then
-answers with the offers, `floor_id` and `level_index`:
+from inside the level, and 050 settles the left level as a cancel. `enter_level` returns the
+answer (the offers, `floor_id` and `level_index`) and the `EnterTowerLevel` to run; the seam
+registers the handler, runs 050's entry before answering and puts a refusal's retcode in the Rsp,
+as official returns `enterDungeon`'s:
 
 ```rust
 pub struct EnterTowerLevel {
@@ -259,15 +263,15 @@ pub struct SurrenderTowerLevel { pub uid: Uid }
 pub struct SelectTowerBuff { pub uid: Uid, pub buff: TowerBuffId }
 
 pub fn enter_level(world: &mut World, player: Entity, enter_point_id: u32)
-    -> Result<TowerEnterLevelRsp, Retcode>;
+    -> Result<(TowerEnterLevelRsp, EnterTowerLevel), Retcode>;
 pub fn select_buff(world: &mut World, player: Entity, buff: TowerBuffId) -> Result<(), Retcode>;
 pub fn surrender(world: &mut World, player: Entity);
-pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32);
+pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32, live: Option<u32>);
 ```
 
 - `monster_level` is the level row's `monsterLevel`: official `setReviseLevel` adds it to every
-  group member's level; the floor's `overrideMonsterLevel` is one more and the server never reads
-  it.
+  group member's level; the floor's `overrideMonsterLevel` equals chamber 1's `monsterLevel` + 1
+  and the server never reads it.
 - Offers (official `getRandomLevelBuffs`): one weighted pick from each
   `towerBuffConfigStrList` entry (`id:weight` pairs). Official caches them per level for the
   day; here they are kept, runtime only, until the run moves to another level or resets.
@@ -282,10 +286,10 @@ pub fn on_enter_failed(world: &mut World, player: Entity, attempt: u32);
 - `TowerSurrenderReq` (official `surrenderTowerProgress`) answers success: an `InLevel` run pushes
   `SurrenderTowerLevel`, which 050 settles as a cancel; then the run resets and
   `TowerCurLevelRecordChangeNotify` goes out.
-- 050's `TowerEnterFailed { uid, attempt }` reaches `on_enter_failed` through 032; the current
-  attempt goes back to `TeamsChosen`.
-- Not built: the in-dungeon team select check, the mirror team half (`is_upper_part` stays
-  true), the daily offers cache.
+- 050's `TowerEnterFailed { uid, attempt, live }` reaches `on_enter_failed` through 032; the
+  current attempt goes back to the attempt `live` names (a level not yet settled that the player
+  stands in or is heading to), staying `InLevel`, else to `TeamsChosen`.
+- Not built: the mirror team half (`is_upper_part` stays true), the daily offers cache.
 
 ### Settle (`settle.rs`)
 
@@ -379,8 +383,8 @@ as official, since the official server tears the dungeon down on logout.
 
 ## Events and intents
 
-- Published intents: `EnterTowerLevel`, `SelectTowerBuff`, `SurrenderTowerLevel` (executed by
-  the seam into 050).
+- Published intents: `SelectTowerBuff`, `SurrenderTowerLevel` (executed by the seam into 050).
+  `EnterTowerLevel` is no intent: the seam's `TowerEnterLevelReq` handler runs it into 050.
 - Consumed through the seam: `DungeonSettled` (as `on_dungeon_settled`), 050's
   `TowerEnterFailed` (as `on_enter_failed`).
 - Consumed directly: `PlayerEventKind::OpenStateChanged` for `open::TOWER`, `OpenStateId(42)`
@@ -394,9 +398,9 @@ as official, since the official server tears the dungeon down on logout.
 |---|---|---|
 | `TowerAllDataReq` | `TowerAllDataRsp` | refresh first; `is_interact` sets `first_interact_done` |
 | `TowerTeamSelectReq` | `TowerTeamSelectRsp` | `TowerCurLevelRecordChangeNotify` first |
-| `TowerEnterLevelReq` | `TowerEnterLevelRsp` | the Rsp goes first; 050's entry runs from the intent |
+| `TowerEnterLevelReq` | `TowerEnterLevelRsp` | 032 answers: 050's entry notifies, then the Rsp |
 | `TowerBuffSelectReq` | `TowerBuffSelectRsp` | |
-| `TowerSurrenderReq` | `TowerSurrenderRsp` | run notify, Rsp; the cancel settle follows from 050 |
+| `TowerSurrenderReq` | `TowerSurrenderRsp` | run notify, 050's cancel `DungeonSettleNotify`, Rsp |
 | `TowerGetFloorStarRewardReq` | `TowerGetFloorStarRewardRsp` | item notifies, record notify, Rsp |
 | `TowerRecordHandbookReq` | `TowerRecordHandbookRsp` | from `summaries` |
 
@@ -442,13 +446,15 @@ Unit tests:
   `a_chosen_run_with_no_rollover_survives_every_refresh`.
 - `team.rs`: `a_team_count_other_than_the_floor_team_num_is_refused`,
   `an_avatar_in_both_halves_is_refused`, `an_avatar_outside_the_roster_is_refused`,
-  `team_select_starts_the_run_at_the_first_level`.
+  `team_select_starts_the_run_at_the_first_level`,
+  `a_select_inside_a_level_is_refused_and_keeps_the_run`.
 - `progress.rs`: `each_offer_list_gives_one_weighted_pick`, `an_immediate_pick_is_not_applied_again`,
-  `entering_pushes_the_level_and_answers_its_offers`, `entering_needs_a_run`,
+  `entering_answers_the_offers_and_the_level_to_enter`, `entering_needs_a_run`,
   `a_guest_world_refuses_the_entry`, `a_retry_keeps_the_offers_and_takes_a_new_attempt`,
   `a_buff_is_picked_once_per_level_from_the_offers`,
   `surrender_in_a_level_cancels_it_and_resets_the_run`,
-  `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`.
+  `a_failed_entry_goes_back_to_the_chosen_teams_unless_stale`,
+  `a_failed_entry_from_a_live_level_goes_back_to_that_level`.
 - `settle.rs`: `stars_keep_the_best_bits_per_level`, `the_first_pass_reward_is_granted_once`,
   `a_schedule_floor_takes_the_reward_group_room_reward`,
   `the_last_level_opens_the_next_floor_and_names_it`, `a_failed_level_keeps_the_records_and_the_level`,
@@ -517,7 +523,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   surrender, `on_dungeon_settled` (ending with `record::refresh_and_notify`).
 - [ ] `settle.rs`: fight statistics into the summary (needs a save change for per-avatar sums),
   the watcher reports once player-watcher has tower leaf handlers, the quest trigger.
-- [ ] `team.rs`: the in-dungeon team select check (`IS_IN_DUNGEON`).
+- [x] `team.rs`: the in-dungeon team select check (`IS_IN_DUNGEON`).
 - [x] 032: the `EnterTowerLevel`, `SelectTowerBuff` and `SurrenderTowerLevel` executors, the
   `TowerEnterFailed` route and the `TowerSettle` mapping, built in the seam's `tower.rs`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
@@ -612,3 +618,10 @@ None.
   (agent). Not built: fight statistics, the watcher reports, the quest trigger, mirror levels,
   the daily offers cache. Backlog guidance named the corridor-to-spire special case as kept; the
   human answer above dropped it and slice A follows that answer, so nothing changed.
+- [11-21-2026] (04:12:34) Review fixes on `feat/feature-tower-abyss`, all official 3.4: a team
+  select while a level runs gets `IS_IN_DUNGEON`; the seam answers `TowerEnterLevelReq` after
+  050's entry, so a refusal's retcode reaches the client; `TowerEnterFailed` carries the attempt
+  still live, and `on_enter_failed` goes back to it instead of dropping the running level;
+  `EnterTowerLevel` is no longer an intent. The two message order rows corrected: the entry's and
+  the cancel settle's notifies precede their Rsp. Plan text: `FightCounters` dropped from the
+  layout, the floor override worded as chamber 1's `monsterLevel` + 1.

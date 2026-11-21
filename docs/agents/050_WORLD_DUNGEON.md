@@ -384,7 +384,6 @@ pub struct SettleResult {
     pub close_at: UnixMillis,           // DungeonSettleNotify.close_time
     pub creator: Uid,
     pub fail_conds: Vec<u32>,
-    pub tower: Option<TowerOutcome>,
 }
 #[derive(Clone, Debug)]
 pub struct PlayerSettle { pub uid: Uid, pub stats: PlayerStats }
@@ -393,14 +392,7 @@ pub struct PlayerStats {
     pub avatars_by_element: BTreeMap<ElementType, u32>,
     pub settle_show: Vec<(SettleShowType, u32)>,   // time cost, chests, kills per settleShows
     pub revives_used: u32,
-    pub fight: FightStats,                         // tower levels only, else empty
 }
-/// Per avatar id, for 070's tower records (`TowerMonthlyCombatRecord`).
-#[derive(Clone, Debug, Default)]
-pub struct FightStats(pub BTreeMap<AvatarId, AvatarFight>);
-#[derive(Clone, Copy, Debug, Default)]
-pub struct AvatarFight { pub damage_dealt: f32, pub damage_taken: f32, pub kills: u32,
-                         pub skill_casts: u32, pub burst_casts: u32 }
 
 #[derive(Debug)]                       // 032 assumed this shape; this plan defines it
 pub struct DungeonSettled {
@@ -576,11 +568,11 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
 
 ### Tower runtime (`tower.rs`)
 
-070 owns schedules, records, floor unlocks, team and buff choices, and handles
-`TowerEnterLevelReq` itself: it pushes `EnterTowerLevel`, which 032 executes by mapping it to a
-`TowerLevelPlan` and calling `enter_level`. 070's `SurrenderTowerLevel` is executed by 032 into
-`surrender`, its `SelectTowerBuff` into `add_buff`. Built shape, from official 3.4
-`PlayerTowerComp`:
+070 owns schedules, records, floor unlocks, team and buff choices, and the
+`TowerEnterLevelReq` checks: 032 answers the request, maps 070's `EnterTowerLevel` to a
+`TowerLevelPlan` and calls `enter_level` before the Rsp, which carries a refusal's retcode. 070's
+`SurrenderTowerLevel` is executed by 032 into `surrender`, its `SelectTowerBuff` into `add_buff`.
+Built shape, from official 3.4 `PlayerTowerComp`:
 
 ```rust
 pub struct TowerLevelPlan {
@@ -601,7 +593,7 @@ pub enum StarCond {
 pub enum Moment { Live, Settle }
 #[derive(Component)] pub struct TowerRun { .. }   // on the level's scene entity
 pub struct TowerOutcome { pub uid: Uid, pub attempt: u32, pub finished_conds: Vec<u32> }
-pub struct TowerEnterFailed { pub uid: Uid, pub attempt: u32 }   // event, for 070
+pub struct TowerEnterFailed { pub uid: Uid, pub attempt: u32, pub live: Option<u32> }   // for 070
 
 pub fn star_met(cond: &StarCond, moment: Moment, left_time: impl Fn(ChallengeIndex) -> Option<u32>,
     gadget_hp: impl Fn(GroupId, ConfigId) -> Option<f32>) -> bool;   // pure, tested
@@ -614,15 +606,21 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 
 - `enter_level` (official `enterTowerLevelDungeon` and `enterDungeon`): a player standing in a
   tower level keeps that level's `ReturnPoint`, so the next level and a retry both still return
-  to the spire. The old instance is taken off its scene for `check_enter`, which refuses a player
-  already in a dungeon, and put back if the entry is refused. Once in, the old one settles
-  `Cancel` if still running and its timers stop; it goes with its scene. After the entry, the scene's
-  049 `SceneReviseLevel` becomes the level row's `monsterLevel` in place of the dungeon row's
+  to the spire. A player in a transfer is refused `IN_TRANSFER` up front. The old instance is
+  taken off its scene for `check_enter`, which refuses a player already in a dungeon, and put
+  back if the entry is refused; a same-scene retry refused after `create` reset the scene's groups
+  and revise level settles the old one `Cancel` instead. Once in, the old one settles `Cancel`
+  (official settles it when its result is still none) and its timers and countdown stop; a
+  retry's new instance steps off the scene meanwhile, and the old one goes with its scene. Then
+  043's `del_all_buffs` clears the team (official `delAllBuffs` runs before the entry; after it
+  here, so a refused entry keeps the live level's buffs). After the entry, the scene's 049
+  `SceneReviseLevel` becomes the level row's `monsterLevel` in place of the dungeon row's
   `levelRevise`, before its groups load: official `setReviseLevel` overrides it, and the floor's
-  `overrideMonsterLevel` is always one more than `monsterLevel` and nothing reads it. An `Err` emits
-  `TowerEnterFailed`.
-- On each arrival: the plan's team buffs through 043's `add_team_buff` (one the team already
-  holds is not stacked again; official `delAllBuffs` then re-adds), a forced
+  `overrideMonsterLevel` equals chamber 1's `monsterLevel` + 1 and the server never reads it. An
+  `Err` emits `TowerEnterFailed` with `live`, the attempt of a `TowerRun` not yet settled
+  (instance `Created` or `Running`) on the scene the player heads to or stands in.
+- On each arrival: `del_all_buffs`, then the run's team buffs through 043's `add_team_buff`
+  (official `onPostEnterSceneEvent`), a forced
   `TowerLevelStarCondNotify`, and a 1 s game clock timer that re-evaluates live conditions and
   sends the notify when the failed set changes (official `checkStarCondFailAndNotify`, not
   sticky). `cond_data_list` holds each condition's 1-based `star_cond_index` and `is_fail`.
@@ -634,8 +632,14 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
   that is not there fails it.
 - `surrender` settles the running level `Cancel` (official `surrenderTowerProgress`), not
   `Fail(Quit)`.
+- `add_buff` (official `addTowerTeamBuff`) takes a level not yet settled, the player in it or on
+  the way: the buff joins `TowerRun.buffs` and goes on now only once arrived, else at the arrival.
+- On `DungeonSettled` the star timer stops and `del_all_buffs` clears the team, as official
+  `onDungeonSettle` starts.
 - `outcome` evaluates the conditions at settle for 032, which reads it on `DungeonSettled` and
-  hands 070 the met ones; a fail or cancel ignores them.
+  hands 070 the met ones; a fail or cancel ignores them. It and the settle hook skip a scene whose
+  instance is not `Settled`: a retry's cancel of the old instance arrives after the new run took
+  the scene.
 - Not built: mirror levels (Lua `TowerMirrorTeamSetUp`, `TowerMiddleLevelChangeTeamNotify`,
   041's `TeamOverride`) and `TowerCountTimeStatus` (`is_pause`); the immediate check on the
   guarded gadget's damage (the 1 s tick covers it); the cap at the highest monster curve level;
@@ -644,14 +648,11 @@ pub fn outcome(world: &World, scene: Entity) -> Option<TowerOutcome>;
 
 ### Fight statistics
 
-While a tower level runs (`TowerRun` present), each player's `FightStats` counts, per avatar,
-from 043's events: `CreatureDamaged` (dealt by the attacking avatar, taken by a target avatar),
-`CreatureDied` (a `killer_entity` that is an avatar) and `SkillCast` (`burst_casts` when the
-skill is the avatar's energy skill, else `skill_casts`). An attacker that is not an avatar counts
-for the avatar it belongs to through `ChildOf`, else for nobody (agent). `settle` copies them
-into `PlayerStats.fight`; 032 copies that into 070's `TowerSettle`. Other dungeons leave it
-empty. Mist trial fight statistics (official `enableMistTrialStat`) belong to an activity
-dungeon, a stub-only area owned by 062; nothing is built for them here.
+Not built. Official sums per avatar the damage dealt and taken, the kills and the skill and burst
+casts of a tower level; 070's save keeps only the top pairs, so it needs a schema change first.
+`PlayerStats` has no fight field and 032's `TowerSettle` carries none. Mist trial fight
+statistics (official `enableMistTrialStat`) belong to an activity dungeon, a stub-only area owned
+by 062; nothing is built for them here.
 
 ### Errors
 
@@ -684,19 +685,18 @@ Published (mechanism 1, routed by 032): `DungeonStarted { scene, dungeon_id, pla
 `EnterDungeon` content, watcher), `DungeonSettled` (032 `dungeon::on_settled`, then tower and
 activity; 032 reads `tower::outcome` for 070), `DungeonLeft { uid, dungeon_id, reason }`,
 `DungeonStatueClaimed { uid, dungeon_id }` (no consumer yet), `TowerEnterFailed { uid,
-attempt }` (070, when `enter_level` fails), `CandidateTeamStarted { host: Uid }` (071
+attempt, live }` (070, when `enter_level` fails), `CandidateTeamStarted { host: Uid }` (071
 `match_state::on_team_started`, after every successful `DungeonCandidateTeamInviteReq`).
 
 Consumed, same side: `EnteredScene`, `LeftScene`, `AllAvatarsDead`, `ChallengeFinished`,
-`GroupMonstersCleared`, `MonsterDied`; `CreatureDamaged`, `CreatureDied`, `SkillCast` (043) for
-tower fight statistics.
+`GroupMonstersCleared`, `MonsterDied`.
 
 Consumed through the seam, which calls this crate's functions: quest finished (player-quest
 `QuestStateChanged` to `pass_input(world, player, PassInput::QuestFinished)`), `EnterDungeon {
-uid, dungeon_id, point_id }` intent to `enter`, 070's `EnterTowerLevel` (mapped to
-`TowerLevelPlan`) to `enter_level` and `SurrenderTowerLevel` to `surrender`, item effect
-`RelaxDungeonTime` to `relax_time(world, player, seconds)` (moves the time limit end, official
-`relaxTimeRestriction`), the statue claim to `statue::plan` and `apply`.
+uid, dungeon_id, point_id }` intent to `enter`, 070's `EnterTowerLevel` (mapped to `TowerLevelPlan`
+by 032's `TowerEnterLevelReq` handler) to `enter_level` and `SurrenderTowerLevel` to `surrender`,
+item effect `RelaxDungeonTime` to `relax_time(world, player, seconds)` (moves the time limit end,
+official `relaxTimeRestriction`), the statue claim to `statue::plan` and `apply`.
 
 ```rust
 pub fn pass_input(world: &mut World, player: Entity, input: PassInput);
@@ -715,8 +715,8 @@ the candidate team requests: `DungeonCandidateTeamCreateReq`, `DungeonCandidateT
 
 Handled by 032 with this crate's checks: `DungeonEntryInfoReq` (world part:
 `entry::dungeons_at(data, scene_id, point_id) -> Vec<DungeonId>` from the scene point's
-`dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues. `TowerEnterLevelReq` is
-070's.
+`dungeonIds`), `PlayerEnterDungeonReq`, `GadgetInteractReq` on statues, and
+`TowerEnterLevelReq` with 070's checks.
 
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 `PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
@@ -810,12 +810,24 @@ Unit tests:
 - `statue.rs`: `a_statue_cannot_be_claimed_before_success`,
   `a_statue_cannot_be_claimed_twice_by_one_player`,
   `condensed_resin_is_refused_when_the_base_cost_is_not_twenty`.
-- `tower.rs`: `a_left_time_condition_fails_once_the_time_drops_below_it`,
-  `a_paused_tower_timer_does_not_fail_time_conditions`,
-  `stars_are_zero_when_the_level_fails`, `mirror_setup_switches_to_the_other_half`,
-  `a_failed_enter_level_emits_tower_enter_failed`, `surrender_settles_the_level_as_quit`,
-  `tower_fight_stats_count_damage_kills_and_casts_per_avatar`,
-  `a_plain_dungeon_settles_with_empty_fight_stats`.
+- `tower.rs`: `a_live_left_time_reads_the_lower_index_first`,
+  `a_live_left_time_falls_back_to_the_upper_index_then_counts_as_met`,
+  `a_settle_left_time_reads_only_the_lower_index`, `a_gadget_at_exactly_the_percent_still_meets_it`,
+  `never_is_never_met`, `rows_read_their_arguments_as_official`,
+  `a_level_group_monster_spawns_at_its_script_level_plus_the_monster_level`,
+  `the_arrival_replaces_the_team_buffs_with_the_runs`, `the_team_buffs_go_at_the_settle`,
+  `entering_the_next_level_clears_the_team_buffs`,
+  `a_buff_picked_before_the_arrival_is_put_on_at_it`,
+  `the_arrival_sends_every_condition_then_the_tick_only_changes`,
+  `the_notify_numbers_conditions_from_one`,
+  `the_next_level_keeps_the_spire_return_point_and_cancels_the_old_run`,
+  `a_retry_in_the_same_scene_starts_a_fresh_run`,
+  `a_retry_of_a_running_level_settles_the_old_one_as_a_cancel`,
+  `a_refused_entry_tells_070_and_leaves_the_old_run_running`,
+  `an_entry_during_the_transfer_names_the_level_on_the_way`,
+  `a_retry_refused_after_the_scene_reset_cancels_the_old_level`,
+  `surrender_settles_the_level_as_a_cancel`, `surrender_off_a_tower_level_is_refused`,
+  `a_finished_challenge_freezes_its_left_time_for_the_settle`, `outcome_is_none_off_a_tower_level`.
 - `persistent.rs`: `persistent_state_round_trips_through_its_entry`,
   `a_guest_keeps_persistent_dungeons_dormant` (scope check),
   `a_persistent_subtype_scene_makes_a_persistent_dungeon`,
@@ -1045,3 +1057,11 @@ None.
   monsters at Lv. 1. `create` now puts 049's `SceneReviseLevel` with the row's `levelRevise` on
   every dungeon scene, as official `DungeonScene`, so 5008's script level 1 monsters spawn at 47;
   a tower level overrides it with its `monsterLevel`.
+- [11-21-2026] (04:12:34) Tower review fixes, from official 3.4 `PlayerTowerComp`: 043's new
+  `del_all_buffs` clears the team on a level's entry, on each arrival before the run's buffs go on
+  again, and at settle, so a blessing no longer outlives the Abyss; `TowerEnterFailed` names the
+  attempt still live and an entry during a transfer is refused `IN_TRANSFER`; `add_buff` keeps a
+  pick made on the way for the arrival; a same-scene retry of a running level settles the old one
+  `Cancel`, and one refused after the scene reset cancels it; `outcome` and the settle hook skip a
+  scene no longer `Settled`. Plan text: fight statistics marked not built, the tower test list
+  replaced with the built tests, the floor override worded as chamber 1's `monsterLevel` + 1.
