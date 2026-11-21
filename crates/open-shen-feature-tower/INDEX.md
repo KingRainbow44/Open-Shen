@@ -69,8 +69,8 @@ record handbook.
     the next floor, and the Abyss menu shows it open.
   - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the
     chamber can be entered again with the same teams.
-- `src/team.rs`: `order_teams`, `check_teams` and `TowerTeamSelectReq` (3 second throttle, run
-  restarted at level 1).
+- `src/team.rs`: `order_teams`, `check_teams` and `TowerTeamSelectReq` (3 second throttle,
+  `IS_IN_DUNGEON` while a level runs, run restarted at level 1).
   - [ ] **In-game:** pick two teams for floor 9; the selection is accepted. Picking the same
     character in both teams is refused by the client or the server.
 - `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff
