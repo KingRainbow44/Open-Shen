@@ -13,7 +13,10 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   `HomePlantCompBin`, `HomeLimitedShopCompBin`, `HomePictureFrameCompBin`) and `schema.lock`.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
-  and `apply` (store, plant and frame sync, shop refresh, respawn, `HomeArrangementChanged`).
+  and `apply` (store, room change on a new main house, plant and frame sync, shop refresh,
+  respawn, `HomeArrangementChanged`).
+  - [ ] **In-game:** swap the main house for another house piece and save; walking through its
+    door loads the new house's interior with its default furniture.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
@@ -36,7 +39,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   frame requests, and `notify_after_init` (plant then picture frame notify).
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
-  numbered module wide), `choose_first_module`, `change_module` (old scenes despawned once empty).
+  numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
+  despawned once empty).
   - [ ] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
     realm loads with the default furniture and the teapot spirit stands at its spot.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,
@@ -52,7 +56,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   `spawn_root`, `level_up`, `add_home_exp`, `restore_home`.
   - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
-- `src/scenes.rs`: `LiveScenes`, `spawn_live`, `jump`, `transfer`, the exterior born point.
+- `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,
+  `transfer`, the exterior born point.
   - [ ] **In-game:** walk through the main house door; the interior loads, and walking out
     returns to the door outside.
 - `src/shop.rs`: `HomeLimitedShop`, `HomeWeekClock`, `HomeShopPools`, `shop_time`,
@@ -63,14 +68,18 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
     both, and a visitor cannot open it before Saturday 04:00.
   - [ ] **In-game:** stay in the realm across the shop's Friday 04:00 opening; the merchant
     appears without leaving the realm, and is gone after the Monday 04:00 close.
+  - [ ] **In-game:** on a Saturday, enter the realm for the first time that week, then change
+    the realm layout; the merchant stands in the realm both times.
 - `src/spawn.rs`: `HomeSpawned`, `respawn` (companions, animals, teapot spirit, merchant).
   - [ ] **In-game:** place a companion in the realm and an animal; both appear at their positions
     for the owner and for a visiting friend.
 - `src/testing.rs`: Home tables, arrangements and a bare home world for unit tests.
-- `src/validate.rs`: `ArrangementFacts`, `validate` in official order, `furniture_needed`,
-  `block_load_cost`.
+- `src/validate.rs`: `ArrangementFacts`, `validate` in official order (with the scene table for
+  the main house's room), `furniture_needed`, `block_load_cost`.
   - [ ] **In-game:** try to place more of one piece than owned; the client shows the shortage and
     the server refuses the save without changing the realm.
+  - [ ] **In-game:** place a second copy of a furnishing limited to one per realm; the server
+    refuses the save.
 - `src/visitors.rs`: `HomeRole`, `HomeAction`, `require`, `admission`, `kick`, `on_owner_leave`,
   the visitor enter and leave announcements.
   - [ ] **In-game:** with a friend visiting, the owner logs out; the friend stays in the realm and
