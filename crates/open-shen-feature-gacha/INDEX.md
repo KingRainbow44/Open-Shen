@@ -13,8 +13,8 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
 - `proto/save.proto`: Save messages `GachaCompBin` and `GachaRecordBin`; pinned by
   `proto/schema.lock`.
 - `proto/store.proto`: `BannerOverridesBin`, a `GachaBanner` calendar entry's payload.
-- `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws included, so a
-  loaded banner always finishes a pull), `BannerEntry`, `BannerCond` (3.4 level and quest
+- `src/banner.rs`: `Banner`, `BannerSet` (rows validated once per world, draws and guarantee
+  rarities included, so a loaded banner always finishes a pull), `BannerEntry`, `BannerCond` (3.4 level and quest
   condition codes), `BannerOverrides`, `BannerWindows`, `RawBannerEntry` and
   `apply_banner_windows`.
   - [ ] **In-game:** add an operator entry for a seeded banner, then open the wish menu; the
@@ -24,8 +24,8 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
     with the new end date.
 - `src/handlers.rs`: `GetGachaInfoReq` (`GachaInfo` with the `{schedule}`, `{type}` and `{banner}`
   url placeholders filled in), `GachaWishReq`, the open banner lookup, the times limit and
-  `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule; a wish
-  no longer up is cleared).
+  `record_for` (a wish-2 banner refreshes the shared record against the open 301 schedule and
+  rolls with its guarantee rules; a wish no longer up is cleared).
   - [ ] **In-game:** on a weapon banner, set a wish item in the epitomized path dialog; reopening
     the dialog shows the chosen item and its fate points.
 - `src/history.rs`: The `AppendGachaRecords` and `IssueAuthkey` intents, `GetAuthkeyReq` and

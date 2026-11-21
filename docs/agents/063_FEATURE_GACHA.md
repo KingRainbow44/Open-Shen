@@ -220,7 +220,8 @@ next `GetGachaInfoReq` without a restart; a wish already checked against the old
 Validation of rows at load, each failure dropping the banner with `warn!`: the prob rule exists
 and every rarity row sums to at most 10000 before the remainder rule; every pool item exists in
 the item tables; every up item is in the pool with the up config's rarity; no guarantee rule id is
-listed twice; and every rarity can finish a pull: no up list is empty, each rarity has a pool item
+listed twice; every guarantee rule's rarity is a rarity of the prob rule; and every rarity can
+finish a pull: no up list is empty, each rarity has a pool item
 outside its up list, no item type's items outside the up list all weigh 0, and no item type's
 weights sum past `u32::MAX`. Overridden up lists go through the same draw checks, so a loaded
 banner never answers a wish `GACHA_INAVAILABLE` at random. With these checks a loaded banner
@@ -274,7 +275,7 @@ pub enum UpResult { NoUp, Won, Lost, Guaranteed, Wished, Radiance }
 /// `below(n)` returns a uniform value in `0..n`; callers pass `|n| rng.below(n)` (020).
 pub fn roll_one(t: &RollTables, pity: &mut PityState, below: &mut dyn FnMut(u32) -> u32)
     -> Result<Pulled, RollError>;
-pub(crate) fn chance(row: &ProbRow<impl Copy>, since: u32) -> u32;
+pub(crate) fn chance(row: &ProbRow<impl Copy>, times: u32) -> u32;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum RollError {
@@ -293,8 +294,12 @@ As built, `ProbRow`, `UpConfig`, `GuaranteeRule` and `RadianceRule` are aliases 
 `GachaProbRow`, `GachaUpRow`, `GachaGuaranteeRow` and `GachaRadianceRow`, so the overlay rows feed
 `RollTables` without a copy (agent). An empty item type is a pool type whose weights sum to 0.
 
-`chance(row, n) = row.base + row.inc * (n - row.start)` when `n > row.start`, else `row.base`
-(official: `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`).
+`chance(row, times) = row.base + row.inc * (times - row.start)` when `times > row.start`, else
+`row.base` (official: `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`). Official
+`times` is `total_gacha_times - last + 2`, read before the pull counts, so on the k-th pull since
+the last drop of that rarity or item type it is k + 1: the walks pass the counter after step 1's
+increment plus one. The raised chance starts on the pull numbered `start`, so the published
+character rates need `start` 74 and 9, the weapon rates 63 and 8.
 
 `roll_one`:
 
@@ -304,7 +309,8 @@ As built, `ProbRow`, `UpConfig`, `GuaranteeRule` and `RadianceRule` are aliases 
    every pull, not only on pulls of that rarity.
 2. Rarity: if a guarantee rule fires (`SpecifiedCount` when `total == count`, `LoopCount` when
    its counter reaches `count`, `NCount` when its counter reaches `count` without that rarity),
-   take its rarity. Otherwise walk `rarities` in order, each taking `min(chance, 10000 - sum)`;
+   take its rarity. Otherwise walk `rarities` in order, each taking
+   `min(chance(row, since_rarity + 1), 10000 - sum)`;
    the last row takes `10000 - sum` whatever its own chance (official: "total_prob is not 10000"
    is an error, the last type absorbs the rest). Draw `r = below(10000)` and pick by cumulative
    ranges.
@@ -317,7 +323,7 @@ As built, `ProbRow`, `UpConfig`, `GuaranteeRule` and `RadianceRule` are aliases 
    item is the wish item; on `Won`, `Guaranteed` or `Radiance` one of `up.items` by `below(len)`;
    then go to 6.
 5. Item type, on `NoUp` and `Lost`: among the rarity's item types that have pool items other than
-   up items, by the same chance walk over `since_item_type`. Then one pool item of that type, excluding up items, by pool weight with
+   up items, by the same chance walk over `since_item_type + 1`. Then one pool item of that type, excluding up items, by pool weight with
    `below(total_weight)`. If no non-up item exists, a `Lost` falls back to the up list (agent).
 6. `since_item_type[pulled item type]` to 0 whatever the outcome (official
    `updateLastItemTypeGachaTimes` for every dropped item).
@@ -372,8 +378,10 @@ and when the schedule id differs from `record.schedule_id` the record switches t
 `schedule_total = 0`, guarantee counters of rules with `ScheduleChange` reset, the wish cleared
 for weapon types (agent; the official clears it with the schedule). A wish-2 (400) banner reads
 the shared 301 record refreshed against the open character event (301) banner's schedule and
-rules instead of its own, and leaves it as it is while no 301 banner is open (official
-`findAvatarGachaRecordBySpecial`), so alternating between the two keeps the 301 counters. A wish
+rules instead of its own, and rolls with that 301 banner's guarantee rules, as official walks the
+record's own `gacha_guarantee_map`. While no 301 banner is open it leaves the record as it is
+(official `findAvatarGachaRecordBySpecial`) and rolls with its own rules whose ids the record
+already counts (agent). Alternating between the two keeps the 301 counters. A wish
 whose item is not among the reading banner's five-star up items (an operator re-set the entry's
 `up5` override) is cleared. `random` starts as a
 `WorldRng` value on `PlayerPhase::Spawned` and changes after every accepted wish.
@@ -569,7 +577,7 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
   "guarantees": [], "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
   "recordUrl": "", "probUrl": "" }
 { "poolId": 1001, "itemId": 10000089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
-{ "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 73, "inc": 600 } ],
+{ "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 74, "inc": 600 } ],
   "itemTypes": [ { "key": "GACHA_ITEM_AVATAR_S5", "base": 10000, "start": 0, "inc": 0 } ],
   "radiance": { "chanceByStreak": [], "source": "Recovered" } }
 { "id": 1, "itemType": "GACHA_ITEM_AVATAR_S5", "outcome": "Maxed",
@@ -578,7 +586,8 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
 
 A banner's `guarantees` entry is `{ "id": 1, "kind": "GACHA_GUARANTEE_N_COUNT", "count": 10,
 "rarity": "GACHA_ITEM_PARENT_S4", "reset": "GACHA_GUARANTEE_RESET_ACTIVITY_CHANGE" }`, `id` the
-official `gacha_rule_id` the pity counter follows across banners and reruns, kinds
+official `gacha_rule_id` the pity counter follows across banners and reruns (how to number them:
+`079#gacha-banners-and-pools`), kinds
 `SPECIFIED_COUNT`, `LOOP_COUNT` and `N_COUNT` and resets `NONE` and `ACTIVITY_CHANGE` under their
 official `GACHA_GUARANTEE_` names. A `GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
 `Maxed`, or absent for every outcome (agent). All four files are optional: a pack without them
@@ -751,3 +760,9 @@ None.
   whose draws cannot finish are dropped at load; a promotional-share test pins the radiance table.
   The game now registers `PLUGIN` behind the `feature-gacha` Cargo feature and runs both intents,
   and sdk serves the history page; the calendar glue and the chronicled wish stay open tasks.
+- [11-21-2026] (00:46:15) Second review fixes: the chance walks pass official `times`
+  (pulls since the last drop plus one), so the fixture start counts moved up by one; a wish-2
+  pull rolls with the open 301 banner's guarantee rules; a banner whose guarantee names a rarity
+  its prob rule never draws is dropped at load; 079 says how to number guarantee rule ids. The
+  executor checks for `AppendGachaRecords` and `IssueAuthkey` in the game's seam test wait for
+  the merge of main.
