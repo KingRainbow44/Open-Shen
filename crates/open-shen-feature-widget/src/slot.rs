@@ -146,13 +146,17 @@ pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -
     Retcode::SUCC
 }
 
-/// Official `WidgetAbilityGroupGenerator::onAttachAvatar` and `onDetachAvatar`.
+/// Official `WidgetAbilityGroupGenerator::onAttachAvatar`, which the weather wizard inherits.
 fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
     if change.tag != SlotTag::AttachAvatar {
         return None;
     }
     let config = WidgetConfig::find(data, change.material)?;
-    if config.kind != Some(WidgetKind::AbilityGroupGenerator) {
+    let generates = matches!(
+        config.kind,
+        Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
+    );
+    if !generates {
         return None;
     }
 
@@ -313,13 +317,15 @@ mod tests {
         let mut harness = Harness::new();
         harness.give(SEELIE, 1);
         harness.give(BOTH_SLOTS, 1);
+        harness.give(WEATHER_WIZARD, 1);
         let mut set = |material, op| {
             set_slot_req(&mut harness.world, harness.player, &req(material, op));
         };
 
         set(SEELIE, WidgetSlotOp::ATTACH);
         set(BOTH_SLOTS, WidgetSlotOp::ATTACH);
-        set(BOTH_SLOTS, WidgetSlotOp::DETACH);
+        set(WEATHER_WIZARD, WidgetSlotOp::ATTACH);
+        set(WEATHER_WIZARD, WidgetSlotOp::DETACH);
 
         let scope = AbilityScope::Team;
         let attach = |group: &str| WidgetEffect::AttachAbility {
@@ -337,6 +343,8 @@ mod tests {
                 detach(SEELIE_ABILITY),
                 attach(BOTH_SLOTS_ABILITY),
                 detach(BOTH_SLOTS_ABILITY),
+                attach(WEATHER_WIZARD_ABILITY),
+                detach(WEATHER_WIZARD_ABILITY),
             ]
         );
         let detached = harness.sent_of::<WidgetSlotChangeNotify>();

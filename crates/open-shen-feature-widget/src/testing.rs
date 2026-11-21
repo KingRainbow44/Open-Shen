@@ -38,6 +38,7 @@ pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
 pub(crate) const BUFF: u32 = 600202;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
+pub(crate) const WEATHER_WIZARD_ABILITY: &str = "DynamicAbility_Toys_WeatherWizard";
 pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
 /// A material with no widget row.
 pub(crate) const PLAIN: ItemId = ItemId(101001);
@@ -127,6 +128,8 @@ fn widget_tables() -> WidgetTables {
     };
     let weather_wizard = WidgetRow {
         shield_max: 3,
+        ability_group_name: WEATHER_WIZARD_ABILITY.to_owned(),
+        is_team: true,
         ..row(
             WEATHER_WIZARD,
             "ConfigWidgetWeatherWizard",
