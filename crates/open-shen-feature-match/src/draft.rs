@@ -25,10 +25,12 @@ pub enum DraftExec {
 }
 
 impl DraftExec {
-    pub fn of(exec: &str) -> Self {
-        match exec {
-            "DRAFT_EXEC_GALLERY" => Self::Gallery,
-            "DRAFT_EXEC_AUTOSTART_GALLERY" => Self::AutostartGallery,
+    /// Official `checkDraftExec` sends an island party autostart through the activity's checks.
+    pub fn of(row: &DraftRow) -> Self {
+        match (row.exec.as_str(), row.exec_sub_type.as_str()) {
+            ("DRAFT_EXEC_GALLERY", _) => Self::Gallery,
+            ("DRAFT_EXEC_AUTOSTART_GALLERY", "DRAFT_EXEC_SUB_ISLAND_PARTY") => Self::Activity,
+            ("DRAFT_EXEC_AUTOSTART_GALLERY", _) => Self::AutostartGallery,
             _ => Self::Activity,
         }
     }
@@ -74,7 +76,7 @@ pub fn check_owner_start(
         return Err(Retcode::DRAFT_HAS_ACTIVE_DRAFT.into());
     }
     let row = row(world, draft_id).ok_or(Retcode::FAIL)?;
-    if DraftExec::of(&row.exec) == DraftExec::Activity {
+    if DraftExec::of(row) == DraftExec::Activity {
         return Err(Retcode::ACTIVITY_CLOSE.into());
     }
     let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
@@ -215,7 +217,7 @@ pub fn guest_reply(
     Retcode::SUCC
 }
 
-/// Both rounds report once every guest answered or the deadline passed.
+/// Each round reports once every guest answered or the deadline passed.
 pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcome) {
     let Some(invite) = invite::finish(world, owner) else {
         return;
@@ -232,8 +234,11 @@ pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcom
                 ..DraftInviteResultNotify::default()
             };
             send(world, to.clone(), result);
-            if is_all_agree {
-                twice_confirm(world, owner, draft_id, invite.flow);
+            let twice = row(world, draft_id).is_some_and(|row| row.need_twice_confirm);
+            match (is_all_agree, twice) {
+                (true, true) => twice_confirm(world, owner, draft_id, invite.flow),
+                (true, false) => run_exec(world, draft_id, invite.flow),
+                (false, _) => {}
             }
         }
         Stage::TwiceConfirm => {
@@ -281,7 +286,7 @@ fn run_exec(world: &mut World, draft_id: u32, flow: InviteFlow) {
     let exec = RunDraftExec {
         host: flow.owner,
         draft_id,
-        exec: DraftExec::of(&row.exec),
+        exec: DraftExec::of(row),
         param: row.param,
         players: players.collect(),
         positions: row.transfer_config.clone(),
@@ -458,15 +463,62 @@ mod tests {
     }
 
     #[test]
+    fn an_island_party_autostart_gallery_is_refused_as_closed() {
+        let mut harness = Harness::host_with_guest();
+
+        let rsp = start_draft(&mut harness, ISLAND_PARTY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
+    }
+
+    #[test]
+    fn a_draft_without_a_second_round_runs_once_the_invite_is_agreed() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, ONE_ROUND_DRAFT);
+        harness.sent();
+
+        let guest = harness.guest;
+        let agree = MatchReply::Agree;
+        guest_reply(
+            &mut harness.world,
+            guest,
+            ONE_ROUND_DRAFT,
+            Stage::Invite,
+            agree,
+        );
+        harness.settle();
+
+        let sent = harness.sent();
+        assert!(
+            DraftInviteResultNotify::try_from(sent[1].clone())
+                .unwrap()
+                .is_all_agree
+        );
+        assert_eq!(sent.len(), 2);
+        let drafts = harness.captured().drafts;
+        assert_eq!(drafts[0].players, [HOST, GUEST]);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
     fn only_the_gallery_execs_are_run_here() {
-        assert_eq!(DraftExec::of("DRAFT_EXEC_GALLERY"), DraftExec::Gallery);
-        assert_eq!(
-            DraftExec::of("DRAFT_EXEC_AUTOSTART_GALLERY"),
-            DraftExec::AutostartGallery
+        let row = |exec: &str, exec_sub_type: &str| DraftRow {
+            exec: exec.to_owned(),
+            exec_sub_type: exec_sub_type.to_owned(),
+            ..DraftRow::default()
+        };
+
+        let gallery = DraftExec::of(&row("DRAFT_EXEC_GALLERY", ""));
+        let autostart = DraftExec::of(&row("DRAFT_EXEC_AUTOSTART_GALLERY", ""));
+        let island = row(
+            "DRAFT_EXEC_AUTOSTART_GALLERY",
+            "DRAFT_EXEC_SUB_ISLAND_PARTY",
         );
-        assert_eq!(
-            DraftExec::of("DRAFT_EXEC_BRICK_BREAKER"),
-            DraftExec::Activity
-        );
+        let brick_breaker = DraftExec::of(&row("DRAFT_EXEC_BRICK_BREAKER", ""));
+
+        assert_eq!(gallery, DraftExec::Gallery);
+        assert_eq!(autostart, DraftExec::AutostartGallery);
+        assert_eq!(DraftExec::of(&island), DraftExec::Activity);
+        assert_eq!(brick_breaker, DraftExec::Activity);
     }
 }

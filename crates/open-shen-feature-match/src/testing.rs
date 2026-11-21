@@ -41,6 +41,8 @@ pub(crate) const GENERAL: u32 = 7;
 pub(crate) const ACTIVITY_MATCH: u32 = 8;
 pub(crate) const GALLERY_DRAFT: u32 = 1001;
 pub(crate) const ACTIVITY_DRAFT: u32 = 2001;
+pub(crate) const ONE_ROUND_DRAFT: u32 = 4001;
+pub(crate) const ISLAND_PARTY_DRAFT: u32 = 5001;
 
 #[derive(Resource, Default)]
 pub(crate) struct Captured {
@@ -133,9 +135,19 @@ fn dungeon_tables() -> DungeonTables {
     };
     let punishes = [(1, 60), (2, 180), (3, 1800)]
         .map(|(times, punish_secs)| MatchPunishRow { times, punish_secs });
+    let one_round = DraftRow {
+        need_twice_confirm: false,
+        ..draft(ONE_ROUND_DRAFT, "DRAFT_EXEC_GALLERY")
+    };
+    let island_party = DraftRow {
+        exec_sub_type: "DRAFT_EXEC_SUB_ISLAND_PARTY".to_owned(),
+        ..draft(ISLAND_PARTY_DRAFT, "DRAFT_EXEC_AUTOSTART_GALLERY")
+    };
     let drafts = vec![
         draft(GALLERY_DRAFT, "DRAFT_EXEC_GALLERY"),
         draft(ACTIVITY_DRAFT, "DRAFT_EXEC_BRICK_BREAKER"),
+        one_round,
+        island_party,
     ];
     DungeonTables {
         dungeons: Table::from_rows("dungeons", dungeons).unwrap(),

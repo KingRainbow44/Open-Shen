@@ -24,7 +24,7 @@ fn the_7_2_punish_table_bans_a_first_refusal_for_a_minute() {
 }
 
 #[test]
-fn the_7_2_drafts_run_seventeen_galleries_and_the_rest_are_activities() {
+fn the_7_2_drafts_run_eleven_galleries_and_the_rest_are_activities() {
     let Some(data) = real_pack(&[Area::Dungeon]) else {
         return;
     };
@@ -32,11 +32,12 @@ fn the_7_2_drafts_run_seventeen_galleries_and_the_rest_are_activities() {
 
     let galleries = drafts
         .iter()
-        .filter(|row| DraftExec::of(&row.exec) != DraftExec::Activity)
+        .filter(|row| DraftExec::of(row) != DraftExec::Activity)
         .count();
-    assert_eq!((drafts.len(), galleries), (148, 17));
+    assert_eq!((drafts.len(), galleries), (148, 11));
     let first = drafts.get(1001).unwrap();
-    assert_eq!(DraftExec::of(&first.exec), DraftExec::Gallery);
+    assert_eq!(DraftExec::of(first), DraftExec::Gallery);
+    assert!(first.need_twice_confirm && !drafts.get(4001).unwrap().need_twice_confirm);
     assert_eq!((first.min_player_count, first.confirm_secs), (2, 20));
     assert_eq!(first.transfer_config.len(), 4);
     assert!(
