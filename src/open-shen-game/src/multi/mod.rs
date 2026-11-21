@@ -1,6 +1,10 @@
 //! The game's side of multi: `ServerCalls`, multi's pushes, the mail, social and calendar glue.
 
-#[cfg(any(feature = "feature-gacha", feature = "feature-shop"))]
+#[cfg(any(
+    feature = "feature-activity",
+    feature = "feature-gacha",
+    feature = "feature-shop"
+))]
 pub(crate) mod calendar;
 pub(crate) mod mail;
 pub(crate) mod mailbox;

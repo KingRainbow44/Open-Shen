@@ -16,7 +16,7 @@ The game server: world tasks, login and save, offline operations.
   - [ ] **In-game:** as a guest, join another player's world, leave, return to your own world; a
     chest you opened in your world before joining is still opened.
 - `src/builder.rs`: `GameBuilder` (`new`, `stock`, `add`, `without`, `command`, `offline_op`,
-  `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
+  `activity_kind`, `build`), `stock_plugins`, the core pair, `BuildError`; the game's own plugins and `game-seam`
   register last, the stock offline op handlers are `GrantItems`, `AuditResult` and
   `ChargeBack`, and the stock commands come before the builder's own; `game-coop` registers
   between login and the seam.
@@ -52,8 +52,9 @@ The game server: world tasks, login and save, offline operations.
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
   `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
-  partition lookup and the region partition (`mod.rs`), with feature-gacha or feature-shop the
-  region calendar (`calendar.rs`: `activity.global.get` split by kind, the `GachaBanner` entries
+  partition lookup and the region partition (`mod.rs`), with feature-activity, feature-gacha or
+  feature-shop the region calendar (`calendar.rs`: `activity.global.get` split by kind, the
+  `Activity` entries applied through `apply_calendar`, the `GachaBanner` entries
   applied through `apply_banner_windows` and the `BattlePassSeason` entries through
   `apply_battle_pass_windows` in each new world and on each spawn, retried with backoff until it
   lands, and, on `activity.changed`, fetched once and applied in each world of a player here),
@@ -102,8 +103,8 @@ The game server: world tasks, login and save, offline operations.
   `[game.coop]`, login's `AutoBorn` from `[game.debug]`, `SceneLayouts`, `VisionTable`,
   `GroupScripts` (with every scene's `SceneDummyPoints`, a broken dummy point file refusing the
   start, and world-group's `OverlayGroups` when built), world-group's `RefreshZone` from
-  `[game.daily] utc_offset_minutes`, the process's one `QuestExecFailures` cloned into every
-  world), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
+  `[game.daily] utc_offset_minutes`, the process's one `QuestExecFailures` and, with
+  `feature-activity`, the builder's one `ActivityKinds` cloned into every world), `pack_areas` (`Area::ALL`, plus `Area::WorldSpawns` with `world_spawns` on),
   `vision_table` from the pack's vision overlay (the seed rows, with a warning, when it is
   missing), `scene_layouts` from the pack's scene meta scripts (any broken one refuses the start),
   `require_main_scene` (no scene 3 layout refuses it too), `member_levels` and `group_scripts`

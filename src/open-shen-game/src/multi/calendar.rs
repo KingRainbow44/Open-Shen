@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use open_shen_common::proto::CalendarEntryBin;
 use open_shen_ecs::prelude::{Resource, World};
+#[cfg(feature = "feature-activity")]
+use open_shen_feature_activity::{ActivityCalendar, RawActivityEntry, apply_calendar};
 #[cfg(feature = "feature-gacha")]
 use open_shen_feature_gacha::{BannerWindows, RawBannerEntry, apply_banner_windows};
 #[cfg(feature = "feature-shop")]
@@ -21,6 +23,8 @@ use super::ServerCalls;
 use crate::runtime::defer;
 
 /// Multi's `CalendarKind` codes; a test pins them to multi's enum.
+#[cfg(feature = "feature-activity")]
+const ACTIVITY_KIND: u32 = 1;
 #[cfg(feature = "feature-gacha")]
 const GACHA_BANNER_KIND: u32 = 2;
 #[cfg(feature = "feature-shop")]
@@ -37,6 +41,8 @@ struct CalendarFetch(CancellationToken);
 #[derive(Clone, Debug)]
 pub(crate) struct Calendar {
     pub(crate) revision: u64,
+    #[cfg(feature = "feature-activity")]
+    pub(crate) activities: Vec<RawActivityEntry>,
     #[cfg(feature = "feature-gacha")]
     pub(crate) banners: Vec<RawBannerEntry>,
     #[cfg(feature = "feature-shop")]
@@ -47,6 +53,8 @@ pub(crate) struct Calendar {
 pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
     let mut calendar = Calendar {
         revision: rsp.revision,
+        #[cfg(feature = "feature-activity")]
+        activities: Vec::new(),
         #[cfg(feature = "feature-gacha")]
         banners: Vec::new(),
         #[cfg(feature = "feature-shop")]
@@ -54,6 +62,8 @@ pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
     };
     for entry in rsp.entries {
         match entry.kind {
+            #[cfg(feature = "feature-activity")]
+            ACTIVITY_KIND => calendar.activities.push(raw_activity(entry)),
             #[cfg(feature = "feature-gacha")]
             GACHA_BANNER_KIND => calendar.banners.push(raw_banner(entry)),
             #[cfg(feature = "feature-shop")]
@@ -63,6 +73,19 @@ pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
     }
 
     calendar
+}
+
+#[cfg(feature = "feature-activity")]
+fn raw_activity(entry: CalendarEntryBin) -> RawActivityEntry {
+    let conditions = entry.conditions.into_iter();
+    RawActivityEntry {
+        id: entry.id,
+        ref_id: entry.ref_id,
+        begin: UnixMillis(entry.begin_ms),
+        end: UnixMillis(entry.end_ms),
+        conditions: conditions.map(|cond| (cond.kind, cond.params)).collect(),
+        payload: entry.payload,
+    }
 }
 
 #[cfg(feature = "feature-gacha")]
@@ -106,6 +129,10 @@ pub(crate) async fn fetch(broker: &Broker, context: &Context) -> Result<Calendar
 
 /// A world without an owner's plugin holds none of its windows and skips that kind.
 pub(crate) fn apply(world: &mut World, calendar: Calendar) {
+    #[cfg(feature = "feature-activity")]
+    if world.contains_resource::<ActivityCalendar>() {
+        apply_calendar(world, calendar.revision, calendar.activities);
+    }
     #[cfg(feature = "feature-gacha")]
     if world.contains_resource::<BannerWindows>() {
         apply_banner_windows(world, calendar.revision, calendar.banners);
@@ -187,7 +214,7 @@ pub(crate) fn refresh(world: &mut World) {
 mod tests {
     use std::future::pending;
 
-    #[cfg(feature = "feature-gacha")]
+    #[cfg(any(feature = "feature-activity", feature = "feature-gacha"))]
     use open_shen_common::proto::EntryConditionBin;
     use open_shen_transport::{Delivery, QueueGroup, Request, Service, ServiceKind};
     use tokio::time::Instant;
@@ -254,6 +281,42 @@ mod tests {
         };
         assert_eq!(calendar.revision, 4);
         assert_eq!(calendar.banners, [expected]);
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn the_activity_kind_matches_multi_s_calendar_kind() {
+        let multi = include_str!("../../../open-shen-multi/src/activity/calendar.rs");
+
+        assert!(multi.contains(&format!("Activity = {ACTIVITY_KIND},")));
+    }
+
+    #[cfg(feature = "feature-activity")]
+    #[test]
+    fn activity_entries_go_to_the_activity_crate() {
+        let mut activity = entry(ACTIVITY_KIND, 5072);
+        activity.conditions = vec![EntryConditionBin {
+            kind: 14,
+            params: vec![40],
+            ..EntryConditionBin::default()
+        }];
+        let rsp = GetGlobalActivityRsp {
+            revision: 4,
+            entries: vec![activity, entry(2, 7), entry(3, 9)],
+            ..GetGlobalActivityRsp::default()
+        };
+
+        let calendar = split(rsp);
+
+        let expected = RawActivityEntry {
+            id: 5072,
+            ref_id: 6072,
+            begin: UnixMillis(100),
+            end: UnixMillis(200),
+            conditions: vec![(14, vec![40])],
+            payload: Vec::new(),
+        };
+        assert_eq!(calendar.activities, [expected]);
     }
 
     #[cfg(feature = "feature-gacha")]
