@@ -17,7 +17,7 @@ use crate::handlers::{find_open, record_for, store_record, times_limit};
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, UpResult, roll_one};
 use crate::state::GachaState;
-use crate::types::{GachaItemType, GachaType};
+use crate::types::{GachaItemType, GachaType, PityKey};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
@@ -119,7 +119,7 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
 
     let append = AppendGachaRecords {
         uid: ctx.uid,
-        gacha_type: banner.gacha_type(),
+        gacha_type: PityKey::of(banner.gacha_type()).0,
         schedule_id: banner.schedule_id,
         at: world.resource::<WallClock>().now(),
         items: pulls.iter().map(|pulled| pulled.item).collect(),
@@ -374,6 +374,18 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::GACHA_INVALID_TIMES.0);
         assert_eq!(harness.count(FATE), 1);
+    }
+
+    #[test]
+    fn a_wish_2_pull_is_recorded_under_the_character_event_type() {
+        let mut harness = Harness::new(SPECIAL);
+        harness.give(FATE, 1);
+
+        pull(&mut harness, SCHEDULE, 400, 1);
+
+        let appends = harness.appends();
+        assert_eq!(appends[0].gacha_type, GachaType::ActivityAvatar);
+        assert_eq!(appends[0].schedule_id, SCHEDULE);
     }
 
     #[test]

@@ -53,6 +53,8 @@ pub(crate) fn constellation(avatar: ItemId) -> ItemId {
 
 /// The character event banner, published rates and fan-made radiance.
 pub(crate) const CHARACTER: u32 = 1001;
+/// Character event wish-2, sharing `CHARACTER`'s pity and guarantee rule.
+pub(crate) const SPECIAL: u32 = 1002;
 pub(crate) const NEWBIE: u32 = 1004;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
@@ -203,6 +205,11 @@ fn gacha_tables() -> GachaTables {
         display_up5: vec![PROMO],
         ..banner(CHARACTER, GachaType::ActivityAvatar, 1, 1)
     };
+    let special = GachaBannerRow {
+        id: SPECIAL,
+        gacha_type: GachaType::SpecialActivityAvatar,
+        ..character.clone()
+    };
     let weapon = GachaBannerRow {
         up: vec![up(Rarity::S5, 7500, &WEAPON_UP)],
         wish_max_progress: 1,
@@ -218,6 +225,7 @@ fn gacha_tables() -> GachaTables {
     };
     let banners = vec![
         character,
+        special,
         banner(NEWBIE, GachaType::Newbie, 1, 1),
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),
