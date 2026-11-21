@@ -257,6 +257,15 @@ pub(crate) fn stop(world: &mut World, player: Entity, reason: MatchReason) {
     set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
 }
 
+/// A match ended by a join or a formed team: `Idle`, no stop, closed again unless a card game.
+pub(crate) fn finish_matched(world: &mut World, player: Entity, target: MatchTarget) {
+    join::stop_sync(world, player);
+    world.entity_mut(player).insert(MatchState::Idle);
+    if !matches!(target, MatchTarget::Gcg { .. }) {
+        set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
+    }
+}
+
 pub(crate) fn set_enter_setting(world: &mut World, player: Entity, setting: MpSettingType) {
     set_prop(
         world,

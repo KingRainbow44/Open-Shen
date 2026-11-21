@@ -185,8 +185,7 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
 
 /// The guest agreed and its host took it: the guest's match ends with the move to the host.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
-    join::stop_sync(world, player);
-    world.entity_mut(player).insert(MatchState::Idle);
+    match_state::finish_matched(world, player, target);
 
     let result = PlayerMatchAgreedResultNotify {
         target_uid: host.0,
@@ -367,8 +366,7 @@ fn ban(world: &mut World, player: Entity, match_id: u32) {
 /// A team that all agreed: the general play starts through the seam; a card game's duel
 /// comes from multi.
 fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, members: Vec<Uid>) {
-    join::stop_sync(world, player);
-    world.entity_mut(player).insert(MatchState::Idle);
+    match_state::finish_matched(world, player, target);
 
     let result = PlayerMatchAgreedResultNotify {
         match_type: target.match_type(),
@@ -388,7 +386,7 @@ fn formed(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, memb
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::{MatchReason, MatchType, PlayerMatchStopNotify};
+    use open_shen_proto::game::{MatchReason, MatchType, MpSettingType, PlayerMatchStopNotify};
 
     use super::*;
     use crate::join::{PreApproveGuests, SetWorldMpMode};
@@ -551,6 +549,32 @@ mod tests {
         );
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
         assert_eq!(result[0].target_uid, OTHER.0);
+    }
+
+    #[test]
+    fn an_agreed_guest_and_a_formed_general_team_close_the_world_again() {
+        let mut guest = Harness::alone();
+        guest.set_state(offered(DUNGEON, OTHER));
+        let mut team = Harness::alone();
+        team.set_state(queued_for(general()));
+        on_match_event(&mut team.world, HOST, team_confirm());
+        for harness in [&mut guest, &mut team] {
+            let host = harness.host;
+            match_state::set_enter_setting(&mut harness.world, host, MpSettingType::ENTER_FREELY);
+        }
+
+        let agreed = MatchEvent::GuestAgreed {
+            host: OTHER,
+            guest: HOST,
+        };
+        on_match_event(&mut guest.world, HOST, agreed);
+        let formed = MatchEvent::TeamFormed {
+            members: vec![HOST, OTHER],
+        };
+        on_match_event(&mut team.world, HOST, formed);
+
+        assert_eq!(guest.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
+        assert_eq!(team.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
     }
 
     #[test]
