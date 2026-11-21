@@ -1,17 +1,26 @@
-//! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon` and the settle notify.
+//! The dungeon crossings: `PlayerEnterDungeonReq`, `EnterDungeon`, the settle and team notifies.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::avatar_info;
 use open_shen_player_core::dungeon_records::{self, RunMode};
 use open_shen_player_core::intent::EnterDungeon;
-use open_shen_proto::game::{DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp};
+use open_shen_proto::game::{
+    DungeonCandidateTeamAvatar, DungeonCandidateTeamInfoNotify, DungeonCandidateTeamPlayerState,
+    DungeonSettleNotify, PlayerEnterDungeonReq, PlayerEnterDungeonRsp,
+};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
-use open_shen_world_dungeon::{DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan, enter};
+use open_shen_world_dungeon::candidate::{self, MATCH_TYPE_REQUEST, MemberState};
+use open_shen_world_dungeon::{
+    CandidateTeam, CandidateTeamChanged, DungeonOutcome, DungeonScene, DungeonSettled, EnterPlan,
+    enter,
+};
 use open_shen_world_scene::enter::ScenePresence;
 use tracing::debug;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(player_enter_dungeon);
     r.on_intent(enter_dungeon);
+    r.on_event(candidate_team_changed);
     r.on_event(dungeon_settled);
 }
 
@@ -58,9 +67,19 @@ fn player_enter_dungeon(
     }
 }
 
-fn enter_checked(world: &mut World, player: Entity, plan: EnterPlan) -> Result<(), Retcode> {
+/// A candidate team enters whole, then disbands without a notify, as official.
+fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Result<(), Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+    let team =
+        candidate::team_players(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+    if let Some(players) = &team {
+        plan.players.clone_from(players);
+    }
+
     enter(world, plan).map_err(|error| error.retcode())?;
+    if team.is_some() {
+        candidate::disband_entered(world);
+    }
     Ok(())
 }
 
@@ -79,6 +98,42 @@ fn enter_dungeon(world: &mut World, intent: EnterDungeon) {
             intent.uid, intent.dungeon_id
         );
     }
+}
+
+/// Official `DungeonCandidateTeam::toClient`, to every member; an empty slot has no avatar info.
+fn candidate_team_changed(world: &mut World, _: &CandidateTeamChanged) {
+    let team = world.resource::<CandidateTeam>();
+    let Some(dungeon_id) = team.dungeon_id else {
+        return;
+    };
+    let mut notify = DungeonCandidateTeamInfoNotify {
+        dungeon_id: dungeon_id.0,
+        match_type: MATCH_TYPE_REQUEST,
+        ..DungeonCandidateTeamInfoNotify::default()
+    };
+    let guids = world.resource::<GuidIndex>();
+    for member in &team.members {
+        let state = match member.state {
+            MemberState::Idle => DungeonCandidateTeamPlayerState::IDLE,
+            MemberState::ChangingAvatar => DungeonCandidateTeamPlayerState::CHANGING_AVATAR,
+            MemberState::Ready => DungeonCandidateTeamPlayerState::READY,
+        };
+        notify.player_state_map.insert(member.uid.0, state);
+        if member.state == MemberState::Ready {
+            notify.ready_player_uid.push(member.uid.0);
+        }
+        for slot in &member.avatars {
+            let avatar = slot.and_then(|guid| guids.get(guid));
+            notify.avatar_list.push(DungeonCandidateTeamAvatar {
+                avatar_info: avatar.and_then(|avatar| avatar_info(world, avatar)),
+                player_uid: member.uid.0,
+                ..DungeonCandidateTeamAvatar::default()
+            });
+        }
+    }
+
+    let uids = team.members.iter().map(|member| member.uid).collect();
+    send(world, Recipient::Players(uids), notify);
 }
 
 /// Official `DungeonResult`: 1 succeeded, 2 failed, 3 cancelled.

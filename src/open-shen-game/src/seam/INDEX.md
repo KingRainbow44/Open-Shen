@@ -37,8 +37,10 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** take fall damage and open the character screen; it shows the avatar's
     current HP, not full. Log out and in again; the character screen shows the same HP.
 - `dungeon.rs`: With world-dungeon, the `PlayerEnterDungeonReq` handler and the `EnterDungeon`
-  intent executor (player-core's `dungeon_records::check_enter`, then world-dungeon's `enter` from
-  the player's scene and the point) and the `DungeonSettled` route: each player's
+  intent executor (player-core's `dungeon_records::check_enter`, world-dungeon's candidate team
+  checks, then world-dungeon's `enter` from the player's scene and the point, a candidate team
+  whole and then disbanded), the `CandidateTeamChanged` route to
+  `DungeonCandidateTeamInfoNotify` with each slot's avatar info, and the `DungeonSettled` route: each player's
   `dungeon_records::settle` (a co-op instance passes no first pass), then `DungeonSettleNotify`
   (result, close and use time, creator, fail conds; no settle shows). Its in-game checks are on
   world-dungeon's and player-core's dungeon records indexes.
