@@ -1,9 +1,17 @@
 //! Official `Quaternion` math for routes: Unity euler degrees in and out.
 
+use open_shen_resources::RotAngleType;
 use open_shen_types::Vec3;
 
 /// Official `Quaternion::toAxisAngle` treats a smaller sine as no axis.
 const MIN_SINE: f32 = f32::EPSILON;
+
+/// Official `RouteAxisAngle`: a turn of `angle` degrees about `axis`; the default turns nothing.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct AxisAngle {
+    pub axis: Vec3,
+    pub angle: f32,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Quat {
@@ -107,15 +115,49 @@ pub(crate) fn delta_degrees(from: Vec3, to: Vec3) -> f32 {
 
 /// Official `RoutePoint::calcQuaternion`: `progress` of the short turn from `from` to `to`.
 pub(crate) fn turn_towards(from: Vec3, to: Vec3, progress: f32) -> Vec3 {
-    let start = Quat::from_euler(from);
-    let (mut axis, mut angle) = (start.inverse() * Quat::from_euler(to)).to_axis_angle();
+    let (axis, angle) = short_turn(from, to);
+    let step = Quat::from_axis_angle(axis, progress.clamp(0.0, 1.0) * angle);
+    (Quat::from_euler(from) * step).to_euler()
+}
+
+/// The axis and angle, at most 180 degrees, that turn `from` into `to`.
+fn short_turn(from: Vec3, to: Vec3) -> (Vec3, f32) {
+    let turn = Quat::from_euler(from).inverse() * Quat::from_euler(to);
+    let (axis, angle) = turn.to_axis_angle();
     if angle > 180.0 {
-        angle = 360.0 - angle;
-        axis = -axis;
+        return (-axis, 360.0 - angle);
     }
 
-    let step = Quat::from_axis_angle(axis, progress.clamp(0.0, 1.0) * angle);
-    (start * step).to_euler()
+    (axis, angle)
+}
+
+/// Official `RoutePoint::calcAxisAngle` with `round_n`: the short turn, then whole rounds more.
+pub(crate) fn round_turn(from: Vec3, to: Vec3, rounds: i32) -> AxisAngle {
+    let (axis, angle) = short_turn(from, to);
+    let rounds = match rounds {
+        0 => 0.0,
+        rounds if rounds > 0 => (rounds - 1) as f32,
+        rounds => rounds as f32,
+    };
+
+    AxisAngle {
+        axis,
+        angle: angle + 360.0 * rounds,
+    }
+}
+
+/// Official `RoutePoint::getAxisByRotAngleType`.
+pub(crate) fn angle_axis(kind: RotAngleType) -> Vec3 {
+    match kind {
+        RotAngleType::X => Vec3::new(1.0, 0.0, 0.0),
+        RotAngleType::Y => Vec3::new(0.0, 1.0, 0.0),
+        RotAngleType::Z => Vec3::new(0.0, 0.0, 1.0),
+    }
+}
+
+/// `base` turned by `turn`, with no canonical short way, unlike `spin`.
+pub(crate) fn turned(base: Vec3, turn: AxisAngle) -> Vec3 {
+    (Quat::from_euler(base) * Quat::from_axis_angle(turn.axis, turn.angle)).to_euler()
 }
 
 /// Official `RouteAxisAngle::canonicalize` then `fromAxisAngle`, applied after `from`.
@@ -179,6 +221,51 @@ mod tests {
             Vec3::new(0.0, 90.0, 0.0),
         );
         close(turn_towards(from, from, 0.5), from);
+    }
+
+    #[test]
+    fn a_round_turn_adds_a_full_turn_for_each_round_past_the_first() {
+        let quarter = Vec3::new(0.0, 90.0, 0.0);
+        let angle = |rounds| round_turn(Vec3::ZERO, quarter, rounds).angle;
+        for (rounds, want) in [(0, 90.0), (1, 90.0), (2, 450.0), (3, 810.0), (-1, -270.0)] {
+            assert!(
+                (angle(rounds) - want).abs() < 1e-3,
+                "{rounds}: {}",
+                angle(rounds)
+            );
+        }
+        close(
+            round_turn(Vec3::ZERO, quarter, 0).axis,
+            Vec3::new(0.0, 1.0, 0.0),
+        );
+        let back = round_turn(Vec3::ZERO, Vec3::new(0.0, 270.0, 0.0), 0);
+        assert!((back.angle - 90.0).abs() < 1e-3, "{}", back.angle);
+        close(back.axis, Vec3::new(0.0, -1.0, 0.0));
+    }
+
+    #[test]
+    fn the_rot_angle_axis_is_x_by_default_and_y_or_z_when_named() {
+        assert_eq!(
+            angle_axis(RotAngleType::default()),
+            Vec3::new(1.0, 0.0, 0.0)
+        );
+        assert_eq!(angle_axis(RotAngleType::Y), Vec3::new(0.0, 1.0, 0.0));
+        assert_eq!(angle_axis(RotAngleType::Z), Vec3::new(0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn a_turn_applies_its_axis_angle_after_the_base() {
+        let up = Vec3::new(0.0, 1.0, 0.0);
+        let turn = |angle| AxisAngle { axis: up, angle };
+        close(
+            turned(Vec3::new(0.0, 10.0, 0.0), turn(30.0)),
+            Vec3::new(0.0, 40.0, 0.0),
+        );
+        close(turned(Vec3::ZERO, turn(270.0)), Vec3::new(0.0, -90.0, 0.0));
+        close(
+            turned(Vec3::new(0.0, 10.0, 0.0), AxisAngle::default()),
+            Vec3::new(0.0, 10.0, 0.0),
+        );
     }
 
     #[test]

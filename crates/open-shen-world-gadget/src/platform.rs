@@ -276,11 +276,12 @@ pub(crate) fn last_point(world: &World, scene: Entity, platform: &mut Platform) 
     }
 
     let scene = world.get::<SceneRoot>(scene)?.id;
-    let route = scene_route(&world.resource::<GameData>().0, scene, platform.route_id)?;
+    let data = &world.resource::<GameData>().0;
+    let route = scene_route(data, scene, platform.route_id, platform.from_rot)?;
     if route.half_built {
         return None;
     }
-    // Official also turns to the point on a `ROT_ROUND` route, a field 017 does not read.
+    // Official also turns to the point on a `ROT_ROUND` route; the spawn keeps the script's.
     let at = route.position(platform.start_index)?;
     platform.from = at;
     Some(at)
@@ -340,7 +341,7 @@ pub fn stop(world: &mut World, gadget: Entity) -> Result<(), GadgetError> {
     }
     let timer = platform.reach_timer.take();
     if !simulated.failed {
-        move_to(world, gadget, &route, &simulated);
+        move_to(world, gadget, &simulated);
     }
     if let Some(timer) = timer {
         cancel(world, timer);
@@ -448,11 +449,14 @@ fn route(world: &World, gadget: Entity) -> Result<SimRoute, GadgetError> {
     }
 
     let scene = scene_id(world, gadget).ok_or(GadgetError::NotAPlatform(gadget))?;
-    scene_route(&world.resource::<GameData>().0, scene, platform.route_id).ok_or(unknown)
+    let data = &world.resource::<GameData>().0;
+    scene_route(data, scene, platform.route_id, pose(world, gadget).rot).ok_or(unknown)
 }
 
-fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32) -> Option<SimRoute> {
-    data.scene().routes.get(scene, route_id).map(SimRoute::new)
+/// Rebuilt on each use, so `rot` is the gadget's current rotation, not official's at init.
+fn scene_route(data: &ResourcePack, scene: SceneId, route_id: u32, rot: Vec3) -> Option<SimRoute> {
+    let route = data.scene().routes.get(scene, route_id)?;
+    Some(SimRoute::new(route, rot))
 }
 
 fn start_temp_route(platform: &mut Platform, route: &SimRoute, at: Pose, now: u32) {
@@ -486,7 +490,7 @@ fn update(world: &mut World, gadget: Entity, route: &SimRoute) -> Simulated {
     };
     platform.point_id = simulated.point_id;
     let arm = platform.run == PlatformRun::Running && platform.reach_timer.is_none();
-    move_to(world, gadget, route, &simulated);
+    move_to(world, gadget, &simulated);
 
     if arm && let Some(delay) = next_check_ms(route, &simulated) {
         arm_reach_timer(world, gadget, delay);
@@ -614,15 +618,15 @@ fn pose(world: &World, gadget: Entity) -> Pose {
         })
 }
 
-/// Official `entityMoveTo` and `setRotation`; a scene route's rotation is not simulated.
-fn move_to(world: &mut World, gadget: Entity, route: &SimRoute, simulated: &Simulated) {
+/// Official `entityMoveTo` and `setRotation`.
+fn move_to(world: &mut World, gadget: Entity, simulated: &Simulated) {
     let Some(mut transform) = world.get_mut::<Transform>(gadget) else {
         return;
     };
     if transform.pos != simulated.pos {
         transform.pos = simulated.pos;
     }
-    if route.array_id.is_some() && transform.rot != simulated.rot {
+    if transform.rot != simulated.rot {
         transform.rot = simulated.rot;
     }
 }
@@ -971,7 +975,7 @@ mod tests {
     use crate::state::revert_to_script;
     use crate::testing::{
         ALONG_X, ALONG_Z, EMPTY_ROUTE, HALF_BUILT_ROUTE, Harness, OWNER, PLAIN, PLATFORM,
-        POINT_ARRAY, SEELIE_ROUTE, gadget_script,
+        POINT_ARRAY, ROUND_ROUTE, SEELIE_ROUTE, gadget_script,
     };
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -1343,6 +1347,27 @@ mod tests {
 
     fn route_of(harness: &Harness, gadget: Entity) -> SimRoute {
         route(&harness.world, gadget).unwrap()
+    }
+
+    #[test]
+    fn an_updated_rot_round_platform_turns_its_transform() {
+        let route =
+            format!("gadget_id = {PLATFORM}, route_id = {ROUND_ROUTE}, start_route = false");
+        let (mut harness, gadget) = watched(&route);
+        start(&mut harness.world, gadget).unwrap();
+        let yaw = |harness: &Harness| harness.world.get::<Transform>(gadget).unwrap().rot.y;
+
+        harness.advance(Duration::from_secs(5));
+        let route = route_of(&harness, gadget);
+        update_and_check(&mut harness.world, gadget, &route);
+        assert_eq!(pos(&harness, gadget), Vec3::new(160.0, 0.0, 150.0));
+        assert!((yaw(&harness) - 45.0).abs() < 1e-2, "{}", yaw(&harness));
+
+        harness.advance(Duration::from_secs(10));
+        stop(&mut harness.world, gadget).unwrap();
+        assert!((yaw(&harness) - 90.0).abs() < 1e-2, "{}", yaw(&harness));
+        let info = platform_info(&harness.world, gadget).unwrap();
+        assert_eq!(info.start_rot, Some(quaternion(Vec3::new(0.0, 90.0, 0.0))));
     }
 
     #[test]

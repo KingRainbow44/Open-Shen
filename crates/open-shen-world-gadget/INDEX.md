@@ -348,7 +348,8 @@ monster weapons and the monster death pipeline.
   `platform_point_array` back the two script calls. `part` saves a route platform simulated to the
   save, only past point 0 and off its temp route, and a point array platform's point id by its
   `record_mode` (official `toBin`, `getPointIdToSave`). A restored platform, or a flow disk's `MOVING_PLATFORM_USE_CONFIG` one, spawns at its
-  route index.
+  route index, in its script rotation. Every update writes the simulated rotation to the gadget,
+  so a `ROT_ANGLE` or `ROT_ROUND` scene route turns it and `platform_info`'s `start_rot` follows.
   - [ ] **In-game:** walk into a seelie's region (scene 3 group 131061695); its region enter sets
     the second route, and walking up to the waiting seelie raises `AVATAR_NEAR_PLATFORM`, whose
     `StartPlatform` moves it on to its next waiting point.
@@ -375,13 +376,23 @@ monster weapons and the monster death pipeline.
     110001; it runs route 321000060 from its first point.
 - `src/proto.rs`: Generated `open_shen.world_gadget` messages.
 - `src/rotation.rs`: Official `Quaternion` math for routes: euler round trips, `delta_degrees`,
-  `turn_towards` (official `calcQuaternion`) and `spin` about an axis.
+  `turn_towards` (official `calcQuaternion`), `spin` about an axis, and for scene routes
+  `AxisAngle`, `round_turn` (official `calcAxisAngle` with rounds), `angle_axis` and `turned`.
 - `src/route.rs`: `SimRoute` (official `PlatformRoute::init` from a scene route, half built on a
-  failed init: reversed, reciprocated, leg times by the next point's velocity;
+  failed init: reversed, reciprocated, leg times by the next point's velocity, each point's
+  `rotType` reach and leave rotations and its wait and move turns;
   `from_point_array`, official `ArrayRoutePoint::initByPointArray`, with pace and turn) and the
   pure simulation: `simulate`
-  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`), `temp_delay_ms` and
+  (official `simulatePlatformFromStartTime`, temp route then `simulateRoute`, turning a
+  `ROT_ANGLE` or `ROT_ROUND` route as official `simulateTowardsThisPointByTime`, its target-point
+  and whole-span wait quirks kept), `temp_delay_ms` and
   `next_check_ms` (official `checkNextReachTriggerPoint`, its current-wait formula and 10 s cap).
+  - [ ] **In-game:** at scene 3 group 133003439, watch the moving target (config 3834, gadget
+    70380002, `ROT_ANGLE` route 3003233) run, walk out of its sight and back; it reappears turned
+    as the client keeps turning it, with no snap.
+  - [ ] **In-game:** follow the seelie on `ROT_ROUND` route 310600152 (scene 3 group 131061695)
+    to its first `reachStop`, then have a co-op partner join; the partner sees it at that point
+    facing as the host does.
 - `src/state.rs`: `set_state`, `reset_state` (official `is_update_start_time`),
   `state_begin_time`, `set_interactable`, `set_talk_state` (`GadgetTalkChangeNotify` on a
   change), `revert_to_script`, `GadgetStateChanged`, the `GadgetStateNotify` send and the
