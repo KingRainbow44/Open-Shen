@@ -108,10 +108,10 @@ pub fn snapshot(
     let stale = of_kind(world, player, |mirror| {
         *mirror == MirrorAvatar { kind, source }
     });
-    take_off(world, player, &stale);
-
     let guid = next_guid(world, player).ok_or(Retcode::FAIL)?;
     let copy = spawn_object(world, player, guid).map_err(|_| Retcode::FAIL)?;
+    take_off(world, player, &stale);
+
     let mut entity = world.entity_mut(copy);
     entity.insert((avatar, core, depots, MirrorAvatar { kind, source }));
     if let Some(fashion) = fashion {
@@ -251,6 +251,7 @@ mod tests {
         check_promote, check_upgrade, obtain,
     };
     use crate::basic::born::set_born_data;
+    use crate::basic::guid::GuidSeq;
     use crate::basic::testing::{
         AETHER, AETHER_WIND_DEPOT, DULL_BLADE, HEROS_WIT, Harness, LUMINE, OTHER_AVATAR,
         RELIC_NECKLACE,
@@ -415,6 +416,23 @@ mod tests {
         assert_eq!(mirror_of(&harness.world, player, guid, kind), Some(second));
         assert!(harness.world.resource::<GuidIndex>().get(first).is_none());
         assert_eq!(mirrors(&harness.world, player).len(), 1);
+    }
+
+    #[test]
+    fn a_snapshot_that_fails_keeps_the_earlier_mirror() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+        let (_, guid) = obtained(&mut harness, OTHER_AVATAR);
+        let kind = SnapshotKind::ROGUE_ACTIVITY;
+        let first = snapshot(&mut harness.world, player, guid, kind).unwrap();
+        harness.world.entity_mut(player).insert(GuidSeq(u32::MAX));
+
+        let failed = snapshot(&mut harness.world, player, guid, kind);
+        harness.settle();
+
+        assert_eq!(failed, Err(Retcode::FAIL));
+        assert_eq!(mirror_of(&harness.world, player, guid, kind), Some(first));
+        assert!(harness.world.resource::<GuidIndex>().get(first).is_some());
     }
 
     #[test]
