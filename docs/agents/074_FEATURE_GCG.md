@@ -738,3 +738,8 @@ None.
   The new tests were seen failing first, against the old code or `todo!()` stubs, except
   `pushed_packets_go_out_in_order_before_the_answer_retires_its_op` and the profile half of
   `a_started_duel_carries_the_profile_and_the_current_decks_cosmetics`, written after their code.
+- [11-21-2026] (10:21:39) Second review fixes on `feat/feature-gcg`: a settle notifies and ends
+  the active duel only when its duel id, verify code and business type all match, as official
+  `onOfflineOpExec`; any other settle is still rewarded without a notify. A deck save while 3304
+  is closed answers `OPEN_STATE_NOT_OPEN`, as official, so the initial deck still comes. Both
+  tests were seen failing first.

@@ -609,9 +609,13 @@ Room life:
    (074) through `offline::append` and push `OfflineOpNotify`, exactly as the official
    `sendGameSettle` uses `SendGCGOfflineOpReq`. The settle survives a game server crash and is
    applied once: its request id is the duel id and verify code, the same on every retry and
-   restart, and dbgate queues a request id once per uid. The snapshot is deleted as soon as the
-   settles are queued (once a write in flight lands), so a restart never replays a finished duel.
-   The room lingers 60 s so late `ask` or `back` calls get the final state, then is dropped.
+   restart, and dbgate queues a request id once per uid. The appends of one room run in one child
+   task; the snapshot is deleted only once every seat's append answered queued (and a write in
+   flight landed), so a restart never replays a finished duel. A multi crash before then, or an
+   append still refused after its tries (`error!`), keeps the snapshot and the duel id: the next
+   start restores the room as it was before its last move, with every player away, so it settles
+   again under the same request ids (a seat already queued keeps its first settle) (agent). The
+   room lingers 60 s so late `ask` or `back` calls get the final state, then is dropped.
 
 Snapshots (`gcg/snapshot.rs`). A running room is written to `multi_blob` as
 `BlobKind::GcgRoom` (owner the partition, key the duel id) after create and after every change of
@@ -854,6 +858,7 @@ Unit tests:
 Service tests on the in-process broker, time paused:
 
 - `a_finished_duel_appends_one_settle_per_player_and_pushes_it`
+- `a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start`
 - `node_offline_status_removes_queued_units_and_directory_listings`
 - `pushes_for_one_viewer_arrive_in_order_across_many_operations`
 - `a_restarted_partition_restores_its_rooms_and_answers_back`
@@ -953,8 +958,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] `gcg/snapshot.rs`: rerun the replay and golden tests written with the code against
   `todo!()` stubs and watch each fail.
 - [x] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
-  restore at start, settle appends in a `JoinSet`, linger and drop; service tests in
-  `gcg/tests.rs` on the in-process bus.
+  restore at start, settle appends in a `JoinSet`, linger and drop; service tests in its
+  `mod tests` on the in-process bus, the fake dbgate and node in `gcg/testing.rs`.
 - [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
 - [x] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
 - [ ] Full gate from `rust.md`.
@@ -1091,3 +1096,8 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   backoff and the stale stop; they were seen failing against the code before these fixes, except
   the ordering, coalescing, restore and verify code tests, which held there too. The room, wire
   and snapshot tests of the first build were written with their code, so those tasks are split.
+- [11-21-2026] (10:21:39) Second review fixes on `feat/feature-gcg`: a settled room's snapshot
+  is deleted only once every seat's settle append answered queued; a failed append keeps the
+  snapshot and the duel id for the next start
+  (`a_settle_that_is_not_queued_keeps_the_snapshot_for_the_next_start`, seen failing first). The
+  service tests moved from `gcg/tests.rs` into `service.rs`, their harness into `gcg/testing.rs`.
