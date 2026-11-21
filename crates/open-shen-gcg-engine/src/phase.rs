@@ -154,7 +154,7 @@ impl Duel {
     }
 
     /// What official `defaultOperation` plays for `who` in the current wait.
-    pub(crate) fn default_operation(&self, who: Controller) -> Operation {
+    pub fn default_operation(&self, who: Controller) -> Operation {
         match self.awaiting {
             Awaiting::Redraw { .. } => Operation::Redraw { cards: Vec::new() },
             Awaiting::Reroll { .. } => Operation::Reroll { dice: Vec::new() },
