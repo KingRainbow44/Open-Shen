@@ -50,9 +50,9 @@ and the save parts.
 - `src/group.rs`: `Group`, `GroupKey`, `GroupIndex` kept by hooks, `FromGroup`, `GroupMembers`,
   `GroupViewers` counted through 040's `ViewHooks`, and `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`).
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its init installs
-  `LuaCallHooks::group_member` and, when world-ability's `Executors` exist, the
-  `ServerLuaTriggerEvent` executor).
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its build adds
+  world-ability's plugin first, and its init installs `LuaCallHooks::group_member` and the
+  `ServerLuaTriggerEvent` executor into world-ability's `Executors`).
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick

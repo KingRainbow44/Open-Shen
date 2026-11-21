@@ -71,6 +71,7 @@ pub const PLUGIN: Plugin = Plugin {
 };
 
 fn build(r: &mut Registrar) {
+    r.add(open_shen_world_ability::PLUGIN);
     r.add(open_shen_world_scene::PLUGIN);
     r.init_world(init);
     r.tick(|schedule| {

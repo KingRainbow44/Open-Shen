@@ -16,12 +16,9 @@ use crate::consts::EventType;
 use crate::event::{GroupEvent, GroupTarget, raise_now};
 use crate::group::{FromGroup, Group};
 
-/// Needs world-ability's init to have run first, as it does when its plugin is added earlier.
+/// Needs world-ability's `Executors`, which this crate's build adds the plugin for first.
 pub(crate) fn install(world: &mut World) {
-    let Some(mut executors) = world.get_resource_mut::<Executors>() else {
-        warn!("no ability executors in this world, ability Lua trigger events reach no group");
-        return;
-    };
+    let mut executors = world.resource_mut::<Executors>();
     let kind = ActionKind::ServerLuaTriggerEvent;
     if let Err(error) = executors.action(kind, server_lua_trigger_event) {
         warn!("ability Lua trigger events reach no group: {error}");
@@ -237,6 +234,15 @@ end
 
     fn id(harness: &Harness, entity: Entity) -> u32 {
         harness.world.get::<InScene>(entity).unwrap().id.raw()
+    }
+
+    #[test]
+    fn the_group_plugin_alone_installs_the_trigger_event_executor() {
+        let mut harness = Harness::new(Setup::default());
+        let mut executors = harness.world.resource_mut::<Executors>();
+
+        let again = executors.action(ActionKind::ServerLuaTriggerEvent, server_lua_trigger_event);
+        assert!(matches!(again, Err(ExecError::Duplicate(_))));
     }
 
     #[test]
