@@ -13,6 +13,19 @@ settle and its countdown.
 - `build.rs`: Compiles `proto/` into the crate's save messages.
 - `proto/save.proto`: `PersistentDungeonsCompBin`, the `world-dungeon/persistent` save part.
 - `proto/schema.lock`: The save schema lock; regenerate with `OPEN_SHEN_BLESS_LOCK=1 cargo test`.
+- `src/candidate.rs`: Official `DungeonCandidateTeam`: `CandidateTeam` (a world resource),
+  `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
+  handlers on base messages (only create and ready have 7.2 ids), the leave hooks on `LeftScene`
+  of a world scene and the current avatar's `AvatarDied`, `team_players` (official
+  `enterDungeon`'s team checks) and `disband_entered`; `CandidateTeamChanged` for the seam's info
+  notify, `CandidateTeamStarted` after an invite. No move to the entrance on accept and no
+  activity or gallery checks.
+  - [ ] **In-game:** in co-op, the host opens a co-op domain at its entrance and sends a team
+    invite; the guest's invite prompt shows, accepting puts the guest on the team panel with
+    their avatars, both press ready and the host's challenge button takes both players in (needs
+    the 7.2 ids of the invite and reply requests).
+  - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
+    accept is refused as timed out (needs the same ids).
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),

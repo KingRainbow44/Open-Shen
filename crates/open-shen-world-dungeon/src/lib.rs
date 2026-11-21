@@ -1,5 +1,6 @@
 //! The world side of dungeons: instances, pass rules, entering and quitting, revives, settle.
 
+pub mod candidate;
 pub mod config;
 pub mod def;
 pub mod enter;
@@ -21,6 +22,7 @@ mod testing;
 use open_shen_ecs::prelude::*;
 use open_shen_world_scene::info::InfoHooks;
 
+pub use candidate::{CandidateTeam, CandidateTeamChanged, CandidateTeamStarted};
 pub use config::DungeonConfig;
 pub use def::DungeonDef;
 pub use enter::{
@@ -54,6 +56,16 @@ fn build(r: &mut Registrar) {
     r.on_event(instance::on_left_scene);
     r.on_event(instance::on_monster_died);
     r.on_event(instance::on_transfer_finished);
+    r.on_event(candidate::on_avatar_died);
+    r.on_event(candidate::on_left_scene);
+    r.on_request(candidate::on_change_avatar);
+    r.on_request(candidate::on_create);
+    r.on_request(candidate::on_invite);
+    r.on_request(candidate::on_kick);
+    r.on_request(candidate::on_leave);
+    r.on_request(candidate::on_reply_invite);
+    r.on_request(candidate::on_set_changing_avatar);
+    r.on_request(candidate::on_set_ready);
     r.on_request(handlers::on_die_option);
     r.on_request(handlers::on_quit);
     r.on_request(handlers::on_restart);
@@ -62,6 +74,7 @@ fn build(r: &mut Registrar) {
 }
 
 fn init(world: &mut World, _: &WorldInit) {
+    world.init_resource::<CandidateTeam>();
     world.init_resource::<DungeonConfig>();
     let mut hooks = world.resource_mut::<InfoHooks>();
     hooks.despawning.push(instance::on_scene_despawning);

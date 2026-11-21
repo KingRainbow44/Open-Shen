@@ -47,8 +47,10 @@ pub(crate) const DAILY: DungeonId = DungeonId(7);
 pub(crate) const PLOT: DungeonId = DungeonId(8);
 /// A dynamic level trial avatar dungeon passed by `QUEST`, one revive.
 pub(crate) const TRIAL: DungeonId = DungeonId(9);
-/// Co-op, passed by `QUEST`, three revives.
+/// Co-op from level 10, passed by `QUEST`, three revives.
 pub(crate) const COOP: DungeonId = DungeonId(10);
+/// Co-op, and a candidate team of two at most.
+pub(crate) const CHESS: DungeonId = DungeonId(11);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -115,6 +117,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         r.on_event(record::<crate::DungeonStarted>);
         r.on_event(record::<crate::DungeonLeft>);
         r.on_event(record::<crate::DungeonStatueClaimed>);
+        r.on_event(record::<crate::candidate::CandidateTeamStarted>);
     },
 };
 
@@ -262,8 +265,10 @@ fn dungeon_tables() -> DungeonTables {
         DungeonRow {
             revive_max_count: 3,
             revive_interval_time: 10,
+            limit_level: 10,
             ..dungeon(COOP, "DUNGEON_FIGHT", "INVOLVE_SINGLE_MULTIPLE")
         },
+        dungeon(CHESS, "DUNGEON_CHESS", "INVOLVE_SINGLE_MULTIPLE"),
     ];
     DungeonTables {
         dungeons: ResourceTable::from_rows("DungeonExcelConfigData.json", dungeons).unwrap(),

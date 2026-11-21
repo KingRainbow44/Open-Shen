@@ -1,0 +1,985 @@
+//! Official `DungeonCandidateTeam`: the host's co-op domain lobby, one per world.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    DungeonCandidateTeamChangeAvatarReq, DungeonCandidateTeamChangeAvatarRsp,
+    DungeonCandidateTeamCreateReq, DungeonCandidateTeamCreateRsp,
+    DungeonCandidateTeamDismissNotify, DungeonCandidateTeamDismissReason,
+    DungeonCandidateTeamInviteNotify, DungeonCandidateTeamInviteReq, DungeonCandidateTeamInviteRsp,
+    DungeonCandidateTeamKickReq, DungeonCandidateTeamKickRsp, DungeonCandidateTeamLeaveReq,
+    DungeonCandidateTeamLeaveRsp, DungeonCandidateTeamPlayerLeaveNotify,
+    DungeonCandidateTeamPlayerLeaveReason, DungeonCandidateTeamRefuseNotify,
+    DungeonCandidateTeamReplyInviteReq, DungeonCandidateTeamReplyInviteRsp,
+    DungeonCandidateTeamSetChangingAvatarReq, DungeonCandidateTeamSetChangingAvatarRsp,
+    DungeonCandidateTeamSetReadyReq, DungeonCandidateTeamSetReadyRsp, Retcode,
+};
+use open_shen_resources::ScenePointKind;
+use open_shen_types::{DungeonId, Guid, LifeState, PointId, SceneId, SceneType, Uid, UnixMillis};
+use open_shen_world_combat::{AvatarDied, Life};
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::events::LeftScene;
+
+use crate::def::{DungeonDef, DungeonKind, Involve};
+use crate::instance::dungeon_of;
+
+const INVITE_VALID_PARAM: &str = "CONST_VALUE_DUNGEON_CANDIDATE_INVITE_VAILD_TIME_SEC";
+/// Official `resetAll` falls back to it when the const row is missing.
+const DEFAULT_INVITE_VALID_SEC: u32 = 10;
+const SLOTS: u32 = 4;
+/// Official `match_type` of a team made at a dungeon entrance.
+pub const MATCH_TYPE_REQUEST: u32 = 1;
+
+/// Runtime only; `dungeon_id` `None` means no team.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct CandidateTeam {
+    pub dungeon_id: Option<DungeonId>,
+    pub entry_point: Option<(SceneId, PointId)>,
+    pub player_limit: u32,
+    /// The first is the leader.
+    pub members: Vec<CandidateMember>,
+    pub invites: BTreeMap<Uid, Invite>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CandidateMember {
+    pub uid: Uid,
+    /// One per slot, `None` an empty one.
+    pub avatars: Vec<Option<Guid>>,
+    pub state: MemberState,
+}
+
+/// Base `DungeonCandidateTeamPlayerState`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MemberState {
+    #[default]
+    Idle,
+    ChangingAvatar,
+    Ready,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Invite {
+    pub expires_at: UnixMillis,
+    pub state: InviteState,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InviteState {
+    Sent,
+    Accepted,
+    Refused,
+}
+
+/// Official `notifyTeamInfo`: the seam sends `DungeonCandidateTeamInfoNotify` with avatar infos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CandidateTeamChanged;
+
+impl Event for CandidateTeamChanged {}
+
+/// A leader's invite went out; 071 takes the leader out of matching.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CandidateTeamStarted {
+    pub host: Uid,
+}
+
+impl Event for CandidateTeamStarted {}
+
+/// Official `getPlayerSlotCount`: four slots shared out, the leader takes the remainder.
+pub fn slot_count(players: u32, is_leader: bool) -> u32 {
+    if players == 0 {
+        return 0;
+    }
+    let share = SLOTS / players;
+    if is_leader {
+        share + SLOTS % players
+    } else {
+        share
+    }
+}
+
+/// Official `enterDungeon`'s team checks: `None` without a team, else every member, leader first.
+pub fn team_players(
+    world: &World,
+    leader: Entity,
+    dungeon: DungeonId,
+) -> Result<Option<Vec<Entity>>, Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    let Some(team_dungeon) = team.dungeon_id else {
+        return Ok(None);
+    };
+    let index = world.resource::<PlayerIndex>();
+    let players: Vec<Entity> = team
+        .members
+        .iter()
+        .map(|member| index.get(member.uid).ok_or(Retcode::FAIL))
+        .collect::<Result<_, _>>()?;
+    if players.len() > 1 {
+        let def = DungeonDef::resolve(world.resource::<GameData>(), team_dungeon)
+            .map_err(|_| Retcode::FAIL)?;
+        let below = players[1..].iter().any(|player| {
+            world.get::<PlayerLevel>(*player).map_or(0, |level| level.0) < def.limit_level
+        });
+        if below {
+            return Err(Retcode::DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT);
+        }
+    }
+    if team_dungeon != dungeon || players.first() != Some(&leader) {
+        return Err(Retcode::FAIL);
+    }
+    if team
+        .members
+        .iter()
+        .any(|member| member.state != MemberState::Ready)
+    {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY);
+    }
+    if has_repeat_avatar(world, team) {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_HAS_REPEAT_AVATAR);
+    }
+    Ok(Some(players))
+}
+
+/// Official `isHasRepeatAvatar`: by avatar id across every member's slots.
+fn has_repeat_avatar(world: &World, team: &CandidateTeam) -> bool {
+    let mut seen = Vec::new();
+    for guid in team
+        .members
+        .iter()
+        .flat_map(|member| member.avatars.iter().flatten())
+    {
+        let Some(avatar) =
+            avatar_entity(world, *guid).and_then(|avatar| world.get::<Avatar>(avatar))
+        else {
+            continue;
+        };
+        if seen.contains(&avatar.avatar_id) {
+            return true;
+        }
+        seen.push(avatar.avatar_id);
+    }
+    false
+}
+
+/// After the team entered: official `resetAll` without a notify.
+pub fn disband_entered(world: &mut World) {
+    *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
+}
+
+fn avatar_entity(world: &World, guid: Guid) -> Option<Entity> {
+    world.get_resource::<GuidIndex>()?.get(guid)
+}
+
+fn is_host_in_mp(world: &World, uid: Uid) -> bool {
+    world.resource::<WorldOwner>().uid == uid && world.resource::<PlayerIndex>().len() > 1
+}
+
+fn is_leader(team: &CandidateTeam, uid: Uid) -> bool {
+    team.members.first().is_some_and(|member| member.uid == uid)
+}
+
+fn is_full(team: &CandidateTeam) -> bool {
+    team.members.len() >= team.player_limit as usize
+}
+
+/// Official `canJoinTeam`: alive. Trial avatars never reach a player's team here.
+fn can_join(world: &World, avatar: Entity) -> bool {
+    world
+        .get::<Life>(avatar)
+        .is_none_or(|life| life.state == LifeState::Alive)
+}
+
+/// Official `getPlayerCandidateAvatar`: the current avatar, then the rest of the team.
+fn candidate_avatars(world: &World, player: Entity) -> Vec<(Guid, Entity)> {
+    let Some(team) = world.get::<ActiveTeam>(player) else {
+        return Vec::new();
+    };
+    std::iter::once(team.current)
+        .chain(team.avatars.iter().copied())
+        .filter_map(|avatar| Some((world.get::<ObjectGuid>(avatar)?.0, avatar)))
+        .collect()
+}
+
+fn has_valid_avatar(world: &World, player: Entity) -> bool {
+    candidate_avatars(world, player)
+        .iter()
+        .any(|(_, avatar)| can_join(world, *avatar))
+}
+
+/// Official `refreshAllPlayerSlotInfo`: resize every member's slots, then fill the empty ones.
+fn refresh_slots(world: &World, team: &mut CandidateTeam) {
+    let index = world.resource::<PlayerIndex>();
+    team.members
+        .retain(|member| index.get(member.uid).is_some());
+    let players = team.members.len() as u32;
+    for (n, member) in team.members.iter_mut().enumerate() {
+        let slots = slot_count(players, n == 0) as usize;
+        member.avatars.resize(slots, None);
+        let player = index.get(member.uid).expect("kept above");
+        for (guid, avatar) in candidate_avatars(world, player) {
+            let chosen = member.avatars.contains(&Some(guid));
+            let empty = member.avatars.iter_mut().find(|slot| slot.is_none());
+            if let Some(empty) = empty
+                && !chosen
+                && can_join(world, avatar)
+            {
+                *empty = Some(guid);
+            }
+        }
+    }
+}
+
+/// Official `addPlayer`: idle, then everyone's slots refreshed.
+fn add_member(world: &World, team: &mut CandidateTeam, uid: Uid) -> Result<(), Retcode> {
+    if is_full(team) || team.members.iter().any(|member| member.uid == uid) {
+        return Err(Retcode::FAIL);
+    }
+    team.members.push(CandidateMember {
+        uid,
+        avatars: Vec::new(),
+        state: MemberState::Idle,
+    });
+    refresh_slots(world, team);
+    Ok(())
+}
+
+fn member_uids(team: &CandidateTeam) -> Vec<Uid> {
+    team.members.iter().map(|member| member.uid).collect()
+}
+
+fn invite_valid_ms(world: &World) -> i64 {
+    let consts = &world.resource::<GameData>().0.item().const_values;
+    let sec = consts
+        .u32_at(INVITE_VALID_PARAM, 0)
+        .unwrap_or(DEFAULT_INVITE_VALID_SEC);
+    i64::from(sec) * 1000
+}
+
+fn retcode(result: Result<(), Retcode>) -> i32 {
+    result.err().unwrap_or(Retcode::SUCC).0
+}
+
+/// Official `onDungeonCandidateTeamCreateReq`; an older team is replaced without a word.
+pub(crate) fn on_create(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamCreateReq,
+) -> DungeonCandidateTeamCreateRsp {
+    let retcode = retcode(create(world, ctx, &req));
+    DungeonCandidateTeamCreateRsp {
+        retcode,
+        ..DungeonCandidateTeamCreateRsp::default()
+    }
+}
+
+/// Activity entry checks and the gallery check are not built.
+fn create(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &DungeonCandidateTeamCreateReq,
+) -> Result<(), Retcode> {
+    if !is_host_in_mp(world, ctx.uid) {
+        return Err(Retcode::FAIL);
+    }
+    let dungeon_id = DungeonId(req.dungeon_id);
+    let def =
+        DungeonDef::resolve(world.resource::<GameData>(), dungeon_id).map_err(|_| Retcode::FAIL)?;
+    if def.involve != Involve::SingleMultiple {
+        return Err(Retcode::FAIL);
+    }
+    let scene_id = world
+        .get::<ScenePresence>(ctx.player)
+        .ok_or(Retcode::FAIL)?
+        .scene_id;
+    let point_id = PointId(req.point_id);
+    let entrance = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .points
+        .get(&scene_id)
+        .and_then(|points| points.get(point_id))
+        .is_some_and(|point| point.kind == ScenePointKind::DungeonEntry);
+    if !entrance {
+        return Err(Retcode::FAIL);
+    }
+
+    let player_limit = match def.kind {
+        DungeonKind::Chess | DungeonKind::WindField => 2,
+        _ => 4,
+    };
+    let mut team = CandidateTeam {
+        dungeon_id: Some(dungeon_id),
+        entry_point: Some((scene_id, point_id)),
+        player_limit,
+        ..CandidateTeam::default()
+    };
+    add_member(world, &mut team, ctx.uid)?;
+    team.members[0].state = MemberState::Ready;
+    *world.resource_mut::<CandidateTeam>() = team;
+    emit(world, CandidateTeamChanged);
+    Ok(())
+}
+
+/// Official `onDungeonCandidateTeamInviteReq`: the last refusal is the answer, the rest still go.
+pub(crate) fn on_invite(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamInviteReq,
+) -> DungeonCandidateTeamInviteRsp {
+    let retcode = retcode(invite(world, ctx, &req));
+    DungeonCandidateTeamInviteRsp {
+        retcode,
+        ..DungeonCandidateTeamInviteRsp::default()
+    }
+}
+
+fn invite(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: &DungeonCandidateTeamInviteReq,
+) -> Result<(), Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    let Some(dungeon_id) = team.dungeon_id else {
+        return Err(Retcode::FAIL);
+    };
+    if !is_host_in_mp(world, ctx.uid) || !is_leader(team, ctx.uid) {
+        return Err(Retcode::FAIL);
+    }
+    if is_full(team) {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
+    }
+
+    let now = world.resource::<WallClock>().now();
+    let valid_ms = invite_valid_ms(world);
+    let expires_at = UnixMillis(now.0.saturating_add_signed(valid_ms));
+    let mut result = Ok(());
+    for uid in req.player_uids.iter().map(|uid| Uid(*uid)) {
+        let Some(invitee) = world.resource::<PlayerIndex>().get(uid) else {
+            continue;
+        };
+        if dungeon_of(world, invitee).is_some() {
+            continue;
+        }
+        if !has_valid_avatar(world, invitee) {
+            result = Err(Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
+            continue;
+        }
+        let invite = Invite {
+            expires_at,
+            state: InviteState::Sent,
+        };
+        world
+            .resource_mut::<CandidateTeam>()
+            .invites
+            .insert(uid, invite);
+        let notify = DungeonCandidateTeamInviteNotify {
+            player_uid: ctx.uid.0,
+            dungeon_id: dungeon_id.0,
+            valid_deadline_time_sec: u32::try_from(expires_at.0 / 1000).unwrap_or(u32::MAX),
+            ..DungeonCandidateTeamInviteNotify::default()
+        };
+        send(world, Recipient::Players(vec![uid]), notify);
+    }
+
+    if result.is_ok() {
+        emit(world, CandidateTeamStarted { host: ctx.uid });
+    }
+    result
+}
+
+/// Official `onDungeonCandidateTeamReplyInviteReq`, without the move to the entrance.
+pub(crate) fn on_reply_invite(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamReplyInviteReq,
+) -> DungeonCandidateTeamReplyInviteRsp {
+    let dungeon_id = world
+        .resource::<CandidateTeam>()
+        .dungeon_id
+        .map_or(0, |id| id.0);
+    let retcode = retcode(reply_invite(world, ctx, req.is_accept));
+    DungeonCandidateTeamReplyInviteRsp {
+        dungeon_id,
+        retcode,
+        ..DungeonCandidateTeamReplyInviteRsp::default()
+    }
+}
+
+fn reply_invite(world: &mut World, ctx: &HandlerCtx, is_accept: bool) -> Result<(), Retcode> {
+    if world.resource::<WorldOwner>().uid == ctx.uid {
+        return Err(Retcode::FAIL);
+    }
+    let team = world.resource::<CandidateTeam>();
+    if team.dungeon_id.is_none() {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_DISMISS);
+    }
+    let leader = team.members.first().ok_or(Retcode::FAIL)?.uid;
+    let now = world.resource::<WallClock>().now();
+    let pending = team
+        .invites
+        .get(&ctx.uid)
+        .is_some_and(|invite| invite.state == InviteState::Sent);
+    let live = team
+        .invites
+        .get(&ctx.uid)
+        .is_some_and(|invite| invite.state == InviteState::Sent && now <= invite.expires_at);
+
+    if !is_accept {
+        if pending {
+            set_invite(world, ctx.uid, InviteState::Refused);
+            let notify = DungeonCandidateTeamRefuseNotify {
+                player_uid: ctx.uid.0,
+                ..DungeonCandidateTeamRefuseNotify::default()
+            };
+            send(world, Recipient::Players(vec![leader]), notify);
+        }
+        return Ok(());
+    }
+    if !live {
+        return Err(Retcode::MP_REPLY_TIMEOUT);
+    }
+    if is_full(team) {
+        return Err(Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
+    }
+    if !has_valid_avatar(world, ctx.player) {
+        return Err(Retcode::MP_REPLY_NO_VALID_AVATAR);
+    }
+
+    set_invite(world, ctx.uid, InviteState::Accepted);
+    let mut team = world.resource::<CandidateTeam>().clone();
+    add_member(world, &mut team, ctx.uid)?;
+    *world.resource_mut::<CandidateTeam>() = team;
+    emit(world, CandidateTeamChanged);
+    Ok(())
+}
+
+fn set_invite(world: &mut World, uid: Uid, state: InviteState) {
+    if let Some(invite) = world.resource_mut::<CandidateTeam>().invites.get_mut(&uid) {
+        invite.state = state;
+    }
+}
+
+pub(crate) fn on_kick(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamKickReq,
+) -> DungeonCandidateTeamKickRsp {
+    let retcode = retcode(kick(world, ctx, Uid(req.player_uid)));
+    DungeonCandidateTeamKickRsp {
+        retcode,
+        ..DungeonCandidateTeamKickRsp::default()
+    }
+}
+
+fn kick(world: &mut World, ctx: &HandlerCtx, uid: Uid) -> Result<(), Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    let allowed = team.dungeon_id.is_some()
+        && is_host_in_mp(world, ctx.uid)
+        && is_leader(team, ctx.uid)
+        && uid != ctx.uid;
+    if !allowed || world.resource::<PlayerIndex>().get(uid).is_none() {
+        return Err(Retcode::FAIL);
+    }
+    remove_member(world, uid)?;
+    emit(world, CandidateTeamChanged);
+    notify_player_leave(
+        world,
+        uid,
+        DungeonCandidateTeamPlayerLeaveReason::TPLR_BE_KICK,
+    );
+    Ok(())
+}
+
+pub(crate) fn on_leave(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: DungeonCandidateTeamLeaveReq,
+) -> DungeonCandidateTeamLeaveRsp {
+    let result = if world.resource::<CandidateTeam>().dungeon_id.is_none() {
+        Err(Retcode::FAIL)
+    } else {
+        player_leave(world, ctx.uid, Leave::Normal)
+    };
+    DungeonCandidateTeamLeaveRsp {
+        retcode: retcode(result),
+        ..DungeonCandidateTeamLeaveRsp::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leave {
+    Normal,
+    Die,
+}
+
+/// Official `handlePlayerLeave`: the leader dismisses the team, anyone else just goes.
+fn player_leave(world: &mut World, uid: Uid, leave: Leave) -> Result<(), Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    if is_leader(team, uid) {
+        let reason = match leave {
+            Leave::Normal => DungeonCandidateTeamDismissReason::TPDR_NORMAL,
+            Leave::Die => DungeonCandidateTeamDismissReason::TPDR_DIE,
+        };
+        let notify = DungeonCandidateTeamDismissNotify {
+            reason,
+            player_uid: uid.0,
+            ..DungeonCandidateTeamDismissNotify::default()
+        };
+        let members = member_uids(team);
+        send(world, Recipient::Players(members), notify);
+        *world.resource_mut::<CandidateTeam>() = CandidateTeam::default();
+        return Ok(());
+    }
+
+    remove_member(world, uid)?;
+    emit(world, CandidateTeamChanged);
+    let reason = match leave {
+        Leave::Normal => DungeonCandidateTeamPlayerLeaveReason::TPLR_NORMAL,
+        Leave::Die => DungeonCandidateTeamPlayerLeaveReason::TPLR_DIE,
+    };
+    notify_player_leave(world, uid, reason);
+    Ok(())
+}
+
+fn remove_member(world: &mut World, uid: Uid) -> Result<(), Retcode> {
+    let mut team = world.resource::<CandidateTeam>().clone();
+    let before = team.members.len();
+    team.members.retain(|member| member.uid != uid);
+    if team.members.len() == before {
+        return Err(Retcode::FAIL);
+    }
+    refresh_slots(world, &mut team);
+    *world.resource_mut::<CandidateTeam>() = team;
+    Ok(())
+}
+
+/// To the remaining members and the one who left.
+fn notify_player_leave(world: &mut World, uid: Uid, reason: DungeonCandidateTeamPlayerLeaveReason) {
+    let mut to = member_uids(world.resource::<CandidateTeam>());
+    to.push(uid);
+    let notify = DungeonCandidateTeamPlayerLeaveNotify {
+        reason,
+        player_uid: uid.0,
+        ..DungeonCandidateTeamPlayerLeaveNotify::default()
+    };
+    send(world, Recipient::Players(to), notify);
+}
+
+pub(crate) fn on_set_ready(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamSetReadyReq,
+) -> DungeonCandidateTeamSetReadyRsp {
+    let result = if req.is_ready {
+        set_state(world, ctx.uid, None, MemberState::Ready)
+    } else {
+        set_state(world, ctx.uid, Some(MemberState::Ready), MemberState::Idle)
+    };
+    DungeonCandidateTeamSetReadyRsp {
+        retcode: retcode(result),
+        ..DungeonCandidateTeamSetReadyRsp::default()
+    }
+}
+
+/// Done changing, the leader is ready again and anyone else idle.
+pub(crate) fn on_set_changing_avatar(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamSetChangingAvatarReq,
+) -> DungeonCandidateTeamSetChangingAvatarRsp {
+    let result = if req.is_changing_avatar {
+        set_state(world, ctx.uid, None, MemberState::ChangingAvatar)
+    } else {
+        let done = if is_leader(world.resource::<CandidateTeam>(), ctx.uid) {
+            MemberState::Ready
+        } else {
+            MemberState::Idle
+        };
+        set_state(world, ctx.uid, Some(MemberState::ChangingAvatar), done)
+    };
+    DungeonCandidateTeamSetChangingAvatarRsp {
+        retcode: retcode(result),
+        ..DungeonCandidateTeamSetChangingAvatarRsp::default()
+    }
+}
+
+/// Official `checkAndSetPlayerState`; `from` `None` sets whatever the state was.
+fn set_state(
+    world: &mut World,
+    uid: Uid,
+    from: Option<MemberState>,
+    to: MemberState,
+) -> Result<(), Retcode> {
+    let mut team = world.resource_mut::<CandidateTeam>();
+    if team.dungeon_id.is_none() {
+        return Err(Retcode::FAIL);
+    }
+    let member = team
+        .members
+        .iter_mut()
+        .find(|member| member.uid == uid)
+        .ok_or(Retcode::FAIL)?;
+    if from.is_some_and(|from| member.state != from) {
+        return Err(Retcode::FAIL);
+    }
+    member.state = to;
+    emit(world, CandidateTeamChanged);
+    Ok(())
+}
+
+pub(crate) fn on_change_avatar(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DungeonCandidateTeamChangeAvatarReq,
+) -> DungeonCandidateTeamChangeAvatarRsp {
+    let guids: Vec<Guid> = req
+        .avatar_guid_list
+        .iter()
+        .map(|guid| Guid(*guid))
+        .collect();
+    DungeonCandidateTeamChangeAvatarRsp {
+        retcode: retcode(change_avatars(world, ctx, &guids)),
+        ..DungeonCandidateTeamChangeAvatarRsp::default()
+    }
+}
+
+/// Official `setPlayerAvatarVec`: one guid per slot, 0 an empty one; repeats wait for entry.
+fn change_avatars(world: &mut World, ctx: &HandlerCtx, guids: &[Guid]) -> Result<(), Retcode> {
+    let team = world.resource::<CandidateTeam>();
+    let member = team
+        .members
+        .iter()
+        .find(|member| member.uid == ctx.uid)
+        .ok_or(Retcode::FAIL)?;
+    if guids.is_empty() {
+        return Err(Retcode::FAIL);
+    }
+    for guid in guids.iter().filter(|guid| guid.0 != 0) {
+        let avatar = avatar_entity(world, *guid)
+            .filter(|avatar| world.get::<ChildOf>(*avatar).map(ChildOf::parent) == Some(ctx.player))
+            .ok_or(Retcode::FAIL)?;
+        if !member.avatars.contains(&Some(*guid)) && !can_join(world, avatar) {
+            return Err(Retcode::FAIL);
+        }
+    }
+    if guids.len() != member.avatars.len() {
+        return Err(Retcode::FAIL);
+    }
+
+    let slots = guids
+        .iter()
+        .map(|guid| (guid.0 != 0).then_some(*guid))
+        .collect();
+    let mut team = world.resource_mut::<CandidateTeam>();
+    if let Some(member) = team.members.iter_mut().find(|member| member.uid == ctx.uid) {
+        member.avatars = slots;
+    }
+    emit(world, CandidateTeamChanged);
+    Ok(())
+}
+
+/// Official `onPlayerLeaveWorldScene`; leaving the world leaves the scene first.
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    let in_team = world
+        .resource::<CandidateTeam>()
+        .members
+        .iter()
+        .any(|member| member.uid == left.uid);
+    let world_scene = world
+        .resource::<GameData>()
+        .0
+        .scene()
+        .scenes
+        .get(left.scene_id)
+        .is_some_and(|row| row.scene_type == SceneType::World);
+    if in_team && world_scene {
+        let _ = player_leave(world, left.uid, Leave::Normal);
+    }
+}
+
+/// Official `onPlayerCurAvatarDie`.
+pub(crate) fn on_avatar_died(world: &mut World, died: &AvatarDied) {
+    let in_team = world
+        .resource::<CandidateTeam>()
+        .members
+        .iter()
+        .any(|member| member.uid == died.uid);
+    let current = world
+        .resource::<PlayerIndex>()
+        .get(died.uid)
+        .and_then(|player| world.get::<ActiveTeam>(player))
+        .and_then(|team| world.get::<ObjectGuid>(team.current))
+        .is_some_and(|guid| guid.0 == died.avatar);
+    if in_team && current {
+        let _ = player_leave(world, died.uid, Leave::Die);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use open_shen_types::AvatarId;
+    use open_shen_world_combat::{DieInfo, set_life_state};
+
+    use super::*;
+    use crate::testing::{CHESS, COOP, ENTRANCE, GUEST, Harness, OWNER};
+
+    /// The owner and a guest whose avatars differ from the owner's.
+    fn co_op() -> Harness {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        let guest = harness.player(GUEST);
+        let avatars = harness
+            .world
+            .get::<ActiveTeam>(guest)
+            .unwrap()
+            .avatars
+            .clone();
+        for avatar in avatars {
+            let mut held = harness.world.get_mut::<Avatar>(avatar).unwrap();
+            held.avatar_id = AvatarId(held.avatar_id.0 + 10);
+        }
+        harness
+    }
+
+    fn create(harness: &mut Harness, uid: Uid, dungeon: DungeonId) -> Retcode {
+        let req = DungeonCandidateTeamCreateReq {
+            point_id: ENTRANCE.0,
+            dungeon_id: dungeon.0,
+            ..DungeonCandidateTeamCreateReq::default()
+        };
+        let rsp: DungeonCandidateTeamCreateRsp = harness.request(uid, req);
+        Retcode(rsp.retcode)
+    }
+
+    fn invite(harness: &mut Harness, uid: Uid) -> Retcode {
+        let req = DungeonCandidateTeamInviteReq {
+            player_uids: vec![uid.0],
+            ..DungeonCandidateTeamInviteReq::default()
+        };
+        let rsp: DungeonCandidateTeamInviteRsp = harness.request(OWNER, req);
+        Retcode(rsp.retcode)
+    }
+
+    fn reply(harness: &mut Harness, is_accept: bool) -> Retcode {
+        let req = DungeonCandidateTeamReplyInviteReq {
+            is_accept,
+            ..DungeonCandidateTeamReplyInviteReq::default()
+        };
+        let rsp: DungeonCandidateTeamReplyInviteRsp = harness.request(GUEST, req);
+        Retcode(rsp.retcode)
+    }
+
+    fn ready(harness: &mut Harness, uid: Uid) {
+        let req = DungeonCandidateTeamSetReadyReq {
+            is_ready: true,
+            ..DungeonCandidateTeamSetReadyReq::default()
+        };
+        let rsp: DungeonCandidateTeamSetReadyRsp = harness.request(uid, req);
+        assert_eq!(rsp.retcode, 0);
+    }
+
+    /// The owner leads `dungeon` with the guest accepted, both at level 20.
+    fn joined(harness: &mut Harness, dungeon: DungeonId) {
+        for uid in [OWNER, GUEST] {
+            let player = harness.player(uid);
+            harness.world.entity_mut(player).insert(PlayerLevel(20));
+        }
+        assert_eq!(create(harness, OWNER, dungeon), Retcode::SUCC);
+        assert_eq!(invite(harness, GUEST), Retcode::SUCC);
+        assert_eq!(reply(harness, true), Retcode::SUCC);
+    }
+
+    fn team(harness: &Harness) -> &CandidateTeam {
+        harness.world.resource::<CandidateTeam>()
+    }
+
+    fn enter_check(harness: &Harness, dungeon: DungeonId) -> Result<Option<Vec<Entity>>, Retcode> {
+        team_players(&harness.world, harness.player(OWNER), dungeon)
+    }
+
+    #[test]
+    fn two_players_get_two_slots_each() {
+        assert_eq!((slot_count(2, true), slot_count(2, false)), (2, 2));
+    }
+
+    #[test]
+    fn three_players_give_the_leader_two_slots() {
+        assert_eq!((slot_count(3, true), slot_count(3, false)), (2, 1));
+    }
+
+    #[test]
+    fn only_the_host_in_mp_can_create_a_team() {
+        let mut alone = Harness::new();
+        let mut harness = co_op();
+
+        let single = create(&mut alone, OWNER, COOP);
+        let guest = create(&mut harness, GUEST, COOP);
+        let host = create(&mut harness, OWNER, COOP);
+
+        assert_eq!(
+            (single, guest, host),
+            (Retcode::FAIL, Retcode::FAIL, Retcode::SUCC)
+        );
+        let team = team(&harness);
+        assert_eq!((team.dungeon_id, team.player_limit), (Some(COOP), 4));
+        assert_eq!(team.members.len(), 1);
+        assert_eq!(team.members[0].state, MemberState::Ready);
+        let picked = team.members[0].avatars.iter().flatten().count();
+        assert_eq!((team.members[0].avatars.len(), picked), (4, 2));
+    }
+
+    #[test]
+    fn a_chess_dungeon_limits_the_team_to_two() {
+        let mut harness = co_op();
+
+        create(&mut harness, OWNER, CHESS);
+
+        assert_eq!(team(&harness).player_limit, 2);
+    }
+
+    #[test]
+    fn an_invite_to_a_full_team_is_refused() {
+        let mut harness = co_op();
+        joined(&mut harness, CHESS);
+
+        let again = invite(&mut harness, GUEST);
+
+        assert_eq!(again, Retcode::DUNGEON_CANDIDATE_TEAM_IS_FULL);
+        let slots: Vec<usize> = team(&harness)
+            .members
+            .iter()
+            .map(|member| member.avatars.len())
+            .collect();
+        assert_eq!(slots, [2, 2]);
+    }
+
+    #[test]
+    fn an_expired_invite_reply_is_a_timeout() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        invite(&mut harness, GUEST);
+
+        harness.advance(Duration::from_secs(11));
+        let late = reply(&mut harness, true);
+
+        assert_eq!(late, Retcode::MP_REPLY_TIMEOUT);
+        assert_eq!(team(&harness).members.len(), 1);
+    }
+
+    #[test]
+    fn the_leader_leaving_dismisses_the_team() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+
+        let rsp: DungeonCandidateTeamLeaveRsp =
+            harness.request(OWNER, DungeonCandidateTeamLeaveReq::default());
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(team(&harness).dungeon_id, None);
+        let sent = harness.sent::<DungeonCandidateTeamDismissNotify>();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER, GUEST]));
+    }
+
+    #[test]
+    fn entering_needs_every_member_ready() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+
+        let refused = enter_check(&harness, COOP);
+
+        assert_eq!(refused, Err(Retcode::DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY));
+    }
+
+    #[test]
+    fn an_avatar_chosen_twice_blocks_entry() {
+        let mut harness = Harness::new();
+        harness.add_guest();
+        joined(&mut harness, COOP);
+        ready(&mut harness, GUEST);
+
+        let refused = enter_check(&harness, COOP);
+
+        assert_eq!(
+            refused,
+            Err(Retcode::DUNGEON_CANDIDATE_TEAM_HAS_REPEAT_AVATAR)
+        );
+    }
+
+    #[test]
+    fn a_member_below_the_level_limit_blocks_entry() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        ready(&mut harness, GUEST);
+        let guest = harness.player(GUEST);
+        harness.world.entity_mut(guest).insert(PlayerLevel(5));
+
+        let refused = enter_check(&harness, COOP);
+
+        assert_eq!(
+            refused,
+            Err(Retcode::DUNGEON_CANDIDATE_TEAM_SOMEONE_LEVEL_LIMIT)
+        );
+    }
+
+    #[test]
+    fn entering_takes_every_member_with_their_chosen_avatars() {
+        let mut harness = co_op();
+        joined(&mut harness, COOP);
+        ready(&mut harness, GUEST);
+
+        let players = enter_check(&harness, COOP);
+        let other_dungeon = enter_check(&harness, CHESS);
+        disband_entered(&mut harness.world);
+
+        let expected = vec![harness.player(OWNER), harness.player(GUEST)];
+        assert_eq!(players, Ok(Some(expected)));
+        assert_eq!(other_dungeon, Err(Retcode::FAIL));
+        assert_eq!(team(&harness).dungeon_id, None);
+    }
+
+    #[test]
+    fn a_successful_invite_emits_candidate_team_started() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+
+        invite(&mut harness, GUEST);
+
+        let host = CandidateTeamStarted { host: OWNER };
+        assert_eq!(harness.events::<CandidateTeamStarted>(), [host]);
+        assert_eq!(harness.sent::<DungeonCandidateTeamInviteNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_refused_invite_emits_no_candidate_team_started() {
+        let mut harness = co_op();
+        create(&mut harness, OWNER, COOP);
+        let guest = harness.player(GUEST);
+        let avatars = harness
+            .world
+            .get::<ActiveTeam>(guest)
+            .unwrap()
+            .avatars
+            .clone();
+        for avatar in avatars {
+            set_life_state(
+                &mut harness.world,
+                avatar,
+                LifeState::Dead,
+                DieInfo::default(),
+            )
+            .unwrap();
+        }
+        harness.settle();
+
+        let refused = invite(&mut harness, GUEST);
+
+        assert_eq!(refused, Retcode::DUNGEON_BE_INVITE_PLAYER_AVATAR_ALL_DIE);
+        assert!(harness.events::<CandidateTeamStarted>().is_empty());
+        assert!(team(&harness).invites.is_empty());
+    }
+}
