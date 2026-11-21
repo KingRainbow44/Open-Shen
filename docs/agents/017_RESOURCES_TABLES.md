@@ -1301,3 +1301,6 @@ In-game checks:
   are read through serde aliases, rule 3 exceptions with their evidence in 018, until 018's
   `LevelEntity` table names them. Tests: both keys on a 7.2 shaped config, the folder load, and
   the real pack's scene 20020 naming `Level_Dvalin_S00` with `Dvalin_S01_AirGun`.
+- [11-21-2026] (23:55:55) `LevelEntity` gains `abilities` (7.2's `IBCDACLGKLN` through an alias,
+  018's evidence), the scene entity's list; tests on both key shapes and the real pack's
+  `Level_Dvalin_S00` (`Dvalin_S00_ResetSkyBox`).

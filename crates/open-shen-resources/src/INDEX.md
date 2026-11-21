@@ -73,8 +73,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   - [ ] **In-game:** on a pack built with 018's 7.2 binout name maps, log in fresh and enter the
     big world; the team entity's ability list holds the six `TeamAbility_*` abilities and the
     server log has no `AbilityInvocationFailNotify` for the team entity.
-- `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities` (7.2's
-  obfuscated key by alias).
+- `binout/level_entity.rs`: `LevelEntity`, a level entity config's `avatarAbilities` and
+  `abilities` (7.2's obfuscated keys by alias).
 - `binout/mod.rs`: `scene_of_file`, the scene of a `scene<N><suffix>` binout file name.
 - `binout/quest.rs`: `SubQuestRow` (finish and fail conds and execs, rewind, mp block) from
   `BinOutput/Quest/<main id>.json`, whose main fields are left to the excel, and its gain items

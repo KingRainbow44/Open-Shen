@@ -328,10 +328,11 @@ player side owns (056).
    `initAllAbilities` runs `initOverrideMapByOwnerAvatar` only when `Creature::getOwner<Avatar>`
    is set, and `Creature::setOwner` is called for gadgets and monsters, never for an avatar, so it
    belongs to the avatar-gadget talents left out below. Official builds every instance anew on
-   scene entry; here `clear_abilities` builds them anew on leave, so a talent change while the
-   avatar is off-scene clears each server map before reseeding it. A 7.2 `ModifyAbility` carrying
-   the unnamed `LFHPNLONGMK` field (80 entries, every one `"Hexenzirkel"`, 49 of them on
-   abilities outside the Hexenzirkel skills) is left out until what it gates is recovered.
+   scene entry, and so does `rebuild_abilities` here; leaving clears them, so a talent change
+   while the avatar is off-scene clears each server map before reseeding it. A 7.2
+   `ModifyAbility` carrying the unnamed `LFHPNLONGMK` field (80 entries, every one
+   `"Hexenzirkel"`, 49 of them on abilities outside the Hexenzirkel skills) is left out until
+   what it gates is recovered.
 4. If the entity has `InScene` and its init is `Finished`, send `AbilityChangeNotify
    { entity_id, ability_control_block }` to `viewers_of` (the official refresh after
    `RefreshAbilityGuard`).
@@ -1483,3 +1484,18 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   the real pack's scene 20020, and an avatar's embryos from the big world into a level dungeon
   and back. In-game check on `grant.rs`. The scene's `abilities`, `teamAbilities` and
   `monsterAbilities` stay unread.
+- [11-21-2026] (23:55:55) Review fixes on the same branch: `avatar_left` runs `clear_abilities`
+  alone, as official `delAvatarAndWeaponEntity` (no embryos until the next entry, so leaving
+  dungeon 2004 no longer re-adds `Dvalin_S01_AirGun`), and `avatar_entered` runs the new
+  `rebuild_abilities`, which inserts missing `FeatureTags` and `TalentParams` before the embryos
+  attach, as a spawn may beat `sync_granted_abilities` in the same tick. The scene entity now gets
+  its level config `abilities` (`IBCDACLGKLN`, 018's evidence) after the four level lists, as
+  official `getAllStaticConfigAbilities` appends `addInitLevelConfig`'s entries; a dungeon scene
+  keeps the level lists alone, since official's dungeon list goes before those entries and 7.2's
+  is unnamed. Tests: the rebuild with stripped tags and params, an emptied leave, a world scene's
+  level `abilities` and a dungeon's none, the real pack's `Dvalin_S00_ResetSkyBox`, all seen
+  failing first. In-game checks: Level_BigWorld's avatar list (`GrapplingHookSkill_Ability`) on
+  `grant.rs`, and `team.rs`'s big world check unticked. Not built: the scene's
+  `specifiedAvatarList` and `maxSpecifiedAvatarNum` (official `Player` restricts the fielded team
+  to the listed avatars on entering such a scene; scene 20020 lists the two Travelers, max 1), so
+  the Stormterror fight runs with the full team; left to world-scene or player-core.

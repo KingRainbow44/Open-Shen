@@ -180,6 +180,10 @@ authorities read.
     entrance by the Mondstadt fountain (scene 3 point 67), enter Stormterror's domain (dungeon
     2004) and left-click at Dvalin; the Traveler fires wind blades that hit its weak points
     instead of plunging.
+  - [ ] **In-game:** log in fresh and enter the big world; normal attack, skill and burst work on
+    every team avatar, the server log has no `AbilityInvocationFailNotify` or no-ability-config
+    warning for `GrapplingHookSkill_Ability`, and at a Sumeru grappling point the hook prompt
+    appears and works.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
@@ -188,7 +192,8 @@ authorities read.
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
   (every other scene player for a change notify), dropped for the sender's own entities while
   its entry is still `Notified`; `clear_abilities`, official's `clearAbilityComp` on
-  `InfoHooks::avatar_left` and `avatar_entered`, then the embryos of the avatar's scene.
+  `InfoHooks::avatar_left`, which leaves no embryos; `rebuild_abilities` on `avatar_entered`,
+  the clear, then feature tags and talent params, then the embryos of the avatar's new scene.
   - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's
     Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
@@ -258,8 +263,8 @@ authorities read.
   - [ ] **In-game:** in co-op, the host holds a skill pose (Wanderer hovering in his skill), then
     the guest joins; the guest sees the host's avatar in the same pose.
 - `src/team.rs`: `init_server_entity_abilities`, the scene, team and mp level default lists on
-  `InfoHooks::spawned`.
-  - [x] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
+  `InfoHooks::spawned`, then the scene's level config `abilities` outside dungeons.
+  - [ ] **In-game:** log in fresh and enter the big world; the scene loads and the server log has
     no `AbilityInvocationFailNotify` for the scene, team or mp level entity.
 - `src/testing.rs`: Test harness with a small ability pack.
 - `src/values.rs`: `OverrideMap`, `GlobalValues`, `ServerGlobalValues`, `key_of`,
