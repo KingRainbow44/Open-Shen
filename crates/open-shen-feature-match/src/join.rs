@@ -3,6 +3,8 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::player_match_agreed_result_notify::Reason;
+use open_shen_proto::game::{MatchType, PlayerMatchAgreedResultNotify};
 use open_shen_types::{Uid, UnixMillis};
 
 use crate::facts::MatchFacts;
@@ -29,11 +31,12 @@ pub struct PreApproveGuests {
     pub until: UnixMillis,
 }
 
-/// 033 moves the guest into the host's world with `CoopReason::MatchJoin`.
+/// 033 checks the guest, answers it with `agreed_result`, then moves it to the host's world.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct JoinHostWorld {
     pub uid: Uid,
     pub host: Uid,
+    pub match_type: MatchType,
 }
 
 /// The seam starts the matched play in 051, or answers the members with a failure stop.
@@ -48,6 +51,17 @@ impl Intent for SetWorldMpMode {}
 impl Intent for PreApproveGuests {}
 impl Intent for JoinHostWorld {}
 impl Intent for StartMatchedPlay {}
+
+/// Official `notifyPlayerMatchAgreedResult`: `SELF_MP_UNAVAILABLE` when the guest may not leave.
+pub fn agreed_result(world: &mut World, join: JoinHostWorld, reason: Reason) {
+    let result = PlayerMatchAgreedResultNotify {
+        target_uid: join.host.0,
+        match_type: join.match_type,
+        reason,
+        ..PlayerMatchAgreedResultNotify::default()
+    };
+    send(world, Recipient::Player(join.uid), result);
+}
 
 /// The player's running sync timer.
 #[derive(Component, Clone, Copy, Debug)]

@@ -1,7 +1,10 @@
 //! Matched joins: the host's world told who may come and switched to multiplayer up front.
 
 use open_shen_ecs::prelude::{PlayerIndex, Registrar, WallClock, World};
-use open_shen_feature_match::join::{JoinHostWorld, PreApproveGuests, SetWorldMpMode};
+use open_shen_feature_match::join::{
+    JoinHostWorld, PreApproveGuests, SetWorldMpMode, agreed_result,
+};
+use open_shen_proto::game::player_match_agreed_result_notify::Reason;
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tracing::{debug, warn};
@@ -30,17 +33,20 @@ fn pre_approve_guests(world: &mut World, intent: PreApproveGuests) {
     }
 }
 
-/// On the guest's world: the apply checks without the in-flight one, then the move to the host.
-fn join_host_world(world: &mut World, JoinHostWorld { uid, host }: JoinHostWorld) {
+/// On the guest's world: the apply checks without the in-flight one, the answer, then the move.
+fn join_host_world(world: &mut World, intent: JoinHostWorld) {
+    let JoinHostWorld { uid, host, .. } = intent;
     let Some(guest) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("matched {uid} left before joining {host}");
         return;
     };
     if let Err(retcode) = guest_can_apply(world, guest, host, InFlight::Ignored) {
         debug!("matched {uid} may not join {host} ({retcode:?}), stays home");
+        agreed_result(world, intent, Reason::SELF_MP_UNAVAILABLE);
         return;
     }
 
+    agreed_result(world, intent, Reason::SUCC);
     let join = LeaveReason::Transfer(Target::Player(host));
     defer(world, move |cx| leave_world(cx, uid, join));
 }
@@ -89,7 +95,10 @@ pub fn set_world_mp_mode(world: &mut World, host: Uid) {
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_ecs::prelude::{Entity, Registry};
+    use open_shen_ecs::prelude::{Entity, Recipient, Registry};
+    use open_shen_proto::Packet;
+    use open_shen_proto::game::MatchType;
+    use open_shen_proto::game::player_match_agreed_result_notify::Reason;
     use open_shen_world_scene::enter::{Entering, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -99,6 +108,15 @@ mod tests {
     use crate::coop::testing::{self, GUEST, HOST, NOW};
 
     const UNTIL: UnixMillis = UnixMillis(NOW.0 + 360_000);
+
+    /// `HOST` matched into `GUEST`'s world, run on `HOST`'s own world.
+    fn matched_join() -> JoinHostWorld {
+        JoinHostWorld {
+            uid: HOST,
+            host: GUEST,
+            match_type: MatchType::DUNGEON,
+        }
+    }
 
     fn host_world() -> (Arc<Registry>, World, Entity) {
         let registry = testing::registry();
@@ -151,6 +169,42 @@ mod tests {
             host_admits(&mut world, Uid(30002)),
             Err(Retcode::MP_PLAYER_NOT_ALLOW_ENTER)
         );
+    }
+
+    fn agreed_results(world: &mut World) -> Vec<(Recipient, Reason, u32)> {
+        testing::sent(world)
+            .into_iter()
+            .filter_map(|(to, packet)| match packet {
+                Packet::PlayerMatchAgreedResultNotify(notify) => {
+                    Some((to, notify.reason, notify.target_uid))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_matched_guest_free_to_leave_is_told_its_join_succeeded() {
+        let (_, mut world, _) = host_world();
+        testing::sent(&mut world);
+
+        join_host_world(&mut world, matched_join());
+
+        let to = Recipient::Player(HOST);
+        assert_eq!(agreed_results(&mut world), [(to, Reason::SUCC, GUEST.0)]);
+    }
+
+    #[test]
+    fn a_matched_guest_that_may_not_leave_is_told_its_mp_is_unavailable() {
+        let (_, mut world, _) = host_world();
+        open_shen_world_scene::world::set_mode(&mut world, WorldMode::Multi);
+        testing::sent(&mut world);
+
+        join_host_world(&mut world, matched_join());
+
+        let to = Recipient::Player(HOST);
+        let unavailable = (to, Reason::SELF_MP_UNAVAILABLE, GUEST.0);
+        assert_eq!(agreed_results(&mut world), [unavailable]);
     }
 
     #[test]

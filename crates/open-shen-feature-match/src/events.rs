@@ -181,18 +181,16 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
     }
 }
 
-/// The guest agreed and its host took it: the guest's match ends with the move to the host.
+/// The guest agreed and its host took it: 033 checks the guest, then answers and moves it.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
     match_state::finish_matched(world, player, target);
 
-    let result = PlayerMatchAgreedResultNotify {
-        target_uid: host.0,
+    let join = JoinHostWorld {
+        uid,
+        host,
         match_type: target.match_type(),
-        reason: Reason::SUCC,
-        ..PlayerMatchAgreedResultNotify::default()
     };
-    send(world, Recipient::Player(uid), result);
-    request(world, JoinHostWorld { uid, host });
+    request(world, join);
 }
 
 /// Official `GCGMatchTeam::notifyMatchSuccToAll` and its general twin.
@@ -518,15 +516,14 @@ mod tests {
 
         assert_eq!(harness.state(), MatchState::Idle);
         let joins = harness.captured().joins;
-        assert_eq!(
-            joins,
-            [JoinHostWorld {
-                uid: HOST,
-                host: OTHER
-            }]
-        );
+        let join = JoinHostWorld {
+            uid: HOST,
+            host: OTHER,
+            match_type: MatchType::DUNGEON,
+        };
+        assert_eq!(joins, [join]);
         let result = harness.sent_of::<open_shen_proto::game::PlayerMatchAgreedResultNotify>();
-        assert_eq!(result[0].target_uid, OTHER.0);
+        assert!(result.is_empty());
     }
 
     #[test]
