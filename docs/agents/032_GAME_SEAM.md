@@ -1299,7 +1299,7 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
   and `dungeon_records::settle` per player before `DungeonSettleNotify`.
 - [x] `dungeon_entry.rs`: `DungeonEntryInfoReq` (7.2 id 23010) with its request window test.
-- [ ] `dungeon_entry.rs`: `GetDailyDungeonEntryInfoReq` (7.2 id 6912) over 050's
+- [x] `dungeon_entry.rs`: `GetDailyDungeonEntryInfoReq` (7.2 id 6912) over 050's
   `daily_entrances`, its in-game check on the seam index.
 - [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs`'s tower intents after 070; `activity.rs`
   after 051 and 062.
@@ -1771,3 +1771,7 @@ None.
   `FAIL` answers no longer echo `point_id`, as official sets it after those checks; the point
   list passes `dungeon_records::week_day`, so a daily domain lists the day's dungeons (050). A
   second in-game check on the seam index covers a daily domain entrance.
+- [11-21-2026] (05:24:03) `dungeon_entry.rs` answers `GetDailyDungeonEntryInfoReq` (7.2 cmd
+  6912) as official `onGetDailyDungeonEntryInfoReq` over 050's `daily_entrances`: the world's
+  main scene, the requester's level, point unlocks and records; `recommend_dungeon_id` stays 0
+  as official. In-game check on the seam index.

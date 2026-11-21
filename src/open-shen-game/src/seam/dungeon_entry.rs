@@ -1,11 +1,15 @@
-//! The dungeon entry crossing: `DungeonEntryInfoReq`, official `onDungeonEntryInfoReq`.
+//! The dungeon entry crossing: `DungeonEntryInfoReq` and the handbook's daily entrances.
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules};
-use open_shen_proto::game::{DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp};
+use open_shen_player_core::scene_progress::is_point_unlocked;
+use open_shen_proto::game::{
+    DailyDungeonEntryInfo, DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp,
+    GetDailyDungeonEntryInfoReq, GetDailyDungeonEntryInfoRsp,
+};
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
-use open_shen_world_dungeon::entry::{dungeons_at, recommend};
+use open_shen_world_dungeon::entry::{DailyEntrance, daily_entrances, dungeons_at, recommend};
 use open_shen_world_scene::scene::scene_entity;
 use open_shen_world_scene::world::WorldState;
 use tracing::debug;
@@ -22,6 +26,7 @@ const REQUESTS_PER_WINDOW: u32 = 2;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(dungeon_entry_info);
+    r.on_request(daily_dungeon_entry_info);
 }
 
 /// Counts the request; true past the second one within a second of the window's first.
@@ -128,6 +133,75 @@ fn point_info(
         entries: dungeon_records::entry_info(world, owner, &rules, &dungeons),
         recommend: recommend(data, &dungeons, level),
     })
+}
+
+/// Official `onGetDailyDungeonEntryInfoReq`, which ignores `scene_id` for the main world scene.
+fn daily_dungeon_entry_info(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _req: GetDailyDungeonEntryInfoReq,
+) -> GetDailyDungeonEntryInfoRsp {
+    let Some(scene_id) = world.resource::<WorldState>().main_scene else {
+        debug!(
+            "{} gets no daily dungeon entry info: no main scene",
+            ctx.uid
+        );
+        return daily_refused(Retcode::FAIL);
+    };
+
+    let data = &world.resource::<GameData>().0;
+    let now = world.resource::<WallClock>().now();
+    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let level = world
+        .get::<PlayerLevel>(ctx.player)
+        .map_or(0, |level| level.0);
+    let unlocked = |point| is_point_unlocked(world, ctx.player, scene_id, point);
+    let entrances = match daily_entrances(data, scene_id, week_day, level, unlocked) {
+        Ok(entrances) => entrances,
+        Err(point_id) => {
+            debug!(
+                "{} gets no daily entry info: scene {scene_id} point {point_id} is no entrance",
+                ctx.uid
+            );
+            return daily_refused(Retcode::NOT_FOUND_CONFIG);
+        }
+    };
+
+    let rules = WeeklyBossRules::from_pack(data);
+    let daily_dungeon_info_list = entrances
+        .iter()
+        .map(|entrance| daily_info(world, ctx.player, &rules, entrance))
+        .collect();
+
+    GetDailyDungeonEntryInfoRsp {
+        daily_dungeon_info_list,
+        ..GetDailyDungeonEntryInfoRsp::default()
+    }
+}
+
+fn daily_refused(retcode: Retcode) -> GetDailyDungeonEntryInfoRsp {
+    GetDailyDungeonEntryInfoRsp {
+        retcode: retcode.0,
+        ..GetDailyDungeonEntryInfoRsp::default()
+    }
+}
+
+/// Official always sets the recommended entry, empty when nothing is; never `recommend_dungeon_id`.
+fn daily_info(
+    world: &World,
+    player: Entity,
+    rules: &WeeklyBossRules,
+    entrance: &DailyEntrance,
+) -> DailyDungeonEntryInfo {
+    let recommended = entrance.recommend.unwrap_or(DungeonId(0));
+    let recommended = dungeon_records::entry_info(world, player, rules, &[recommended]).pop();
+
+    DailyDungeonEntryInfo {
+        dungeon_entry_config_id: entrance.config_id,
+        dungeon_entry_id: entrance.point_id.0,
+        recommend_dungeon_entry_info: recommended,
+        ..DailyDungeonEntryInfo::default()
+    }
 }
 
 #[cfg(test)]
