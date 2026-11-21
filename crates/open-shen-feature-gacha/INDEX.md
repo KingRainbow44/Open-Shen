@@ -43,7 +43,8 @@ the roll, the wish request, Epitomized Path, wish records and the history authke
 - `src/types.rs`: `GachaType`, `Rarity`, `GachaItemType` from the resources crate, `PityKey`.
 - `src/wish.rs`: `DoGachaReq`: checks (no single pull on the newbie banner), pay, rolls, grants
   with duplicate conversion and token items, the record, the append intent under the pity key's
-  type, the watcher report and the save request; a refusal still carries the stored random.
+  type, the `TRIGGER_GACHA_NUM` report (every pull, params unread, as official) and the save
+  request; a refusal still carries the stored random.
   - [ ] **In-game:** make a ten-pull with enough fates; the wish animation plays ten results and
     the bag gains exactly what the result screen showed.
   - [ ] **In-game:** pull an avatar already owned; the result screen shows the constellation item
