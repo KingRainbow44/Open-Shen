@@ -10,7 +10,7 @@ use tracing::warn;
 
 use super::types::{CodexInput, CodexType};
 
-/// Official `CodexExcelConfigMgr`'s key maps: disused rows left out, a repeated key keeps the first.
+/// Official `CodexExcelConfigMgr` key maps: disused rows dropped, a repeated key keeps the first.
 #[derive(Resource, Debug, Default)]
 pub struct CodexIndex {
     by_describe: HashMap<u32, u32>,
