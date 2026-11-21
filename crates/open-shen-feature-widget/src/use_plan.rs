@@ -137,22 +137,19 @@ pub fn check_quick_use(
     req: &QuickUseWidgetReq,
     cx: &UseContext,
 ) -> Result<WidgetUsePlan, Retcode> {
+    let data = world.resource::<GameData>().0.clone();
     let slots = world.get::<WidgetSlots>(player);
     let material = slots
         .and_then(|slots| slots.quick_use)
         .ok_or(Retcode::WIDGET_NOT_SET_QUICK_USE)?;
+    let config = check_usable(world, player, &data, material)?;
     let ignore_cd = cooldown::may_ignore(req.is_force_ignore_cd, cx.permissions);
-    check_use(
-        world,
-        player,
-        material,
-        UseParam::of_quick_use(req),
-        ignore_cd,
-        cx,
-    )
+
+    let param = UseParam::of_quick_use(req);
+    check_use(world, player, &data, config, param, ignore_cd, cx)
 }
 
-/// Official `doBag`: any widget row, slot tags or not; no row is `NOT_FOUND_CONFIG`.
+/// Official `onWidgetDoBagReq` and `doBag`; every other kind's `onDoBagUse` answers `FAIL`.
 pub fn check_bag_use(
     world: &World,
     player: Entity,
@@ -161,24 +158,35 @@ pub fn check_bag_use(
 ) -> Result<WidgetUsePlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
-    WidgetConfig::find(&data, material).ok_or(Retcode::NOT_FOUND_CONFIG)?;
-    check_use(world, player, material, UseParam::of_bag(req), false, cx)
+    WidgetConfig::find(&data, material).ok_or(Retcode::FAIL)?;
+    let config = check_usable(world, player, &data, material)?;
+    let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
+    let used_from_the_bag = matches!(
+        kind,
+        WidgetKind::AnchorPoint | WidgetKind::Bonfire | WidgetKind::AddBuffToy
+    );
+    if !used_from_the_bag {
+        return Err(Retcode::FAIL);
+    }
+
+    let param = UseParam::of_bag(req);
+    check_use(world, player, &data, config, param, false, cx)
 }
 
 fn check_use(
     world: &World,
     player: Entity,
-    material: ItemId,
+    data: &ResourcePack,
+    config: WidgetConfig,
     param: UseParam,
     ignore_cd: bool,
     cx: &UseContext,
 ) -> Result<WidgetUsePlan, Retcode> {
-    let data = world.resource::<GameData>().0.clone();
-    let config = check_usable(world, player, &data, material)?;
+    let material = config.material;
     let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
 
     if kind == WidgetKind::AnchorPoint {
-        return check_anchor_use(world, player, &data, material, cx);
+        return check_anchor_use(world, player, data, material, cx);
     }
 
     if !ignore_cd {
@@ -647,14 +655,32 @@ mod tests {
     }
 
     #[test]
-    fn a_widget_with_slot_tags_is_still_used_from_the_bag() {
+    fn only_an_anchor_point_bonfire_or_buff_widget_is_used_from_the_bag() {
         let mut harness = Harness::new();
+        let unowned = check_bag(&harness, &bag(BUILDER, Some(Vec3::default())));
         harness.give(BUILDER, 1);
+        harness.give(BUFF_TOY, 1);
 
-        let checked = check_bag(&harness, &bag(BUILDER, Some(Vec3::default())));
-        let no_row = check_bag(&harness, &bag(PLAIN, None));
+        let builder = check_bag(&harness, &bag(BUILDER, Some(Vec3::default())));
+        let buff = check_bag(&harness, &bag(BUFF_TOY, None));
 
-        assert!(checked.is_ok(), "{checked:?}");
-        assert_eq!(no_row.err(), Some(Retcode::NOT_FOUND_CONFIG));
+        assert_eq!(unowned.err(), Some(Retcode::ITEM_COUNT_IS_ZERO));
+        assert_eq!(builder.err(), Some(Retcode::FAIL));
+        let effect = apply_use(&mut harness.world, harness.player, buff.unwrap());
+        assert_eq!(effect, WidgetEffect::AddAvatarBuff { buff: BUFF });
+    }
+
+    #[test]
+    fn a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks() {
+        let mut harness = Harness::new();
+
+        let unowned = check_bag(&harness, &bag(PLAIN, None));
+        harness.give(PLAIN, 1);
+        let owned = check_bag(&harness, &bag(PLAIN, None));
+
+        assert_eq!(
+            (unowned.err(), owned.err()),
+            (Some(Retcode::FAIL), Some(Retcode::FAIL))
+        );
     }
 }

@@ -34,6 +34,8 @@ pub(crate) const BOTH_SLOTS_ABILITY: &str = "DynamicAbility_Toys_Endora";
 pub(crate) const RING: ItemId = ItemId(220021);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
+pub(crate) const BUFF_TOY: ItemId = ItemId(220028);
+pub(crate) const BUFF: u32 = 600202;
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
 pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
@@ -112,6 +114,10 @@ fn widget_tables() -> WidgetTables {
         max_count_in_scene: 1,
         ..row(WAYPOINT, "", 10, &[])
     };
+    let buff_toy = WidgetRow {
+        buff_id: BUFF,
+        ..row(BUFF_TOY, "ConfigWidgetAddBuffToy", 17, &[ActionPanel])
+    };
     let background = WidgetRow {
         ability_group_name: BACKGROUND_ABILITY.to_owned(),
         ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
@@ -143,6 +149,7 @@ fn widget_tables() -> WidgetTables {
         ring,
         unresolved,
         waypoint,
+        buff_toy,
         background,
         weather_wizard,
         lunch_box,
@@ -161,6 +168,7 @@ fn widget_tables() -> WidgetTables {
         (10, group(60.0, 0.0)),
         (12, group(2.0, 0.0)),
         (14, group(5.0, 0.0)),
+        (17, group(90.0, 5.0)),
         (19, group(1.0, 0.0)),
         (20, group(5.0, 0.0)),
         (21, group(1.0, 0.0)),
