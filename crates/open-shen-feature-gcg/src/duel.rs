@@ -402,18 +402,19 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     }
 }
 
-/// Rewards whatever duel it names (multi is the authority); only its own duel's link ends.
+/// Every settle rewards; only the one matching the active duel notifies and ends it, as official.
 pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
     let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         debug!("dropped the duel {} settle for {uid}, gone", settle.duel_id);
         return;
     };
-    let active = world.get::<GcgActiveDuel>(player).map(|duel| duel.duel_id);
-    let ends_active = active == Some(settle.duel_id);
+    let active = world.get::<GcgActiveDuel>(player);
+    let ends_active = active.is_some_and(|duel| settles(duel, settle));
     if !ends_active {
         debug!(
-            "{uid} settles duel {}, active is {active:?}",
-            settle.duel_id
+            "{uid} settles duel {} without a notify, active is {:?}",
+            settle.duel_id,
+            active.map(|duel| duel.duel_id)
         );
     }
     let data = world.resource::<GameData>().0.clone();
@@ -444,11 +445,13 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         .u32(PROFICIENCY_LIMIT)
         .unwrap_or(u32::MAX);
     gain_proficiency(world, player, uid, &result.proficiency, limit);
-    if ends_active {
-        world
-            .entity_mut(player)
-            .remove::<(GcgActiveDuel, GcgDuelLink)>();
+    if !ends_active {
+        return;
     }
+
+    world
+        .entity_mut(player)
+        .remove::<(GcgActiveDuel, GcgDuelLink)>();
 
     let notify = GCGSettleNotify {
         finished_challenge_id_list: result.newly_finished.iter().map(|id| id.0).collect(),
@@ -469,6 +472,12 @@ pub fn apply_settle(world: &mut World, uid: Uid, settle: &Settle) {
         ..GCGSettleNotify::default()
     };
     send(world, Recipient::Player(uid), notify);
+}
+
+fn settles(active: &GcgActiveDuel, settle: &Settle) -> bool {
+    active.duel_id == settle.duel_id
+        && active.verify_code == settle.verify_code
+        && BusinessType::from_wire(settle.business_type) == Some(active.business)
 }
 
 fn gain_proficiency(
@@ -684,26 +693,45 @@ mod tests {
     }
 
     #[test]
-    fn a_settle_for_another_duel_is_still_applied_once() {
+    fn only_the_settle_matching_the_active_duel_notifies_and_ends_it() {
         let mut harness = Harness::new();
         let player = harness.player;
         let link = GcgDuelLink::new(LinkState::Running, None);
         harness.world.entity_mut(player).insert((active(5), link));
-        let old = Settle {
-            duel_id: 4,
-            business_type: 6,
+        let business = u32::try_from(BusinessType::WorldChallenge.wire().0).unwrap();
+        let current = Settle {
+            duel_id: 5,
+            verify_code: 7,
+            business_type: business,
             game_id: GameId(1),
             is_win: true,
             ..Settle::default()
         };
+        let stale = [
+            Settle {
+                duel_id: 4,
+                ..current.clone()
+            },
+            Settle {
+                verify_code: 8,
+                ..current.clone()
+            },
+            Settle {
+                business_type: u32::try_from(BusinessType::BossChallenge.wire().0).unwrap(),
+                ..current.clone()
+            },
+        ];
 
-        apply_settle(&mut harness.world, UID, &old);
+        for settle in &stale {
+            apply_settle(&mut harness.world, UID, settle);
+        }
 
-        assert_eq!(harness.sent_of::<GCGSettleNotify>().len(), 1);
+        assert!(harness.sent_of::<GCGSettleNotify>().is_empty());
+        assert!(harness.world.get::<GcgChallenges>(player).is_some());
         assert_eq!(harness.world.get::<GcgActiveDuel>(player), Some(&active(5)));
         assert!(harness.world.get::<GcgDuelLink>(player).is_some());
-        let current = Settle { duel_id: 5, ..old };
         apply_settle(&mut harness.world, UID, &current);
+        assert_eq!(harness.sent_of::<GCGSettleNotify>().len(), 1);
         assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
         assert!(harness.world.get::<GcgDuelLink>(player).is_none());
     }
