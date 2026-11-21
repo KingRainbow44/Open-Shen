@@ -114,11 +114,15 @@ pub(crate) fn reconcile(world: &mut World, entity: Entity, wanted: &[Wanted]) ->
     let mut changed = false;
     for (embryo, kept) in current.iter().zip(&kept) {
         if !kept {
-            world
+            let mut abilities = world
                 .get_mut::<Abilities>(entity)
-                .expect("held the embryo above")
-                .drop_embryo(embryo.id);
-            remove_ability(world, entity, embryo.id);
+                .expect("held the embryo above");
+            abilities.drop_embryo(embryo.id);
+            let live = abilities.get(embryo.id);
+            // The client may have removed it and put its own ability at the id.
+            if live.is_some_and(|instance| instance.config.hash == embryo.name) {
+                remove_ability(world, entity, embryo.id);
+            }
             changed = true;
         }
     }
@@ -937,6 +941,28 @@ mod tests {
             held,
             [AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, GRANTED]
         );
+    }
+
+    #[test]
+    fn a_removed_grant_leaves_a_client_instance_at_its_id() {
+        let mut harness = Harness::new();
+        let avatar = harness.avatar(OWNER);
+        grant(&mut harness, avatar, AbilitySource::Talent, vec![SHIELD]);
+        let id = harness
+            .world
+            .get::<Abilities>(avatar)
+            .unwrap()
+            .find_by_hash(SHIELD)
+            .unwrap();
+        remove_ability(&mut harness.world, avatar, id);
+        let data = harness.world.resource::<GameData>().0.clone();
+        let sword = data.ability().configs.by_hash(SWORD).unwrap().clone();
+        let mut abilities = harness.world.get_mut::<Abilities>(avatar).unwrap();
+        abilities.insert(Some(id), sword, DEFAULT_OVERRIDE, Origin::Client);
+
+        grant(&mut harness, avatar, AbilitySource::Talent, Vec::new());
+
+        assert!(names(&harness, avatar).contains(&(id.0, SWORD, Origin::Client)));
     }
 
     #[test]
