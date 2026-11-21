@@ -2,6 +2,7 @@
 
 use open_shen_ecs::convert::to_vector;
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::intent;
 use open_shen_player_core::scene_progress::{
     ClientUnlock, MapAreas, check_client_unlock, fill_scene_area_rsp, fill_scene_point_rsp,
     is_point_unlocked, is_trans_point, map_areas, notify_all_marks, unlock_point,
@@ -272,6 +273,33 @@ fn point_kind(world: &World, scene: SceneId, point: PointId) -> Option<ScenePoin
     Some(config.kind)
 }
 
+/// 054's destinations are player-core's own; a dungeon is never one of them.
+pub(super) fn map_dest(dest: intent::TransferDest) -> TransferDest {
+    match dest {
+        intent::TransferDest::Point { scene_id, point_id } => {
+            TransferDest::Point { scene_id, point_id }
+        }
+        intent::TransferDest::Position { scene_id, pos, rot } => TransferDest::Pos {
+            scene_id,
+            pos,
+            rot: Some(rot),
+        },
+        intent::TransferDest::DummyPoint { scene_id, name } => {
+            TransferDest::DummyPoint { scene_id, name }
+        }
+    }
+}
+
+pub(super) fn map_reason(reason: intent::TransferReason) -> TransferReason {
+    match reason {
+        intent::TransferReason::Quest => TransferReason::Lua,
+        intent::TransferReason::Waypoint => TransferReason::TransPoint,
+        intent::TransferReason::Command => TransferReason::Gm,
+        intent::TransferReason::ItemUse => TransferReason::ClientTransmit,
+        intent::TransferReason::Dungeon => TransferReason::DungeonQuit,
+    }
+}
+
 /// Official answers a waypoint out of reach with `DISTANCE_LONG`, not world-scene's code.
 fn reach_retcode(code: open_shen_types::Retcode) -> Retcode {
     if code == open_shen_types::Retcode::POINT_TOO_FAR {
@@ -308,6 +336,41 @@ mod tests {
         assert_eq!(check(1001, Some(SceneType::Room)), Ok(()));
         assert_eq!(check(4001, Some(SceneType::Dungeon)), Err(Retcode::FAIL));
         assert_eq!(check(404, None), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn map_dest_covers_every_player_core_destination() {
+        let (scene_id, point_id) = (SceneId(3), PointId(7));
+        let point = intent::TransferDest::Point { scene_id, point_id };
+        assert_eq!(map_dest(point), TransferDest::Point { scene_id, point_id });
+
+        let (pos, rot) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(0.0, 90.0, 0.0));
+        let position = intent::TransferDest::Position { scene_id, pos, rot };
+        let rot = Some(rot);
+        assert_eq!(map_dest(position), TransferDest::Pos { scene_id, pos, rot });
+
+        let name: std::sync::Arc<str> = "Qixing_01".into();
+        let dummy = intent::TransferDest::DummyPoint {
+            scene_id,
+            name: name.clone(),
+        };
+        assert_eq!(map_dest(dummy), TransferDest::DummyPoint { scene_id, name });
+    }
+
+    #[test]
+    fn map_reason_covers_every_player_core_reason() {
+        use intent::TransferReason as Pushed;
+
+        let reasons = [
+            (Pushed::Quest, TransferReason::Lua),
+            (Pushed::Waypoint, TransferReason::TransPoint),
+            (Pushed::Command, TransferReason::Gm),
+            (Pushed::ItemUse, TransferReason::ClientTransmit),
+            (Pushed::Dungeon, TransferReason::DungeonQuit),
+        ];
+        for (pushed, mapped) in reasons {
+            assert_eq!(map_reason(pushed), mapped, "{pushed:?}");
+        }
     }
 
     #[test]
