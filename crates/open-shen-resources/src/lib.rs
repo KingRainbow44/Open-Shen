@@ -53,7 +53,7 @@ pub use binout::ability::{
 };
 pub use binout::ability_group::{AbilityGroup, AbilityGroupTable};
 pub use binout::entity::{CombatProperty, ConfigCombat, ConfigEntity, ConfigMove, EntityAbility};
-pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs};
+pub use binout::gadget::{GadgetCombatProperty, GadgetConfigs, LevelOption};
 pub use binout::global_combat::{DefaultAbilities, ElementReactions};
 pub use binout::quest::SubQuestRow;
 pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPointType};

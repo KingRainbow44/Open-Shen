@@ -19,6 +19,19 @@ pub struct GadgetCombatProperty {
     pub is_lock_hp: bool,
     pub is_invincible: bool,
     pub use_creator_property: bool,
+    pub level: u32,
+    pub level_option: LevelOption,
+}
+
+/// Official `data::LevelOption`: where a client gadget's level comes from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum LevelOption {
+    DungeonLevel,
+    WorldLevel,
+    Creator,
+    #[default]
+    #[serde(other)]
+    None,
 }
 
 #[derive(Default, Deserialize)]
@@ -104,6 +117,30 @@ mod tests {
         assert_eq!((leaves.attack, leaves.defense), (20.0, 5.0));
         assert!(leaves.is_invincible && leaves.use_creator_property);
         assert_eq!(configs.len(), 3);
+    }
+
+    #[test]
+    fn a_config_property_reads_its_level_and_level_option() {
+        let configs = configs(&[r#"{
+            "Summon": { "combat": { "property": { "level": 90, "levelOption": "Creator" } } },
+            "Field": { "combat": { "property": { "levelOption": "DungeonLevel" } } },
+            "Odd": { "combat": { "property": { "levelOption": "SomethingNew" } } }
+        }"#]);
+
+        let summon = configs.property("Summon").unwrap();
+        assert_eq!(
+            (summon.level, summon.level_option),
+            (90, LevelOption::Creator)
+        );
+        let field = configs.property("Field").unwrap();
+        assert_eq!(
+            (field.level, field.level_option),
+            (0, LevelOption::DungeonLevel)
+        );
+        assert_eq!(
+            configs.property("Odd").unwrap().level_option,
+            LevelOption::None
+        );
     }
 
     #[test]
