@@ -339,7 +339,11 @@ mod tests {
                 .any(|msg| matches!(msg, Msg::ReactionBegin { .. }))
         );
         let all = msgs(&packs);
-        let position = |wanted: &dyn Fn(&Msg) -> bool| all.iter().position(|msg| wanted(msg));
+        let position = |wanted: &dyn Fn(&Msg) -> bool| {
+            all.iter()
+                .position(|msg| wanted(msg))
+                .expect("every ordered message is sent")
+        };
         let reaction_hit = position(
             &|msg| matches!(msg, Msg::SkillResult { skill, .. } if *skill == SkillId(101)),
         );
