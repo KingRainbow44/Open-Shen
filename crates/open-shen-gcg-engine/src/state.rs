@@ -167,7 +167,7 @@ pub(crate) struct Deadline {
     pub(crate) end: DuelTime,
 }
 
-/// One side's official `GCGOperationTimer`: the base of each wait and what is left of the pool.
+/// One side's official `GCGOperationTimer`; the log holds no times, so a restore refills the pools.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Clock {
     pub(crate) base_ms: u64,
