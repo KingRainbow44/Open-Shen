@@ -170,9 +170,11 @@ impl Row for InvestigationMonsterRow {
 /// When the enemy list may put the enemy on the map; `NerverCreate` (sic) never does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 pub enum MapMarkCreateType {
-    #[default]
     #[serde(rename = "NerverCreate")]
     NeverCreate,
+    /// The pack leaves this one out, so a row with no type is on the map once unlocked.
+    #[default]
+    AfterUnlock,
     ExtraConditions,
     #[serde(other)]
     Unknown,
@@ -393,5 +395,16 @@ mod tests {
             condition_param: 20,
         };
         assert_eq!(monster.map_mark_create_condition, condition);
+    }
+
+    #[test]
+    fn a_monster_row_without_a_map_mark_create_type_reads_after_unlock() {
+        let andrius: InvestigationMonsterRow = serde_json::from_str(
+            r#"{"cityId": 1, "groupIdList": [133002259], "id": 9, "mapMarkCreateCondition": {},
+                "monsterCategory": "Boss", "monsterIdList": [29020102], "unlockParentQuestId": 454}"#,
+        )
+        .unwrap();
+
+        assert_eq!(andrius.map_mark_create_type, MapMarkCreateType::AfterUnlock);
     }
 }
