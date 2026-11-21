@@ -214,19 +214,12 @@ pub const FISHING: PersistEntry = PersistEntry {
             .get::<FishingRecord>()
             .copied()
             .unwrap_or_default();
-        let bin = FishingCompBin {
-            last_fish_rod: record.last_rod.0,
-            ..FishingCompBin::default()
-        };
-        bin.encode(out);
+        fishing_to_bin(record).encode(out);
         Ok(())
     },
     load: |cx, bytes| {
         let root = cx.root();
-        let bin = FishingCompBin::decode(bytes)?;
-        let loaded = FishingRecord {
-            last_rod: ItemId(bin.last_fish_rod),
-        };
+        let loaded = fishing_from_bin(FishingCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -640,6 +633,19 @@ fn aranara_from_bin(bin: AranaraCompBin) -> AranaraCollections {
     AranaraCollections(suites.collect())
 }
 
+fn fishing_to_bin(record: FishingRecord) -> FishingCompBin {
+    FishingCompBin {
+        last_fish_rod: record.last_rod.0,
+        ..FishingCompBin::default()
+    }
+}
+
+fn fishing_from_bin(bin: FishingCompBin) -> FishingRecord {
+    FishingRecord {
+        last_rod: ItemId(bin.last_fish_rod),
+    }
+}
+
 fn routines_to_bin(routines: &Routines) -> RoutineCompBin {
     let types = routines.0.iter().map(|(&routine_type, record)| {
         let routines = record
@@ -883,6 +889,19 @@ mod tests {
         let loaded = aranara_from_bin(decode(aranara_to_bin(&record)));
 
         assert_eq!(loaded, record);
+    }
+
+    #[test]
+    fn the_last_fishing_rod_round_trips_and_starts_at_0() {
+        let record = FishingRecord {
+            last_rod: ItemId(150002),
+        };
+
+        let loaded = fishing_from_bin(decode(fishing_to_bin(record)));
+        let fresh = fishing_from_bin(FishingCompBin::default());
+
+        assert_eq!(loaded, record);
+        assert_eq!(fresh.last_rod, ItemId(0));
     }
 
     #[test]
