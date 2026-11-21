@@ -152,7 +152,7 @@ pub fn check_quick_use(
     )
 }
 
-/// Official `WidgetDoBagReq`: only a widget no slot takes is used from the bag.
+/// Official `doBag`: any widget row, slot tags or not; no row is `NOT_FOUND_CONFIG`.
 pub fn check_bag_use(
     world: &World,
     player: Entity,
@@ -161,10 +161,7 @@ pub fn check_bag_use(
 ) -> Result<WidgetUsePlan, Retcode> {
     let data = world.resource::<GameData>().0.clone();
     let material = ItemId(req.material_id);
-    let config = WidgetConfig::find(&data, material).ok_or(Retcode::FAIL)?;
-    if !config.slots.is_empty() {
-        return Err(Retcode::FAIL);
-    }
+    WidgetConfig::find(&data, material).ok_or(Retcode::NOT_FOUND_CONFIG)?;
     check_use(world, player, material, UseParam::of_bag(req), false, cx)
 }
 
@@ -653,11 +650,14 @@ mod tests {
     }
 
     #[test]
-    fn a_slotted_widget_is_refused_from_the_bag() {
-        let harness = Harness::new();
+    fn a_widget_with_slot_tags_is_still_used_from_the_bag() {
+        let mut harness = Harness::new();
+        harness.give(BUILDER, 1);
 
-        let refused = check_bag(&harness, &bag(BUILDER, None));
+        let checked = check_bag(&harness, &bag(BUILDER, Some(Vec3::default())));
+        let no_row = check_bag(&harness, &bag(PLAIN, None));
 
-        assert_eq!(refused.err(), Some(Retcode::FAIL));
+        assert!(checked.is_ok(), "{checked:?}");
+        assert_eq!(no_row.err(), Some(Retcode::NOT_FOUND_CONFIG));
     }
 }
