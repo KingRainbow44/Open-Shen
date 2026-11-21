@@ -348,6 +348,22 @@ mod tests {
     }
 
     #[test]
+    fn a_combat_status_shield_leaves_a_hit_on_a_standby_character_untouched() {
+        let catalog = holding(
+            GcgCardType::OnStage,
+            r#""modifiers": [{"type": "AddShield", "points": 2}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let standby = duel.field(Controller::A).characters[1];
+        let shield = create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentStandby, 3);
+
+        assert_eq!(hp(&duel, standby), 7);
+        assert_eq!(duel.cards[&shield].tokens[&TokenKey::SHIELD], 2);
+    }
+
+    #[test]
     fn being_hit_damage_revise_cuts_damage_to_its_character_and_spends_a_usage() {
         let catalog = holding(
             GcgCardType::State,

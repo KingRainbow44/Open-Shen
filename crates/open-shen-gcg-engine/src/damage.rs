@@ -167,7 +167,7 @@ impl Duel {
         reaction
     }
 
-    /// Character statuses, then combat statuses; the damage left and the shields it emptied.
+    /// Statuses, then combat statuses if the target is active (official `GCGEffectAddShield`).
     fn absorb(&mut self, target: CardGuid, amount: u32) -> (u32, Vec<CardGuid>) {
         let owner = self.owner(target);
         let mut shields = self
@@ -175,7 +175,9 @@ impl Duel {
             .expect("checked alive")
             .attachments
             .clone();
-        shields.extend(&self.fields[owner.index()].combat_statuses);
+        if self.active(owner) == Some(target) {
+            shields.extend(&self.fields[owner.index()].combat_statuses);
+        }
 
         let mut left = amount;
         let mut emptied = Vec::new();
