@@ -52,6 +52,7 @@ pub struct WidgetRow {
     pub max_count_by_player: u32,
     pub invalid_scene_ids: Vec<SceneId>,
     pub ability_group_name: String,
+    pub is_team: bool,
     pub buff_id: u32,
     pub hint_radius: u32,
     pub max_points: u32,
@@ -226,6 +227,7 @@ mod tests {
         );
         let attach = tables.widget(ItemId(220014)).unwrap();
         assert_eq!(attach.legacy_type, None);
+        assert!(attach.is_team && !builder.is_team);
         assert_eq!(
             attach.tags,
             [WidgetOccupyTag::FlyAttach, WidgetOccupyTag::Unknown]
