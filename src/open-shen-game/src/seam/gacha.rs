@@ -8,13 +8,13 @@ use open_shen_transport::{Broker, Context};
 use open_shen_types::{Retcode, Uid};
 use tracing::{debug, warn};
 
-use crate::multi::calls;
+use crate::multi::{calendar, calls};
 use crate::runtime::defer;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(append_records);
     r.on_intent(issue_authkey);
-    r.init_world(crate::multi::calendar::on_world_created);
+    r.init_world(|world, _| calendar::refresh(world));
 }
 
 /// Fire and forget: the pulls are already in the save, the records only feed the history page.

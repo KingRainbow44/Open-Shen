@@ -86,21 +86,20 @@ fn worlds_here(env: &RuntimeEnv) -> Vec<WorldHandle> {
     worlds
 }
 
-/// One fetch for the game, then each world of a player here; a new world fetches its own.
+/// One fetch for the game, then each world of a player here; a spawn fetches its own.
 #[cfg(feature = "feature-gacha")]
 fn on_calendar_changed(env: &RuntimeEnv, notify: ActivityChangedNotify) {
     use open_shen_transport::Context;
-    use tracing::warn;
 
     use super::calendar;
 
     let revision = notify.revision;
     let env_here = env.clone();
     env.login.spawn(async move {
-        let fetched = calendar::fetch(&env_here.broker, &Context::new_trace()).await;
-        let fetched = match fetched {
-            Ok(fetched) => fetched,
-            Err(error) => return warn!("calendar revision {revision} not fetched: {error}"),
+        let stop = env_here.login.stopping().cancelled();
+        let fetched = calendar::fetch_retrying(&env_here.broker, &Context::new_trace(), stop).await;
+        let Some(fetched) = fetched else {
+            return debug!("calendar revision {revision} not fetched before shutdown");
         };
 
         for world in worlds_here(&env_here) {

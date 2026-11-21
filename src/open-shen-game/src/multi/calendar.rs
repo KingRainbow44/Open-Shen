@@ -1,19 +1,26 @@
 //! Multi's region calendar in the game: each kind's entries handed to the feature that owns it.
 
+use std::future::Future;
+use std::time::Duration;
+
 use open_shen_common::proto::CalendarEntryBin;
-use open_shen_ecs::prelude::{World, WorldInit};
+use open_shen_ecs::prelude::World;
 use open_shen_feature_gacha::{BannerWindows, RawBannerEntry, apply_banner_windows};
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{GetGlobalActivityReq, GetGlobalActivityRsp};
 use open_shen_transport::{Broker, Context};
 use open_shen_types::{Retcode, UnixMillis};
-use tracing::warn;
+use tracing::{debug, warn};
 
 use super::ServerCalls;
+use crate::runtime::defer;
 
 /// Multi's `CalendarKind::GachaBanner` code; a test pins it to multi's enum.
 const GACHA_BANNER_KIND: u32 = 2;
+
+const RETRY_PAUSE: Duration = Duration::from_secs(1);
+const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
 
 /// The calendar at one revision, as read from multi.
 #[derive(Clone, Debug)]
@@ -69,27 +76,95 @@ pub(crate) fn apply(world: &mut World, calendar: Calendar) {
     }
 }
 
-/// A failed fetch leaves the new world without banners until the calendar next changes.
-pub(crate) fn on_world_created(world: &mut World, init: &WorldInit) {
+/// `fetch` again after pauses doubling from 1 s to 60 s; `None` once `stop` resolves first.
+pub(crate) async fn fetch_retrying(
+    broker: &Broker,
+    context: &Context,
+    stop: impl Future<Output = ()>,
+) -> Option<Calendar> {
+    tokio::pin!(stop);
+    let mut failures: u32 = 0;
+    let mut pause = RETRY_PAUSE;
+    loop {
+        let error = match fetch(broker, context).await {
+            Ok(calendar) => return Some(calendar),
+            Err(error) => error,
+        };
+
+        failures += 1;
+        if failures.is_power_of_two() {
+            warn!("calendar not fetched ({failures} tries so far), again in {pause:?}: {error}");
+        } else {
+            debug!("calendar not fetched, try {failures}: {error}");
+        }
+
+        tokio::select! {
+            () = tokio::time::sleep(pause) => {}
+            () = &mut stop => return None,
+        }
+        pause = (pause * 2).min(RETRY_PAUSE_CAP);
+    }
+}
+
+/// This world's calendar, fetched off its task until it lands or the world or the game stops.
+pub(crate) fn refresh(world: &mut World) {
     // Test worlds built without a world task have no `ServerCalls`.
     let Some(calls) = world.get_resource::<ServerCalls>().cloned() else {
         return;
     };
 
-    let owner = init.owner;
-    let broker = calls.broker.clone();
-    let fetched = async move { fetch(&broker, &Context::for_player(owner)).await };
-    calls.spawn_then(fetched, move |cx, fetched| match fetched {
-        Ok(calendar) => apply(cx.world, calendar),
-        Err(error) => warn!("calendar for the world of {owner} not fetched: {error}"),
+    // Deferred for the env: shutdown waits on this task, so it must end on the game's stop.
+    defer(world, move |cx| {
+        let stopping = cx.env().login.stopping().clone();
+        let (broker, handle) = (calls.broker.clone(), calls.world.clone());
+        let fetched = async move {
+            let context = Context::for_player(handle.key().owner);
+            let stop = async {
+                tokio::select! {
+                    () = handle.finished() => {}
+                    () = stopping.cancelled() => {}
+                }
+            };
+            fetch_retrying(&broker, &context, stop).await
+        };
+
+        calls.spawn_then(fetched, |cx, fetched| {
+            if let Some(calendar) = fetched {
+                apply(cx.world, calendar);
+            }
+        });
     });
 }
 
 #[cfg(test)]
 mod tests {
+    use std::future::pending;
+
     use open_shen_common::proto::EntryConditionBin;
+    use open_shen_transport::{Delivery, QueueGroup, Request, Service, ServiceKind};
+    use tokio::time::Instant;
+    use tokio_util::sync::CancellationToken;
 
     use super::*;
+    use crate::runtime::testing::game_broker;
+
+    type Fetch = Request<GetGlobalActivityReq, GetGlobalActivityRsp>;
+
+    /// Longer than the longest pause, so a fetcher that died fails the test instead of hanging it.
+    async fn next_fetch(
+        fetches: &mut Service<GetGlobalActivityReq, GetGlobalActivityRsp>,
+    ) -> Fetch {
+        let next = tokio::time::timeout(Duration::from_secs(120), fetches.next());
+        next.await.expect("no fetch").unwrap()
+    }
+
+    fn answered(retcode: Retcode, revision: u64) -> GetGlobalActivityRsp {
+        GetGlobalActivityRsp {
+            retcode: retcode.0,
+            revision,
+            ..GetGlobalActivityRsp::default()
+        }
+    }
 
     fn entry(kind: u32, id: u32) -> CalendarEntryBin {
         CalendarEntryBin {
@@ -136,5 +211,59 @@ mod tests {
         let multi = include_str!("../../../open-shen-multi/src/activity/calendar.rs");
 
         assert!(multi.contains(&format!("GachaBanner = {GACHA_BANNER_KIND},")));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_calendar_fetch_is_retried_after_pauses_doubling_up_to_a_minute() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut fetches = broker.serve(&route, group).await.unwrap();
+        let fetcher = broker.clone();
+        let retrying =
+            tokio::spawn(
+                async move { fetch_retrying(&fetcher, &Context::default(), pending()).await },
+            );
+
+        let mut gaps = Vec::new();
+        let mut last: Option<Instant> = None;
+        for _ in 0..8 {
+            let fetch = next_fetch(&mut fetches).await;
+            if let Some(last) = last {
+                gaps.push(last.elapsed().as_secs());
+            }
+            last = Some(Instant::now());
+            fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
+        }
+        let fetch = next_fetch(&mut fetches).await;
+        gaps.push(last.unwrap().elapsed().as_secs());
+        fetch.reply(&answered(Retcode::SUCC, 6)).await.unwrap();
+
+        assert_eq!(gaps, [1, 2, 4, 8, 16, 32, 60, 60]);
+        assert_eq!(
+            retrying.await.unwrap().map(|calendar| calendar.revision),
+            Some(6)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_calendar_retry_ends_once_its_stop_resolves() {
+        let (_bus, broker) = game_broker();
+        let route = broker.route_part(&multi::ACTIVITY_GLOBAL_GET, PartitionMap::REGION.0);
+        let group = Delivery::Queue(QueueGroup::service(ServiceKind::Multi));
+        let mut fetches = broker.serve(&route, group).await.unwrap();
+        let (fetcher, stop) = (broker.clone(), CancellationToken::new());
+        let stopped = stop.clone();
+        let retrying = tokio::spawn(async move {
+            fetch_retrying(&fetcher, &Context::default(), stopped.cancelled()).await
+        });
+
+        let fetch = next_fetch(&mut fetches).await;
+        fetch.reply(&answered(Retcode::FAIL, 0)).await.unwrap();
+        stop.cancel();
+
+        assert!(retrying.await.unwrap().is_none());
+        let again = tokio::time::timeout(Duration::from_secs(120), fetches.next()).await;
+        assert!(again.is_err(), "fetched again after the stop");
     }
 }
