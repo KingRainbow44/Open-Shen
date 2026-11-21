@@ -636,6 +636,19 @@ mod tests {
     }
 
     #[test]
+    fn a_buy_of_nothing_is_refused() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().next().unwrap();
+
+        assert_eq!(
+            check_buy(&world, OWNER, goods, 0, saturday, &|_| true),
+            Err(Retcode::FAIL)
+        );
+    }
+
+    #[test]
     fn a_module_chosen_or_changed_while_open_has_its_merchant_at_once() {
         let mut world = world();
         world
