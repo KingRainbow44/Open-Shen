@@ -9,7 +9,7 @@ use open_shen_lua::mlua::{self, AnyUserData, Lua, Table, Value, Variadic};
 use open_shen_lua::{
     CallArg, ChunkKey, ContextFields, HOST_KEY, ScriptEvent, context_table, run_chunk_in_call,
 };
-use open_shen_types::GroupId;
+use open_shen_types::{GroupId, Uid};
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::vm::lua_running;
@@ -28,6 +28,8 @@ pub struct GadgetCall {
     pub scene: Entity,
     /// The context's group; `None` for the gear timer, which official leaves unset.
     pub group: Option<(Entity, GroupId)>,
+    /// The context's uid; only `OnBeHurt` sets it, to the attacker's owning player.
+    pub uid: Option<Uid>,
     /// Official `GadgetExcelConfig::server_script`, run from `Gadget/<controller>.lua`.
     pub controller: Arc<str>,
 }
@@ -136,14 +138,14 @@ fn run_in_call(
     Ok(true)
 }
 
-/// Official `executeGadgetLua` context: scene, owner and gadget, the group when given, no uid.
+/// Official `executeGadgetLua` context: scene, owner and gadget, the group and uid when given.
 fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
     CallFrame {
         scene: call.scene,
         group_id: call.group.map_or(GroupId(0), |(_, group_id)| group_id),
         group: call.group.map(|(group, _)| group),
         source: FrameSource::Gadget(call.gadget),
-        uid: None,
+        uid: call.uid,
         owner_uid: world.resource::<WorldOwner>().uid,
         source_entity: None,
         target_entity: None,
@@ -155,7 +157,7 @@ fn gadget_frame(world: &World, call: &GadgetCall, function: &str) -> CallFrame {
 
 fn context_fields(frame: &CallFrame) -> ContextFields {
     ContextFields {
-        uid: None,
+        uid: frame.uid,
         owner_uid: Some(frame.owner_uid),
         source_entity_id: None,
         target_entity_id: None,
@@ -243,6 +245,7 @@ function Fail(context) error('boom') end
             gadget,
             scene: harness.scene,
             group: Some((group, GroupId(7))),
+            uid: None,
             controller: "probe".into(),
         };
         (harness, group, call)

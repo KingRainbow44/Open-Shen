@@ -40,6 +40,7 @@ pub(crate) fn gadget_call(world: &World, gadget: Entity) -> Option<GadgetCall> {
         gadget,
         scene,
         group,
+        uid: None,
         controller: controller.into(),
     })
 }
@@ -142,6 +143,10 @@ pub(crate) fn on_gadget_die(world: &mut World, gadget: Entity) {
 pub(crate) fn on_creature_hurt(world: &mut World, hurt: &CreatureHurt) {
     let Some(call) = gadget_call(world, hurt.target) else {
         return;
+    };
+    let call = GadgetCall {
+        uid: hurt.attacker_uid,
+        ..call
     };
     let is_host = hurt.attacker_uid == Some(world.resource::<WorldOwner>().uid);
     let args = [
@@ -357,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn a_hurt_gadget_runs_on_be_hurt_with_its_element_and_whether_the_host_hit_it() {
+    fn a_hurt_gadget_runs_on_be_hurt_with_its_element_host_flag_and_attacker_uid() {
         let (mut harness, group) = controller_harness("");
         let plain = harness.gadget(group, 1).unwrap();
         let worktop = harness.gadget(group, 3).unwrap();
@@ -381,7 +386,8 @@ mod tests {
         harness.settle();
 
         let fire = ElementType::Fire.code();
-        let expected = ["true", "false", "false"].map(|host| format!("hurt {fire} 0 {host} 7"));
+        let expected = [("true", 1), ("false", 2), ("false", 0)]
+            .map(|(host, uid)| format!("hurt {fire} 0 {host} 7 {uid}"));
         assert_eq!(harness.log(), expected);
     }
 

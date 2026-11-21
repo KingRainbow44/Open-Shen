@@ -517,7 +517,7 @@ function OnDie(context, element_type, strike_type)
 end
 function OnBeHurt(context, element_type, strike_type, is_host)
     Record(context, 'hurt ' .. element_type .. ' ' .. strike_type .. ' ' .. tostring(is_host)
-        .. ' ' .. context.group_id)
+        .. ' ' .. context.group_id .. ' ' .. context.uid)
 end
 function OnTimer(context, now)
     Record(context, 'timer ' .. context.group_id .. ' ' .. now .. ' '
