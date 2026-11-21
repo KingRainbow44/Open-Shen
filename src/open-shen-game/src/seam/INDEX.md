@@ -118,6 +118,12 @@ and info hooks, and the moderation callout.
     admin and log back in within 20 s (the world still asleep); the wish menu no longer shows it.
   - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
     the page lists the pull instead of the session expired message.
+- `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
+  events routed to the owner's player side (here or through the locator), 075's first realm,
+  unlocks and friend option into the loaded home world, the `AddHomeExp` executor, and an
+  `EnterHome` executor that answers `HOME_NOT_SUPPORT` until home worlds are hosted.
+  - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
+    trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's

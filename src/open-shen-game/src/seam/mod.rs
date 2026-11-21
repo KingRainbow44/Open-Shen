@@ -14,6 +14,8 @@ mod exploration;
 mod facts;
 #[cfg(feature = "feature-gacha")]
 mod gacha;
+#[cfg(all(feature = "world-home", feature = "feature-home"))]
+mod home;
 mod intents;
 mod interact;
 mod item;
@@ -107,6 +109,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
+    }
+    #[cfg(all(feature = "world-home", feature = "feature-home"))]
+    if r.has(open_shen_world_home::PLUGIN.name) && r.has(open_shen_feature_home::PLUGIN.name) {
+        home::register(r);
     }
     #[cfg(feature = "feature-shop")]
     if r.has(open_shen_feature_shop::PLUGIN.name) {
@@ -208,6 +214,8 @@ mod tests {
             "world-dungeon",
             #[cfg(feature = "world-play")]
             "world-play",
+            #[cfg(feature = "world-home")]
+            "world-home",
             "script",
             #[cfg(feature = "script-world-ability")]
             "script-world-ability",
@@ -229,6 +237,8 @@ mod tests {
             "feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
+            #[cfg(feature = "feature-home")]
+            "feature-home",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
             #[cfg(feature = "feature-shop")]
