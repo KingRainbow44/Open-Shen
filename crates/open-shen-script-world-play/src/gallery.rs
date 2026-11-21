@@ -140,7 +140,7 @@ fn set_revive_point(
     Ok(0)
 }
 
-/// Only string keys with integer values reach the kind; it reads the keys it knows.
+/// Only string keys with whole number values reach the kind; it reads the keys it knows.
 fn update_player_score(
     cx: &mut ScriptCx,
     (gallery_id, params): (u32, Table),
@@ -148,8 +148,13 @@ fn update_player_score(
     let gallery = find(cx, gallery_id)?;
     let mut update = ScoreUpdate::default();
     for pair in params.pairs::<Value, Value>() {
-        let Ok((Value::String(key), Value::Integer(value))) = pair else {
+        let Ok((Value::String(key), value)) = pair else {
             continue;
+        };
+        let value = match value {
+            Value::Integer(value) => value,
+            Value::Number(value) if value.fract() == 0.0 => value as i64,
+            _ => continue,
         };
         update.0.insert(key.to_string_lossy(), value);
     }
@@ -348,6 +353,20 @@ mod tests {
         );
 
         assert_eq!(harness.call(), ["-1", "0", "-1", "stop 1001 0 3"]);
+        let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(LUMINANCE));
+        let stone = harness.world.get::<LuminanceStone>(gallery.unwrap());
+        assert_eq!(stone.unwrap().score, 100);
+    }
+
+    #[test]
+    fn update_player_gallery_score_takes_whole_floats_as_integers() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 19001)
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 19001, { uid = 2 / 2, monster_id = 14 / 2 }))
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 19001, { uid = 1, monster_id = 7.5 }))",
+        );
+
+        assert_eq!(harness.call(), ["0", "0"]);
         let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(LUMINANCE));
         let stone = harness.world.get::<LuminanceStone>(gallery.unwrap());
         assert_eq!(stone.unwrap().score, 100);
