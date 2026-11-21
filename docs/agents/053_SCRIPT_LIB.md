@@ -1462,10 +1462,10 @@ whose `ScenePresence` is the frame's scene (`scene_player`). Entity ids are 003'
 | `CheckIsInMpMode` | `()` | official `Scene::isInMpMode`, the world's flag: `WorldState::mode` | true for `WorldMode::Multi` |
 | `GetSurroundUidList` | `(config_id, radius)` | the own group's member of `config_id`, any kind, as `GetEntityIdByConfigId` (official `Group::findEntityByConfigId`), then each player in the scene whose current avatar is closer than `radius` to it | uids in `players_in_scene` order; `{}` with no group or member |
 
-- `GetTeamUidByEntityId` is `Recovered` and bound to `GetUidByTeamEntityId`'s function: its only
-  calls (`Crucible.lua` and `ElemForce_Base.lua` `OnClientExecuteReq`, the 7.2 pack as the
-  7.1-era scripts) sit next to `GetUidByTeamEntityId` and read the uid back as its name says.
-  Both pass the undefined global `entity_id`, a nil, which fails the argument read and answers 0.
+- `GetTeamUidByEntityId` is `Recovered` and bound to `GetUidByTeamEntityId`'s function, so it
+  answers for a team entity only and 0 for an avatar. The binding rests on the name: its one live
+  call (`ElemForce_Base.lua` `OnClientExecuteReq`; `Crucible.lua`'s sits in a block comment)
+  passes the undefined global `entity_id`, a nil, which fails the argument read and answers 0.
 - `CheckIsInMpMode` in a dungeon: official `DungeonScene::isInMpMode` also asks the dungeon's own
   scene team. A dungeon here is a scene of the entering world, whose mode carries co-op; a
   matched dungeon world is not built (037, 050), so the world flag is the whole answer.
