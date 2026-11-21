@@ -46,6 +46,24 @@ impl Admin {
         };
 
         let refused = AdminError::PermissionDenied(missing.as_str().to_owned());
+        self.audit_refusal(&caller, op, region, target, &refused)
+            .await;
+
+        Err(Status::permission_denied(format!(
+            "missing {}",
+            missing.as_str()
+        )))
+    }
+
+    /// The row of a call refused before the router ran, which would have written it.
+    async fn audit_refusal(
+        &self,
+        caller: &Caller,
+        op: &str,
+        region: Option<&Region>,
+        target: Option<Uid>,
+        refused: &AdminError,
+    ) {
         let region = region.map_or(self.scope.as_str(), Region::as_str);
         let entry = AuditEntry {
             at_ms: UnixMillis::now().0,
@@ -57,11 +75,6 @@ impl Admin {
             ..AuditEntry::default()
         };
         self.router.audit(entry).await;
-
-        Err(Status::permission_denied(format!(
-            "missing {}",
-            missing.as_str()
-        )))
     }
 
     async fn account_standing(
@@ -399,7 +412,15 @@ impl AdminService for Admin {
             .await?;
         let request = request.into_inner();
         let export = request.export.unwrap_or_default();
-        let player = convert::exported_player(export).map_err(bad)?;
+        let player = match convert::exported_player(export) {
+            Ok(player) => player,
+            Err(refused) => {
+                let region = region.as_ref();
+                self.audit_refusal(&call.caller, "import_player", region, Some(uid), &refused)
+                    .await;
+                return Err(bad(refused));
+            }
+        };
         let imported = self
             .router
             .import_player(
@@ -712,7 +733,15 @@ impl AdminService for Admin {
         let call = self
             .check(&request, "set_maintenance", Some(&region), None, &[node])
             .await?;
-        let window = convert::maintenance_window(request.get_ref()).map_err(bad)?;
+        let window = match convert::maintenance_window(request.get_ref()) {
+            Ok(window) => window,
+            Err(refused) => {
+                let region = Some(&region);
+                self.audit_refusal(&call.caller, "set_maintenance", region, None, &refused)
+                    .await;
+                return Err(bad(refused));
+            }
+        };
         let set = self
             .router
             .set_maintenance(&call.caller, region, Some(window))

@@ -226,6 +226,52 @@ async fn a_frontend_refusal_is_recorded_through_audit() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_request_refused_after_the_node_check_is_audited() {
+    let bus = InProcessBus::new();
+    let mut rows = audit_rows(&bus).await;
+    let listen = free_port();
+    let running = start(&bus, config(listen, None));
+    let endpoint = Endpoint::from_shared(format!("http://{listen}")).unwrap();
+    let mut client = AdminServiceClient::new(connect(endpoint).await);
+    let import = v1::ImportPlayerRequest {
+        uid: UID,
+        export: Some(v1::PlayerExport {
+            format: 2,
+            uid: UID,
+            ..v1::PlayerExport::default()
+        }),
+        ..v1::ImportPlayerRequest::default()
+    };
+    let maintenance = v1::SetMaintenanceRequest {
+        allow_ips: vec!["not-an-ip".to_owned()],
+        ..v1::SetMaintenanceRequest::default()
+    };
+
+    let imported = client.import_player(bearer(OPS, import)).await;
+    let set = client.set_maintenance(bearer(OPS, maintenance)).await;
+
+    assert_eq!(code(imported), Code::InvalidArgument);
+    assert_eq!(code(set), Code::InvalidArgument);
+    let import = rows
+        .try_recv()
+        .expect("the import's row lands before the reply");
+    assert_eq!(
+        (import.op.as_str(), import.target_uid),
+        ("import_player", UID)
+    );
+    assert_eq!(import.outcome, "export format 2 is not 1");
+    let set = rows
+        .try_recv()
+        .expect("the window's row lands before the reply");
+    assert_eq!(
+        (set.op.as_str(), set.region.as_str()),
+        ("set_maintenance", "dev")
+    );
+    assert_eq!(set.outcome, "\"not-an-ip\" is not an IP address");
+    running.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_round_trip_over_tls_with_the_generated_certificate_as_ca() {
     let dir: PathBuf =
         std::env::temp_dir().join(format!("open-shen-admin-service-{}", std::process::id()));
