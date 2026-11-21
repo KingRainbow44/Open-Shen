@@ -30,8 +30,8 @@ list).
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
-  - [ ] **In-game:** on an account whose Mondstadt statue is already at level 4 or more, open the
-    achievements; the statue level achievements up to that level show as complete.
+  - [ ] **In-game:** with the Mondstadt statue already at level 10, relog so the achievement
+    watchers load, then open the achievements; 80032 shows as complete.
 - `src/conds.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum` open
   state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
