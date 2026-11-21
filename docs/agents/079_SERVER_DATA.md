@@ -784,7 +784,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   id ever pulled on that banner together with the up lists; pity and rate rules come from the
   pull index at which each five-star and four-star arrives; token drops come from
   `token_item_list` by rarity and repeat. The banner row takes one capture per banner window;
-  the pool and rules take thousands of pulls.
+  the pool and rules take thousands of pulls. Guarantee rule ids (official `gacha_rule_id`) are
+  not on the wire, yet they decide which pity counters carry over: give one rule the same id on
+  every banner row that shares its counter (both character event rows, every rerun of a banner
+  type), and different rules different ids.
 - **Recoverable:** full for banner rows and token drops; pools and probability rules partial,
   checked against the published rates.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.

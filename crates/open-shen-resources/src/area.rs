@@ -27,6 +27,7 @@ use crate::excel::craft::{
     ForgeUpdateRow,
 };
 use crate::excel::dungeon::{DungeonChallengeRow, DungeonPassRow, DungeonRow};
+use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
@@ -250,6 +251,10 @@ const SUB_STAT_WEIGHT_OVERLAY: &str = "Server/ReliquarySubStatWeight.json";
 const POWERUP_WEIGHT_OVERLAY: &str = "Server/ReliquaryPowerupWeight.json";
 const TOWER_SCHEDULE_OVERLAY: &str = "Server/TowerScheduleOverride.json";
 const WORLD_SPAWNS_OVERLAY: &str = "Server/WorldSpawns.json";
+const GACHA_BANNER_OVERLAY: &str = "Server/GachaBanner.json";
+const GACHA_POOL_OVERLAY: &str = "Server/GachaPool.json";
+const GACHA_PROB_RULE_OVERLAY: &str = "Server/GachaProbRule.json";
+const GACHA_TOKEN_DROP_OVERLAY: &str = "Server/GachaTokenDrop.json";
 
 #[derive(Debug, Default)]
 pub struct AvatarTables {
@@ -402,6 +407,16 @@ pub struct WatcherTables {
     pub push_tips: Table<PushTipsRow>,
 }
 
+/// The gacha overlays, all optional: a pack without them opens no banner.
+#[derive(Debug, Default)]
+pub struct GachaTables {
+    pub banners: Table<GachaBannerRow>,
+    /// Keyed by pool id, rows in file order.
+    pub pools: MultiTable<GachaPoolRow>,
+    pub prob_rules: Table<GachaProbRuleRow>,
+    pub token_drops: Table<GachaTokenDropRow>,
+}
+
 #[derive(Debug, Default)]
 pub struct TowerTables {
     pub schedules: Table<TowerScheduleRow>,
@@ -465,6 +480,13 @@ impl<'a> AreaLoad<'a> {
 
     fn rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
         read_rows(self.pack, path, Presence::Required).unwrap_or_else(|error| {
+            self.errors.push(error);
+            Vec::new()
+        })
+    }
+
+    fn optional_rows<R: DeserializeOwned>(&mut self, path: &str) -> Vec<R> {
+        read_rows(self.pack, path, Presence::Optional).unwrap_or_else(|error| {
             self.errors.push(error);
             Vec::new()
         })
@@ -984,6 +1006,33 @@ impl WatcherTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![self.globals.len(), self.push_tips.len()]
+    }
+}
+
+impl GachaTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut load = AreaLoad::new(pack);
+        let banners = load.optional_rows(GACHA_BANNER_OVERLAY);
+        let prob_rules = load.optional_rows(GACHA_PROB_RULE_OVERLAY);
+        let token_drops = load.optional_rows(GACHA_TOKEN_DROP_OVERLAY);
+        let pool_rows = load.optional_rows(GACHA_POOL_OVERLAY);
+
+        let tables = Self {
+            banners: load.table(GACHA_BANNER_OVERLAY, banners),
+            pools: MultiTable::from_rows(GACHA_POOL_OVERLAY, pool_rows),
+            prob_rules: load.table(GACHA_PROB_RULE_OVERLAY, prob_rules),
+            token_drops: load.table(GACHA_TOKEN_DROP_OVERLAY, token_drops),
+        };
+        load.finish(tables)
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.banners.len(),
+            self.pools.len(),
+            self.prob_rules.len(),
+            self.token_drops.len(),
+        ]
     }
 }
 

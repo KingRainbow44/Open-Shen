@@ -73,6 +73,11 @@ and info hooks, and the moderation callout.
     the guest leaves, it stands still again.
   - [ ] **In-game:** as a guest in another player's world, try to change the world level from
     the adventure rank screen; it is refused for co-op.
+- `gacha.rs`: With feature-gacha, the `AppendGachaRecords` executor (dbgate's `gacha.append`,
+  fire and forget with `warn!`) and the `IssueAuthkey` executor (sdk's `authkey.issue` for the
+  player's account and this region, answered on the world through `on_authkey_issued`).
+  - [ ] **In-game:** with a banner open, make a pull, then open the history from the wish menu;
+    the page lists the pull instead of the session expired message.
 - `intents.rs`: Intent executors: `SubmitAudit` (deferred `POST` off the world task, tracked by
   `RuntimeEnv::audits`), `RequestSave` (save's `request_save`), `TransferPlayer` (`map_dest`,
   `map_reason`, then world-scene's `begin_transfer`), and on an avatar by guid world-combat's

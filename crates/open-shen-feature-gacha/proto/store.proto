@@ -1,0 +1,13 @@
+syntax = "proto3";
+package open_shen.feature_gacha;
+
+// A `GachaBanner` calendar entry's payload; multi stores it as bytes and never reads it.
+message BannerOverridesBin {
+  // Empty keeps the row's list.
+  repeated uint32 up5_items = 1;
+  repeated uint32 up4_items = 2;
+  repeated uint32 display_up5_items = 3;
+  repeated uint32 display_up4_items = 4;
+  // 0 keeps the row's.
+  uint32 sort_id = 5;
+}

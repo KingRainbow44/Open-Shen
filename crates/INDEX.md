@@ -22,6 +22,8 @@ in `src/`.
   timers, RNG, seam components, plugin contract, persistence and player moves.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with
   forge points, combine and conversion.
+- `open-shen-feature-gacha/`: Wishes: banners run by operator calendar entries, pity and the roll,
+  Capturing Radiance, the wish request, Epitomized Path, wish records and the history authkey.
 - `open-shen-feature-mail/`: Mail: the cached mailbox, the client's mail requests and badge,
   first-login and bag overflow mails.
 - `open-shen-feature-social/`: Social: friends, requests, the blacklist, profiles, the

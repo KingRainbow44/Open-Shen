@@ -5,6 +5,8 @@ mod avatar;
 mod dungeon;
 mod equip;
 mod facts;
+#[cfg(feature = "feature-gacha")]
+mod gacha;
 mod intents;
 mod interact;
 mod item;
@@ -73,6 +75,10 @@ fn build(r: &mut Registrar) {
         if r.has(open_shen_world_gadget::PLUGIN.name) {
             watcher::register_world(r);
         }
+    }
+    #[cfg(feature = "feature-gacha")]
+    if r.has(open_shen_feature_gacha::PLUGIN.name) {
+        gacha::register(r);
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
@@ -174,6 +180,8 @@ mod tests {
             "player-watcher",
             #[cfg(feature = "feature-craft")]
             "feature-craft",
+            #[cfg(feature = "feature-gacha")]
+            "feature-gacha",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
             #[cfg(feature = "feature-social")]

@@ -20,8 +20,8 @@ mod table;
 mod weather_area;
 
 pub use area::{
-    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
+    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GachaTables, GadgetTables,
+    ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
     WorldSpawnTables,
 };
 pub use binout::ability::action::{
@@ -95,6 +95,11 @@ pub use excel::daily_task::{
 };
 pub use excel::dungeon::{DungeonChallengeRow, DungeonPassCond, DungeonPassRow, DungeonRow};
 pub use excel::feature_tag::{FeatureTagGroupRow, FeatureTagGroups};
+pub use excel::gacha::{
+    GachaBannerRow, GachaGuaranteeRow, GachaItemParentType, GachaItemType, GachaPoolRow,
+    GachaProbRow, GachaProbRuleRow, GachaRadianceRow, GachaTokenDropRow, GachaType, GachaUpRow,
+    GuaranteeKind, GuaranteeReset, TokenOutcome,
+};
 pub use excel::gadget::{
     GadgetCurveInfo, GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
     InteractAction, InteractCond,

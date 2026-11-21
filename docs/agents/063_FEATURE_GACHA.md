@@ -61,7 +61,7 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
   with `R.multi.activity.global.get` and refreshed on `R.game.activity.changed`
   (`ActivityChangedNotify`); the game glue hands them to `apply_banner_windows`.
 - 058_QUEST_CORE: `is_quest_finished(&World, Entity, QuestId) -> bool` for banner conditions.
-- 017_RESOURCES_TABLES: overlay row structs in `server/gacha.rs`, `Area::Gacha`;
+- 017_RESOURCES_TABLES: overlay row structs in `excel/gacha.rs`, `Area::Gacha`;
   `NewActivityCondType` (the condition kind codes, shared with 062's activity rows); excel
   `MaterialExcelConfigData` and `WeaponExcelConfigData` (`rankLevel`), `AvatarExcelConfigData`
   (`qualityType`).
@@ -108,7 +108,12 @@ crates/open-shen-feature-gacha/
 
 ### Types
 
-Codes from the 3.4 server's `GachaExcelConfig.gen.cpp`, as 003 `code_enum`s (agent):
+Codes from the 3.4 server's `GachaExcelConfig.gen.cpp`. As built, the three enums live beside the
+overlay rows in 017's `excel/gacha.rs` (`GachaType`, `GachaItemParentType`, `GachaItemType`, serde
+names, `code()` and `from_code()`), since the rows parse them, and `types.rs` re-exports them with
+`GachaItemParentType` as `Rarity` (agent); a common material counts as `S3`. A banner row whose
+`gachaType` is none of the eight reads as `GachaType::Unknown` and is dropped at load. The shape
+below is the original sketch:
 
 ```rust
 code_enum! { pub enum GachaType: u32 {
@@ -142,7 +147,8 @@ The 7.2 chronicled wish has no 3.4 type code; its code is recovered from the 7.2
 type enum by static analysis, written in Open-Shen-Protocol's `v72/client_codes.toml` with how it
 was read (009), and read from `open_shen_proto::client_codes("v72")`, family `"gacha_type"`,
 matched by the client enum member name. Its banners are refused at load while that file has no
-entry for it.
+entry for it. Not built: `v72/client_codes.toml` has no `gacha_type` family yet, so no chronicled
+banner can load (see Progress).
 
 ### Banners
 
@@ -213,7 +219,14 @@ owner). Every change reaches the game as `ActivityChangedNotify`, so the wish me
 next `GetGachaInfoReq` without a restart; a wish already checked against the old entry completes.
 Validation of rows at load, each failure dropping the banner with `warn!`: the prob rule exists
 and every rarity row sums to at most 10000 before the remainder rule; every pool item exists in
-the item tables; every up item is in the pool with the up config's rarity.
+the item tables; every up item is in the pool with the up config's rarity; no guarantee rule id is
+listed twice; every guarantee rule's rarity is a rarity of the prob rule; and every rarity can
+finish a pull: no up list is empty, each rarity has a pool item
+outside its up list, no item type's items outside the up list all weigh 0, and no item type's
+weights sum past `u32::MAX`. Overridden up lists go through the same draw checks, so a loaded
+banner never answers a wish `GACHA_INAVAILABLE` at random. With these checks a loaded banner
+never reaches the roll's fallback of a `Lost` with no non-up item; it stays for tables that were
+not checked.
 
 ### The roll
 
@@ -226,7 +239,7 @@ pub struct PityState {
     pub since_rarity: BTreeMap<Rarity, u32>,           // GachaItemParentTypeData.last_gacha_times
     pub since_item_type: BTreeMap<GachaItemType, u32>, // GachaItemTypeData.last_gacha_times
     pub up_lost: BTreeMap<Rarity, u32>,                // GachaUpData.gacha_no_up_times
-    pub guarantees: BTreeMap<u32, u32>,                // rule index to pulls since it last fired
+    pub guarantees: BTreeMap<u32, u32>,                // rule id to pulls since it last fired
     pub wish: Option<Wish>,
     pub total: u32,
     pub radiance_streak: u32,                          // lost 50/50s since the last Radiance
@@ -249,8 +262,8 @@ pub struct RadianceRule { pub chance_by_streak: Vec<u32> }
 #[derive(Clone, Copy, Debug)]
 pub struct ProbRow<T> { pub key: T, pub base: u32, pub start: u32, pub inc: u32 }
 pub struct UpConfig { pub rarity: Rarity, pub prob: u32, pub items: Vec<ItemId> }
-pub struct GuaranteeRule { pub kind: GuaranteeKind, pub count: u32, pub rarity: Rarity,
-                           pub reset: GuaranteeReset }
+pub struct GuaranteeRule { pub id: u32, pub kind: GuaranteeKind, pub count: u32,
+                           pub rarity: Rarity, pub reset: GuaranteeReset }   // id: gacha_rule_id
 pub enum GuaranteeKind { SpecifiedCount, LoopCount, NCount }   // official GachaGuaranteeType
 pub enum GuaranteeReset { Never, ScheduleChange }
 
@@ -262,41 +275,59 @@ pub enum UpResult { NoUp, Won, Lost, Guaranteed, Wished, Radiance }
 /// `below(n)` returns a uniform value in `0..n`; callers pass `|n| rng.below(n)` (020).
 pub fn roll_one(t: &RollTables, pity: &mut PityState, below: &mut dyn FnMut(u32) -> u32)
     -> Result<Pulled, RollError>;
-pub(crate) fn chance(row: &ProbRow<impl Copy>, since: u32) -> u32;
+pub(crate) fn chance(row: &ProbRow<impl Copy>, times: u32) -> u32;
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum RollError {
+    #[error("the prob rule has no rarity row")]
+    NoRarity,
     #[error("no pool item of {0:?}")]
     EmptyItemType(GachaItemType),
     #[error("no item type has a pool item for {0:?}")]
     EmptyRarity(Rarity),
+    #[error("item {0} is up or wished but not in the pool")]
+    OutsidePool(ItemId),
 }
 ```
 
-`chance(row, n) = row.base + row.inc * (n - row.start)` when `n > row.start`, else `row.base`
-(official: `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`).
+As built, `ProbRow`, `UpConfig`, `GuaranteeRule` and `RadianceRule` are aliases of 017's
+`GachaProbRow`, `GachaUpRow`, `GachaGuaranteeRow` and `GachaRadianceRow`, so the overlay rows feed
+`RollTables` without a copy (agent). An empty item type is a pool type whose weights sum to 0.
+
+`chance(row, times) = row.base + row.inc * (times - row.start)` when `times > row.start`, else
+`row.base` (official: `base_prob + inc_guarantee_prob * (times - start_guarantee_count)`). Official
+`times` is `total_gacha_times - last + 2`, read before the pull counts, so on the k-th pull since
+the last drop of that rarity or item type it is k + 1: the walks pass the counter after step 1's
+increment plus one. The raised chance starts on the pull numbered `start`, so the published
+character rates need `start` 74 and 9, the weapon rates 63 and 8.
 
 `roll_one`:
 
-1. Add 1 to every `since_rarity` and every guarantee counter, and to `total`.
+1. Add 1 to every `since_rarity`, to the `since_item_type` of every `item_types` row and to every
+   guarantee counter (keyed by the rule's `id`, as official keys by `gacha_rule_id`), and to
+   `total`. Official reads item-type pity as `total - last` for every type, so it advances on
+   every pull, not only on pulls of that rarity.
 2. Rarity: if a guarantee rule fires (`SpecifiedCount` when `total == count`, `LoopCount` when
    its counter reaches `count`, `NCount` when its counter reaches `count` without that rarity),
-   take its rarity. Otherwise walk `rarities` in order, each taking `min(chance, 10000 - sum)`;
+   take its rarity. Otherwise walk `rarities` in order, each taking
+   `min(chance(row, since_rarity + 1), 10000 - sum)`;
    the last row takes `10000 - sum` whatever its own chance (official: "total_prob is not 10000"
    is an error, the last type absorbs the rest). Draw `r = below(10000)` and pick by cumulative
    ranges.
 3. Reset `since_rarity[picked]` and every guarantee counter of that rarity to 0.
-4. Up (when `up` has the rarity): `Wished` if a wish is set, the rarity is S5 and
-   `progress >= wish_max`; else `Guaranteed` if `up_lost[rarity] >= 1`; else `Won` when
+4. Up (when `up` has the rarity): `Wished` if a wish is set, the rarity is S5,
+   `progress >= wish_max` and the wish item is still one of `up.items`; else `Guaranteed` if `up_lost[rarity] >= 1`; else `Won` when
    `below(10000) < up.prob`, else, on an S5 pull of a banner with `radiance`, `Radiance` when
-   `below(10000) < chance_by_streak[min(radiance_streak, len - 1)]`, else `Lost`. On `Wished` the
+   `below(10000) < chance_by_streak[min(radiance_streak, len - 1)]` (drawn even when that chance
+   is 0; an empty table draws nothing), else `Lost`. On `Wished` the
    item is the wish item; on `Won`, `Guaranteed` or `Radiance` one of `up.items` by `below(len)`;
    then go to 6.
 5. Item type, on `NoUp` and `Lost`: among the rarity's item types that have pool items other than
-   up items, by the same chance walk over `since_item_type` (add 1 to each of them first, reset
-   the picked one). Then one pool item of that type, excluding up items, by pool weight with
+   up items, by the same chance walk over `since_item_type + 1`. Then one pool item of that type, excluding up items, by pool weight with
    `below(total_weight)`. If no non-up item exists, a `Lost` falls back to the up list (agent).
-6. `up_lost[rarity]`: 0 on `Won`, `Guaranteed`, `Wished`, `Radiance`; +1 on `Lost`.
+6. `since_item_type[pulled item type]` to 0 whatever the outcome (official
+   `updateLastItemTypeGachaTimes` for every dropped item).
+   `up_lost[rarity]`: 0 on `Won`, `Guaranteed`, `Wished`, `Radiance`; +1 on `Lost`.
    `radiance_streak`: +1 on an S5 `Lost`, 0 on `Radiance`, unchanged otherwise. Wish: on an S5
    result, progress 0 when the item is the wish item, else +1.
 
@@ -310,6 +341,12 @@ turn into a win, shown by `DoGachaRsp.make_win_50_50`) and its outcome come from
 guarantees and Capturing Radiance included, as 1.103% (the same texts give 1.600% for the
 standard wish, 1.480% for the promotional weapon, 1.067% for the chronicled wish). The streak rule
 above and the `chance_by_streak` table are the reconstruction, marked `Recovered` in the overlay;
+under this streak rule a flat `[1000]` (one lost 50/50 in ten turns) gives 1.103% (simulated 1.109%
+over 600,000 fixed-seed pulls of the published character rates), so that is the table the test
+fixture pins and the value to seed (agent). The rate alone cannot tell `[1000]` from no radiance
+(both land within a few hundredths of 1.103%), so a second test pins the share of five-stars that
+are the promotional character: `1 / 1.45` under `[1000]`, `1 / 1.5` without, checked within 0.01
+over 1,200,000 pulls with the no-radiance run required to miss;
 the table's values are fan-made seed data, and a long simulated run of the seeded rules must give
 the client's 1.103% (a test pins it). If an in-game history of real pulls contradicts the streak
 rule, the rule is changed here and the figure test still decides the table.
@@ -335,9 +372,18 @@ pub struct GachaRecord {
 pub struct DailyCount { pub day_start: UnixMillis, pub times: u32 }
 ```
 
-When a banner's schedule id differs from `record.schedule_id`, the record switches to it:
+Every time a banner reads its record, the record is refreshed against that banner's schedule
+(official `refreshGachaRecord`): counters of guarantee rules the banner does not list are dropped,
+and when the schedule id differs from `record.schedule_id` the record switches to it:
 `schedule_total = 0`, guarantee counters of rules with `ScheduleChange` reset, the wish cleared
-for weapon types (agent; the official clears it with the schedule). `random` starts as a
+for weapon types (agent; the official clears it with the schedule). A wish-2 (400) banner reads
+the shared 301 record refreshed against the open character event (301) banner's schedule and
+rules instead of its own, and rolls with that 301 banner's guarantee rules, as official walks the
+record's own `gacha_guarantee_map`. While no 301 banner is open it leaves the record as it is
+(official `findAvatarGachaRecordBySpecial`) and rolls with its own rules whose ids the record
+already counts (agent). Alternating between the two keeps the 301 counters. A wish
+whose item is not among the reading banner's five-star up items (an operator re-set the entry's
+`up5` override) is cleared. `random` starts as a
 `WorldRng` value on `PlayerPhase::Spawned` and changes after every accepted wish.
 
 ### The wish transaction
@@ -345,12 +391,18 @@ for weapon types (agent; the official clears it with the schedule). `random` sta
 `DoGachaReq { gacha_times, gacha_type, gacha_random, gacha_schedule_id }`, one `on_request`
 handler:
 
-1. Check, on `&World`, answering the first failure: times is 1 or 10 (`GACHA_INVALID_TIMES`); the
+1. Check, before anything is paid, answering the first failure (`check_grant` takes `&mut World`
+   for its exceed notify): times is 1 or 10 (`GACHA_INVALID_TIMES`); the
    banner is open for this player (window and conditions), its schedule id and type match
-   (`GACHA_SCHEDULE_NOT_MATCH`, or `GACHA_INAVAILABLE` when nothing is open); `gacha_random ==
-   state.random` (`GACHA_RANDOM_NOT_MATCH`); `gachaTimesLimit` not passed (`GACHA_TIMES_LIMIT`); the
-   cost `check_cost(&Cost(vec![cost * times]), GACHA)` (`GACHA_COST_ITEM_NOT_ENOUGH`); weapon room
-   for `times` weapons with `check_grant` (`ITEM_EXCEED_LIMIT`).
+   (`GACHA_SCHEDULE_NOT_MATCH`, or `GACHA_INAVAILABLE` when nothing is open); a newbie banner
+   takes no single pull (`GACHA_INVALID_TIMES`, official "NEWBIE not support 1"); `gacha_random ==
+   state.random` (`GACHA_RANDOM_NOT_MATCH`); `gachaTimesLimit` not passed by the pity key's total
+   (`GACHA_TIMES_LIMIT`, official `getLeftGachaTimes`; a 0 limit is unlimited and both
+   `gacha_times_limit` and `left_gacha_times` answer `u32::MAX`, as official answers every banner
+   but the newbie one); the cost, `costItemId` and `costItemNum` for one pull and the ten-pull
+   columns for ten, with `check_cost(.., GACHA)` (`GACHA_COST_ITEM_NOT_ENOUGH`); weapon room for
+   `times` copies of the pool's first weapon with `check_grant` (`ITEM_EXCEED_LIMIT`; a pool
+   without a weapon skips it).
 2. Roll `times` pulls on a clone of the record's pity, with
    `|n| world.resource_mut::<WorldRng>().below(n)`. A `RollError` answers `GACHA_INAVAILABLE` and
    logs `error!` naming the banner; nothing was paid yet.
@@ -361,11 +413,15 @@ handler:
    Fortuna (item 104300) instead, and for a four-star at six or more nothing, leaving only its
    token items (056's rule, from `CONST_VALUE_RARE_GROWTH_PARAM`). For a weapon,
    `grant` of the weapon. Token items (starglitter, stardust) are this crate's: they come from
-   `GachaTokenDrop` by rarity, kind and outcome and are granted in the same call. Each pull is
+   `GachaTokenDrop` by item type and outcome (`New` for a weapon or a new avatar, `Duplicate`
+   below six constellations, `Maxed` at six or more: the first row by id whose `outcome` matches
+   or is absent) and are granted in the same call. Each pull is
    checked after the previous one was granted, so two copies
    in one ten-pull convert correctly.
 4. Store the rolled pity, bump `schedule_total`, `total_ten` (10 only), `daily`, draw a new
-   `random`.
+   `random`. A refused wish answers its retcode with the stored `random` in `new_gacha_random`
+   and today's count in `daily_gacha_times`: official sets both on every response, and a client
+   that echoed a 0 would be refused `GACHA_RANDOM_NOT_MATCH` until it refetched the banners.
 5. Push `AppendGachaRecords`, call `report(GachaNum, gacha_type, times)`, push `RequestSave { uid }`
    so a wish is not lost to a crash (031's save-on-gacha).
 6. Respond `DoGachaRsp` with `gacha_item_list` (one `GachaItem` per pull: `gacha_item`,
@@ -381,8 +437,8 @@ item is `GACHA_WISH_SAME_ITEM`; changing it resets progress to 0.
 (begin and end from its calendar entry), costs, prefab paths, title, up lists,
 `display_up4_item_list`, `display_up5_item_list` (the entry's overrides applied), wish fields,
 left times
-and limit, the record and details URLs (from the overlay, with `{schedule}` and `{type}`
-substituted), sort id; plus `daily_gacha_times` and `gacha_random`. Restrictions
+and limit, the record and details URLs (from the overlay, with `{schedule}`, `{type}` and
+`{banner}` substituted, written to both the plain and the `_oversea` fields), sort id; plus `daily_gacha_times` and `gacha_random`. Restrictions
 (`is_under_general_restrict`, `is_under_minors_restrict`) are always false (agent).
 
 ### History
@@ -400,7 +456,10 @@ pub struct AppendGachaRecords {                  // Intent, executed by the game
 
 The game executes it as one `R.dbgate.gacha.append` request (`AppendGachaRecordsReq`, 029) into
 014's `gacha_record (uid, gacha_type, seq, schedule_id, item_id, at)` table (migration
-`0005_gacha_record.sql`), fire and forget with a `warn!` on failure: records are informational, the
+`0005_gacha_record.sql`), fire and forget with a `warn!` on failure. `gacha_type` is the pity
+key's type, so a wish-2 (400) pull is stored as 301 and `schedule_id` tells the banners apart; the
+history page asks for 301 when the client opens it from a 400 banner, so both character event
+banners list the same pulls, as the official history does: records are informational, the
 pulls are already in the save. Records are kept for ever; nothing trims them. The page behind
 `gacha_record_url` is `GET /gacha/record` on the sdk origin (024, endpoint 37); it reads the
 `authkey`, `gacha_type` and `page` the client appends, verifies the client's authkey with
@@ -446,7 +505,7 @@ message GachaRecordBin {
   repeated CountBin since_rarity = 6;    // key Rarity code
   repeated CountBin since_item_type = 7; // key GachaItemType code
   repeated CountBin up_lost = 8;         // key Rarity code
-  repeated CountBin guarantees = 9;      // key rule index
+  repeated CountBin guarantees = 9;      // key rule id
   uint32 wish_item_id = 10;              // 0 = none
   uint32 wish_progress = 11;
   bool new_wish = 12;
@@ -500,7 +559,7 @@ last (020's request rule gives this).
 | `Server/GachaPool` | none; official pools lived in the database | blocked, seedable |
 | `Server/GachaProbRule` | none; the published rates are the only source | blocked, seedable; the `radiance` table is marked recovered |
 | `ConstValueExcelConfigData` `CONST_VALUE_RARE_GROWTH_PARAM` | excel, present: `["5", "225", "104300", "7016", "6", ""]` | 056 reads quality 5, item 104300 and six constellations from it; 225 and 7016 unread |
-| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts | blocked, seedable |
+| `Server/GachaTokenDrop` | none; Grasscutter hard-codes starglitter 221 and stardust 222 amounts; official keyed a drop id by item type alone | blocked, seedable |
 | `GachaRestrictConfigData` | excel, present | not read (restrictions off) |
 | `MaterialExcelConfigData`, `WeaponExcelConfigData`, `AvatarExcelConfigData` | excel, present | rarity of pool items |
 
@@ -518,10 +577,21 @@ Overlay shapes (018 format; probabilities in ten-thousandths; a banner row has n
   "guarantees": [], "prefabPath": "", "previewPrefabPath": "", "titleTextmap": "",
   "recordUrl": "", "probUrl": "" }
 { "poolId": 1001, "itemId": 10000089, "itemType": "GACHA_ITEM_AVATAR_S5", "weight": 1 }
-{ "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 73, "inc": 600 } ],
+{ "id": 1, "rarities": [ { "key": "GACHA_ITEM_PARENT_S5", "base": 60, "start": 74, "inc": 600 } ],
   "itemTypes": [ { "key": "GACHA_ITEM_AVATAR_S5", "base": 10000, "start": 0, "inc": 0 } ],
   "radiance": { "chanceByStreak": [], "source": "Recovered" } }
+{ "id": 1, "itemType": "GACHA_ITEM_AVATAR_S5", "outcome": "Maxed",
+  "items": [ { "itemId": 221, "count": 25 } ] }
 ```
+
+A banner's `guarantees` entry is `{ "id": 1, "kind": "GACHA_GUARANTEE_N_COUNT", "count": 10,
+"rarity": "GACHA_ITEM_PARENT_S4", "reset": "GACHA_GUARANTEE_RESET_ACTIVITY_CHANGE" }`, `id` the
+official `gacha_rule_id` the pity counter follows across banners and reruns (how to number them:
+`079#gacha-banners-and-pools`), kinds
+`SPECIFIED_COUNT`, `LOOP_COUNT` and `N_COUNT` and resets `NONE` and `ACTIVITY_CHANGE` under their
+official `GACHA_GUARANTEE_` names. A `GachaTokenDrop` row's `outcome` is `New`, `Duplicate` or
+`Maxed`, or absent for every outcome (agent). All four files are optional: a pack without them
+loads empty tables and opens no banner.
 
 `radiance` is absent on every rule but the character event banners'; its values are seeded with
 the rest.
@@ -531,9 +601,9 @@ sdk's history page (024, endpoint 37): the patched client's `BrowserLoadUrl` rew
 any absolute URL onto its configured origin, so the web view opens `{base}/gacha/record` and
 appends `authkey`, `authkey_ver`, `sign_type`, `lang` and the banner's `gacha_type`. `probUrl` is
 seeded the same way as `http://localhost:8080/gacha/details`, the sdk's details page (024,
-endpoint 38). How that URL names the banner is 024's open question 1; its recommended answer
-seeds `http://localhost:8080/gacha/details?banner={banner}` and adds the `{banner}` placeholder
-(the `GachaBanner` row id) to the substitution above.
+endpoint 38). How that URL names the banner was 024's open question 1; its recommended answer is
+adopted (agent): seed `http://localhost:8080/gacha/details?banner={banner}`, and the `{banner}`
+placeholder (the `GachaBanner` row id) is part of the substitution above.
 
 The feature is blocked until the pack repository seeds these tables, and a banner opens only
 once an operator adds its calendar entry; until then `GetGachaInfoReq` answers an empty list and
@@ -551,15 +621,18 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
 - `a_won_up_picks_only_from_the_up_items`, `a_lost_up_never_picks_an_up_item`.
 - `the_wish_item_comes_when_progress_reaches_the_max`,
   `getting_the_wish_item_resets_progress_and_other_five_stars_add_one`.
+- `item_type_counters_advance_on_every_pull_and_reset_on_any_pull_of_that_type`,
+  `a_wish_for_an_item_no_longer_up_is_not_granted`, `guarantee_counters_are_keyed_by_the_rule_id`.
 - `a_specified_count_guarantee_fires_exactly_at_its_count`.
-- `a_schedule_change_resets_only_rules_marked_schedule_change`.
+- `state.rs`: `a_schedule_change_resets_only_rules_marked_schedule_change`,
+  `a_refresh_drops_counters_of_rules_the_banner_lacks`, `a_weapon_schedule_change_clears_the_wish`.
 - `a_scripted_sequence_gives_the_golden_ten_pull` (fixed table and fixed `below` script against a
   stored list of `Pulled`).
 - `a_lost_50_50_turns_into_radiance_when_the_radiance_draw_is_low`,
   `radiance_resets_the_streak_and_a_loss_raises_it`, `a_banner_without_radiance_never_radiates`.
 - `the_seeded_rules_give_the_client_stated_consolidated_rates` (a seeded long run, fixed seed:
   1.103% promotional character, 1.600% standard, 1.480% promotional weapon, within a stated
-  tolerance).
+  tolerance), `the_seeded_radiance_table_gives_the_fitted_promotional_share`.
 - `an_empty_item_type_is_an_error_not_a_panic`.
 - `banner.rs`: `a_banner_with_an_up_item_outside_its_pool_is_dropped`,
   `open_at_orders_banners_by_sort_id`, `a_banner_is_open_only_inside_its_calendar_window`,
@@ -567,16 +640,24 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_banner_with_a_level_condition_is_hidden_below_that_level`,
   `an_entry_with_an_unknown_condition_kind_is_skipped`,
   `an_override_up_item_outside_the_pool_skips_the_entry`,
-  `overrides_replace_only_the_fields_they_set`.
+  `overrides_replace_only_the_fields_they_set`, `draws_need_a_filled_up_list`,
+  `draws_need_a_weighted_item_outside_the_up_list_for_each_rarity`,
+  `draws_need_each_item_type_weight_sum_to_fit_u32`,
+  `a_banner_listing_one_guarantee_rule_id_twice_is_refused`.
+- `handlers.rs`: `a_wish_no_longer_up_after_an_override_is_cleared`.
 - `types.rs`: `special_activity_avatar_shares_pity_with_activity_avatar`,
-  `gacha_type_codes_match_the_3_4_server`.
+  and resources `excel/gacha.rs`: `codes_match_the_3_4_server`.
 - `wish.rs` (in-process world, no client): `a_wish_with_a_stale_random_charges_nothing`,
   `a_wish_without_enough_fates_charges_nothing`,
-  `two_copies_of_one_avatar_in_a_ten_pull_give_one_avatar_and_one_constellation_item`,
+  `copies_of_one_avatar_in_a_ten_pull_give_one_avatar_then_constellation_items`,
   `a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna`,
   `a_four_star_duplicate_at_six_constellations_gives_only_token_items`,
   `a_radiance_pull_sets_make_win_50_50`,
-  `a_wish_pushes_one_append_intent_with_items_in_pull_order`.
+  `a_wish_pushes_one_append_intent_with_items_in_pull_order`,
+  `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`,
+  `a_single_pull_on_the_beginner_banner_is_refused`,
+  `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
+  `a_wish_2_pull_is_recorded_under_the_character_event_type`.
 - `history.rs`: `get_authkey_pushes_one_issue_intent`,
   `an_issued_authkey_is_answered_with_the_request_fields_echoed`,
   `an_sdk_failure_answers_svr_error`.
@@ -602,6 +683,8 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
   the Masterless Stella Fortuna and the bag holds it.
 - [ ] **In-game:** on a character event banner, pull until a lost 50/50 turns into a win; the
   client plays the Capturing Radiance animation for that pull.
+- [ ] **In-game:** with both character event banners open, pull once on each, then open the
+  history from either; it lists both pulls.
 
 ## References
 
@@ -625,20 +708,28 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 
 ## Tasks
 
-- [ ] Report to the lead: overlay tables for 018, the history page and its `gacha_history_days`
+- [x] Report to the lead: overlay tables for 018, the history page and its `gacha_history_days`
   window for 024, the `IssueAuthkey` executor for 032, the `GachaBanner` entry's conditions and
   `BannerOverridesBin` payload for 036 and 035.
-- [ ] 017: `GachaBannerRow`, `GachaPoolRow`, `GachaProbRuleRow`, `GachaTokenDropRow` with
+- [x] 017: `GachaBannerRow`, `GachaPoolRow`, `GachaProbRuleRow`, `GachaTokenDropRow` with
   `deny_unknown_fields`.
-- [ ] `types.rs` with the code test; `roll.rs` tests with `todo!()` bodies, watch them fail.
-- [ ] `roll.rs` implementation until the golden tests pass; seed the `radiance` table so the
-  consolidated rate test passes.
-- [ ] `banner.rs` with validation, window, condition and override tests; `store.proto`;
+- [x] `types.rs` with the code test; `roll.rs` tests with `todo!()` bodies, watch them fail.
+- [x] `roll.rs` implementation until the golden tests pass; the fixture `radiance` table
+  (`[1000]`) passes the consolidated rate test.
+- [ ] Seed `chanceByStreak: [1000]` in the pack repository's `Server/GachaProbRule` rows of the
+  character event banners (018's seeding).
+- [x] `banner.rs` with validation, window, condition and override tests; `store.proto`;
   `apply_banner_windows`.
-- [ ] `state.rs`, `save.proto`, `save.rs` with round-trip and golden tests.
-- [ ] `wish.rs` transaction tests, then implementation; `handlers.rs`; `history.rs` tests, then
+- [x] `state.rs`, `save.proto`, `save.rs` with round-trip and golden tests.
+- [x] `wish.rs` transaction tests, then implementation; `handlers.rs`; `history.rs` tests, then
   the intents and `on_authkey_issued`.
-- [ ] Create `crates/open-shen-feature-gacha/INDEX.md` with the in-game items; full gate.
+- [x] Create `crates/open-shen-feature-gacha/INDEX.md` with the in-game items; full gate.
+- [x] Game wiring: `feature-gacha` Cargo feature and `PLUGIN` in the stock plugins, the
+  `AppendGachaRecords` and `IssueAuthkey` executors in the game's seam.
+- [ ] Calendar glue (036): call `apply_banner_windows` with the calendar's `GachaBanner` entries
+  at world creation and on every `ActivityChangedNotify`; until then no banner opens in a game.
+- [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
+  `GachaType` variant once 009 records it, then accept its banners.
 
 ## Open questions
 
@@ -648,3 +739,30 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#duplicate-character-conversion`, `079#gacha-banners-and-pools`.
+- [11-20-2026] (23:18:58) Built `open-shen-feature-gacha` (types, roll, banner, state, save, wish, handlers,
+  history), 017's gacha overlay rows behind `Area::Gacha` and the gacha retcodes. Agent picks,
+  recorded above: the gacha enums live with the rows in 017 and an unknown `gachaType` drops its
+  banner; `RollError` gained `NoRarity` and `OutsidePool`; the radiance table `[1000]`;
+  `GachaTokenDrop` rows by item type and outcome; unlimited banners answer `u32::MAX`; urls go
+  into both the plain and `_oversea` fields; 024's open question 1 adopted (`{banner}`). Not
+  built: the chronicled wish (no `gacha_type` family in `v72/client_codes.toml`);
+  `cur_schedule_daily_gacha_times` and `is_new_wish` stay at their defaults. Waiting outside this
+  crate: the game registers `PLUGIN`, runs `AppendGachaRecords` and `IssueAuthkey` (032) and calls
+  `apply_banner_windows` from the calendar glue (036); player-watcher has no leaf entry for
+  `TRIGGER_GACHA_NUM`, so the `GachaNum` report is dropped until it gets one. In-game checks are
+  recorded unticked in the crate's `INDEX.md`.
+- [11-21-2026] (00:21:45) Review fixes, official 3.4 over the earlier text: item-type pity
+  advances on every pull and resets on any pull of its type; guarantee counters are keyed by the
+  new `GachaGuaranteeRow.id` and a refresh drops rules the banner lacks; a wish-2 pull refreshes
+  the shared record against the open 301 schedule; a wish whose item left the up list is neither
+  granted nor kept; a refused wish answers the stored random; the newbie banner refuses a single
+  pull; records go under the pity key's type and the history page folds 400 into 301; banners
+  whose draws cannot finish are dropped at load; a promotional-share test pins the radiance table.
+  The game now registers `PLUGIN` behind the `feature-gacha` Cargo feature and runs both intents,
+  and sdk serves the history page; the calendar glue and the chronicled wish stay open tasks.
+- [11-21-2026] (00:46:15) Second review fixes: the chance walks pass official `times`
+  (pulls since the last drop plus one), so the fixture start counts moved up by one; a wish-2
+  pull rolls with the open 301 banner's guarantee rules; a banner whose guarantee names a rarity
+  its prob rule never draws is dropped at load; 079 says how to number guarantee rule ids. The
+  executor checks for `AppendGachaRecords` and `IssueAuthkey` in the game's seam test wait for
+  the merge of main.

@@ -1,0 +1,556 @@
+//! `DoGachaReq`: check, pay, roll and grant as one transaction, then the record and the save.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::{self, AddNotify, ObtainOutcome};
+use open_shen_player_core::intent::RequestSave;
+use open_shen_player_core::item::{self, ActionReason, Cost, check_cost, check_grant, pay};
+use open_shen_player_watcher::report;
+use open_shen_proto::game::{
+    ActionReasonType, DoGachaReq, DoGachaRsp, GachaItem, GachaTransferItem, ItemParam,
+};
+use open_shen_resources::{ResourcePack, TokenOutcome, WatcherTriggerType};
+use open_shen_types::{AvatarId, ItemCount, ItemId, Retcode};
+use tracing::error;
+
+use crate::banner::{Banner, BannerSet, BannerWindows};
+use crate::handlers::{find_open, record_for, store_record, times_limit};
+use crate::history::AppendGachaRecords;
+use crate::roll::{Pulled, RollTables, UpResult, roll_one};
+use crate::state::GachaState;
+use crate::types::{GachaItemType, GachaType, PityKey};
+
+const GACHA: ActionReasonType = ActionReasonType::GACHA;
+
+/// A refusal still carries the random, as official: the client echoes it in its next wish.
+pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) -> DoGachaRsp {
+    do_gacha(world, ctx, &req).unwrap_or_else(|retcode| {
+        let state = world.get::<GachaState>(ctx.player);
+        DoGachaRsp {
+            retcode: retcode.0,
+            new_gacha_random: state.map_or(0, |state| state.random),
+            daily_gacha_times: state.map_or(0, |state| state.daily.times),
+            gacha_times: req.gacha_times,
+            gacha_type: req.gacha_type,
+            gacha_schedule_id: req.gacha_schedule_id,
+            ..DoGachaRsp::default()
+        }
+    })
+}
+
+/// The one-pull or the ten-pull cost line.
+fn cost_of(banner: &Banner, times: u32) -> ItemCount {
+    let row = banner.row;
+    if times == 10 {
+        ItemCount {
+            item: row.ten_cost_item_id,
+            count: row.ten_cost_item_num,
+        }
+    } else {
+        ItemCount {
+            item: row.cost_item_id,
+            count: row.cost_item_num,
+        }
+    }
+}
+
+/// Every check answers before anything is paid; nothing after `pay` can fail the wish.
+fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoGachaRsp, Retcode> {
+    let player = ctx.player;
+    let times = match req.gacha_times {
+        1 | 10 => req.gacha_times,
+        _ => return Err(Retcode::GACHA_INVALID_TIMES),
+    };
+
+    let set = world.resource::<BannerSet>().clone();
+    let windows = world.resource::<BannerWindows>().clone();
+    let (schedule_id, gacha_type) = (req.gacha_schedule_id, req.gacha_type);
+    let banner = find_open(world, player, &set, &windows, schedule_id, gacha_type)?;
+    if banner.gacha_type() == GachaType::Newbie && times == 1 {
+        return Err(Retcode::GACHA_INVALID_TIMES);
+    }
+
+    let random = world
+        .get::<GachaState>(player)
+        .map_or(0, |state| state.random);
+    if req.gacha_random != random {
+        return Err(Retcode::GACHA_RANDOM_NOT_MATCH);
+    }
+
+    let (mut record, rules) = record_for(world, player, &banner);
+    let (limit, _) = times_limit(&banner, &record);
+    if record.pity.total.saturating_add(times) > limit {
+        return Err(Retcode::GACHA_TIMES_LIMIT);
+    }
+
+    let cost = Cost(vec![cost_of(&banner, times)]);
+    let token =
+        check_cost(world, player, &cost, GACHA).map_err(|_| Retcode::GACHA_COST_ITEM_NOT_ENOUGH)?;
+    check_weapon_room(world, player, &banner, times)?;
+
+    let tables = RollTables {
+        guarantees: &rules,
+        ..banner.tables()
+    };
+    let mut pity = record.pity.clone();
+    let mut pulls = Vec::with_capacity(times as usize);
+    for _ in 0..times {
+        let mut below = |bound| world.resource_mut::<WorldRng>().below(bound);
+        match roll_one(&tables, &mut pity, &mut below) {
+            Ok(pulled) => pulls.push(pulled),
+            Err(roll) => {
+                let (row, schedule) = (banner.row.id, banner.schedule_id);
+                error!("gacha banner {row} (schedule {schedule}) cannot roll: {roll}");
+                return Err(Retcode::GACHA_INAVAILABLE);
+            }
+        }
+    }
+
+    pay(world, token);
+    let data = world.resource::<GameData>().0.clone();
+    let items: Vec<GachaItem> = pulls
+        .iter()
+        .map(|pulled| grant_pull(world, player, &data, pulled))
+        .collect();
+
+    record.pity = pity;
+    record.schedule_total += times;
+    record.total_ten += u32::from(times == 10);
+    let wish = record.pity.wish;
+    let (limit, left) = times_limit(&banner, &record);
+    store_record(world, player, &banner, record);
+    let new_random = world.resource_mut::<WorldRng>().next_u32();
+    let daily_times = bump_state(world, player, times, new_random);
+
+    let append = AppendGachaRecords {
+        uid: ctx.uid,
+        gacha_type: PityKey::of(banner.gacha_type()).0,
+        schedule_id: banner.schedule_id,
+        at: world.resource::<WallClock>().now(),
+        items: pulls.iter().map(|pulled| pulled.item).collect(),
+    };
+    request(world, append);
+    let code = banner.gacha_type().code();
+    report(world, player, WatcherTriggerType::GachaNum, code, times);
+    request(world, RequestSave { uid: ctx.uid });
+
+    let row = banner.row;
+    Ok(DoGachaRsp {
+        gacha_item_list: items,
+        new_gacha_random: new_random,
+        wish_progress: wish.map_or(0, |wish| wish.progress),
+        gacha_times: times,
+        wish_item_id: wish.map_or(0, |wish| wish.item.0),
+        gacha_type: code,
+        cost_item_id: row.cost_item_id.0,
+        gacha_times_limit: limit,
+        ten_cost_item_num: row.ten_cost_item_num,
+        cost_item_num: row.cost_item_num,
+        ten_cost_item_id: row.ten_cost_item_id.0,
+        wish_max_progress: row.wish_max_progress,
+        gacha_schedule_id: banner.schedule_id,
+        daily_gacha_times: daily_times,
+        left_gacha_times: left,
+        make_win_50_50: pulls.iter().any(|pulled| pulled.up == UpResult::Radiance),
+        ..DoGachaRsp::default()
+    })
+}
+
+/// Room for `times` weapons, as official checks before rolling; a pool without one needs none.
+fn check_weapon_room(
+    world: &mut World,
+    player: Entity,
+    banner: &Banner,
+    times: u32,
+) -> Result<(), Retcode> {
+    let Some(weapon) = banner.pool.iter().find(|row| row.item_type.is_weapon()) else {
+        return Ok(());
+    };
+    let line = ItemCount {
+        item: weapon.item_id,
+        count: times,
+    };
+    check_grant(world, player, &[line], ActionReason::new(GACHA))
+        .map_err(|_| Retcode::ITEM_EXCEED_LIMIT)
+}
+
+/// Counts the wish towards today and hands out the next random; returns today's count.
+fn bump_state(world: &mut World, player: Entity, times: u32, random: u32) -> u32 {
+    let mut entity = world.entity_mut(player);
+    let mut state = entity.entry::<GachaState>().or_default().into_mut();
+    state.daily.times += times;
+    state.random = random;
+    state.daily.times
+}
+
+/// A new avatar is obtained, a known one converts; tokens join the transfer item in one grant.
+fn grant_pull(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    pulled: &Pulled,
+) -> GachaItem {
+    let (outcome, transfer) = if pulled.item_type.is_avatar() {
+        avatar_outcome(world, player, data, pulled.item)
+    } else {
+        (TokenOutcome::New, None)
+    };
+    let tokens = token_items(data, pulled.item_type, outcome);
+
+    let mut lines = Vec::new();
+    if !pulled.item_type.is_avatar() {
+        lines.push(ItemCount {
+            item: pulled.item,
+            count: 1,
+        });
+    }
+    lines.extend(transfer);
+    lines.extend(tokens.iter().copied());
+    let granted = if lines.is_empty() {
+        item::GrantReport::default()
+    } else {
+        item::grant(world, player, &lines, ActionReason::new(GACHA))
+    };
+    let is_new = |item: ItemId| {
+        let mut obtained = granted.obtained.iter();
+        obtained.any(|obtained| obtained.item_id == item && obtained.new)
+    };
+
+    let transfer_items = transfer.map(|line| GachaTransferItem {
+        item: Some(param(line)),
+        is_transfer_item_new: is_new(line.item),
+        ..GachaTransferItem::default()
+    });
+    let gacha_item = ItemCount {
+        item: pulled.item,
+        count: 1,
+    };
+    GachaItem {
+        gacha_item: Some(param(gacha_item)),
+        transfer_items: transfer_items.into_iter().collect(),
+        token_item_list: tokens.into_iter().map(param).collect(),
+        is_gacha_item_new: outcome == TokenOutcome::New
+            && (pulled.item_type.is_avatar() || is_new(pulled.item)),
+        ..GachaItem::default()
+    }
+}
+
+/// Obtains an avatar not yet owned; a duplicate's transfer item follows the constellation rule.
+fn avatar_outcome(
+    world: &mut World,
+    player: Entity,
+    data: &ResourcePack,
+    item: ItemId,
+) -> (TokenOutcome, Option<ItemCount>) {
+    let avatar_id = AvatarId(item.0);
+    let Some(owned) = avatar::by_id(world, player, avatar_id) else {
+        let obtained = avatar::obtain(world, player, avatar_id, GACHA, AddNotify::Send);
+        if !matches!(obtained, ObtainOutcome::Created { .. }) {
+            error!(
+                "gacha avatar {} paid for but not obtained: {obtained:?}",
+                avatar_id.0
+            );
+        }
+        return (TokenOutcome::New, None);
+    };
+
+    let talents = avatar::talent_count(world, owned);
+    let transfer = avatar::duplicate_item(data, avatar_id, talents);
+    let constellation = avatar::constellation_item(data.avatar(), avatar_id);
+    let below_six = transfer.is_some() && transfer.map(|line| line.item) == constellation;
+    let outcome = if below_six {
+        TokenOutcome::Duplicate
+    } else {
+        TokenOutcome::Maxed
+    };
+    (outcome, transfer)
+}
+
+/// The first token drop row of this item type whose outcome matches or is unset.
+fn token_items(
+    data: &ResourcePack,
+    item_type: GachaItemType,
+    outcome: TokenOutcome,
+) -> Vec<ItemCount> {
+    data.gacha()
+        .token_drops
+        .iter()
+        .find(|row| row.item_type == item_type && row.outcome.is_none_or(|want| want == outcome))
+        .map(|row| row.items.clone())
+        .unwrap_or_default()
+}
+
+fn param(line: ItemCount) -> ItemParam {
+    ItemParam {
+        item_id: line.item.0,
+        count: line.count,
+        ..ItemParam::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::AvatarAddNotify;
+
+    use super::*;
+    use crate::banner::apply_banner_windows;
+    use crate::testing::*;
+
+    fn wish(harness: &mut Harness, times: u32) -> DoGachaRsp {
+        pull(harness, SCHEDULE, 301, times)
+    }
+
+    fn pull(harness: &mut Harness, schedule: u32, gacha_type: u32, times: u32) -> DoGachaRsp {
+        let req = DoGachaReq {
+            gacha_times: times,
+            gacha_type,
+            gacha_random: harness.random(),
+            gacha_schedule_id: schedule,
+            ..DoGachaReq::default()
+        };
+        send(harness, req)
+    }
+
+    fn send(harness: &mut Harness, req: DoGachaReq) -> DoGachaRsp {
+        let ctx = harness.ctx();
+        let rsp = on_do_gacha(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn transfer(item: &GachaItem) -> Vec<(u32, u32)> {
+        let lines = item
+            .transfer_items
+            .iter()
+            .filter_map(|line| line.item.as_ref());
+        lines.map(|line| (line.item_id, line.count)).collect()
+    }
+
+    fn tokens(item: &GachaItem) -> Vec<(u32, u32)> {
+        let lines = item.token_item_list.iter();
+        lines.map(|line| (line.item_id, line.count)).collect()
+    }
+
+    #[test]
+    fn a_wish_with_a_stale_random_charges_nothing() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+        let ctx = harness.ctx();
+        let req = DoGachaReq {
+            gacha_times: 1,
+            gacha_type: 301,
+            gacha_random: harness.random().wrapping_add(1),
+            gacha_schedule_id: SCHEDULE,
+            ..DoGachaReq::default()
+        };
+
+        let rsp = on_do_gacha(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_RANDOM_NOT_MATCH.0);
+        assert_eq!(harness.count(FATE), 10);
+        assert!(harness.appends().is_empty());
+    }
+
+    #[test]
+    fn a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 1);
+
+        let refused = wish(&mut harness, 10);
+        let req = DoGachaReq {
+            gacha_times: 1,
+            gacha_type: 301,
+            gacha_random: refused.new_gacha_random,
+            gacha_schedule_id: SCHEDULE,
+            ..DoGachaReq::default()
+        };
+        let next = send(&mut harness, req);
+
+        assert_eq!(refused.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
+        assert_ne!(refused.new_gacha_random, 0);
+        assert_eq!(next.retcode, 0);
+    }
+
+    #[test]
+    fn a_single_pull_on_the_beginner_banner_is_refused() {
+        let mut harness = Harness::new(NEWBIE);
+        harness.give(FATE, 1);
+
+        let rsp = pull(&mut harness, SCHEDULE, 100, 1);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_INVALID_TIMES.0);
+        assert_eq!(harness.count(FATE), 1);
+    }
+
+    #[test]
+    fn alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule() {
+        let mut harness = Harness::new(CHARACTER);
+        let entries = [entry(SCHEDULE, CHARACTER), entry(11, SPECIAL)];
+        apply_banner_windows(&mut harness.world, 2, entries);
+        harness.give(FATE, 3);
+
+        for (schedule, gacha_type) in [(SCHEDULE, 301), (11, 400), (SCHEDULE, 301)] {
+            assert_eq!(pull(&mut harness, schedule, gacha_type, 1).retcode, 0);
+        }
+
+        let record = &harness.state().records[&PityKey(GachaType::ActivityAvatar)];
+        assert_eq!(record.schedule_id, SCHEDULE);
+        let rules: Vec<(u32, u32)> = record.pity.guarantees.clone().into_iter().collect();
+        assert_eq!(rules, [(FIVE_STAR_RULE, 3)]);
+        assert_eq!(record.schedule_total, 3);
+    }
+
+    #[test]
+    fn a_wish_2_pull_is_recorded_under_the_character_event_type() {
+        let mut harness = Harness::new(SPECIAL);
+        harness.give(FATE, 1);
+
+        pull(&mut harness, SCHEDULE, 400, 1);
+
+        let appends = harness.appends();
+        assert_eq!(appends[0].gacha_type, GachaType::ActivityAvatar);
+        assert_eq!(appends[0].schedule_id, SCHEDULE);
+    }
+
+    #[test]
+    fn a_wish_without_enough_fates_charges_nothing() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 9);
+
+        let rsp = wish(&mut harness, 10);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
+        assert_eq!(harness.count(FATE), 9);
+        assert!(harness.state().records.is_empty());
+    }
+
+    #[test]
+    fn a_wish_on_a_schedule_that_is_not_open_is_refused() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 1);
+        let ctx = harness.ctx();
+        let req = DoGachaReq {
+            gacha_times: 1,
+            gacha_type: 301,
+            gacha_random: harness.random(),
+            gacha_schedule_id: SCHEDULE + 1,
+            ..DoGachaReq::default()
+        };
+
+        let rsp = on_do_gacha(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_SCHEDULE_NOT_MATCH.0);
+        assert_eq!(harness.count(FATE), 1);
+    }
+
+    #[test]
+    fn a_ten_pull_charges_ten_fates_and_hands_out_a_new_random() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+        let before = harness.random();
+
+        let rsp = wish(&mut harness, 10);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.gacha_item_list.len(), 10);
+        assert_eq!(harness.count(FATE), 0);
+        assert_eq!(rsp.new_gacha_random, harness.random());
+        assert_ne!(harness.random(), before);
+        assert_eq!(rsp.daily_gacha_times, 10);
+        let record = harness.state().records.values().next().unwrap();
+        assert_eq!(
+            (record.pity.total, record.total_ten, record.schedule_id),
+            (10, 1, SCHEDULE)
+        );
+    }
+
+    #[test]
+    fn copies_of_one_avatar_in_a_ten_pull_give_one_avatar_then_constellation_items() {
+        let mut harness = Harness::new(SURE_PROMO);
+        harness.give(FATE, 10);
+
+        let rsp = wish(&mut harness, 10);
+
+        let first = &rsp.gacha_item_list[0];
+        assert!(first.is_gacha_item_new && first.transfer_items.is_empty());
+        let copies = &rsp.gacha_item_list[1..];
+        assert!(
+            copies
+                .iter()
+                .all(|copy| transfer(copy) == [(constellation(PROMO).0, 1)])
+        );
+        assert_eq!(harness.count(constellation(PROMO)), 9);
+        assert_eq!(harness.count(STARGLITTER), 100);
+    }
+
+    #[test]
+    fn a_new_avatar_reaches_the_client_before_the_response() {
+        let mut harness = Harness::new(SURE_PROMO);
+        harness.give(FATE, 1);
+
+        wish(&mut harness, 1);
+
+        assert_eq!(harness.sent_of::<AvatarAddNotify>().len(), 1);
+    }
+
+    #[test]
+    fn a_five_star_duplicate_at_six_constellations_gives_a_masterless_stella_fortuna() {
+        let mut harness = Harness::new(SURE_PROMO);
+        harness.own(PROMO, 6);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        assert_eq!(transfer(pulled), [(STELLA.0, 1)]);
+        assert_eq!(tokens(pulled), [(STARGLITTER.0, 25)]);
+        assert_eq!(harness.count(STELLA), 1);
+        assert_eq!(harness.count(constellation(PROMO)), 0);
+    }
+
+    #[test]
+    fn a_four_star_duplicate_at_six_constellations_gives_only_token_items() {
+        let mut harness = Harness::new(SURE_FOUR);
+        harness.own(FOUR, 6);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        let pulled = &rsp.gacha_item_list[0];
+        assert!(pulled.transfer_items.is_empty());
+        assert_eq!(tokens(pulled), [(STARGLITTER.0, 5)]);
+        assert_eq!(harness.count(STARGLITTER), 5);
+    }
+
+    #[test]
+    fn a_radiance_pull_sets_make_win_50_50() {
+        let mut harness = Harness::new(SURE_RADIANCE);
+        harness.give(FATE, 1);
+
+        let rsp = wish(&mut harness, 1);
+
+        assert!(rsp.make_win_50_50);
+        assert_eq!(
+            rsp.gacha_item_list[0].gacha_item.as_ref().unwrap().item_id,
+            PROMO.0
+        );
+    }
+
+    #[test]
+    fn a_wish_pushes_one_append_intent_with_items_in_pull_order() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 10);
+
+        let rsp = wish(&mut harness, 10);
+
+        let appends = harness.appends();
+        assert_eq!(appends.len(), 1);
+        let pulled: Vec<u32> = rsp
+            .gacha_item_list
+            .iter()
+            .map(|item| item.gacha_item.as_ref().unwrap().item_id)
+            .collect();
+        let appended: Vec<u32> = appends[0].items.iter().map(|item| item.0).collect();
+        assert_eq!(appended, pulled);
+        assert_eq!((appends[0].schedule_id, appends[0].at), (SCHEDULE, NOW));
+    }
+}

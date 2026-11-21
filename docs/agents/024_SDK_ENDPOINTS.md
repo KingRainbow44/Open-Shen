@@ -555,7 +555,8 @@ committed set (077). Changing the server's keys needs no patch rebuild.
 The banner's `gacha_record_url` (063's overlay, `{schedule}` and `{type}` substituted) points at
 `{base}/gacha/record`; the client opens it in its web view with `authkey`, `authkey_ver`,
 `sign_type`, `lang` and the banner's gacha type appended. The page reads `authkey`, `gacha_type`
-and `page` (default 1) and ignores the rest.
+and `page` (default 1) and ignores the rest. A wish-2 `gacha_type` (400) asks dbgate for 301,
+under which 063 stores both character event banners' records.
 
 ```toml
 [sdk]
@@ -836,11 +837,11 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `granter_login_with_data_that_is_not_json_answers_parameter_error`,
   `granter_login_for_a_guest_answers_fail`,
   `granter_login_for_a_banned_account_answers_minus_201_with_the_reason`.
-- `gacha.rs` (planned, not built): `history_since_subtracts_the_configured_days`,
-  `history_since_is_zero_for_zero_days`,
+- `gacha.rs`, built: `history_since_subtracts_the_configured_days`,
+  `history_since_is_zero_for_zero_days`, `the_compiled_in_page_has_every_placeholder`,
   `an_invalid_authkey_renders_the_expired_page_without_a_dbgate_request`,
   `the_page_asks_the_authkey_regions_dbgate_with_the_uid_and_since` (fake dbgate on the
-  in-process broker), `a_missing_dbgate_answers_503`,
+  in-process broker), `a_missing_dbgate_answers_503`. Planned, not built:
   `item_label_without_a_pack_is_the_id_only`, `item_label_names_an_avatar_and_its_rarity`,
   `item_label_names_a_weapon_by_its_rank_level`, `item_label_falls_back_to_english_names`,
   `an_unknown_item_id_keeps_the_id`, `page_lang_maps_the_client_codes_and_defaults_to_english`,
@@ -928,8 +929,11 @@ files:
 - [x] `geoip.rs`: `is_local` and `read_reply` tests, then the stub-server tests, then `GeoIp`.
 - [x] `announce.rs`: `board_time` golden tests and board tests first, then the routes.
 - [x] `granter.rs`, `device.rs`, `patch.rs` and `_ts`, tests first.
-- [ ] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 063,
+- [x] `gacha.rs` and `static/gacha_record.html`: `history_since` and page tests first (after 063,
   the build task's ruling; `R.dbgate.gacha.list` is already on main).
+- [x] Wire the history page: `[sdk] gacha_history_days` in 023's `SdkConfig`, the broker handed to
+  the router, `HistoryPage::router` merged beside `http::router` in `lib.rs`'s `start` (agent:
+  `SdkState` stays broker-free) and the `static_dir` override of `gacha_record.html`.
 - [ ] `WeaponRow.rank_level` in 017 under its rule, tests first.
 - [ ] `item_label`, `page_lang` and the `pack_path` load in `start`, tests first (after
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
@@ -945,7 +949,8 @@ files:
    `{banner}` placeholder (the row id) to its URL substitution and seeds `probUrl` as
    `http://localhost:8080/gacha/details?banner={banner}`, so sdk reads the row from the pack and
    needs nothing else. Alternative: the URL carries `{schedule}` and sdk resolves the calendar
-   entry's `ref_id` through multi's calendar (036), one broker request per page.
+   entry's `ref_id` through multi's calendar (036), one broker request per page. Adopted (agent,
+   no answer will come): the recommended `{banner}` placeholder, built in 063's substitution.
 
 ## Progress
 
@@ -982,3 +987,12 @@ files:
   answers 404 like the sdk's own routes; the e2e and `run` tests cover it.
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entry
   `079#gacha-banners-and-pools`.
+- [11-20-2026] (23:18:58) Built `gacha.rs` (`history_since`, `HistoryPage` and its `GET /gacha/record` router)
+  and `static/gacha_record.html`: the client's 1-based `page` goes to dbgate 0-based, and the item
+  column shows ids until `item_label` lands. Not merged into `router` yet: `SdkState` holds no
+  broker and `SdkConfig` no `gacha_history_days` (new task above). Open question 1 adopted
+  (agent): 063 fills a `{banner}` placeholder.
+- [11-21-2026] (00:21:57) Wired the history page: `gacha_history_days` (default 180) in
+  `SdkConfig`, `HistoryPage` built in `start` with the broker and merged beside `http::router`,
+  `gacha_record.html` in `static_dir` replacing the page; a 400 history query asks for 301, as 063
+  now stores wish-2 records under the character event type.
