@@ -34,6 +34,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   client's `ActivityPlayOpenAnimNotify`.
   - [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
     lists it with its begin and end dates and opens without hanging.
+  - [ ] **In-game:** finish two watchers of one scheduled activity and claim them with the page's
+    claim-all button, where it has one; both rewards arrive together and both turn claimed.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` and `ActivityCondId`.
 - `src/index.rs`: `ActivityIndex`, the reverse lookups of watcher, dungeon, cond and score reward
   ids to their activity.
@@ -44,8 +46,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     activity of that type; the events menu shows it with its own page.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
 - `src/lifecycle.rs`: `refresh` and `refresh_all`: open, settle and drop records against the
-  calendar and the open conds, watchers added on open and spawn, refresh on login, level up,
-  daily refresh and quest changes.
+  calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
+  refresh on login, level up, daily refresh, quest and quest global var changes.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
     relogging.
