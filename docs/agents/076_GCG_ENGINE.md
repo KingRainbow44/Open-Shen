@@ -435,7 +435,7 @@ pub enum Effect {                              // official GCGExecEffect*
     Draw { count: Value, filter: Option<CardFilter> },
     GenDice { face: DiceGen, count: Value },
     Reroll { times: Value },
-    AbsorbUnusedDice,
+    AbsorbUnusedDice { max: Value, token: TokenKey },
     Charge { amount: Value, target: Target },
     TransferEnergy { from: Target, to: Target },
     ChangeOnstage { to: SwitchTo },
@@ -473,7 +473,7 @@ pub enum Condition {                           // official ConfigGCGCondition*, 
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(untagged)]
-pub enum Value { Const(i32), Declared { declared: u32 }, Var { token: TokenKey } }
+pub enum Value { Const(i32), Declared { declared: i32 }, Var { token: TokenKey } }
 ```
 
 `Value::Declared` reads the skill's entry in `Gcg_DeclaredValueSet` by its key hash, so authored
@@ -483,6 +483,88 @@ script needs it, each named after its official class, with a unit test.
 Generic damage skills need no file: a `skillJson` matching `Effect_Damage_<Element>_<N>`
 (`Physic`, `Ice`, `Water`, `Fire`, `Elec`, `Wind`, `Rock`, `Grass`) is synthesised by the catalog
 as one `Damage` effect of `N` on the opposing active character (agent).
+
+#### Stage 2 interpreter (agent, unless an official source is named)
+
+The types 076 leaves open, all `Deserialize` from the script JSON:
+
+```rust
+pub struct Usage { pub count: Value }                    // starting GCG_TOKEN_LIFE
+pub enum Target { This, Character, Active, Standby, AllCharacters, OpponentActive,
+                  OpponentStandby, OpponentCharacters, EventCharacter }
+#[serde(tag = "type")]
+pub enum Place { Status { on: Target }, CombatStatus { side: Side }, Summon { side: Side },
+                 Support { side: Side } }
+pub enum Side { Own, Opponent }
+pub struct CardFilter { pub kind: Option<CardKind>, pub tag: Option<CardTag> }
+pub enum DiceGen { Omni, Of(Element), ActiveElement }
+pub enum SwitchTo { Next, Previous, OpponentNext, OpponentPrevious }
+pub enum VarOp { Set, Add, Sub }
+pub struct CostDelta(pub i8);                            // dice, negative is cheaper
+pub struct CardTag(pub String);                          // a GCG_TAG_* name
+pub enum Cmp { Eq, Ne, Lt, Le, Gt, Ge }
+pub enum Count { Round, Dice, Hand }
+pub enum Parity { Even, Odd }
+pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValueSet file
+```
+
+- Scripts. The catalog parses every `Server/Gcg/Skill/` file at load into `SkillRun::Script`; a
+  file that does not parse is `CatalogError::BadScript`, a `CreateCard` of a card the tables lack
+  is `CatalogError::UnknownCreatedCard`. A script file wins over a generic name. A card is
+  playable when every skill runs and every card its scripts create is playable.
+- Which cards run what. A card's behaviour is the scripts of its `skillList`: `on_use` when a
+  character uses the skill, an event card is played, or a card enters play (played or created);
+  `triggers` and `modifiers` while it is in play; a character's own skill scripts while it lives.
+- `usage` sets `GCG_TOKEN_LIFE` as the card enters play; a card leaves play when that token
+  reaches 0, as official `GCGCard::onTokenChange` (`card/gcg_card.cpp`). A trigger's `consume`
+  and every modifier that changes something take from it; a card with no `LIFE` is never used up.
+  `AddShield` sets `GCG_TOKEN_SHIELD` as the card enters play, and such a card leaves when the
+  shield reaches 0 (official `GCGEffectAddShield` keeps its points in a token of the card).
+  Creating a card whose id is already in that place refreshes its tokens instead of adding one.
+  Summons and supports stop at 4 (official `GCGRule` `summon_zone_max_size`,
+  `assit_zone_max_size`); dice stop at 16 (`max_dice_num`).
+- Events. `Event { point, side, character, card, skill }`: `side` is whose cards hear it,
+  `character` the one it is about. Cards of `side` hear it; a status, an equipment or a
+  character's own skill hears only events about its own character (or about none). `EnterPlay`
+  and `LeavePlay` are heard by that card alone. Points: `RoundStart` in PreMain, `EndPhase` before
+  the round's draws, both first side then the other; `BeforeSkill` and `AfterSkill` around a
+  character's skill; `AfterPlayCard` after the card's effects; `AfterSwitch` on a switch or
+  `ChangeOnstage`; `DealDamage` (source's side), `TakeDamage` (target's side) and `Reaction`
+  (source's side) after the `SkillResult`; `CharacterDefeated` when the queue empties with a
+  fresh defeat, before the win check, so a revive trigger can still save the side.
+- Board order for triggers and modifiers is the fallback above. Attachments run statuses before
+  equipment, each in attach order.
+- Modifiers. A card covers the character it is attached to, a character itself, a summon its own
+  damage, and combat statuses and supports their owner's active character. Damage, in pipeline
+  order: `AttachPhysicDamageToElement` and `DamageRevise` of cards covering the source,
+  `BeingHitDamageRevise` then `BeingHitDamageReduceToHalf` (rounded up) of cards covering the
+  target; never below 0, piercing untouched. `SkillUseCostRevise`, `PlayCardCostRevise` and
+  `ChangeCharacterReviseCost` add `CostDelta` dice to the cost, taking a reduction from the
+  element, then matching, then unaligned part; `ChangeCharacterSetQuick` makes a switch a fast
+  action. `FixRerollDice` turns one die of each Dice phase roll into its face.
+- `Condition`'s "cur character" is the card's own character (attached to, or itself), else the
+  owner's active; "cur card" and "cur skill" are the event's. `CurRoundHasCharacterDie` counts the
+  owner's defeats this round; `CheckParity` reads the round, the owner's dice or hand size.
+- `Value::Declared { declared }` is the file's signed key hash, as the file writes it (076's
+  `u32` would not hold the negative half). A missing file or key reads 0, as official
+  `GCGConfigMgr::getSkillDeclaredValue` (`hk4e_data/src/gcg_config_mgr.cpp`). The load keeps the
+  numeric kinds (`GCGDeclaredValueDamage`, `EffectAmount`, `HealAmount`, `IndirectDamage`, an
+  absent `value` read as 0); elements, tokens and the 7.2-only ratio kinds are skipped, since
+  `Value` is a number.
+- Effects: `Damage`, `Heal`, `Charge`, `AttachElement` and `TransferEnergy` act on living
+  characters, `Revive` on defeated ones (`EffectRevive`). `AttachElement` may react, running the
+  reaction skill. `Draw` with a filter takes the matching cards nearest the top. `Reroll` gives
+  the owner that many rerolls in a `Reroll` special phase once the operation resolves, then Main
+  resumes. `AbsorbUnusedDice { max, token }` removes up to `max` of the owner's dice and adds the
+  count to the card's `token` (official `maxAbsorbNumTotal`; the official card keeps its own
+  absorb list). `TransferEnergy` moves one point. `ChangeOnstage` skips defeated characters and
+  wraps. `FinishDuel` ends with `EndReason::Effect`.
+- A character defeated by an End phase effect is replaced at the next Main turn's start, as the
+  die queue is only read there.
+
+Tests: one unit test per `Effect`, `Modifier`, `Condition` and `TriggerPoint` rule, the parse and
+load errors, the declared value load from inline JSON and the 7.2 pack, and the fingerprint
+change; no in-game check is new, since no authored script exists to play.
 
 ### Catalog
 
@@ -528,6 +610,10 @@ pub enum CatalogError {
     MissingSkill(CardId, SkillId),
     #[error("reaction {0} references missing skill {1:?}")]
     MissingReactionSkill(u32, SkillId),
+    #[error("skill script {0} does not parse: {1}")]
+    BadScript(String, String),
+    #[error("skill script {0} creates unknown card {1:?}")]
+    UnknownCreatedCard(String, CardId),
 }
 ```
 
@@ -964,13 +1050,13 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
 - [x] Stage 1: `output.rs`, `view.rs` and redaction tests.
 - [x] Stage 1: `catalog.rs` with generic-skill synthesis and playability; the determinism golden.
 - [x] Stage 1: `CardCatalog::fingerprint` and `RULES_REVISION`, golden and change tests first.
-- [ ] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
+- [x] Stage 2: fold the declared values into `CardCatalog::fingerprint` once they load.
 - [x] Stage 1: `proto/store.proto`, `build.rs` and `store.rs`: golden and round trip tests, bless
   the first `schema.lock`, then implement; the replay tests with `tick` logging its defaults.
 - [ ] Stage 4: add AI moves to the replay test's log once `ai/` exists.
-- [ ] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
+- [x] Stage 2: `script.rs` schema and the interpreter for statuses, summons, supports, equipment,
   one variant per test.
-- [ ] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
+- [x] Stage 2: declared values from `Gcg_DeclaredValueSet` into `Value::Declared`.
 - [ ] Stage 3 (pack repository): request the `Server/Gcg/Skill/` overlay in 018's format; author
   reaction skills and the starter deck's scripts; report which decks become playable.
 - [ ] Stage 3 (pack repository): build the text map extraction for the card game tables (see the
@@ -1048,3 +1134,11 @@ None.
   time until stage 4's AI exists. The stage 2 tasks above (`script.rs` and the interpreter, the
   declared values from `Gcg_DeclaredValueSet` and their fingerprint fold) and the stage 3 text
   map extraction are open and scheduled on a branch of their own; nothing blocks them.
+- [11-21-2026] (11:00:12) Stage 2 landed on `feat/gcg-engine-stage2`: `script.rs` and the
+  interpreter (`effect.rs`, `trigger.rs`, `modifier.rs`), `Gcg_DeclaredValueSet` loaded by
+  `GcgTables` into `Value::Declared`, and the declared values folded into the fingerprint with
+  `RULES_REVISION` 3. The 7.2 pack has no `Server/Gcg/Skill/`, so every script test runs on
+  hand-written fixtures; no card is playable from the pack until stage 3. The agent picks are
+  the "Stage 2 interpreter" list under Script vocabulary. Also (agent): a replaced support and
+  attachments removed by a defeat leave without `LeavePlay` triggers; card tags are folded into
+  the fingerprint.
