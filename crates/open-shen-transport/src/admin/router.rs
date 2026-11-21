@@ -360,6 +360,13 @@ impl AdminRouter {
     ) -> Result<Vec<DeadOfflineOp>, AdminError> {
         let scope = self.scope(region.as_ref());
         let target = (request.uid != 0).then_some(Uid(request.uid));
+        let request = ListDeadOfflineOpsReq {
+            limit: match request.limit {
+                0 => MAX_DEAD_LIST,
+                limit => limit,
+            },
+            ..request
+        };
 
         let route = dbgate::OFFLINE_OP_DEAD_LIST.to(&scope);
         let listed = self.ask(route, &request, "dbgate").await;
@@ -1449,6 +1456,9 @@ const LOCATE_ATTEMPTS: usize = 2;
 const IMPORT_HOLD_MS: u32 = 30_000;
 
 const BLOCK_SAVE_GROUP: usize = 16;
+
+/// dbgate's cap on a dead-letter page; a limit of 0 asks for it.
+const MAX_DEAD_LIST: u32 = 100;
 
 /// dbgate's default `max_blocks_per_delete`.
 const MAX_BLOCKS_PER_DELETE: usize = 1000;
@@ -3327,6 +3337,20 @@ mod tests {
 
         assert_eq!(listed.unwrap()[0].seq, 4);
         assert_eq!(lists.recv().await.unwrap(), list);
+    }
+
+    #[tokio::test]
+    async fn a_dead_list_without_a_limit_asks_for_the_most_dbgate_lists() {
+        let bus = InProcessBus::new();
+        let mut lists = dead_rows(&bus, Vec::new()).await;
+        let _audits = answered_audits(&bus).await;
+
+        let listed = router(&bus)
+            .list_dead_ops(&token(), None, ListDeadOfflineOpsReq::default())
+            .await;
+
+        assert!(listed.is_ok(), "{listed:?}");
+        assert_eq!(lists.recv().await.unwrap().limit, 100);
     }
 
     #[tokio::test]
