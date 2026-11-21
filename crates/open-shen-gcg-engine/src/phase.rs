@@ -183,8 +183,8 @@ impl Duel {
     /// Sets the wait and arms a timer for each controller it waits for.
     pub(crate) fn wait(&mut self, awaiting: Awaiting) {
         self.awaiting = awaiting;
-        self.deadlines = [None, None];
         for controller in Controller::ALL {
+            self.take_deadline(controller);
             if self.awaiting.waits_for(controller) {
                 self.arm(controller);
             }
@@ -226,7 +226,7 @@ impl Duel {
 
     /// Official `tryStop`: time spent past the base comes off the pool.
     pub(crate) fn stop_clock(&mut self, who: Controller) {
-        let Some(deadline) = self.deadlines[who.index()].take() else {
+        let Some(deadline) = self.take_deadline(who) else {
             return;
         };
 
@@ -236,9 +236,22 @@ impl Duel {
         clock.bonus_ms = clock.bonus_ms.saturating_sub(overrun);
     }
 
+    /// Official `tryStop`'s message: a running timer is stopped with deadline 0.
+    pub(crate) fn take_deadline(&mut self, who: Controller) -> Option<Deadline> {
+        let deadline = self.deadlines[who.index()].take()?;
+        self.emit(Msg::OpTimer {
+            controller: who,
+            phase: self.phase,
+            begin: DuelTime(0),
+            deadline: DuelTime(0),
+        });
+
+        Some(deadline)
+    }
+
     /// One controller is done with a simultaneous wait; their timer stops.
     pub(crate) fn done_waiting(&mut self, who: Controller) {
-        self.deadlines[who.index()] = None;
+        self.take_deadline(who);
         match &mut self.awaiting {
             Awaiting::Redraw { who: set }
             | Awaiting::SelectOnStage { who: set }
@@ -839,6 +852,47 @@ mod tests {
             deadline: DuelTime(3000),
         };
         assert!(msgs(&packs).contains(&&timer));
+    }
+
+    #[test]
+    fn a_side_done_with_a_shared_wait_gets_its_countdown_stopped() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+
+        let keep = Operation::Redraw { cards: Vec::new() };
+        let packs = duel
+            .apply(&catalog, Controller::A, keep, DuelTime(500))
+            .unwrap();
+
+        let stop = Msg::OpTimer {
+            controller: Controller::A,
+            phase: Phase::Redraw,
+            begin: DuelTime(0),
+            deadline: DuelTime(0),
+        };
+        assert_eq!(msgs(&packs), [&stop]);
+        let timers = duel.view(Controller::A).timers;
+        assert_eq!(timers.len(), 1);
+        assert_eq!(timers[0].controller, Controller::B);
+    }
+
+    #[test]
+    fn a_surrender_stops_the_countdown_still_running_for_the_other_side() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Surrender, T0)
+            .unwrap();
+
+        let stop = Msg::OpTimer {
+            controller: Controller::A,
+            phase: Phase::Main,
+            begin: DuelTime(0),
+            deadline: DuelTime(0),
+        };
+        assert!(msgs(&packs).contains(&&stop), "{packs:?}");
     }
 
     #[test]

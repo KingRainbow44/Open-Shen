@@ -268,6 +268,7 @@ pub enum Msg {
     CharDie {
         card: CardGuid,
     },
+    /// A stop, official `tryStop`, has `begin` and `deadline` 0; official leaves its phase unset.
     OpTimer {
         controller: Controller,
         phase: Phase,

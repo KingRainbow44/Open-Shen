@@ -539,7 +539,9 @@ impl Duel {
             stats,
         });
         self.awaiting = Awaiting::Nothing;
-        self.deadlines = [None, None];
+        for controller in Controller::ALL {
+            self.take_deadline(controller);
+        }
 
         self.open_pack(ActionKind::GameOver, None);
         self.change_phase_in_pack(Phase::Fin, Vec::new());
