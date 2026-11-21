@@ -20,8 +20,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
     stay done after a relog.
 - `src/deck.rs`: `DeckLimits`, `is_valid`, `check_save`, `check_rename` (the rename cooldown),
   the initial deck, `try_unlock_slots`, `duel_deck` (a game's fixed deck or the valid current
-  deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq`; rename, delete,
-  current, back, field and face handlers built but not registered (no 7.2 command id).
+  deck, dressed in the current deck's back, field and faces), `GCGDSDeckSaveReq` (refused before
+  3304); rename, delete, current, back, field and face handlers built but not registered (no 7.2
+  command id).
   - [ ] **In-game:** finish quest 7066510 of the card game's opening chain; the deck builder opens
     with the initial deck of three characters and 30 cards, marked valid, and slots 1 to 4 open.
   - [ ] **In-game:** reach Invokation level 3; the deck builder's slots for level 3 open without

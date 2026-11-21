@@ -251,7 +251,11 @@ level to 1, as official `GCGBasic::onLevelStateOpen`. Deck slots unlock as offic
 `tryUnlockDeck`, at login, on the deck system's open and on each level up: the four 7.2
 `GCGDeckStorageExcelConfigData` rows without `unlockCond` at once, the sixteen `DUEL_LEVEL` rows at
 their `unlockParam` level. The 7.2 client has no command id for `GCGDSDeckUnlockNotify`, so a slot
-opened mid-session is sent in a fresh `GCGDSDataNotify` (agent).
+opened mid-session is sent in a fresh `GCGDSDataNotify` (agent). Since login unlocks those slots
+before 3304 opens, a `GCGDSDeckSaveReq` while 3304 is closed answers `OPEN_STATE_NOT_OPEN`, as
+official `onGCGDSDeckSaveReq`; an early saved deck would otherwise stop the initial deck from
+coming. The other deck requests need a saved deck or an owned card, so they are not gated, as
+official.
 
 A rename inside `CONST_VALUE_GCG_DECK_CHANGE_NAME_CD` of the session's last one answers
 `GCG_DS_DECK_CHANGE_NAME_CD`, as official; `is_only_check` checks the name only and starts no
@@ -592,13 +596,14 @@ Unit tests:
 - `a_condition_type_without_a_check_keeps_the_level_locked`
 - `operation_rsp_is_sent_with_the_client_seq_of_its_request`
 - `an_unmatched_operation_rsp_is_dropped`
-- `a_settle_for_another_duel_is_still_applied_once`
+- `only_the_settle_matching_the_active_duel_notifies_and_ends_it`
 - `an_expired_invite_cannot_be_accepted`
 - `every_gcg_save_message_encoding_matches_the_golden_bytes`
 - `a_player_without_saved_card_game_parts_loads_none_of_them`
 - `renaming_inside_the_cooldown_fails_with_change_name_cd`
 - `slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level`
 - `the_deck_system_opens_on_3304_and_the_level_on_3300`
+- `a_deck_save_before_3304_is_refused_and_the_initial_deck_still_comes`
 - `a_face_item_creates_the_card_and_wears_the_face_once`
 - `a_duel_deck_carries_the_current_decks_back_field_and_chosen_faces`
 - `pushed_packets_go_out_in_order_before_the_answer_retires_its_op`
