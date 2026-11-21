@@ -23,21 +23,25 @@ the avatar save part and the avatar login notifies.
   `onAvatarExpeditionStartReq` order and retcodes, a wall timer to `FINISH_WAIT_REWARD` with a
   one-avatar `AvatarExpeditionDataNotify`, caught up silently on `Spawned`), `call_back` (a running
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`), the
-  four expedition handlers and the login burst notify listing every formal avatar.
+  four expedition handlers (the reward answer fills the 3.4 `item_list` and the 7.2
+  `item_data_list`) and the login burst notify listing every formal avatar.
   - [ ] **In-game:** reach rank 14 by command, open the expedition screen at a Mondstadt
     statue and send an avatar out for 4 hours; after them, a relog in between, the avatar shows
     as done, the reward is collected and the avatar is free again. Call back a second one early; it
     returns with no reward. Both states hold after a relog.
+  - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
+    granted.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
-  the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes owned at each login,
-  `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler (official
-  `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the owned and
-  worn costume readers.
+  the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
+  login, `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
+  (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
+  owned and worn costume readers.
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
     page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
     and it is still worn after a relog. Wear the default outfit again; the model changes back.
 - `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
-  `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level),
+  `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level, none for a
+  mirror),
   `add_team_exp` (the active team but the travelers, one `AvatarFetterDataNotify`), the
   `AvatarInfo.fetter_info` entry list from the five fetter files (official
   `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
@@ -87,7 +91,7 @@ the avatar save part and the avatar login notifies.
 - `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
   `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
   gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
-  the source and kind), `mirror_of`, `mirrors`, `remove_kind` (off the team, despawned in
+  the source and kind only once the copy exists), `mirror_of`, `mirrors`, `remove_kind` (off the team, despawned in
   `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded mirrors. No
   activity or quest takes a snapshot yet.
   - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
