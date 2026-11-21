@@ -267,9 +267,10 @@ Requests:
   lists (official set size check); else per id in order the kill count, 0 while the entry is not
   unlocked, and a captured count of 0.
 - `ViewCodexReq { type_data_list }` (official `viewCodex`): each listed id that is unlocked and not
-  yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. Push tip
-  read and reward (official `tryReadPushTipsAndTakeReward`) and the recent viewed push tips list
-  are not built: the list's limit and push tip groups come from 7.2 fields not recovered.
+  yet viewed becomes viewed and is echoed with `have_viewed` true; the rest are left out. The
+  newly viewed tutorials' push tips are then read and rewarded together, all or nothing (official
+  `tryReadPushTipsAndTakeReward`, see Progress 11-21 17:00). The recent viewed push tips list is
+  not built: its limit and push tip groups come from 7.2 fields not recovered.
 - `SetCodexPushtipsReadReq { type_id, codex_id }` (official `setCodexPushtipsLastRead`): a push tip
   entry the index knows and the player unlocked becomes the last read pair; else `FAIL`. The
   response echoes both ids.
@@ -392,7 +393,9 @@ Unit tests:
   `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted).
 - `codex/handlers.rs`: `kill_counts_answer_0_until_the_entry_is_unlocked`,
   `a_repeated_codex_id_fails_the_query`, `viewing_marks_only_unlocked_unviewed_ids`,
-  `the_full_notify_lists_unviewed_then_viewed_ids`, `set_read_needs_an_unlocked_push_tip_entry`.
+  `the_full_notify_lists_unviewed_then_viewed_ids`, `set_read_needs_an_unlocked_push_tip_entry`,
+  `viewing_an_unread_tutorial_reads_it_and_pays_its_reward`,
+  `one_finished_tutorial_in_a_view_refuses_every_reward_but_still_reads`.
 - `save.rs`: `both_parts_round_trip`, `both_parts_match_golden_bytes`,
   `ids_the_pack_lost_are_dropped_on_load`.
 - `tests/pack.rs` (real pack): the 7.2 index sizes and the kill entries of a slime, an Invoker
@@ -462,7 +465,13 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 
 ## Open questions
 
-None.
+1. Tutorials started before this feature existed never got their Archive entry: entries unlock
+   only on a live `PushTipsChanged` start, and the spawn backfill rebuilds only quest and
+   material entries, so those tutorials never show and never pay. Should the spawn backfill also
+   unlock the `PUSHTIPS` entry of every held tip in `Start` or `Read` (not official)? Related:
+   official data fix 208001 (`checkAndModifyPushTipsCodex`) moves a viewed tutorial whose tip is
+   still `Start` or `Read` back to unviewed, which would let tutorials viewed before the reward
+   existed pay. Recommended: yes to both, as one-off login repairs.
 
 ## Progress
 
@@ -490,3 +499,6 @@ None.
   two unnamed lists (12 and 3) are these two; the client only compares them, and which is which
   is not recovered, so both stay unmapped and the client sees them equal (empty). Every 7.2
   tutorial row with a reward pays 300001.
+- [11-21-2026] (17:21:56) Review fixes: a test pins the all-or-nothing batch (one finished tip
+  refuses every reward, reads and views still land). Open question 1 records the tutorials an
+  older account never unlocked; not built.
