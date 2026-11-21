@@ -17,7 +17,7 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
   `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks; `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
-  (xxh3 over the defs, the skill scripts and `RULES_REVISION`).
+  (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`).
 - `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction, damage
   modifiers, shields, HP, then `SkillResult` and the damage events.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display

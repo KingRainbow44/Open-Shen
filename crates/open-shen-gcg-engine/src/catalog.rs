@@ -14,7 +14,7 @@ use crate::script::{CardTag, DeclaredValues, SkillScript};
 use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
-pub const RULES_REVISION: u32 = 2;
+pub const RULES_REVISION: u32 = 3;
 
 /// Official `GCGRule` `first_hand_card_num` and `second_hand_card_num`.
 const DEFAULT_OPENING_HAND: u32 = 4;
@@ -398,6 +398,14 @@ impl CardCatalog {
         for (name, script) in &self.script_bytes {
             put_bytes(&mut out, name.as_bytes());
             put_bytes(&mut out, script);
+        }
+        put_len(&mut out, self.declared.len());
+        for (name, values) in &self.declared {
+            put_bytes(&mut out, name.as_bytes());
+            put_len(&mut out, values.0.len());
+            for (key, value) in &values.0 {
+                put_all(&mut out, &[key.cast_unsigned(), value.cast_unsigned()]);
+            }
         }
 
         xxhash_rust::xxh3::xxh3_64(&out)
@@ -907,7 +915,7 @@ mod tests {
         assert!(support.is_playable(TestCatalog::UNWRITTEN));
     }
 
-    const GOLDEN_FINGERPRINT: u64 = 0x5091_cbd3_a157_9833;
+    const GOLDEN_FINGERPRINT: u64 = 0x8b3b_5a44_b5b7_b5d4;
 
     #[test]
     fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
@@ -919,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn changing_a_row_a_script_or_the_rules_revision_changes_the_fingerprint() {
+    fn changing_a_row_a_script_a_declared_value_or_the_rules_revision_changes_the_fingerprint() {
         let base = CardCatalog::for_tests().build();
         let row = CardCatalog::for_tests()
             .character(1101, 11, 2, Element::Cryo, &[11011, 11012, 11013])
@@ -930,12 +938,20 @@ mod tests {
             Box::from(&br#"{"name": "x"}"#[..]),
         );
         let script = CardCatalog::load(&tables).unwrap();
+        let declared = |value| {
+            CardCatalog::for_tests()
+                .declared("Effect_Damage_Physic_2", &[(-1, value)])
+                .build()
+                .fingerprint()
+        };
 
         let fingerprints = [
             base.fingerprint(),
             row.fingerprint(),
             script.fingerprint(),
             base.fingerprint_at(RULES_REVISION + 1),
+            declared(1),
+            declared(2),
         ];
 
         for (index, fingerprint) in fingerprints.iter().enumerate() {
