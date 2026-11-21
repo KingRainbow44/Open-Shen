@@ -583,7 +583,7 @@ pub fn load_group(
     for hook in restored {
         hook(world, group);
     }
-    pick_load_suite(world, group);
+    let expired = pick_load_suite(world, group);
     if let Some(mut variables) = world.get_mut::<Variables>(group) {
         variables.fill_defaults(&script);
     }
@@ -597,12 +597,14 @@ pub fn load_group(
     for hook in created {
         hook(world, group);
     }
-    let loaded = GroupEvent::new(
-        EventType::GroupLoad,
-        GroupTarget::Group(group),
-        ScriptEvent::default(),
+    let loaded = ScriptEvent {
+        param1: i64::from(expired),
+        ..ScriptEvent::default()
+    };
+    raise(
+        world,
+        GroupEvent::new(EventType::GroupLoad, GroupTarget::Group(group), loaded),
     );
-    raise(world, loaded);
     notify_suite(world, group);
     Ok(group)
 }
@@ -654,17 +656,17 @@ fn entry_version(world: &World, group: Entity) -> u32 {
         .map_or(0, |replaceable| replaceable.version)
 }
 
-/// A stored suite, target or not, stays until its refresh policy expires; none stored picks anew.
-fn pick_load_suite(world: &mut World, group: Entity) {
+/// A stored suite, target or not, stays until its policy expires: `GROUP_LOAD`'s param1.
+fn pick_load_suite(world: &mut World, group: Entity) -> bool {
     let Some(held) = world.get::<Group>(group) else {
-        return;
+        return false;
     };
     let script = held.script.clone();
     let mut state = world.get::<SuiteState>(group).cloned().unwrap_or_default();
     let expired = refresh_due(world, group, &script, &state);
     if script.init_config.is_flow() {
         pick_flow_suite(world, group, &script, state, expired);
-        return;
+        return expired;
     }
 
     let restored = state.main;
@@ -673,7 +675,7 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     } else if suite_script(&script, restored).is_none() {
         state.main = 0;
     } else {
-        return;
+        return false;
     }
 
     let changed = state.main != restored;
@@ -683,6 +685,8 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     if changed || expired {
         clean_bin(world, group);
     }
+
+    expired
 }
 
 /// Official `findInitSuiteIndex`'s refresh: the last refresh moves to now and `dead` empties.
@@ -1887,6 +1891,39 @@ suites = { { rand_weight = 100 }, { rand_weight = 100, ban_refresh = true } }
         let group = harness.load(scene, 1);
 
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
+    }
+
+    const LOAD_PARAM: &str = r#"
+variables = {
+    { config_id = 1, name = "x", value = 0 },
+    { config_id = 2, name = "kept", value = 0, no_refresh = true },
+}
+triggers = {
+    { config_id = 1, name = "loaded", event = EventType.EVENT_GROUP_LOAD, source = "", action = "action_loaded", trigger_count = 0 },
+}
+init_config = { suite = 1 }
+suites = { { triggers = { "loaded" }, rand_weight = 100 }, { triggers = { "loaded" }, rand_weight = 100 } }
+function action_loaded(context, evt) Record(context, "loaded " .. evt.param1) end
+"#;
+
+    #[test]
+    fn a_load_past_the_refresh_period_raises_group_load_with_param1_set() {
+        let (mut harness, scene) = saved_in_suite_two_of(LOAD_PARAM, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
+        harness.log();
+
+        harness.load(scene, 1);
+        assert_eq!(harness.log(), ["1 loaded 1"]);
+    }
+
+    #[test]
+    fn a_load_inside_the_refresh_period_raises_group_load_with_param1_clear() {
+        let (mut harness, scene) = saved_in_suite_two_of(LOAD_PARAM, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(299));
+        harness.log();
+
+        harness.load(scene, 1);
+        assert_eq!(harness.log(), ["1 loaded 0"]);
     }
 
     #[test]
