@@ -61,6 +61,7 @@ pub use binout::scene_point::{ScenePoint, ScenePointKind, ScenePoints, TransPoin
 pub use binout::scene_point_array::{PlatformPoint, PointArray, ScenePointArrays};
 pub use binout::scene_route::{RouteFile, RouteWaypoint, SceneRoute, SceneRouteType, SceneRoutes};
 pub use binout::talent::{OpenConfigTable, TalentMixin, TalentType};
+pub use binout::widget::{CdGroupRow, HealMaterials, WidgetOccupyTag, WidgetRow, WidgetTables};
 pub use binout::world_area::{AreaPolygon, WorldAreaShapes};
 pub use config::ResourcesConfig;
 pub use environment_zone::{EnvironmentZone, EnvironmentZones, ZONE_AMBUSH_MONSTER};
