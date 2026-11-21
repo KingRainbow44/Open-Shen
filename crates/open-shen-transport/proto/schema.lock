@@ -183,6 +183,17 @@ message CreateAccountRsp
   field 1 retcode int32 implicit
   field 2 account AccountInfo implicit
   field 3 reason string implicit
+message CreateGcgDuelReq
+  field 1 business_type uint32 implicit
+  field 2 game_id uint32 implicit
+  field 3 custom_params uint32 repeated
+  field 4 players GcgPlayerData repeated
+  field 5 ai_deck uint32 implicit
+message CreateGcgDuelRsp
+  field 1 retcode int32 implicit
+  field 2 duel_id uint32 implicit
+  field 3 verify_code uint32 implicit
+  field 4 brief GamePayload implicit
 message CustomOp
   field 1 name string implicit
   field 2 args string repeated
@@ -290,9 +301,79 @@ message GachaRecordData
 message GamePayload
   field 1 kind uint32 implicit
   field 2 body bytes implicit
+message GcgAskDuelReq
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
+message GcgAskDuelRsp
+  field 1 retcode int32 implicit
+  field 2 duel GamePayload implicit
+message GcgBackToDuelReq
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
+message GcgBackToDuelRsp
+  field 1 retcode int32 implicit
+message GcgDuelStats
+  field 1 defeated_characters uint32 implicit
+  field 2 alive_hp_sum uint32 implicit
+  field 3 damage_taken uint32 implicit
+  field 4 healing_received uint32 implicit
+  field 5 shield_absorbed uint32 implicit
+  field 6 reactions uint32 implicit
+  field 7 max_single_hit uint32 implicit
+  field 8 cards_played uint32 implicit
+  field 9 summons_created uint32 implicit
+  field 10 bursts_used uint32 implicit
+message GcgGiveUpReq
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
+message GcgGiveUpRsp
+  field 1 retcode int32 implicit
+message GcgInitFinishNotify
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
 message GcgMatchDeck
   field 1 deck bytes implicit
   field 2 ai_deck_id uint32 implicit
+message GcgOperateNotify
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 uid uint32 implicit
+  field 4 request GamePayload implicit
+message GcgOperationAnswer
+  field 1 op_seq uint32 implicit
+  field 2 retcode int32 implicit
+message GcgPlayerData
+  field 1 uid uint32 implicit
+  field 2 nickname string implicit
+  field 3 head_avatar_id uint32 implicit
+  field 4 head_costume_id uint32 implicit
+  field 5 characters uint32 repeated
+  field 6 cards uint32 repeated
+  field 7 card_faces map<uint32,uint32> repeated
+  field 8 card_back_id uint32 implicit
+  field 9 field_id uint32 implicit
+  field 10 fixed_deck bool implicit
+  field 11 game uint32 implicit
+message GcgPushNotify
+  field 1 uid uint32 implicit
+  field 2 duel_id uint32 implicit
+  field 3 packets GamePayload repeated
+  field 4 answer GcgOperationAnswer implicit
+message GcgSettle
+  field 1 duel_id uint32 implicit
+  field 2 verify_code uint32 implicit
+  field 3 business_type uint32 implicit
+  field 4 game_id uint32 implicit
+  field 5 is_win bool implicit
+  field 6 end_reason uint32 implicit
+  field 7 rounds uint32 implicit
+  field 8 custom_params uint32 repeated
+  field 9 stats GcgDuelStats implicit
+  field 10 character_cards uint32 repeated
 message GetAccountReq
   field 1 account_id uint32 implicit oneof key
   field 2 username string implicit oneof key
@@ -572,6 +653,7 @@ message MatchTeamConfirm
 message MatchTeamFormed
   field 1 team_id uint32 implicit
   field 2 members uint32 repeated
+  field 3 duel CreateGcgDuelRsp implicit
 message MpApplyReq
   field 1 kind ApplyKind implicit
   field 2 applicant_uid uint32 implicit
@@ -618,6 +700,7 @@ message NodeStartedNotify
   field 1 node_incarnation fixed64 implicit
 message OfflineOp
   field 1 grant_items GrantItems implicit oneof op
+  field 2 gcg_settle GcgSettle implicit oneof op
   field 4 send_mail SendMail implicit oneof op
   field 5 audit_result AuditResult implicit oneof op
   field 6 charge_back ChargeBack implicit oneof op

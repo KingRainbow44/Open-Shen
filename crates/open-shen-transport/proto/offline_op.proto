@@ -9,17 +9,46 @@ message OfflineOp {
   // Field numbers are the game's `OfflineOpKind` numbers.
   oneof op {
     GrantItems grant_items = 1;
+    GcgSettle gcg_settle = 2;
     SendMail send_mail = 4;
     AuditResult audit_result = 5;
     ChargeBack charge_back = 6;
   }
-  // 2 and 3 wait for gcg_settle and furniture_make_help; `reserved` retires them.
+  // 3 waits for furniture_make_help; `reserved` retires it.
 }
 
 message GrantItems {
   repeated open_shen.common.ItemCount items = 1;
   // The `ActionReasonType` the grant is logged under.
   uint32 reason = 2;
+}
+
+// One player's result of a card game duel, appended by the multi that hosted it.
+message GcgSettle {
+  uint32 duel_id = 1;
+  uint32 verify_code = 2;
+  uint32 business_type = 3;        // GCGGameBusinessType
+  uint32 game_id = 4;
+  bool is_win = 5;
+  uint32 end_reason = 6;           // GCGEndReason
+  uint32 rounds = 7;
+  repeated uint32 custom_params = 8;
+  GcgDuelStats stats = 9;          // the settled player's own counters
+  repeated uint32 character_cards = 10;
+}
+
+// GCGStatisticSpecifyItemType counters of one side.
+message GcgDuelStats {
+  uint32 defeated_characters = 1;  // own characters defeated
+  uint32 alive_hp_sum = 2;
+  uint32 damage_taken = 3;
+  uint32 healing_received = 4;
+  uint32 shield_absorbed = 5;
+  uint32 reactions = 6;
+  uint32 max_single_hit = 7;
+  uint32 cards_played = 8;
+  uint32 summons_created = 9;
+  uint32 bursts_used = 10;
 }
 
 // An item-carrying system mail; multi inserts it once per seq when the recipient's game relays it.

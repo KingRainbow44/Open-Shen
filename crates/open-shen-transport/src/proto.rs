@@ -47,4 +47,100 @@ mod tests {
         assert_eq!(op.encode_to_vec(), golden);
         assert_eq!(OfflineOp::decode(&golden[..]).unwrap(), op);
     }
+
+    fn payload(kind: u32, body: &[u8]) -> GamePayload {
+        GamePayload {
+            kind,
+            body: body.to_vec(),
+            ..GamePayload::default()
+        }
+    }
+
+    #[test]
+    fn a_gcg_push_encoding_matches_the_golden_bytes() {
+        let answer = GcgOperationAnswer {
+            op_seq: 2,
+            ..GcgOperationAnswer::default()
+        };
+        let push = GcgPushNotify {
+            uid: 7,
+            duel_id: 3,
+            packets: vec![payload(596, &[0x10, 0x01])],
+            answer: Some(answer),
+            ..GcgPushNotify::default()
+        };
+        let golden = [
+            0x08, 0x07, 0x10, 0x03, 0x1A, 0x07, 0x08, 0xD4, 0x04, 0x12, 0x02, 0x10, 0x01, 0x22,
+            0x02, 0x08, 0x02,
+        ];
+
+        assert_eq!(push.encode_to_vec(), golden);
+        assert_eq!(GcgPushNotify::decode(&golden[..]).unwrap(), push);
+    }
+
+    #[test]
+    fn gcg_operate_ask_and_create_encodings_match_their_golden_bytes() {
+        let operate = GcgOperateNotify {
+            duel_id: 1,
+            verify_code: 9,
+            uid: 7,
+            request: Some(payload(597, &[])),
+            ..GcgOperateNotify::default()
+        };
+        let ask = GcgAskDuelRsp {
+            duel: Some(payload(561, &[])),
+            ..GcgAskDuelRsp::default()
+        };
+        let create = CreateGcgDuelRsp {
+            duel_id: 1,
+            verify_code: 9,
+            brief: Some(payload(581, &[0x10, 0x01])),
+            ..CreateGcgDuelRsp::default()
+        };
+        let operate_golden = [
+            0x08, 0x01, 0x10, 0x09, 0x18, 0x07, 0x22, 0x03, 0x08, 0xD5, 0x04,
+        ];
+        let ask_golden = [0x12, 0x03, 0x08, 0xB1, 0x04];
+        let create_golden = [
+            0x10, 0x01, 0x18, 0x09, 0x22, 0x07, 0x08, 0xC5, 0x04, 0x12, 0x02, 0x10, 0x01,
+        ];
+
+        assert_eq!(operate.encode_to_vec(), operate_golden);
+        assert_eq!(
+            GcgOperateNotify::decode(&operate_golden[..]).unwrap(),
+            operate
+        );
+        assert_eq!(ask.encode_to_vec(), ask_golden);
+        assert_eq!(GcgAskDuelRsp::decode(&ask_golden[..]).unwrap(), ask);
+        assert_eq!(create.encode_to_vec(), create_golden);
+        assert_eq!(
+            CreateGcgDuelRsp::decode(&create_golden[..]).unwrap(),
+            create
+        );
+    }
+
+    #[test]
+    fn a_gcg_settle_op_encoding_matches_the_golden_bytes() {
+        let stats = GcgDuelStats {
+            damage_taken: 3,
+            ..GcgDuelStats::default()
+        };
+        let settle = GcgSettle {
+            duel_id: 1,
+            is_win: true,
+            end_reason: 1,
+            stats: Some(stats),
+            ..GcgSettle::default()
+        };
+        let op = OfflineOp {
+            op: Some(offline_op::Op::GcgSettle(settle)),
+            ..OfflineOp::default()
+        };
+        let golden = [
+            0x12, 0x0A, 0x08, 0x01, 0x28, 0x01, 0x30, 0x01, 0x4A, 0x02, 0x18, 0x03,
+        ];
+
+        assert_eq!(op.encode_to_vec(), golden);
+        assert_eq!(OfflineOp::decode(&golden[..]).unwrap(), op);
+    }
 }

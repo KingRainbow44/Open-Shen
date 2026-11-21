@@ -71,6 +71,7 @@ impl OfflineOpKind {
     pub const fn of(op: &offline_op::Op) -> Self {
         match op {
             offline_op::Op::GrantItems(_) => Self::GrantItems,
+            offline_op::Op::GcgSettle(_) => Self::GcgSettle,
             offline_op::Op::SendMail(_) => Self::SendMail,
             offline_op::Op::AuditResult(_) => Self::AuditResult,
             offline_op::Op::ChargeBack(_) => Self::ChargeBack,
