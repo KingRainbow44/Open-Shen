@@ -14,7 +14,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
-  `WatcherTables`, `TowerTables` with the checked schedule override, `WorldSpawnTables` for
+  `WatcherTables`, `TowerTables` with the checked schedule override, `GachaTables` (optional
+  overlays), `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
@@ -128,6 +129,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `isDynamicLevel`) and `DungeonPassRow` with its padded `DungeonPassCond`s.
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
+- `excel/gacha.rs`: 063's `Server/Gacha*` overlay rows: `GachaBannerRow` (no window),
+  `GachaPoolRow`, `GachaProbRuleRow` with the optional Capturing Radiance `GachaRadianceRow`,
+  `GachaTokenDropRow`, and the 3.4 `GachaType`, `GachaItemParentType`, `GachaItemType` codes.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and

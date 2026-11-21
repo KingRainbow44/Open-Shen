@@ -6,8 +6,8 @@ use std::time::Instant;
 use tracing::{info, warn};
 
 use crate::area::{
-    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GadgetTables, ItemTables,
-    MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
+    Area, AvatarTables, CraftTables, DropTables, DungeonTables, GachaTables, GadgetTables,
+    ItemTables, MonsterTables, NpcTables, SceneTables, TowerTables, WatcherTables, WeaponTables,
     WorldSpawnTables,
 };
 use crate::binout::ability::AbilityTables;
@@ -32,6 +32,7 @@ pub struct ResourcePack {
     npc: Option<NpcTables>,
     dungeon: Option<DungeonTables>,
     tower: Option<TowerTables>,
+    gacha: Option<GachaTables>,
     ability: Option<AbilityTables>,
     drop: Option<DropTables>,
     quest: Option<QuestTables>,
@@ -66,6 +67,7 @@ impl ResourcePack {
             npc,
             dungeon,
             tower,
+            gacha,
             ability,
             drop,
             quest,
@@ -85,6 +87,7 @@ impl ResourcePack {
             let npc = wants(Area::Npc).then(|| scope.spawn(|| NpcTables::load(pack)));
             let dungeon = wants(Area::Dungeon).then(|| scope.spawn(|| DungeonTables::load(pack)));
             let tower = wants(Area::Tower).then(|| scope.spawn(|| TowerTables::load(pack)));
+            let gacha = wants(Area::Gacha).then(|| scope.spawn(|| GachaTables::load(pack)));
             let ability = wants(Area::Ability).then(|| scope.spawn(|| AbilityTables::load(pack)));
             let drop = wants(Area::Drop).then(|| scope.spawn(|| DropTables::load(pack)));
             let quest = wants(Area::Quest).then(|| scope.spawn(|| QuestTables::load(pack)));
@@ -104,6 +107,7 @@ impl ResourcePack {
                 join(npc),
                 join(dungeon),
                 join(tower),
+                join(gacha),
                 join(ability),
                 join(drop),
                 join(quest),
@@ -126,6 +130,7 @@ impl ResourcePack {
             npc: collect(npc, &mut errors),
             dungeon: collect(dungeon, &mut errors),
             tower: collect(tower, &mut errors),
+            gacha: collect(gacha, &mut errors),
             ability: collect(ability, &mut errors),
             drop: collect(drop, &mut errors),
             quest: collect(quest, &mut errors),
@@ -177,6 +182,7 @@ impl ResourcePack {
             npc: None,
             dungeon: None,
             tower: None,
+            gacha: None,
             ability: None,
             drop: None,
             quest: None,
@@ -225,6 +231,10 @@ impl ResourcePack {
 
     pub fn set_tower(&mut self, tables: TowerTables) {
         self.tower = Some(tables);
+    }
+
+    pub fn set_gacha(&mut self, tables: GachaTables) {
+        self.gacha = Some(tables);
     }
 
     pub fn set_ability(&mut self, tables: AbilityTables) {
@@ -320,6 +330,12 @@ impl ResourcePack {
         self.tower
             .as_ref()
             .expect("tower tables requested at startup")
+    }
+
+    pub fn gacha(&self) -> &GachaTables {
+        self.gacha
+            .as_ref()
+            .expect("gacha tables requested at startup")
     }
 
     pub fn ability(&self) -> &AbilityTables {
@@ -425,6 +441,9 @@ impl ResourcePack {
         }
         if let Some(tower) = &self.tower {
             counts.extend(tower.row_counts());
+        }
+        if let Some(gacha) = &self.gacha {
+            counts.extend(gacha.row_counts());
         }
         if let Some(ability) = &self.ability {
             counts.extend(ability.row_counts());
