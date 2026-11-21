@@ -36,7 +36,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   `QuestReport` op print; `openstate` runs as a custom command, `all` as one
   `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
   sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
-  with the add notify, refusing an unknown or already owned id.
+  with the add notify, taking an English name too, refusing an unknown or already owned avatar
+  and a player still on the born screen.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
