@@ -1,7 +1,8 @@
 # Index of `open-shen-feature-tower/`
 
 The Spiral Abyss, player side (plan 070): which schedule is current, floor records and stars,
-the monthly rollover, team select, floor star chests and the record handbook.
+the monthly rollover, team select, level entry, buffs and settle, floor star chests and the
+record handbook.
 
 ## Notes
 
@@ -24,7 +25,16 @@ the monthly rollover, team select, floor star chests and the record handbook.
 - `src/persist.rs`: The `feature-tower/tower` save part; a run saved inside a level loads with
   its teams chosen.
 - `src/progress.rs`: `TowerProgress` (official `cur_level_record`, plus the saved
-  `reset_pending`) and `RunState`.
+  `reset_pending` and the runtime attempt, offers and level pick) and `RunState`; the intents
+  `EnterTowerLevel`, `SelectTowerBuff`, `SurrenderTowerLevel`; `TowerEnterLevelReq` (official
+  checks, one weighted offer per buff list, the level row's monster level), `TowerBuffSelectReq`,
+  `TowerSurrenderReq` and `on_enter_failed` for 050's `TowerEnterFailed`.
+  - [ ] **In-game:** pick teams for a floor and enter chamber 1; the chamber loads with the first
+    team and the blessing choice shows the offered blessings.
+  - [ ] **In-game:** pick a blessing in a chamber; it applies to the team, and picking again is
+    refused.
+  - [ ] **In-game:** surrender inside a chamber; the run ends and the Abyss menu shows no run in
+    progress.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/record.rs`: `TowerRecords`, `FloorRecord`, `MonthlySummary`, `FightSummary`,
   `refresh_schedule` (rollover: schedule floors cleared, entrance floors kept, 12 summaries),
@@ -48,10 +58,22 @@ the monthly rollover, team select, floor star chests and the record handbook.
   `is_finished_entrance_floor`.
   - [ ] **In-game:** with six stars on floor 8 from chambers 1 and 2 only, open the Abyss menu;
     floor 9 stays locked. Pass chamber 3; floor 9 opens.
+- `src/settle.rs`: `TowerSettle`, `LevelOutcome` and `on_dungeon_settled` (official
+  `onDungeonSettle`): stars joined per level, the first pass reward granted or mailed, the next
+  level or the next floor's record, the summary's best floor and stars, the end notify the seam
+  puts in `DungeonSettleNotify`; a stale attempt changes nothing.
+  - [ ] **In-game:** clear a chamber with three stars; the end screen lists the first-clear
+    reward and the floor shows three stars afterwards. Clear it again; no second first-clear
+    reward.
+  - [ ] **In-game:** clear chamber 3 of a floor with six stars or more; the end screen offers
+    the next floor, and the Abyss menu shows it open.
+  - [ ] **In-game:** fail a chamber by letting the timer run out; the failure screen shows and the
+    chamber can be entered again with the same teams.
 - `src/team.rs`: `order_teams`, `check_teams` and `TowerTeamSelectReq` (3 second throttle, run
   restarted at level 1).
   - [ ] **In-game:** pick two teams for floor 9; the selection is accepted. Picking the same
     character in both teams is refused by the client or the server.
-- `src/testing.rs`: Test-only tower tables and `Harness` over a hand-built pack.
+- `src/testing.rs`: Test-only tower tables (levels with dungeons, monster levels and buff
+  offers, the three buff lastings) and `Harness` over a hand-built pack, capturing the intents.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: no 7.2 tower open state
   row, schedule 125 current on 2026-11-19 with its four spire floors and every star chest.

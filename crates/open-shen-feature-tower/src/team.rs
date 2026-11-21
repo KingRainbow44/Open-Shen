@@ -121,6 +121,7 @@ pub fn select_teams(
         state: RunState::TeamsChosen,
         reset_pending: false,
         last_team_select: now,
+        ..TowerProgress::default()
     };
     world.entity_mut(player).insert(chosen);
     handlers::notify_cur_level(world, player);
@@ -129,7 +130,7 @@ pub fn select_teams(
 }
 
 /// Official `internalResetCurLevelRecord`; the throttle survives it.
-fn reset_run(world: &mut World, player: Entity) {
+pub(crate) fn reset_run(world: &mut World, player: Entity) {
     let mut entity = world.entity_mut(player);
     let mut run = entity.entry::<TowerProgress>().or_default().into_mut();
     *run = TowerProgress {

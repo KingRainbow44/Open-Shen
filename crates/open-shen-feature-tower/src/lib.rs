@@ -7,6 +7,7 @@ pub mod proto;
 pub mod record;
 pub mod reward;
 pub mod schedule;
+pub mod settle;
 pub mod team;
 #[cfg(test)]
 mod testing;
@@ -63,6 +64,9 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_all_data);
     r.on_request(handlers::on_record_handbook);
     r.on_request(team::on_team_select);
+    r.on_request(progress::on_buff_select);
+    r.on_request(progress::on_enter_level_req);
+    r.on_request(progress::on_surrender);
     r.on_request(reward::on_floor_star_reward);
     r.login_notify(RANK_TOWER, handlers::notify_brief);
 }
