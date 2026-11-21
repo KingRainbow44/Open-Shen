@@ -382,14 +382,16 @@ Host and guest pools, each `tick` (official `MatchPoolBase::processMatchTeamVec`
    `MatchPlayerQuitNotify`).
 
 `max_players` is 4 for a dungeon, 2 when the dungeon's `type` is `DUNGEON_CHESS`
-(`DungeonMatchUnit::initMaxPlayers`), and the mp play row's `maxPlayers`.
+(`DungeonMatchUnit::initMaxPlayers`), and the mp play row's `maxPlayers`, 4 without a row
+(`MatchUnitBase`'s default).
 
-Team pools: general teams form from waiting units up to the row's player count and confirm
-within `confirmTime` (`GeneralMatchTeam`, 60 s when the row has none). The card game pool copies
-the official `gcg_match_pool` and `gcg_match_team`: it pairs two one-player units (071 adds the
-player alone) and confirms within 60 s (`GCGMatchTeam::refreshConfirm`). `TeamConfirm` carries
-both members' profiles, from which 071 sends `PlayerMatchSuccNotify` with `gcg_match_info`
-(`notifyMatchSuccToAll`); each agree is an `Agreed`, which 071 relays as
+Team pools: general teams form from the row's min player count (`updateMatchTeam`) up to its max
+(`isFull`) and confirm within `confirmTime` as it stands, 0 included (`GeneralMatchTeam`). The
+card game pool copies the official `gcg_match_pool` and `gcg_match_team`: it pairs two
+one-player units (071 adds the player alone) and confirms within 60 s
+(`GCGMatchTeam::refreshConfirm`). `TeamConfirm` carries both members' profiles, from which 071
+sends `PlayerMatchSuccNotify` with `gcg_match_info` (`notifyMatchSuccToAll`);
+each agree is an `Agreed`, which 071 relays as
 `PlayerGCGMatchConfirmNotify`; a dismissal is a `Dismissed`, sent as
 `PlayerGCGMatchDismissNotify` (`onTeamDismiss`). A unit whose `GcgUnit.ai_deck` is set and whose
 wait passed its AI time is paired with an AI seat instead, which agrees after a random 1 to 3 s
@@ -494,7 +496,7 @@ Agent picks from the build:
   (Data). The pure pool
   takes every one of these as `PoolRules` and is tested with them.
 - A match for a dungeon id missing from the pack keeps the cap of 4; official `initMaxPlayers`
-  logs the missing row and leaves the cap unset.
+  logs the missing row and keeps `MatchUnitBase`'s 4.
 
 ### Card game hosting (`gcg`)
 
@@ -1015,3 +1017,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   with the 7.2 keys as aliases, and AstaPS-Resource's opposite naming is recorded in Data and
   018. A guest's uid answers `PLAYER_NOT_ONLINE` from `mp.status.get` (text corrected). The new
   tests were seen failing first.
+- [11-20-2026] (19:42:52) Second review fixes on `feat/multi-coop-listing-match-tables`: the mp
+  play and team pool text now matches the code (4 without a row, general teams from the row's min
+  to its max, `confirmTime` as it stands, a missing dungeon row keeping `MatchUnitBase`'s 4), and
+  `src/open-shen-multi/INDEX.md` carries a general match 103801 check for a min below the max.
