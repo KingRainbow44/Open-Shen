@@ -664,3 +664,10 @@ None.
   `client_allocated_needs_any_mark_bit_in_the_index` and
   `every_7_2_peer_is_client_allocated_and_no_server_index_is` (peers 1 to 63, networked or not,
   under `Gadget` and the client's category 20), both seen failing against the all-bits rule.
+- [11-20-2026] (23:24:10) From 072's `feat/feature-widget-quick-use`: the widget retcodes join
+  `retcodes!` in `retcode.rs`: `INVALID_SCENE_TO_USE_ANCHOR_POINT` (553), `ITEM_COUNT_IS_ZERO`
+  (647), `WIDGET_ANCHOR_POINT_FULL` (675), `WIDGET_ANCHOR_POINT_NOT_FOUND` (676),
+  `LUNCH_BOX_DATA_ERROR` (679), `INVALID_QUICK_USE_WIDGET` (680), `INVALID_WIDGET_MATERIAL_ID`
+  (684), `WIDGET_DETECTOR_NO_HINT_TO_CLEAR` (685), `WIDGET_NOT_SET_QUICK_USE` (689),
+  `WIDGET_QUICK_USE_REQ_PARAM_ERROR` (1585), `WIDGET_NOT_ACTIVE` (1587) and
+  `WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR` (1596); the design listing above is the owner's to update.
