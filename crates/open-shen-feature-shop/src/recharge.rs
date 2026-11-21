@@ -200,10 +200,11 @@ pub(crate) fn card_daily_reward(world: &mut World, player: Entity) {
 }
 
 /// Product id, price tier and the bonus after the first; the base amounts are obfuscated in 7.2.
-pub(crate) fn mcoin_products(world: &World) -> Vec<ShopMcoinProduct> {
+pub(crate) fn mcoin_products(world: &World, listed: impl Fn(u32) -> bool) -> Vec<ShopMcoinProduct> {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
     let rows = tables.mcoin_products.iter();
+    let rows = rows.filter(|row| listed(row.config_id));
     rows.map(|row| ShopMcoinProduct {
         product_id: tables
             .product_id(row.config_id)
@@ -216,7 +217,11 @@ pub(crate) fn mcoin_products(world: &World) -> Vec<ShopMcoinProduct> {
     .collect()
 }
 
-pub(crate) fn card_products(world: &World, player: Entity) -> Vec<ShopCardProduct> {
+pub(crate) fn card_products(
+    world: &World,
+    player: Entity,
+    listed: impl Fn(u32) -> bool,
+) -> Vec<ShopCardProduct> {
     let data = &world.resource::<GameData>().0;
     let tables = data.shop();
     let now = world.resource::<WallClock>().now();
@@ -230,7 +235,7 @@ pub(crate) fn card_products(world: &World, player: Entity) -> Vec<ShopCardProduc
     let hcoin = tables
         .card_products
         .iter()
-        .filter(|row| row.card_product_type == CardProductType::Hcoin);
+        .filter(|row| row.card_product_type == CardProductType::Hcoin && listed(row.config_id));
     hcoin
         .map(|row| ShopCardProduct {
             product_id: tables
@@ -406,8 +411,8 @@ mod tests {
         grant_card(&mut harness).unwrap();
         let player = harness.player;
 
-        let mcoin = mcoin_products(&harness.world);
-        let cards = card_products(&harness.world, player);
+        let mcoin = mcoin_products(&harness.world, |_| true);
+        let cards = card_products(&harness.world, player, |_| true);
 
         assert_eq!(
             (mcoin[0].product_id.as_str(), mcoin[0].mcoin_non_first),

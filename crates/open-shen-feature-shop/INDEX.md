@@ -50,10 +50,12 @@ admin.
 - `src/shop/goods.rs`: `goods_view`: visibility, level range and quest preconditions, the bought
   count of the current cycle and what is left.
 - `src/shop/handlers.rs`: `GetShopmallDataReq`, `GetShopReq` (with the mall products on the
-  package and crystal tabs), `BuyGoodsReq`, `BatchBuyGoodsReq` (card shop only, stops at its first
-  refusal) and `GetActivityShopSheetInfoReq` (empty).
+  package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
+  `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
+  only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (empty).
   - [ ] **In-game:** open Paimon's Bargains; the stardust and starglitter tabs list goods with
     their limits and refresh dates.
+  - [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
   `next_refresh` and the day, week and wall clock helpers.
@@ -63,4 +65,5 @@ admin.
 - `src/testing.rs`: Test-only shop, battle pass and product tables over made-up items, and a
   `Harness` with one level 30 player that catches its mails.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 rotating goods, the
-  battle pass reward lists and schedule fields, and the Welkin card's product id.
+  battle pass reward lists and schedule fields, the Welkin card's product id and the recommend
+  tab's row.

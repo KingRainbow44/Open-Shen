@@ -15,9 +15,9 @@ use open_shen_resources::{
     AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
     BattlePassRewardRow, BattlePassScheduleRow, CardProductType, ConstValueRow, ConstValues,
     DropTables, ItemTables, LocalTime, MaterialRow, MultiTable, OpenStateRow, ProductCardRow,
-    ProductIdRow, ProductMcoinRow, ResourcePack, RewardRow, ShopGoodsRow, ShopRefreshType,
-    ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, Table, TriggerConfig, TypeName,
-    WatcherTriggerType, WeaponTables,
+    ProductIdRow, ProductMcoinRow, RecommendCond, RecommendCondType, ResourcePack, RewardRow,
+    ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow,
+    ShopmallRecommendRow, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
@@ -31,6 +31,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const PAIMON: u32 = 1001;
 pub(crate) const CITY: u32 = 1002;
 pub(crate) const CARD_SHOP: u32 = 2000;
+pub(crate) const RECOMMEND: u32 = 900;
 const MCOIN_SHOP: u32 = 903;
 pub(crate) const CITY_OPEN_STATE: u32 = 1002;
 pub(crate) const BATCH_LIMIT_IN_TESTS: u32 = 3;
@@ -128,6 +129,7 @@ pub(crate) fn shop_tables() -> ShopTables {
         shop(PAIMON, 0),
         shop(CITY, CITY_OPEN_STATE),
         shop(CARD_SHOP, 0),
+        shop(RECOMMEND, 0),
     ];
     let limited = ShopGoodsRow {
         item_count: 2,
@@ -173,11 +175,30 @@ pub(crate) fn shop_tables() -> ShopTables {
         })
         .collect();
     let entrances = [PAIMON, MCOIN_SHOP].map(|shop_type| ShopmallEntranceRow { shop_type });
+    let level = |level: &str| RecommendCond {
+        cond_type: RecommendCondType::PlayerLevelGe,
+        param: level.to_owned(),
+    };
+    let recommends = vec![
+        ShopmallRecommendRow {
+            id: 1,
+            cond_vec: vec![level("1"), RecommendCond::default()],
+            goods_id_vec: vec![LIMITED],
+            config_id_vec: vec![CARD],
+        },
+        ShopmallRecommendRow {
+            id: 2,
+            cond_vec: vec![level("40")],
+            goods_id_vec: vec![CARD_A],
+            config_id_vec: vec![MCOIN],
+        },
+    ];
 
     ShopTables {
         shops: Table::from_rows("shops", shops).unwrap(),
         goods: Table::from_rows("goods", goods_rows).unwrap(),
         mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
+        mall_recommends: Table::from_rows("recommends", recommends).unwrap(),
         rotates: MultiTable::from_rows("rotates", rotates),
         ..battle_pass_tables()
     }

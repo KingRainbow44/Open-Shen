@@ -2,12 +2,13 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::basic::props;
 use open_shen_proto::game::{
     BatchBuyGoodsReq, BatchBuyGoodsRsp, BuyGoodsReq, BuyGoodsRsp, GetActivityShopSheetInfoReq,
     GetActivityShopSheetInfoRsp, GetShopReq, GetShopRsp, GetShopmallDataReq, GetShopmallDataRsp,
     ItemParam, Shop, ShopGoods,
 };
-use open_shen_resources::ShopGoodsRow;
+use open_shen_resources::{RecommendCond, RecommendCondType, ShopGoodsRow};
 use open_shen_types::{ItemCount, Retcode, UnixMillis};
 
 use crate::recharge::{SHOP_TYPE_MCOIN, SHOP_TYPE_PACKAGE, card_products, mcoin_products};
@@ -17,6 +18,8 @@ use super::goods::{Remaining, Visibility};
 use super::refresh::{self, RefreshCycle};
 use super::rotate::Window;
 
+/// Official `SHOP_TYPE_RECOMMEND`: its goods belong to other shops.
+const SHOP_TYPE_RECOMMEND: u32 = 900;
 /// Official `SHOP_TYPE_GCG_CARD`, the one shop `BatchBuyGoodsReq` may name.
 const BATCH_SHOP: u32 = 2000;
 const BATCH_LIMIT: &str = "CONST_VALUE_BATCH_BUY_GOODS_COUNT_LIMIT";
@@ -54,42 +57,99 @@ pub(crate) fn on_get_shop(world: &mut World, ctx: &HandlerCtx, req: GetShopReq) 
 fn shop(world: &World, player: Entity, shop_type: u32) -> Result<Shop, Retcode> {
     check_shop_open(world, player, shop_type)?;
     let data = world.resource::<GameData>().0.clone();
-    let tables = data.shop();
-    let row = tables.shops.get(shop_type).ok_or(Retcode::FAIL)?;
+    let row = data.shop().shops.get(shop_type).ok_or(Retcode::FAIL)?;
+    let rules = *world.resource::<DailyRules>();
+    let now = world.resource::<WallClock>().now();
+    let cycle = RefreshCycle::of(row.refresh_type, row.refresh_param);
+    let next_refresh = refresh::next_refresh(cycle, UnixMillis(0), now, rules);
 
-    let goods = tables
+    let goods = match shop_type {
+        SHOP_TYPE_RECOMMEND => recommend_goods(world, player),
+        _ => own_goods(world, player, shop_type),
+    };
+
+    Ok(Shop {
+        next_refresh_time: next_refresh.map_or(0, secs),
+        shop_type,
+        city_id: row.city_id,
+        ..goods
+    })
+}
+
+/// The shop's own goods, and the mall products on the package and crystal tabs.
+fn own_goods(world: &World, player: Entity, shop_type: u32) -> Shop {
+    let data = world.resource::<GameData>().0.clone();
+    let goods = data
+        .shop()
         .goods
         .iter()
         .filter(|goods| goods.shop_type == shop_type);
     let goods_list = goods
         .filter_map(|goods| goods_proto(world, player, goods))
         .collect();
-    let rules = *world.resource::<DailyRules>();
-    let now = world.resource::<WallClock>().now();
-    let cycle = RefreshCycle::of(row.refresh_type, row.refresh_param);
-    let next_refresh = refresh::next_refresh(cycle, UnixMillis(0), now, rules);
-
     let (mcoin_product_list, card_product_list) = match shop_type {
-        SHOP_TYPE_MCOIN => (mcoin_products(world), Vec::new()),
-        SHOP_TYPE_PACKAGE => (Vec::new(), card_products(world, player)),
+        SHOP_TYPE_MCOIN => (mcoin_products(world, |_| true), Vec::new()),
+        SHOP_TYPE_PACKAGE => (Vec::new(), card_products(world, player, |_| true)),
         _ => (Vec::new(), Vec::new()),
     };
 
-    Ok(Shop {
+    Shop {
         goods_list,
         mcoin_product_list,
         card_product_list,
-        next_refresh_time: next_refresh.map_or(0, secs),
-        shop_type,
-        city_id: row.city_id,
         ..Shop::default()
-    })
+    }
+}
+
+/// Official `getShopmallRecommendShop`: the goods and products of each row whose conds hold.
+fn recommend_goods(world: &World, player: Entity) -> Shop {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.shop();
+    let level = props::level(world, player);
+    let now = world.resource::<WallClock>().now();
+
+    let mut shop = Shop::default();
+    for row in tables.mall_recommends.iter() {
+        if !row.cond_vec.iter().all(|cond| cond_holds(cond, level, now)) {
+            continue;
+        }
+        for goods_id in &row.goods_id_vec {
+            let Some(goods) = tables.goods.get(*goods_id) else {
+                continue;
+            };
+            if check_shop_open(world, player, goods.shop_type).is_ok()
+                && let Some(proto) = goods_proto(world, player, goods)
+            {
+                shop.goods_list.push(proto);
+            }
+        }
+        let listed = |config_id| row.config_id_vec.contains(&config_id);
+        shop.mcoin_product_list
+            .extend(mcoin_products(world, listed));
+        shop.card_product_list
+            .extend(card_products(world, player, listed));
+    }
+    shop
+}
+
+/// Official `isCondSatisfied`; the rows name no `condComb`, so official's default AND applies.
+fn cond_holds(cond: &RecommendCond, level: u32, now: UnixMillis) -> bool {
+    let param: u64 = cond.param.parse().unwrap_or(0);
+    let now_secs = now.0 / 1000;
+    match cond.cond_type {
+        RecommendCondType::None => true,
+        RecommendCondType::PlayerLevelGe => u64::from(level) >= param,
+        RecommendCondType::TimeBegin => now_secs >= param,
+        RecommendCondType::TimeEnd => now_secs <= param,
+        RecommendCondType::Unknown => false,
+    }
 }
 
 /// A refusal echoes the shop type and count, as official.
 pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq) -> BuyGoodsRsp {
     let goods = req.goods.unwrap_or_default();
-    let goods_list = buy_one(world, ctx.player, req.shop_type, &goods, req.buy_count);
+    let goods_list = buying_shop(world, req.shop_type, goods.goods_id)
+        .and_then(|shop_type| buy_one(world, ctx.player, shop_type, &goods, req.buy_count));
 
     BuyGoodsRsp {
         retcode: goods_list.as_ref().err().map_or(0, |retcode| retcode.0),
@@ -98,6 +158,17 @@ pub(crate) fn on_buy_goods(world: &mut World, ctx: &HandlerCtx, req: BuyGoodsReq
         shop_type: req.shop_type,
         ..BuyGoodsRsp::default()
     }
+}
+
+/// Official `onBuyGoodsReq`: the recommend tab buys from the goods' own shop.
+fn buying_shop(world: &World, shop_type: u32, goods_id: u32) -> Result<u32, Retcode> {
+    if shop_type != SHOP_TYPE_RECOMMEND {
+        return Ok(shop_type);
+    }
+
+    let data = &world.resource::<GameData>().0;
+    let row = data.shop().goods.get(goods_id);
+    row.map(|row| row.shop_type).ok_or(Retcode::GOODS_NOT_EXIST)
 }
 
 /// Checks and buys; the goods as they read after the purchase.
@@ -303,6 +374,59 @@ mod tests {
         assert_eq!((rsp.shop_type, rsp.buy_count), (PAIMON, 1));
         assert_eq!(rsp.goods_list.len(), 1);
         assert_eq!(rsp.goods_list[0].bought_num, 1);
+    }
+
+    #[test]
+    fn the_recommend_tab_lists_the_goods_and_products_of_rows_whose_conds_hold() {
+        let mut harness = Harness::new();
+        let ctx = harness.ctx();
+        let req = GetShopReq {
+            shop_type: RECOMMEND,
+            ..GetShopReq::default()
+        };
+
+        let rsp = on_get_shop(&mut harness.world, &ctx, req);
+
+        let shop = rsp.shop.unwrap();
+        assert_eq!(shop.shop_type, RECOMMEND);
+        let goods: Vec<u32> = shop.goods_list.iter().map(|goods| goods.goods_id).collect();
+        assert_eq!(goods, [LIMITED]);
+        let cards: Vec<&str> = shop
+            .card_product_list
+            .iter()
+            .map(|card| card.product_id.as_str())
+            .collect();
+        assert_eq!(cards, [CARD_PRODUCT]);
+        assert!(shop.mcoin_product_list.is_empty());
+    }
+
+    #[test]
+    fn a_recommend_tab_buy_goes_through_the_goods_own_shop() {
+        let mut harness = Harness::new();
+        harness.give(MORA, 1000);
+        harness.give(GEM, 10);
+        let ctx = harness.ctx();
+        let buy = |harness: &mut Harness, goods: ShopGoods| {
+            let req = BuyGoodsReq {
+                goods: Some(goods),
+                shop_type: RECOMMEND,
+                buy_count: 1,
+                ..BuyGoodsReq::default()
+            };
+            on_buy_goods(&mut harness.world, &ctx, req)
+        };
+
+        let limited = harness.client_goods(LIMITED);
+        let bought = buy(&mut harness, limited);
+        let unknown = ShopGoods {
+            goods_id: 4242,
+            ..ShopGoods::default()
+        };
+        let missing = buy(&mut harness, unknown);
+
+        assert_eq!((bought.retcode, bought.shop_type), (0, RECOMMEND));
+        assert_eq!(harness.count(LIMITED_ITEM), 2);
+        assert_eq!(missing.retcode, Retcode::GOODS_NOT_EXIST.0);
     }
 
     #[test]

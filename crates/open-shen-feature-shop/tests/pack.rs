@@ -1,6 +1,6 @@
 use open_shen_feature_shop::shop::rotate::selling_item;
 use open_shen_player_core::basic::daily::DailyRules;
-use open_shen_resources::{Area, LocalTime, ResourcePack, ResourcesConfig};
+use open_shen_resources::{Area, LocalTime, RecommendCondType, ResourcePack, ResourcesConfig};
 use open_shen_types::RewardId;
 
 fn real_pack() -> Option<ResourcePack> {
@@ -70,4 +70,17 @@ fn the_7_2_welkin_card_has_a_product_id() {
     let product = data.shop().product_id(101);
 
     assert!(product.is_some_and(|id| !id.is_empty()));
+}
+
+#[test]
+fn the_7_2_recommend_tab_lists_the_welkin_card_from_level_1() {
+    let Some(data) = real_pack() else {
+        return;
+    };
+
+    let row = data.shop().mall_recommends.get(1).unwrap();
+
+    assert_eq!(row.config_id_vec, [101]);
+    assert_eq!(row.cond_vec[0].cond_type, RecommendCondType::PlayerLevelGe);
+    assert_eq!(row.cond_vec[0].param, "1");
 }
