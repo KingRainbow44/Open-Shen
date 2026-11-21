@@ -456,10 +456,9 @@ monster weapons and the monster death pipeline.
   (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.
   - [ ] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group
     133003635, config 635001, at 2498 242 -1416), walk into the floating marker and use its
-    prompt; the camera pans, the marker vanishes and the Archive's Scenery Spots page unlocks
-    Starfell Lake (codex 70100001).
-  - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint;
-    the marker is gone and the Archive still lists Starfell Lake.
+    prompt; the camera pans and the marker vanishes.
+  - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
+    (one-off in its script); the marker is gone.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the
