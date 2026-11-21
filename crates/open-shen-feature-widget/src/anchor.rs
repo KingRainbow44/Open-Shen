@@ -45,7 +45,12 @@ pub fn check_place(
     if config.invalid_scenes.contains(&scene) {
         return Err(Retcode::INVALID_SCENE_TO_USE_ANCHOR_POINT);
     }
-    if state.anchors.len() >= config.max_in_scene as usize {
+    let live = state
+        .anchors
+        .iter()
+        .filter(|anchor| anchor.end > now)
+        .count();
+    if live >= config.max_in_scene as usize {
         return Err(Retcode::WIDGET_ANCHOR_POINT_FULL);
     }
     if now < next_usable(state, config) {
@@ -196,6 +201,18 @@ mod tests {
 
         assert_eq!(full, Err(Retcode::WIDGET_ANCHOR_POINT_FULL));
         assert_eq!(invalid, Err(Retcode::INVALID_SCENE_TO_USE_ANCHOR_POINT));
+    }
+
+    #[test]
+    fn an_expired_anchor_no_longer_counts_toward_the_cap() {
+        let config = config();
+        let mut state = WidgetState::default();
+        let origin = Vec3::default();
+        let anchor = place(&mut state, &config, SCENE, origin, origin, NOW);
+
+        let after = check_place(&state, &config, SCENE, anchor.end);
+
+        assert_eq!(after, Ok(()));
     }
 
     #[test]
