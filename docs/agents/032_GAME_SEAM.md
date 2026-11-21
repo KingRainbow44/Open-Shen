@@ -806,10 +806,13 @@ intents. Lua reads of activity state are mechanism 7.
   `onDungeonEntryInfoReq`. A third request within a second of the first is `FREQUENT` (a
   per-player window, not saved). Point 0 answers success with nothing (official then fills the
   `scene_point_id_list` 7.2 cannot send). Scene 0 is the world's main scene; a scene not live in
-  the world is `FAIL`. 050 `entry::dungeons_at(data, scene_id, point_id)` lists the dungeons
-  (`NOT_FOUND_CONFIG` off an entrance), player-core `dungeon_records::entry_info` fills each from
-  the world owner's records, and 050 `entry::recommend` picks by the owner's level. The response
-  echoes `point_id`. Unit test: the request window; the rest is an in-game check.
+  the world is `FAIL`. 050 `entry::dungeons_at(data, scene_id, point_id, week_day)` lists the
+  dungeons (`NOT_FOUND_CONFIG` off an entrance), with `week_day` from player-core's
+  `dungeon_records::week_day` for the daily domains; player-core `dungeon_records::entry_info`
+  fills each from the world owner's records, and 050 `entry::recommend` picks by the owner's
+  level. Official sets `point_id` only once the scene and its owner resolve, so the `FREQUENT`
+  and `FAIL` answers carry none, while success and `NOT_FOUND_CONFIG` echo it. Unit test: the
+  request window; the rest is an in-game check.
 - `PlayerEnterDungeonReq { point_id, dungeon_id }`: check player-core
   `dungeon_records::check_enter(world, player, dungeon_id)` (level, quest, cost) and 050
   `check_enter(world, &plan)`; apply 050 `enter(world, plan)`; the scene entry notifies precede
@@ -1719,5 +1722,9 @@ None.
   `scene_id` 10) as official `onDungeonEntryInfoReq`: the request window, the point list from
   050's `entry::dungeons_at`, the entries from 057's `entry_info` and the recommendation from
   050's `recommend`, all from the world owner. The response carries no `left_times`, times or
-  boss chest numbers: 7.2's `DungeonEntryInfo` has none. Not built: official's quest, random
-  and roster dungeons (050). In-game check on the seam index.
+  boss chest numbers: 7.2's `DungeonEntryInfo` has none. Not built: official's quest and roster
+  dungeons (050); the random dungeons followed in review. In-game check on the seam index.
+- [11-21-2026] (03:45:28) Review fixes on `dungeon_entry.rs`: the `FREQUENT` and scene or owner
+  `FAIL` answers no longer echo `point_id`, as official sets it after those checks; the point
+  list passes `dungeon_records::week_day`, so a daily domain lists the day's dungeons (050). A
+  second in-game check on the seam index covers a daily domain entrance.

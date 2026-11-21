@@ -458,6 +458,8 @@ pub fn count_weekly_discount(world: &mut World, player: Entity);
 /// Official `fillDungeonEntryInfo` for each dungeon, in order.
 pub fn entry_info(world: &World, player: Entity, rules: &WeeklyBossRules, dungeons: &[DungeonId])
     -> Vec<DungeonEntryInfo>;
+/// Official `getTimeWeekDay(now, time offset)`: Monday 1 to Sunday 7, days start at the reset.
+pub fn week_day(at: UnixMillis, rules: DailyRules) -> u32;
 ```
 
 - `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
@@ -1094,3 +1096,7 @@ None.
   dungeon's next Monday reset, a weekly boss's discount after one claim and the rows that
   refresh nothing. `can_multi_enter` stays unbuilt: 071 does not exist yet, so what it needs is
   not settled.
+- [11-21-2026] (03:45:28) `dungeon_records::week_day` (official `getTimeWeekDay` with the daily
+  reset as the time offset, `DailyRules`' UTC offset as `gmtoff`), which picks the day's daily
+  domains for 050's `entry::dungeons_at`; tests at the Monday reset, the minute before it, a
+  Saturday noon and a UTC+8 region.

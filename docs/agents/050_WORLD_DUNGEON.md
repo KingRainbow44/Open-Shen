@@ -708,7 +708,7 @@ pure over the pack:
 
 ```rust
 /// None when no `DungeonEntry` point stands at the scene and point (official `NOT_FOUND_CONFIG`).
-pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId)
+pub fn dungeons_at(data: &ResourcePack, scene_id: SceneId, point_id: PointId, week_day: u32)
     -> Option<Vec<DungeonId>>;
 /// Official `getLevelDungeonRecommendDungeonId`.
 pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
@@ -717,20 +717,38 @@ pub fn recommend(data: &ResourcePack, dungeons: &[DungeonId], player_level: u32)
 
 - `dungeons_at` keeps the point's `dungeonIds` order and drops an id with no
   `DungeonExcelConfigData` row, as official logs and skips it. Official also skips a dungeon
-  whose `prevDungeonId` is not passed; no 3.4 or 7.2 row carries that key, so there is no such
-  filter. `DungeonEntryExcelConfigData` is not consulted, as official.
+  whose `prevDungeonId` is not passed; that column is server-only (official reads it from its
+  own `DungeonExcelConfig`, which the client exports never carried) and unrecovered, so there is
+  no such filter until `079#dungeon-previous-difficulty-gates` recovers the values.
+  `DungeonEntryExcelConfigData` is not consulted, as official.
+- After the `dungeonIds` part come the daily domains (official `getRandomDungeonList` through
+  `checkRandomDungeonRefresh`): for each id of the point's `dungeonRandomList`, in order, the
+  `DailyDungeonConfigData` row's dungeons for the weekday, in id order (official's `std::set`).
+  `week_day` is official `getTimeWeekDay` at the daily reset, Monday 1 to Sunday 7: the seam
+  takes it from 057's `dungeon_records::week_day` with `DailyRules`. Official keeps a per-player
+  random record refreshed on the first request of each day to the same list, and its start and
+  end times feed only fields 7.2's `DungeonEntryInfo` lacks, so nothing is stored. An id with no
+  row, or no dungeon that day, ends the random part, as official's refresh fails there on the
+  day's first request. These dungeons join the list `recommend` reads. All 16 7.2 random-list
+  points are in scene 3 and carry no `dungeonIds`.
+- Client recovery, 7.2's Saturday: `DailyDungeonConfigData` names six weekday keys, while
+  Saturday hides among four obfuscated keys. `CHGDPBMNDEF` equals `wednesday` on all 64 rows and
+  `BKPGBKOFMOJ`, `BMAGHBNPNNM` and `JAENLHGBHJO` equal `sunday` on all 64, so `CHGDPBMNDEF` is the
+  only one with the weekday lists' shape (Monday and Thursday, Tuesday and Friday, Wednesday and
+  Saturday pair up on every row); 017 reads it as `saturday` through a serde alias.
 - `recommend` sorts the list by `limitLevel`, keeping the list order among equal levels (the
   official multimap): the last dungeon at or below the level, else the first one. An empty list
   recommends nothing.
 - Not built: official's quest dungeons (unfinished quests whose `QUEST_CONTENT_ENTER_DUNGEON`
-  names the point, first by accept time, the first of them recommended), the
-  `dungeonRandomList` dungeons (server-held random records) and the `dungeonRosterList`
-  dungeons (`DungeonRosterConfigData` by open time and cycle); 16 7.2 points carry a random list
-  and one a roster list.
+  names the point, first by accept time, the first of them recommended) and the
+  `dungeonRosterList` dungeons (`DungeonRosterConfigData` by open time and cycle); one 7.2 point
+  carries a roster list.
 - Tests: `dungeons_at` on fixture points (order, a missing row, a point that is not an entrance,
-  an unknown scene); `recommend` at, between, above and below the levels and among equal levels;
-  `tests/pack.rs` on the 7.2 pack (scene 3 point 42 lists 5008 to 5012). The handler is 032's
-  and checked in game.
+  an unknown scene, a daily domain's day in id order after its `dungeonIds`, the random part
+  ending at a missing row or an empty day); `recommend` at, between, above and below the levels
+  and among equal levels; `tests/pack.rs` on the 7.2 pack (scene 3 point 42 lists 5008 to 5012;
+  point 131 lists 5254 to 5257 on Monday, 5262 to 5265 on Saturday and twelve on Sunday). The
+  handler is 032's and checked in game.
 
 Sent here: `DungeonDataNotify` (end time, monster count, level config ids; after
 `PlayerEnterSceneNotify` and before `EnterSceneDoneRsp`, per 041's sequence),
@@ -756,7 +774,8 @@ Orderings:
 |---|---|---|
 | `DungeonExcelConfigData` | defs (2,426 rows) | present; some fields still obfuscated |
 | `DungeonPassExcelConfigData` | pass rules (405 rows) | present |
-| `DungeonEntryExcelConfigData`, `BinOutput/Scene/Point` | entry points; a point's `dungeonIds` for `entry.rs` | present |
+| `DungeonEntryExcelConfigData`, `BinOutput/Scene/Point` | entry points; a point's `dungeonIds` and `dungeonRandomList` for `entry.rs` | present |
+| `DailyDungeonConfigData` | a daily domain's dungeons by weekday, for `entry.rs` | present, 64 rows; Saturday under `CHGDPBMNDEF` |
 | `DungeonChallengeConfigData` | 047 | present |
 | `TowerLevelExcelConfigData`, `TowerFloorExcelConfigData` | tower levels | present |
 | `TowerBuffExcelConfigData` | tower buffs | present |
@@ -939,9 +958,12 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [x] `entry.rs`: `dungeons_at` and `recommend` for 032's `DungeonEntryInfoReq`, with a 7.2 pack
   test.
+- [x] `entry.rs`: the `dungeonRandomList` daily domains from `DailyDungeonConfigData` by weekday,
+  with fixture and 7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
-  `QUEST_CONTENT_ENTER_DUNGEON` point), `dungeonRandomList` (server-held random records) and
-  `dungeonRosterList` (`DungeonRosterConfigData`).
+  `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
+- [ ] `entry.rs`: the `prevDungeonId` filter once `079#dungeon-previous-difficulty-gates`
+  recovers the values.
 - [ ] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -1055,5 +1077,11 @@ None.
 - [11-21-2026] (03:05:43) `entry.rs` built: `dungeons_at` (the entrance point's `dungeonIds` with a row; 017's
   `ScenePoint` now reads `dungeonIds`) and `recommend` (official
   `getLevelDungeonRecommendDungeonId`), unit tests on fixture points and `tests/pack.rs` on the
-  7.2 pack (scene 3 point 42 lists 5008 to 5012). No `prevDungeonId` filter: neither 3.4 nor 7.2
-  rows carry the key. Quest, random and roster dungeons stay an open task.
+  7.2 pack (scene 3 point 42 lists 5008 to 5012). No `prevDungeonId` filter: the column is
+  server-only (see the review fixes below). Quest, random and roster dungeons stay an open task.
+- [11-21-2026] (03:45:28) Review fixes on `entry.rs`: `dungeons_at` takes the weekday and lists a
+  daily domain's `DailyDungeonConfigData` dungeons after the `dungeonIds` part, as official
+  `checkRandomDungeonRefresh` (7.2's Saturday is `CHGDPBMNDEF`, recovered by shape from the
+  client table). `prevDungeonId` is a server-only column, not an absent one: the filter waits on
+  `079#dungeon-previous-difficulty-gates`. The daily domain restart check in the index no longer
+  waits on an empty entry panel.
