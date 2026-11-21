@@ -236,26 +236,26 @@ mod tests {
         assert_eq!(info.len(), 1);
         assert_eq!((info[0].activity_id, info[0].activity_type), (BANNER, 2100));
         assert!(!info[0].is_starting && !info[0].is_finished);
-        assert_eq!(info[0].watcher_info_list.len(), 2);
+        assert_eq!(info[0].watcher_info_list.len(), 3);
     }
 
     #[test]
-    fn a_batch_claim_takes_the_finished_watchers_and_lists_their_items() {
+    fn a_batch_claim_takes_the_finished_watchers_and_merges_their_items() {
         let mut harness = Harness::open(BANNER);
         harness.progress(0);
         let req = ActivityTakeWatcherRewardBatchReq {
             activity_id: BANNER,
-            watcher_id_list: vec![WATCHER, AUTO_WATCHER],
+            watcher_id_list: vec![WATCHER, AUTO_WATCHER, MIXED_WATCHER],
             ..ActivityTakeWatcherRewardBatchReq::default()
         };
 
         let rsp: ActivityTakeWatcherRewardBatchRsp = harness.request(req.into());
 
         assert_eq!((rsp.retcode, rsp.activity_id), (Retcode::SUCC.0, BANNER));
-        assert_eq!(rsp.watcher_id_list, [WATCHER]);
+        assert_eq!(rsp.watcher_id_list, [WATCHER, MIXED_WATCHER]);
         let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
-        assert_eq!(items, [(GEM.0, 10)]);
-        assert_eq!(harness.count(GEM), 10);
+        assert_eq!(items, [(NOT_MATERIAL.0, 1), (GEM.0, 13)]);
+        assert_eq!(harness.count(GEM), 13);
     }
 
     #[test]

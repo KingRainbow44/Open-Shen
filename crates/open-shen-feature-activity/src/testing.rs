@@ -34,7 +34,7 @@ pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
 pub(crate) const BEGIN: UnixMillis = UnixMillis(1_794_974_400_000);
 pub(crate) const DAY_MS: u64 = 86_400_000;
 
-/// A `GENERAL_BANNER`: two watchers, three conds, a dungeon, two score rows.
+/// A `GENERAL_BANNER`: three watchers, three conds, a dungeon, two score rows.
 pub(crate) const BANNER: u32 = 5072;
 /// A `DIG` with one watcher of its own.
 pub(crate) const OTHER: u32 = 5073;
@@ -42,6 +42,8 @@ pub(crate) const WATCHER: u32 = 15_072_001;
 /// Auto-grant; moves only on `AUTO_PARAM`.
 pub(crate) const AUTO_WATCHER: u32 = 15_072_002;
 pub(crate) const DISUSED_WATCHER: u32 = 15_072_003;
+/// Pays `NOT_MATERIAL` and three `GEM`.
+pub(crate) const MIXED_WATCHER: u32 = 15_072_004;
 pub(crate) const OTHER_WATCHER: u32 = 15_073_001;
 pub(crate) const AUTO_PARAM: u32 = 7;
 /// Day 1 onward.
@@ -58,8 +60,11 @@ pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
 
 pub(crate) const GEM: ItemId = ItemId(9001);
+/// Above `GEM` and in no material table.
+pub(crate) const NOT_MATERIAL: ItemId = ItemId(11_101);
 const WATCHER_REWARD: RewardId = RewardId(50_001);
 const FIVE_GEMS: RewardId = RewardId(50_002);
+const MIXED_REWARD: RewardId = RewardId(50_003);
 
 fn cond_item(cond_type: NewActivityCondType, params: &[&str]) -> ActivityCondItem {
     ActivityCondItem {
@@ -89,7 +94,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
         activity_id: BANNER,
         activity_type: TypeName::Known(NewActivityType::GeneralBanner),
         cond_group: vec![COND_DAY_ONE, COND_WATCHER, COND_EARLY],
-        watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER],
+        watchers: vec![WATCHER, AUTO_WATCHER, DISUSED_WATCHER, MIXED_WATCHER],
         dungeons: vec![DUNGEON],
     };
     let other = NewActivityRow {
@@ -133,10 +138,15 @@ pub(crate) fn activity_tables() -> ActivityTables {
         is_disuse: true,
         ..watcher_row(DISUSED_WATCHER, "", false)
     };
+    let mixed = ActivityWatcherRow {
+        reward_id: MIXED_REWARD,
+        ..watcher_row(MIXED_WATCHER, "", false)
+    };
     let watchers = vec![
         watcher_row(WATCHER, "", false),
         watcher_row(AUTO_WATCHER, &AUTO_PARAM.to_string(), true),
         disused,
+        mixed,
         watcher_row(OTHER_WATCHER, "", false),
     ];
     let score = |id, score, reward_id| ScoreRewardRow {
@@ -172,7 +182,20 @@ fn test_pack() -> ResourcePack {
         reward_id,
         reward_item_list: vec![ItemCount { item: GEM, count }],
     };
-    let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5)];
+    let mixed = RewardRow {
+        reward_id: MIXED_REWARD,
+        reward_item_list: vec![
+            ItemCount {
+                item: NOT_MATERIAL,
+                count: 1,
+            },
+            ItemCount {
+                item: GEM,
+                count: 3,
+            },
+        ],
+    };
+    let rewards = vec![reward(WATCHER_REWARD, 10), reward(FIVE_GEMS, 5), mixed];
 
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_avatar(AvatarTables::default());
