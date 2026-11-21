@@ -16,12 +16,10 @@ use open_shen_world_group::challenge::{
 use open_shen_world_group::find_group;
 use open_shen_world_group::group::{GroupMembers, MemberKind};
 use open_shen_world_scene::events::TransferFinished;
-use open_shen_world_scene::kind::SceneKind;
-use open_shen_world_scene::scene::{get_or_spawn_scene_of_kind, scene_entity};
+use open_shen_world_scene::scene::scene_entity;
 use tracing::warn;
 
-use crate::def::DungeonDef;
-use crate::enter::{EnterPlan, ReturnPoint, check_enter, enter};
+use crate::enter::{EnterPlan, ReturnPoint, enter};
 use crate::error::DungeonError;
 use crate::instance::{DungeonPhase, DungeonScene, dungeon_of, scene_ms};
 use crate::settle::{DungeonOutcome, DungeonSettled, settle};
@@ -227,7 +225,7 @@ pub fn enter_level(
     entered
 }
 
-/// A level left for the next or a retry, taken off its scene so `check_enter` lets the player go.
+/// A level left for the next or a retry, taken off its scene so `enter` lets the player go.
 struct Left {
     scene: Entity,
     instance: DungeonScene,
@@ -247,14 +245,7 @@ fn try_enter(
         entry_point: plan.entry_point,
         players: vec![player],
     };
-    let entered = check_enter(world, &entry).and_then(|()| {
-        let def = DungeonDef::resolve(world.resource::<GameData>(), plan.dungeon_id)?;
-        let scene = get_or_spawn_scene_of_kind(world, def.scene_id, SceneKind::Dungeon)
-            .map_err(|error| DungeonError::Refused(plan.dungeon_id, error.retcode()))?;
-        let revise = SceneReviseLevel(plan.monster_level);
-        world.entity_mut(scene).insert(revise);
-        enter(world, entry)
-    });
+    let entered = enter(world, entry);
     let scene = match entered {
         Ok(scene) => scene,
         Err(error) => {
@@ -271,7 +262,11 @@ fn try_enter(
         }
         retire(world, left, scene);
     }
-    world.entity_mut(scene).insert(TowerRun::new(uid, plan));
+    // After `enter`: the level's revise level wins over the instance's; groups load on arrival.
+    let revise = SceneReviseLevel(plan.monster_level);
+    world
+        .entity_mut(scene)
+        .insert((revise, TowerRun::new(uid, plan)));
     Ok(scene)
 }
 
