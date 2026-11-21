@@ -15,13 +15,14 @@ use open_shen_proto::game::{
     GalleryStopReason, LuminanceStoneChallengeGallerySettleInfo, SceneGalleryInfo,
     SceneGalleryInfoNotify, SceneGalleryProgressInfo,
 };
+use open_shen_resources::GalleryRow;
 use open_shen_types::{ConfigId, GroupId, Retcode, Uid};
 use open_shen_world_combat::AvatarDied;
 use open_shen_world_group::consts::EventType;
 use open_shen_world_group::event::{GroupEvent, GroupTarget, raise};
 use open_shen_world_group::find_group;
 use open_shen_world_scene::enter::{Entering, ScenePresence};
-use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::events::{EnteredScene, LeftScene};
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::{SceneRoot, players_in_scene, scene_entity};
 use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -176,40 +177,101 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
         .galleries
         .get(id.0)
         .ok_or(PlayError::UnknownGallery(id))?;
-    let refused = |code| PlayError::GalleryRefused { id, code };
-    let root = *world
-        .get::<SceneRoot>(scene)
-        .ok_or(refused(Retcode::FAIL))?;
-    if matches!(root.kind, SceneKind::HomeWorld | SceneKind::HomeRoom) {
-        return Err(refused(Retcode::FAIL));
-    }
-    if find(world, scene, id).is_some() {
-        return Err(refused(Retcode::FAIL));
+    let refused = PlayError::GalleryRefused {
+        id,
+        code: Retcode::FAIL,
+    };
+    let Some(root) = world.get::<SceneRoot>(scene).copied() else {
+        return Err(refused);
+    };
+    if is_home(root.kind) || find(world, scene, id).is_some() {
+        return Err(refused);
     }
     let players = players_in_scene(world, scene);
     if players
         .iter()
         .any(|uid| in_running_gallery(world, scene, *uid))
     {
-        return Err(refused(Retcode::FAIL));
+        return Err(refused);
     }
     if row.scene_id != root.id {
-        return Err(refused(Retcode::FAIL));
+        return Err(refused);
     }
 
+    launch(world, scene, row, root.owner, players)
+}
+
+/// Official `StartHomeGallery`: refused while any gallery of the home scene runs.
+pub fn start_home(
+    world: &mut World,
+    scene: Entity,
+    id: GalleryId,
+    players: Vec<Uid>,
+    owner: Uid,
+) -> Result<Entity, PlayError> {
+    let data = world.resource::<GameData>().0.clone();
+    let row = data
+        .dungeon()
+        .galleries
+        .get(id.0)
+        .ok_or(PlayError::UnknownGallery(id))?;
+    let refused = PlayError::GalleryRefused {
+        id,
+        code: Retcode::FAIL,
+    };
+    let home = world
+        .get::<SceneRoot>(scene)
+        .is_some_and(|root| is_home(root.kind));
+    if !home || any_running(world, scene) {
+        return Err(refused);
+    }
+    if !players.contains(&owner) || !players_in_scene(world, scene).contains(&owner) {
+        return Err(refused);
+    }
+
+    launch(world, scene, row, owner, players)
+}
+
+/// Official `isAnyGalleryStarted`, a prepare included.
+pub fn any_running(world: &World, scene: Entity) -> bool {
+    let Some(galleries) = world.get::<SceneGalleries>(scene) else {
+        return false;
+    };
+    galleries.0.values().any(|gallery| {
+        world
+            .get::<Gallery>(*gallery)
+            .is_some_and(|held| held.stage.is_running())
+    })
+}
+
+/// Official `isHomeScene`.
+const fn is_home(kind: SceneKind) -> bool {
+    matches!(kind, SceneKind::HomeWorld | SceneKind::HomeRoom)
+}
+
+/// Spawns the gallery, runs the kind's `init` and `can_start`, then prepares or starts it.
+fn launch(
+    world: &mut World,
+    scene: Entity,
+    row: &GalleryRow,
+    owner: Uid,
+    players: Vec<Uid>,
+) -> Result<Entity, PlayError> {
+    let id = GalleryId(row.id);
+    let refused = |code| PlayError::GalleryRefused { id, code };
     let kind = GalleryKind::from_name(&row.gallery_type);
     let held = Gallery {
         id,
         kind,
         scene,
-        owner: root.owner,
+        owner,
         players,
         stage: GalleryStage::Init,
         control_group: row.control_group_id,
         can_interrupt: row.can_interrupt_by_client,
         progress: BTreeMap::new(),
         revive_point: revive_point_of(row.revive_point_group_id, row.revive_point_config_id),
-        transaction: transaction(world, root.owner, id),
+        transaction: transaction(world, owner, id),
         duration_s: row.duration_secs,
         timer: None,
     };
@@ -227,6 +289,12 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
     {
         remove(world, gallery);
         return Err(refused(code));
+    }
+    if let Some(can_start) = def.and_then(|def| def.can_start)
+        && !can_start(world, gallery)
+    {
+        remove(world, gallery);
+        return Err(refused(Retcode::FAIL));
     }
 
     let alone = world.resource::<WorldState>().mode == WorldMode::Single;
@@ -785,6 +853,29 @@ pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     }
 }
 
+/// Official `onPlayerEnter`: every running gallery of the scene, the player's or not.
+pub(crate) fn on_entered_scene(world: &mut World, event: &EnteredScene) {
+    let Some(scene) = scene_entity(world, event.scene_id) else {
+        return;
+    };
+    let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
+        return;
+    };
+    for gallery in galleries.0.into_values() {
+        let Some(held) = world.get::<Gallery>(gallery) else {
+            continue;
+        };
+        if !held.stage.is_running() {
+            continue;
+        }
+        if let Some(on_player_enter) =
+            kinds::def_of(world, held.kind).and_then(|def| def.on_player_enter)
+        {
+            on_player_enter(world, gallery, event.uid);
+        }
+    }
+}
+
 /// 039's `despawning` hook: the scene takes its galleries along with no events, as official.
 pub(crate) fn on_scene_despawning(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene).cloned() else {
@@ -811,6 +902,7 @@ mod tests {
     use open_shen_world_scene::enter::ReviveOverride;
 
     use super::*;
+    use crate::gallery::kinds::GalleryKindDef;
     use crate::testing::*;
     use crate::{GallerySettled, GalleryStarted};
 
@@ -1040,6 +1132,7 @@ mod tests {
         assert!(matches!(stage, GalleryStage::PreStart { .. }));
         let scene = harness.scene();
         assert!(harness.world.get::<ReviveOverride>(scene).is_some());
+        assert!(any_running(&harness.world, scene));
     }
 
     #[test]
@@ -1089,5 +1182,93 @@ mod tests {
         let again = init_progress(world, gallery, "k", vec![0, 5], 0, 0, ScoreType::Degrade);
 
         assert_eq!(again, Err(Retcode::FAIL));
+    }
+
+    fn make_home(harness: &mut Harness) {
+        let scene = harness.scene();
+        harness.world.get_mut::<SceneRoot>(scene).unwrap().kind = SceneKind::HomeWorld;
+    }
+
+    fn base_def(kind: GalleryKind) -> GalleryKindDef {
+        GalleryKindDef {
+            kind,
+            init: |_, _| Ok(()),
+            can_start: None,
+            on_start: None,
+            on_stop: None,
+            on_player_enter: None,
+            fill_info: None,
+            settle_detail: None,
+            update_score: None,
+            on_avatar_died: None,
+        }
+    }
+
+    #[test]
+    fn a_home_gallery_starts_for_the_given_players_with_the_given_owner() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        make_home(&mut harness);
+        let scene = harness.scene();
+
+        let gallery = start_home(&mut harness.world, scene, HOME, vec![OWNER], OWNER).unwrap();
+
+        let held = harness.world.get::<Gallery>(gallery).unwrap();
+        assert_eq!((held.owner, held.players.clone()), (OWNER, vec![OWNER]));
+        assert!(matches!(held.stage, GalleryStage::Started { .. }));
+    }
+
+    #[test]
+    fn a_home_gallery_is_refused_outside_a_home_or_beside_a_running_gallery() {
+        let mut harness = Harness::new();
+        let scene = harness.scene();
+
+        let outside = start_home(&mut harness.world, scene, HOME, vec![OWNER], OWNER);
+        started(&mut harness, TIMED);
+        make_home(&mut harness);
+        let beside = start_home(&mut harness.world, scene, HOME, vec![OWNER], OWNER);
+        let unlisted_owner = start_home(&mut harness.world, scene, HOME, vec![GUEST], OWNER);
+
+        for refused in [outside, beside, unlisted_owner] {
+            assert_eq!(refused.unwrap_err().retcode(), Retcode::FAIL);
+        }
+        assert!(find(&harness.world, scene, HOME).is_none());
+        assert!(start(&mut harness.world, scene, PREPARED).is_err());
+    }
+
+    #[test]
+    fn a_kind_that_cannot_start_refuses_the_start() {
+        let mut harness = Harness::new();
+        let def = GalleryKindDef {
+            can_start: Some(|_, _| false),
+            ..base_def(GalleryKind::General)
+        };
+        kinds::register_gallery_kind(&mut harness.world, def);
+        let scene = harness.scene();
+
+        let refused = start(&mut harness.world, scene, TIMED).unwrap_err();
+
+        assert_eq!(refused.retcode(), Retcode::FAIL);
+        assert!(find(&harness.world, scene, TIMED).is_none());
+    }
+
+    #[test]
+    fn a_player_entering_the_scene_reaches_its_running_galleries_kinds() {
+        let mut harness = Harness::new();
+        let def = GalleryKindDef {
+            on_player_enter: Some(|world, gallery, uid| {
+                let id = world.get::<Gallery>(gallery).unwrap().id;
+                let line = format!("enter {} {}", id.0, uid.0);
+                world.resource_mut::<Sequence>().0.push(line);
+            }),
+            ..base_def(GalleryKind::General)
+        };
+        kinds::register_gallery_kind(&mut harness.world, def);
+        started(&mut harness, TIMED);
+        harness.sequence();
+
+        harness.add_guest();
+
+        assert!(harness.sequence().contains(&"enter 1001 2".to_owned()));
     }
 }

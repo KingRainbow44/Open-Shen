@@ -16,8 +16,10 @@ use crate::team::all_dead;
 pub(crate) const DEF: GalleryKindDef = GalleryKindDef {
     kind: GalleryKind::LuminanceStoneChallenge,
     init,
+    can_start: None,
     on_start: Some(on_start),
     on_stop: None,
+    on_player_enter: None,
     fill_info: Some(fill_info),
     settle_detail: Some(settle_detail),
     update_score: Some(update_score),

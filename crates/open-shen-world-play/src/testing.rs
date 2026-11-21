@@ -52,6 +52,8 @@ pub(crate) const TIMED: GalleryId = GalleryId(1001);
 pub(crate) const PREPARED: GalleryId = GalleryId(1002);
 /// Scene 5 only.
 pub(crate) const ELSEWHERE: GalleryId = GalleryId(1003);
+/// A home balloon row with no scene, for `start_home`.
+pub(crate) const HOME: GalleryId = GalleryId(1004);
 /// Scene 3, a luminance stone challenge scoring ids 7 and 8 at 100 and 500, mud at 300.
 pub(crate) const LUMINANCE: GalleryId = GalleryId(19001);
 /// `LUMINANCE` with a ten second single prepare.
@@ -201,6 +203,7 @@ fn galleries() -> Vec<GalleryRow> {
             ..row(PREPARED, "GALLERY_TYPE_PHOTO", BIG_WORLD)
         },
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", OTHER_SCENE),
+        row(HOME, "GALLERY_TYPE_HOME_BALLOON", SceneId(0)),
         GalleryRow {
             is_enable_single_prepare: true,
             single_prepare_secs: 10,

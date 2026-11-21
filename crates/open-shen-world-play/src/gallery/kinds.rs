@@ -276,8 +276,12 @@ pub type UpdateScoreFn = fn(&mut World, Entity, &ScoreUpdate) -> Result<(), Retc
 pub struct GalleryKindDef {
     pub kind: GalleryKind,
     pub init: fn(&mut World, Entity) -> Result<(), Retcode>,
+    /// Official `isCanStart`, after `init`; a home kind checks its furniture scene here.
+    pub can_start: Option<fn(&World, Entity) -> bool>,
     pub on_start: Option<fn(&mut World, Entity)>,
     pub on_stop: Option<fn(&mut World, Entity, StopReason)>,
+    /// A player entered the running gallery's scene, one of its players or not.
+    pub on_player_enter: Option<fn(&mut World, Entity, Uid)>,
     /// Writes the kind's oneof into `SceneGalleryInfo.info`.
     pub fill_info: Option<fn(&World, Entity, &mut SceneGalleryInfo)>,
     pub settle_detail: Option<fn(&World, Entity, StopReason) -> SettleDetail>,

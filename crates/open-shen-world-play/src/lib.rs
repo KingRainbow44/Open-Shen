@@ -37,6 +37,7 @@ fn build(r: &mut Registrar) {
         schedule.add_systems(gallery::send_info_notifies.in_set(Phase::World));
     });
     r.on_event(gallery::on_avatar_died);
+    r.on_event(gallery::on_entered_scene);
     r.on_event(gallery::on_left_scene);
     r.on_event(seal::on_avatar_died);
     r.on_event(seal::on_left_scene);
