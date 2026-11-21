@@ -557,6 +557,19 @@ suites = { { monsters = { 1 }, rand_weight = 100 } }
     }
 
     #[test]
+    fn a_despawned_scene_takes_its_pattern_id_counter_with_it() {
+        let (mut harness, _) = patterned();
+        let dungeon = harness.dungeon();
+        let id = create_pattern_group(&mut harness.world, dungeon, 40, 0).unwrap();
+
+        open_shen_world_scene::scene::despawn_scene(&mut harness.world, dungeon);
+
+        assert!(pattern_group(&harness, dungeon, id).is_none());
+        let index = harness.world.resource::<PatternGroupIndex>();
+        assert!(!index.last_id.contains_key(&dungeon));
+    }
+
+    #[test]
     fn pattern_ids_wrap_after_9999_and_skip_live_ones() {
         assert_eq!(next_pattern_id(0, |_| false), Some(1));
         assert_eq!(next_pattern_id(9998, |id| id == 9999 || id == 1), Some(2));

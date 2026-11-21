@@ -966,6 +966,9 @@ fn drop_groups(world: &mut World, gone: impl Fn(&World, Entity) -> bool) {
     world.resource_scope(|world, mut reloads: Mut<GroupReload>| {
         reloads.0.retain(|scene, _| !gone(world, *scene));
     });
+    world.resource_scope(|world, mut patterns: Mut<PatternGroupIndex>| {
+        patterns.last_id.retain(|scene, _| !gone(world, *scene));
+    });
 }
 
 /// 039's despawning hook: members still exist, so a room group saves its gadget parts.
