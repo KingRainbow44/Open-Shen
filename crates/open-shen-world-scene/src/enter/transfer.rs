@@ -15,7 +15,7 @@ use crate::entity::VisionContext;
 use crate::events::CrossWorldTransfer;
 use crate::kind::SceneKind;
 use crate::location::{PlayerLocation, SavedPresence};
-use crate::scene::{get_or_spawn_scene_of_kind, scene_entity};
+use crate::scene::{get_or_spawn_scene, scene_entity};
 use crate::world::WorldState;
 
 /// A transfer in progress: from `PlayerEnterSceneNotify` until `PostEnterSceneReq`.
@@ -287,7 +287,7 @@ fn start(
     reason: TransferReason,
     origin: Origin,
 ) -> Result<EnterToken, Retcode> {
-    get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind).map_err(|error| {
+    get_or_spawn_scene(world, dest.scene_id).map_err(|error| {
         debug!("{player} cannot start into {}: {error}", dest.scene_id);
         error.retcode()
     })?;

@@ -21,9 +21,7 @@ use crate::location::{PlayerLocation, SavedPresence};
 use crate::movement::place_player;
 use crate::peer::release_peer;
 use crate::players::{scene_player_info, world_player_info};
-use crate::scene::{
-    SceneRoot, despawn_scene, get_or_spawn_scene_of_kind, players_in_scene, scene_entity,
-};
+use crate::scene::{SceneRoot, despawn_scene, get_or_spawn_scene, players_in_scene, scene_entity};
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::notify::scene_team_update;
 use crate::team::{
@@ -46,7 +44,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         .get::<Entering>(player)
         .ok_or(SceneError::NotInScene(player))?;
     let dest = entering.dest;
-    let scene = get_or_spawn_scene_of_kind(world, dest.scene_id, dest.kind)?;
+    let scene = get_or_spawn_scene(world, dest.scene_id)?;
     ensure_mp_level(world, scene)?;
     match entering.origin.same_scene() {
         SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
