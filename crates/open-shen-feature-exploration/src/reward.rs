@@ -7,13 +7,15 @@ use open_shen_resources::formula::reward;
 use open_shen_types::{ItemCount, Retcode, RewardId};
 use tracing::warn;
 
+use crate::tribal::{self, TribeId};
 use crate::{CityId, reputation};
 
-/// A checked reward: bag lines, city exp lines, and every line for the reply.
+/// A checked reward: bag lines, city and tribe exp lines, and every line for the reply.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RewardPlan {
     pub bag: Vec<ItemCount>,
     pub city_exp: Vec<(CityId, u32)>,
+    pub tribe_exp: Vec<(TribeId, u32)>,
     pub shown: Vec<ItemCount>,
     pub reason: ActionReasonType,
 }
@@ -31,7 +33,7 @@ impl RewardPlan {
     }
 }
 
-/// Player-core stores no city exp item, so its lines are applied here as `addExpItem` would.
+/// Player-core stores no city or tribe exp item, so their lines are applied here.
 pub(crate) fn check(
     world: &mut World,
     player: Entity,
@@ -79,9 +81,12 @@ fn split(
         ..RewardPlan::default()
     };
     for line in shown {
-        match reputation::city_of_exp_item(&data, line.item) {
-            Some(city) => plan.city_exp.push((city, line.count)),
-            None => plan.bag.push(line),
+        if let Some(city) = reputation::city_of_exp_item(&data, line.item) {
+            plan.city_exp.push((city, line.count));
+        } else if let Some(tribe) = tribal::tribe_of_exp_item(&data, line.item) {
+            plan.tribe_exp.push((tribe, line.count));
+        } else {
+            plan.bag.push(line);
         }
     }
 
@@ -94,5 +99,8 @@ pub(crate) fn pay(world: &mut World, player: Entity, plan: &RewardPlan) {
     }
     for &(city, exp) in &plan.city_exp {
         reputation::add_exp(world, player, city, exp);
+    }
+    for &(tribe, exp) in &plan.tribe_exp {
+        tribal::add_exp(world, player, tribe, exp);
     }
 }

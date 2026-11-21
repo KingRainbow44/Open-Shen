@@ -16,6 +16,7 @@ pub mod reputation;
 mod reward;
 #[cfg(test)]
 mod testing;
+pub mod tribal;
 mod watchers;
 
 use open_shen_ecs::prelude::*;
@@ -49,14 +50,20 @@ fn build(r: &mut Registrar) {
     r.persist(persist::OFFERING);
     r.persist(persist::REPUTATION);
     r.persist(persist::INVESTIGATION);
-    r.init_world(|world, _| conds::register(world));
+    r.persist(persist::TRIBAL);
+    r.init_world(|world, _| {
+        conds::register(world);
+        tribal::warn_unresolved(world);
+    });
     r.on_player(PlayerPhase::Login, city::on_login);
     r.on_player(PlayerPhase::Login, offering::on_login);
     r.on_player(PlayerPhase::Login, blossom::on_login);
     r.on_player(PlayerPhase::Login, reputation::on_login);
     r.on_player(PlayerPhase::Login, investigation::on_login);
+    r.on_player(PlayerPhase::Login, tribal::on_login);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
+    r.on_event::<PlayerEvent>(tribal::on_player_event);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);

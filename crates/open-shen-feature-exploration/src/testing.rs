@@ -33,8 +33,9 @@ use open_shen_resources::{
     OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
     OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
     ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, ReviseLevelGrowRow,
-    RewardRow, SceneTables, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
-    WorldAreaAction, WorldAreaRow, WorldAreaType,
+    RewardRow, SceneTables, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
@@ -59,7 +60,7 @@ pub(crate) const DAY_SECS: u32 = 86_400;
 /// Made up, as is every id below; its areas total 100 and 25 explore points.
 pub(crate) const CITY: u32 = 1;
 pub(crate) const AREA_1: u32 = 1;
-const AREA_2: u32 = 2;
+pub(crate) const AREA_2: u32 = 2;
 /// Mondstadt's official id, which the city row names.
 const CITY_OPEN_STATE: u32 = 800;
 pub(crate) const HOME_OPEN_STATE: u32 = 1500;
@@ -146,6 +147,17 @@ pub(crate) const BLOSSOM_REVISE_LEVEL: u32 = 5;
 /// Where the test reads place every group, in `CITY_SCENE`.
 pub(crate) const BLOSSOM_POS: Vec3 = Vec3::new(1.0, 2.0, 3.0);
 
+/// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
+pub(crate) const TRIBE: u32 = 1;
+/// Opens with `HOME_OPEN_STATE`, which the test player never has.
+pub(crate) const TRIBE_CLOSED: u32 = 2;
+pub(crate) const TRIBE_CITY: u32 = 6;
+pub(crate) const TRIBE_EXP_ITEM: ItemId = ItemId(319);
+/// Needs 20% of `AREA_2`; pays 50 tribe exp.
+pub(crate) const TRIBE_EXPLORE_20: u32 = 201;
+pub(crate) const TRIBE_PARENT_QUEST: u32 = 15000;
+const TRIBE_EXPLORE_REWARD: RewardId = RewardId(8108);
+
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
 pub(crate) const MONSTER_NEVER_MARKED: u32 = 2;
@@ -167,6 +179,7 @@ fn level(level: u32, next_level_exp: u32) -> ReputationLevelRow {
         level,
         next_level_exp,
         reward_id: LEVEL_REWARD,
+        ..ReputationLevelRow::default()
     }
 }
 
@@ -457,6 +470,46 @@ fn test_reads() -> BlossomReads {
     }
 }
 
+fn tribal_tables(tables: &mut ExplorationTables) {
+    let tribe = |tribe_id, open_state: &str| TribeRow {
+        tribe_id,
+        city_id: TRIBE_CITY,
+        open_state: open_state.into(),
+        explore_area_vec: vec![AREA_2],
+        virtual_item_id: if tribe_id == TRIBE {
+            TRIBE_EXP_ITEM
+        } else {
+            ItemId(320)
+        },
+    };
+    let level = |level, next_level_exp| TribeLevelRow {
+        tribe_id: TRIBE,
+        level,
+        next_level_exp,
+        reward_id: LEVEL_REWARD,
+    };
+    let explore = TribeExploreRow {
+        explore_id: TRIBE_EXPLORE_20,
+        tribe_id: TRIBE,
+        explore_progress: 20,
+        reward_id: TRIBE_EXPLORE_REWARD,
+    };
+    let quest = TribeQuestRow {
+        tribe_id: TRIBE,
+        parent_quest_id: MainQuestId(TRIBE_PARENT_QUEST),
+        reward_id: QUEST_REWARD,
+    };
+    let tribes = vec![
+        tribe(TRIBE, "OPEN_STATE_TRIBAL_REPUTATION_TEST"),
+        tribe(TRIBE_CLOSED, "OPEN_STATE_HOME"),
+    ];
+    let levels = vec![level(0, 100), level(1, 100), level(2, 0)];
+    tables.tribes = Table::from_rows("tribes", tribes).unwrap();
+    tables.tribe_levels = Table::from_rows("tribe levels", levels).unwrap();
+    tables.tribe_explores = Table::from_rows("tribe explores", vec![explore]).unwrap();
+    tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
+}
+
 fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     let totals = [(AREA_1, 100), (AREA_2, 25)].map(|(area_id, total_exp)| ExploreAreaTotalRow {
         area_id,
@@ -558,6 +611,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         ..ExplorationTables::default()
     };
     blossom_tables(&mut tables);
+    tribal_tables(&mut tables);
     tables
 }
 
@@ -600,6 +654,10 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(CHAPTER_REWARD, &[(GEM, CHAPTER_GEMS)]),
         reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
+        reward(
+            TRIBE_EXPLORE_REWARD,
+            &[(TRIBE_EXP_ITEM, 50), (GEM, EXPLORE_GEMS)],
+        ),
     ];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),

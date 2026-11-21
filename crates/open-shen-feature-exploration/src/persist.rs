@@ -15,9 +15,11 @@ use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
     CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
-    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
+    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin, TribeBin,
+    TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
+use crate::tribal::{TribeId, TribeReputation, Tribes};
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
 pub const BLOSSOM: PersistEntry = PersistEntry {
@@ -131,6 +133,25 @@ pub const INVESTIGATION: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = investigation_from_bin(InvestigationCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const TRIBAL: PersistEntry = PersistEntry {
+    tag: "feature-exploration/tribal",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Tribes>(cx),
+    save: |cx, out| {
+        let tribes = cx.root().get::<Tribes>().cloned().unwrap_or_default();
+        tribes_to_bin(&tribes).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = tribes_from_bin(TribesCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -369,6 +390,39 @@ fn investigation_from_bin(bin: InvestigationCompBin) -> Investigations {
     }
 }
 
+fn tribes_to_bin(tribes: &Tribes) -> TribesCompBin {
+    let tribes = tribes.0.iter().map(|(tribe, record)| TribeBin {
+        tribe_id: tribe.0,
+        level: record.level,
+        exp: record.exp,
+        taken_level_rewards: record.level_rewards.iter().copied().collect(),
+        taken_explore_rewards: record.explore_rewards.iter().copied().collect(),
+        taken_parent_quests: record.parent_quest_rewards.iter().map(|id| id.0).collect(),
+        ..TribeBin::default()
+    });
+
+    TribesCompBin {
+        tribes: tribes.collect(),
+        ..TribesCompBin::default()
+    }
+}
+
+fn tribes_from_bin(bin: TribesCompBin) -> Tribes {
+    let tribes = bin.tribes.into_iter().map(|tribe| {
+        let parent_quests = tribe.taken_parent_quests.into_iter().map(MainQuestId);
+        let record = TribeReputation {
+            level: tribe.level,
+            exp: tribe.exp,
+            level_rewards: tribe.taken_level_rewards.into_iter().collect(),
+            explore_rewards: tribe.taken_explore_rewards.into_iter().collect(),
+            parent_quest_rewards: parent_quests.collect(),
+        };
+        (TribeId(tribe.tribe_id), record)
+    });
+
+    Tribes(tribes.collect())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -507,6 +561,25 @@ mod tests {
     }
 
     #[test]
+    fn tribes_round_trip() {
+        let record = TribeReputation {
+            level: 2,
+            exp: 40,
+            level_rewards: BTreeSet::from([1, 2]),
+            explore_rewards: BTreeSet::from([3]),
+            parent_quest_rewards: BTreeSet::from([MainQuestId(15000)]),
+        };
+        let tribes = Tribes(BTreeMap::from([
+            (TribeId(1), record),
+            (TribeId(2), TribeReputation::default()),
+        ]));
+
+        let loaded = tribes_from_bin(decode(tribes_to_bin(&tribes)));
+
+        assert_eq!(loaded, tribes);
+    }
+
+    #[test]
     fn only_blossoms_and_area_points_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
@@ -514,5 +587,6 @@ mod tests {
         assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
+        assert_eq!(TRIBAL.scope, PersistScope::Player);
     }
 }

@@ -23,8 +23,8 @@ list).
     stamina rises, and the level reward arrives.
   - [ ] **In-game:** raise a statue to level 2, then open the handbook; the statue target of that
     level shows as met.
-- `src/conds.rs`: The `CityReputationLevel` and `OfferingLevel` open state conds, and the quest
-  conds asked of player-quest through player-core.
+- `src/conds.rs`: The `CityReputationLevel`, `OfferingLevel` and `TribalReputationFinishNum` open
+  state conds, and the quest conds asked of player-quest through player-core.
 - `src/daily.rs`: `day_of` (official `getTimeDay`) and `next_week_start`, the next Monday at the
   daily reset hour.
 - `src/events.rs`: `CityLevelChanged`, `OfferingLevelChanged`, `BlossomProgressFinished`, and the
@@ -44,15 +44,17 @@ list).
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation` and `/investigation`.
+  `/offering`, `/reputation`, `/investigation` and `/tribal`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
-- `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city reputation exp lines
-  go to `add_exp`, the rest through player-core's grant.
+- `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
+  go to their `add_exp`, the rest through player-core's grant.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook and enemy pack, recording this crate's events and intents.
+  handbook, tribe and enemy pack, recording this crate's events and intents.
+- `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
+  items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
   `TRIGGER_FINISH_BLOSSOM_PROGRESS` and `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.

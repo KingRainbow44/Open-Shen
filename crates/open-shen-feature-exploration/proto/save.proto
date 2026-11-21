@@ -93,3 +93,17 @@ message BlossomInitialSectionBin {
   uint32 section_id = 2;
   uint32 timestamp = 3;
 }
+
+// The `feature-exploration/tribal` part: one record per Natlan tribe, recovered from the 7.2 data.
+message TribesCompBin {
+  repeated TribeBin tribes = 1;
+}
+
+message TribeBin {
+  uint32 tribe_id = 1;
+  uint32 level = 2;
+  uint32 exp = 3;
+  repeated uint32 taken_level_rewards = 4;
+  repeated uint32 taken_explore_rewards = 5;
+  repeated uint32 taken_parent_quests = 6;
+}

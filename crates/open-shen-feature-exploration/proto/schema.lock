@@ -58,3 +58,12 @@ message OfferingsCompBin
   field 1 offerings OfferingBin repeated
 message ReputationCompBin
   field 1 cities CityReputationBin repeated
+message TribeBin
+  field 1 tribe_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 exp uint32 implicit
+  field 4 taken_level_rewards uint32 repeated
+  field 5 taken_explore_rewards uint32 repeated
+  field 6 taken_parent_quests uint32 repeated
+message TribesCompBin
+  field 1 tribes TribeBin repeated
