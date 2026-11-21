@@ -1,12 +1,49 @@
 //! Matched joins: the host's world told who may come and switched to multiplayer up front.
 
-use open_shen_ecs::prelude::{PlayerIndex, WallClock, World};
+use open_shen_ecs::prelude::{PlayerIndex, Registrar, WallClock, World};
+use open_shen_feature_match::join::{JoinHostWorld, PreApproveGuests, SetWorldMpMode};
 use open_shen_types::{Retcode, Uid, UnixMillis};
 use open_shen_world_scene::world::{WorldMode, WorldState};
-use tracing::warn;
+use tracing::{debug, warn};
 
+use super::Target;
 use super::admit::{AllowedGuests, to_multi};
-use super::judge::MAX_WORLD_PLAYERS;
+use super::judge::{InFlight, MAX_WORLD_PLAYERS, guest_can_apply};
+use crate::runtime::defer;
+use crate::save::{LeaveReason, leave_world};
+
+/// The executors of 071's match join intents.
+pub(super) fn register(r: &mut Registrar) {
+    r.on_intent(|world, SetWorldMpMode { host }| set_world_mp_mode(world, host));
+    r.on_intent(pre_approve_guests);
+    r.on_intent(join_host_world);
+}
+
+fn pre_approve_guests(world: &mut World, intent: PreApproveGuests) {
+    let PreApproveGuests {
+        host,
+        guests,
+        until,
+    } = intent;
+    if let Err(retcode) = pre_approve(world, host, &guests, until) {
+        warn!("matched guests {guests:?} not pre-approved for {host}: {retcode:?}");
+    }
+}
+
+/// On the guest's world: the apply checks without the in-flight one, then the move to the host.
+fn join_host_world(world: &mut World, JoinHostWorld { uid, host }: JoinHostWorld) {
+    let Some(guest) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("matched {uid} left before joining {host}");
+        return;
+    };
+    if let Err(retcode) = guest_can_apply(world, guest, host, InFlight::Ignored) {
+        debug!("matched {uid} may not join {host} ({retcode:?}), stays home");
+        return;
+    }
+
+    let join = LeaveReason::Transfer(Target::Player(host));
+    defer(world, move |cx| leave_world(cx, uid, join));
+}
 
 /// An `AllowedGuests` entry per guest until `until`; refused when the world cannot fit them.
 pub fn pre_approve(

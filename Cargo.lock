@@ -3038,6 +3038,7 @@ dependencies = [
  "open-shen-feature-craft",
  "open-shen-feature-gacha",
  "open-shen-feature-mail",
+ "open-shen-feature-match",
  "open-shen-feature-social",
  "open-shen-feature-tower",
  "open-shen-feature-widget",

@@ -34,6 +34,7 @@ open-shen-ecs = { workspace = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
 open-shen-feature-mail = { workspace = true }
+open-shen-feature-match = { workspace = true }
 open-shen-feature-social = { workspace = true, optional = true }
 open-shen-feature-tower = { workspace = true, optional = true }
 open-shen-feature-widget = { workspace = true, optional = true }
