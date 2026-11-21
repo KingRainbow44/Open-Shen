@@ -21,8 +21,8 @@ point.
 
 ## Depends on
 
-- 020_ECS_CORE: `Plugin`, `Registrar::on_request`, `Registrar::on_player`, `HandlerCtx`,
-  `Outbox`, `Recipient`.
+- 020_ECS_CORE: `Plugin`, `Registrar::on_request`, `HandlerCtx`, `Outbox`, `Recipient`.
+- 031_GAME_LOGIN_SAVE: `Registrar::login_notify` and `LoginRank` for the login notifies.
 - open-shen-player-core only for the dependency rule (a leaf depends on player-core); nothing of
   it is called.
 - 003_TYPES: `Retcode`, whose constants are the generated proto names without `RETCODE_`
@@ -92,7 +92,10 @@ its response need one. Today that is `GetUgcReq`, `SaveUgcReq`, `UgcDungeonOpSta
 `UgcPlayerBuyItemInShopReq`, so the crate answers those six. Every other request in the table
 (all of `cmd_custom_dungeon.proto`, so no `custom.rs` yet) waits on task 4: a base `command`
 for it and its response. Of the six, the 7.2 numbering only maps `SaveUgcReq`, and not its
-response, so none answers a 7.2 client yet.
+response, so none answers a 7.2 client yet. The 7.2 numbering maps no `UgcNotify` field either,
+so the 7.2 client gets an empty notify and reads every flag false: publishing and share links
+stay open, and the `is_ugc_feature_closed` fallback reaches it only once those field numbers are
+recovered from the 7.2 client (protocol repository, v72 overrides).
 
 | Request | Echoed |
 |---|---|
@@ -103,9 +106,9 @@ response, so none answers a 7.2 client yet.
 | `UgcDungeonCandidateTeamCreateReq` | `enter_type` |
 | `UgcPlayerBuyItemInShopReq` | `shop_guid`, `group_id`; no items, as nothing was bought |
 
-Both login notifies go out at `RANK_UGC` (6300, official `PlayerUgcComp` is construction index
-62), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh login, so the login
-burst (`login_notify`) carries them.
+Both login notifies go out at `RANK_UGC` (6300 in 031's table: official `PlayerUgcComp` is the
+63rd component built), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh
+login, so the login burst (`login_notify`) carries them.
 
 Which requests the 7.2 client sends when opening each menu is not captured anywhere locally.
 The in-game checks below find out; a request that turns out to be missing from the table is added
@@ -124,7 +127,8 @@ None.
 
 ## Packets
 
-Handled with `on_request`: every request in the table. Sent: `UgcNotify` and
+Handled with `on_request`: the six requests listed under "What the schema lets this build"; the
+rest of the table waits on task 4. Sent: `UgcNotify` and
 `UgcDungeonStarredDungeonAndRoomNotify` at login. No ordering constraints: each response is the
 only packet its request causes.
 
@@ -148,13 +152,16 @@ handler:
 In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
 
 - [ ] **In-game:** open the music game beatmap browser from its event or gadget; the list opens
-  empty and closes normally, with no endless loading indicator.
+  empty and closes normally, with no endless loading indicator. Runnable once task 4 answers the
+  brief, state and update requests and the 7.2 numbering maps every request and response it uses.
 - [ ] **In-game:** open the custom dungeon (Divine Ingenuity) menu if the 7.2 client still offers
-  it; it opens empty, and creating or entering a stage shows a refusal message.
+  it; it opens empty, and creating or entering a stage shows a refusal message. Runnable once
+  task 4 adds `custom.rs` and the 7.2 numbering maps its requests and responses.
 - [ ] **In-game:** open the UGC dungeon editor entry if present; it opens or refuses with a
   message, never hangs; note in this plan which requests the client sent (server log at `debug!`).
   A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
-  check and see the entry hidden.
+  check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
+  responses; the fallback also waits on `UgcNotify`'s 7.2 field numbers.
 
 ## References
 
@@ -197,3 +204,6 @@ None.
   `UGC_DATA_NOT_FOUND` (11152) and `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` (13151). The other
   requests have no base `command`, so they and `custom.rs` wait on the new task 4. In-game
   checks recorded unticked.
+- [11-21-2026] (08:06:33) Review fixes: noted that the 7.2 numbering maps no `UgcNotify`
+  field, said what each in-game check waits on, worded the `RANK_UGC` slot as 031 counts it (63rd
+  component), and brought "Depends on" and "Packets" in line with the six answered requests.
