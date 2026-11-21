@@ -52,6 +52,15 @@ zero_fresh_transfer_fields = false
 [multi]
 services = ["mail", "social", "offline", "activity", "blueprint", "mp", "match", "gcg"]
 
+# Plaintext on loopback only; any other listen needs `[admin.tls] dir`. The token is at least 32
+# bytes, read from the variable the CLI also reads: `openssl rand -base64 24`.
+# [admin]
+# listen = "127.0.0.1:22400"
+# [[admin.tokens]]
+# name = "ops"
+# token_env = "OPEN_SHEN_ADMIN_TOKEN"
+# permissions = "*"
+
 [dbgate]
 max_blocks_per_save = 1000
 max_blocks_per_delete = 1000
