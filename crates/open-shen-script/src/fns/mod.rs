@@ -11,6 +11,7 @@ mod player;
 mod points;
 mod region;
 mod scene;
+mod vision;
 
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{self, Lua, Table};
@@ -33,6 +34,7 @@ pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     points::install(lua, lib)?;
     region::install(lua, lib)?;
     scene::install(lua, lib)?;
+    vision::install(lua, lib)?;
     crate::exec::install(lua, lib)?;
     crate::gadget::install(lua, lib)
 }
