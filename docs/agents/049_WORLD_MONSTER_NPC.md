@@ -83,10 +83,11 @@ crates/open-shen-world-gadget/src/monster/
   hp_drop.rs    hp threshold drops
   env_animal.rs EnvAnimal, capture
   equip_parts.rs the three equip part action executors (045's table)
-  world_spawns.rs the `WorldSpawns` overlay builder, behind its switch
 crates/open-shen-world-gadget/src/npc/
   mod.rs        Npc, spawn_npc, scene_npc_info, builder
   scope.rs      quest-scoped NPC visibility (040's `Visibility::Quest`)
+crates/open-shen-world-gadget/src/world_spawns.rs
+                the `WorldSpawns` overlay builder, behind its switch
 ```
 
 ### Monster kind (`monster/mod.rs`)
@@ -518,6 +519,15 @@ rot }`. Members spawn through this plan's monster builder and 048's gadget build
 no script reactions, and its dead records and respawn follow 046's records like any group. A block
 that has its script never reads the overlay. The switch is read once at world creation.
 
+Built: `overlay_groups(scripts: &SceneScripts, rows: &Table<WorldSpawnRow>, levels:
+&MemberLevels, table: &VisionTable, config: &GroupLoadConfig) -> OverlayGroups` (046's types).
+A row is left out when its block has any scripted group in the scene or its group id is a
+scripted group's ("a block whose script is missing", agent). Each kept row becomes a group whose
+built script holds its monsters and gadgets in one suite 1, with the overlay's own load mesh; a
+spawn naming both a monster and a gadget is a monster (agent). A member's `pose_id` and `rot` come
+from the row, and nothing else of the script is set. Not wired yet: the game builds and inserts
+`OverlayGroups` with the switch on, and asks for `Area::WorldSpawns` only then (Tasks).
+
 ### Monster equip parts (`equip_parts.rs`)
 
 `init_world` registers 045's action executors `TriggerDropEquipParts`, `TriggerThrowEquipPart`
@@ -708,7 +718,7 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - `monster/level.rs`:
   - [ ] **In-game:** in co-op (M6), damage a hilichurl, then a guest joins; the hilichurl's HP bar
     shows the rescaled maximum.
-- `monster/world_spawns.rs`:
+- `world_spawns.rs`:
   - [ ] **In-game:** with `world_spawns = true` and a pack missing one block's script, walk into
     that block; its overlay monsters stand at their positions and can be killed.
 - `monster/affix.rs`:
@@ -760,7 +770,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
-- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
+- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). Waits
+  on 046's pattern groups: in official 3.4 only a pattern group carries a parent quest (block
+  entries have none), so no group can be quest-owned until those are built.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
@@ -773,9 +785,10 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] Ore subfields (`subfield.rs`, 017's `SubfieldDrops`, the controller `OnDie` and
   `ScriptLib.DropSubfield`).
 - [ ] Subfields: the per-player daily count and the guest ban.
-- [ ] `world_spawns.rs` with 046's `GroupOrigin::Overlay`, behind the switch.
-- [ ] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule, asked for only with the
-  switch on; tests first.
+- [x] `world_spawns.rs` with 046's `GroupOrigin::Overlay`.
+- [ ] The game builds `overlay_groups` and inserts `OverlayGroups` only with the switch on.
+- [x] `WorldSpawnRow` and `Area::WorldSpawns` in 017 under its rule; tests first.
+- [ ] `Area::WorldSpawns` asked for only with the switch on (the game's area list).
 - [x] M6: rescale on player count change through 042's `refresh_mp_props`.
 - [x] `hp_drop.rs` (M3), with `SPECIFIC_MONSTER_HP_CHANGE` and the saved watermark.
 - [x] Exact `SPECIFIC_MONSTER_HP_CHANGE` percent at a band edge, once world-combat's
@@ -1125,3 +1138,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   ratio with its slack read 90), seen failing first. Not run in-game.
 - [11-20-2026] (18:33:55) 045 knock-on, open task: monster spawn inserts the config's
   `entityTags.initTags` into `EntityTags` without a notify.
+- [11-20-2026] (21:11:13) On `feat/world-group-followups`: 017's `WorldSpawnRow` and
+  `Area::WorldSpawns` (`Server/WorldSpawns.json`, required once the area is asked for; the 7.2
+  pack's seed loads 3194 rows) and `world_spawns.rs`'s `overlay_groups` over 046's new
+  `GroupOrigin::Overlay`, tests seen failing on a `todo!()` first. The `[game.world]
+  world_spawns` switch already existed in the config; the game wiring is open. `npc/scope.rs`
+  stays open behind 046's pattern groups. In-game check recorded on `world_spawns.rs`; not run.

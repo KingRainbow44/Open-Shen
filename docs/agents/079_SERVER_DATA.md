@@ -572,6 +572,10 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial: task to group map and positions; the encounter scripts are guess
   only.
 - **Recorded:** `[11-19-2026]` plan 079 sweep.
+- `[11-20-2026]` `046_WORLD_GROUP.md` (`dynamic.rs`): pattern groups
+  (`CREATE_PATTERN_GROUP`, official `createPatternGroup`) wait on the same pattern group scripts;
+  the groups that come with a quest's pattern group appear through the same
+  `SceneEntityAppearNotify` and `GroupSuiteNotify` sightings.
 
 ### Daily commission pools
 
