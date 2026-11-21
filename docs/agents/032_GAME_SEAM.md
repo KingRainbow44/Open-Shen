@@ -851,9 +851,9 @@ two world tasks. Home exp and level cross as above: 075's `AddHomeExp` runs in t
 world, and 052's `HomeLevelChanged` and `HomeShopRefreshed` reach the owner's player side
 wherever the owner is.
 
-- `HomeBasicInfoNotify` mixes both sides, so the seam composes it on entering a home scene
-  (052's order): module, room, edit mode and owner card from 052, `level` and `exp` from 052's
-  `HomeLevel { level, exp }`, and the limited shop part from 075's `LimitedShopInfo`.
+- `HomeBasicInfoNotify` is 052's (`notify_basic_info`, every input a home world component); the
+  seam sends it with `comfort::info_notify` on a player's first home scene of the world (official
+  `HomeWorld::playerEnter`, not each scene jump) and to the whole home after a room change.
 - The weekend merchant's stock and bought counts are home aggregate state (052), shared by owner
   and visitors, so its requests run in the home world as crossings, each after 052's
   `shop::check_refresh(world, now)`. `HomeLimitedShopInfoReq` answers from
@@ -1864,3 +1864,9 @@ None.
   option for an unloaded home wait in `RuntimeEnv::home_pending` for `apply_pending` after 033's
   restore; the stand-in `EnterHome` executor is gone. The `FurnitureMakeHelp` offline op handler
   is registered with feature-home, and the cargo feature `feature-home` implies `world-home`.
+- [11-21-2026] (14:21:29) Second review fixes on `feat/feature-home`: `RuntimeEnv::home_pending`
+  keeps the latest call per owner and `HomeFact` (first module, unlocks, friend option) instead
+  of every call; the owner's first home scene chooses the first realm when the home has none
+  (a restart drops a queued `HomeCreated`); the entry notifies go out once per world, not on each
+  scene jump; `HomeBasicInfoNotify` comes from 052; `HomeArrangementChanged.furniture_counts`
+  reaches 075's snapshot; the furniture help op carries its own time (`time_secs`, field 4).

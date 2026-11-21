@@ -120,19 +120,23 @@ and info hooks, and the moderation callout.
     the page lists the pull instead of the session expired message.
 - `home.rs`: With world-home and feature-home, 052's arrangement, comfort, level and merchant
   events routed to the owner's player side (here or through the locator), 075's first realm,
-  unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` for
-  `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no home loaded), and
-  the `FurnitureMakeHelp` offline op handler. `EnterHome` has no executor until 033's.
+  unlocks and friend option into the loaded home world or `RuntimeEnv::home_pending` (the latest
+  per `HomeFact`) for `apply_pending` after a restore, the `AddHomeExp` executor (dropped with no
+  home loaded), and the `FurnitureMakeHelp` offline op handler (the help's own time).
+  `EnterHome` has no executor until 033's.
   - [ ] **In-game:** with a home world hosted, collect the first make of a furniture item; the
     trust rank exp in the Tubby menu rises by the item's exp, and a second make adds none.
+  - [ ] **In-game:** needs stage 2's `FurnitureMakeHelpReq` sender: a friend helps a running
+    craft while the owner is offline; after the owner logs in the craft is sped up once, and the
+    craft screen lists the friend's help at the time it was given.
 - `home_world.rs`: Home requests run in the home world with the requester's player side:
   `HomeUpdateArrangementInfoReq` (052's `check_update` with the owner's furniture, avatars,
   suites and open state, then `apply`), `HomeChangeModuleReq`, `HomePlantSeedReq` (the seeds as
   a cost), `HomeSceneInitFinishReq` (the owner's reward events, then 052's after-init notifies),
   `HomeLimitedShopGoodsListReq` and `HomeLimitedShopBuyGoodsReq` (watcher
-  `HomeLimitedShopBuy` for a buy in another's home); `HomeBasicInfoNotify` and the comfort
-  notify on entering a home scene (the owner's unlocks and friend option copied first) and
-  after a room change.
+  `HomeLimitedShopBuy` for a buy in another's home); 052's `HomeBasicInfoNotify` and the comfort
+  notify on a player's first home scene of the world (the owner's unlocks, friend option and,
+  for a home without a realm, `first_module` applied first) and after a room change.
   - [ ] **In-game:** with home hosting (033), enter edit mode, place an owned furnishing, save;
     the save succeeds, and placing one more than owned is refused.
   - [ ] **In-game:** with home hosting (033), enter the realm; the trust rank, realm and

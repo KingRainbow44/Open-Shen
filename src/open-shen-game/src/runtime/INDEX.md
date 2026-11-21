@@ -14,7 +14,7 @@ packets to it, dispatch, settle and the flush back to the gates.
   test on the root `Cargo.toml`.
 - `directory.rs`: `WorldKey`, `WorldTaskId`, `WorldHandle` (`try_packet`, `run`, `shutdown`,
   `finished`), `WorldDirectory` (`get_or_start`), `RuntimeEnv`, `WorldError`, `InboundError`,
-  `PendingHomeCalls` (calls for an unloaded home, in memory).
+  `PendingHomeCalls` (the latest call per `HomeFact` for an unloaded home, in memory).
 - `dispatch.rs`: `WorldTask::dispatch`: player lookup, base decode, handler, settle, the response
   pushed behind everything the request caused.
 - `flush.rs`: `resolve` (recipient to attached uids, `Scene` through `players_in_scene`), `group`

@@ -14,14 +14,15 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
 - `src/arrangement.rs`: `SceneArrangement`, `BlockArrangement`, `Furniture` and the placed npc,
   animal, field, suite and group shapes; client and default-save conversions, `arrange_counts`,
   and `apply` (store, room change on a new main house, plant and frame sync, shop refresh,
-  respawn, `HomeArrangementChanged`).
+  respawn, `HomeArrangementChanged` for the scene, and on a new house the old and new room).
   - [ ] **In-game:** swap the main house for another house piece and save; walking through its
     door loads the new house's interior with its default furniture.
 - `src/comfort.rs`: `block_comfort`, `scene_comfort`, `module_comfort` (area max, doors and stairs
   once, the level's comfort limit), `info_notify` (`HomeComfortInfoNotify`).
   - [ ] **In-game:** place several copies of one piece and some doors in a realm; the adeptal
     energy the client shows equals the server's module comfort.
-- `src/edit.rs`: `EditState`, `change_edit_mode` with the pre-change notify, `enter_finish`,
+- `src/edit.rs`: `EditState`, `change_edit_mode` with the pre-change, basic and comfort
+  notifies, `enter_finish`,
   `check_update` (cooldowns from `CONST_VALUE_HOME_CD_LIMIT`, then `validate`).
   - [ ] **In-game:** enter edit mode, place a furniture piece from inventory, save and leave edit
     mode; the piece stays after leaving and re-entering the realm, and the trust rank screen
@@ -53,7 +54,8 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
   - [ ] **In-game:** with a friend visiting, the friend tries to harvest a ripe crop; the client
     offers no gather, or the server refuses it, and the owner can still harvest it.
 - `src/root.rs`: The home root (`HomeLevel`, `HomeOwnerCard`, `HomeUnlocks`, `HomeClock`),
-  `spawn_root`, `level_up`, `add_home_exp`, `restore_home`.
+  `spawn_root`, `level_up`, `add_home_exp` (`HomeBasicInfoNotify` to the home on a change),
+  `basic_info` and `notify_basic_info`, `restore_home`.
   - [ ] **In-game:** place a furnishing never placed before and save; the trust rank exp on the
     realm screen does not change (the official server adds none for a placement).
 - `src/scenes.rs`: `LiveScenes`, `spawn_live` (the shop's merchant check first), `jump`,

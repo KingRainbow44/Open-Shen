@@ -361,7 +361,9 @@ removed merchant spot rolls again), respawn implied entities (`spawn.rs`) and gr
 scene if live, move plant fields by guid (crops keep their timers), drop fields whose guid
 vanished (their crops are lost, as officially), size a new field's sub fields from its
 `fieldSlotNum`, then emit `HomeArrangementChanged` (`furniture_counts` from the exterior's and
-the current room's `arrange_counts`) and, when it changed, `HomeComfortChanged`.
+the current room's `arrange_counts`) and, when it changed, `HomeComfortChanged`. A new main house
+also emits `HomeArrangementChanged` for the old room, with no suites, and for the new room, so
+075's snapshot keeps no suite of a room that is gone.
 
 ### Comfort (`comfort.rs`)
 
@@ -601,6 +603,9 @@ Editing --HomeUpdateArrangementInfoReq (seam)--> Editing
 Editing --HomeChangeEditModeReq(false)--> Normal  respawn implied entities, HomeBasicInfoNotify
 ```
 
+Both changes send the owner `HomeBasicInfoNotify` and `HomeComfortInfoNotify` after
+`HomePreChangeEditModeNotify`, as official `Home::changeEditMode`.
+
 Refusals: visitors present `HOME_HAS_GUEST`; not owner `HOME_PLAYER_NOT_IN_SELF_HOME_WORLD`;
 entering edit mode within the edit-mode cooldown `HOME_EDIT_MODE_CD` (official
 `Home::isInEditModeCD`); an update outside `Editing` `HOME_NOT_IN_EDIT_MODE`; two updates within
@@ -719,9 +724,11 @@ is sent by 033 and 075 on 033's `EnterHomeFailed`. Sent here: `HomeComfortInfoNo
 `HomeMarkPointNotify`, `HomePreChangeEditModeNotify`, `HomeChangeBgmNotify`, `HomePlantInfoNotify`,
 `HomePlantFieldNotify`, `HomeFishFarmingInfoNotify`, `HomeScenePointFishFarmingInfoNotify`,
 `HomePictureFrameInfoNotify`, `HomeCustomFurnitureInfoNotify`, `OtherPlayerEnterHomeNotify`,
-`PlayerQuitFromHomeNotify`, home gallery settle notifies. `HomeBasicInfoNotify` mixes both sides
-(module, room, edit mode, level and exp, owner card, limited shop info here), so the seam
-composes it.
+`PlayerQuitFromHomeNotify`, home gallery settle notifies, and `HomeBasicInfoNotify`
+(`root::notify_basic_info`, official `Home::notifyHomeBasicInfo`: module, room, edit mode, level
+and exp, owner card, limited shop info, every input a home world component). `add_home_exp` sends
+it to everyone in the home when the exp or level changes, as official `HomeBasicComp::addExp` and
+`levelUp`; the seam sends it on entry and after a room change.
 
 Orderings (official `Home::notifyAllDataToPlayer` then `notifyHomeDataAftereSceneInitFinish`): on
 entering a home scene, `HomeBasicInfoNotify`, `HomeComfortInfoNotify`, the limited shop info
@@ -1028,3 +1035,7 @@ None.
   `HomeBasicInfoNotify` and merchant answers, and `notify_field` is public for the sow
   transaction. `HomeUnlocks` is not saved, so the seam copies the owner's unlocks again when the
   owner enters a home scene.
+- [11-21-2026] (14:21:29) 075's second review fixes on `feat/feature-home`: a new main house
+  emits `HomeArrangementChanged` for the emptied old room and the new room too;
+  `root::basic_info` and `notify_basic_info` moved here from the seam, sent by `add_home_exp` to
+  the whole home and by `change_edit_mode` to the owner with the comfort info.

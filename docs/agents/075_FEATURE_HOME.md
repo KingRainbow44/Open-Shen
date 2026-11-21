@@ -197,6 +197,10 @@ spawn.
 - `HomeResourceTakeHomeCoinReq` (official `onTakeHomeCoin`): the whole store or nothing, as
   `checkAddItem` refuses a partial grant; an empty store is `FAIL`. Watcher `HOME_COIN` counts
   every realm currency obtained, from any grant.
+- The realm currency wallet cap is official (human ruling, 11-21-2026): 3.4
+  `PlayerItemComp::checkAddHomeCoin` refuses only a `u32` overflow (`HOME_COIN_EXCEED_LIMIT`), and
+  the 7.2 row of item 204 has no `stackLimit`. player-core's grant (`currency_room`) already
+  enforces it, so this crate adds no cap.
 - `HomeResourceTakeFetterExpReq` (official `onTakeFetterExp`): takes the whole store and gives
   every avatar in `HomeSnapshot.deployed` the full amount (`fetter::add_exp_for`, official
   `addAvatarsFetter`); with nobody deployed the store is taken and lost, as official. Watcher
@@ -309,7 +313,8 @@ pub struct RewardEvent { pub event_id: u32, pub random_position: u32, pub guid: 
   `updateAllRewardEventIdMap`): on each layout change, every unfinished row whose avatar is
   deployed and whose `furnitureSuitID` is a placed summon suite of the current realm enters
   `pending` by its `order`, with the placed suite's guid (official
-  `getSuiteGuidCanSummonAvatar`); entries that can no longer pay drop (agent), and
+  `getSuiteGuidCanSummonAvatar`); entries that can no longer pay drop (agent), a kept entry
+  takes its suite's current guid (official rebuilds the map on each update), and
   `HomeAvatarRewardEventNotify` follows a change. Official `isEventCanReward` also checks two
   conditions from server-only event columns (`079#home-reward-event-conditions`); they are not
   checked. `HomeAvatarRewardEventGetReq` (official `getEventReward`) pays the head event only,
@@ -338,6 +343,7 @@ pub struct HomeSnapshot {
     pub trust_level: u32,                               // HomeBasicCompSnapshotBin: 052's HomeLevel
     pub deployed: Vec<AvatarId>,                        // companions placed in the current realm
     pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,     // summon suites by scene: id, guid
+    pub furniture_counts: BTreeMap<ItemId, u32>,        // the current module's placed furniture
 }
 
 /// Plain values 032 copies out of 052's `HomeArrangementChanged`; 052's type is never named.
@@ -346,6 +352,7 @@ pub struct ArrangementFacts {
     pub scene: SceneId,
     pub deployed: Vec<AvatarId>,
     pub suites: Vec<(u32, u32)>,                        // suite id, guid
+    pub furniture_counts: BTreeMap<ItemId, u32>,        // across the module's scenes
 }
 pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts);
 /// Every module of 052's `HomeComfortChanged`.
@@ -359,8 +366,11 @@ reason: currency accrual and companion events must work while the owner is outsi
 Written only through `on_arrangement`, `on_comfort` and `on_level`, which 032 calls from its
 routes of 052's `HomeArrangementChanged`, `HomeComfortChanged` and `HomeLevelChanged`. 052
 announces the current module's live scenes and its comfort when a module is chosen or changed,
-so `cur_module`, `deployed` and `suites` follow a realm change. Each call accrues at the old rate
-or cap first; `on_arrangement` reruns the reward check, a level up reports watcher `HOME_LEVEL`.
+so `cur_module`, `deployed` and `suites` follow a realm change; a new main house announces the
+emptied old room and the new room, so no suite of a removed room is kept. Each call accrues at
+the old rate or cap first; `on_arrangement` stores `furniture_counts`, sends
+`FurnitureCurModuleArrangeCountNotify` (official `sendFurnitureCurModuleArrangeCountNotify` after
+an arrangement update) and reruns the reward check; a level up reports watcher `HOME_LEVEL`.
 
 ### Blueprints (`blueprint.rs`, stage 2)
 
@@ -454,11 +464,12 @@ home (below). Until 033 builds the `EnterHome` executor nothing answers past ste
 
 Events published here, routed by the seam into the owner's loaded home world, or queued in the
 game's `RuntimeEnv::home_pending` and run after the home is next restored (`seam::home::
-apply_pending`, which 033's `start_home` calls; the queue is in memory, so a restart drops it):
-`HomeCreated { uid, module }`, `FriendEnterHomeOptionChanged { owner, option }`,
-`HomeUnlocksChanged { uid, modules, suites, bgms }`. The owner entering a home scene copies the
-unlocks and the friend option from its player side again, so a restored home that missed them
-has them while the owner is in. The intent `AddHomeExp` runs only in a loaded home world
+apply_pending`, which 033's `start_home` calls; the queue keeps only the latest call per owner
+and fact, in memory, so a restart drops it): `HomeCreated { uid, module }`,
+`FriendEnterHomeOptionChanged { owner, option }`, `HomeUnlocksChanged { uid, modules, suites,
+bgms }`. The owner's first home scene of a world copies the unlocks and the friend option from
+its player side again, and chooses `first_module` when the home has no current module, so a
+restored home that missed them has them while the owner is in. The intent `AddHomeExp` runs only in a loaded home world
 (dropped with `warn!` otherwise, as above). Events consumed from 052, as plain calls from 032's
 routes: `HomeArrangementChanged` and `HomeComfortChanged` (`snapshot::on_arrangement`,
 `on_comfort`), `HomeLevelChanged` (`snapshot::on_level`), `HomeShopRefreshed`
@@ -485,7 +496,7 @@ message HomeCompBin {
 message AccrualBin { uint32 stored = 1; fixed32 last_secs = 2; bool started = 3; }
 message HomeSnapshotBin { uint32 cur_module = 1; reserved 2; uint32 trust_level = 3;
   repeated uint32 deployed = 4; repeated SceneSuitesBin suites = 5;
-  map<uint32, uint32> module_comfort = 6; }
+  map<uint32, uint32> module_comfort = 6; map<uint32, uint32> furniture_counts = 7; }
 message SceneSuitesBin { uint32 scene = 1; reserved 2; repeated SuiteBin summon_suites = 3; }
 message SuiteBin { uint32 suite_id = 1; uint32 guid = 2; }
 ```
@@ -499,10 +510,12 @@ aggregate's own parts (`HomeDataBin`: scenes, furniture, plants, fish, trust ran
 the limited shop's goods) are 052's, under the `Home` scope (015).
 
 Offline op: `OfflineOp.furniture_make_help = 3` and `OfflineOpKind::FurnitureMakeHelp = 3`
-(`FurnitureMakeHelp { uint32 helper_uid = 1; string helper_name = 2; uint32 helper_icon = 3; }`
-in the transport crate's `offline_op.proto`), the number 015's oneof registry holds for it (1
-`GrantItems`, 2 `GcgSettle` from 074); the game's handler (`seam::home::on_furniture_help`)
-calls `make::apply_help` with the apply time.
+(`FurnitureMakeHelp { uint32 helper_uid = 1; string helper_name = 2; uint32 helper_icon = 3;
+fixed32 time_secs = 4; }` in the transport crate's `offline_op.proto`), the number 015's oneof
+registry holds for it (1 `GrantItems`, 2 `GcgSettle` from 074); the game's handler
+(`seam::home::on_furniture_help`) calls `make::apply_help` with the help's own time (the apply
+time when it is 0), and accelerates from the apply time, as official
+`FurnitureMake::onOfflineOpExec`.
 
 ## Events and intents
 
@@ -539,11 +552,18 @@ a player-side refusal; 033 sends every other `TryEnterHomeRsp`). `on_notify` wit
 home world crossings (above).
 
 Login burst (031, `login_notify` at rank 5300), in this order: `PlayerHomeCompInfoNotify`,
-`UnlockedFurnitureFormulaDataNotify`, `UnlockedFurnitureSuiteDataNotify`,
+`FurnitureCurModuleArrangeCountNotify` (from the snapshot), `UnlockedFurnitureFormulaDataNotify`, `UnlockedFurnitureSuiteDataNotify`,
 `HomeAllUnlockedBgmIdListNotify`, `HomeResourceNotify`, `FurnitureMakeRsp`-shaped slot state through
 `FunitureMakeMakeInfoChangeNotify`, `HomeAvatarTalkFinishInfoNotify`, `HomeAvatarRewardEventNotify`
 (pending ones). `HomeBlueprintInfoNotify` goes in 052's after-init order (blueprint info).
-`HomeBasicInfoNotify` is composed by the seam (052); the rest of `cmd_home.proto` is 052's.
+`HomeBasicInfoNotify` is 052's; the rest of `cmd_home.proto` is 052's too. Not built: official
+`PlayerHomeComp::notifyAllData` also sends `sendHomeBasicInfoNotify` and
+`sendHomeComfortInfoNotify` (`player_home_comp.cpp`) when the player is not in a home world,
+built from `HomeSnapshotBin` (current module, room scene, level and exp, the current module's
+block and room comfort) and `LimitedShop::fillShopInfo` (the owner copy's merchant times and
+pose). The snapshot holds none of the room scene, exp, block comfort or merchant pose yet, so
+outside the home the 7.2 client gets no trust rank, realm or merchant times at login; a
+follow-up adds them to `HomeSnapshot` from 052's events and sends both.
 
 ## Data
 
@@ -568,29 +588,73 @@ The shop tables (`HomeWorldLimitShopExcelConfigData`, `HomeWorldLeastShopExcelCo
 Unit tests:
 
 - `unlock.rs`: `choosing_a_non_free_module_first_is_refused`,
-  `choosing_the_first_module_creates_the_home_once`, `a_module_unlock_item_adds_the_module`.
-- `trust.rs`: `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`,
-  `the_first_make_of_an_item_pushes_add_home_exp`.
+  `choosing_the_first_module_creates_the_home_once`,
+  `a_second_free_module_needs_a_trust_rank_with_room_for_it`,
+  `choosing_before_the_entry_open_state_is_refused`, `a_module_unlock_item_adds_the_module`,
+  `formula_suite_and_bgm_items_unlock_by_their_param`,
+  `a_module_is_seen_once_and_only_when_unlocked`,
+  `the_friend_option_needs_the_home_and_announces_a_change`.
+- `trust.rs`: `a_level_reward_is_taken_once`, `an_unreached_level_reward_is_refused`.
 - `resource.rs`: `accrual_counts_only_whole_intervals`, `accrual_stops_at_the_store_cap`,
-  `time_spent_full_is_not_banked`, `a_rate_change_applies_the_old_rate_up_to_now`,
-  `taking_coin_leaves_what_does_not_fit_stored`.
+  `time_spent_full_is_not_banked`, `an_unstarted_store_never_accrues`,
+  `a_rate_change_applies_the_old_rate_up_to_now`,
+  `opening_the_pot_seeds_the_jar_with_the_base_value`,
+  `taking_coin_grants_the_whole_store_and_empties_it`,
+  `obtained_realm_currency_moves_the_home_coin_watcher`,
+  `taking_coin_before_the_pot_opens_is_refused`,
+  `taking_fetter_exp_gives_each_deployed_companion_the_whole_store`,
+  `taking_fetter_exp_with_nobody_deployed_loses_the_store`,
+  `a_pot_opened_without_its_jar_starts_it_on_spawn`, `a_refresh_already_due_arms_no_timer`.
 - `make.rs`: `a_slot_finishes_at_begin_plus_duration_minus_acceleration`,
-  `taking_an_unfinished_slot_without_fast_finish_is_refused`,
-  `fast_finish_pays_the_accelerate_item`, `only_the_first_make_of_an_item_grants_trust_exp`,
   `max_slots_reads_the_level_rows_slot_count`, `max_slots_falls_back_to_config_without_the_name`,
-  `help_acceleration_is_capped_per_slot`, `a_friend_can_help_once_per_day`.
+  `starting_pays_the_materials_and_fills_a_slot`, `starting_outside_the_own_home_is_refused`,
+  `starting_needs_the_formula_and_a_free_slot`,
+  `taking_an_unfinished_slot_without_fast_finish_is_refused`,
+  `a_finished_slot_grants_the_furniture_and_frees_the_slot`,
+  `fast_finish_pays_the_accelerate_item`, `fast_finishing_a_finished_slot_is_refused`,
+  `a_wrong_make_id_for_the_index_is_refused`, `only_the_first_make_of_an_item_grants_trust_exp`,
+  `a_returner_gets_half_the_materials_back_on_matching_furniture`,
+  `cancelling_refunds_every_material`,
+  `cancelling_into_a_full_stack_is_refused_and_keeps_the_slot`,
+  `a_new_day_keeps_the_friends_who_helped`, `help_acceleration_is_capped_per_slot`.
+- `return_share.rs`: `the_talent_reads_probability_categories_and_ratio`,
+  `a_share_below_one_unit_still_returns_one`.
 - `shop.rs`: `a_refresh_stores_the_merchant_spots_for_the_owner`.
 - `companion.rs`: `a_talk_of_an_undeployed_avatar_is_refused`,
-  `a_reward_event_appears_when_its_suite_holds_the_avatar`, `a_reward_event_pays_once`.
+  `a_reward_event_appears_when_its_suite_holds_the_avatar`, `a_reward_event_pays_once`,
+  `only_the_head_event_pays`, `a_pending_event_follows_its_suite_to_a_new_guid`,
+  `removing_the_suite_drops_its_pending_events`.
+- `wood.rs`: `an_exchange_pays_cost_per_lot_and_grants_gain_per_lot`,
+  `exchange_refusals_follow_the_official_order`.
+- `enter.rs`: `entering_needs_the_entry_open_state_and_a_chosen_realm`,
+  `a_friends_home_needs_the_pot_open_state_too`, `entering_the_home_already_stood_in_is_refused`.
 - `snapshot.rs`: `arrangement_facts_replace_the_deployed_avatars`,
-  `a_comfort_change_accrues_at_the_old_rate_first`,
-  `a_level_change_accrues_at_the_old_cap_first`.
-- `blueprint.rs`: `creating_into_a_filled_slot_is_refused`,
+  `arrangement_facts_send_the_realms_furniture_counts`,
+  `another_realm_drops_the_old_realms_suites`, `a_comfort_change_accrues_at_the_old_rate_first`,
+  `the_rates_follow_the_most_comfortable_realm`, `a_level_change_accrues_at_the_old_cap_first`.
+- `watchers.rs`: `counts_follow_the_unlocked_total`,
+  `a_level_counts_once_it_reaches_the_watchers_level`,
+  `coin_adds_its_count_and_crafts_add_one_each`,
+  `a_talk_moves_the_all_watcher_and_only_its_own_avatars_watcher`.
+- `blueprint.rs` (stage 2): `creating_into_a_filled_slot_is_refused`,
   `a_slot_id_outside_the_slot_table_is_refused`,
   `a_publish_reply_fills_the_slot_with_its_share_code`,
   `a_lookup_of_an_unknown_code_answers_not_exist`.
-- `persist.rs`: `home_state_round_trips`. The game's `seam/home.rs`:
-  `the_help_offline_op_applies_once`, `the_furniture_help_kind_is_three`.
+- `persist.rs`: `home_state_round_trips`, `an_empty_save_loads_as_no_home`; `proto.rs`:
+  `schema_matches_the_lock_file`; `lib.rs`: `the_burst_rank_matches_the_game_table`;
+  `tests/pack.rs` (real pack): `the_home_open_states_exist_in_7_2`,
+  `every_trust_rank_names_its_craft_slot_count`,
+  `the_currency_and_craft_constants_have_their_slots`.
+- The game's `seam/home.rs`: `a_fact_sent_while_the_home_is_unloaded_reaches_the_restored_home`,
+  `a_fact_changed_twice_while_the_home_is_unloaded_is_kept_once`,
+  `add_home_exp_without_a_loaded_home_is_dropped`,
+  `home_level_changed_reaches_the_owner_in_another_world`, `the_furniture_help_kind_is_three`,
+  `the_help_offline_op_applies_once`. `seam/home_world.rs`:
+  `a_move_between_home_scenes_sends_no_second_basic_info`,
+  `the_owner_entering_a_home_without_a_realm_gets_the_first_one` (real pack),
+  `a_limited_shop_buy_past_the_buy_limit_is_refused_and_charges_nothing`,
+  `a_limited_shop_buy_reports_the_watcher_for_the_buyer`,
+  `an_arrangement_update_needs_the_owners_furniture_then_applies` (real pack).
 
 In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 
@@ -743,3 +807,13 @@ None.
   "the wood exchange has no limit" (official has one, its data is server-side; none is enforced
   until recovered). New agent picks: a help's record time is its apply time; the merchant info in
   `HomeBasicInfoNotify` comes from 052's own shop (`shop::shop_info`), not the owner's copy.
+- [11-21-2026] (14:21:29) Second review fixes on `feat/feature-home`: a kept reward event takes
+  its suite's current guid; the snapshot keeps `furniture_counts` (`HomeSnapshotBin` field 7) and
+  sends `FurnitureCurModuleArrangeCountNotify` on each arrangement and in the login burst after
+  the comp info; the help offline op carries its time (`time_secs`, field 4), recorded as
+  official `onOfflineOpExec` does, so the agent pick "a help's record time is its apply time" is
+  dropped; the seam's pending facts keep the latest per owner and fact, and the owner's first
+  home scene chooses `first_module` when the home has none; 052 sends `HomeBasicInfoNotify`.
+  Realm currency's cap is official `checkAddHomeCoin` (human ruling), already in player-core, so
+  the excel-cap pick and its follow-up are dropped. Not built: the basic and comfort notifies at
+  login outside the home (Packets above). The Tests list names the current tests.

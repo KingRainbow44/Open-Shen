@@ -17,6 +17,8 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
   `HomeAvatarRewardEventGetReq`, the notifies (`notify_event_data` for the home's scene init).
   - [ ] **In-game:** place a companion in a suite named by one of their events; the reward icon
     appears and claiming grants it once.
+  - [ ] **In-game:** with a reward icon showing, move its suite and save; the icon shows on the
+    moved suite.
   - [ ] **In-game:** talk to a placed companion, relog; the talk stays finished.
 - `src/enter.rs`: `EnterHome`, `EnterTarget`, `TryEnterHomeReq`'s player-side checks; a refusal
   is answered here, anything else is the game's.
@@ -42,7 +44,9 @@ wood exchange, the merchant's owner copy and the entry checks. The home world it
 - `src/return_share.rs`: The furniture return talent's parser and material share.
 - `src/shop.rs`: `LimitedShopInfo`, `DjinnSpot`, `on_refreshed`.
 - `src/snapshot.rs`: `HomeSnapshot`, `ArrangementFacts`, `on_arrangement`, `on_comfort`,
-  `on_level`.
+  `on_level`, `FurnitureCurModuleArrangeCountNotify` from the snapshot's furniture counts.
+  - [ ] **In-game:** with home hosting (033), place a furnishing in the realm and save, then log
+    in again outside the home; the furnishing inventory shows that piece as placed.
 - `src/testing.rs`: Test-only `Harness` over a hand-built home pack.
 - `src/trust.rs`: `TrustRewards`, `AddHomeExp`, `HomeExpReason`, `take_level_reward` (built,
   unregistered: 7.2 has no command id for its request).
