@@ -75,6 +75,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   are built on fixtures and take recovered scripts through `PatternScripts`, keyed by pattern id.
 - [11-21-2026] (04:27:22) The match punish daily recover entry counts force quits of a matched
   play, as official only bans those (071, `feat/feature-match`).
+- [11-21-2026] (13:24:58) The gadget controllers entry records the overlay in the 7.2.0-next
+  pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
 
 ## Entries
 
@@ -172,10 +174,14 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   `open-shen-script-world-gadget`, the pack's `Scripts/Gadget/`).
 - **Missing:** the official `GadgetExcelConfig::server_script` column, which names each gadget's
   controller script, and every controller script new after the 7.1-era set (the pack has 117).
-  The optional `Server/GadgetController.json` overlay is not in the 7.2.0 pack, so no gadget has
-  a controller: `ExecuteGadgetLua` and `ServerLuaCall` ability actions find nothing and drop the
-  event. Monster controller `OnDie` is skipped the same way; 11 monster rows set `serverScript`,
-  and `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice` are missing from the pack.
+  The 7.2.0-next pack carries the fan-made `Server/GadgetController.json` overlay (2,121 rows,
+  AstaPS-Resource `Server/GadgetMapping.json`, which CustomGCResources matches but for two rows).
+  Every elemental monument (70900007 to 70900009, 70900039, 70900049 to 70900064, 70330400 to
+  70330405, 70360032 to 70360038) has the controller of its element there. Post-3.4 tablets have
+  no row: 70292148 to 70292150 and 70292156 (`*Tablet_FollowMove`) and 73176102
+  (`IceTablet_WithSnow`); only 70292149 is placed in 7.2 (group 133116048, which has no
+  trigger). Monster controller `OnDie` is skipped; 11 monster rows set `serverScript`, and
+  `Test_Mole_MoraDrop` and `SubFieldDrop_Mimik_Ice` are missing from the pack.
 - **Why server-side:** the 7.2 `GadgetExcelConfigData` and `ConfigGadget` carry only client
   script hashes; official reads `server_script` from its own excel and the Lua from its own
   gadget folder.
@@ -196,7 +202,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   the gadget left alone long enough).
 - **Recoverable:** partial: the mapping for gadgets that reuse a known controller; new
   controllers are guess only.
-- **Recorded:** `[11-19-2026]` plan 079 sweep.
+- **Recorded:** `[11-19-2026]` plan 079 sweep; `[11-21-2026]` monument rows checked
+  (`fix/script-world-gadget-element-monuments`).
 
 ### Vision level grid widths and ranges
 

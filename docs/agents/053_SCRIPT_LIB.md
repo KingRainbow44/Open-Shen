@@ -2645,3 +2645,27 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `warn!` (throttled) on an invalid type or state; the blossom schedule test enters the owner
   into the scene and asserts the notify reaches it. The dropped `context.uid` of the score update
   is an open 051 task; the gallery 9001 in-game check names only what is bound.
+- [11-21-2026] (13:14:46) Design for `OnBeHurt` (`fix/script-world-gadget-element-monuments`):
+  elemental monuments (`FireController.lua` and kin) only react in `OnBeHurt`, which nothing
+  ran. World-combat's `take_hit` queues every hit official `doHurt` sees, zero damage included:
+  `Apply` at any damage, `NoDamage::Guarded` and `DefenderDead` on a defender not
+  `LifeState::Dead` (lock-HP and prop-less gadgets). `apply_pending_hits` skips a dead
+  defender, applies damage only when above 0 on a living one, then emits `CreatureHurt`
+  (`target`, `attacker_uid`, `element`). Script-world-gadget subscribes and runs official
+  `Gadget::doHurt`'s `OnBeHurt(context, element_type, strike_type, is_host)` with the group in
+  the context, `strike_type` 0 (no server attack property kept) and `is_host` true when the
+  attacker's player owns the world. Lua gets `CallArg` (`Int`, `Bool`) so `is_host` reaches it
+  as a boolean. Tests: world-combat (a lock-HP gadget hit is hurt without damage, a dead one is
+  not), lua (a boolean argument), script-world-gadget (the probe's `OnBeHurt`, the pack's
+  `FireController.lua` lighting on Pyro only, the pack's monument rows). In-game: group
+  133001146.
+- [11-21-2026] (13:25:11) `OnBeHurt` built as designed above: `on_creature_hurt` in
+  `controller.rs`, Lua's `CallArg` through `call_with_args`, `call_gadget` and
+  `call_gadget_in_call`. Tests `a_call_with_args_passes_a_bool_as_a_lua_boolean`,
+  `a_hurt_gadget_runs_on_be_hurt_with_its_element_and_whether_the_host_hit_it`,
+  `the_pack_fire_controller_lights_its_monument_on_pyro_only` (the pack's script) and
+  `tests/pack.rs`, the first three seen failing first. Agent picks: `is_host` reads the
+  attacker's player (the decompile hides whose `getAncestryOwnerPlayer` it is; a scene gadget
+  has no player), the context carries no `uid` (official sets the attacker's), and a killing
+  hit's `OnBeHurt` comes after `OnDie`, so a despawned gadget skips it (official runs it first).
+  In-game check on group 133001146.
