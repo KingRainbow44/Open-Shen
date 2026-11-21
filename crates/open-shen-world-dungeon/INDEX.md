@@ -17,7 +17,7 @@ settle and its countdown.
   `slot_count`, the create, invite, reply, kick, leave, ready, changing-avatar and change-avatar
   handlers on base messages (only create and ready have 7.2 ids), the leave hooks on `LeftScene`
   of a world scene, leaving the world from any scene (`PlayerPhase::Leaving`), `on_disconnect`
-  (called from the game's reconnect hold) and the current avatar's `AvatarDied`; a leave that
+  (called from the game's leave on every disconnect) and the current avatar's `AvatarDied`; a leave that
   leaves the leader alone dismisses the team (a stand-in for the leave request 7.2 cannot send);
   `team_players` (official `enterDungeon`'s team checks; another dungeon's team is no team, and
   members gone from the world drop out) and `disband_entered`; `CandidateTeamChanged` for the

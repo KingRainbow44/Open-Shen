@@ -750,7 +750,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
     }
 }
 
-/// Official `onPlayerDisconnect`, from the reconnect hold: the player leaves the team at once.
+/// Official `onPlayerDisconnect`, from every disconnect, held or not: the player leaves at once.
 pub fn on_disconnect(world: &mut World, uid: Uid) {
     if is_member(world, uid) {
         let _ = player_leave(world, uid, Leave::Disconnect);

@@ -551,8 +551,8 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
 - `DungeonCandidateTeamKickReq { player_uid }`: leader only; the kicked member gets
   `DungeonCandidateTeamPlayerLeaveNotify`.
 - `DungeonCandidateTeamLeaveReq`, and a member who leaves the world scene, leaves the world from
-  any scene (`PlayerPhase::Leaving`), disconnects (`on_disconnect`, which the game calls from the
-  reconnect hold) or whose current avatar dies (`handlePlayerLeave`): the leader leaving dismisses
+  any scene (`PlayerPhase::Leaving`), disconnects (`on_disconnect`, which the game calls on every
+  disconnect, held or not) or whose current avatar dies (`handlePlayerLeave`): the leader leaving dismisses
   the team (`DungeonCandidateTeamDismissNotify`, `TPDR_DISCONNECT` on a disconnect), any other
   member leaves it (`DungeonCandidateTeamInfoNotify`, then `DungeonCandidateTeamPlayerLeaveNotify`,
   `TPLR_DISCONNECT` on a disconnect).
@@ -899,7 +899,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
   the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
-  hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's reconnect hold
+  hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's leave on a disconnect
   (`on_disconnect`) and 043's `AvatarDied` for the current avatar.
 - [ ] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
   periodic or crash-time save (official `PlayerSceneComp::toBin`); the seam has no pre-save hook.
