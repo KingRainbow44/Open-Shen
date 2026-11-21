@@ -8,9 +8,10 @@ use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::basic::props::{PlayerProp, prop};
 use open_shen_player_core::item::item_proto;
 use open_shen_proto::game::{
-    GetFriendShowAvatarInfoReq, GetFriendShowAvatarInfoRsp, PropValue, ShowAvatarInfo, ShowEquip,
-    UpdatePlayerShowAvatarListReq, UpdatePlayerShowAvatarListRsp, UpdatePlayerShowNameCardListReq,
-    UpdatePlayerShowNameCardListRsp, equip, item, prop_value, show_equip,
+    AvatarFetterInfo, GetFriendShowAvatarInfoReq, GetFriendShowAvatarInfoRsp, PropValue,
+    ShowAvatarInfo, ShowEquip, UpdatePlayerShowAvatarListReq, UpdatePlayerShowAvatarListRsp,
+    UpdatePlayerShowNameCardListReq, UpdatePlayerShowNameCardListRsp, equip, item, prop_value,
+    show_equip,
 };
 use open_shen_types::{AvatarId, ItemId, Retcode, Uid};
 use tracing::{debug, warn};
@@ -186,7 +187,10 @@ pub(crate) fn show_avatar_info(
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         equip_list: show_equips(world, avatar),
-        fetter_info: info.fetter_info,
+        fetter_info: info.fetter_info.map(|fetter| AvatarFetterInfo {
+            exp_level: fetter.exp_level,
+            ..AvatarFetterInfo::default()
+        }),
         costume_id: info.costume_id,
         ..ShowAvatarInfo::default()
     })
@@ -380,11 +384,17 @@ mod tests {
 
     #[test]
     fn a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina() {
-        let (world, player) = world_with_avatars(&[AMBER]);
+        let (mut world, player) = world_with_avatars(&[AMBER]);
+        let avatar = avatar::by_id(&world, player, AMBER).unwrap();
+        let fetter = avatar::AvatarFetter {
+            level: 4,
+            exp: 500,
+            rewarded: BTreeSet::from([2]),
+        };
+        world.entity_mut(avatar).insert(fetter);
 
         let info = show_avatar_info(&world, player, AMBER).unwrap();
 
-        let avatar = avatar::by_id(&world, player, AMBER).unwrap();
         let full = avatar::avatar_info(&world, avatar).unwrap();
         assert_eq!(info.avatar_id, AMBER.0);
         assert_eq!(info.skill_depot_id, full.skill_depot_id);
@@ -398,7 +408,11 @@ mod tests {
         };
         assert_eq!(equip.item_id, 11_101);
         assert!(matches!(equip.detail, Some(show_equip::Detail::Weapon(_))));
-        assert!(info.fetter_info.is_some());
+        let fetter = AvatarFetterInfo {
+            exp_level: 4,
+            ..AvatarFetterInfo::default()
+        };
+        assert_eq!(info.fetter_info, Some(fetter));
         assert_eq!(show_avatar_info(&world, player, KAEYA), None);
     }
 
