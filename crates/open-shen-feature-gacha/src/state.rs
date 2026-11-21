@@ -111,7 +111,11 @@ mod tests {
     fn a_refresh_drops_counters_of_rules_the_banner_lacks() {
         let mut record = record();
 
-        record.switch_schedule(1, &[rule(1, GuaranteeReset::Never)], GachaType::ActivityAvatar);
+        record.switch_schedule(
+            1,
+            &[rule(1, GuaranteeReset::Never)],
+            GachaType::ActivityAvatar,
+        );
 
         assert_eq!(record.pity.guarantees, BTreeMap::from([(1, 7)]));
     }

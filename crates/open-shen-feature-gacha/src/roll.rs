@@ -604,7 +604,10 @@ pub(crate) mod tests {
         roll(&fixture, &mut pity, &mut script);
         let won = roll(&fixture, &mut pity, &mut script);
 
-        assert_eq!((won.up, won.item_type), (UpResult::Won, GachaItemType::AvatarS4));
+        assert_eq!(
+            (won.up, won.item_type),
+            (UpResult::Won, GachaItemType::AvatarS4)
+        );
         let expected = BTreeMap::from([
             (GachaItemType::AvatarS5, 2),
             (GachaItemType::AvatarS4, 0),
@@ -826,14 +829,19 @@ pub(crate) mod tests {
 
     /// Share of pulls in percent that `counts` accepts, over a fixed-seed run.
     fn rate(fixture: &Fixture, pulls: u32, counts: impl Fn(&Pulled) -> bool) -> f64 {
-        let hits = run(fixture, pulls).iter().filter(|pulled| counts(pulled)).count();
+        let hits = run(fixture, pulls)
+            .iter()
+            .filter(|pulled| counts(pulled))
+            .count();
         hits as f64 * 100.0 / f64::from(pulls)
     }
 
     /// Share of five-stars that are `PROMO`, over a fixed-seed run.
     fn promo_share(fixture: &Fixture, pulls: u32) -> f64 {
         let pulled = run(fixture, pulls);
-        let fives = pulled.iter().filter(|pulled| pulled.item_type.rarity() == Rarity::S5);
+        let fives = pulled
+            .iter()
+            .filter(|pulled| pulled.item_type.rarity() == Rarity::S5);
         let (fives, promos) = fives.fold((0, 0), |(fives, promos), pulled| {
             (fives + 1, promos + u32::from(pulled.item == PROMO))
         });
