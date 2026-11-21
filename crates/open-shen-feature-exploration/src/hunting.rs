@@ -1118,12 +1118,27 @@ mod tests {
         let hunt = ongoing(&harness).unwrap();
         assert!(hunt.started);
         assert_eq!(hunt.destination, Some(HUNT_FINAL_GROUP));
-        assert!(HUNT_CLUE_GROUPS.contains(&hunt.loaded_group.unwrap()));
+        assert_eq!(hunt.loaded_group, Some(HUNT_CLUE_GROUPS[0]));
         assert_eq!(registered(&harness), [hunt.loaded_group.unwrap()]);
         let start = harness.sent_of::<HuntingStartNotify>();
         assert_eq!(start.len(), 1);
         assert!(!start[0].is_final);
         assert_eq!(start[0].fail_time, hunt.fail_at);
+    }
+
+    #[test]
+    fn a_clue_counts_only_ahead_between_half_the_radius_and_the_radius() {
+        let avatar = Some(Vec3::new(0.0, 0.0, 0.0));
+        let target = Some(Vec3::new(0.0, 0.0, 200.0));
+        let at = |x, z| Some(Vec3::new(x, 0.0, z));
+
+        assert!(in_sector_ring(avatar, target, at(0.0, 70.0), 100.0));
+        assert!(in_sector_ring(avatar, target, at(20.0, 70.0), 100.0));
+        assert!(!in_sector_ring(avatar, target, at(0.0, -70.0), 100.0));
+        assert!(!in_sector_ring(avatar, target, at(50.0, 50.0), 100.0));
+        assert!(!in_sector_ring(avatar, target, at(0.0, 40.0), 100.0));
+        assert!(!in_sector_ring(avatar, target, at(0.0, 110.0), 100.0));
+        assert!(!in_sector_ring(avatar, None, at(0.0, 70.0), 100.0));
     }
 
     #[test]
