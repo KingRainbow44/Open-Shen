@@ -49,6 +49,9 @@ pub(crate) const COND_DAY_ONE: u32 = 5_072_001;
 pub(crate) const COND_WATCHER: u32 = 5_072_002;
 /// Before day 3.
 pub(crate) const COND_EARLY: u32 = 5_072_003;
+/// `OTHER`'s: quest global var `VAR_KEY` equals 2.
+pub(crate) const COND_VAR: u32 = 5_073_001;
+pub(crate) const VAR_KEY: u32 = 9;
 pub(crate) const DUNGEON: DungeonId = DungeonId(4_501);
 pub(crate) const SCORE_100: u32 = 5_072_101;
 pub(crate) const SCORE_200: u32 = 5_072_102;
@@ -91,6 +94,7 @@ pub(crate) fn activity_tables() -> ActivityTables {
     let other = NewActivityRow {
         activity_id: OTHER,
         activity_type: TypeName::Known(NewActivityType::Dig),
+        cond_group: vec![COND_VAR],
         watchers: vec![OTHER_WATCHER],
         ..NewActivityRow::default()
     };
@@ -115,6 +119,13 @@ pub(crate) fn activity_tables() -> ActivityTables {
         cond(
             COND_EARLY,
             vec![cond_item(NewActivityCondType::DaysLess, &["3"])],
+        ),
+        cond(
+            COND_VAR,
+            vec![cond_item(
+                NewActivityCondType::QuestGlobalVarEqual,
+                &[&VAR_KEY.to_string(), "2"],
+            )],
         ),
     ];
     let disused = ActivityWatcherRow {

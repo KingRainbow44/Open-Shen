@@ -23,7 +23,7 @@ mod watcher;
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::event::PlayerEvent;
-use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_proto::Command;
 
 pub use calendar::{ActivityCalendar, ActivityEntry, RawActivityEntry, apply_calendar};
@@ -54,6 +54,7 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, lifecycle::on_login);
     r.on_event::<PlayerEvent>(lifecycle::on_player_event);
     r.on_event::<QuestStateChanged>(lifecycle::on_quest_state_changed);
+    r.on_event::<QuestGlobalVarChanged>(lifecycle::on_quest_global_var_changed);
     r.on_event(watcher::on_progressed);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);

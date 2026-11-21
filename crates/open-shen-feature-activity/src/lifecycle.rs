@@ -3,11 +3,11 @@
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::avatar::mirror;
 use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
-use open_shen_player_quest::event::QuestStateChanged;
+use open_shen_player_quest::event::{QuestGlobalVarChanged, QuestStateChanged};
 use open_shen_player_watcher::{self as watcher, WatcherConfig, WatcherId, WatcherKind};
 use open_shen_proto::game::{ActivityInfoNotify, ActivityScheduleInfoNotify};
 use open_shen_resources::ResourcePack;
-use open_shen_types::UnixMillis;
+use open_shen_types::{Uid, UnixMillis};
 
 use crate::calendar::{ActivityCalendar, ActivityEntry};
 use crate::cond::{Notify, eval_item, update_conds, update_record_conds, with_ctx};
@@ -277,7 +277,16 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
 }
 
 pub(crate) fn on_quest_state_changed(world: &mut World, event: &QuestStateChanged) {
-    let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
+    recheck(world, event.uid);
+}
+
+/// Official `onQuestGlobalVarUpdateEvent`: `QUEST_GLOBAL_VAR_EQUAL` conds read the var.
+pub(crate) fn on_quest_global_var_changed(world: &mut World, event: &QuestGlobalVarChanged) {
+    recheck(world, event.uid);
+}
+
+fn recheck(world: &mut World, uid: Uid) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
         return;
     };
 
@@ -318,6 +327,8 @@ mod tests {
     use open_shen_types::UnixMillis;
 
     use open_shen_player_core::event::emit_player;
+    use open_shen_player_quest::state::QuestBook;
+    use open_shen_player_quest::vars::set_global_var;
 
     use super::*;
     use crate::calendar::apply_calendar;
@@ -491,6 +502,24 @@ mod tests {
         harness.set_level(20);
 
         assert!(harness.record(OTHER).is_open());
+    }
+
+    #[test]
+    fn a_quest_global_var_change_meets_the_cond_reading_it() {
+        let mut harness = Harness::open(OTHER);
+        let player = harness.player;
+        harness.world.entity_mut(player).insert(QuestBook::default());
+
+        set_global_var(&mut harness.world, player, VAR_KEY, 2);
+        harness.settle();
+
+        assert_eq!(harness.record(OTHER).conds_in(CondState::Met), [COND_VAR]);
+        assert_eq!(
+            harness
+                .sent_of::<open_shen_proto::game::ActivityCondStateChangeNotify>()
+                .len(),
+            1
+        );
     }
 
     #[test]
