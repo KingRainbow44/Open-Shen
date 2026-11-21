@@ -172,6 +172,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   without the folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
+- `excel/hunting.rs`: 069's bounty rows: `HuntingRefreshRow`, `HuntingMonsterRow`,
+  `HuntingRegionRow`, `HuntingGroupRow` and their `HuntingDifficulty` (with its 3.4 code),
+  `HuntingPointType` and `HuntingPosType`.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
   the 7.2 associate list), `InferenceConclusionRow`, and `InferenceTables` with official's page,
   word, conclusion and parent lookups.

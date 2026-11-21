@@ -14,6 +14,7 @@ pub(crate) mod gadget;
 pub(crate) mod gallery;
 pub(crate) mod gcg;
 pub(crate) mod giving;
+pub(crate) mod hunting;
 pub(crate) mod inference;
 pub(crate) mod item;
 pub(crate) mod matching;

@@ -132,6 +132,10 @@ pub use excel::gcg::{
     GcgSkillTag, GcgTables, GcgWorldLevelRow,
 };
 pub use excel::giving::{GivingGroupRow, GivingMethod, GivingRow, GivingTables, GivingType};
+pub use excel::hunting::{
+    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingPosType,
+    HuntingRefreshRow, HuntingRegionRow,
+};
 pub use excel::inference::{
     InferenceAction, InferenceActionType, InferenceConclusionRow, InferencePageRow,
     InferenceTables, InferenceWordRow,

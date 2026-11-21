@@ -46,6 +46,9 @@ use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
 use crate::excel::gallery::GalleryRow;
+use crate::excel::hunting::{
+    HuntingGroupRow, HuntingMonsterRow, HuntingRefreshRow, HuntingRegionRow,
+};
 use crate::excel::item::{
     BuffRow, ConstValues, EquipAffixRow, FurnitureRow, MaterialRow, ReliquaryAffixRow,
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
@@ -188,6 +191,10 @@ const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigDat
 const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
+const HUNTING_GROUP_EXCEL: &str = "ExcelBinOutput/HuntingGroupInfoExcelConfigData.json";
+const HUNTING_MONSTER_EXCEL: &str = "ExcelBinOutput/HuntingMonsterExcelConfigData.json";
+const HUNTING_REFRESH_EXCEL: &str = "ExcelBinOutput/HuntingRefreshExcelConfigData.json";
+const HUNTING_REGION_EXCEL: &str = "ExcelBinOutput/HuntingRegionExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
 const OFFERING_OPEN_STATE_EXCEL: &str = "ExcelBinOutput/OfferingOpenStateConfigData.json";
 const OFFERING_VERSION_EXCEL: &str = "ExcelBinOutput/OfferingVersionExcelConfigData.json";
@@ -519,6 +526,10 @@ pub struct ExplorationTables {
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
+    pub hunting_groups: Table<HuntingGroupRow>,
+    pub hunting_monsters: Table<HuntingMonsterRow>,
+    pub hunting_refreshes: Table<HuntingRefreshRow>,
+    pub hunting_regions: Table<HuntingRegionRow>,
     pub reputation_cities: Table<ReputationCityRow>,
     /// Keyed by city and level.
     pub reputation_levels: Table<ReputationLevelRow>,
@@ -1223,6 +1234,10 @@ impl ExplorationTables {
             revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
+            hunting_groups: load.read_table(HUNTING_GROUP_EXCEL),
+            hunting_monsters: load.read_table(HUNTING_MONSTER_EXCEL),
+            hunting_refreshes: load.read_table(HUNTING_REFRESH_EXCEL),
+            hunting_regions: load.read_table(HUNTING_REGION_EXCEL),
             reputation_cities: load.read_table(REPUTATION_CITY_EXCEL),
             reputation_levels: load.read_table(REPUTATION_LEVEL_EXCEL),
             reputation_explores: load.read_table(REPUTATION_EXPLORE_EXCEL),
@@ -1253,6 +1268,10 @@ impl ExplorationTables {
             self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
+            self.hunting_groups.len(),
+            self.hunting_monsters.len(),
+            self.hunting_refreshes.len(),
+            self.hunting_regions.len(),
             self.reputation_cities.len(),
             self.reputation_levels.len(),
             self.reputation_explores.len(),

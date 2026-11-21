@@ -1,0 +1,5 @@
+[
+  {"groupId": 133000001, "pointType": "HUNTING_CLUE_MONSTER", "refIndex": [1001], "regionId": 101},
+  {"groupId": 133000002, "pointType": "HUNTING_CLUE_FINAL", "posType": "HUNTING_POS_GROUND",
+   "refIndex": [], "regionId": 101}
+]
