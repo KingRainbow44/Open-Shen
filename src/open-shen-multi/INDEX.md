@@ -62,9 +62,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
   the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
   snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
-  their `OfflineOpNotify` once the settles are stored in the snapshot, the unqueued ones kept
-  there, its delete once all are queued, linger and drop; its tests cover settles, push order,
-  restarts, coalesced and retried snapshot writes.
+  their `OfflineOpNotify` once the settles are stored in the snapshot (or its writes stopped or
+  kept failing), the unqueued ones kept there, its delete once all are queued, linger and drop;
+  its tests cover settles, push order, restarts, coalesced and retried snapshot writes.
   - [ ] **In-game:** once the game executors exist, finish an NPC duel with a win; after
     returning to the tavern the win is recorded (challenge list, experience), and a second login
     shows it once.
