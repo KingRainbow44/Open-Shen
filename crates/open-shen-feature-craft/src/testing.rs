@@ -15,8 +15,8 @@ use open_shen_resources::{
     AvatarRow, AvatarTables, CombineRow, CompoundBoostRow, CompoundRow, CompoundType,
     ConstValueRow, ConstValues, CookBonusRow, CookBonusType, CookFoodType, CookMethodType,
     CookRecipeRow, CountRange, CraftTables, DropEntry, DropRow, DropTables, ForgeRow,
-    ForgeUpdateRow, ItemTables, MaterialRow, OpenStateRow, ProudSkillRow, RecipeType, ResourcePack,
-    Table, WeaponRow, WeaponTables,
+    ForgeUpdateRow, ItemTables, ItemUse, ItemUseOp, MaterialRow, OpenStateRow, ProudSkillRow,
+    RecipeType, ResourcePack, Table, WeaponRow, WeaponTables,
 };
 use open_shen_types::{AvatarId, DropId, ItemCount, ItemId, ItemType, Uid, UnixMillis};
 
@@ -40,6 +40,10 @@ pub(crate) const ORE: ItemId = ItemId(9031);
 pub(crate) const ENHANCED_ORE: ItemId = ItemId(9032);
 /// The one item `DISH_DROP` gives, one per roll.
 pub(crate) const DROPPED_DISH: ItemId = ItemId(9015);
+/// Used up to unlock `LOCKED_RECIPE`, `LOCKED_FORGE` and `LOCKED_COMBINE`.
+pub(crate) const RECIPE_SCROLL: ItemId = ItemId(9041);
+pub(crate) const FORGE_FORMULA: ItemId = ItemId(9042);
+pub(crate) const COMBINE_FORMULA: ItemId = ItemId(9043);
 const BLADE: ItemId = ItemId(11901);
 
 pub(crate) const COOK: AvatarId = AvatarId(10000901);
@@ -73,6 +77,8 @@ pub(crate) const FORGE_POINT_COST: u32 = 100;
 pub(crate) const FORGE_DAY_LIMIT: u32 = 1000;
 /// Forged only at world levels 3 and up.
 pub(crate) const HIGH_FORGE: u32 = 902;
+/// Not shown by default, so only `FORGE_FORMULA` unlocks it.
+pub(crate) const LOCKED_FORGE: u32 = 903;
 pub(crate) const OPEN_STATE_FORGE: OpenStateId = OpenStateId(37);
 pub(crate) const OPEN_STATE_COMBINE: OpenStateId = OpenStateId(30);
 
@@ -81,6 +87,7 @@ pub(crate) const COMBINE: u32 = 901;
 pub(crate) const CONVERT: u32 = 902;
 /// A convert with a drop and no result item, as the 7.2 rows 51001 to 51005.
 pub(crate) const DROP_CONVERT: u32 = 903;
+pub(crate) const LOCKED_COMBINE: u32 = 904;
 
 pub(crate) const DISH_DROP: DropId = DropId(9901);
 
@@ -94,6 +101,18 @@ fn material(id: ItemId) -> MaterialRow {
         item_type: ItemType::Material,
         stack_limit: 9999,
         ..MaterialRow::default()
+    }
+}
+
+fn unlock_item(id: ItemId, use_op: ItemUseOp, unlocked: u32) -> MaterialRow {
+    let item_use = ItemUse {
+        use_op,
+        use_param: vec![unlocked.to_string()],
+    };
+    MaterialRow {
+        item_use: vec![item_use],
+        max_use_count: 1,
+        ..material(id)
     }
 }
 
@@ -192,9 +211,15 @@ fn item_tables() -> ItemTables {
         constant("CONST_VALUE_COMPOUND_BOOST_TIME_TOLERANCE", 1),
         constant("CONST_VALUE_FORGE_POINT_DAY_LIMIT", FORGE_DAY_LIMIT),
     ];
+    let mut materials: Vec<MaterialRow> = materials.map(material).into();
+    materials.extend([
+        unlock_item(RECIPE_SCROLL, ItemUseOp::UnlockCookRecipe, LOCKED_RECIPE),
+        unlock_item(FORGE_FORMULA, ItemUseOp::UnlockForge, LOCKED_FORGE),
+        unlock_item(COMBINE_FORMULA, ItemUseOp::UnlockCombine, LOCKED_COMBINE),
+    ]);
     ItemTables {
         const_values: ConstValues::from_rows("constants", constants).unwrap(),
-        materials: Table::from_rows("materials", materials.map(material).into()).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     }
 }
@@ -307,6 +332,10 @@ fn craft_tables() -> CraftTables {
     let forges = vec![
         forge(FORGE, (0..=8).collect()),
         forge(HIGH_FORGE, vec![3, 4]),
+        ForgeRow {
+            is_default_show: false,
+            ..forge(LOCKED_FORGE, (0..=8).collect())
+        },
     ];
     let combines = vec![
         combine(COMBINE, RecipeType::Combine),
@@ -315,6 +344,10 @@ fn craft_tables() -> CraftTables {
             result_item_id: ItemId(0),
             drop_id: DISH_DROP,
             ..combine(DROP_CONVERT, RecipeType::Convert)
+        },
+        CombineRow {
+            is_default_show: false,
+            ..combine(LOCKED_COMBINE, RecipeType::Combine)
         },
     ];
     CraftTables {
