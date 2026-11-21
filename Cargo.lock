@@ -3100,6 +3100,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-gcg-engine"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "open-shen-kcp"
 version = "0.1.0"
 dependencies = [

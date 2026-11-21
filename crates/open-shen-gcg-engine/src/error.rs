@@ -1,0 +1,58 @@
+use crate::ids::{CardGuid, CardId, Controller, RuleId, SkillId};
+use crate::phase::Phase;
+
+/// Why `Duel::new` refused a setup; nothing is created.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum SetupError {
+    #[error("seat {0:?}: deck has {1} cards, needs {2}")]
+    DeckSize(Controller, usize, usize),
+    #[error("seat {0:?}: deck has {1} characters, needs {2}")]
+    CharacterCount(Controller, usize, usize),
+    #[error("seat {0:?}: {1:?} appears {2} times, limit {3}")]
+    TooManyCopies(Controller, CardId, usize, usize),
+    #[error("seat {0:?}: unknown card {1:?}")]
+    UnknownCard(Controller, CardId),
+    #[error("seat {0:?}: cards not playable yet: {1:?}")]
+    Unplayable(Controller, Vec<CardId>),
+    #[error("unknown rule {0:?}")]
+    UnknownRule(RuleId),
+}
+
+/// An operation `apply` refused; the duel is unchanged and no pack was produced.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum OpError {
+    #[error("duel is over")]
+    Finished,
+    #[error("not this controller's operation")]
+    NotYourTurn,
+    #[error("operation not allowed in {0:?}")]
+    WrongPhase(Phase),
+    #[error("card {0:?} is not where the operation needs it")]
+    BadCard(CardGuid),
+    #[error("dice selection does not pay the cost")]
+    CannotPay,
+    #[error("die index {0} out of range")]
+    BadDie(u32),
+    #[error("skill {0:?} cannot be used now")]
+    SkillUnavailable(SkillId),
+    #[error("target is not valid for this card")]
+    BadTarget,
+    #[error("character is defeated")]
+    Defeated,
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum CatalogError {
+    #[error("card {0:?} references missing skill {1:?}")]
+    MissingSkill(CardId, SkillId),
+    #[error("reaction {0} references missing skill {1:?}")]
+    MissingReactionSkill(u32, SkillId),
+}
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum StoreError {
+    #[error("missing field {0}")]
+    Missing(&'static str),
+    #[error("{field} has invalid value {value}")]
+    Invalid { field: &'static str, value: u64 },
+}

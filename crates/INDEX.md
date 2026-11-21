@@ -34,6 +34,8 @@ in `src/`.
   the monthly rollover, team select, floor star chests, the record handbook.
 - `open-shen-feature-widget/`: Gadgets in the bag, player side: quick-use and attach-avatar
   slots, the 7.2 quick slot list, cooldown groups, use plans, anchor points, detectors, fireworks.
+- `open-shen-gcg-engine/`: The card duel (Genius Invokation) as a pure, deterministic state
+  machine: dice and costs, phases, operations, damage and reactions, the message log.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.
