@@ -129,10 +129,12 @@ Replay (037 snapshots rooms this way): a duel is a function of `(seed, DuelSetup
 operations)`, where the list holds every operation applied, timeout defaults and AI moves
 included. `tick` returns the default operations it applied and the AI's `decide` returns a plain
 `Operation`, so the host logs both, and a replay is `Duel::new`, `start`, then `apply` for each
-entry in order; it never re-runs a timer choice or the AI. `now` only places timer deadlines: it
-changes no rule state, no pack count and no message order, so a replay at the restore time
-reaches the same state and the same number of packs. An entry `apply` refuses during a replay
-fails the replay.
+entry in order; it never re-runs a timer choice or the AI. `now` only places timer deadlines and
+drains the bonus pools: it changes no rule state, so a replay at the restore time reaches the same
+state. The log holds no times, so a restored duel has every pool full again and fresh deadlines;
+with a nonzero `turn_ms` the packs match in number and order, while with `turn_ms` 0 a timer
+whose pool had run dry runs again, so its `OpTimer` messages can differ. An entry `apply` refuses
+during a replay fails the replay.
 
 A replay is only meaningful under the rules that logged it, so the catalog carries a rules
 fingerprint that 037 stores with each room; a room whose stored fingerprint differs from the
@@ -265,7 +267,8 @@ special phases entered from inside another and returned from; `Fin` is terminal.
 - Draw: the first side draws the rule's `firstDrawNum`, the other `secondDrawNum` (5 and 5 in
   7.2), then `Redraw` for both. A redraw returns the chosen cards, shuffles, and draws cards
   whose id was not returned first, as official `GCGActionRedraw` with `is_redraw_same` off.
-- OnStage: both choose an active character simultaneously.
+- OnStage: both choose an active character simultaneously. Once both are in, round 1 is
+  announced (`DuelDataChange`) before the dice, as official `GCGPhaseOnStage::onPhaseExit`.
 - Dice: roll 8 each (base, modified by effects), then `Reroll` with one reroll each.
 - PreMain: round-start triggers, `first` side then the other.
 - Main: `current` acts. Combat actions (attack, switch, pass) hand the turn to the other side
@@ -276,7 +279,9 @@ special phases entered from inside another and returned from; `Fin` is terminal.
   1, and as official `GCGPhaseEnd::onPhaseExit` the duel ends with `EndReason::RoundLimit` and no
   winner once the round reaches `CONST_VALUE_GCG_ROUND_LIMIT` (15), so after round 14's End.
 - Draws stop at the rule's `handCardLimit` (10 in 7.2): a card drawn into a full hand leaves
-  play and is listed in `MoveCard.failed`, as official `fail_guid_list`.
+  play and is listed in `MoveCard.failed`, as official `fail_guid_list`. As official
+  `GCGUtils::moveCard`, every drawn card, a burned one too, is first shown as a hand card
+  (`NewCard`, before the `MoveCard`), so its owner sees which card was lost and the opponent a back.
 - Die: when active characters are defeated and others live, every such side selects a new one at
   once (`Awaiting::DieSelect` holds the set, as official `GCGPhaseDie`); nothing else runs until
   all have.
@@ -290,7 +295,9 @@ what is left of a bonus pool, and time an operation takes past the base comes of
 pools are set on both sides as official `setTime` does: `startBonusTime` for the redraw and the
 opening choice, `rollBonusTime` for the reroll, `roundTime` for a round's actions and forced
 choices. A side still waiting after its operation (another reroll) restarts its timer; a timer
-whose base and pool are both 0 does not run. The lengths come from `DuelSetup.timers`
+whose base and pool are both 0 does not run. A running timer that stops (its side operated, a
+new wait began, the duel ended) sends `OpTimer` with `begin` and `deadline` 0, as official
+`tryStop`. The lengths come from `DuelSetup.timers`
 (`PhaseTimers`), which multi fills from its config; without them nothing times out (Data).
 
 ### Operations
@@ -673,8 +680,9 @@ Redaction in `render` (agent, checked in-game): a card in the opponent's hand or
 `NewCard`, `CardUpdate` and `AddCards` with id 0 and `is_show` false; the opponent's rolled and
 rerolled faces are replaced by their count, and their reroll indices and tuning `AddDice` faces
 are emptied, as official `toClient` fills them only for their own controller; everything on the
-table is public. A played card ends its placement with a `CardUpdate`, so the opponent learns
-its id at the moment it leaves the hand.
+table is public. A played card opens its placement with a `CardUpdate` from the hand marked
+`revealed` (official `SHOW_STATE_SHOW_BOTH` in `GCGActionPlayCard`), which `render` never hides,
+so the opponent learns its id before the `RemoveCards` or `MoveCard` takes it from the hand.
 
 `DuelView` carries what `GCGDuel` needs: visible cards, both fields with zones, the viewer's dice
 and the opponent's dice count, phase, round, current controller, timers, the controller ids.
@@ -897,7 +905,14 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   no card face is revealed until played.
 - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
   winner right after round 14's End phase, and no 15th round starts.
-- [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is discarded.
+- [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its owner,
+  then discarded, and the opponent sees only a card back.
+- [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
+  the dice roll.
+- [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent
+  still chooses; your countdown disappears and theirs keeps running.
+- [ ] **In-game:** play an event card while the opponent watches; its face shows on their client
+  before it leaves the hand.
 - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
   client's countdown ends where the duel times out, and the next one is shorter by the overrun.
 - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
@@ -960,6 +975,10 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   replace the fallback order where it differs.
 - [ ] Stage 4: `ai/` runtime, nodes and plan manager with tests, then the `default` tree and the
   tavern NPC deck trees in the pack, with the never-illegal property test.
+- [ ] Confirm on the 7.2 client which of `PNKOHBGIJPM` and `PPHOAOPGFGF` is `turnTime` and the
+  order of `AGHKEPGNNDE` and `NMIOMMNKBEF` (`firstDrawNum`, `secondDrawNum`), then read the rule's
+  timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
+  row without them.
 - [ ] Full gate from `rust.md` after each stage.
 
 ## Open questions
@@ -1014,3 +1033,7 @@ None.
     037's pre-start wait, not an engine wait, since official arms it only for Start's own
     confirm and re-arms `turnTime` plus `startBonusTime` before the redraw.
   - `GcgTables` loads under `Area::Gcg` in `ResourcePack`.
+- [11-21-2026] (07:19:35) Second review fixes (`feat/gcg-engine`): round 1 is announced when the
+  opening choice completes; every drawn card, burned ones too, is shown as a hand card before the
+  `MoveCard`; a played card's `CardUpdate` comes first and is revealed to both; a stopping timer
+  sends `OpTimer` with deadline 0; restored pools are full; the rule timer keys task is open.
