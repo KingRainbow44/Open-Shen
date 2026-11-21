@@ -32,7 +32,7 @@ the host's kick, the dissolve, the home claim matching, and the co-op screen's p
     party list shows A, and B's co-op screen shows both players.
   - [x] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
     shows A's join line.
-  - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
+  - [x] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
     1P marker (033 open question 3 lists what may drive it).
 - `apply.rs`: `PlayerApplyEnterMpReq`, `PlayerApplyEnterMpResultReq` and
   `GetPlayerMpModeAvailabilityReq` handlers, the `JoinPlayerSceneReq` ack, `Applying`,
