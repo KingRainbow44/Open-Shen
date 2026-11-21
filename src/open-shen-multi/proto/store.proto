@@ -59,6 +59,7 @@ message RoomBin {
   repeated uint32 server_seq = 10; // per seat
   uint64 started_at_ms = 11;       // wall clock at the duel's time 0
   uint64 rules_fingerprint = 12;   // the engine catalog's fingerprint when the room was created
+  repeated SettleBin pending_settles = 13; // once finished, only these and duel_id are set
 }
 
 // A player seat has a uid; an AI seat has its deck.
@@ -74,4 +75,10 @@ message SeatBin {
 message OpBin {
   uint32 controller = 1;           // GCGControllerValue
   bytes op = 2;                    // open_shen.gcg_engine.OperationBin
+}
+
+// A seat's settle not yet queued in dbgate.
+message SettleBin {
+  uint32 uid = 1;
+  bytes settle = 2;                // open_shen.transport.GcgSettle
 }
