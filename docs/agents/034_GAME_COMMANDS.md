@@ -1104,3 +1104,15 @@ None.
   official name as its alias, and no unit test for `relog`, a single send whose effect only shows
   on a client. `openstate` and `relog` added to the stock table. The `openstate all` check in
   `console/INDEX.md` is unticked and the `relog` check recorded unticked; neither run.
+- [11-21-2026] (16:46:05) Design on `fix/player-quest-rollback-target`: `quest clear <main_id>`,
+  official GM `QUEST CLEAR FATHER <parent_quest_id>`, for a save a broken rollback left stuck
+  (058 Progress has the cause). Official `procQuest` has `ACCEPT`, `FINISH`, `FINISH FATHER`,
+  `FAIL`, `FAIL FATHER`, `CANCEL FATHER`, `CLEAR`, `CLEAR FATHER`, `RANDOM`, `SET_GLOBAL`,
+  `SET_TIMEVAR`, `STATE`, `BLOCK` and `UNLOCK`; no rollback and no single-step removal, so
+  `CLEAR FATHER` is the official repair. 035's `QuestAction` gains `QUEST_ACTION_CLEAR = 3`,
+  whose `QuestOp.quest_id` is the main quest id; the main is a decimal id or a main quest title
+  (`ArgReader::id` with `NameKind::Quest`); `--force` is refused as for `finish`. `exec` runs
+  058's `clear_parent` and answers `cleared main quest <id>`; a main with no parent is refused.
+  The missing action word now reads `accept, finish or clear`. Test (`commands.rs`):
+  `quest_parses_accept_and_finish_with_force_for_accept_only` gains the clear forms. The admin
+  HTTP API and the CLI keep accept and finish only.

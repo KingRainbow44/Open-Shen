@@ -1214,3 +1214,30 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   feature-exploration, `CondCx` carries the accepting quest, and `QuestTrigger` gains
   `CityLevelUp` and `AranaraState`. The `QuestFacts` fields `city_levels`, `reputation_requests`
   and `aranara_states` stay unbuilt with the rest of the struct.
+- [11-21-2026] (16:46:05) Design on `fix/player-quest-rollback-target` (human report: a relog
+  inside Act I's 357 domain left the quest stuck). 35722 fails on `ENTER_MY_WORLD` and rolls
+  back to 35721, which was `Finished` and has no begin exec, so only its counters reset: 35721
+  stayed `Finished`, 35722 was gone, 357 left the quest log and the domain entry never showed.
+  Official `internalRollbackParentQuest` takes the same branch but logs it as `[QUEST] unexpected
+  branch, error!!!` and calls `Quest::resetProgress`, which only zeroes both progress lists and
+  sends `QuestProgressUpdateNotify`; the state stays (hk4e-sources `quest.cpp`).
+  `PlayerCoopComp::onRollbackResetProgress` only moves the coop map, which 7.2 has no graphs
+  for. Official's data gave rewind targets begin execs, but begin execs are server-only: the
+  pack's fan-seeded accept rows carry them for 15 of the 1,996 `ROLLBACK_QUEST` targets, and
+  35721 has none in any source here (no 3.4 quest row is available; the 7.x rows lack the field).
+  - Deviation: a live target that is not `Unstarted` is removed and accepted again whether or
+    not it has a begin exec, official's normal branch. The counter-reset branch and its warn go;
+    `reset_progress` goes with it. This also makes 306 to 308's rollbacks to 30602, 30702 and
+    30802 (no begin exec either) take their trial avatars back, as 059's trial notes assumed.
+  - The broken save heals on its next login: 35722's accept cond (35721 `Finished`) holds, the
+    login accepts it, entering the world fails it, and the rollback now re-accepts 35721.
+  - GM repair: `api::clear_parent(world, player, MainQuestId) -> Result<(), Retcode>`, official
+    GM `QUEST CLEAR FATHER` (`forceClearParentQuestByGM`): every live step of the main removed
+    with `QuestDelNotify` (post quests run, as official's remove type 3), the parent removed with
+    its child record, then `tryAcceptQuestByCond(QUEST_COND_NONE)` (the login's
+    `accept_by_cond`, now `pub(crate)`). `QUEST_NOT_EXIST` when the main has no parent.
+  - Tests (`lifecycle.rs`): `rollback_to_a_step_with_no_begin_exec_resets_its_progress_in_place`
+    becomes `rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again` in 357's shape (a
+    hidden rewind step with no begin exec finished, the next step live) and
+    `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`. The in-game check is a
+    relog inside 357's domain.
