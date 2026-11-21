@@ -19,6 +19,7 @@ use open_shen_transport::proto::{
 };
 use open_shen_types::{Retcode, Uid};
 use open_shen_world_scene::enter::{Entering, LeavingWorld, ScenePresence, in_dungeon};
+use open_shen_world_scene::events::CrossWorldTransfer;
 use open_shen_world_scene::world::{WorldMode, WorldState};
 use tokio::sync::oneshot;
 use tracing::warn;
@@ -40,6 +41,10 @@ struct LastListing(MpListingBin);
 #[derive(Component)]
 struct Held;
 
+/// Runtime only: the owner of the world a `LeavingWorld` player is bound for.
+#[derive(Component)]
+struct LeavingFor(Uid);
+
 /// Runtime only: a rebind reruns the `Login` hooks, which must not start a second refresh.
 #[derive(Component)]
 struct RefreshTimer;
@@ -59,6 +64,7 @@ enum Verdict {
 
 pub(crate) fn register(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, on_login);
+    r.on_event(on_cross_world_transfer);
     r.react(|schedule| {
         schedule.add_systems(publish_changed.in_set(Phase::Player));
     });
@@ -144,8 +150,9 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     if world.resource::<PlayerIndex>().len() >= MAX_WORLD_PLAYERS {
         return Err(Retcode::MP_WORLD_IS_FULL);
     }
-    // Only an owner gets here, so leaving its world means entering someone else's.
-    if world.get::<LeavingWorld>(player).is_some() {
+    let bound_for = world.get::<LeavingFor>(player).map(|leaving| leaving.0);
+    let leaving = world.get::<LeavingWorld>(player).is_some();
+    if leaving && bound_for.is_some_and(|dest| dest != owner.uid) {
         return Err(Retcode::MP_TARGET_ENTERING_OTHER);
     }
     let single = world.resource::<WorldState>().mode == WorldMode::Single;
@@ -154,6 +161,14 @@ fn my_world_enterable(world: &World, player: Entity) -> Result<(), Retcode> {
     }
 
     Ok(())
+}
+
+fn on_cross_world_transfer(world: &mut World, event: &CrossWorldTransfer) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(event.uid) {
+        world
+            .entity_mut(player)
+            .insert(LeavingFor(event.dest.owner));
+    }
 }
 
 fn guests(world: &World, owner: Uid) -> Vec<u32> {
@@ -328,7 +343,9 @@ mod tests {
     use open_shen_resources::{AvatarTables, OpenStateRow, Table};
     use open_shen_types::UnixMillis;
     use open_shen_world_dungeon::def::DungeonKind;
-    use open_shen_world_scene::enter::ScenePresence;
+    use open_shen_world_scene::enter::{
+        CrossWorldDest, ScenePresence, TransferDest, TransferReason,
+    };
     use open_shen_world_scene::kind::SceneKind;
     use open_shen_world_scene::world::set_mode;
 
@@ -464,15 +481,40 @@ mod tests {
         assert_eq!(enterable(&world, host), Err(Retcode::FAIL));
     }
 
+    /// The host starting a move into `kind` of `owner`, as world-scene's `other_world` does.
+    fn leave_for(world: &mut World, host: Entity, kind: WorldKind, owner: Uid) {
+        world.entity_mut(host).insert(LeavingWorld);
+        let event = CrossWorldTransfer {
+            uid: HOST,
+            dest: CrossWorldDest {
+                kind,
+                owner,
+                dest: TransferDest::Resume,
+            },
+            reason: TransferReason::TransPoint,
+        };
+        on_cross_world_transfer(world, &event);
+    }
+
     #[test]
     fn an_owner_leaving_for_another_world_is_unlisted() {
         let registry = testing::registry();
         let mut world = testing::world(&registry, HOST);
         let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
 
-        world.entity_mut(host).insert(LeavingWorld);
+        leave_for(&mut world, host, WorldKind::Big, GUEST);
         let entering = Err(Retcode::MP_TARGET_ENTERING_OTHER);
         assert_eq!(enterable(&world, host), entering);
+    }
+
+    #[test]
+    fn an_owner_leaving_for_its_own_home_stays_listed() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+
+        leave_for(&mut world, host, WorldKind::Home, HOST);
+        assert_eq!(enterable(&world, host), Ok(()));
     }
 
     #[test]
