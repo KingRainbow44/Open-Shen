@@ -120,9 +120,10 @@ side, which this plan only calls (the world, player and feature plans named per 
   -> GrantReport, check_grant, check_loose, grant_or_mail, grant_with_stack_limit, CostToken,
   ItemEffect, UsePlan}` (055's official bag checks, one per call site), `avatar::{check_upgrade,
   upgrade, upgrade_in_order}`, `team::{check_setup, set_team, check_switch, switch_current, check_choose}`,
-  `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{settle,
-  on_statue_claimed, is_weekly_boss_chest(&WeeklyBossRules, Option<DungeonId>, SceneId, u32),
-  weekly_boss_cost(&World, Entity, &Cost) -> Cost, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
+  `scene_progress::{is_point_unlocked, record_point}`, `dungeon_records::{check_enter,
+  settle(world, player, dungeon_id, outcome, mode), is_weekly_boss_chest(&WeeklyBossRules,
+  Option<DungeonId>, SceneId, GroupId), weekly_boss_cost(&World, Entity, &WeeklyBossRules, u32)
+  -> WeeklyBossCost, count_weekly_discount, WeeklyBossRules}`, `team::notify_counters`, `UseTargets`, events `SceneLocked`, `SceneUnlocked`,
   `ForceChanged` (057), facts `WorldFacts`, `FieldAvatars`.
 - 058, 059 player-quest: `is_quest_finished(&World, Entity, QuestId) -> bool` (058, for the
   limited shop's goods condition), `QuestFacts` (with `activity_conds`, `activity_open`,
@@ -315,8 +316,8 @@ event that crosses and is not here is a defect, and a new one is added here with
   ability invoke and has no response of its own.
 - `DungeonStarted { scene, dungeon_id, players }` (050): quest, watcher.
 - `DungeonSettled` (050): `dungeon::on_settled` (worked example below).
-- `DungeonStatueClaimed { uid, dungeon_id, kind }` (050): player-core
-  `dungeon_records::on_statue_claimed`.
+- `DungeonStatueClaimed { uid, dungeon_id }` (050): no route; official counts the weekly boss
+  discount in `BossChestComp` (048 calls `count_weekly_discount`), never on a statue claim.
 - `CandidateTeamStarted { host }` (050, after a successful `DungeonCandidateTeamInviteReq`): 071
   `match_state::on_team_started(world, host)`, which interrupts a host still matching.
 - `TowerEnterFailed { uid }` (050): feature-tower (070), which returns the run to `TeamsChosen`.
@@ -968,8 +969,9 @@ Free chests go through the same handler with `cost: None`.
    `item::check_cost(world, player, &cost, ActionReason::GADGET_INTERACT) -> CostToken`, the
    world-side `InteractCost { items }` turned into player-core's `Cost` here. An open-world boss
    chest (`Chest { kind: ChestKind::Boss }` outside a dungeon) asks 057
-   `is_weekly_boss_chest(rules, None, scene_id, group_id)` first, and when it holds the `Cost`
-   becomes `weekly_boss_cost(world, player, &cost)` before `check_cost`. Then the reward becomes
+   `is_weekly_boss_chest(rules, None, scene_id, group_id)` first, and when it holds the resin
+   becomes `weekly_boss_cost(world, player, rules, resin).resin` before `check_cost`, with
+   `count_weekly_discount` after `pay` when the cost was `discounted`. Then the reward becomes
    items: `InteractReward::Drop { drop, count, owner_items }` through `drop::roll(&data.0, drop,
    count, level, &mut |n| rng.below(n))` with the plan's `count` (the gadget's `drop_count`, 1
    when absent) and the interacting player's `PlayerLevel`, `Items` as is; `Reward(id)` through
@@ -1012,10 +1014,10 @@ Free chests go through the same handler with `cost: None`.
    `DropHintNotify`, then `apply` (official `ChestComp::interact`); otherwise it drops as any
    chest.
    A domain statue or a boss chest inside a dungeon (`Gadget.kind == GadgetType::RewardStatue`,
-   or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`; the seam sets
-   `plan.kind = WeeklyBoss` when 057 `is_weekly_boss_chest(rules, Some(plan.dungeon_id),
-   scene_id, group_id)` holds and prices it with `weekly_boss_cost` on the plan's `base_cost`
-   before `check_cost`; the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
+   or `Chest { kind: ChestKind::Boss }` in a dungeon scene) takes 050's path instead: `statue::plan(world, player, gadget, choice)`,
+   priced at the plan's own cost (official never gives a statue the weekly boss discount; a
+   dungeon boss chest takes 057 `is_weekly_boss_chest(rules, Some(dungeon_id), ..)` with 048's
+   boss chest); the plan's `drop` is rolled (doubled for `Condensed`) and `check_loose`
    runs on the result before `pay`; apply is `pay`, `statue::apply`, `grant` (050 "Statue and
    boss chest").
 2. Apply, items first as official: player-core `pay(world, token)` (resin and item notifies);
@@ -1702,3 +1704,8 @@ None.
   with `MP_IN_MP_MODE` before 050's candidate team checks, as official `enterDungeon`; the
   reconnect hold takes the player off the candidate team (050's `on_disconnect`). The Tests
   section now lists the dungeon settle cases where they were built.
+- [11-21-2026] (02:25:57) `dungeon.rs` runs world-dungeon's `check_enter` on the lone requester
+  before the team, so a co-op guest gets `DUNGEON_CANNOT_ENTER_PLOT_IN_MP` before
+  `MP_IN_MP_MODE`, as official; every disconnect, held or not, takes the player off the candidate
+  team in `save::leave`. The player-core dependency list, the `DungeonStatueClaimed` route (none)
+  and the chest worked example now name the built dungeon records API.

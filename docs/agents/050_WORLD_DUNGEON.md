@@ -669,7 +669,7 @@ impl DungeonError { pub fn retcode(&self) -> Retcode; }
 Published (mechanism 1, routed by 032): `DungeonStarted { scene, dungeon_id, players }` (quest
 `EnterDungeon` content, watcher), `DungeonSettled` (032 `dungeon::on_settled`, then tower and
 activity; 070 reads `SettleResult.tower`), `DungeonLeft { uid, dungeon_id, reason }`,
-`DungeonStatueClaimed { uid, dungeon_id, kind }` (player-core records), `TowerEnterFailed { uid
+`DungeonStatueClaimed { uid, dungeon_id }` (no consumer yet), `TowerEnterFailed { uid
 }` (070, when `enter_level` fails), `CandidateTeamStarted { host: Uid }` (071
 `match_state::on_team_started`, after every successful `DungeonCandidateTeamInviteReq`).
 
@@ -1015,3 +1015,7 @@ None.
   before the team checks. A logout inside a persistent dungeon is saved: the `Leaving` hooks leave
   the scene and despawn it before `extract_player` snapshots. Periodic and crash-time saves still
   hold the state of the last teardown; the seam has no pre-save hook, so that stays an open task.
+- [11-21-2026] (02:25:57) Second review fixes: the seam's lone `check_enter` keeps official's
+  plot-in-MP before `MP_IN_MP_MODE` for a guest; the game calls `on_disconnect` on every
+  disconnect, so a zero reconnect grace still sends the disconnect reasons; a three-player test
+  covers the normal member leave.

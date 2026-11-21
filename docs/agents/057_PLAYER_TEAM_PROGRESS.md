@@ -434,6 +434,8 @@ pub enum FirstPass { Yes, No }
 pub struct SettleRewards { pub first_pass: Vec<ItemCount> }
 
 pub fn check_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
+// Not built: 071's co-op matching calls it.
+pub fn can_multi_enter(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode>;
 pub fn settle(world: &mut World, player: Entity, dungeon: DungeonId, outcome: DungeonOutcome,
     mode: RunMode) -> SettleRewards;
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -452,6 +454,9 @@ pub struct WeeklyBossCost { pub resin: u32, pub discounted: bool }
 pub fn weekly_boss_cost(world: &World, player: Entity, rules: &WeeklyBossRules,
     original_resin: u32) -> WeeklyBossCost;
 pub fn count_weekly_discount(world: &mut World, player: Entity);
+// Not built: needs `DungeonEntryInfoReq`'s 7.2 id.
+pub fn entry_info(world: &World, player: Entity, dungeons: &[DungeonId])
+    -> Vec<DungeonEntryInfo>;
 ```
 
 - `check_enter`: the row exists (`FAIL`); `limitLevel` against the player level
@@ -1068,3 +1073,5 @@ None.
 - [11-21-2026] (02:01:25) The dungeon records sketch and the `DungeonRecordsCompBin` sketch above
   now match the built code (`last_discount`, `Cancel`, `RunMode`, no stats, no statue claim or
   `entry_info`); the weekly boss in-game check is on `weekly_boss.rs` in the dungeon records index.
+- [11-21-2026] (02:25:57) The sketch keeps the unbuilt `can_multi_enter` (071) and `entry_info`
+  (waits for `DungeonEntryInfoReq`'s 7.2 id) signatures, each marked not built.
