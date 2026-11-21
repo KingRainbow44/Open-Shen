@@ -201,6 +201,13 @@ impl Harness {
     }
 
     pub fn with_save(save: &SaveEnvelope) -> Self {
+        let mut harness = Self::restored(save);
+        harness.sent();
+        harness
+    }
+
+    /// `with_save` keeping what the restore and its spawn hooks sent.
+    pub fn restored(save: &SaveEnvelope) -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
         registrar.add(QUEST_BOOK_PART);
@@ -224,8 +231,16 @@ impl Harness {
             .restore_player(&mut harness.world, UID, save, WorldRole::Owner)
             .unwrap();
         harness.settle();
-        harness.sent();
         harness
+    }
+
+    /// The player's save as a world move or logout would write it.
+    pub fn save(&mut self) -> SaveEnvelope {
+        let registry = self.registry.clone();
+        registry
+            .snapshot_player(&mut self.world, self.player)
+            .unwrap()
+            .envelope
     }
 
     pub fn ctx(&self) -> HandlerCtx {

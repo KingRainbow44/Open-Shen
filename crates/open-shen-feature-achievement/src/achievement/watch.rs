@@ -110,7 +110,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     }
 }
 
-/// Finishes each stage on the watcher at its target, then sends them all whatever moved them.
+/// Finishes each open stage at its target, then sends those; a finished root's re-add sends none.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Achievement {
         return;
@@ -131,13 +131,14 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         let Some(row) = data.achievement().achievements.get(id.0) else {
             continue;
         };
-        let unfinished = world
+        let finished = world
             .get::<Achievements>(player)
-            .is_none_or(|state| !state.entries.contains_key(&id));
-        if unfinished && row.is_disuse {
+            .is_some_and(|state| state.entries.contains_key(&id));
+        if finished || row.is_disuse {
             continue;
         }
-        if unfinished && event.cur >= row.progress {
+
+        if event.cur >= row.progress {
             finish(world, player, row);
         }
         updated.push(id);
@@ -355,6 +356,25 @@ mod tests {
         );
         assert_eq!(status(&harness, STAGE_ONE), Some(Status::Finished));
         assert_eq!(status(&harness, STAGE_TWO), Some(Status::Finished));
+    }
+
+    #[test]
+    fn a_restore_re_adding_a_finished_root_s_watcher_reports_only_open_stages() {
+        let mut first = Harness::new();
+        first.grant(STAGE_ORE, 1);
+        let save = first.save();
+
+        let mut harness = Harness::restored(&save);
+
+        let updates: Vec<AchievementUpdateNotify> = harness.sent_of();
+        let lines: Vec<(u32, ProtoStatus, u32)> = updates
+            .iter()
+            .flat_map(|notify| &notify.achievement_list)
+            .map(|item| (item.id, item.status, item.cur_progress))
+            .collect();
+        assert_eq!(lines, [(STAGE_TWO.0, ProtoStatus::UNFINISHED, 1)]);
+        assert_eq!(harness.progress(STAGE_ONE).unwrap().cur, 1);
+        assert_eq!(status(&harness, STAGE_TWO), None);
     }
 
     #[test]
