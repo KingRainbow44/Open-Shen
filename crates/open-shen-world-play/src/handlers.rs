@@ -1,4 +1,4 @@
-//! `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq`, on base messages: 7.2 has no ids.
+//! `InterruptGalleryReq` and `GetAllSceneGalleryInfoReq`.
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
