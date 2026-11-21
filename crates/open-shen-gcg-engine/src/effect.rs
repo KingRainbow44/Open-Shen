@@ -1146,6 +1146,27 @@ mod tests {
     }
 
     #[test]
+    fn absorb_unused_dice_takes_from_the_end() {
+        let catalog = status("");
+        let mut duel = in_main(&catalog, [0, 0]);
+        let faces = [
+            DieFace::Omni,
+            DieFace::Of(Element::Cryo),
+            DieFace::Of(Element::Pyro),
+        ];
+        duel.fields[0].dice = Dice::new(faces.to_vec());
+        let status = create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+
+        let effect = Effect::AbsorbUnusedDice {
+            max: Value::Const(1),
+            token: STAT,
+        };
+        run(&mut duel, &catalog, status, effect);
+
+        assert_eq!(duel.field(Controller::A).dice.faces(), &faces[..2]);
+    }
+
+    #[test]
     fn charge_adds_energy_within_zero_and_the_maximum() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = in_main(&catalog, [0, 0]);

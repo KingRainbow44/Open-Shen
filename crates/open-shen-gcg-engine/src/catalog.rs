@@ -927,7 +927,7 @@ mod tests {
     }
 
     #[test]
-    fn changing_a_row_a_script_a_declared_value_or_the_rules_revision_changes_the_fingerprint() {
+    fn changing_a_row_a_tag_a_script_a_declared_value_or_the_revision_changes_the_fingerprint() {
         let base = CardCatalog::for_tests().build();
         let row = CardCatalog::for_tests()
             .character(1101, 11, 2, Element::Cryo, &[11011, 11012, 11013])
@@ -938,6 +938,12 @@ mod tests {
             Box::from(&br#"{"name": "x"}"#[..]),
         );
         let script = CardCatalog::load(&tables).unwrap();
+        let tagged = |tag| {
+            CardCatalog::for_tests()
+                .tags(TestCatalog::EVENT.0, &[tag])
+                .build()
+                .fingerprint()
+        };
         let declared = |value| {
             CardCatalog::for_tests()
                 .declared("Effect_Damage_Physic_2", &[(-1, value)])
@@ -948,6 +954,8 @@ mod tests {
         let fingerprints = [
             base.fingerprint(),
             row.fingerprint(),
+            tagged("GCG_TAG_FOOD"),
+            tagged("GCG_TAG_SLOWLY"),
             script.fingerprint(),
             base.fingerprint_at(RULES_REVISION + 1),
             declared(1),

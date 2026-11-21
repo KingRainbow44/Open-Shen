@@ -794,6 +794,63 @@ mod tests {
     }
 
     #[test]
+    fn a_take_damage_revive_saves_the_character_before_it_is_defeated() {
+        let body = r#""triggers": [{"point": "TakeDamage", "then": [{"type": "Revive",
+            "hp": 1, "target": "EventCharacter"}]}]"#;
+        let catalog = holding(GcgCardType::OnStage, body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let b = duel.active(Controller::B).unwrap();
+        create(&mut duel, &catalog, Controller::B, CARD, COMBAT);
+        set_hp(&mut duel, b, 2);
+
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        assert!(!msgs(&packs).contains(&&Msg::CharDie { card: b }));
+        assert_eq!(duel.life(b), Some(Life::Alive));
+        assert_eq!(duel.field(Controller::B).round_vars.defeats, 0);
+    }
+
+    #[test]
+    fn a_card_used_up_by_its_first_trigger_does_not_run_its_second() {
+        let gain = r#"{"type": "GenDice", "face": "Omni", "count": 1}"#;
+        let body = format!(
+            r#""usage": {{"count": 1}}, "triggers": [
+                {{"point": "RoundStart", "consume": 1, "then": [{gain}]}},
+                {{"point": "RoundStart", "then": [{gain}]}}]"#
+        );
+        let catalog = holding(GcgCardType::OnStage, &body);
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+
+        pass_round(&catalog, &mut duel);
+
+        assert_eq!(duel.field(Controller::A).dice.len(), 9);
+    }
+
+    #[test]
+    fn change_onstage_fires_after_switch_for_the_new_active_character() {
+        let catalog = holding(GcgCardType::State, &counting("AfterSwitch"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let standby = Place::Status {
+            on: Target::Standby,
+        };
+        let status = create(&mut duel, &catalog, Controller::A, CARD, standby);
+
+        let next = Effect::ChangeOnstage {
+            to: crate::script::SwitchTo::Next,
+        };
+        run(&mut duel, &catalog, a, next);
+
+        assert_eq!(count(&duel, status), 1);
+    }
+
+    #[test]
     fn enter_play_is_heard_by_the_entering_card_alone() {
         let catalog = with_card(
             with_card(
