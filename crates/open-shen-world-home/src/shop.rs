@@ -449,8 +449,9 @@ fn shop(world: &World) -> Option<&HomeLimitedShop> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::module::choose_first_module;
-    use crate::testing::{EXTERIOR, GUEST, MONDAY, OWNER, tables, world};
+    use crate::module::{change_module, choose_first_module, current_module};
+    use crate::root::HomeUnlocks;
+    use crate::testing::{EXTERIOR, GUEST, MONDAY, OWNER, SECOND_EXTERIOR, tables, world};
 
     const HOUR_MS: u64 = 3_600_000;
     const PARAMS: [u32; 4] = [77015005, 360_000, 14_400, 446_400];
@@ -529,7 +530,9 @@ mod tests {
 
     #[test]
     fn the_shop_refreshes_once_per_period_after_the_open_time() {
-        let mut world = shop_world();
+        let mut world = world();
+        world.resource_mut::<WallClock>().set(at(2 * DAY_MS));
+        choose_first_module(&mut world, 1).unwrap();
         check_refresh(&mut world, at(2 * DAY_MS));
         assert!(goods_of(&world).is_empty());
 
@@ -630,6 +633,27 @@ mod tests {
             Err(Retcode::FAIL)
         );
         assert_eq!(goods_of(&world)[&goods], 2);
+    }
+
+    #[test]
+    fn a_module_chosen_or_changed_while_open_has_its_merchant_at_once() {
+        let mut world = world();
+        world
+            .resource_mut::<WallClock>()
+            .set(at(5 * DAY_MS + 5 * HOUR_MS));
+        let merchant = |world: &World, scene: SceneId| {
+            let arrangement = &current_module(world).unwrap().scenes[&scene];
+            merchant_pose(world, arrangement)
+        };
+
+        choose_first_module(&mut world, 1).unwrap();
+        assert!(merchant(&world, EXTERIOR).is_some());
+
+        let root = home_root(&world).unwrap();
+        let mut unlocks = world.get_mut::<HomeUnlocks>(root).unwrap();
+        unlocks.modules.insert(2);
+        change_module(&mut world, OWNER, 2).unwrap();
+        assert!(merchant(&world, SECOND_EXTERIOR).is_some());
     }
 
     #[test]

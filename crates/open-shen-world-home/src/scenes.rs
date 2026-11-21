@@ -23,8 +23,13 @@ pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
     let Some(root) = home_root(world) else {
         return Ok(());
     };
+    world.entity_mut(root).remove::<LiveScenes>();
+
+    // Official `start` checks the merchant first; without live scenes it respawns nothing.
+    let now = world.resource::<WallClock>().now();
+    crate::shop::check_refresh(world, now);
+
     let Some(module) = current_module(world) else {
-        world.entity_mut(root).remove::<LiveScenes>();
         return Ok(());
     };
     let [exterior_id, room_id] = module.live_scenes();
