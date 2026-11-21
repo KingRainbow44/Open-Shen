@@ -35,17 +35,17 @@ itself (`061_WATCHER`); the world events and the seam routes that call into the 
   (codex).
 - 003_TYPES: `Uid`, `ItemId`, `MonsterId`, `MainQuestId`, `GroupId`, `ConfigId`, `RewardId`,
   `UnixMillis`, `Retcode`.
-- 017_RESOURCES_TABLES: `Area::Achievement` (rows below), `reward::items`; `MonsterExcelConfigData`
-  (`describeId`), `WeaponExcelConfigData`, `MaterialExcelConfigData`, `ReliquaryExcelConfigData`
-  (`setId`).
+- 017_RESOURCES_TABLES: `Area::Achievement` (rows below), `reward::items`; `MonsterTables`
+  (`MonsterExcelConfigData` `describeId`, `creature_describe_id`), `WeaponExcelConfigData`,
+  `MaterialExcelConfigData`.
 - 054_PLAYER_BASIC, 055_PLAYER_ITEM: `PlayerEvent { uid, player, kind }` with
   `PlayerEventKind::ItemsObtained { items: Vec<ObtainedItem>, reason }` and `WeaponPromoted {
-  guid, item_id, promote_level }`; `ItemStacks::iter` for the backfill; `item::grant(&mut World,
-  Entity, &[ItemCount], ActionReason) -> GrantReport` with `ActionReason::{ACHIEVEMENT_REWARD,
-  ACHIEVEMENT_GOAL_REWARD}`.
+  guid, promote_level }`; `ItemHistory` for the backfill; `check_grant` and `item::grant(&mut
+  World, Entity, &[ItemCount], ActionReason) -> GrantReport` with
+  `ActionReason::{ACHIEVEMENT_REWARD, ACHIEVEMENT_GOAL_REWARD}`; `Weapon` by guid.
 - 058_QUEST_CORE: `ParentQuestStateChanged { uid, main_id, state }` (a main quest finishes when
-  `state` is `ParentQuestState::Finished`); `parent_state(&World, Entity, MainQuestId)` for the
-  backfill.
+  `state` is `ParentQuestState::Finished`); `QuestBook::parent(MainQuestId)` and its
+  `total_finish_count` for the backfill.
 - 061_WATCHER: `WatcherId { kind, id }` with `WatcherKind::Achievement`, `WatcherConfig`, `add`
   (idempotent), `remove`,
   `progress(&World, Entity, WatcherId) -> Option<WatcherProgress { cur, total, status }>`, event
@@ -64,9 +64,9 @@ itself (`061_WATCHER`); the world events and the seam routes that call into the 
   - 048, 049 (through 032): an env animal capture event and a seen event; a viewpoint unlock
     event. Names are theirs; the seam translates them into `CodexInput`.
 
-Crate dependencies: `open-shen-player-core`, `open-shen-player-watcher`,
-`open-shen-player-quest`, `open-shen-ecs`, `open-shen-resources`, `open-shen-proto`, `bevy_ecs`,
-`thiserror`, `tracing`.
+Crate dependencies: `bevy_ecs`, `open-shen-ecs`, `open-shen-player-core`,
+`open-shen-player-quest`, `open-shen-player-watcher`, `open-shen-proto`, `open-shen-protobuf`,
+`open-shen-resources`, `open-shen-types`, `tracing`; `open-shen-protobuf-compiler` to build.
 
 ## Design
 
@@ -115,19 +115,24 @@ Rules:
   `refreshAllAchievement`, minus the entry it creates for each unfinished row). A finished row's
   watcher is not re-added (agent: official keeps it live, but re-adding fires
   `WatcherProgressed` for every finished row on each move).
-- `WatcherProgressed` of an `Achievement` watcher (official `onWatcherProgressUpdate`): with no
-  entry and `cur >= progress`, insert `Finished` at the wall clock's second and remove the watcher
-  when `isDeleteWatcherAfterFinish` (official `finishAchievement`); either way send
-  `AchievementUpdateNotify` with that one achievement, so plain progress is shown too.
+- `WatcherProgressed` of an `Achievement` watcher (official `onWatcherProgressUpdate`): for every
+  achievement on that watcher, ascending, one with no entry and `cur >= progress` gets
+  `Finished` at the wall clock's second and loses the watcher when `isDeleteWatcherAfterFinish`
+  (official `finishAchievement`); then one `AchievementUpdateNotify` lists them all, so plain
+  progress is shown too. A disused one with no entry is skipped, as official never adds it.
 - `TRIGGER_TARGET_ACHIEVEMENT_PROGRESS` and `TRIGGER_UNLOCK_SCENERY_CODEX` are post-3.4 types with
   no recovered meaning: nothing reports them.
 - Status in the client message: no entry is `STATUS_UNFINISHED` with the live watcher's `cur` (0
   when not live) and `progress`; `Finished` and `RewardTaken` report `cur = total = progress`
   (agent: official reads the watcher, which a delete-after-finish row no longer has) and the
   finish second.
-- `preStageAchievementId` chains are display only: each stage is its own watcher (agent; official
-  shares one watcher between matching stages, which counts the same since all are added
-  together).
+- `preStageAchievementId` chains (official `rewriteAchievementConfig`, `StageWatchers`): a stage
+  whose trigger type and params equal its chain root's progresses on the root's watcher, added
+  with the root's trigger and `progress`; watcher progress runs past that target, so later stages
+  finish at their own. A stage with another trigger keeps its own watcher (agent: official allows
+  that only for seven 3.4 trigger types and refuses to load the rest, the 7.2 table's 42
+  `COMBAT_CONFIG_COMMON` stages among them). A missing stage or a loop also keeps its own, with a
+  `warn!`.
 
 Claims (`claim.rs`):
 
@@ -141,7 +146,8 @@ pub(crate) fn goal_complete(state: &Achievements, goal: GoalId, tables: &Achieve
   `ActionReason::ACHIEVEMENT_REWARD`. Other ids are skipped. A refused check stops the loop and is
   the response's retcode; ids claimed before it stay claimed. Then one `AchievementUpdateNotify`
   of the claimed ids, and `TakeAchievementRewardRsp { item_list, id_list }` with the claimed ids
-  and their items merged by id. Nothing claimable answers `SUCC` with empty lists, as official.
+  and their items merged as official `getMergedItemParamVec`: items with no material row as
+  given, then the materials summed by ascending id. Nothing claimable answers `SUCC` with empty lists, as official.
 - `TakeAchievementGoalRewardReq { id_list }` (official `takeAchievementGoalReward`): an unknown
   goal is skipped; a taken goal is echoed in `id_list` with no grant; a goal is complete when every
   non-disused achievement whose `goalId` is the goal has an entry (official `getGoalProgress`,
@@ -196,8 +202,8 @@ pub fn unlock(&self, monsters: &MonsterTables, input: &CodexInput) -> Option<(Co
 
 | Input | Key | Codex type |
 |---|---|---|
-| `MonsterKilled`, `AnimalCaptured` | `creature_describe_id(monster_id)` to `AnimalCodex.describeId` | Animal |
-| `AnimalSeen` | the same, only when the row has `isSeenActive` | Animal |
+| `MonsterKilled`, `AnimalCaptured` | the monster row's `describeId` (official `recordAnimalCodex`) to `AnimalCodex.describeId`; 0 or an unknown monster is none | Animal |
+| `AnimalSeen` | `creature_describe_id(monster_id)`'s entry must have `isSeenActive`, then as a kill (official `onSeeEnvAnimal`) | Animal |
 | `ItemObtained` | `MaterialCodex.materialId`, else `WeaponCodex.weaponId` | Material, Weapon |
 | `WeaponPromoted` | `WeaponCodex.weaponId` | Weapon (max promote level) |
 | `MainQuestFinished` | `QuestCodex.parentQuestId` | Quest |
@@ -355,32 +361,38 @@ finish.
 
 Unit tests:
 
-- `achievement/claim.rs`: `a_goal_is_complete_when_every_active_achievement_of_it_is_finished`,
+- `achievement/claim.rs`: `merged_items_keep_non_materials_in_order_then_sum_materials_by_id`,
+  `a_goal_is_complete_when_every_active_achievement_of_it_is_finished`,
   `disused_achievements_do_not_block_a_goal`,
   `a_claim_grants_each_finished_achievement_and_marks_it_taken`,
   `claiming_again_answers_succ_with_nothing`, `a_refused_bag_check_stops_at_that_id`,
   `a_taken_goal_is_echoed_without_a_grant`, `a_goal_without_a_reward_stays_untaken`.
 - `achievement/watch.rs` (in-process world):
   `spawn_adds_a_watcher_for_every_unfinished_achievement`,
-  `a_finished_watcher_marks_the_achievement_finished_once`,
+  `a_finished_watcher_marks_the_achievement_finished_once` (a taken reward stays taken),
+  `a_stage_shares_its_chain_root_s_watcher_only_when_the_triggers_match`,
+  `a_stage_chain_progresses_on_its_root_s_watcher_and_finishes_stage_by_stage`,
   `delete_after_finish_removes_the_watcher`,
   `progress_of_a_non_achievement_watcher_is_ignored`,
   `progress_sends_an_update_with_the_watcher_s_count`,
   `all_data_lists_every_active_row_and_the_taken_goals`.
 - `codex/index.rs`: `a_monster_kill_maps_through_describe_id_to_its_animal_entry`,
+  `a_kill_reads_the_monster_row_s_describe_id_not_its_id_digits`,
   `a_seen_animal_unlocks_only_a_seen_active_entry`, `a_material_maps_before_a_weapon`,
   `disused_rows_are_not_indexed`, `a_viewpoint_is_keyed_by_scene_group_and_config`.
 - `codex/record.rs`: `a_new_unlock_notifies_once_and_a_repeat_is_silent`,
   `kills_count_even_after_the_entry_is_unlocked`, `weapon_promote_only_raises_the_max_level`,
   `an_obtained_weapon_records_its_promote_level`,
-  `backfill_unlocks_finished_quests_and_held_materials`.
+  `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted).
 - `codex/handlers.rs`: `kill_counts_answer_0_until_the_entry_is_unlocked`,
   `a_repeated_codex_id_fails_the_query`, `viewing_marks_only_unlocked_unviewed_ids`,
   `the_full_notify_lists_unviewed_then_viewed_ids`, `set_read_needs_an_unlocked_push_tip_entry`.
 - `save.rs`: `both_parts_round_trip`, `both_parts_match_golden_bytes`,
   `ids_the_pack_lost_are_dropped_on_load`.
-- `tests/pack.rs` (real pack): the 7.2 index sizes and a slime kill's entry.
-- Seam route (032's, pure part): `a_hate_list_kill_records_every_engaged_player_once`.
+- `tests/pack.rs` (real pack): the 7.2 index sizes and the kill entries of a slime, an Invoker
+  Archdeacon (`describeId` 21005) and a crane (`describeId` of another crane).
+- Seam route (032's `seam/achievement.rs`): wiring, no unit test; the co-op kill check and the
+  Archdeacon check below cover it in game.
 
 In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 
@@ -396,6 +408,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   shows the higher ascension.
 - [ ] **In-game:** complete every achievement of a small category and claim the category reward;
   the reward arrives and the category shows claimed.
+- [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as finished
+  and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
+- [ ] **In-game** (on 032's `seam/INDEX.md`): defeat an Invoker Archdeacon (monster 22100101) for
+  the first time; the Archive's living beings page unlocks its entry with a kill count of 1.
 
 ## References
 
@@ -422,8 +438,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 ## Tasks
 
 - [ ] Report to the lead: the seam rows for 032 (the codex route moves to `BossKilledByHate`);
-  049 raises `BossKilledByHate` on every non-`Disappear` monster death; 017 exempts the goal table
-  from rule 4; the two burst ranks match 031. This crate registers no `CondKind` (054's table
+  049 raises `BossKilledByHate` on every non-`Disappear` monster death; the two burst ranks match
+  031. This crate registers no `CondKind` (054's table
   names none for it).
 - [x] 017 rows: achievement, goal, animal, weapon, material, quest, view and push tips codex tables.
 - [ ] 017 rows: books and reliquary codex tables (not read; see Data).
@@ -432,6 +448,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [x] `achievement/claim.rs` and `watch.rs`: tests, then implementation; achievement handlers.
 - [x] `save.proto`, `save.rs`, golden tests; both login burst hooks.
 - [x] Create `crates/open-shen-feature-achievement/INDEX.md` with the in-game items; full gate.
+- [x] Game wiring (032): the `feature-achievement` Cargo feature in `all-logic`, the plugin in
+  `stock_plugins`, `seam/achievement.rs` routing `BossKilledByHate` to `record`.
+- [ ] `open_shen::feature::achievement` re-export and the changelog line for the feature.
 
 ## Open questions
 
@@ -444,3 +463,7 @@ None.
   real-pack index test. Not built: books and reliquary codex, fishing and capture inputs, push tip
   reads and rewards in `ViewCodexReq`, the login migrations. Game wiring (plugin, `BossKilledByHate`
   route) and the 061 leaf row for `UnlockSpecificAnimalCodex` are left to their owners.
+- [11-21-2026] (03:27:08) Review fixes: kills and captures key on the monster row's `describeId`
+  (a seen animal gates on its creature describe id first); matching stages share their chain
+  root's watcher; reward items merge as official; the quest backfill reads `total_finish_count`;
+  the plugin is wired into the game with the `BossKilledByHate` codex route.

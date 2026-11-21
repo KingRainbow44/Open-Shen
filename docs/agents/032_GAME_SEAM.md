@@ -135,7 +135,7 @@ side, which this plan only calls (the world, player and feature plans named per 
   `SpawnRandTask`, `SetGadgetState`.
 - 061 player-watcher: `finish_raw(world, player, u32)` (the ability mixin's bare row id),
   `report(world, player, WatcherTriggerType, param, delta)`.
-- 067 feature-achievement: `codex::record(world, player, CodexInput::MonsterKilled { .. })`.
+- 067 feature-achievement: `record(world, player, CodexInput::MonsterKilled { .. })`.
 - 068 feature-craft: `cook::ability_cook(world, player, AbilityCook { avatar }) ->
   Result<Vec<ItemCount>, Retcode>`.
 - 062 feature-activity: `on_play_settled(world, player, &PlaySettle)`, `set_cond_state(world,
@@ -288,9 +288,9 @@ event that crosses and is not here is a defect, and a new one is added here with
   `monster_drop::on_monster_hp_dropped`, once per owner at that owner's level.
 - `MonsterCaptured { uid, monster_id }` (049): quest, watcher.
 - `BossKilledByHate { monster_id, group_id, uids }` (049): player-core boss reward qualification
-  (M3+); 067 `codex::record(world, player, CodexInput::MonsterKilled { monster_id })` for every
-  uid in `uids`, each on that player's entity (official
-  `PlayerCodexComp::onMonsterBeKilledByHateList`), so a killer on the hate list counts once.
+  (M3+); 067 `record(world, player, CodexInput::MonsterKilled { monster_id })` for every uid in
+  `uids`, each on that player's entity (official `PlayerCodexComp::onMonsterBeKilledByHateList`),
+  so a killer on the hate list counts once; `seam/achievement.rs`, with feature-achievement.
 - `GadgetDied { scene, entity_id, pos, rot, killer, gadget_id, group_id, config_id, owners,
   drop }` (048): `monster_drop::on_gadget_died` when `drop` is set, once per owner at that
   owner's `PlayerLevel` with a count of 1 under `GADGET_DIE`; quest `DESTROY_GADGET`.
@@ -1264,10 +1264,11 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
   `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
-- [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
-  each behind its feature, as those plans land: 071's match intents and member routes, 074's
-  match glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 067's codex row, 068's
-  ability cook row.
+- [x] 067's codex row: `seam/achievement.rs` routes `BossKilledByHate` to `record` behind
+  feature-achievement.
+- [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
+  behind its feature, as those plans land: 071's match intents and member routes, 074's match
+  glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row.
 - [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
@@ -1682,3 +1683,7 @@ None.
   guid and an unknown one and sees neither land; the exactly-one test also covers mail's,
   social's and the seam's own intents and asserts `DelServerBuff` still unexecuted. The
   `del_avatar_buff` owner is 043 and the secs precedent 045's action, not 042 and 044.
+- [11-21-2026] (03:27:08) `feature-achievement` is registered in `stock_plugins` behind its Cargo
+  feature (in `all-logic`), and `seam/achievement.rs` records `CodexInput::MonsterKilled` for each
+  uid of `BossKilledByHate` when world-gadget is present. Wiring only: its in-game check is on
+  `seam/INDEX.md`.

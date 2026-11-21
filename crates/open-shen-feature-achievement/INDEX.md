@@ -13,26 +13,31 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `proto/save.proto`: Save messages `AchievementsCompBin`, `AchievementBin`, `CodexCompBin`,
   `CodexTypeBin`; pinned by `proto/schema.lock`.
 - `src/achievement/claim.rs`: `TakeAchievementRewardReq` and `TakeAchievementGoalRewardReq`,
-  granted per id with a refused bag check ending the loop, `goal_complete`, merged item lists.
+  granted per id with a refused bag check ending the loop, `goal_complete`, item lists merged as
+  official `getMergedItemParamVec`.
   - [ ] **In-game:** claim a finished achievement; the primogems arrive and the entry shows the
     claimed mark; relog and it stays claimed.
   - [ ] **In-game:** complete every achievement of a small category and claim the category
     reward; the reward arrives and the category shows claimed.
 - `src/achievement/state.rs`: `Achievements` (entries and taken goals), `AchievementId`, `GoalId`,
   `Status`, `Entry`.
-- `src/achievement/watch.rs`: A watcher per unfinished achievement on spawn, finishing on
-  `WatcherProgressed`, `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
+- `src/achievement/watch.rs`: `StageWatchers` (a stage chain on one trigger shares its root's
+  watcher), the watchers added on spawn, finishing on `WatcherProgressed`,
+  `AchievementUpdateNotify`, `AchievementAllDataNotify` (login rank 3400).
   - [ ] **In-game:** log in fresh and open the Achievements menu; every category lists with its
     count and nothing shows finished.
   - [ ] **In-game:** open a waypoint for the first time; the achievement it completes pops up
     and shows as finished in the achievements menu.
+  - [ ] **In-game:** obtain 100 of material 101301 (console); achievement 81056 pops up as
+    finished and the next stage, 81057, shows 100 towards its 600 in the achievements menu.
 - `src/codex/handlers.rs`: `QueryCodexMonsterBeKilledNumReq`, `ViewCodexReq`,
   `SetCodexPushtipsReadReq`, `CodexDataFullNotify` (login rank 3500).
   - [ ] **In-game:** open the Archive's Living Beings page on an entry already unlocked; the
     defeated count shows and the new-entry dot clears and stays cleared after a relog.
   - [ ] **In-game:** read a tutorial in the Archive, relog and open the tutorials page; the last
     read tutorial is selected.
-- `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them.
+- `src/codex/index.rs`: `CodexIndex`, the live codex rows keyed by what unlocks them; a kill
+  goes through the monster row's `describeId`.
 - `src/codex/record.rs`: `record` (the producers' entry point), `CodexDataUpdateNotify`, kill
   counts, weapon max promote, the spawn backfill and the item, weapon, quest and push tip hooks.
   - [ ] **In-game:** pick up a material never held before; it appears in the Archive's materials
@@ -52,6 +57,7 @@ rewards, codex unlocks, kill counts, viewed marks and the login notifies.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/save.rs`: The `feature-achievement/achievements` and `feature-achievement/codex` save
   parts; codex ids the pack no longer knows are dropped on load.
-- `src/testing.rs`: Test-only achievement and codex tables and `Harness` over a hand-built pack.
+- `src/testing.rs`: Test-only achievement and codex tables and `Harness` over a hand-built pack,
+  optionally restored from a save that may carry player-quest's quest book.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 codex index sizes
-  per type and the slime's Living Beings entry.
+  per type and the Living Beings entries of a slime, an Invoker Archdeacon and a crane.
