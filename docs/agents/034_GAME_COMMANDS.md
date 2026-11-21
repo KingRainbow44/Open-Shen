@@ -240,7 +240,7 @@ pub enum CommandError {
 | `mail` | | `mail <title> <body> [item_id:count...]` | `command.mail` | Player | `SendMail` | multi (036) |
 | `recharge` | | `recharge mcoin\|card <config_id>` | `command.recharge` | Online | `GrantProduct` | 064 |
 | `openstate` | | `openstate <id> [value] \| openstate all` | `command.openstate` | Online | custom | 054 |
-| `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | this game |
+| `relog` | `reconnect` | `relog` | `command.relog` | Online | custom | the target's game |
 | `permission` | `perm` | `permission set <account_id> <P,...> \| permission replace <FROM> <TO>` | `admin.account.permissions` | None | account | sdk (035) |
 
 Limits checked by the parsers (agent): `count` 1 to 1,000,000 for items and 1 to 50 for spawns;
