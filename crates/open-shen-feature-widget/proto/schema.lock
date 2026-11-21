@@ -1,0 +1,50 @@
+# open_shen.feature_widget; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message AnchorPointBin
+  field 1 id uint32 implicit
+  field 2 scene_id uint32 implicit
+  field 3 pos VectorBin implicit
+  field 4 rot VectorBin implicit
+  field 5 end_ms uint64 implicit
+message CooldownBin
+  field 1 id uint32 implicit
+  field 2 last_use_ms uint64 implicit
+  field 3 success bool implicit
+message DetectorHintBin
+  field 1 material_id uint32 implicit
+  field 2 centre VectorBin implicit
+  field 3 group_id uint32 implicit
+  field 4 config_id uint32 implicit
+message FireworksCompBin
+  field 1 reforms FireworksReformBin repeated
+  field 2 last_launch_scheme_id uint32 implicit
+  field 3 schemes FireworksLaunchSchemeBin repeated
+message FireworksLaunchSchemeBin
+  field 1 scheme_id uint32 implicit
+  field 2 fireworks_ids uint32 repeated
+  field 3 params FireworksParamBin repeated
+message FireworksParamBin
+  field 1 kind uint32 implicit
+  field 2 value int32 implicit
+message FireworksReformBin
+  field 1 id uint32 implicit
+  field 2 params FireworksParamBin repeated
+message VectorBin
+  field 1 x float implicit
+  field 2 y float implicit
+  field 3 z float implicit
+message WidgetCompBin
+  field 1 quick_use_material uint32 implicit
+  field 2 attach_avatar_material uint32 implicit
+  field 3 quick_list uint32 repeated
+  field 4 quick_list_extra uint32 implicit
+  field 5 group_cooldowns CooldownBin repeated
+  field 6 anchors AnchorPointBin repeated
+  field 7 last_anchor_use_ms uint64 implicit
+  field 8 last_bonfire_use_ms uint64 implicit
+  field 9 lunch_box map<uint32,uint32> repeated
+  field 10 detectors DetectorHintBin repeated
+  field 11 sky_crystal DetectorHintBin implicit
+  field 12 collector_points map<uint32,uint32> repeated
+  field 13 backgrounds uint32 repeated
+  field 14 shield uint32 implicit
+  field 15 next_widget_id uint32 implicit

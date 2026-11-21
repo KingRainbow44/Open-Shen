@@ -1,0 +1,63 @@
+# Index of `open-shen-feature-widget/`
+
+Gadgets in the bag, player side (plan 072): which widget sits in which slot, the 7.2 quick slot
+list, cooldown groups, the player-side checks of a use and the world effect it asks for, anchor
+points, detector hints, collectors, background toggles and fireworks.
+
+## Notes
+
+<!-- Human-written. Agents read this section and never edit it. -->
+
+---
+
+- `build.rs`: `InternalBuild` over `proto/` into package `open_shen.feature_widget`.
+- `proto/save.proto`: Save messages `WidgetCompBin`, `CooldownBin`, `AnchorPointBin`,
+  `DetectorHintBin`, `VectorBin`, `FireworksCompBin` and its reform, scheme and param messages;
+  pinned by `proto/schema.lock`.
+- `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full,
+  cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's `AnchorPointOpReq`
+  (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
+  - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
+    recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
+    gadget stands where placed and the teleport lands there.
+- `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`.
+- `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
+  5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
+  `IGNORE_CD_NODE` (`testing.widget.ignore_cd`).
+- `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
+  `FireworksLaunchDataNotify`.
+- `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
+  `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
+  `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
+  `AllWidgetDataNotify` then the fireworks notifies.
+  - [ ] **In-game:** once the game loads this plugin and the 7.2 protocol maps
+    `GetWidgetQuickSlotListRsp`, run `openstate all` on an account in the opening quests; the
+    gate trace shows each `GetWidgetQuickSlotListReq` answered and the burst stops short of the
+    rate limit.
+  - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
+    appears on the active character and survives a character switch.
+- `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
+  class names), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has no
+  kind), `unresolved`.
+- `src/lib.rs`: `PLUGIN` (`feature-widget`), the `WidgetSlotsChanged` event, the
+  `ApplyWidgetEffect` intent.
+- `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
+- `src/proto.rs`: The generated save messages and the schema lock test.
+- `src/report.rs`: `report` (collector points, hint clears, weather wizard shield),
+  `on_gather_hint`, `on_gather_collected`, the detector, sky crystal and collector client data.
+  - [ ] **In-game (stage 2):** once the seam answers `FindGatherPoint`, use an ore detector near
+    a one-off gather point; the hint circle appears, and collecting the point clears it.
+  - [ ] **In-game (stage 2):** with a wind-catcher style collector, collect points in the field;
+    the point count rises to its maximum.
+- `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
+  (official `setSlot`: the config's tags pick the slots), `set_slot_req`, `slot_list`.
+  - [ ] **In-game:** once the game loads this plugin, equip a widget from the gadget bag into the
+    quick-use slot; the slot icon shows it after a relog.
+- `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
+- `src/testing.rs`: Test-only widget rows and `Harness` over a hand-built pack.
+- `src/use_plan.rs`: `check_quick_use`, `check_bag_use`, `effect_of`, `apply_use`,
+  `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`.
+  - [ ] **In-game:** once the seam runs `QuickUseWidgetReq`, use a gadget with a cooldown twice
+    in a row; the second use is refused and the cooldown ring counts down.
+- `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
+  cooldown group counts, the 25 kinds the legacy names resolve, the gadget builder's config.

@@ -28,6 +28,8 @@ in `src/`.
   showcase and private chat through multi, and the server contact in every friend list.
 - `open-shen-feature-tower/`: The Spiral Abyss, player side: schedules, floor records and stars,
   the monthly rollover, team select, floor star chests, the record handbook.
+- `open-shen-feature-widget/`: Gadgets in the bag, player side: quick-use and attach-avatar
+  slots, the 7.2 quick slot list, cooldown groups, use plans, anchor points, detectors, fireworks.
 - `open-shen-kcp/`: The client's KCP variant as a sans-IO server library the gate drives.
 - `open-shen-lua/`: The `mlua` wrapper for scene, block, group, gadget and quest scripts: sandbox,
   script cache, one `Vm` per world task.

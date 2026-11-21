@@ -2582,6 +2582,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-feature-widget"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-player-core",
+ "open-shen-proto",
+ "open-shen-protobuf",
+ "open-shen-protobuf-compiler",
+ "open-shen-resources",
+ "open-shen-types",
+ "tracing",
+]
+
+[[package]]
 name = "open-shen-game"
 version = "0.1.0"
 dependencies = [

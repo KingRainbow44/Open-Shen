@@ -1,0 +1,327 @@
+//! Test-only widget rows and `Harness`: one restored player over a hand-built widget pack.
+
+use std::sync::Arc;
+
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::item::{self, ActionReason};
+use open_shen_proto::game::ActionReasonType;
+use open_shen_proto::{Command, Packet};
+use open_shen_resources::{
+    AvatarTables, CdGroupRow, HealMaterials, ItemTables, MaterialRow, ResourcePack, Table,
+    WeaponTables, WidgetOccupyTag, WidgetRow, WidgetTables,
+};
+use open_shen_types::{GadgetId, ItemCount, ItemId, ItemType, SceneId, Uid, UnixMillis};
+
+use crate::ApplyWidgetEffect;
+use crate::slot::WidgetSlots;
+use crate::state::WidgetState;
+use crate::use_plan::WidgetEffect;
+
+pub(crate) const UID: Uid = Uid(10001);
+pub(crate) const NOW: UnixMillis = UnixMillis(1_795_003_200_000);
+
+pub(crate) const BUILDER: ItemId = ItemId(220017);
+pub(crate) const BUILDER_GADGET: GadgetId = GadgetId(70500014);
+pub(crate) const BUILDER_GROUP: u32 = 7;
+pub(crate) const DETECTOR: ItemId = ItemId(220001);
+pub(crate) const COLLECTOR: ItemId = ItemId(220004);
+pub(crate) const SEELIE: ItemId = ItemId(220014);
+/// Takes both slots, so attaching another avatar widget clears it from quick use too.
+pub(crate) const BOTH_SLOTS: ItemId = ItemId(220023);
+pub(crate) const RING: ItemId = ItemId(220021);
+pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
+pub(crate) const WAYPOINT: ItemId = ItemId(220005);
+pub(crate) const BACKGROUND: ItemId = ItemId(220050);
+pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
+/// A material with no widget row.
+pub(crate) const PLAIN: ItemId = ItemId(101001);
+pub(crate) const REVIVE_FOOD: ItemId = ItemId(108004);
+pub(crate) const HEAL_FOOD: ItemId = ItemId(108011);
+
+fn row(material: ItemId, legacy: &str, cd_group: u32, tags: &[WidgetOccupyTag]) -> WidgetRow {
+    WidgetRow {
+        material,
+        type_name: "OBFUSCATED".to_owned(),
+        legacy_type: Some(legacy.to_owned()),
+        cd_group,
+        tags: tags.to_vec(),
+        ..WidgetRow::default()
+    }
+}
+
+fn widget_tables() -> WidgetTables {
+    use WidgetOccupyTag::{ActionPanel, FlyAttach};
+
+    let builder = WidgetRow {
+        is_consume_material: true,
+        gadget_id: BUILDER_GADGET,
+        lasting_time_s: 6,
+        max_count_in_scene: 5,
+        max_count_by_player: 1,
+        ..row(
+            BUILDER,
+            "ConfigWidgetGadgetBuilder",
+            BUILDER_GROUP,
+            &[ActionPanel],
+        )
+    };
+    let detector = WidgetRow {
+        hint_radius: 160,
+        ..row(
+            DETECTOR,
+            "ConfigWidgetOneoffGatherPointDetector",
+            1,
+            &[ActionPanel],
+        )
+    };
+    let collector = WidgetRow {
+        max_points: 5,
+        recharge_points: 1,
+        ..row(COLLECTOR, "ConfigWidgetClientCollector", 9, &[ActionPanel])
+    };
+    let seelie = WidgetRow {
+        ability_group_name: "DynamicAbility_Toys_Seelie03".to_owned(),
+        ..row(SEELIE, "ConfigWidgetAttachAvatar", 3, &[FlyAttach])
+    };
+    let both = WidgetRow {
+        ability_group_name: "DynamicAbility_Toys_Endora".to_owned(),
+        ..row(
+            BOTH_SLOTS,
+            "ConfigWidgetAbilityGroupGenerator",
+            3,
+            &[ActionPanel, FlyAttach],
+        )
+    };
+    let ring = row(RING, "ConfigWidgetMiracleRing", 20, &[ActionPanel]);
+    let unresolved = WidgetRow {
+        legacy_type: None,
+        ..row(UNRESOLVED, "", 12, &[ActionPanel])
+    };
+    let waypoint = WidgetRow {
+        type_name: "ConfigWidgetToyAnchorPoint".to_owned(),
+        legacy_type: None,
+        cool_down_s: 60,
+        gadget_id: GadgetId(70500004),
+        invalid_scene_ids: vec![SceneId(4)],
+        is_consume_material: true,
+        lasting_time_s: 604_800,
+        max_count_in_scene: 1,
+        ..row(WAYPOINT, "", 10, &[])
+    };
+    let background = WidgetRow {
+        ability_group_name: BACKGROUND_ABILITY.to_owned(),
+        ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
+    };
+    let lunch_box = WidgetRow {
+        revive_materials: vec![REVIVE_FOOD],
+        heal_materials: HealMaterials {
+            notice_add_hp_materials: vec![HEAL_FOOD],
+            ..HealMaterials::default()
+        },
+        ..row(ItemId(220008), "ConfigWidgetLunchBox", 14, &[ActionPanel])
+    };
+
+    let rows = [
+        builder, detector, collector, seelie, both, ring, unresolved, waypoint, background,
+        lunch_box,
+    ];
+    let mut tables: WidgetTables = rows.into_iter().collect();
+    let group = |success_s, fail_s| CdGroupRow {
+        success_s,
+        fail_s,
+        is_under_time_scale: false,
+    };
+    tables.cd_groups.extend([
+        (1, group(300.0, 5.0)),
+        (3, group(2.0, 0.0)),
+        (BUILDER_GROUP, group(120.0, 0.0)),
+        (9, group(100.0, 0.0)),
+        (10, group(60.0, 0.0)),
+        (12, group(2.0, 0.0)),
+        (14, group(5.0, 0.0)),
+        (20, group(5.0, 0.0)),
+        (21, group(1.0, 0.0)),
+    ]);
+    tables
+}
+
+fn material(id: ItemId) -> MaterialRow {
+    MaterialRow {
+        id,
+        item_type: ItemType::Material,
+        stack_limit: 9_999,
+        ..MaterialRow::default()
+    }
+}
+
+pub(crate) fn test_pack() -> ResourcePack {
+    let mut pack = ResourcePack::for_tests("7.2.0");
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    let widgets = widget_tables();
+    let ids = widgets.widgets.keys().copied();
+    let materials = ids.chain([PLAIN, REVIVE_FOOD, HEAL_FOOD]).map(material);
+    pack.set_item(ItemTables {
+        materials: Table::from_rows("materials", materials.collect()).unwrap(),
+        ..ItemTables::default()
+    });
+    pack.set_widget(widgets);
+    pack
+}
+
+/// The executor the game seam would be: it only records what it was asked for.
+#[derive(Resource, Default)]
+struct Effects(Vec<WidgetEffect>);
+
+fn record_effect(world: &mut World, intent: ApplyWidgetEffect) {
+    world.resource_mut::<Effects>().0.push(intent.effect);
+}
+
+const SEAM: Plugin = Plugin {
+    name: "test-seam",
+    api: 1,
+    build: |r| {
+        r.init_world(|world, _| world.insert_resource(Effects::default()));
+        r.on_intent(record_effect);
+    },
+};
+
+pub(crate) struct Harness {
+    pub registry: Arc<Registry>,
+    pub world: World,
+    pub react: Schedule,
+    pub player: Entity,
+}
+
+impl Harness {
+    /// A first login with an empty save, the login notifies dropped.
+    pub fn new() -> Self {
+        let mut registrar = Registrar::new();
+        registrar.add(crate::PLUGIN);
+        registrar.add(SEAM);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: UID,
+            kind: WorldKind::Big,
+            seed: 1,
+            data: Arc::new(test_pack()),
+            now: NOW,
+        };
+        let parts = registry.new_world(&init, &|_| {});
+        let mut harness = Self {
+            registry,
+            world: parts.world,
+            react: parts.react,
+            player: Entity::PLACEHOLDER,
+        };
+        harness.player = harness
+            .registry
+            .restore_player(
+                &mut harness.world,
+                UID,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        harness.login();
+        harness.sent();
+        harness
+    }
+
+    pub fn login(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+    }
+
+    pub fn give(&mut self, material: ItemId, count: u32) {
+        let line = ItemCount {
+            item: material,
+            count,
+        };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+        self.sent();
+    }
+
+    pub fn count(&self, material: ItemId) -> u32 {
+        item::count(&self.world, self.player, material)
+    }
+
+    /// Puts `material` in the quick-use slot without the slot checks.
+    pub fn slot(&mut self, material: ItemId) {
+        let mut entity = self.world.entity_mut(self.player);
+        let mut slots = entity.entry::<WidgetSlots>().or_default().into_mut();
+        slots.quick_use = Some(material);
+    }
+
+    pub fn slots(&self) -> WidgetSlots {
+        self.world
+            .get::<WidgetSlots>(self.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn state(&self) -> WidgetState {
+        self.world
+            .get::<WidgetState>(self.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn set_now(&mut self, now: UnixMillis) {
+        self.world.resource_mut::<WallClock>().set(now);
+    }
+
+    /// Every `ApplyWidgetEffect` executed so far, after a settle.
+    pub fn effects(&mut self) -> Vec<WidgetEffect> {
+        self.settle();
+        std::mem::take(&mut self.world.resource_mut::<Effects>().0)
+    }
+
+    pub fn settle(&mut self) {
+        let report = settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+        assert!(report.tripped.is_none());
+    }
+
+    /// Runs the registered request handler, as the runtime would.
+    pub fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid: UID,
+            player: self.player,
+            client_seq: Default::default(),
+            sent_ms: None,
+        };
+        let Some(Handler::Request(handler)) = self.registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let rsp = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(rsp).unwrap_or_else(|packet| panic!("unexpected response {packet:?}"))
+    }
+
+    pub fn sent(&mut self) -> Vec<Packet> {
+        self.world
+            .resource_mut::<Outbox>()
+            .take()
+            .into_iter()
+            .map(|outbound| outbound.packet)
+            .collect()
+    }
+
+    /// Every sent message of type `M`, decoded, in send order.
+    pub fn sent_of<M: TryFrom<Packet>>(&mut self) -> Vec<M> {
+        self.sent()
+            .into_iter()
+            .filter_map(|packet| M::try_from(packet).ok())
+            .collect()
+    }
+}
