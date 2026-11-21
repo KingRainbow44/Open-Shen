@@ -3,10 +3,7 @@ use serde::Deserialize;
 
 use crate::table::Row;
 
-/// `GalleryExcelConfigData`: one gallery's type, scene, control group, timings and revive point.
-///
-/// Read by name only: 7.2's `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`, and the
-/// real mp prepare switch and `galleryMpType` are among the scrambled fields.
+/// `GalleryExcelConfigData`, by name only: 7.2's `isEnableMpPrepare` is 3.4's input-in-prepare.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GalleryRow {
@@ -14,7 +11,7 @@ pub struct GalleryRow {
     /// `GALLERY_TYPE_GENERAL` and the other official names; 237 in 7.2.
     #[serde(rename = "type")]
     pub gallery_type: String,
-    /// 0 on the four 7.2 rows that start in any scene.
+    /// 0 on four 7.2 rows, three of them home galleries; official has no wildcard scene.
     pub scene_id: SceneId,
     pub control_group_id: GroupId,
     pub can_interrupt_by_client: bool,
