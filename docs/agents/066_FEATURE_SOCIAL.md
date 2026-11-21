@@ -416,10 +416,12 @@ without any presence push or node subscription.
 - `GetFriendShowAvatarInfoReq` (7.2 5651), official `onGetFriendShowAvatarInfoReq`: the own uid
   answers from this world, each showcase avatar in order through `showcase::show_avatar_info`
   (official `Avatar::toShowAvatarInfo`: `avatar_info`'s avatar id, props, talents, fight props,
-  depot, proud skills, skill and extra levels, fetter and costume, plus `MAX_STAMINA` (10010) from
-  the player's prop, and each worn relic then the weapon as a `ShowEquip`); a shown avatar that
-  cannot be filled stops the list with `FAIL`, as official. `excel_info` is left out: the
-  avatar rows carry only `combatConfigHash` of its five hashes. Another uid answers `FAIL`, not
+  depot, proud skills, skill and extra levels and costume, plus `MAX_STAMINA` (10010) from the
+  player's prop, and each worn relic then the weapon as a `ShowEquip`). Its `fetter_info` carries
+  only `exp_level`, as official `FetterComp::toShowAvatarInfo`. A shown avatar that cannot be
+  filled stops the list with `FAIL`, as official. `excel_info` is left out: `AvatarRow` reads only
+  `combatConfigHash`; the 7.2 rows also carry the prefab and controller path hashes, which 017 does
+  not read yet (see Tasks). Another uid answers `FAIL`, not
   built: official rate-limits it by `ReqFriendAvatarTimeLimit` (retcode 7042), then asks multi,
   which answers `PLAYER_NOT_EXIST` without a brief, 7034 when the brief hides the details, else
   the `ShowAvatarInfo` list the game published beside the brief (`notifyShowAvatarInfo`, sent with
@@ -531,7 +533,11 @@ Unit tests:
 - `showcase.rs`: `show_avatars_reject_unowned_avatars_then_repeats`,
   `show_avatars_over_the_limit_are_refused`, `a_seventeenth_name_card_is_refused`,
   `a_repeated_or_locked_name_card_cannot_be_shown`,
-  `a_stored_showcase_is_echoed_and_announced`.
+  `a_stored_showcase_is_echoed_and_announced`,
+  `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina`,
+  `the_own_showcase_details_list_the_shown_avatars_in_order`,
+  `a_shown_avatar_that_cannot_be_filled_fails_the_own_details`,
+  `another_players_details_fail_without_asking_multi`.
 - `profile.rs`: `the_brief_carries_the_showcase_in_display_order`,
   `a_detail_is_filled_from_the_brief_and_the_viewers_relation`,
   `the_contacts_detail_comes_from_its_profile`,
@@ -577,6 +583,8 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   command and the answer arrives as a chat message from it.
 - [ ] **In-game:** choose four showcase characters; another player opening this profile sees
   them in that order.
+- [ ] **In-game:** showcase two characters, open your own profile card and open a showcased
+  character's details; its level, stats, weapon and artifacts match the character screen.
 - [ ] **In-game:** showcase twelve characters and sixteen name cards; the client accepts both and
   offers no thirteenth or seventeenth slot.
 - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`: set a friend remark
@@ -630,6 +638,9 @@ In-game checks, on `crates/open-shen-feature-social/INDEX.md`:
   (published with the brief by the game glue, a transport catalogue call to fetch it, multi's
   store and answer), the 7042 rate limit and the 7034 hidden-details refusal; and
   `GetFriendShowNameCardInfoReq` (needs a base command).
+- [ ] `ShowAvatarInfo.excel_info`: read `prefabPathHash`, `prefabPathRemoteHash`,
+  `controllerPathHash` and `controllerPathRemoteHash` into 017's `AvatarRow`, then fill it in
+  `showcase::show_avatar_info`.
 - [ ] The 7.2 command ids of `AskAddFriendReq`, `DeleteFriendReq`, `AddBlacklistReq`,
   `RemoveBlacklistReq`, `GetPlayerBlacklistReq`, `UpdatePlayerShowAvatarListReq`,
   `GetChatEmojiCollectionReq`, `GetRecentMpPlayerListReq` and `PlayerReportReq`, in the
@@ -768,3 +779,8 @@ None.
   open: it crosses `open-shen-common` or the transport's multi protocol and catalogue and the game's
   social glue, none of which this branch could touch. Agent pick: another uid answers `FAIL`
   until then. In-game check on `src/showcase.rs`, unticked.
+- [11-21-2026] (02:44:33) On `feat/feature-craft-social-leftovers`, review fixes: `show_avatar_info` sends only
+  the friendship `exp_level`, as official `FetterComp::toShowAvatarInfo`, pinned in
+  `a_show_avatar_info_carries_the_avatar_its_weapon_and_the_max_stamina` (seen failing first on
+  a stored `AvatarFetter`). Tests and In-game lists catch up with `showcase.rs` and its index
+  entry; the `excel_info` note names the unread `AvatarRow` hashes, with an open task for them.
