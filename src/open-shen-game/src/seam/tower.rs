@@ -1,0 +1,257 @@
+//! The tower glue: level entry, buff and surrender executors, a refused entry and the settle.
+
+use open_shen_ecs::prelude::*;
+use open_shen_feature_tower::StarMask;
+use open_shen_feature_tower::progress::{
+    EnterTowerLevel, SelectTowerBuff, SurrenderTowerLevel, on_enter_failed,
+};
+use open_shen_feature_tower::settle::{LevelOutcome, TowerSettle, on_dungeon_settled};
+use open_shen_player_core::team::lock;
+use open_shen_proto::game::dungeon_settle_notify::Detail;
+use open_shen_resources::TowerTables;
+use open_shen_types::{PointId, SceneId};
+use open_shen_world_combat::BuffId;
+use open_shen_world_dungeon::{
+    DungeonLeft, DungeonOutcome, DungeonSettled, StarCond, TowerEnterFailed, TowerLevelPlan,
+    TowerOutcome, TowerRun, dungeon_of, tower,
+};
+use open_shen_world_scene::enter::ScenePresence;
+use tracing::{debug, warn};
+
+pub(super) fn register(r: &mut Registrar) {
+    r.on_intent(enter_tower_level);
+    r.on_intent(select_tower_buff);
+    r.on_intent(surrender_tower_level);
+    r.on_event(tower_enter_failed);
+    r.on_event(dungeon_left);
+}
+
+/// Runtime only, on the player: the seam put the tower team on through the quest team lock.
+#[derive(Component)]
+struct TowerTeamLocked;
+
+/// 050's plan from 070's intent; a buff with no `TowerBuffExcelConfigData` row is dropped.
+fn level_plan(
+    tables: &TowerTables,
+    intent: &EnterTowerLevel,
+    entry_point: Option<(SceneId, PointId)>,
+) -> TowerLevelPlan {
+    let stars = tables
+        .levels
+        .get(intent.level_id)
+        .map(|level| level.conds.iter().map(StarCond::from_row).collect())
+        .unwrap_or_default();
+    let buffs = intent
+        .buffs
+        .iter()
+        .filter_map(|buff| tables.buffs.get(buff.0))
+        .map(|row| BuffId(row.buff_id))
+        .collect();
+    TowerLevelPlan {
+        attempt: intent.attempt,
+        dungeon_id: intent.dungeon_id,
+        floor_id: intent.floor.0,
+        level_index: intent.level_index,
+        entry_point,
+        buffs,
+        stars,
+        monster_level: intent.monster_level,
+    }
+}
+
+/// From the spire, the request's point in the player's scene; from a level, none, 050 keeps it.
+fn entry_point(world: &World, player: Entity, point_id: u32) -> Option<(SceneId, PointId)> {
+    let in_level =
+        dungeon_of(world, player).is_some_and(|scene| world.get::<TowerRun>(scene).is_some());
+    if in_level || point_id == 0 {
+        return None;
+    }
+    let presence = world.get::<ScenePresence>(player)?;
+    Some((presence.scene_id, PointId(point_id)))
+}
+
+/// The first chosen team leads into the level; a quest lock already held is left alone.
+fn enter_tower_level(world: &mut World, intent: EnterTowerLevel) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let entry_point = entry_point(world, player, intent.enter_point_id);
+    let data = world.resource::<GameData>().0.clone();
+    let plan = level_plan(data.tower(), &intent, entry_point);
+
+    let team = intent.teams.first().cloned().unwrap_or_default();
+    let ours = world.get::<TowerTeamLocked>(player).is_some();
+    if ours || !lock::is_locked(world, player) {
+        match lock::lock_guids(world, player, &team) {
+            Ok(()) => {
+                world.entity_mut(player).insert(TowerTeamLocked);
+            }
+            Err(retcode) => warn!(
+                "{} enters the tower with their own team: {retcode:?}",
+                intent.uid
+            ),
+        }
+    }
+    if let Err(error) = tower::enter_level(world, player, plan) {
+        debug!(
+            "{} cannot enter tower level {}: {error}",
+            intent.uid, intent.level_id
+        );
+    }
+}
+
+fn select_tower_buff(world: &mut World, intent: SelectTowerBuff) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.tower().buffs.get(intent.buff.0) else {
+        return;
+    };
+    if let Err(error) = tower::add_buff(world, player, BuffId(row.buff_id)) {
+        debug!(
+            "{} tower buff {:?} not added: {error}",
+            intent.uid, intent.buff
+        );
+    }
+}
+
+fn surrender_tower_level(world: &mut World, intent: SurrenderTowerLevel) {
+    let Some(player) = world.resource::<PlayerIndex>().get(intent.uid) else {
+        return;
+    };
+    if let Err(error) = tower::surrender(world, player) {
+        debug!("{} surrenders outside a tower level: {error}", intent.uid);
+    }
+}
+
+fn tower_enter_failed(world: &mut World, failed: &TowerEnterFailed) {
+    let Some(player) = world.resource::<PlayerIndex>().get(failed.uid) else {
+        return;
+    };
+    on_enter_failed(world, player, failed.attempt);
+    let in_level = dungeon_of(world, player).is_some();
+    if !in_level {
+        unlock_team(world, player);
+    }
+}
+
+fn dungeon_left(world: &mut World, left: &DungeonLeft) {
+    if let Some(player) = world.resource::<PlayerIndex>().get(left.uid) {
+        unlock_team(world, player);
+    }
+}
+
+fn unlock_team(world: &mut World, player: Entity) {
+    if world.entity_mut(player).take::<TowerTeamLocked>().is_some() {
+        lock::unlock(world, player);
+    }
+}
+
+/// 070's half of `TowerSettle`; a fail ignores the stars.
+fn tower_settle(outcome: DungeonOutcome, tower: &TowerOutcome) -> TowerSettle {
+    let outcome = match outcome {
+        DungeonOutcome::Success => LevelOutcome::Success,
+        DungeonOutcome::Fail(_) => LevelOutcome::Fail,
+        DungeonOutcome::Cancel => LevelOutcome::Cancel,
+    };
+    let bits = tower
+        .finished_conds
+        .iter()
+        .filter(|index| (1..=8).contains(*index))
+        .fold(0, |bits, index| bits | 1 << (index - 1));
+    TowerSettle {
+        attempt: tower.attempt,
+        outcome,
+        stars: StarMask(bits),
+    }
+}
+
+/// Official `onDungeonSettle` fills the settle notify's tower part; `None` off a tower level.
+pub(super) fn settle_detail(world: &mut World, settled: &DungeonSettled) -> Option<Detail> {
+    let outcome = tower::outcome(world, settled.scene)?;
+    let player = world.resource::<PlayerIndex>().get(outcome.uid)?;
+    let settle = tower_settle(settled.result.outcome, &outcome);
+    let notify = on_dungeon_settled(world, player, &settle);
+    Some(Detail::TowerLevelEndNotify(notify))
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_feature_tower::{TowerBuffId, TowerFloorId};
+    use open_shen_resources::{Table, TowerBuffRow, TowerCond, TowerLevelRow};
+    use open_shen_types::{DungeonId, Uid};
+    use open_shen_world_dungeon::FailReason;
+    use open_shen_world_group::challenge::ChallengeIndex;
+
+    use super::*;
+
+    fn tables() -> TowerTables {
+        let left_time = TowerCond {
+            tower_cond_type: "TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN".to_owned(),
+            argument_list: vec![1, 90],
+            argument_list_upper: vec![1, 90],
+        };
+        let level = TowerLevelRow {
+            level_id: 101,
+            conds: vec![left_time],
+            ..TowerLevelRow::default()
+        };
+        let buff = TowerBuffRow {
+            tower_buff_id: 4,
+            buff_id: 701_004,
+            lasting_type: "TOWER_BUFF_LASTING_LEVEL".to_owned(),
+        };
+        TowerTables {
+            levels: Table::from_rows("levels", vec![level]).unwrap(),
+            buffs: Table::from_rows("buffs", vec![buff]).unwrap(),
+            ..TowerTables::default()
+        }
+    }
+
+    fn intent() -> EnterTowerLevel {
+        EnterTowerLevel {
+            uid: Uid(1),
+            attempt: 3,
+            floor: TowerFloorId(1001),
+            level_index: 1,
+            level_id: 101,
+            dungeon_id: DungeonId(3310),
+            enter_point_id: 0,
+            teams: Vec::new(),
+            buffs: vec![TowerBuffId(4), TowerBuffId(99)],
+            monster_level: 24,
+        }
+    }
+
+    #[test]
+    fn the_level_plan_takes_the_level_conds_and_the_buff_rows() {
+        let plan = level_plan(&tables(), &intent(), None);
+
+        assert_eq!(plan.buffs, [BuffId(701_004)]);
+        let left_time = StarCond::LeftTime {
+            lower: ChallengeIndex(1),
+            upper: ChallengeIndex(1),
+            seconds: 90,
+        };
+        assert_eq!(plan.stars, [left_time]);
+        assert_eq!((plan.attempt, plan.monster_level), (3, 24));
+        assert_eq!((plan.floor_id, plan.dungeon_id), (1001, DungeonId(3310)));
+    }
+
+    #[test]
+    fn tower_settle_is_built_from_settle_result_and_player_stats() {
+        let outcome = TowerOutcome {
+            uid: Uid(1),
+            attempt: 3,
+            finished_conds: vec![1, 3],
+        };
+
+        let passed = tower_settle(DungeonOutcome::Success, &outcome);
+        let failed = tower_settle(DungeonOutcome::Fail(FailReason::TimeOut), &outcome);
+
+        assert_eq!(passed.stars, StarMask(0b101));
+        assert_eq!((passed.attempt, passed.outcome), (3, LevelOutcome::Success));
+        assert_eq!(failed.outcome, LevelOutcome::Fail);
+    }
+}
