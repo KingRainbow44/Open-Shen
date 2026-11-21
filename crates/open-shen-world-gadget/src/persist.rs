@@ -703,9 +703,20 @@ mod tests {
         (harness, group)
     }
 
+    /// A target alone keeps a stored suite until its refresh (official), so none is stored here.
+    fn pick_suite_one_afresh(world: &mut World, group: Entity) {
+        let mut state = world.get_mut::<SuiteState>(group).unwrap();
+        (state.main, state.target) = (0, 1);
+    }
+
     #[test]
     fn a_load_that_picks_another_suite_drops_the_saved_parts() {
-        let (harness, group) = reloaded_with_target::<1>();
+        let (mut harness, scene) = saved_in_suite_two();
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(pick_suite_one_afresh);
+
+        let group = harness.load(scene, 7);
+        assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
         assert!(harness.gadget(group, 1).is_none());
         assert_eq!(saved_left(&harness, group), 0);
     }
