@@ -11,7 +11,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `archive.rs`: `ZipPack`, a pack inside a `.zip`: entry name, link and duplicate checks, the root
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
-  `trial_template` (official `findTrialAvatarTemplateConfig`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
+  `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
+  merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `TowerTables` with the checked schedule override) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
@@ -104,7 +105,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;
-  `QualityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
+  the friendship level, card and entry rows (`FetterLevelRow`, `FetterCardRow`, `FetterRow` with
+  its `FetterCond` open and finish conds) and `ExpeditionRow` (open conds, rewards by hours);
+  `QualityType`, `AvatarIdentityType`, `InherentProudSkillOpen`, `AddProp`, `CurveInfo`, `PropGrowCurve`.
 - `excel/bargain.rs`: `BargainRow`, the fields official `Bargain` reads; its deduction is read from
   one of 7.2's two scrambled keys, equal on every row.
 - `excel/combat.rs`: `LevelSuppress` (`LevelSuppressExcelConfigData` by level difference) and

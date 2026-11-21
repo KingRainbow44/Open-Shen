@@ -1,0 +1,6 @@
+[
+  { "id": 101, "cityId": 1,
+    "openConditionVec": [{ "para": 14 }, { "para": 7, "para2": 3, "type": "EXP_OPEN_COND_POINT" }, {}],
+    "timeRewardVec": [{ "htime": 4, "rewardDropId": 9000000 }, { "htime": 8, "rewardDropId": 9000100 },
+                      {}] }
+]

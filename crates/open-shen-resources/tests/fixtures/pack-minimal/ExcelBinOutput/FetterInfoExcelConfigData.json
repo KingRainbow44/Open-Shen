@@ -1,0 +1,4 @@
+[
+  { "avatarId": 10000901, "fetterId": 99001, "infoBirthMonth": 1, "infoBirthDay": 1,
+    "finishConds": [{ "condType": "FETTER_COND_NOT_OPEN" }, {}] }
+]

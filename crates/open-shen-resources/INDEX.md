@@ -15,6 +15,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/fixtures/pack-minimal/`: Hand-written format 2 pack with a few rows per M1 table, the
   buff, share cooldown, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
+  friendship level, card and entry (one row per file), expedition,
   weapon level and furniture tables, the monster, env animal
   gather, npc, dungeon, dungeon pass, general match, mp play match and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon,
   weather areas and one ambush environment zone, a level tag series,
@@ -30,7 +31,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
   of broken copies, the ability area from written files, and the real pack tests (load, 7.2
   ability tables, player, scene (weather areas and triggers included), avatar (weapon skins
-  included) and weapon row goldens, gadget, monster and env animal
+  included), friendship, expedition and weapon row goldens, gadget, monster and env animal
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
   personal line counts among them) with the quest accept seed and, on a format 2.2 pack, its

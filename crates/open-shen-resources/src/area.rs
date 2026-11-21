@@ -19,8 +19,8 @@ use crate::error::PackError;
 use crate::excel::avatar::{
     AddProp, AvatarCostumeRow, AvatarCurveRow, AvatarLevelRow, AvatarPromoteRow, AvatarRow,
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTalentRow, AvatarTraceEffectRow,
-    AvatarWeaponSkinRow, ProudSkillRow, QualityType, TrialAvatarRow, TrialAvatarTemplateRow,
-    TrialReliquaryRow,
+    AvatarWeaponSkinRow, ExpeditionRow, FetterCardRow, FetterLevelRow, FetterRow, ProudSkillRow,
+    QualityType, TrialAvatarRow, TrialAvatarTemplateRow, TrialReliquaryRow,
 };
 use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
@@ -146,6 +146,17 @@ const AVATAR_TALENT_EXCEL: &str = "ExcelBinOutput/AvatarTalentExcelConfigData.js
 const TRIAL_AVATAR_EXCEL: &str = "ExcelBinOutput/TrialAvatarExcelConfigData.json";
 const TRIAL_AVATAR_TEMPLATE_EXCEL: &str = "ExcelBinOutput/TrialAvatarTemplateExcelConfigData.json";
 const TRIAL_RELIQUARY_EXCEL: &str = "ExcelBinOutput/TrialReliquaryExcelConfigData.json";
+const FETTER_LEVEL_EXCEL: &str = "ExcelBinOutput/AvatarFettersLevelExcelConfigData.json";
+const FETTER_CARD_EXCEL: &str = "ExcelBinOutput/FetterCharacterCardExcelConfigData.json";
+/// Official `FetterExcelConfigMgr` merges these five into one fetter list.
+const FETTER_EXCELS: [&str; 5] = [
+    "ExcelBinOutput/FettersExcelConfigData.json",
+    "ExcelBinOutput/FetterInfoExcelConfigData.json",
+    "ExcelBinOutput/FetterStoryExcelConfigData.json",
+    "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
+    "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
+];
+const EXPEDITION_EXCEL: &str = "ExcelBinOutput/ExpeditionDataExcelConfigData.json";
 const WEAPON_EXCEL: &str = "ExcelBinOutput/WeaponExcelConfigData.json";
 const WEAPON_CURVE_EXCEL: &str = "ExcelBinOutput/WeaponCurveExcelConfigData.json";
 const WEAPON_PROMOTE_EXCEL: &str = "ExcelBinOutput/WeaponPromoteExcelConfigData.json";
@@ -262,6 +273,13 @@ pub struct AvatarTables {
     /// Keyed by level; `trial_template` picks one.
     pub trial_templates: Table<TrialAvatarTemplateRow>,
     pub trial_reliquaries: Table<TrialReliquaryRow>,
+    /// Keyed by level.
+    pub fetter_levels: Table<FetterLevelRow>,
+    /// Keyed by avatar, one row per rewarded level.
+    pub fetter_cards: MultiTable<FetterCardRow>,
+    /// Keyed by avatar: its profile entries, voice lines, stories, poses and expressions.
+    pub fetters: MultiTable<FetterRow>,
+    pub expeditions: Table<ExpeditionRow>,
 }
 
 #[derive(Debug, Default)]
@@ -558,6 +576,10 @@ impl AvatarTables {
         warn_unknown(AVATAR_SKILL_EXCEL, &skills, AVATAR_SKILL_UNKNOWN);
         let proud_skills: Vec<ProudSkillRow> = load.rows(PROUD_SKILL_EXCEL);
         warn_unknown(PROUD_SKILL_EXCEL, &proud_skills, PROUD_SKILL_UNKNOWN);
+        let fetters: Vec<FetterRow> = FETTER_EXCELS
+            .iter()
+            .flat_map(|path| load.rows::<FetterRow>(path))
+            .collect();
         let tables = Self {
             avatars: load.table(AVATAR_EXCEL, avatars),
             skill_depots: load.read_table(AVATAR_SKILL_DEPOT_EXCEL),
@@ -587,6 +609,10 @@ impl AvatarTables {
             trials: load.read_table(TRIAL_AVATAR_EXCEL),
             trial_templates: load.read_table(TRIAL_AVATAR_TEMPLATE_EXCEL),
             trial_reliquaries: load.read_table(TRIAL_RELIQUARY_EXCEL),
+            fetter_levels: load.read_table(FETTER_LEVEL_EXCEL),
+            fetter_cards: MultiTable::from_rows(FETTER_CARD_EXCEL, load.rows(FETTER_CARD_EXCEL)),
+            fetters: MultiTable::from_rows(FETTER_EXCELS[0], fetters),
+            expeditions: load.read_table(EXPEDITION_EXCEL),
         };
         load.finish(tables)
     }
@@ -615,6 +641,10 @@ impl AvatarTables {
             self.trials.len(),
             self.trial_templates.len(),
             self.trial_reliquaries.len(),
+            self.fetter_levels.len(),
+            self.fetter_cards.len(),
+            self.fetters.len(),
+            self.expeditions.len(),
         ]
     }
 
