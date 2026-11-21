@@ -29,6 +29,10 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   card, tune, switch, pass, die select, surrender. A refused operation changes nothing.
   - [ ] **In-game:** in a duel, pay a skill by selecting specific dice in the client; exactly the
     selected dice disappear and the rest keep their order.
+  - [ ] **In-game:** both sides choose their opening characters; the client shows round 1 before
+    the dice roll.
+  - [ ] **In-game:** play an event card while the opponent watches; its face shows on their
+    client before it leaves the hand.
 - `src/output.rs`: `Pack`, `Msg` (the `GCGMessage` oneof), `ActionKind`, `Reason`, `PerformKind`,
   `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
@@ -36,6 +40,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
     client's countdown ends where the duel times out, and the next turn's countdown is shorter by
     the overrun.
+  - [ ] **In-game:** with operation timers configured, keep the opening hand while the opponent
+    still chooses; your countdown disappears and theirs keeps running.
   - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
     winner right after round 14's End phase, the client shows the round limit result, and no
     15th round starts.
@@ -48,8 +54,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
   the rule's hand limit and the rest leave play.
-  - [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is discarded, the
-    hand stays at 10 and the deck count drops by every card drawn.
+  - [ ] **In-game:** hold 10 cards and end a round; each card drawn past 10 is shown to its
+    owner, then discarded, and the opponent sees only a card back; the hand stays at 10 and the
+    deck count drops by every card drawn.
 - `src/store.rs`: `DuelSetup` and `Operation` to and from their store messages, and the replay
   tests.
 - `src/testing.rs`: `TestCatalog`, the hand-made catalog builder (tests and the `test-catalog`
