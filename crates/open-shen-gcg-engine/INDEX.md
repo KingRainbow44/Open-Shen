@@ -12,7 +12,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/catalog.rs`: `CardCatalog::load` from `GcgTables`: `CharacterDef`, `CardDef`, `SkillDef`
   with `SkillRun` (generic `Effect_Damage_<Element>_<N>` skills synthesised by `generic_damage`,
   the rest `Unwritten`), `ReactionTable` by unordered pair and rule list, `RuleConfig`,
-  `DeckLimits`, NPC decks; `is_playable` and `unplayable`.
+  `DeckLimits`, NPC decks; `is_playable`, `unplayable`, and `fingerprint` (xxh3 over the defs,
+  the skill scripts and `RULES_REVISION`).
 - `src/damage.rs`: `DamageElement` and `Duel::deal`: reaction, shields, HP, then `SkillResult`.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.

@@ -12,3 +12,4 @@ test-catalog = []
 open-shen-resources = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+xxhash-rust = { workspace = true }

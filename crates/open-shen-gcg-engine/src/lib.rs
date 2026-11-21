@@ -18,8 +18,8 @@ mod testing;
 mod view;
 
 pub use catalog::{
-    CardCatalog, CardDef, CardKind, CharacterDef, DeckLimits, GenericDamage, Reaction,
-    ReactionTable, RuleConfig, SkillDef, SkillRun, SkillTag, generic_damage,
+    CardCatalog, CardDef, CardKind, CharacterDef, DeckLimits, GenericDamage, RULES_REVISION,
+    Reaction, ReactionTable, RuleConfig, SkillDef, SkillRun, SkillTag, generic_damage,
 };
 pub use damage::DamageElement;
 pub use dice::{Cost, CostItem, CostKind, Dice, DieFace, Element, Payment, pay};

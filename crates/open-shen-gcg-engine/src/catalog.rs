@@ -11,6 +11,9 @@ use crate::error::CatalogError;
 use crate::ids::{CardId, DeckId, RuleId, SkillId};
 use crate::setup::{DeckList, PhaseTimers};
 
+/// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
+pub const RULES_REVISION: u32 = 1;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CharacterDef {
     pub id: CardId,
@@ -132,6 +135,7 @@ pub struct CardCatalog {
     rules: BTreeMap<RuleId, RuleConfig>,
     decks: BTreeMap<DeckId, DeckList>,
     limits: DeckLimits,
+    scripts: BTreeMap<String, Box<[u8]>>,
 }
 
 impl CardCatalog {
@@ -190,6 +194,7 @@ impl CardCatalog {
                 })
                 .collect(),
             limits: deck_limits(tables.limits),
+            scripts: tables.scripts.clone(),
         };
 
         Ok(catalog)
@@ -253,6 +258,112 @@ impl CardCatalog {
 
     pub fn limits(&self) -> DeckLimits {
         self.limits
+    }
+
+    /// Stable across processes and builds while the rules are unchanged; never `DefaultHasher`.
+    pub fn fingerprint(&self) -> u64 {
+        self.fingerprint_at(RULES_REVISION)
+    }
+
+    fn fingerprint_at(&self, revision: u32) -> u64 {
+        let mut out = Vec::new();
+        put(&mut out, revision);
+        put_len(&mut out, self.characters.len());
+        for def in self.characters.values() {
+            put_all(&mut out, &[def.id.0, def.hp, def.max_energy]);
+            put(&mut out, def.element.map_or(0, Element::die_side));
+            put_ids(&mut out, def.skills.iter().map(|id| id.0));
+        }
+        put_len(&mut out, self.cards.len());
+        for def in self.cards.values() {
+            put_all(&mut out, &[def.id.0, def.kind as u32]);
+            put_cost(&mut out, def.cost.as_ref());
+            put_ids(&mut out, def.skills.iter().map(|id| id.0));
+        }
+        put_len(&mut out, self.skills.len());
+        for def in self.skills.values() {
+            put(&mut out, def.id.0);
+            put_cost(&mut out, def.cost.as_ref());
+            put(&mut out, def.tag.map_or(0, |tag| tag as u32 + 1));
+            put(&mut out, def.energy_recharge);
+            put_bytes(&mut out, def.script.as_bytes());
+        }
+        put_len(&mut out, self.reactions.pairs.len());
+        for ((first, second), reactions) in &self.reactions.pairs {
+            put_all(&mut out, &[first.die_side(), second.die_side()]);
+            put_len(&mut out, reactions.len());
+            for reaction in reactions {
+                put_all(&mut out, &[reaction.id, reaction.skill.0]);
+            }
+        }
+        put_len(&mut out, self.rules.len());
+        for rule in self.rules.values() {
+            put_all(
+                &mut out,
+                &[rule.id.0, rule.draw_per_round, rule.round_limit],
+            );
+            put_ids(&mut out, rule.reactions.iter().copied());
+        }
+        put_len(&mut out, self.decks.len());
+        for (id, deck) in &self.decks {
+            put(&mut out, id.0);
+            put_ids(&mut out, deck.characters.iter().map(|id| id.0));
+            put_ids(&mut out, deck.cards.iter().map(|id| id.0));
+        }
+        let limits = self.limits;
+        put_len(&mut out, limits.deck_size);
+        put_len(&mut out, limits.character_count);
+        put_len(&mut out, limits.copy_limit);
+        put_len(&mut out, self.scripts.len());
+        for (name, script) in &self.scripts {
+            put_bytes(&mut out, name.as_bytes());
+            put_bytes(&mut out, script);
+        }
+
+        xxhash_rust::xxh3::xxh3_64(&out)
+    }
+}
+
+fn put(out: &mut Vec<u8>, value: u32) {
+    out.extend_from_slice(&value.to_le_bytes());
+}
+
+fn put_all(out: &mut Vec<u8>, values: &[u32]) {
+    for &value in values {
+        put(out, value);
+    }
+}
+
+fn put_len(out: &mut Vec<u8>, len: usize) {
+    out.extend_from_slice(&(len as u64).to_le_bytes());
+}
+
+fn put_ids(out: &mut Vec<u8>, ids: impl ExactSizeIterator<Item = u32>) {
+    put_len(out, ids.len());
+    ids.for_each(|id| put(out, id));
+}
+
+fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
+    put_len(out, bytes.len());
+    out.extend_from_slice(bytes);
+}
+
+/// Element costs take their die side; the other kinds sit past every side.
+fn put_cost(out: &mut Vec<u8>, cost: Option<&Cost>) {
+    let Some(cost) = cost else {
+        put_len(out, usize::MAX);
+        return;
+    };
+    put_len(out, cost.0.len());
+    for item in &cost.0 {
+        let kind = match item.kind {
+            CostKind::Element(element) => element.die_side(),
+            CostKind::Matching => 100,
+            CostKind::Unaligned => 101,
+            CostKind::Energy => 102,
+            CostKind::Legend => 103,
+        };
+        put_all(out, &[kind, u32::from(item.count)]);
     }
 }
 
@@ -579,5 +690,40 @@ mod tests {
         assert_eq!(melt.map(|reaction| reaction.skill), Some(SkillId(101)));
         assert_eq!(catalog.deck(DeckId(1)).unwrap().cards.len(), 30);
         assert!(!catalog.is_playable(CardId(1101)));
+    }
+
+    const GOLDEN_FINGERPRINT: u64 = 0x876b_21e1_c6d3_1c2b;
+
+    #[test]
+    fn the_fingerprint_is_stable_across_two_loads_of_the_same_tables() {
+        let first = CardCatalog::for_tests().build();
+        let second = CardCatalog::for_tests().build();
+
+        assert_eq!(first.fingerprint(), second.fingerprint());
+        assert_eq!(first.fingerprint(), GOLDEN_FINGERPRINT);
+    }
+
+    #[test]
+    fn changing_a_row_a_script_or_the_rules_revision_changes_the_fingerprint() {
+        let base = CardCatalog::for_tests().build();
+        let row = CardCatalog::for_tests()
+            .character(1101, 11, 2, Element::Cryo, &[11011, 11012, 11013])
+            .build();
+        let mut tables = CardCatalog::for_tests().tables();
+        tables
+            .scripts
+            .insert("Card_Event_330001".into(), Box::from(&b"{}"[..]));
+        let script = CardCatalog::load(&tables).unwrap();
+
+        let fingerprints = [
+            base.fingerprint(),
+            row.fingerprint(),
+            script.fingerprint(),
+            base.fingerprint_at(RULES_REVISION + 1),
+        ];
+
+        for (index, fingerprint) in fingerprints.iter().enumerate() {
+            assert!(!fingerprints[..index].contains(fingerprint), "{index}");
+        }
     }
 }

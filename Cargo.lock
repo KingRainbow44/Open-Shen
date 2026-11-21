@@ -3106,6 +3106,7 @@ dependencies = [
  "open-shen-resources",
  "thiserror",
  "tracing",
+ "xxhash-rust",
 ]
 
 [[package]]
