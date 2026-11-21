@@ -34,7 +34,7 @@ pub(crate) struct ExpApplied {
     pub exp: u32,
 }
 
-/// Formal avatars: promote levels whose reward was taken, official `taken_promote_reward_level_vec_`.
+/// Promote levels whose reward was taken; official `taken_promote_reward_level_vec_`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TakenPromoteRewards(pub BTreeSet<u32>);
 

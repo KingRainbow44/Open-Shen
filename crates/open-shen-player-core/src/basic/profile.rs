@@ -244,7 +244,7 @@ pub fn unlock_pictures(
     }
 }
 
-/// Repairs a save from before pictures were unlocked: the defaults, each owned avatar's and costume's.
+/// Repairs an old save: default pictures, each owned avatar's and costume's.
 pub(crate) fn backfill_pictures(world: &mut World, player: Entity) {
     unlock_pictures(world, player, ProfilePictureUnlockType::ByDefault, 0);
     let by_avatar = ProfilePictureUnlockType::ByAvatar;
