@@ -12,7 +12,7 @@ fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
 }
 
 #[test]
-fn the_7_2_punish_table_bans_a_first_refusal_for_a_minute() {
+fn the_7_2_punish_table_bans_a_first_force_quit_for_a_minute() {
     let Some(data) = real_pack(&[Area::Dungeon]) else {
         return;
     };
