@@ -1,0 +1,439 @@
+//! The seam's equip, item use and chest handlers on the 7.2 pack, asserting world state.
+
+use std::sync::Arc;
+
+use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::prelude::*;
+use open_shen_ecs::seam::{Equipment, EquippedBy};
+use open_shen_lua::GadgetScript;
+use open_shen_player_core::avatar::{AddNotify, ObtainOutcome, obtain};
+use open_shen_player_core::item::{ActionReason, BagLimits, ItemStacks, count, grant};
+use open_shen_proto::Command;
+use open_shen_proto::game::{
+    ActionReasonType, GadgetBornType, GadgetInteractReq, GadgetInteractRsp, Retcode, UseItemReq,
+    UseItemRsp, VisionType, WearEquipReq, WearEquipRsp,
+};
+use open_shen_resources::{
+    Area, CountRange, DropEntry, DropRow, DropTables, PackDir, ResourcePack, ResourcesConfig, Table,
+};
+use open_shen_types::{
+    AvatarId, ClientSeq, ConfigId, DropId, EntityCategory, EntityId, GadgetId, Guid, ItemCount,
+    ItemId, SceneId, Uid, UnixMillis, Vec2, Vec3,
+};
+use open_shen_world_combat::FightProps;
+use open_shen_world_gadget::{GadgetSpawn, GadgetState, Interactable, gadget_state, spawn_gadget};
+use open_shen_world_scene::aoi::{Visibility, VisionLevel, VisionSpec, VisionTable, activate_view};
+use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::enter::ScenePresence;
+use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, VisionContext, spawn_entities};
+use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::kind::SceneKind;
+use open_shen_world_scene::scene::{
+    SceneLayout, SceneLayouts, SceneRoot, get_or_spawn_scene_of_kind,
+};
+use open_shen_world_scene::team::{CurrentAvatar, OnField};
+
+const OWNER: Uid = Uid(1);
+const BIG_WORLD: SceneId = SceneId(3);
+const START: UnixMillis = UnixMillis(1_700_000_000_000);
+const STAND: Vec3 = Vec3::new(2747.6, 194.6, -1719.0);
+
+/// Both wield one-handed swords, so either can wear the other's.
+const KAEYA: AvatarId = AvatarId(10000015);
+const BENNETT: AvatarId = AvatarId(10000032);
+/// Teyvat Fried Egg: revives a fallen avatar, so a living one refuses it.
+const FRIED_EGG: ItemId = ItemId(108300);
+/// `SceneObj_Chest_Default_Lv1`, typed `Chest`.
+const COMMON_CHEST: GadgetId = GadgetId(70211101);
+/// `GadgetInteractExcelConfigData` row 1: costs one of item 100001.
+const COSTED_INTERACT: u32 = 1;
+const COST_ITEM: ItemId = ItemId(100001);
+/// A material no other line of these tests holds.
+const ORE: ItemId = ItemId(104011);
+
+/// Fixture drop rows: drop tables are server-only data the pack seeds, not client data.
+const ORE_DROP: DropId = DropId(9_000_000);
+/// Its only line names neither an item nor a drop row, so its roll fails after the cost check.
+const BROKEN_DROP: DropId = DropId(9_000_001);
+const NOTHING: u32 = 9_999_999;
+
+fn pack_dir() -> Option<PackDir> {
+    let Some(pack) = std::env::var_os("OPEN_SHEN_TEST_PACK") else {
+        eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
+        return None;
+    };
+    Some(PackDir::open(&ResourcesConfig { path: pack.into() }).unwrap())
+}
+
+fn vision_table() -> VisionTable {
+    let spec = |grid_width_m, range_m| VisionSpec {
+        grid_width_m,
+        range_m,
+    };
+    VisionTable::from_rows(&[
+        (VisionLevel::Normal, spec(100, 250)),
+        (VisionLevel::LittleRemote, spec(250, 500)),
+        (VisionLevel::Remote, spec(500, 1000)),
+        (VisionLevel::Super, spec(1000, 4000)),
+        (VisionLevel::Nearby, spec(20, 40)),
+        (VisionLevel::SuperNearby, spec(10, 20)),
+    ])
+    .unwrap()
+}
+
+fn fixture_drops() -> DropTables {
+    let fixed = |id, item| DropRow {
+        id,
+        random_type: 1,
+        entries: vec![DropEntry {
+            id: item,
+            count: CountRange::Fixed(1),
+            weight: 10_000,
+        }],
+        ..DropRow::default()
+    };
+    let rows = vec![fixed(ORE_DROP, ORE.0), fixed(BROKEN_DROP, NOTHING)];
+    DropTables {
+        drops: Table::from_rows("drops", rows).unwrap(),
+        ..DropTables::default()
+    }
+}
+
+/// The owner in scene 3 with Kaeya on the field and Bennett in reserve.
+struct Field {
+    world: World,
+    registry: Arc<Registry>,
+    react: Schedule,
+    kaeya: Entity,
+    bennett: Entity,
+}
+
+impl Field {
+    fn new(pack: &PackDir) -> Self {
+        let areas = [
+            Area::Ability,
+            Area::Avatar,
+            Area::Item,
+            Area::Weapon,
+            Area::Scene,
+            Area::Gadget,
+            Area::Monster,
+        ];
+        let mut data = ResourcePack::load_from(pack, &areas).unwrap();
+        data.set_drops(fixture_drops());
+
+        let mut registrar = Registrar::new();
+        registrar.add(open_shen_world_combat::PLUGIN);
+        registrar.add(open_shen_world_gadget::PLUGIN);
+        registrar.add(open_shen_game::seam::PLUGIN);
+        let registry = Arc::new(registrar.finish().unwrap());
+        let init = WorldInit {
+            owner: OWNER,
+            kind: WorldKind::Big,
+            seed: 7,
+            data: Arc::new(data),
+            now: START,
+        };
+        let layout = SceneLayout {
+            begin: Vec2::new(-8704.0, -6656.0),
+            size: Vec2::new(16384.0, 16384.0),
+            born_pos: STAND,
+            born_rot: Vec3::ZERO,
+            die_y: -1100.0,
+        };
+        let parts = registry.new_world(&init, &|world| {
+            world.insert_resource(vision_table());
+            world.insert_resource(SceneLayouts(Arc::new([(BIG_WORLD, layout)].into())));
+        });
+
+        let mut world = parts.world;
+        let player = registry
+            .restore_player(
+                &mut world,
+                OWNER,
+                &SaveEnvelope::default(),
+                WorldRole::Owner,
+            )
+            .unwrap();
+        let scene = get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+        let root = *world.get::<SceneRoot>(scene).unwrap();
+        world.entity_mut(player).insert(ScenePresence {
+            scene,
+            scene_id: root.id,
+            kind: root.kind,
+        });
+        let kaeya = obtained(&mut world, player, KAEYA);
+        let bennett = obtained(&mut world, player, BENNETT);
+        stand_on_field(&mut world, player, scene, kaeya);
+        let mut field = Self {
+            world,
+            registry,
+            react: parts.react,
+            kaeya,
+            bennett,
+        };
+        field.settle();
+
+        field
+    }
+
+    /// Runs the registered request handler as the owner sent it, settles, decodes the response.
+    fn request<Q: Command, P: Command>(&mut self, req: Q) -> P {
+        let ctx = HandlerCtx {
+            uid: OWNER,
+            player: self.player(),
+            client_seq: ClientSeq(1),
+            sent_ms: None,
+        };
+        let registry = self.registry.clone();
+        let Some(Handler::Request(handler)) = registry.handler(Q::KIND) else {
+            panic!("no request handler for {:?}", Q::KIND);
+        };
+        let packet = handler(&mut self.world, &ctx, req.into());
+        self.settle();
+        P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    fn grant(&mut self, item: ItemId, count: u32) {
+        let player = self.player();
+        let reason = ActionReason::new(ActionReasonType::GM);
+        let line = ItemCount { item, count };
+        grant(&mut self.world, player, &[line], reason);
+        self.settle();
+    }
+
+    fn held(&self, item: ItemId) -> u32 {
+        count(&self.world, self.player(), item)
+    }
+
+    fn stack_guid(&self, item: ItemId) -> Guid {
+        let stacks = self.world.get::<ItemStacks>(self.player()).unwrap();
+        stacks.stack(item).unwrap().guid
+    }
+
+    fn guid(&self, entity: Entity) -> Guid {
+        self.world.get::<ObjectGuid>(entity).unwrap().0
+    }
+
+    fn weapon(&self, avatar: Entity) -> Entity {
+        self.world.get::<Equipment>(avatar).unwrap().weapon.unwrap()
+    }
+
+    fn wearer(&self, weapon: Entity) -> Entity {
+        self.world.get::<EquippedBy>(weapon).unwrap().0
+    }
+
+    fn cur_hp(&self, avatar: Entity) -> f32 {
+        self.world.get::<FightProps>(avatar).unwrap().cur_hp()
+    }
+
+    /// A common chest a step from Kaeya, whose interaction costs one `COST_ITEM`.
+    fn spawn_chest(&mut self, drop: DropId) -> Entity {
+        let scene = self
+            .world
+            .get::<ScenePresence>(self.player())
+            .unwrap()
+            .scene;
+        let pos = STAND + Vec3::new(1.0, 0.0, 0.0);
+        let script = chest_script(pos, drop);
+        let spawn = GadgetSpawn {
+            entity: None,
+            scene,
+            gadget_id: COMMON_CHEST,
+            pos,
+            rot: Vec3::ZERO,
+            born: GadgetBornType::IN_AIR,
+            state: GadgetState::DEFAULT,
+            interact: Interactable::Enabled,
+            owner: None,
+            script: Some(&script),
+            level: 1,
+        };
+        let chest = spawn_gadget(&mut self.world, spawn).unwrap();
+        self.settle();
+
+        chest
+    }
+
+    fn open(&mut self, chest: Entity) -> GadgetInteractRsp {
+        let entity_id = self.world.get::<InScene>(chest).unwrap().id;
+        self.request(GadgetInteractReq {
+            gadget_entity_id: entity_id.raw(),
+            gadget_id: COMMON_CHEST.0,
+            ..GadgetInteractReq::default()
+        })
+    }
+
+    fn player(&self) -> Entity {
+        self.world.resource::<PlayerIndex>().get(OWNER).unwrap()
+    }
+
+    fn settle(&mut self) {
+        settle(
+            &mut self.world,
+            self.registry.routes(),
+            &mut self.react,
+            SettleLimits::default(),
+        );
+    }
+}
+
+fn obtained(world: &mut World, player: Entity, avatar_id: AvatarId) -> Entity {
+    let ObtainOutcome::Created { guid } = obtain(
+        world,
+        player,
+        avatar_id,
+        ActionReasonType::GM,
+        AddNotify::Skip,
+    ) else {
+        panic!("avatar {} was not obtained", avatar_id.0);
+    };
+    world.resource::<GuidIndex>().get(guid).unwrap()
+}
+
+/// In the scene as the current avatar, so the on-scene and reach checks pass.
+fn stand_on_field(world: &mut World, player: Entity, scene: Entity, avatar: Entity) {
+    let spec = SpawnSpec {
+        scene,
+        category: EntityCategory::Avatar,
+        transform: Transform {
+            pos: STAND,
+            ..Transform::default()
+        },
+        visibility: Visibility::Always,
+        authority: AuthorityRule::Owner(OWNER),
+        id: SpawnId::Allocate,
+    };
+    let meet = VisionContext {
+        kind: VisionType::MEET,
+        param: 0,
+    };
+    spawn_entities(world, vec![(Some(avatar), spec)], meet).unwrap();
+    let field = OnField {
+        slot: 0,
+        weapon_id: EntityId::from_raw(0),
+    };
+    world.entity_mut(avatar).insert((field, CurrentAvatar));
+    activate_view(world, player, None);
+}
+
+fn chest_script(pos: Vec3, drop: DropId) -> GadgetScript {
+    GadgetScript {
+        config_id: ConfigId(1),
+        gadget_id: COMMON_CHEST,
+        pos,
+        rot: Vec3::ZERO,
+        level: 1,
+        state: None,
+        area_id: None,
+        drop_tag: None,
+        drop_id: None,
+        chest_drop_id: Some(drop.0),
+        drop_count: None,
+        is_boss_chest: false,
+        is_blossom_chest: false,
+        route_id: None,
+        start_route: true,
+        flow_platform: None,
+        point_type: None,
+        interact_id: Some(COSTED_INTERACT),
+        owner: None,
+        explore: None,
+        is_oneoff: false,
+        persistent: false,
+        showcutscene: false,
+        autopick: false,
+        is_use_point_array: false,
+        mark_flag: None,
+        vision_level: None,
+        is_enable_interact: true,
+        talk_state: 0,
+        worktop_config: None,
+        arguments: Vec::new(),
+        is_guest_can_operate: false,
+    }
+}
+
+#[test]
+fn wearing_equipment_updates_both_avatars_when_swapping() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    let (kaeya, bennett) = (field.kaeya, field.bennett);
+    let kaeya_sword = field.weapon(kaeya);
+    let bennett_sword = field.weapon(bennett);
+
+    let worn: WearEquipRsp = field.request(WearEquipReq {
+        avatar_guid: field.guid(kaeya).0,
+        equip_guid: field.guid(bennett_sword).0,
+        ..WearEquipReq::default()
+    });
+
+    assert_eq!(worn.retcode, Retcode::SUCC.0);
+    assert_eq!(field.weapon(kaeya), bennett_sword);
+    assert_eq!(field.weapon(bennett), kaeya_sword);
+    assert_eq!(field.wearer(bennett_sword), kaeya);
+    assert_eq!(field.wearer(kaeya_sword), bennett);
+}
+
+#[test]
+fn a_rejected_item_use_leaves_inventory_and_hp_unchanged() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    field.grant(FRIED_EGG, 1);
+    let kaeya = field.kaeya;
+    let hp = field.cur_hp(kaeya);
+    assert!(hp > 0.0, "Kaeya stands on the field alive");
+
+    let used: UseItemRsp = field.request(UseItemReq {
+        guid: field.stack_guid(FRIED_EGG).0,
+        count: 1,
+        target_guid: field.guid(kaeya).0,
+        ..UseItemReq::default()
+    });
+
+    assert_eq!(used.retcode, Retcode::AVATAR_NOT_DEAD.0);
+    assert_eq!(field.held(FRIED_EGG), 1);
+    assert_eq!(field.cur_hp(kaeya), hp);
+}
+
+#[test]
+fn a_rejected_chest_interaction_charges_nothing() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    field.grant(COST_ITEM, 1);
+    let chest = field.spawn_chest(BROKEN_DROP);
+
+    let opened = field.open(chest);
+
+    assert_eq!(opened.retcode, Retcode::FAIL.0);
+    assert_eq!(field.held(COST_ITEM), 1);
+    assert_eq!(
+        gadget_state(&field.world, chest),
+        Some(GadgetState::DEFAULT)
+    );
+}
+
+#[test]
+fn a_chest_with_a_full_store_is_refused_by_check_loose_before_paying() {
+    let Some(pack) = pack_dir() else { return };
+    let mut field = Field::new(&pack);
+    field.grant(COST_ITEM, 1);
+    let chest = field.spawn_chest(ORE_DROP);
+    let soft = field.world.resource::<BagLimits>().material_kinds.soft;
+    field.world.resource_mut::<BagLimits>().material_kinds.soft = 1;
+
+    let refused = field.open(chest);
+
+    assert_eq!(refused.retcode, Retcode::ITEM_EXCEED_LIMIT.0);
+    assert_eq!(field.held(COST_ITEM), 1);
+    assert_eq!(field.held(ORE), 0);
+    assert_eq!(
+        gadget_state(&field.world, chest),
+        Some(GadgetState::DEFAULT)
+    );
+
+    field.world.resource_mut::<BagLimits>().material_kinds.soft = soft;
+    let opened = field.open(chest);
+    assert_eq!(opened.retcode, Retcode::SUCC.0);
+    assert_eq!(field.held(COST_ITEM), 0);
+}
