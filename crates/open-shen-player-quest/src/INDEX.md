@@ -382,7 +382,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest burst and `TribalChapterUpdateNotify` on a chapter change, one entry per
   `TribalQuestChapterExcelConfigData` row; a begun chapter is `UNLOCK`, an ended one `FINISH`,
   any other is left out.
-  - [ ] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`,
+  - [x] **In-game:** run `prop player_level 28`, `quest accept 1500501 --force`,
     `quest finish 1500501`, `quest finish 1500502`, `quest finish 1500503`, relog, open Quests >
     Story Quests > Tribal Chronicles; the chapter "Those Searching for the Mysterious Island" is
     listed as finished.
