@@ -3,6 +3,7 @@
 pub mod args;
 #[cfg(feature = "feature-social")]
 pub(crate) mod chat;
+pub mod combat;
 pub mod commands;
 pub mod exec;
 pub mod frontend;

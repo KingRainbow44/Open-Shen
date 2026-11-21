@@ -17,6 +17,7 @@ use open_shen_transport::proto::{ReplacePermissionsReq, SetPermissionsReq};
 use open_shen_types::{ItemCount, ItemId, MainQuestId};
 
 use super::args::{ArgError, ArgReader, Names};
+use super::combat;
 use super::{AccountCall, Builtin, CommandSpec, SpecKind, TargetRule};
 use crate::runtime::RuntimeEnv;
 
@@ -133,6 +134,15 @@ pub fn stock() -> Vec<CommandSpec> {
             node: Some("command.heal"),
             target: TargetRule::Online,
             kind: SpecKind::Op(heal),
+        },
+        CommandSpec {
+            name: "killall",
+            aliases: &["kill_all_monster"],
+            usage: "killall [group_id]",
+            summary: "kill every monster in the player's scene, or in one group",
+            node: Some("command.killall"),
+            target: TargetRule::Online,
+            kind: SpecKind::Custom(combat::kill_all),
         },
         CommandSpec {
             name: "kick",
