@@ -1,19 +1,101 @@
 //! Intent executors: one per intent a logic crate pushes across the seam.
 
-use open_shen_ecs::prelude::{PlayerIndex, Registrar, World};
+use open_shen_ecs::prelude::{Entity, GuidIndex, PlayerIndex, Registrar, World};
+use open_shen_ecs::seam::Avatar;
 use open_shen_player_core::basic::audit::{AuditKind, AuditState, ContentAudits};
 use open_shen_player_core::basic::profile::Profile;
-use open_shen_player_core::intent::SubmitAudit;
-use open_shen_types::AccountId;
-use tracing::debug;
+use open_shen_player_core::intent::{
+    AddAvatarEnergy, AddServerBuff, HealAmount, HealAvatar, ReviveAvatar, SubmitAudit,
+    TransferPlayer,
+};
+use open_shen_proto::game::PropChangeReason;
+use open_shen_types::{AccountId, Guid};
+use open_shen_world_combat::{
+    self as combat, BuffId, EnergyGain, HpReason, ReviveHp, add_avatar_buff, add_energy, heal,
+    revive,
+};
+use open_shen_world_scene::enter::begin_transfer;
+use tracing::{debug, warn};
 
 use super::audit::{self, AuditCallout, AuditRequest, Queue};
+use super::scene::{map_dest, map_reason};
 use crate::runtime::defer;
 use crate::save::cadence::request_save;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_intent(submit_audit);
     r.on_intent(request_save);
+    r.on_intent(transfer_player);
+    r.on_intent(heal_avatar);
+    r.on_intent(add_avatar_energy);
+    r.on_intent(revive_avatar);
+    r.on_intent(add_server_buff);
+}
+
+/// A refused transfer only logs: an intent carries no reply.
+fn transfer_player(world: &mut World, intent: TransferPlayer) {
+    let uid = intent.uid;
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("transfer of {uid}, who left this world, dropped");
+        return;
+    };
+
+    let pushed = intent.reason;
+    let dest = map_dest(intent.dest);
+    if let Err(retcode) = begin_transfer(world, player, dest, map_reason(pushed)) {
+        warn!("transfer of {uid} for {pushed:?} refused: {retcode:?}");
+    }
+}
+
+fn heal_avatar(world: &mut World, intent: HealAvatar) {
+    let Some(avatar) = avatar_of(world, intent.avatar) else {
+        return;
+    };
+    let amount = match intent.amount {
+        HealAmount::Flat(hp) => combat::HealAmount::Flat(hp),
+        HealAmount::MaxHpRatio(ratio) => combat::HealAmount::MaxHpRatio(ratio),
+    };
+    heal(world, avatar, amount, HpReason::AddItem);
+}
+
+fn add_avatar_energy(world: &mut World, intent: AddAvatarEnergy) {
+    let Some(avatar) = avatar_of(world, intent.avatar) else {
+        return;
+    };
+    let gain = EnergyGain::Flat(intent.amount);
+    add_energy(world, avatar, gain, PropChangeReason::NONE, &[]);
+}
+
+fn revive_avatar(world: &mut World, intent: ReviveAvatar) {
+    let Some(avatar) = avatar_of(world, intent.avatar) else {
+        return;
+    };
+    let hp = ReviveHp::Ratio(intent.hp_ratio);
+    if let Err(error) = revive(world, avatar, hp, HpReason::AddRevive) {
+        debug!("{intent:?} revived nobody: {error}");
+    }
+}
+
+fn add_server_buff(world: &mut World, intent: AddServerBuff) {
+    let Some(avatar) = avatar_of(world, intent.avatar) else {
+        return;
+    };
+    let duration_ms = (1000.0 * intent.secs) as i32 as u32;
+    if let Err(error) = add_avatar_buff(world, avatar, BuffId(intent.buff_id), duration_ms) {
+        debug!("{intent:?} added no buff: {error}");
+    }
+}
+
+/// The avatar a guid names, or `None` for a guid gone or naming a weapon or an artifact.
+fn avatar_of(world: &World, guid: Guid) -> Option<Entity> {
+    let avatar = world
+        .get_resource::<GuidIndex>()
+        .and_then(|index| index.get(guid))
+        .filter(|entity| world.get::<Avatar>(*entity).is_some());
+    if avatar.is_none() {
+        debug!("intent for {guid}, no avatar here, dropped");
+    }
+    avatar
 }
 
 /// Off the world task; the verdict comes back later as the `AuditResult` offline op.
@@ -76,14 +158,17 @@ fn audit_request(
 
 #[cfg(test)]
 mod tests {
+    use std::any::type_name;
     use std::sync::Arc;
     use std::time::Duration;
 
     use open_shen_ecs::prelude::*;
     use open_shen_player_core::basic::audit::ContentAudit;
-    use open_shen_types::{Uid, UnixMillis};
+    use open_shen_types::{AvatarId, FightProp, Uid, UnixMillis};
+    use open_shen_world_combat::{FightProps, Life, refresh, set_hp_ratio};
 
     use super::*;
+    use crate::builder::BuildError;
 
     const UID: Uid = Uid(10001);
 
@@ -149,6 +234,128 @@ mod tests {
         let world = world_with_player(AuditState::Failed);
         let request = audit_request(&world, intent(UID), &callout()).unwrap();
         assert_eq!(request.other_pending, "");
+    }
+
+    /// A guid's entity alive at half of 1000 HP, so a heal that lands shows.
+    fn wounded(world: &mut World, player: Entity, guid: Guid) -> Entity {
+        let entity = spawn_object(world, player, guid).unwrap();
+        world.entity_mut(entity).insert(PropSources::default());
+
+        let mut sources = world.get_mut::<PropSources>(entity).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(entity).unwrap());
+        world.entity_mut(entity).insert((props, Life::ALIVE));
+        set_hp_ratio(world, entity, 0.5);
+
+        entity
+    }
+
+    fn cur_hp(world: &World, entity: Entity) -> f32 {
+        world.get::<FightProps>(entity).unwrap().cur_hp()
+    }
+
+    #[test]
+    fn an_intent_for_an_unknown_guid_is_dropped() {
+        let mut world = world_with_player(AuditState::Waiting);
+        world.init_resource::<GuidIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        let player = world.resource::<PlayerIndex>().get(UID).unwrap();
+        let avatar = wounded(&mut world, player, Guid::new(UID, 1));
+        world.entity_mut(avatar).insert(Avatar {
+            avatar_id: AvatarId(10000007),
+        });
+        let weapon = wounded(&mut world, player, Guid::new(UID, 2));
+        let heal_of = |guid| HealAvatar {
+            avatar: guid,
+            amount: HealAmount::Flat(100.0),
+        };
+
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 2)));
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 3)));
+        assert_eq!(cur_hp(&world, weapon), 500.0);
+        assert_eq!(cur_hp(&world, avatar), 500.0);
+
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 1)));
+        assert_eq!(cur_hp(&world, avatar), 600.0);
+    }
+
+    /// `None` when the stock registry runs `I` through exactly one executor.
+    fn without_one_executor<I: Intent>() -> Option<&'static str> {
+        fn second<I: Intent>(r: &mut Registrar) {
+            r.on_intent::<I>(|_, _| {});
+        }
+        let probe = Plugin {
+            name: "second-executor",
+            api: PLUGIN_API,
+            build: second::<I>,
+        };
+        let name = type_name::<I>();
+        let built = crate::GameBuilder::stock().add(probe).assemble();
+        match built {
+            Err(BuildError::Registry(RegistryError::DuplicateExecutor(seen))) if seen == name => {
+                None
+            }
+            _ => Some(name),
+        }
+    }
+
+    #[test]
+    fn every_seam_intent_has_exactly_one_executor() {
+        use open_shen_feature_mail::intent as mail;
+        use open_shen_player_core::intent as core;
+        use open_shen_player_quest::intent as quest;
+
+        use super::super::quest_exec::ClearDynamicSaves;
+
+        let checks: &[fn() -> Option<&'static str>] = &[
+            without_one_executor::<core::TransferPlayer>,
+            without_one_executor::<core::HealAvatar>,
+            without_one_executor::<core::AddAvatarEnergy>,
+            without_one_executor::<core::ReviveAvatar>,
+            without_one_executor::<core::AddServerBuff>,
+            without_one_executor::<core::RequestSave>,
+            without_one_executor::<core::SubmitAudit>,
+            without_one_executor::<core::SendMail>,
+            without_one_executor::<core::SendOverflowMail>,
+            without_one_executor::<core::EnterDungeon>,
+            without_one_executor::<quest::RegisterQuestSceneRange>,
+            without_one_executor::<quest::UnregisterQuestSceneRange>,
+            without_one_executor::<quest::RefreshGroupSuite>,
+            without_one_executor::<quest::RegisterDynamicGroup>,
+            without_one_executor::<quest::UnregisterDynamicGroup>,
+            without_one_executor::<quest::RefreshWorldQuestFlowSuite>,
+            without_one_executor::<quest::RefreshGroupMonster>,
+            without_one_executor::<quest::NotifyGroupLua>,
+            without_one_executor::<quest::SetSceneTag>,
+            without_one_executor::<quest::ChangeLevelTag>,
+            without_one_executor::<quest::SetWeatherArea>,
+            without_one_executor::<quest::LockWeather>,
+            without_one_executor::<quest::LockGameTime>,
+            without_one_executor::<quest::SetGameTime>,
+            without_one_executor::<quest::RegisterDailyTaskGroups>,
+            without_one_executor::<quest::UnregisterDailyTaskGroups>,
+            without_one_executor::<quest::FillCurAvatarEnergy>,
+            without_one_executor::<quest::ChangeAvatarElement>,
+            without_one_executor::<quest::ReviveTeam>,
+            without_one_executor::<quest::TransferToScenePoint>,
+            without_one_executor::<ClearDynamicSaves>,
+            without_one_executor::<mail::FetchMailbox>,
+            without_one_executor::<mail::UpdateMails>,
+            without_one_executor::<mail::ClaimMails>,
+            #[cfg(feature = "feature-social")]
+            without_one_executor::<open_shen_feature_social::contact::ContactMessage>,
+            #[cfg(feature = "feature-social")]
+            without_one_executor::<open_shen_feature_social::call::SocialCall>,
+        ];
+        let missing: Vec<_> = checks.iter().filter_map(|check| check()).collect();
+        assert!(missing.is_empty(), "not exactly one executor: {missing:?}");
+
+        // Unexecuted until 043 exports `del_avatar_buff`; move it into the list then.
+        assert!(without_one_executor::<core::DelServerBuff>().is_some());
     }
 
     #[test]

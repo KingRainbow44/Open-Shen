@@ -143,3 +143,6 @@ The game server: world tasks, login and save, offline operations.
   tear that finishes 35504 when picked, its destroy, an unlisted item refused, the quest NPC
   destroy (Paimon with none created answers `FAIL`), and `SceneEntityDrownReq` killing a
   hilichurl but not a `MONSTER_BOSS` through the seam's `KillHooks::monster_is_boss`.
+- `tests/seam.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the seam's equip, item use
+  and chest handlers on world state, with fixture drop rows: a weapon swap between two avatars,
+  a refused item use, and costed chests refused (a failed roll, a full store) before paying.

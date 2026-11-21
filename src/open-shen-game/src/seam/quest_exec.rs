@@ -72,7 +72,7 @@ pub(super) fn register_groups(r: &mut Registrar) {
 
 /// Queued behind the registrations a login's quest rollbacks pushed, which official runs inline.
 #[derive(Debug)]
-struct ClearDynamicSaves;
+pub(super) struct ClearDynamicSaves;
 
 impl Intent for ClearDynamicSaves {}
 
