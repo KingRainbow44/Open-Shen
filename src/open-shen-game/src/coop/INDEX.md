@@ -17,9 +17,11 @@ the world chat channel.
   where it stands, else the host's join), `CoopReason` and `coop_reason`, `arrived` (a guest's
   slot filled with its nickname, the others sent `PlayerPreEnterMpNotify`), `pre_enter` (that
   notify's START or TIMEOUT), `entered` (the world-scene joined hook
-  at the guest's `SceneInitFinishReq`, once per arrival: `WorldPlayerInfoNotify` and the world
-  chat's enter line to everyone, then the first guest turns the world multiplayer with
-  `WorldDataNotify` and jumps the host in place, then `PlayerJoinedWorld`), `take_pre_entered`.
+  at the guest's `SceneInitFinishReq`, once per arrival: `WorldPlayerInfoNotify` to everyone and
+  the world chat's enter line to the guest, then the first guest turns the world multiplayer with
+  `WorldDataNotify` and jumps the host in place, then `PlayerJoinedWorld`), `OwedLines` and
+  `deliver_lines` (the others' enter line on `SceneEnterDone`, once neither the guest nor the
+  recipient is mid-entry), `take_pre_entered`.
   - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the
     co-op menu; B sees the request and accepts; B's screen reloads in place as A's loading
     ends; A's loading screen clears in B's world next to B, A's client accepts the second
@@ -31,8 +33,8 @@ the world chat channel.
   - [ ] **In-game:** A's client is killed on the loading screen into B's world; A logging in
     again within two minutes loads into B's world next to B.
   - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
-    your world" as A starts loading, B's screen reloads in place once A's loading ends, and B sees
-    "<A> has joined the world" only once A's avatar appears in B's world; B's party list shows A.
+    your world" when B's reload finishes and "<A> has joined the world" only once A's avatar
+    appears in B's world; B's party list shows A.
   - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
     shows A's join line.
   - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
