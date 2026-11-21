@@ -467,7 +467,10 @@ pub fn take_promote_reward(
     check_grant(world, player, &items, reason)?;
     grant(world, player, &items, reason);
     let mut entity = world.entity_mut(avatar);
-    let mut taken = entity.entry::<TakenPromoteRewards>().or_default().into_mut();
+    let mut taken = entity
+        .entry::<TakenPromoteRewards>()
+        .or_default()
+        .into_mut();
     taken.0.insert(promote_level);
 
     Ok(reward_id)
@@ -518,9 +521,9 @@ mod tests {
     use open_shen_types::{EntityId, FightProp, SkillDepotId};
 
     use super::*;
+    use crate::avatar::avatar_info;
     use crate::avatar::{AddNotify, ObtainOutcome, WorldAvatarView, by_id, obtain};
     use crate::basic::props::{PlayerProp, set_prop};
-    use crate::avatar::avatar_info;
     use crate::basic::testing::{
         AVATAR_EXP_7_2, GEM, HEROS_WIT, Harness, NOW, ORE, OTHER_AVATAR, PROMOTE_REWARD,
         WANDERERS_ADVICE,
