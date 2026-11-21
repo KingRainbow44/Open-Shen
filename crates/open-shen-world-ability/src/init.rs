@@ -191,7 +191,7 @@ fn dispatch_into<'a>(
     }
 }
 
-/// Official `clearAbilityComp`, then the embryos for the avatar's scene; global values survive.
+/// Official `clearAbilityComp` on an avatar leaving its scene; global values survive, as official.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
     let keys: Vec<ModifierKey> = world
         .get::<Modifiers>(avatar)
@@ -212,7 +212,13 @@ pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
         .entity_mut(avatar)
         .remove::<PoseParameters>()
         .insert(Abilities::default());
+}
+
+/// Official `Avatar::initAbility` on scene entry: cleared, then the embryos of the new scene.
+pub(crate) fn rebuild_abilities(world: &mut World, avatar: Entity) {
+    clear_abilities(world, avatar);
     insert_avatar_inputs(world, avatar);
+
     let wanted = avatar_wanted(world, avatar);
     reconcile(world, avatar, &wanted);
 }
@@ -511,7 +517,6 @@ mod tests {
         let mut harness = Harness::new();
         let scene = harness.big_world();
         let avatar = harness.enter(OWNER, scene, Vec3::ZERO);
-        let embryos = crate::sync::ability_control_block(&harness.world, avatar);
         let client = add_ability(
             &mut harness.world,
             avatar,
@@ -548,9 +553,10 @@ mod tests {
         let sync = crate::sync::ability_sync_state(&harness.world, avatar);
         assert!(sync.applied_modifiers.is_empty() && !sync.is_inited);
         assert_eq!(sync.dynamic_value_map.len(), 1);
-        assert_eq!(
-            crate::sync::ability_control_block(&harness.world, avatar),
-            embryos
+        let block = crate::sync::ability_control_block(&harness.world, avatar);
+        assert!(
+            block.ability_embryo_list.is_empty(),
+            "rebuilt on the next entry"
         );
         assert!(harness.world.get::<PoseParameters>(avatar).is_none());
         let abilities = harness.world.get::<Abilities>(avatar).unwrap();
