@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::is_open;
 use open_shen_proto::game::{
     GCGDSChangeCardBackReq, GCGDSChangeCardBackRsp, GCGDSChangeCardFaceReq, GCGDSChangeCardFaceRsp,
     GCGDSChangeCurDeckReq, GCGDSChangeCurDeckRsp, GCGDSChangeDeckNameReq, GCGDSChangeDeckNameRsp,
@@ -13,6 +14,7 @@ use open_shen_proto::game::{
 use open_shen_resources::{ConstValues, GcgDeckStorageRow, GcgGameRow, GcgTables, Table};
 use open_shen_types::{Retcode, UnixMillis};
 
+use crate::DECK_SYSTEM_OPEN_STATE;
 use crate::duel::StartError;
 use crate::model::{Deck, DeckSlot, GcgCardId, GcgDeck, GcgDeckRenamed, GcgDeckSystem};
 
@@ -292,12 +294,20 @@ fn limits(
     (data, limits)
 }
 
-/// `GCGDSDeckSaveReq`; a `deck_id` of 0 is answered `GCG_DS_DECK_LOCKED`.
+/// Refused before 3304, as official, or the initial deck never comes; deck 0 answers locked.
 pub(crate) fn on_deck_save(
     world: &mut World,
     ctx: &HandlerCtx,
     req: GCGDSDeckSaveReq,
 ) -> GCGDSDeckSaveRsp {
+    if !is_open(world, ctx.player, DECK_SYSTEM_OPEN_STATE) {
+        return GCGDSDeckSaveRsp {
+            retcode: Retcode::OPEN_STATE_NOT_OPEN.0,
+            deck_id: req.deck_id,
+            ..GCGDSDeckSaveRsp::default()
+        };
+    }
+
     let (data, limits) = limits(world);
     let now = world.resource::<WallClock>().now();
     let slot = DeckSlot(req.deck_id);

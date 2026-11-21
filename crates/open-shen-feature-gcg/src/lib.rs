@@ -146,6 +146,8 @@ pub(crate) fn send_deck_data(world: &mut World, player: Entity, uid: Uid) {
 mod tests {
     use open_shen_proto::game::{GCGBasicDataNotify, GCGDSDataNotify, GCGGrowthLevelNotify};
 
+    use open_shen_types::Retcode;
+
     use super::*;
     use crate::model::DeckSlot;
     use crate::testing::Harness;
@@ -178,6 +180,25 @@ mod tests {
         let notified = harness.sent_of::<GCGDSDataNotify>();
         assert_eq!(notified.len(), 1);
         assert_eq!(notified[0].unlock_deck_id_list, [1, 2]);
+    }
+
+    #[test]
+    fn a_deck_save_before_3304_is_refused_and_the_initial_deck_still_comes() {
+        let mut harness = Harness::new();
+        unlock_slots(&mut harness.world, harness.player);
+        let save = open_shen_proto::game::GCGDSDeckSaveReq {
+            deck_id: 1,
+            ..Default::default()
+        };
+
+        let ctx = harness.ctx(5);
+        let refused = deck::on_deck_save(&mut harness.world, &ctx, save);
+
+        assert_eq!(Retcode(refused.retcode), Retcode::OPEN_STATE_NOT_OPEN);
+        harness.open(DECK_SYSTEM_OPEN_STATE);
+        let sys = harness.world.get::<GcgDeckSystem>(harness.player).unwrap();
+        assert_eq!(sys.current, Some(DeckSlot(1)));
+        assert_eq!(sys.decks[&DeckSlot(1)].characters.len(), 2);
     }
 
     #[test]
