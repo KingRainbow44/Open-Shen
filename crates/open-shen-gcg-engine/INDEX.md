@@ -17,14 +17,18 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `generic_damage`, else `Unwritten`), `ReactionTable` by unordered pair and rule list,
   `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks; `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
-  (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`).
-- `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction, damage
-  modifiers, shields, HP, then `SkillResult` and the damage events.
+  (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
+  reading a declared key its set lacks fails the load.
+- `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction with its
+  skill's `DamageRevise` bonus, damage modifiers, shields (combat statuses for the active
+  character only), HP, then `SkillResult` and the damage events.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards
   entering play (`CreateCard`, starting `LIFE` and `SHIELD`) and leaving it, `set_token` and
   `consume`.
+  - [ ] **In-game:** use a skill that creates a status on your active character, then let its
+    usages run out; the status appears on that character and disappears when its count reaches 0.
 - `src/error.rs`: `SetupError`, `OpError`, `CatalogError`, `StoreError`.
 - `src/ids.rs`: `Controller` (`GCGControllerValue`), `CardGuid`, `CardId`, `SkillId`, `RuleId`,
   `DeckId`, `TokenKey` (client `GCGTokenType` values), `DuelTime`.
@@ -44,6 +48,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end, round start and end phase triggers, the `Reroll`
   phase an effect grants.
+  - [ ] **In-game:** play a card that grants a reroll in the Main phase; the reroll screen opens
+    for the same side, and the duel returns to Main with that side still to act.
   - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
     client's countdown ends where the duel times out, and the next turn's countdown is shorter by
     the overrun.
@@ -57,8 +63,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/resolve.rs`: The action queue: skills, effects, triggers first, usages, defeats with their
   `CharacterDefeated` triggers, the win check and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
-- `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript`, `Trigger`,
-  `TriggerPoint`, `Effect`, `Modifier`, `Condition`, `Value`, and `DeclaredValues`.
+- `src/script.rs`: The `Server/Gcg/Skill/` script schema: `SkillScript` (with the declared keys
+  it reads), `Trigger`, `TriggerPoint`, `Effect`, `Modifier`, `Condition`, `Value`, and
+  `DeclaredValues`.
 - `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
   `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
@@ -73,6 +80,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   (tests and the `test-catalog` feature).
 - `src/trigger.rs`: `Event`, `ScriptCtx`, board order, trigger collection and runs, `Condition`
   checks and `Value` reads.
+  - [ ] **In-game:** play a card whose effect triggers a status on each side at once; the client
+    shows the reactions in the order the engine resolved them, with no desync.
 - `src/view.rs`: `Duel::view` and `Duel::render`, redacted per viewer.
   - [ ] **In-game:** with the opponent holding cards, watch their hand area; card backs show and
     no card face is revealed until played.

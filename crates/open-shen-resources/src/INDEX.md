@@ -168,7 +168,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   cosmetic, storage, reward, challenge, level family, level, proficiency and match rows (074),
   padding dropped, the rule's hand sizes through their scrambled 7.2 keys; `GcgLimits` from the
   `CONST_VALUE_GCG_*` limits; `level_ids`; the raw `Server/Gcg/Skill/*.json` scripts and the
-  `Gcg_DeclaredValueSet` files as `GcgDeclaredValue` (none without their folder).
+  `Gcg_DeclaredValueSet` files as `GcgDeclaredValue`, the scrambled 7.2 numeric kinds by alias
+  (none without their folder).
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and
