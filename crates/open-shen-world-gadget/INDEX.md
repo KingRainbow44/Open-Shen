@@ -132,7 +132,8 @@ monster weapons and the monster death pipeline.
   `record_deleted`, current suite only), `leave_dead` and `leave_dead_as`
   (`notify_dead`, `LifeStateChangeNotify` dead, then `VISION_DIE` or the given disappear), the
   `SceneGadgetInfo` hook (with `gadget_talk_state`, and `ClientGadgetInfo` for a client gadget)
-  and the `KillHooks::gadget_owner` and `gadget_type` hooks.
+  and the `KillHooks::gadget_owner` and `gadget_type` hooks, and `lua_gadget_id`, 045's
+  `LuaCallHooks::gadget_id`.
   - [ ] **In-game:** at world level 0, walk to scene 3 group 133009054 (near x 3248, z 3); its fire
     basin 54024 (`gadget-levels.md`) is not there, and the server log names the missing
     `GadgetCurveExcelConfigData` row for level 0.
@@ -192,8 +193,8 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op with `open_shen_world_ability=debug`, set off a group gadget whose
     ability ends in `KillSelf`; it vanishes on both clients at once and the log has no
     "ability KillSelf not implemented" line.
-- `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`) and the `MemberBuilders`
-  dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
+- `src/lib.rs`: Module list, re-exports, `PLUGIN` (`world-gadget`; its init installs the
+  `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
   an empty set raises `MONSTER_BATTLE` to the group; `AlertMonsters`, the player's alert set

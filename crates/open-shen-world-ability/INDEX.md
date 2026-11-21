@@ -29,9 +29,10 @@ authorities read.
   `EntityTagChangeNotify` to its whole scene on every change (none off any scene) and the tags
   in `SceneEntityInfo`'s `tag_list` (`tag.rs`).
   - [ ] **In-game:** capturing packets, use Columbina's elemental burst, then have a co-op guest
-    join while its field is up; the field entity in the guest's `SceneEntityAppearNotify` carries
-    `tag_list` `["Columbina_ElementalBurst_MoonField"]`, and both clients receive an
-    `EntityTagChangeNotify` when the tag is added and again when it is removed.
+    join while its field is up; the host receives an `EntityTagChangeNotify` when the tag is
+    added, the field entity in the guest's `SceneEntityAppearNotify` carries `tag_list`
+    `["Columbina_ElementalBurst_MoonField"]`, and both clients receive an `EntityTagChangeNotify`
+    when the tag is removed.
   - [ ] **In-game:** in co-op, let the guest's avatar fall, then have the host, with Qiqi at
     constellation 6, use her burst while its constellation 6 cooldown is ready, standing within
     40 m of the guest; the guest's avatar returns to the field, and one standing farther away
@@ -100,8 +101,9 @@ authorities read.
 - `src/exec/lua.rs`: `ServerLuaCall` as the ability half of official `handleAbilityLuaCall`: the
   `AbilityLuaCall` intent for the script side to run, resolved when the action runs (`LuaCallSrc`:
   the source or, under `isTarget`, the target, its gadget owner under the `Owner` call types,
-  with its entity id, `ConfigRef` and owner uid; the source and target entity ids, the ability
-  hash, the sender's uid; the params evaluated only under a non-zero `paramNum`, none past 3).
+  with its entity id, owner uid, and the group, config and gadget ids from `LuaCallHooks`, which
+  world-group and world-gadget install; the source and target entity ids, the ability hash, the
+  sender's uid; the params evaluated only under a non-zero `paramNum`, none past 3).
 - `src/exec/mixins/`: Stage 1 mixins: `MixinHooks` run on invoke, add and remove
   (`attach_ability`, `attach_modifier`), `owner_killed` (official `onKill` on every mixin of a
   dying creature, a `KillFn` hook handed the `CreatureDied`; no subscriber yet), `MixinStates`
