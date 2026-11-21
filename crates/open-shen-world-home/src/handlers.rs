@@ -12,6 +12,7 @@ use open_shen_types::{Retcode, SceneId, Uid};
 
 use crate::comfort::scene_comfort;
 use crate::module::current_module;
+use crate::root::home_root;
 use crate::visitors::{HomeAction, require, visitors};
 
 pub(crate) fn on_change_edit_mode(
@@ -107,7 +108,11 @@ pub(crate) fn on_kick(
     }
 }
 
+/// Handlers run in every world task; a co-op host is `WorldOwner` too.
 fn kick(world: &mut World, uid: Uid, req: &HomeKickPlayerReq) -> Result<(), Retcode> {
+    if home_root(world).is_none() {
+        return Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD);
+    }
     require(world, uid, HomeAction::Kick).map_err(|error| error.retcode())?;
     let targets = if req.is_kick_all {
         visitors(world)
@@ -170,4 +175,34 @@ pub(crate) fn notify_field(world: &mut World, field_guid: u32) {
 
 fn retcode<T>(result: Result<T, Retcode>) -> i32 {
     result.err().unwrap_or(Retcode::SUCC).0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{GUEST, OWNER};
+
+    #[test]
+    fn a_kick_outside_a_home_world_is_refused() {
+        let mut world = World::new();
+        world.insert_resource(WorldOwner {
+            uid: OWNER,
+            kind: WorldKind::Big,
+        });
+        world.init_resource::<PlayerIndex>();
+        world.init_resource::<GuidIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
+        spawn_player(&mut world, GUEST).unwrap();
+        let req = HomeKickPlayerReq {
+            is_kick_all: true,
+            ..HomeKickPlayerReq::default()
+        };
+
+        assert_eq!(
+            kick(&mut world, OWNER, &req),
+            Err(Retcode::HOME_PLAYER_NOT_IN_SELF_HOME_WORLD)
+        );
+        assert!(world.resource::<Outbox>().is_empty());
+    }
 }
