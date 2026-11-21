@@ -1,6 +1,7 @@
 //! The core's bindings, one file per class.
 
 mod authority;
+mod avatar_route;
 mod challenge;
 mod client;
 mod entity;
@@ -25,6 +26,7 @@ pub(crate) use scene::on_cut_scene_ended;
 pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
     log::install(lua, lib)?;
     authority::install(lua, lib)?;
+    avatar_route::install(lua, lib)?;
     challenge::install(lua, lib)?;
     client::install(lua, lib)?;
     entity::install(lua, lib)?;
