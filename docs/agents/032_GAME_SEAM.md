@@ -449,8 +449,8 @@ Each item: intent, who pushes it, what the executor calls.
   `ReviveAvatar { avatar, hp_ratio }`: `revive(world, avatar, ReviveHp::Ratio(hp_ratio),
   HpReason::AddRevive)` (agent, as the item revive). `AddServerBuff { avatar, buff_id, secs }`:
   `add_avatar_buff(world, avatar, BuffId(buff_id), ms)`, `secs` truncated to milliseconds as
-  044's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff` is blocked:
-  world-combat's `del_avatar_buff` is private, so it has no executor until 042 exports it.
+  045's `AddServerBuff` action does, 0 taking the buff row's own time. `DelServerBuff` is blocked:
+  world-combat's `del_avatar_buff` is private, so it has no executor until 043 exports it.
 - `AddAbilityGroup`, `RemoveAbilityGroup` (044): feature-activity, quest; world-ability.
 - `UseItemFromAbility { uid, item, count }` (045): world-ability; player-core item use without a
   target.
@@ -688,7 +688,8 @@ pub(crate) fn map_reason(reason: player_core::TransferReason) -> world_scene::Tr
 
 - `TransferDest`: `Point` to `Point`, `Position { pos, rot }` to `Pos { pos, rot: Some(rot) }`,
   `DummyPoint` to `DummyPoint`.
-- `TransferReason`: `Quest` to `Lua`, `Waypoint` to `TransPoint`, `Command` to `Gm`, `ItemUse`
+- `TransferReason`: `Quest` to `QuestRollback` (058's rollback, official
+  `movePosAfterRollbackQuest`), `Waypoint` to `TransPoint`, `Command` to `Gm`, `ItemUse`
   to `ClientTransmit`, `Dungeon` to `DungeonQuit`.
 
 The scene handlers check first and call the fallible `begin_transfer` last, outside `transact`
@@ -1229,9 +1230,10 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     built (mechanism 8 replaced them).
 - [ ] `intents.rs`: executor tests, then executors as each target plan lands.
   - [x] 054's `TransferPlayer`, `HealAvatar`, `AddAvatarEnergy`, `ReviveAvatar` and
-    `AddServerBuff`, with `every_seam_intent_has_exactly_one_executor` over player-core's and
-    player-quest's intents and `an_intent_for_an_unknown_guid_is_dropped`.
-  - [ ] `DelServerBuff`, once 042 exports world-combat's `del_avatar_buff`.
+    `AddServerBuff`, with `every_seam_intent_has_exactly_one_executor` over player-core's,
+    player-quest's, mail's, social's and the seam's own intents (`DelServerBuff` asserted
+    unexecuted) and `an_intent_for_an_unknown_guid_is_dropped`.
+  - [ ] `DelServerBuff`, once 043 exports world-combat's `del_avatar_buff`.
 - [x] `scene.rs`: `map_dest` and `map_reason` tests, then the teleport and unlock handlers;
   record their in-game items.
 - [ ] `monster_drop.rs`: the drop route tests, then per-owner rolls with the source's level and
@@ -1673,3 +1675,10 @@ None.
   these intents yet, so they carry no in-game check. `tests/seam.rs` runs on the pack named by
   `OPEN_SHEN_TEST_PACK` with fixture drop rows, since drops are server-only data; the chest
   refusal is a failed roll (`FAIL`), as a drop line naming no item or row answers.
+- [11-20-2026] (22:36:57) Review fixes on `feat/game-seam-transfer-txn`. `map_reason` sends a
+  `Quest` transfer as `QuestRollback`, replacing the agent pick `Lua`: 058's rollback is
+  official `movePosAfterRollbackQuest`, which enters with `ENTER_REASON_QUEST_ROLLBACK`, while
+  official uses `ENTER_REASON_LUA` only for activity transfers. The executor test heals a weapon
+  guid and an unknown one and sees neither land; the exactly-one test also covers mail's,
+  social's and the seam's own intents and asserts `DelServerBuff` still unexecuted. The
+  `del_avatar_buff` owner is 043 and the secs precedent 045's action, not 042 and 044.
