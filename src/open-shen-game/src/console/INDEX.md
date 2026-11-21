@@ -31,10 +31,12 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
   `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `recharge`,
-  `permission`, `openstate`, `relog`) and their parsers into `AdminOp` or an `AccountCall`;
-  `quest_report`, the live report that both `quest-report` and a uid 0 `QuestReport` op print;
-  `openstate` runs as a custom command, `all` as one `OpenStateUpdateNotify` of every stored
-  state; `relog` (alias `reconnect`) is custom too and sends the target a `ClientReconnectNotify`.
+  `permission`, `openstate`, `relog`, `avatar`) and their parsers into `AdminOp` or an
+  `AccountCall`; `quest_report`, the live report that both `quest-report` and a uid 0
+  `QuestReport` op print; `openstate` runs as a custom command, `all` as one
+  `OpenStateUpdateNotify` of every stored state; `relog` (alias `reconnect`) is custom too and
+  sends the target a `ClientReconnectNotify`; `avatar add <id>` is custom, player-core's `obtain`
+  with the add notify, refusing an unknown or already owned id.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on
     the game server's stdin; both clients show the text as a banner.
   - [ ] **In-game:** type `mail Hello "Welcome back" 202:100 @<uid>` on stdin; the mail arrives
@@ -51,6 +53,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     show at once and stay after a relog.
   - [x] **In-game:** type `relog @<uid>` on stdin; the reply says `sent <uid> back to log in`,
     the client returns to the login screen, reconnects by itself and enters the world again.
+  - [ ] **In-game:** type `avatar add 10000025 @<uid>` on stdin, then open Party Setup without
+    a relog; Xingqiu is listed and can be put in the team. `avatar add 10000025 @<uid>` again;
+    the reply says he is already owned and no constellation item arrives.
   - [x] **In-game:** with `command.*` granted, send the server contact `help`; the reply lists
     every stock command, split over several messages if long.
   - [x] **In-game:** send the server contact `give "Mystic Enhancement Ore" 10`; the ore count
