@@ -5,13 +5,16 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{
-    ConstValueRow, ConstValues, DefaultArrangement, DefaultBlock, DefaultDjinn, DefaultFurniture,
-    HomeAnimalRow, HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather,
-    HomeLeastShopRow, HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow,
-    HomeTables, ItemTables, LimitShopCond, MultiTable, ResourcePack, SceneTables, Table,
+    AbilityTables, AvatarTables, ConstValueRow, ConstValues, DefaultArrangement, DefaultBlock,
+    DefaultDjinn, DefaultFurniture, DropTables, DungeonTables, GadgetTables, HomeAnimalRow,
+    HomeAreaComfortRow, HomeFarmFieldRow, HomeFurnitureRow, HomeGather, HomeLeastShopRow,
+    HomeLevelRow, HomeLimitShopRow, HomeModuleRow, HomeNpcRow, HomePlantRow, HomeTables,
+    ItemTables, LimitShopCond, MonsterTables, MultiTable, NpcTables, ResourcePack, SceneRow,
+    SceneTables, Table, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, Uid, UnixMillis, Vec3,
+    AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, SceneType, Uid, UnixMillis,
+    Vec3,
 };
 use open_shen_world_scene::scene::SceneIndex;
 
@@ -325,6 +328,24 @@ pub(crate) fn const_values() -> ConstValues {
     .unwrap()
 }
 
+fn scene_tables() -> SceneTables {
+    let scene = |id, scene_type| SceneRow {
+        id,
+        scene_type,
+        ..SceneRow::default()
+    };
+    let rows = vec![
+        scene(EXTERIOR, SceneType::HomeWorld),
+        scene(SECOND_EXTERIOR, SceneType::HomeWorld),
+        scene(ROOM, SceneType::HomeRoom),
+        scene(OTHER_ROOM, SceneType::HomeRoom),
+    ];
+    SceneTables {
+        scenes: Table::from_rows("scenes", rows).unwrap(),
+        ..SceneTables::default()
+    }
+}
+
 pub(crate) fn pack() -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_home(tables());
@@ -336,7 +357,7 @@ pub(crate) fn pack() -> ResourcePack {
     pack
 }
 
-/// A home world of `OWNER` with its root and this crate's resources, no scenes.
+/// A home world of `OWNER` with its root and this crate's resources; its scenes cannot spawn.
 pub(crate) fn world() -> World {
     let mut world = World::new();
     world.insert_resource(WorldOwner {
@@ -355,6 +376,31 @@ pub(crate) fn world() -> World {
     crate::init_resources(&mut world);
     crate::root::spawn_root(&mut world, OWNER);
     world
+}
+
+/// A home world of `OWNER` built by the real plugins, so its scenes can spawn.
+pub(crate) fn live_world() -> World {
+    let mut registrar = Registrar::new();
+    registrar.add(crate::PLUGIN);
+    let registry = Arc::new(registrar.finish().unwrap());
+    let mut pack = pack();
+    pack.set_scene(scene_tables());
+    pack.set_ability(AbilityTables::default());
+    pack.set_avatar(AvatarTables::default());
+    pack.set_weapon(WeaponTables::default());
+    pack.set_gadget(GadgetTables::default());
+    pack.set_monster(MonsterTables::default());
+    pack.set_npc(NpcTables::default());
+    pack.set_drops(DropTables::default());
+    pack.set_dungeon(DungeonTables::default());
+    let init = WorldInit {
+        owner: OWNER,
+        kind: WorldKind::Home,
+        seed: 7,
+        data: Arc::new(pack),
+        now: MONDAY,
+    };
+    registry.new_world(&init, &|_| {}).world
 }
 
 pub(crate) fn piece(id: ItemId, guid: u32) -> Furniture {

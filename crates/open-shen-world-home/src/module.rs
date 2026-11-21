@@ -6,11 +6,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_resources::HomeTables;
 use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid};
 use open_shen_world_scene::enter::TransferReason;
+use open_shen_world_scene::events::LeftScene;
+use open_shen_world_scene::scene::{despawn_scene, players_in_scene, scene_entity};
 use tracing::debug;
 
 use crate::arrangement::SceneArrangement;
 use crate::error::HomeError;
 use crate::root::{HomeLevel, HomeUnlocks, home_root};
+use crate::scenes::LiveScenes;
 use crate::visitors::{HomeAction, require, visitors};
 
 #[derive(Component, Clone, Debug, Default, PartialEq)]
@@ -155,12 +158,39 @@ pub fn change_module(world: &mut World, uid: Uid, module_id: u32) -> Result<(), 
         return Err(HomeError::Refused(Retcode::HOME_MODULE_NOT_UNLOCKED));
     }
 
+    let old = world.get::<LiveScenes>(root).copied();
     select_module(world, root, module_id)?;
     if let Err(error) = crate::scenes::spawn_live(world) {
         debug!("home module {module_id} chosen without live scenes: {error}");
     }
     crate::scenes::send_to_exterior(world, uid, TransferReason::ChangeHomeModule);
+    // The owner still stands in the old exterior until the transfer ends; `on_left_scene` waits.
+    for scene in old.into_iter().flat_map(|live| [live.exterior, live.room]) {
+        drop_if_unused(world, scene);
+    }
+
     Ok(())
+}
+
+pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
+    if home_root(world).is_none() {
+        return;
+    }
+    if let Some(scene) = scene_entity(world, left.scene_id) {
+        drop_if_unused(world, scene);
+    }
+}
+
+/// An old module's scene goes once nobody stands in it, so its groups start fresh next time.
+fn drop_if_unused(world: &mut World, scene: Entity) {
+    let live = home_root(world).and_then(|root| world.get::<LiveScenes>(root).copied());
+    if live.is_some_and(|live| live.exterior == scene || live.room == scene) {
+        return;
+    }
+    if world.get_entity(scene).is_err() || !players_in_scene(world, scene).is_empty() {
+        return;
+    }
+    despawn_scene(world, scene);
 }
 
 /// Makes `module_id` current, creating its state from the default saves the first time.
@@ -179,8 +209,12 @@ fn select_module(world: &mut World, root: Entity, module_id: u32) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
+    use open_shen_world_scene::scene::get_or_spawn_scene;
+
     use super::*;
-    use crate::testing::{EXTERIOR, GUEST, OWNER, ROOM, SECOND_EXTERIOR, tables, world};
+    use crate::testing::{
+        EXTERIOR, GUEST, OWNER, ROOM, SECOND_EXTERIOR, live_world, tables, world,
+    };
 
     #[test]
     fn a_new_module_holds_its_exterior_and_default_room() {
@@ -247,6 +281,55 @@ mod tests {
             change_module(&mut world, OWNER, 2),
             Err(HomeError::Refused(Retcode::HOME_HAS_GUEST))
         ));
+    }
+
+    #[test]
+    fn changing_module_despawns_the_old_scenes_it_does_not_reuse() {
+        let mut world = live_world();
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let old = *world.get::<LiveScenes>(root).unwrap();
+        world
+            .get_mut::<HomeUnlocks>(root)
+            .unwrap()
+            .modules
+            .insert(2);
+
+        change_module(&mut world, OWNER, 2).unwrap();
+
+        let live = *world.get::<LiveScenes>(root).unwrap();
+        assert!(world.get_entity(old.exterior).is_err());
+        assert_eq!(scene_entity(&world, EXTERIOR), None);
+        assert_eq!(live.room, old.room);
+        assert_eq!(scene_entity(&world, SECOND_EXTERIOR), Some(live.exterior));
+    }
+
+    #[test]
+    fn an_old_scene_goes_when_its_last_player_leaves_it() {
+        let mut world = live_world();
+        choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        world
+            .get_mut::<HomeUnlocks>(root)
+            .unwrap()
+            .modules
+            .insert(2);
+        change_module(&mut world, OWNER, 2).unwrap();
+        let old = get_or_spawn_scene(&mut world, EXTERIOR).unwrap();
+        let live = world.get::<LiveScenes>(root).unwrap().exterior;
+
+        on_left_scene(&mut world, &left(SECOND_EXTERIOR));
+        on_left_scene(&mut world, &left(EXTERIOR));
+
+        assert!(world.get_entity(old).is_err());
+        assert!(world.get_entity(live).is_ok());
+    }
+
+    fn left(scene_id: SceneId) -> LeftScene {
+        LeftScene {
+            uid: OWNER,
+            scene_id,
+        }
     }
 
     #[test]

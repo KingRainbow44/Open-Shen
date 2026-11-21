@@ -53,6 +53,7 @@ fn build(r: &mut Registrar) {
     r.on_request(handlers::on_scene_jump);
     r.on_request(handlers::on_transfer);
     r.on_request(handlers::on_update_picture_frame);
+    r.on_event(module::on_left_scene);
     r.on_event(visitors::on_entered_scene);
     r.on_player(PlayerPhase::Leaving, visitors::on_leaving);
 }
