@@ -405,6 +405,17 @@ impl Harness {
         self.settle();
     }
 
+    /// Extracts the player's save and restores it, so every watcher comes back dormant.
+    pub(crate) fn relog(&mut self) {
+        let envelope = self.registry.extract_player(&mut self.world, UID).unwrap();
+        self.player = self
+            .registry
+            .restore_player(&mut self.world, UID, &envelope, WorldRole::Owner)
+            .unwrap();
+        self.login();
+        self.sent();
+    }
+
     pub(crate) fn ctx(&self) -> HandlerCtx {
         HandlerCtx {
             uid: UID,

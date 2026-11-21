@@ -158,19 +158,14 @@ pub(crate) fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(BattlePassWindows::default());
 }
 
-/// Watchers load dormant after a move, so every open mission adds its own again.
+/// Watchers load dormant and only a live one can be removed, so every mission re-adds its own.
 pub(crate) fn on_spawned(world: &mut World, player: Entity) {
     let Some(pass) = world.get::<BattlePass>(player) else {
         return;
     };
-    let open: Vec<_> = pass
-        .missions
-        .iter()
-        .filter(|(_, status)| **status == MissionStatus::Unfinished)
-        .map(|(id, _)| *id)
-        .collect();
+    let ids: Vec<_> = pass.missions.keys().copied().collect();
     let data = world.resource::<GameData>().0.clone();
-    for id in open {
+    for id in ids {
         if let Some(row) = data.shop().battle_pass_missions.get(id) {
             add_watcher(world, player, row);
         }
@@ -187,7 +182,7 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 }
 
-/// Official `onWatcherProgressUpdate`: a mission at its target becomes finished.
+/// Official `onWatcherProgressUpdate`: a mission at its target becomes finished, else notified.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::BattlePass {
         return;
@@ -203,14 +198,16 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         return debug!("progress of battle pass mission {id}, which the player lacks, ignored");
     };
 
-    let finished = *status == MissionStatus::Unfinished && event.status == WatcherStatus::Finished;
-    if finished {
-        *status = MissionStatus::Finished;
+    if event.status != WatcherStatus::Finished {
+        return send_missions(world, player, &[id]);
     }
+    if *status != MissionStatus::Unfinished {
+        return;
+    }
+
+    *status = MissionStatus::Finished;
     send_missions(world, player, &[id]);
-    if finished {
-        save(world, player);
-    }
+    save(world, player);
 }
 
 /// Ends a season that closed, starts the open one, refreshes the missions and the mail.
@@ -748,6 +745,24 @@ mod tests {
         assert_eq!(missions[&DAILY_MISSION], MissionStatus::Unfinished);
         assert_eq!(missions[&SCHEDULE_MISSION], MissionStatus::Finished);
         assert_eq!(missions[&CYCLE_MISSION], MissionStatus::Finished);
+    }
+
+    #[test]
+    fn a_finished_daily_mission_restarts_after_a_relog_and_a_new_day() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.relog();
+
+        harness.set_now(at("2026-11-19 04:00:00"));
+        daily_refresh(&mut harness);
+
+        assert_eq!(
+            harness.pass().missions[&DAILY_MISSION],
+            MissionStatus::Unfinished
+        );
+        let progress = watcher::progress(&harness.world, harness.player, watcher_id(DAILY_MISSION));
+        assert_eq!(progress.map(|progress| progress.cur), Some(0));
     }
 
     #[test]
