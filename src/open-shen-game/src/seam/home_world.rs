@@ -18,7 +18,7 @@ use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
 use open_shen_world_home::edit::{EditMode, EditState, check_update};
-use open_shen_world_home::module::{change_module, current_module};
+use open_shen_world_home::module::{change_module, choose_first_module, current_module};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
 use open_shen_world_home::validate::furniture_needed;
@@ -89,6 +89,14 @@ fn sync_owner_facts(world: &mut World, root: Entity, player: Entity) {
     entity.insert(copied);
     if let Some(mut card) = entity.get_mut::<HomeOwnerCard>() {
         card.enter_option = unlock.friend_option.0 as u32;
+    }
+
+    // `HomeCreated` is sent once, and a restart drops it if the home was not loaded.
+    if let Some(first) = unlock.first_module
+        && current_module(world).is_none()
+        && let Err(error) = choose_first_module(world, first.0)
+    {
+        warn!("first home module {} refused on entry: {error}", first.0);
     }
 }
 
@@ -341,6 +349,7 @@ mod tests {
     use std::sync::Arc;
 
     use open_shen_ecs::world::WorldInit;
+    use open_shen_feature_home::unlock::{HomeModuleId, HomeUnlock};
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
@@ -348,6 +357,7 @@ mod tests {
     };
     use open_shen_types::{ItemType, UnixMillis};
     use open_shen_world_home::shop::HomeLimitedShop;
+    use open_shen_world_scene::kind::SceneKind;
 
     use super::*;
     use crate::runtime::testing::{LEVEL, fixture_pack};
@@ -453,6 +463,33 @@ mod tests {
             &line,
             ActionReason::new(ActionReasonType::GM),
         );
+    }
+
+    fn entered(uid: Uid) -> EnteredScene {
+        EnteredScene {
+            uid,
+            scene_id: SceneId(2001),
+            kind: SceneKind::HomeWorld,
+            owner_uid: OWNER,
+        }
+    }
+
+    #[test]
+    fn the_owner_entering_a_home_without_a_realm_gets_the_first_one() {
+        let Some(pack) = real_pack() else {
+            return;
+        };
+        let (mut world, players) = home(pack, MONDAY, &[OWNER]);
+        let first = HomeUnlock {
+            first_module: Some(HomeModuleId(1)),
+            ..HomeUnlock::default()
+        };
+        world.entity_mut(players[0]).insert(first);
+
+        entered_home_scene(&mut world, &entered(OWNER));
+
+        let module = current_module(&world).map(|module| module.module_id);
+        assert_eq!(module, Some(1));
     }
 
     #[test]
