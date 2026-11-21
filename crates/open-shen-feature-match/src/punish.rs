@@ -1,4 +1,4 @@
-//! General match bans for refusing a confirm prompt, and the force quit ban info.
+//! General match bans for a force quit, and the force quit ban info.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -9,9 +9,7 @@ use open_shen_proto::game::{PlayerGetForceQuitBanInfoReq, PlayerGetForceQuitBanI
 use open_shen_resources::{MatchPunishRow, Table};
 use open_shen_types::UnixMillis;
 
-use crate::match_state::secs;
-
-/// Refusal counts forgiven per daily reset; the 3.4 value is server-only (079), so all of them.
+/// Force quit counts forgiven per daily reset; the 3.4 value is server-only (079), so all of them.
 pub const DAILY_RECOVER: u32 = u32::MAX;
 
 /// Keyed by general match id.
@@ -27,7 +25,7 @@ pub struct PunishEntry {
     pub end: UnixMillis,
 }
 
-/// Official `matchPunish`: one more refusal, banned from the later of now and the running end.
+/// Official `matchPunish`, the hook for a play's force quit: one more ban, from now or its end.
 pub fn punish(
     punishes: &mut MatchPunish,
     rows: &Table<MatchPunishRow>,
@@ -51,7 +49,7 @@ pub fn ban_end(punishes: &MatchPunish, match_id: u32, now: UnixMillis) -> Option
     (end > now).then_some(end)
 }
 
-/// Official `refreshMatchPunish`: each reset crossed forgives `DAILY_RECOVER` refusals.
+/// Official `refreshMatchPunish`: each reset crossed forgives `DAILY_RECOVER` force quits.
 pub fn refresh(punishes: &mut MatchPunish, now: UnixMillis, rules: DailyRules) {
     let days = boundaries_crossed(punishes.last_refresh, now, rules);
     if days == 0 {
@@ -66,7 +64,7 @@ pub fn refresh(punishes: &mut MatchPunish, now: UnixMillis, rules: DailyRules) {
     punishes.last_refresh = now;
 }
 
-/// The row for the `times`-th refusal, the last row once past the table.
+/// The row for the `times`-th force quit, the last row once past the table.
 fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     let row = rows
         .get(times)
@@ -74,36 +72,13 @@ fn punish_time(rows: &Table<MatchPunishRow>, times: u32) -> Duration {
     Duration::from_secs(row.map_or(0, |row| u64::from(row.punish_secs)))
 }
 
-/// Official `onPlayerGetForceQuitBanInfoReq`: the longest running ban, if any.
+/// Official reads the running hide and seek play, stub-only here, so the answer is empty.
 pub(crate) fn on_ban_info(
-    world: &mut World,
-    ctx: &HandlerCtx,
+    _: &mut World,
+    _: &HandlerCtx,
     _: PlayerGetForceQuitBanInfoReq,
 ) -> PlayerGetForceQuitBanInfoRsp {
-    let now = world.resource::<WallClock>().now();
-    let rules = world
-        .get_resource::<DailyRules>()
-        .copied()
-        .unwrap_or_default();
-    let Some(mut punishes) = world.get_mut::<MatchPunish>(ctx.player) else {
-        return PlayerGetForceQuitBanInfoRsp::default();
-    };
-    refresh(&mut punishes, now, rules);
-
-    let longest = punishes
-        .entries
-        .iter()
-        .filter(|(_, entry)| entry.end > now)
-        .max_by_key(|(_, entry)| entry.end);
-    let Some((&match_id, entry)) = longest else {
-        return PlayerGetForceQuitBanInfoRsp::default();
-    };
-
-    PlayerGetForceQuitBanInfoRsp {
-        match_id,
-        expire_time: secs(entry.end),
-        ..PlayerGetForceQuitBanInfoRsp::default()
-    }
+    PlayerGetForceQuitBanInfoRsp::default()
 }
 
 #[cfg(test)]
@@ -126,7 +101,7 @@ mod tests {
     }
 
     #[test]
-    fn each_refusal_lengthens_the_ban_by_the_next_row() {
+    fn each_force_quit_lengthens_the_ban_by_the_next_row() {
         let mut punishes = MatchPunish::default();
         let rules = DailyRules::default();
 
@@ -153,7 +128,7 @@ mod tests {
     }
 
     #[test]
-    fn refusals_past_the_table_reuse_the_last_row() {
+    fn force_quits_past_the_table_reuse_the_last_row() {
         let mut punishes = MatchPunish::default();
         let rules = DailyRules::default();
         punishes.entries.insert(

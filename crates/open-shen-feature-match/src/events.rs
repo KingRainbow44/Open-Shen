@@ -3,7 +3,6 @@
 use std::time::Duration;
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_proto::game::player_match_agreed_result_notify::Reason;
 use open_shen_proto::game::{
     GCGMatchInfo, GeneralMatchInfo, MatchPlayerInfo, PlayerGCGMatchConfirmNotify,
@@ -15,7 +14,6 @@ use tracing::debug;
 
 use crate::join::{self, JoinHostWorld, StartMatchedPlay};
 use crate::match_state::{self, Confirming, MatchState, MatchTarget, RemoveReason, secs};
-use crate::punish::{self, MatchPunish};
 use crate::request::MatchPlayer;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,7 +130,7 @@ pub fn on_match_event(world: &mut World, uid: Uid, event: MatchEvent) {
             requeue(world, player, confirming.target, confirming.estimate);
         }
         (state, MatchEvent::Removed { reason }) if !state.is_idle() => {
-            removed(world, player, state.target(), reason);
+            removed(world, player, reason);
         }
         (state, event) => debug!("match event {event:?} for {uid} in {state:?}, dropped"),
     }
@@ -286,7 +284,7 @@ fn relay_agrees(
         .insert(MatchState::Confirming(confirming));
 }
 
-/// Official `onTeamDismiss`; a general refuser is banned (`matchPunish`).
+/// Official `onTeamDismiss`.
 fn dismiss(
     world: &mut World,
     player: Entity,
@@ -320,7 +318,7 @@ fn dismiss(
     if requeued {
         requeue(world, player, confirming.target, confirming.estimate);
     } else {
-        removed(world, player, Some(confirming.target), reason);
+        removed(world, player, reason);
     }
 }
 
@@ -335,32 +333,9 @@ fn requeue(world: &mut World, player: Entity, target: MatchTarget, estimate: Dur
     match_state::broadcast_info(world, player);
 }
 
-/// Official `onMatchUnitRemovedNotify`, with the general refuser's ban first.
-fn removed(world: &mut World, player: Entity, target: Option<MatchTarget>, reason: RemoveReason) {
-    if let Some(MatchTarget::General { match_id, .. }) = target
-        && reason.is_refusal()
-    {
-        ban(world, player, match_id);
-    }
+/// Official `onMatchUnitRemovedNotify`; a refusal brings no ban, as official only punishes plays.
+fn removed(world: &mut World, player: Entity, reason: RemoveReason) {
     match_state::stop(world, player, reason.match_reason());
-}
-
-fn ban(world: &mut World, player: Entity, match_id: u32) {
-    let now = world.resource::<WallClock>().now();
-    let rules = world
-        .get_resource::<DailyRules>()
-        .copied()
-        .unwrap_or_default();
-    let data = world.resource::<GameData>().0.clone();
-    let mut entity = world.entity_mut(player);
-    let mut punishes = entity.entry::<MatchPunish>().or_default().into_mut();
-    punish::punish(
-        &mut punishes,
-        &data.dungeon().match_punishes,
-        match_id,
-        now,
-        rules,
-    );
 }
 
 /// A team that all agreed: its first member, the confirm's host, starts a general play.
@@ -661,7 +636,7 @@ mod tests {
     }
 
     #[test]
-    fn a_general_refuser_is_banned_and_stopped() {
+    fn a_general_refuser_is_stopped_without_a_ban() {
         let mut harness = Harness::alone();
         harness.set_state(queued_for(general()));
         on_match_event(&mut harness.world, HOST, team_confirm());
@@ -680,7 +655,7 @@ mod tests {
         let sent = harness.sent();
         assert!(PlayerGeneralMatchDismissNotify::try_from(sent[0].clone()).is_ok());
         assert!(PlayerMatchStopNotify::try_from(sent[1].clone()).is_ok());
-        assert_eq!(harness.ban_end(GENERAL), Some(UnixMillis(NOW.0 + 60_000)));
+        assert_eq!(harness.ban_end(GENERAL), None);
     }
 
     #[test]

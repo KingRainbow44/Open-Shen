@@ -110,11 +110,6 @@ impl RemoveReason {
             Self::Transferred => MatchReason::MP_UNAVAILABLE,
         }
     }
-
-    /// The reasons that ban a general match refuser.
-    pub const fn is_refusal(self) -> bool {
-        matches!(self, Self::Refused | Self::ConfirmTimeout)
-    }
 }
 
 /// Runtime only: a loaded player is always `Idle`.
