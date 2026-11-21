@@ -79,6 +79,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   (075, `feat/feature-home`).
 - [11-21-2026] (13:24:58) A dated line under the gadget controllers entry records the overlay in
   the 7.2.0-next pack, its elemental monument rows (all right) and the post-3.4 tablets it lacks.
+- [11-21-2026] (16:53:24) The viewpoint one-off flags entry: 73 viewpoint group scripts lack
+  `isOneoff` (048, `feat/world-gadget-viewpoint`).
 
 ## Entries
 
@@ -1178,3 +1180,21 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** partial (the 7.2 response lost the limit and count fields, so the limit comes
   from the refusal point only).
 - **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
+
+### Viewpoint one-off flags
+
+- **Plans:** `048_WORLD_GADGET.md` (`open-shen-world-gadget`, `view.rs`).
+- **Missing:** `isOneoff = true` on the viewpoint gadget (70800028) in 73 of the 156 group scripts
+  the 7.2.0-next pack holds for a `ViewCodexExcelConfigData` row (regenerated scripts, e.g. scene
+  3 groups 133009170, 133401776, 133402464, 133403726). Viewing one unlocks its codex entry but
+  writes no one-off record, so the viewpoint and its prompt come back after a group reload or
+  relog.
+- **Why server-side:** the flag is a field of the group Lua, which only the server loads (see
+  [Server group, block and scene Lua](#server-group-block-and-scene-lua)).
+- **Packets:**
+  - `GadgetInteractReq` (up, 1891) and `GadgetInteractRsp` (down, 20297): viewing the viewpoint.
+  - `SceneEntityAppearNotify` (down, 4469): logging out and back in, then walking back to it.
+- **Derivation:** a viewpoint that never appears again after it was viewed is one-off; one that
+  appears again is not. One recording per viewpoint group.
+- **Recoverable:** full.
+- **Recorded:** `[11-21-2026]` plan 048, `feat/world-gadget-viewpoint`.

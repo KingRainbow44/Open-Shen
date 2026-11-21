@@ -94,6 +94,7 @@ crates/open-shen-world-gadget/src/
   trifle.rs        Trifle (world drop item), spawn_world_drops, pickup, expiry
   worktop.rs       Worktop, set_options, del_option, SelectWorktopOptionReq
   env_animal.rs    EnvAnimal (official GadgetEnvAnimalComp): catch, far-away and timed disappear
+  view.rs          View (official GadgetViewComp), SceneryViewed, view
   platform.rs      Platform, route start, stop, change; route data
   route.rs         SimRoute and the official scene route simulation
   gear.rs          Gear (official GearComp), gear_value, set_gear_value
@@ -757,8 +758,9 @@ enum Leave { Die, Escape }   // LIFE_DEAD then VISION_DIE; VISION_GATHER_ESCAPE 
 
 Official 3.4 `GadgetViewComp`, attached to excel type `ViewPoint` (45) by `addGadgetComp`. 7.2
 has one such gadget, 70800028 (`SceneObj_Gear_Other_ViewPoint`), placed by 279
-`ViewCodexExcelConfigData` rows keyed by scene, group and config; almost every group marks it
-`isOneoff`. An `interact_id` on the script takes the slot first, as for `QuestGadget`.
+`ViewCodexExcelConfigData` rows keyed by scene, group and config. Of the 156 rows whose group
+script the 7.2.0-next pack holds, 83 mark it `isOneoff`; the other 73 sit in regenerated scripts
+without it and come back after a group reload (`079#viewpoint-one-off-flags`). An `interact_id` on the script takes the slot first, as for `QuestGadget`.
 
 ```rust
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -779,7 +781,8 @@ pub struct SceneryViewed { pub uid: Uid, pub scene_id: SceneId, pub group_id: Gr
   then `leave_dead` (`LifeStateChangeNotify` dead, `VISION_DIE`).
 - The seam turns `SceneryViewed` into feature-achievement's `CodexInput::ViewpointUnlocked`
   (official `PlayerCodexComp::onViewScenery`), whose `CodexDataUpdateNotify` and save carry the
-  entry; the one-off record keeps the gadget gone after a relog.
+  entry; the one-off record keeps a one-off viewpoint gone after a relog, while one without
+  `isOneoff` comes back with its prompt even though its codex entry stays unlocked.
 - No exploration points (official adds none for a view) and no watcher: 3.4 has no
   `TRIGGER_UNLOCK_SCENERY_CODEX` watcher, and 7.2 names it only in activity watchers.
 - Tests: the plan's kind, effect and the `Start` no-op; the event's ids; dead then `VISION_DIE`;
@@ -1515,6 +1518,12 @@ Unit tests:
   `a_butterfly_escapes_once_its_alive_time_is_over`,
   `a_butterfly_escapes_from_an_avatar_inside_its_escape_radius`,
   `a_fireworm_near_an_avatar_neither_blinks_nor_escapes`.
+- `view.rs`: `a_viewpoint_plans_a_view_with_no_cost_or_reward`,
+  `a_start_op_leaves_the_viewpoint_standing`,
+  `viewing_reports_the_scene_group_and_config_to_the_viewer`,
+  `a_guest_may_view_the_owners_viewpoint`, `a_viewed_viewpoint_dies_then_leaves`,
+  `viewing_raises_any_gadget_die`, `a_viewed_one_off_viewpoint_stays_gone_after_its_group_reloads`,
+  `a_viewpoint_shows_its_gadget_id_as_its_interact_id`.
 - `worktop.rs`: `set_options_appends_and_notifies_once`,
   `selecting_a_missing_option_returns_worktop_option_not_exist`,
   `selecting_beyond_the_reject_distance_returns_distance_long`,
@@ -2628,3 +2637,7 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   find their group script in the pack, each a `ViewPoint` gadget with no `interact_id`; of the
   other 123, 117 name a group the pack has no script for and 6 a config their script lacks. In-game checks added to the crate's `INDEX.md`,
   unticked, not run.
+- [11-21-2026] (16:53:24) Review fixes for viewpoints: only 83 of the 156 spawnable viewpoint
+  placements are `isOneoff`; the other 73 come back after a reload, recorded as
+  `079#viewpoint-one-off-flags`. `view.rs` added to the module layout and test list; the codex
+  in-game check moved to the seam's `achievement.rs` entry.
