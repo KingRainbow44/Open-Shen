@@ -621,13 +621,26 @@ suites = { { monsters = { 1 }, rand_weight = 100 }, { rand_weight = 100 } }
         assert!(harness.member(group, MemberKind::Monster, 2).is_some());
     }
 
+    /// Group 7 under the test pack's policy 1, so a load past 300 s picks the target suite.
+    fn refreshing_harness(script: &str) -> (Harness, Entity) {
+        let setup = Setup {
+            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), script)],
+            entry_keys: &[(7, "refresh_id = 1")],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        (harness, scene)
+    }
+
     #[test]
     fn a_load_onto_another_suite_forgets_the_monsters_made_outside_it() {
-        let (mut harness, scene) = extra_harness();
+        let (mut harness, scene) = refreshing_harness(EXTRA);
         let group = harness.load(scene, 7);
         spawn_by_config(&mut harness.world, group, MemberKind::Monster, ConfigId(2)).unwrap();
         harness.world.get_mut::<SuiteState>(group).unwrap().target = 2;
         unload(&mut harness, group);
+        harness.advance(Duration::from_secs(301));
 
         let group = harness.load(scene, 7);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 2);
@@ -684,16 +697,12 @@ suites = {
 
     #[test]
     fn a_load_onto_another_suite_drops_the_extra_suites() {
-        let setup = Setup {
-            groups: &[(7, Vec3::new(150.0, 0.0, 150.0), EXTRA_WAVE)],
-            ..Setup::default()
-        };
-        let mut harness = Harness::new(setup);
-        let scene = harness.big_world();
+        let (mut harness, scene) = refreshing_harness(EXTRA_WAVE);
         let group = harness.load(scene, 7);
         crate::suite::add_extra_suite(&mut harness.world, group, 2).unwrap();
         harness.world.get_mut::<SuiteState>(group).unwrap().target = 3;
         unload(&mut harness, group);
+        harness.advance(Duration::from_secs(301));
 
         let group = harness.load(scene, 7);
         let state = harness.world.get::<SuiteState>(group).unwrap();

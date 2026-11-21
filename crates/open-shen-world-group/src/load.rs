@@ -654,7 +654,7 @@ fn entry_version(world: &World, group: Entity) -> u32 {
         .map_or(0, |replaceable| replaceable.version)
 }
 
-/// A stored suite stays until its refresh policy expires; none stored (or a target) picks anew.
+/// A stored suite, target or not, stays until its refresh policy expires; none stored picks anew.
 fn pick_load_suite(world: &mut World, group: Entity) {
     let Some(held) = world.get::<Group>(group) else {
         return;
@@ -668,7 +668,7 @@ fn pick_load_suite(world: &mut World, group: Entity) {
     }
 
     let restored = state.main;
-    if restored == 0 || state.target != 0 || expired {
+    if restored == 0 || expired {
         state.main = pick_refreshed(world, group, &script, &mut state);
     } else if suite_script(&script, restored).is_none() {
         state.main = 0;
@@ -749,7 +749,7 @@ fn pick_flow_suite(
     mut state: SuiteState,
     expired: bool,
 ) {
-    if state.main == 0 || state.target != 0 || expired {
+    if state.main == 0 || expired {
         state.main = pick_refreshed(world, group, script, &mut state);
     } else if !script.suite_disk.contains_key(&state.main) {
         state.main = 0;
@@ -1782,13 +1782,31 @@ suites = { { rand_weight = 100 }, { rand_weight = 100 } }
 
     #[test]
     fn a_load_that_picks_another_suite_cleans_the_saved_state() {
-        let (mut harness, scene) = saved_in_suite_two();
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        harness.advance(secs(301));
         let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
         hooks.restored.push(target_suite_one);
 
         let group = harness.load(scene, 1);
         assert_eq!(harness.world.get::<SuiteState>(group).unwrap().main, 1);
         assert_cleaned(&harness, group);
+    }
+
+    #[test]
+    fn a_target_inside_the_refresh_period_keeps_the_saved_suite_and_its_last_refresh() {
+        let (mut harness, scene) = saved_in_suite_two_of(REFRESHED, &EVERY_FIVE_MINUTES);
+        let last_refresh = harness.world.resource::<WallClock>().now();
+        harness.advance(secs(299));
+        let mut hooks = harness.world.resource_mut::<GroupLoadHooks>();
+        hooks.restored.push(target_suite_one);
+
+        let group = harness.load(scene, 1);
+
+        let state = harness.world.get::<SuiteState>(group).unwrap();
+        assert_eq!((state.main, state.target), (2, 1));
+        assert_eq!(variable(&harness.world, group, "x"), Some(5));
+        let records = harness.world.get::<GroupRecords>(group).unwrap();
+        assert_eq!(records.last_refresh, last_refresh);
     }
 
     fn lose_the_saved_suite(world: &mut World, group: Entity) {
