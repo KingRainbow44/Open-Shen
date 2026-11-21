@@ -282,7 +282,10 @@ pub(crate) fn emit_base_extras(w: &mut Writer, extras: &BaseExtras<'_>) {
     w.open("pub fn client_entity_mark(version: &str) -> ::core::option::Option<u32> {");
     w.open("match version {");
     for (name, mark) in extras.client_entity_marks {
-        w.line(format!("{} => ::core::option::Option::Some({mark:#x}),", literal(name)));
+        w.line(format!(
+            "{} => ::core::option::Option::Some({mark:#x}),",
+            literal(name)
+        ));
     }
     w.line("_ => ::core::option::Option::None,");
     w.close("}");
