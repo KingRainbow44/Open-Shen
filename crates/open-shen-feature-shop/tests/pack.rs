@@ -53,6 +53,7 @@ fn the_7_2_battle_pass_rewards_and_schedule_read_their_scrambled_keys() {
         .unwrap();
 
     assert_eq!((schedule.mail_config_id, schedule.mail_day_count), (14, 39));
+    assert_eq!(schedule.cycle_point_upper_limit, 10000);
     assert_eq!(top.free_reward_id_list, [RewardId(1001050)]);
     assert_eq!(
         top.paid_reward_id_list,

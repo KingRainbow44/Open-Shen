@@ -61,6 +61,7 @@ pub(crate) const MAIL_CONFIG: u32 = 14;
 /// Levels 0 to 3, 1000 points each.
 pub(crate) const MAX_LEVEL: u32 = 3;
 pub(crate) const LEVEL_COST: u32 = 150;
+pub(crate) const CYCLE_POINT_CAP: u32 = 1000;
 pub(crate) const DAILY_MISSION: u32 = 1001;
 /// 1500 points, one level and a half.
 pub(crate) const SCHEDULE_MISSION: u32 = 1002;
@@ -209,6 +210,7 @@ fn battle_pass_tables() -> ShopTables {
         level_reward_index_id: 1,
         mail_config_id: MAIL_CONFIG,
         mail_day_count: 3,
+        cycle_point_upper_limit: CYCLE_POINT_CAP,
     };
     let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
         level,

@@ -207,13 +207,17 @@ pub(crate) fn on_take_mission_point(
     }
 }
 
-/// The ids whose points were added; daily and cycle ones count to the cycle points uncapped.
+/// The ids whose points were added; all but schedule missions stop at the cycle cap.
 fn take_mission_points(world: &mut World, player: Entity, ids: &[u32]) -> Vec<u32> {
-    let Some((mut pass, _)) = current(world, player) else {
+    let Some((mut pass, season)) = current(world, player) else {
         return Vec::new();
     };
     let data = world.resource::<GameData>().0.clone();
     let tables = data.shop();
+    let cap = tables
+        .battle_pass_schedules
+        .get(season.schedule_id)
+        .map_or(0, |row| row.cycle_point_upper_limit);
     let need = |level| {
         tables
             .battle_pass_levels
@@ -231,10 +235,12 @@ fn take_mission_points(world: &mut World, player: Entity, ids: &[u32]) -> Vec<u3
         else {
             continue;
         };
+        let mut add = row.add_point;
         if row.refresh_type != BattlePassMissionRefresh::Schedule {
-            pass.cycle_points = pass.cycle_points.saturating_add(row.add_point);
+            add = add.min(cap.saturating_sub(pass.cycle_points));
+            pass.cycle_points += add;
         }
-        (pass.level, pass.point) = add_points(pass.level, pass.point, row.add_point, need);
+        (pass.level, pass.point) = add_points(pass.level, pass.point, add, need);
         pass.missions.insert(id, MissionStatus::PointTaken);
         taken.push(id);
     }
@@ -500,6 +506,21 @@ mod tests {
         assert_eq!((pass.level, pass.point), (2, 0));
         assert_eq!(pass.missions[&SCHEDULE_MISSION], MissionStatus::PointTaken);
         assert_eq!(pass.cycle_points, 500);
+    }
+
+    #[test]
+    fn daily_points_stop_at_the_cycle_cap_but_schedule_points_do_not() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.pass_mut().cycle_points = CYCLE_POINT_CAP - 300;
+
+        let rsp = take_points(&mut harness, &[DAILY_MISSION, SCHEDULE_MISSION]);
+
+        assert_eq!(rsp.mission_id_list, [DAILY_MISSION, SCHEDULE_MISSION]);
+        let pass = harness.pass();
+        assert_eq!(pass.cycle_points, CYCLE_POINT_CAP);
+        assert_eq!((pass.level, pass.point), (1, 800));
     }
 
     #[test]
