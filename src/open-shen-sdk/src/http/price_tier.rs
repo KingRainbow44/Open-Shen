@@ -9,7 +9,12 @@ use tracing::warn;
 
 /// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id.
 pub(crate) fn tier_cents(tier_id: &str) -> Option<u32> {
-    let tier: u32 = tier_id.strip_prefix("Tier_")?.parse().ok()?;
+    let digits = tier_id.strip_prefix("Tier_")?;
+    if digits.starts_with(['0', '+']) {
+        return None;
+    }
+
+    let tier: u32 = digits.parse().ok()?;
     match tier {
         1..=50 => Some(tier * 100 - 1),
         60 => Some(9999),
@@ -74,7 +79,10 @@ mod tests {
         assert_eq!(tier_cents("Tier_30"), Some(2999));
         assert_eq!(tier_cents("Tier_50"), Some(4999));
         assert_eq!(tier_cents("Tier_60"), Some(9999));
-        for unpriced in ["Tier_0", "Tier_51", "Tier_59", "Tier_61", "Tier_x", "5", ""] {
+        let unpriced_ids = [
+            "Tier_0", "Tier_51", "Tier_59", "Tier_61", "Tier_x", "5", "", "Tier_05", "Tier_+5",
+        ];
+        for unpriced in unpriced_ids {
             assert_eq!(tier_cents(unpriced), None, "{unpriced}");
         }
     }
