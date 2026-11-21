@@ -124,7 +124,7 @@ pub enum FinishStat {
     ClientInterrupt,
     Timeout,
     ExitSight,
-    /// A running child its father outlived: no success or fail event either.
+    /// A child still running when its father ends: no script event or `ChallengeFinished`.
     Stop,
     Pause,
 }
@@ -647,7 +647,7 @@ pub(crate) fn finish(
     Ok(())
 }
 
-/// A child its father outlived goes silently, unless 7.2's flag makes it a success (best guess).
+/// Drops a child still running at its father's end, or finishes it as a success if flagged.
 fn settle_unsettled_child(
     world: &mut World,
     group: Entity,
