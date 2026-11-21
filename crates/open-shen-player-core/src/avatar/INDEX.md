@@ -25,10 +25,11 @@ the avatar save part and the avatar login notifies.
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`), the
   four expedition handlers (the reward answer fills the 3.4 `item_list` and the 7.2
   `item_data_list`) and the login burst notify listing every formal avatar.
-  - [ ] **In-game:** reach rank 14 by command, open the expedition screen at a Mondstadt
-    statue and send an avatar out for 4 hours; after them, a relog in between, the avatar shows
-    as done, the reward is collected and the avatar is free again. Call back a second one early; it
-    returns with no reward. Both states hold after a relog.
+  - [ ] **In-game:** `prop player_level 14` and `unlockmap` (expedition 101 needs scene 3 point
+    7), then from waypoint 6 (scene 3, x 2683, z -1642) walk to Katheryne at the Adventurers'
+    Guild and open Expeditions; send an avatar out for 4 hours; after them, a relog in between,
+    the avatar shows as done, the reward is collected and the avatar is free again. Call back a
+    second one early; it returns with no reward. Both states hold after a relog.
   - [ ] **In-game:** collect a finished expedition's reward; the reward screen lists the items
     granted.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
@@ -124,8 +125,9 @@ the avatar save part and the avatar login notifies.
     item is added and the card screen shows no transfer item.
   - [ ] **In-game:** finish the born screen with a fresh account; the traveler holds its starting
     sword on the field and in the weapon screen.
-  - [ ] **In-game:** grant item 6002 (Ayaka's talent material) by command; one Ayaka's
-    constellation material (1102) appears in the bag and 6002 does not.
+  - [ ] **In-game:** `give 6002 1` (the use-on-gain "Kamisato Ayaka's Stella Fortuna",
+    `MATERIAL_AVATAR_TALENT_MATERIAL`); one Kamisato Ayaka's Stella Fortuna 1102, her
+    constellation item, appears in the bag and 6002 does not.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
