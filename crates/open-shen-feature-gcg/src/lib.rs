@@ -141,7 +141,7 @@ pub(crate) fn unlock_slots(world: &mut World, player: Entity) -> bool {
     !deck::try_unlock_slots(&mut sys, &data.gcg().deck_storages, level).is_empty()
 }
 
-/// `GCGDSDataNotify` again, since the 7.2 client has no command id for the unlock notifies.
+/// `GCGDSDataNotify` again, for slots opened mid-session.
 pub(crate) fn send_deck_data(world: &mut World, player: Entity, uid: Uid) {
     let data = world.resource::<GameData>().0.clone();
     let limits = DeckLimits::load(data.gcg(), &data.item().const_values);

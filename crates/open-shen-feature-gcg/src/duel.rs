@@ -388,7 +388,7 @@ pub fn on_push(world: &mut World, uid: Uid, packets: Vec<Packet>, answer: Option
     let Some(answer) = answer else { return };
     let mut link = world.get_mut::<GcgDuelLink>(player);
     let asked = link.as_mut().and_then(|link| link.take_op(answer.op_seq));
-    // The base protocol gives `GCGOperationRsp` no command id, so the answer only retires it.
+    // Only retires the op: nothing sends `GCGOperationRsp` yet.
     match asked {
         Some(ctx) => debug!(
             "op {} of {uid} answered {} for client seq {:?}",

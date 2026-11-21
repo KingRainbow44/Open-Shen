@@ -110,7 +110,6 @@ pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     }
 
     for gained in gains {
-        // The face, back and field unlock notifies have no command id in the base protocol.
         if let Gained::Card(card, num) = gained {
             let notify = GCGDSCardNumChangeNotify {
                 num,
