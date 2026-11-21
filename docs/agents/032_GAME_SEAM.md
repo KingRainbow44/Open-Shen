@@ -1102,7 +1102,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `map_tag_op_turns_del_into_remove`, `quest_lock_maps_to_the_time_and_weather_locks`,
   `map_lua_event_turns_quest_finish_into_the_quest_finish_script_event`.
 - `dungeon.rs`: `the_settle_notify_is_flushed_after_the_quest_updates_of_its_settle` (test
-  plugins and 030's runtime harness, asserting outbox order across the deferred flush).
+  plugins and 030's runtime harness, asserting outbox order across the deferred flush),
+  `a_settled_dungeon_grants_rewards_once_per_player` and
+  `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass` (fixture reward rows, calling
+  `dungeon_settled` directly), `a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode`.
 - `activity.rs`: `gallery_settle_builds_a_gallery_play_settle`,
   `dungeon_settle_is_none_for_a_player_not_in_the_dungeon`.
 - `item.rs`: `every_item_effect_maps_to_one_world_call`,
@@ -1148,9 +1151,10 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `a_rejected_chest_interaction_charges_nothing`,
   `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`,
   `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost`,
-  `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying`,
-  `wearing_equipment_updates_both_avatars_when_swapping`,
-  `a_settled_dungeon_grants_rewards_once_per_player`.
+  `wearing_equipment_updates_both_avatars_when_swapping`. The settled dungeon rewards case moved
+  to a `dungeon.rs` unit test above, so the `DungeonSettled` route through the real plugins has
+  no integration case; official never prices a statue with the weekly discount, so that case is
+  dropped.
 
 In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 
@@ -1694,3 +1698,7 @@ None.
   level check and 050's candidate team checks before `enter`, settles each player's dungeon
   records before `DungeonSettleNotify`, and sends `DungeonCandidateTeamInfoNotify` on
   `CandidateTeamChanged`. `DungeonEntryInfoReq` has no 7.2 id, so `dungeon_entry.rs` waits.
+- [11-21-2026] (02:01:25) `dungeon.rs` refuses a dungeon entry from anyone but the world owner
+  with `MP_IN_MP_MODE` before 050's candidate team checks, as official `enterDungeon`; the
+  reconnect hold takes the player off the candidate team (050's `on_disconnect`). The Tests
+  section now lists the dungeon settle cases where they were built.

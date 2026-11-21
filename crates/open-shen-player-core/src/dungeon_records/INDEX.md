@@ -21,3 +21,5 @@ weekly boss resin discount.
   `DUNGEON_ENTRY_TYPE_TRIAL` entries' dungeons), `is_weekly_boss_chest`, `weekly_boss_cost`
   (`ceil(original * ratio)` for the week's first claims), `count_weekly_discount`; weeks start
   on Monday at the daily reset hour.
+  - [ ] **In-game:** claim a weekly boss reward three times in one week; each costs 30 resin, the
+    fourth 60 (needs 048's boss chest).

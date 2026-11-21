@@ -439,40 +439,39 @@ values, filled only for the dungeon's `settleShows`.
 
 ### Statue and boss chest (`statue.rs`)
 
-The claim is 032's "chest with a cost" transaction. World-gadget sits below this crate and never
-calls it: the seam (032's interact handler) checks the gadget's `Gadget.kind ==
-GadgetType::RewardStatue`, or a `Chest { kind: ChestKind::Boss }`, and calls `statue::plan`.
+The claim is 032's "chest with a cost" transaction, official `StatueComp`. World-gadget sits below
+this crate and never calls it: the seam (032's interact handler) checks `is_statue` (the gadget's
+`Gadget.kind == GadgetType::RewardStatue`) and calls `statue::plan`.
 
 ```rust
-pub enum ResinChoice { Original, Condensed, Fragile }   // from GadgetInteractReq fields
-pub enum StatueKind { Normal, WeeklyBoss }
+#[derive(Component, Default)]   // on the statue gadget, official `opened_statue_uid_set_`
+pub struct StatueClaims(pub BTreeSet<Uid>);
 pub struct StatuePlan {
+    pub gadget: Entity,
     pub scene: Entity,
     pub uid: Uid,
     pub dungeon_id: DungeonId,
-    pub kind: StatueKind,
-    pub base_cost: InteractCost,   // 048's world-side cost, before any weekly discount
-    pub choice: ResinChoice,
+    pub cost: ItemCount,
     pub drop: DropId,
+    pub drop_count: u32,
 }
-pub fn plan(world: &World, player: Entity, gadget: Entity, choice: ResinChoice)
+pub fn is_statue(world: &World, gadget: Entity) -> bool;
+pub fn plan(world: &World, player: Entity, gadget: Entity, cost_type: ResinCostType)
     -> Result<StatuePlan, Retcode>;
 pub fn apply(world: &mut World, plan: &StatuePlan);
 ```
 
-- `plan` refuses unless the instance is `Settled(Success)` (`RETCODE_DUNGEON_NOT_SUCCEED`), the
-  player has not claimed, and the statue def exists. A cost id other than original resin (106)
-  ignores `choice`; `Condensed` is allowed only when the base cost is 20, as in Grasscutter and
-  AstaPS.
-- `plan` returns `kind: Normal`. The seam sets `WeeklyBoss` when 057's `is_weekly_boss_chest`
-  holds for the plan's dungeon and the gadget's scene and group (a dungeon under a
-  `DUNGEON_ENTRY_TYPE_TRIAL` entry, or a `scene:group` listed in
-  `CONST_VALUE_WEEKLY_BOSS_RESIN_DISCOUNT_PARAM[2]`), and then 057's `weekly_boss_cost` turns
-  `base_cost` into the paid cost: `ceil(base * 0.5)` (`[1]`) for the week's first three claims
-  (`[0]`), else `base`. It rolls `drop` (doubled for `Condensed`), checks the items with 055's
-  `check_loose` (032 runs the check before the pay step), pays, calls `apply` and grants them.
-- `apply` inserts the uid into `claimed`, raises `GroupEvent::DungeonRewardGet`, and emits
-  `DungeonStatueClaimed { uid, dungeon_id, kind }` for records.
+- `plan` refuses unless the statue gadget is in state 401 (`GADGET_STATUE_NOT_ACTIVE`), the
+  player has not claimed (`GADGET_STATUE_OPENED`), and the statue def exists. `NORMAL` pays the
+  row's statue cost for one roll; `CONDENSE` pays one
+  `CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT` item for two rolls, only where the cost is
+  exactly that many original resin (`INVALID_REPLACE_RESIN_COUNT`).
+- The weekly boss discount never prices a statue: official applies 057's `weekly_boss_cost` only
+  in `BossChestComp` (048).
+- The seam rolls `drop` `drop_count` times, checks the items with 055's `check_loose` before
+  paying, pays, calls `apply` and grants them.
+- `apply` inserts the uid into `StatueClaims`, raises `GroupEvent::DungeonRewardGet` with the uid,
+  and emits `DungeonStatueClaimed { uid, dungeon_id }`.
 
 ### Persistent dungeons (`persistent.rs`)
 
@@ -484,13 +483,15 @@ on the owner's scene bin).
 #[derive(Component, Default)]   // on the owner's player entity
 pub struct PersistentDungeons(BTreeMap<DungeonId, PersistentState>);
 pub struct PersistentState { pub groups: GroupSeeds, pub way_points: Vec<PointId>,
-                             pub slip_points: Vec<PointId> }
+                             pub slip_points: Vec<PointId>, pub dead_groups: BTreeSet<GroupId> }
 ```
 
 - `PERSISTENT_ENTRY`: tag `world-dungeon/persistent`, scope `WorldOwner` (dormant while the owner
   is a guest), schema 1, message `PersistentDungeonsCompBin`; `changed_on_root`.
-- On destroy of a persistent instance: `snapshot_groups` into the owner's entry. On create:
-  `load_instance_groups` with the stored seeds.
+- On destroy of a persistent instance: `snapshot_groups` and the owner's dead groups of the scene
+  (official `Scene::toBin` writes `SceneBlockGroupComp`'s `dead_group_list`) into the owner's
+  entry. On create: `load_instance_groups` with the stored seeds, then `set_group_dead` for each
+  stored dead group, since `reset_instance_groups` clears the scene's dead set.
 
 A dungeon is persistent when its scene row's `subtype` is `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`,
 the field the official `SceneMgr::createScene` reads to build a `PersistentDungeonScene`. The 7.2
@@ -549,16 +550,25 @@ Every change below ends with `DungeonCandidateTeamInfoNotify` to the members.
   `DungeonCandidateTeamRefuseNotify` to the leader.
 - `DungeonCandidateTeamKickReq { player_uid }`: leader only; the kicked member gets
   `DungeonCandidateTeamPlayerLeaveNotify`.
-- `DungeonCandidateTeamLeaveReq`, and a member who leaves the world scene, leaves the world,
-  disconnects or whose current avatar dies (`handlePlayerLeave`): the leader leaving dismisses the
-  team (`DungeonCandidateTeamDismissNotify`), any other member leaves it
-  (`DungeonCandidateTeamPlayerLeaveNotify`).
+- `DungeonCandidateTeamLeaveReq`, and a member who leaves the world scene, leaves the world from
+  any scene (`PlayerPhase::Leaving`), disconnects (`on_disconnect`, which the game calls from the
+  reconnect hold) or whose current avatar dies (`handlePlayerLeave`): the leader leaving dismisses
+  the team (`DungeonCandidateTeamDismissNotify`, `TPDR_DISCONNECT` on a disconnect), any other
+  member leaves it (`DungeonCandidateTeamInfoNotify`, then `DungeonCandidateTeamPlayerLeaveNotify`,
+  `TPLR_DISCONNECT` on a disconnect).
+- Stand-in for the leave request the 7.2 client cannot send (no cmd id): a member leaving that
+  leaves only the leader dismisses the team (the leave notify, then `TPDR_NORMAL`), and the
+  leader's entry into a dungeon other than the team's is not refused: `team_players` treats it as
+  no team, the leader enters alone, and leaving the world scene dismisses the team. Official
+  refuses that entry with `RETCODE_FAIL` and relies on the client's leave request.
 - `DungeonCandidateTeamSetReadyReq { is_ready }`, `DungeonCandidateTeamChangeAvatarReq
   { avatar_guid_list }` (at most the member's `slots`, its own avatars only) and
   `DungeonCandidateTeamSetChangingAvatarReq { is_changing_avatar }` update the member. Slots are
   recomputed with `slot_count` whenever the member count changes.
 - Entering: the leader's `PlayerEnterDungeonReq` for the team's dungeon is checked by
-  `check_enter`: another dungeon or a member who is not the leader `RETCODE_FAIL`, anyone not
+  `check_enter`: a sender who is not the world owner `RETCODE_MP_IN_MP_MODE` (the seam, ahead of
+  the team), a member who is not the leader `RETCODE_FAIL` (members gone from the world drop out
+  first), anyone not
   ready `RETCODE_DUNGEON_CANDIDATE_TEAM_NOT_ALL_READY`, an avatar chosen twice
   `..._HAS_REPEAT_AVATAR`, a member below the dungeon's `limitLevel` `..._SOMEONE_LEVEL_LIMIT`.
   Then `enter` runs with every member and a `DungeonTeam` of their chosen avatars (the official
@@ -649,7 +659,7 @@ impl DungeonError { pub fn retcode(&self) -> Retcode; }
 
 - `world-dungeon/persistent`, scope `WorldOwner`, `PersistentDungeonsCompBin { repeated
   PersistentDungeonBin dungeons = 1; }` with `dungeon_id = 1`, `groups = 2` (046's group seed
-  bytes), `way_points = 3`, `slip_points = 4`.
+  bytes), `way_points = 3`, `slip_points = 4`, `dead_groups = 5`.
 - Instance state and `ReturnPoint` are never saved: an instance does not outlive the world task
   or its players, and the saved return is 041's `SavedPresence`.
 
@@ -772,7 +782,13 @@ Unit tests:
   `an_invite_to_a_full_team_is_refused`, `an_expired_invite_reply_is_a_timeout`,
   `the_leader_leaving_dismisses_the_team`, `entering_needs_every_member_ready`,
   `an_avatar_chosen_twice_blocks_entry`, `a_member_below_the_level_limit_blocks_entry`,
-  `entering_takes_every_member_with_their_chosen_avatars`,
+  `entering_takes_every_member_leader_first`,
+  `a_member_gone_from_the_world_is_left_out_of_the_entry`,
+  `the_leader_entering_another_dungeon_leaves_the_team_behind`,
+  `a_member_leaving_the_lone_leader_behind_dismisses_the_team`,
+  `a_disconnected_leader_dismisses_the_team_as_a_disconnect`,
+  `leaving_the_world_takes_a_member_off_the_team`,
+  `a_kick_sends_the_team_info_before_the_leave_notify`,
   `a_successful_invite_emits_candidate_team_started`,
   `a_refused_invite_emits_no_candidate_team_started`.
 - `statue.rs`: `a_statue_cannot_be_claimed_before_success`,
@@ -786,7 +802,8 @@ Unit tests:
   `a_plain_dungeon_settles_with_empty_fight_stats`.
 - `persistent.rs`: `persistent_state_round_trips_through_its_entry`,
   `a_guest_keeps_persistent_dungeons_dormant` (scope check),
-  `a_persistent_subtype_scene_makes_a_persistent_dungeon`.
+  `a_persistent_subtype_scene_makes_a_persistent_dungeon`,
+  `a_dead_group_stays_dead_across_a_persistent_reentry`.
 
 In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
 
@@ -819,6 +836,8 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
     picks.
   - [ ] **In-game:** let a candidate invite sit for more than ten seconds before accepting; the
     accept is refused as timed out.
+  - [ ] **In-game:** in co-op, the host opens a domain's co-op lobby and closes it, the guest
+    leaves the world, then the host enters another domain; the entry is not refused.
 - `persistent.rs`:
   - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
     mechanism is still open.
@@ -879,8 +898,10 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
 - [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
   the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
-  hooks on `LeftScene` of a world scene (world leave and disconnect leave it too) and 043's
-  `AvatarDied` for the current avatar.
+  hooks on `LeftScene` of a world scene, `PlayerPhase::Leaving`, the game's reconnect hold
+  (`on_disconnect`) and 043's `AvatarDied` for the current avatar.
+- [ ] `persistent.rs`: snapshot a live persistent instance into the owner's entry before each
+  periodic or crash-time save (official `PlayerSceneComp::toBin`); the seam has no pre-save hook.
 - [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
   the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
   reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
@@ -981,3 +1002,14 @@ None.
   it only for an activity dungeon); the entry checks run level, dungeon, leader, ready, repeat
   avatar. Six of the eight requests have no 7.2 cmd id (invite, reply, kick, leave, change avatar,
   set changing avatar): built on base messages, unreachable from the 7.2 client until recovered.
+- [11-21-2026] (02:01:25) Review fixes on slice B: a persistent dungeon saves the owner's dead
+  groups of its scene (`dead_groups = 5`) and puts them back after `create` clears them. The
+  candidate team leaves a member on disconnect (`TPLR_DISCONNECT`, or `TPDR_DISCONNECT` for the
+  leader, from the game's reconnect hold) and on leaving the world from any scene, which the
+  earlier progress text claimed but did not build; `team_players` skips members gone from the
+  world; the leave notify now follows the info notify, as official. Stand-in for the 7.2 leave
+  request (Design above): a leave that leaves only the leader dismisses the team, and the leader's
+  entry into another dungeon goes alone. The seam refuses a guest's entry with `MP_IN_MP_MODE`
+  before the team checks. A logout inside a persistent dungeon is saved: the `Leaving` hooks leave
+  the scene and despawn it before `extract_player` snapshots. Periodic and crash-time saves still
+  hold the state of the last teardown; the seam has no pre-save hook, so that stays an open task.
