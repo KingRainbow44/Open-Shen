@@ -25,6 +25,7 @@ Aranara `ScriptLib` functions, each on the scene owner's records.
   - [ ] **In-game:** with the Frostbearing Tree (offering 1) at level 8 or more, let group
     133008191 (scene 3, Dragonspine) load; its `GetOfferingLevel` puts gadget 191001 in state
     902 (903 at level 12).
-- `src/testing.rs`: Test harness: groups 7 (one camp's, recording the finish and collected
-  events) and 8 in scene 3, a blossom refresh and camp, four Aranara rows, the owner's records
-  set by each test, the `Record` probe.
+- `src/testing.rs`: Test harness: the owner entered into scene 3 through the handshake, groups 7
+  (one camp's, a gadget at the born point so the owner views it, recording the finish and
+  collected events) and 8, a blossom refresh and camp, four Aranara rows, the owner's records set
+  by each test, the `Record` probe.

@@ -18,4 +18,6 @@ tracing = { workspace = true }
 [dev-dependencies]
 bevy_ecs = { workspace = true }
 open-shen-resources = { workspace = true }
+open-shen-world-combat = { workspace = true }
+open-shen-world-gadget = { workspace = true }
 open-shen-world-scene = { workspace = true }

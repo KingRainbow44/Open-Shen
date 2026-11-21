@@ -158,9 +158,10 @@ fn refused(id: GroupId, code: Retcode) -> ScriptError {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_ecs::prelude::Recipient;
     use open_shen_proto::game::WorldOwnerBlossomScheduleInfoNotify;
 
-    use crate::testing::{CAMP, Harness, REFRESH};
+    use crate::testing::{CAMP, Harness, OWNER, REFRESH};
 
     #[test]
     fn blossom_reads_answer_the_owners_camp_and_0_for_a_group_without_one() {
@@ -190,6 +191,7 @@ mod tests {
         assert_eq!(harness.camp().state, 3);
         let sent = harness.sent::<WorldOwnerBlossomScheduleInfoNotify>();
         assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].0, Recipient::Players(vec![OWNER]));
         let info = sent[0].1.schedule_info.clone().unwrap();
         assert_eq!((info.state, info.circle_camp_id), (3, CAMP));
         assert_eq!((info.refresh_id, info.finish_progress), (REFRESH, 2));
@@ -207,6 +209,10 @@ mod tests {
         let finish = format!("finish {REFRESH} {CAMP} 1 1");
         assert_eq!(harness.call(), ["0".to_owned(), finish]);
         let sent = harness.sent::<WorldOwnerBlossomScheduleInfoNotify>();
+        assert!(
+            sent.iter()
+                .all(|(to, _)| *to == Recipient::Players(vec![OWNER]))
+        );
         let progress: Vec<u32> = sent
             .iter()
             .map(|(_, notify)| notify.schedule_info.clone().unwrap().progress)
