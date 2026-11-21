@@ -6,9 +6,9 @@ use crate::ids::{CardGuid, SkillId, TokenKey};
 use crate::output::{Msg, Reason};
 use crate::reaction::attach_token;
 use crate::resolve::{Action, SkillUse};
-use crate::script::TriggerPoint;
+use crate::script::{Effect, TriggerPoint};
 use crate::state::{Duel, Life};
-use crate::trigger::Event;
+use crate::trigger::{Event, ScriptCtx};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 pub enum DamageElement {
@@ -46,8 +46,10 @@ impl Duel {
             DamageElement::Of(element) => self.react(catalog, damage.target, element),
             DamageElement::Physical | DamageElement::Piercing => None,
         };
-        if reaction.is_some() {
+        if let Some(reaction) = reaction {
             self.stats[source_side].reactions += 1;
+            let bonus = self.reaction_revise(catalog, &damage, reaction.skill);
+            damage.amount = damage.amount.saturating_add_signed(bonus);
         }
         let mut actions = Vec::new();
         let amount = if piercing {
@@ -129,6 +131,26 @@ impl Duel {
         }
 
         actions
+    }
+
+    /// The reaction skill's `DamageRevise` bonus to this hit (official `getSkillDamageRevise`).
+    fn reaction_revise(&self, catalog: &CardCatalog, damage: &Damage, skill: SkillId) -> i32 {
+        let Some(script) = catalog.script(skill) else {
+            return 0;
+        };
+        let ctx = ScriptCtx {
+            from_seq: damage.from_seq,
+            ..ScriptCtx::new(damage.source, skill)
+        };
+
+        script
+            .on_use
+            .iter()
+            .map(|effect| match effect {
+                Effect::DamageRevise { delta } => self.value(catalog, &ctx, *delta),
+                _ => 0,
+            })
+            .sum()
     }
 
     fn adds_shield(&self, catalog: &CardCatalog, card: CardGuid) -> bool {
@@ -315,6 +337,37 @@ mod tests {
             duel.character(target).unwrap().aura.elements(),
             [Element::Hydro]
         );
+    }
+
+    #[test]
+    fn a_reaction_skills_damage_revise_adds_to_the_hit_that_set_it_off() {
+        let catalog = CardCatalog::for_tests()
+            .skill(101, "Test_Reaction", SkillTag::Passive, &[], 0)
+            .script(
+                "Test_Reaction",
+                r#"{"name": "Test_Reaction", "on_use": [{"type": "DamageRevise", "delta": 2}]}"#,
+            )
+            .build();
+        let mut duel = in_main(&catalog, [2, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let target = duel.active(Controller::B).unwrap();
+        cryo_aura(&mut duel, &catalog, target);
+
+        let attack = Operation::Attack {
+            skill: SkillId(13012),
+            dice: vec![0, 1, 2],
+        };
+        let packs = duel.apply(&catalog, Controller::A, attack, T0).unwrap();
+
+        let hits: Vec<(SkillId, u32)> = msgs(&packs)
+            .into_iter()
+            .filter_map(|msg| match msg {
+                Msg::SkillResult { skill, damage, .. } => Some((*skill, *damage)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hits, [(SkillId(13012), 5)]);
+        assert_eq!(duel.character(target).unwrap().hp, 5);
     }
 
     #[test]

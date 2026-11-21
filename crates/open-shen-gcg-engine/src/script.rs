@@ -146,6 +146,10 @@ pub enum Effect {
         op: VarOp,
         value: Value,
     },
+    /// A reaction skill's bonus to the hit that set it off; no effect anywhere else.
+    DamageRevise {
+        delta: Value,
+    },
     FinishDuel {
         winner: Side,
     },

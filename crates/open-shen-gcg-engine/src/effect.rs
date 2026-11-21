@@ -179,6 +179,8 @@ impl Duel {
                 self.set_token(catalog, ctx.this, *token, after, Reason::Effect)
             }
 
+            Effect::DamageRevise { .. } => Vec::new(),
+
             Effect::FinishDuel { winner } => {
                 let winner = match winner {
                     Side::Own => owner,
