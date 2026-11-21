@@ -73,6 +73,8 @@ in `src/`.
   success and fail, and `GetDungeonId`.
 - `open-shen-script-world-gadget/`: The world-gadget binding crate: gadget state, create,
   interact and worktop `ScriptLib` functions.
+- `open-shen-script-world-play/`: The world-play binding crate: the gallery and seal battle
+  `ScriptLib` functions.
 - `open-shen-script/`: The core script crate: the `ScriptLib` table, the binding API, the
   function catalogue, stubs and the nested `ExecuteGroupLua`.
 - `open-shen-transport/`: The message broker: server identities, subjects, envelope header, typed

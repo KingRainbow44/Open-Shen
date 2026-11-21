@@ -1,0 +1,355 @@
+use open_shen_ecs::prelude::*;
+use open_shen_lua::mlua::{self, Lua, Table, Value};
+use open_shen_script::{OrZero, ScriptCx, ScriptError, bind};
+use open_shen_types::{ConfigId, GroupId, Retcode};
+use open_shen_world_play::gallery::{self, GalleryId, StopReason};
+use open_shen_world_play::{Gallery, ScoreType, ScoreUpdate};
+
+pub(crate) fn install(lua: &Lua, lib: &Table) -> mlua::Result<()> {
+    bind(lua, lib, "StartGallery", start_gallery)?;
+    bind(lua, lib, "StopGallery", stop_gallery)?;
+    bind(lua, lib, "StopGalleryByReason", stop_gallery_by_reason)?;
+    bind(lua, lib, "IsGalleryStart", is_gallery_start)?;
+    bind(lua, lib, "InitGalleryProgressScore", init_progress_score)?;
+    bind(
+        lua,
+        lib,
+        "InitGalleryProgressWithScore",
+        init_progress_with_score,
+    )?;
+    bind(lua, lib, "AddGalleryProgressScore", add_progress_score)?;
+    bind(lua, lib, "SetGalleryProgressScore", set_progress_score)?;
+    bind(lua, lib, "GetGalleryProgressScore", get_progress_score)?;
+    bind(lua, lib, "SetGalleryRevivePoint", set_revive_point)?;
+    bind(lua, lib, "UpdatePlayerGalleryScore", update_player_score)?;
+    bind(lua, lib, "GetGalleryUidList", get_uid_list)?;
+    bind(lua, lib, "GetGalleryTransaction", get_transaction)
+}
+
+fn start_gallery(cx: &mut ScriptCx, gallery_id: u32) -> Result<i64, ScriptError> {
+    gallery::start(cx.world, cx.frame.scene, GalleryId(gallery_id)).map_err(|error| {
+        ScriptError::BadArgument {
+            name: "gallery_id",
+            message: error.to_string(),
+        }
+    })?;
+    Ok(0)
+}
+
+fn stop_gallery(cx: &mut ScriptCx, (gallery_id, is_fail): (u32, bool)) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    let reason = if is_fail {
+        StopReason::LuaFail
+    } else {
+        StopReason::LuaSuccess
+    };
+    gallery::stop(cx.world, gallery, reason, is_fail);
+    Ok(0)
+}
+
+fn stop_gallery_by_reason(
+    cx: &mut ScriptCx,
+    (gallery_id, code): (u32, u32),
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    let reason = StopReason::from_code(code).ok_or_else(|| ScriptError::BadArgument {
+        name: "reason",
+        message: format!("{code} is no `GalleryStopReason`"),
+    })?;
+    gallery::stop(cx.world, gallery, reason, reason != StopReason::LuaSuccess);
+    Ok(0)
+}
+
+/// Official `isStart` counts a prepare too.
+fn is_gallery_start(cx: &mut ScriptCx, gallery_id: u32) -> Result<bool, ScriptError> {
+    Ok(held(cx, gallery_id)?.stage.is_running())
+}
+
+fn init_progress_score(
+    cx: &mut ScriptCx,
+    (key, gallery_id, stages, ui_form, score_type): (String, u32, Table, u32, u32),
+) -> Result<i64, ScriptError> {
+    init_progress(cx, &key, gallery_id, &stages, 0, ui_form, score_type)
+}
+
+fn init_progress_with_score(
+    cx: &mut ScriptCx,
+    (key, gallery_id, stages, init, ui_form, score_type): (String, u32, Table, u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    init_progress(cx, &key, gallery_id, &stages, init, ui_form, score_type)
+}
+
+fn init_progress(
+    cx: &mut ScriptCx,
+    key: &str,
+    gallery_id: u32,
+    stages: &Table,
+    init: u32,
+    ui_form: u32,
+    score_type: u32,
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    let stages = stages
+        .sequence_values::<u32>()
+        .collect::<mlua::Result<Vec<_>>>()
+        .map_err(|error| ScriptError::BadArgument {
+            name: "progress_table",
+            message: error.to_string(),
+        })?;
+    let score_type = ScoreType::from_code(score_type);
+    gallery::init_progress(cx.world, gallery, key, stages, init, ui_form, score_type)
+        .map_err(refused)?;
+    Ok(0)
+}
+
+fn add_progress_score(
+    cx: &mut ScriptCx,
+    (key, gallery_id, delta): (String, u32, i32),
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    gallery::add_progress_score(cx.world, gallery, &key, delta.into()).map_err(refused)?;
+    Ok(0)
+}
+
+fn set_progress_score(
+    cx: &mut ScriptCx,
+    (key, gallery_id, score): (String, u32, u32),
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    gallery::set_progress_score(cx.world, gallery, &key, score).map_err(refused)?;
+    Ok(0)
+}
+
+/// Official answers 0 for a missing gallery or key.
+fn get_progress_score(
+    cx: &mut ScriptCx,
+    (key, gallery_id): (String, u32),
+) -> Result<OrZero, ScriptError> {
+    let held = held(cx, gallery_id)?;
+    let value = held.progress.get(&key).map_or(0, |progress| progress.value);
+    Ok(OrZero(value.into()))
+}
+
+fn set_revive_point(
+    cx: &mut ScriptCx,
+    (gallery_id, group_id, config_id): (u32, u32, u32),
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    let (group, config) = (GroupId(group_id), ConfigId(config_id));
+    gallery::set_revive_point(cx.world, gallery, group, config).map_err(refused)?;
+    Ok(0)
+}
+
+/// Only string keys with integer values reach the kind; it reads the keys it knows.
+fn update_player_score(
+    cx: &mut ScriptCx,
+    (gallery_id, params): (u32, Table),
+) -> Result<i64, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    let mut update = ScoreUpdate::default();
+    for pair in params.pairs::<Value, Value>() {
+        let Ok((Value::String(key), Value::Integer(value))) = pair else {
+            continue;
+        };
+        update.0.insert(key.to_string_lossy(), value);
+    }
+    gallery::update_player_score(cx.world, gallery, &update).map_err(refused)?;
+    Ok(0)
+}
+
+fn get_uid_list(cx: &mut ScriptCx, gallery_id: u32) -> Result<Vec<u32>, ScriptError> {
+    let players = &held(cx, gallery_id)?.players;
+    Ok(players.iter().map(|uid| uid.0).collect())
+}
+
+fn get_transaction(cx: &mut ScriptCx, gallery_id: u32) -> Result<String, ScriptError> {
+    Ok(held(cx, gallery_id)?.transaction.clone())
+}
+
+/// Official `SceneGalleryComp::findGallery` on the context's scene.
+fn find(cx: &ScriptCx, gallery_id: u32) -> Result<Entity, ScriptError> {
+    gallery::find(cx.world, cx.frame.scene, GalleryId(gallery_id)).ok_or_else(|| {
+        ScriptError::BadArgument {
+            name: "gallery_id",
+            message: format!("no gallery {gallery_id} in this scene"),
+        }
+    })
+}
+
+fn held<'a>(cx: &'a ScriptCx, gallery_id: u32) -> Result<&'a Gallery, ScriptError> {
+    let gallery = find(cx, gallery_id)?;
+    cx.world
+        .get::<Gallery>(gallery)
+        .ok_or_else(|| ScriptError::BadArgument {
+            name: "gallery_id",
+            message: format!("gallery {gallery_id} is gone"),
+        })
+}
+
+fn refused(code: Retcode) -> ScriptError {
+    ScriptError::BadArgument {
+        name: "gallery_id",
+        message: format!("refused: {code:?}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_types::{ConfigId, GroupId};
+    use open_shen_world_play::gallery::luminance::LuminanceStone;
+    use open_shen_world_play::gallery::{self, GalleryId};
+    use open_shen_world_play::{Gallery, ScoreType};
+
+    use crate::testing::{GENERAL, Harness, LUMINANCE};
+
+    fn running(harness: &Harness, id: u32) -> Option<Gallery> {
+        let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(id))?;
+        harness.world.get::<Gallery>(gallery).cloned()
+    }
+
+    #[test]
+    fn start_gallery_starts_a_row_of_the_frames_scene_once() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.StartGallery(context, 1001))
+             Record(context, ScriptLib.StartGallery(context, 1001))
+             Record(context, ScriptLib.StartGallery(context, 1003))
+             Record(context, ScriptLib.StartGallery(context, 4242))
+             Record(context, ScriptLib.IsGalleryStart(context, 1001))",
+        );
+
+        assert_eq!(harness.call(), ["0", "-1", "-1", "-1", "true"]);
+        assert!(running(&harness, GENERAL).is_some());
+    }
+
+    #[test]
+    fn stop_gallery_passes_is_fail_as_the_interrupt_flag() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.StopGallery(context, 1001, true))
+             Record(context, ScriptLib.IsGalleryStart(context, 1001))
+             ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.StopGallery(context, 1001, false))",
+        );
+
+        let lua_fail = "stop 1001 1 4";
+        let lua_success = "stop 1001 0 3";
+        assert_eq!(harness.call(), ["0", "false", "0", lua_fail, lua_success]);
+    }
+
+    #[test]
+    fn stop_gallery_by_reason_refuses_a_code_past_the_enum() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.StopGalleryByReason(context, 1001, 16))
+             Record(context, ScriptLib.StopGalleryByReason(context, 1001, 3))
+             ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.StopGalleryByReason(context, 1001, 1))",
+        );
+
+        let lua_success = "stop 1001 0 3";
+        let time_up = "stop 1001 1 1";
+        assert_eq!(harness.call(), ["-1", "0", "0", lua_success, time_up]);
+    }
+
+    #[test]
+    fn every_gallery_call_on_a_missing_gallery_answers_its_failure() {
+        let mut harness = Harness::new(
+            "Record(context, ScriptLib.StopGallery(context, 1001, false))
+             Record(context, ScriptLib.StopGalleryByReason(context, 1001, 3))
+             Record(context, ScriptLib.IsGalleryStart(context, 1001))
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'k', 1001, {0, 10}, 1, 0))
+             Record(context, ScriptLib.InitGalleryProgressWithScore(context, 'k', 1001, {0, 10}, 2, 1, 0))
+             Record(context, ScriptLib.AddGalleryProgressScore(context, 'k', 1001, 1))
+             Record(context, ScriptLib.SetGalleryProgressScore(context, 'k', 1001, 1))
+             Record(context, ScriptLib.GetGalleryProgressScore(context, 'k', 1001))
+             Record(context, ScriptLib.SetGalleryRevivePoint(context, 1001, 9, 901))
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 1001, { uid = 1 }))
+             Record(context, #ScriptLib.GetGalleryUidList(context, 1001))
+             Record(context, '[' .. ScriptLib.GetGalleryTransaction(context, 1001) .. ']')",
+        );
+
+        let failures = [
+            "-1", "-1", "false", "-1", "-1", "-1", "-1", "0", "-1", "-1", "0", "[]",
+        ];
+        assert_eq!(harness.call(), failures);
+    }
+
+    #[test]
+    fn gallery_progress_inits_adds_sets_and_reads_by_key() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'kills', 1001, {0, 5, 10}, 1, 0))
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'kills', 1001, {0, 5, 10}, 1, 0))
+             Record(context, ScriptLib.AddGalleryProgressScore(context, 'kills', 1001, 4))
+             Record(context, ScriptLib.GetGalleryProgressScore(context, 'kills', 1001))
+             Record(context, ScriptLib.SetGalleryProgressScore(context, 'kills', 1001, 7))
+             Record(context, ScriptLib.GetGalleryProgressScore(context, 'kills', 1001))
+             Record(context, ScriptLib.InitGalleryProgressWithScore(context, 'coins', 1001, {0, 20}, 3, 0, 1))
+             Record(context, ScriptLib.GetGalleryProgressScore(context, 'coins', 1001))
+             Record(context, ScriptLib.GetGalleryProgressScore(context, 'none', 1001))
+             Record(context, ScriptLib.AddGalleryProgressScore(context, 'none', 1001, 1))",
+        );
+
+        let lines = ["0", "-1", "0", "4", "0", "7", "0", "3", "0", "-1"];
+        assert_eq!(harness.call(), lines);
+        let held = running(&harness, GENERAL).unwrap();
+        assert_eq!(held.progress["kills"].score_type, ScoreType::Degrade);
+        assert_eq!(held.progress["kills"].ui_form, 1);
+        assert_eq!(held.progress["coins"].score_type, ScoreType::NoDegrade);
+    }
+
+    #[test]
+    fn a_stage_table_with_a_non_integer_entry_is_minus_one() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'k', 1001, {0, 'x'}, 1, 0))
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'k', 1001, {0, -1}, 1, 0))
+             Record(context, ScriptLib.InitGalleryProgressScore(context, 'k', 1001, {0, 5}, 1, 0))",
+        );
+
+        assert_eq!(harness.call(), ["-1", "-1", "0"]);
+    }
+
+    #[test]
+    fn gallery_uid_list_and_transaction_read_the_running_gallery() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, table.concat(ScriptLib.GetGalleryUidList(context, 1001), ','))
+             Record(context, ScriptLib.GetGalleryTransaction(context, 1001))",
+        );
+
+        let lines = harness.call();
+        let held = running(&harness, GENERAL).unwrap();
+        assert_eq!(lines, ["1".to_owned(), held.transaction]);
+    }
+
+    #[test]
+    fn set_gallery_revive_point_needs_a_point_of_the_loaded_group() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.SetGalleryRevivePoint(context, 1001, 9, 901))
+             Record(context, ScriptLib.SetGalleryRevivePoint(context, 1001, 9, 902))",
+        );
+
+        assert_eq!(harness.call(), ["0", "-1"]);
+        let held = running(&harness, GENERAL).unwrap();
+        assert_eq!(held.revive_point, Some((GroupId(9), ConfigId(901))));
+    }
+
+    #[test]
+    fn update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores() {
+        let mut harness = Harness::new(
+            "ScriptLib.StartGallery(context, 1001)
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 1001, { uid = 1 }))
+             ScriptLib.StopGallery(context, 1001, false)
+             ScriptLib.StartGallery(context, 19001)
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 19001, { uid = 1, monster_id = 7, note = 'x' }))
+             Record(context, ScriptLib.UpdatePlayerGalleryScore(context, 19001, { uid = 99, monster_id = 7 }))",
+        );
+
+        assert_eq!(harness.call(), ["-1", "0", "-1", "stop 1001 0 3"]);
+        let gallery = gallery::find(&harness.world, harness.scene(), GalleryId(LUMINANCE));
+        let stone = harness.world.get::<LuminanceStone>(gallery.unwrap());
+        assert_eq!(stone.unwrap().score, 100);
+    }
+}
