@@ -14,7 +14,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
   `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
-  `WatcherTables`, `TowerTables` with the checked schedule override, `GachaTables` (optional
+  `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
@@ -110,6 +110,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `excel/ability_prop.rs`: `AbilityPropRow` and `AbilityProps` by `propName`, the
   `overallMin`/`overallMax` clamps of limited modifier properties (a repeated name fails the load,
   as official).
+- `excel/achievement.rs`: `AchievementRow`, `AchievementGoalRow` (goal 0 kept), `AnimalCodexRow`
+  with `AnimalCodexCountType` and its official codes, and the weapon, material, quest, view and push
+  tip codex rows.
 - `excel/avatar.rs`: Avatar, skill depot, skill, curve, level exp, promote (with its cost and
   level caps), costume, proud skill (with its life effect type and params), talent (with `addProps`), 7.2 trace
   effect and 7.2 weapon skin (`AvatarWeaponSkinRow` by `weaponSkinId`, its scrambled key read too) rows; the trial avatar (client columns), trial template and trial reliquary rows;

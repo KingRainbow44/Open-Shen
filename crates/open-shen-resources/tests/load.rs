@@ -5,16 +5,16 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use open_shen_resources::{
-    AbilityState, ActionKind, ActionParams, AnimalEntity, Area, AvatarIdentityType, BuffStackType,
-    CombatProperty, ConfigPredicate, CookFoodType, CountRange, DropEntry, DynamicFloat,
-    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
-    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch, Op,
-    OpenStateCondType, OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind,
-    PredicateParams, QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables,
-    RecipeType, RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType,
-    ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token,
-    TypeName, WatcherPredicateType, WatcherTriggerType, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    key_hash,
+    AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
+    AvatarIdentityType, BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
+    DropEntry, DynamicFloat, ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang,
+    LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams,
+    NameKind, NameMatch, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -229,6 +229,7 @@ fn assert_fixture_tables(resources: &ResourcePack) {
     assert_eq!(watcher.globals.get(901).unwrap().progress, 3);
     assert!(watcher.globals.get(902).unwrap().is_disuse);
     assert_eq!(watcher.push_tips.get(91).unwrap().watcher_id, 901);
+    assert_fixture_achievement_rows(resources);
     assert_fixture_tower_rows(resources);
     assert_fixture_player_rows(resources);
     assert_fixture_scene_rows(resources);
@@ -971,6 +972,30 @@ fn a_vision_overlay_with_a_typo_fails_the_load() {
 
     assert_eq!(errors.len(), 1);
     assert_eq!(error_path(&errors[0]), "Server/VisionLevel.json");
+}
+
+fn assert_fixture_achievement_rows(resources: &ResourcePack) {
+    let tables = resources.achievement();
+    let achievement = tables.achievements.get(901).unwrap();
+    assert_eq!((achievement.goal_id, achievement.progress), (1, 2));
+    assert!(achievement.is_delete_watcher_after_finish);
+    assert!(tables.achievements.get(902).unwrap().is_disuse);
+    assert_eq!(tables.goals.get(0).unwrap().finish_reward_id, RewardId(0));
+    assert_eq!(tables.goals.get(1).unwrap().finish_reward_id, RewardId(1));
+    let seen = tables.animal_codex.get(902).unwrap();
+    assert_eq!(seen.count_type, AnimalCodexCountType::Capture);
+    assert!(seen.is_seen_active);
+    assert_eq!(
+        tables.weapon_codex.get(901).unwrap().weapon_id,
+        ItemId(11101)
+    );
+    assert_eq!(
+        tables.material_codex.get(901).unwrap().material_id,
+        ItemId(901)
+    );
+    assert!(tables.quest_codex.get(901).unwrap().is_disuse);
+    assert_eq!(tables.view_codex.get(901).unwrap().scene_id, SceneId(3));
+    assert_eq!(tables.push_tips_codex.get(901).unwrap().push_tip_id, 91);
 }
 
 fn assert_fixture_tower_rows(resources: &ResourcePack) {
@@ -2675,6 +2700,38 @@ fn the_real_pack_watcher_rows_match_the_7_2_data() {
         .filter(|row| row.trigger_config.trigger.known().is_none())
         .count();
     assert_eq!(unknown, 0);
+}
+
+#[test]
+fn the_real_pack_achievement_and_codex_rows_match_the_7_2_data() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Achievement]).unwrap();
+
+    let tables = resources.achievement();
+    let counts = (
+        tables.achievements.len(),
+        tables.goals.len(),
+        tables.animal_codex.len(),
+        tables.weapon_codex.len(),
+        tables.material_codex.len(),
+        tables.quest_codex.len(),
+        tables.view_codex.len(),
+        tables.push_tips_codex.len(),
+    );
+    assert_eq!(counts, (2073, 75, 591, 256, 1192, 507, 279, 807));
+    let disused = tables.achievements.iter().filter(|row| row.is_disuse);
+    assert_eq!(disused.count(), 163);
+    assert!(tables.goals.contains(0));
+    assert_eq!(tables.goals.get(17).unwrap().finish_reward_id, RewardId(0));
+    assert_eq!(tables.achievements.get(80001).unwrap().goal_id, 1);
+    let slime = tables.animal_codex.get(20011201).unwrap();
+    assert_eq!(
+        (slime.describe_id, slime.count_type),
+        (112, AnimalCodexCountType::Kill)
+    );
 }
 
 #[test]

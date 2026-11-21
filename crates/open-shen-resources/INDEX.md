@@ -25,7 +25,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   `Server/DropSubfield.json` and one ore row in `Server/EntityDropSubfield.json`, three in
   `Server/ReliquaryPowerupWeight.json`, two in `Server/ChestDrop.json`, two main quests with three
   sub quests, made-up daily task, city, rand task, coop and personal line rows, a chapter, two quest global vars and two rows in `Server/QuestAccept.json` and one row per craft
-  table (two forge update rows), two global watcher and two push tip rows, a tower schedule with
+  table (two forge update rows), two global watcher and two push tip rows, two achievement and goal rows and one or two rows per codex table, a tower schedule with
   three floors, one row per other tower table and one `Server/TowerScheduleOverride.json` row; no
   copied game data.
 - `tests/load.rs`: `PackDir::open` errors, `ResourcePack::load` of the fixture, of a zip of it and
@@ -35,6 +35,6 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   gather rows, material, reliquary, main prop, affix, artifact level, set, equip affix and
   furniture rows, the vision, drop and drop material overlay seeds, the 7.2 quest rows (daily task, coop and
   personal line counts among them) with the quest accept seed and, on a format 2.2 pack, its
-  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the world spawn seed, the 7.2 tower rows, the Anemo Traveler skill's invoke
+  gain items, the 7.2 craft rows, the 7.2 global watcher and push tip rows, the 7.2 achievement and codex rows, the world spawn seed, the 7.2 tower rows, the Anemo Traveler skill's invoke
   sites, the 7.2 heal tags and the other-player revive), skipped
   unless `OPEN_SHEN_TEST_PACK` names a pack.
