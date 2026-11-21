@@ -55,7 +55,9 @@ finish and record notifies, the success, fail and pause events, father and child
     the worktop without option 177), start the same sandworm challenge with option 177, stay
     alive and take fewer than 5 sandworm hits; at 30 seconds the `CHALLENGE_SURVIVE_IN_TIME`
     child 2012003 ends without a banner (`noFailHint`), father 2012004 shows its fail banner,
-    and the group's chest still appears.
+    and the group's chest still appears. The still running dodge child 2012002 ends with a
+    success finish (no banner, `noSuccessHint`; the server log shows challenge 668 finished
+    `Success`), the `isSuccessWhenNotSettled` best guess.
   - [ ] **In-game:** in scene 40021 (`tp 0 1 0 40021`), pick option 186 on worktop 9001 of
     group 240021009; group 240021019's `CHALLENGE_SURVIVE` (challenge 3, 300 s) starts as the
     first wave monster appears. Losing one avatar keeps it running, losing the whole team fails

@@ -424,11 +424,20 @@ carries `father_index`. A father that finishes removes its children (official
 `finishChallenge`: a running child gets a `STOP` stat log and no notify, event or settle).
 7.2 `isSuccessWhenNotSettled` (best guess, see Open questions): a running child whose row sets
 it settles as a success instead: its `DungeonChallengeFinishNotify` (`is_success`, `SUCC`) goes
-to the viewers and `ChallengeFinished` is emitted with `Success`, after the father's own finish.
-No `CHALLENGE_SUCCESS` is raised (agent: official raises none for an unsettled child, and the
-sandworm script spawns its chest on the live child's success, which would pay out a failed
-dodge), and nothing reaches the father's points, which are already settled. Unflagged children
-go as official.
+to the viewers after the father's own finish, and that is all. No `CHALLENGE_SUCCESS` is raised
+(agent: official raises none for an unsettled child, and the sandworm script spawns its chest on
+the live child's success, which would pay out a failed dodge). No `ChallengeFinished` is emitted
+either (orchestrator pick: official raises no event for an unsettled child, and world-dungeon's
+`PassCond::FinishChallenge` and the daily `DAILY_FINISH_CHALLENGE` would count it as a success),
+and nothing reaches the father's points, which are already settled. Unflagged children go as
+official. The father's end touches a slot only while it holds that father's own child, so a
+challenge a script began at a settled child's freed index stays. The flag covers only children
+still running when the father settles: `clear` (official `finishUnfinishedChallenges`) and a
+wipe walk the slots in ascending index order, so a child indexed below its father fails first
+with its own `CHALLENGE_FAIL` (group 220136007: on a wipe, father 262's child 261 fails and
+only 260 gets the success; the sandworm's father 666 sits below 667 and 668), and the timer runs
+children before fathers, so a child with its own time limit runs out first. `clear` keeps
+official's order.
 
 ### Trigger hook
 
@@ -582,7 +591,8 @@ Unit tests (as built):
   `a_wipe_fails_a_fail_on_wipe_father_before_its_survive_child`,
   `a_guarded_gadget_falling_below_its_limit_fails_the_challenge`,
   `a_guarded_gadget_dying_fails_the_challenge`,
-  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`.
+  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`,
+  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`.
 - world-gadget `monster/death.rs`: `a_challenge_counts_the_kill_of_the_last_member_in_sight`.
 - world-scene `aoi/system.rs`: `a_view_reset_misses_the_whole_view_then_runs_the_exit_hooks`.
 - `open-shen-script` `fns/challenge.rs`: `active_challenge_starts_once_per_index`,
@@ -617,7 +627,8 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     `fail_on_wipe`, its children go without their own fail, no chest. Then leave and return so
     the group reloads and option 177 comes back before the next item.
   - [ ] **In-game:** the same sandworm challenge survived with fewer than 5 hits: child 2012003
-    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears.
+    ends silently at 30 seconds, father 2012004 shows its fail banner, the chest appears, and
+    the still running dodge child 2012002 sends a success finish (the best guess).
   - [ ] **In-game:** scene 40021, option 186 on worktop 9001 of group 240021009 starts group
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
   - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
@@ -683,11 +694,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 - The 7.2 `DungeonChallengeConfigData` flags 42 rows `isSuccessWhenNotSettled` (the sandworm's
   2012002 and 2012003, `DIE_LESS_IN_TIME` 110154 and 110179), a column 3.4 lacks. Built as a
   best guess (human answer 11-21): a flagged child still running when its father ends settles
-  as a success, without a script event (Father and child challenges). What supports it: in
-  official 3.4 a child settles (`onChildSettle`) on every finish, a timeout included, and only
-  a child still running when its father ends goes unsettled (`STOP` stat log; official
-  `fillChildChallengeBrief` reports it with the live `is_success`, false); the flagged rows are
-  mostly constraint types (`DIE_LESS_IN_TIME` 16, `TRIGGER_COUNT` 9, `TRIGGER_IN_TIME` 9,
+  as a success, without a script event or `ChallengeFinished` (Father and child challenges). What
+  supports it: in official 3.4 a child settles (`onChildSettle`) on every finish, a timeout
+  included, and only a child still running when its father ends goes unsettled (`STOP` stat log;
+  official `fillChildChallengeBrief` reports it with the live `is_success`, false); the flagged
+  rows are mostly constraint types (`DIE_LESS_IN_TIME` 16, `TRIGGER_COUNT` 9, `TRIGGER_IN_TIME` 9,
   `KILL_COUNT_FAST` 5, `SURVIVE_IN_TIME` 2, `SURVIVE` 1), and none has a record type.
   Client reader, static evidence: the 7.2 challenge row class is `CIKKHCBLBDC`, its reader
   `CNLIBMNOALB` (RVA `0xA2D4CD0`). Its eight bools (`isBlockTopTimer`, `isForwardTiming`,
@@ -802,3 +813,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
   check now expects both flagged children's success finishes, and a new unticked check covers
   the dodge failure over the live child. Client reader traced to `CIKKHCBLBDC::CNLIBMNOALB`;
   the byte of the flag is still unknown (Open questions).
+- [11-21-2026] (15:12:40) Review fixes: an unsettled flagged child sends only its finish notify,
+  no `ChallengeFinished` (orchestrator pick), and a father's end settles or drops a slot only
+  while it holds its own child (tests
+  `a_flagged_child_still_running_when_its_father_ends_settles_as_success`,
+  `a_father_end_leaves_a_challenge_begun_at_its_settled_child_index`). Father and child
+  challenges states that a child indexed below its father fails before the flag applies; the
+  sandworm timeout check expects 2012002's success finish; 079's entry has a dated line.
