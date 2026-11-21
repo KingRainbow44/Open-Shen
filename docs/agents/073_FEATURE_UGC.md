@@ -75,7 +75,7 @@ Two answer shapes (agent):
 | `UgcDungeonOpStarredDungeonReq`, `UgcDungeonOpStarredRoomReq` | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN`, echo fields |
 | every other `*Req` of `cmd_ugc_dungeon.proto` (enter, add, save, edit, publish, import, shop, tower, buff, chest, restart, switch room) | `UGC_DUNGEON_CUSTOM_EDIT_IS_NOT_OPEN` |
 
-Login (`PlayerPhase::Login`, 031 burst): `UgcNotify` with `is_ugc_publish_feature_closed: true`
+Login (031 burst): `UgcNotify` with `is_ugc_publish_feature_closed: true`
 and `is_ugc_link_button_feature_closed: true`, the rest false, and
 `UgcDungeonStarredDungeonAndRoomNotify` empty. The entry points open empty: the menu stays
 reachable, publishing and share links are hidden. If an in-game check shows a menu that waits on
@@ -83,6 +83,29 @@ something the stub cannot answer, `UgcNotify.is_ugc_feature_closed` becomes `tru
 entry points are hidden instead.
 `CustomDungeonOfficialNotify` is not sent: it describes official stages the player has played,
 and there are none.
+
+### What the schema lets this build
+
+`Registrar::on_request` takes only messages with a base `command` id, and both the request and
+its response need one. Today that is `GetUgcReq`, `SaveUgcReq`, `UgcDungeonOpStarredDungeonReq`,
+`UgcDungeonOpStarredRoomReq`, `UgcDungeonCandidateTeamCreateReq` and
+`UgcPlayerBuyItemInShopReq`, so the crate answers those six. Every other request in the table
+(all of `cmd_custom_dungeon.proto`, so no `custom.rs` yet) waits on task 4: a base `command`
+for it and its response. Of the six, the 7.2 numbering only maps `SaveUgcReq`, and not its
+response, so none answers a 7.2 client yet.
+
+| Request | Echoed |
+|---|---|
+| `GetUgcReq` | `ugc_guid`, `ugc_type`, `ugc_record_usage` |
+| `SaveUgcReq` | `ugc_type` (the request has no guid; official `saveUgc` echoes the type only) |
+| `UgcDungeonOpStarredDungeonReq` | `dungeon_guid`, `is_add` |
+| `UgcDungeonOpStarredRoomReq` | `dungeon_guid`, `room_id`, `is_add` |
+| `UgcDungeonCandidateTeamCreateReq` | `enter_type` |
+| `UgcPlayerBuyItemInShopReq` | `shop_guid`, `group_id`; no items, as nothing was bought |
+
+Both login notifies go out at `RANK_UGC` (6300, official `PlayerUgcComp` is construction index
+62), `UgcNotify` first. `PlayerPhase::Login` output is dropped on a fresh login, so the login
+burst (`login_notify`) carries them.
 
 Which requests the 7.2 client sends when opening each menu is not captured anywhere locally.
 The in-game checks below find out; a request that turns out to be missing from the table is added
@@ -114,10 +137,13 @@ None. The `Ugc*` and `UGC*` excel tables (31 in 7.2) are not read.
 One unit test file, `tests/answers.rs`, building the plugin into a test world and calling each
 handler:
 
-- `every_read_request_answers_success_with_empty_contents`
+- `every_read_request_answers_success_with_empty_contents` (not written yet: none of the read
+  requests has a base `command`, see "What the schema lets this build")
 - `every_write_request_answers_its_features_not_open_retcode`
 - `answers_echo_the_requests_identifying_fields`
 - `login_sends_ugc_notify_with_publishing_closed`
+
+`src/lib.rs` pins `RANK_UGC` to the game's `burst.rs` with `the_burst_rank_matches_the_game_table`.
 
 In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
 
