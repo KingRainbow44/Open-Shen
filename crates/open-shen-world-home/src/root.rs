@@ -271,6 +271,7 @@ mod tests {
     fn a_level_up_reports_each_module_whose_comfort_moved() {
         let mut world = world();
         crate::module::choose_first_module(&mut world, 1).unwrap();
+        drain_events::<HomeComfortChanged>(&mut world);
         let root = home_root(&world).unwrap();
         let mut modules = world.get_mut::<HomeModules>(root).unwrap();
         let exterior = modules

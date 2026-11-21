@@ -89,7 +89,11 @@ fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
         module: HomeModuleId(event.module_id),
         scene: event.scene_id,
         deployed: event.placed_avatars.clone(),
-        suites: event.suites_with_avatar.clone(),
+        suites: event
+            .suites_with_avatar
+            .iter()
+            .map(|&(suite, _)| suite)
+            .collect(),
     };
     on_owner(world, event.owner, move |world, player| {
         snapshot::on_arrangement(world, player, facts);

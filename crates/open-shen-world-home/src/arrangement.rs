@@ -10,13 +10,14 @@ use open_shen_proto::game::{
     WeekendDjinnInfo,
 };
 use open_shen_resources::{DefaultArrangement, DefaultFurniture};
-use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Vec3};
+use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, Uid, Vec3};
 
 use crate::comfort::{SceneComfort, module_comfort};
 use crate::edit::EditState;
 use crate::error::HomeError;
 use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
 use crate::frames::{HomePictureFrames, sync_frames};
+use crate::module::ModuleState;
 use crate::plant::{HomeFields, sync_fields};
 use crate::scenes::LiveScenes;
 
@@ -587,21 +588,7 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     *module = next;
 
     let comfort_after = module_comfort(tables, module, level).total;
-    let changed = HomeArrangementChanged {
-        owner,
-        module_id,
-        scene_id,
-        furniture_counts: module.arrange_counts(),
-        placed_avatars: module.placed_avatars(),
-        suites_with_avatar: proposed
-            .blocks
-            .values()
-            .flat_map(|block| &block.suites)
-            .filter(|suite| suite.allow_summon)
-            .map(|suite| suite.suite_id)
-            .collect(),
-        unlocked_blocks: proposed.unlocked_blocks(),
-    };
+    let changed = arrangement_changed(owner, module, &proposed);
 
     let mut entity = world.entity_mut(root);
     if let Some(mut state) = entity.get_mut::<EditState>() {
@@ -632,6 +619,29 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         emit(world, HomeComfortChanged { owner, modules });
     }
     Ok(())
+}
+
+/// What 075 copies after `scene` of `module` changed or became current.
+pub(crate) fn arrangement_changed(
+    owner: Uid,
+    module: &ModuleState,
+    scene: &SceneArrangement,
+) -> HomeArrangementChanged {
+    HomeArrangementChanged {
+        owner,
+        module_id: module.module_id,
+        scene_id: scene.scene_id,
+        furniture_counts: module.arrange_counts(),
+        placed_avatars: module.placed_avatars(),
+        suites_with_avatar: scene
+            .blocks
+            .values()
+            .flat_map(|block| &block.suites)
+            .filter(|suite| suite.allow_summon)
+            .map(|suite| (suite.suite_id, suite.guid))
+            .collect(),
+        unlocked_blocks: scene.unlocked_blocks(),
+    }
 }
 
 /// Official `HomeWorld::changeRoomScene`: the new room spawns and the old one goes.

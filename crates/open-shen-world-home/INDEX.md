@@ -40,7 +40,7 @@ visitors, the trust rank, plant fields, picture frames and the weekend merchant.
 - `src/lib.rs`: `PLUGIN` (on world-play), the home world's `init_world`, the save entries.
 - `src/module.rs`: `HomeModules`, `ModuleState` (exterior, chosen room, every scene used, guids
   numbered module wide, `change_room`), `choose_first_module`, `change_module` (old scenes
-  despawned once empty).
+  despawned once empty), both announcing the live scenes' arrangement and the module comfort.
   - [ ] **In-game:** open the Serenitea Pot for the first time and choose a realm layout; the
     realm loads with the default furniture and the teapot spirit stands at its spot.
   - [ ] **In-game:** change the realm layout and change back; the first layout's companions,

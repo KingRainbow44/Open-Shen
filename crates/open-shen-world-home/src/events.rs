@@ -15,8 +15,8 @@ pub struct HomeArrangementChanged {
     pub furniture_counts: BTreeMap<ItemId, u32>,
     /// Across every scene of the module.
     pub placed_avatars: Vec<AvatarId>,
-    /// Suites of the scene that may summon a companion.
-    pub suites_with_avatar: Vec<u32>,
+    /// Suite id and guid of each suite of the scene that may summon a companion.
+    pub suites_with_avatar: Vec<(u32, u32)>,
     pub unlocked_blocks: Vec<u32>,
 }
 
