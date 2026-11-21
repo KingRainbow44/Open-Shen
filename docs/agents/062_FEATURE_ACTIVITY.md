@@ -936,3 +936,16 @@ None.
   re-checks the record's conds and sends its `ActivityInfoNotify`, the claim and score paths
   check the record's window as official `isOpening`, the batch claim's material merge is tested,
   and the `op.rs` test list matches the code.
+- [11-21-2026] (16:56:23) Removed calendar entries stayed in the client's Events Overview. The
+  client drops an activity only on an `ActivityInfoNotify` with `is_finished` (client static
+  evidence), and official 3.4 `refreshActivity` sends one from every `settle`. `refresh` removed
+  the record before sending, so a removed entry's settle went out as a bare schedule notify.
+  Design of the fix:
+  - `refresh` sends (or holds) the settled records' infos first and removes records after, so a
+    live removal sends the empty schedule, then the activity's info with `is_finished`.
+  - The login stage sends nothing, so `refresh` with `Sends::Nothing` holds the settled infos on
+    the player as `FinishedAtLogin`; the rank 2300 burst sends them after the schedule and
+    drops the hold. A later login holds nothing, as the record is gone.
+  - Unit tests in `lifecycle.rs`: `removing_an_open_entry_tells_the_client_it_finished`,
+    `a_login_after_the_entry_was_removed_tells_the_client_it_finished_once`. The Events Overview
+    itself is an in-game check in the crate index.
