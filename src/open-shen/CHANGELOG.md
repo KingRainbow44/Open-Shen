@@ -59,6 +59,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `TargetRule`, `SpecKind` (`Op`, `Custom`, `Builtin`), `CustomExec`, `OpParser`, and
   `CommandError::MissingNode`; the stock `help`, `target`, `give`, `tp`, `spawn` and `prop`
   commands are in every registry, so a builder command can't reuse their names or aliases.
+- Game commands that run without a target: `SpecKind::Local { check, exec }` with `LocalCheck`
+  and `LocalExec`, `SpecKind::Account` with `AccountParser` and `AccountCall`, and
+  `CommandError::NoTargetAllowed` for either kind given a target. `SpecKind` is not
+  `#[non_exhaustive]`, so an exhaustive match on it breaks. The stock `unlockmap`,
+  `quest-report` (`questreport`), `kick`, `list` (`online`), `announce`, `mail` and `permission`
+  (`perm`) commands join every registry, so a builder command can't reuse those names either.
 - `GameServer::console`, `ConsoleHandle`, `run_stdin` and `serve_with_stdin`: the game binary and
   the all-in-one read operator commands from stdin unless `[game.console] stdin = false`. SIGTTIN
   is ignored, so a server that is or later goes to a shell's background stops reading instead of
