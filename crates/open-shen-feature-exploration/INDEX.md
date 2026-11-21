@@ -17,9 +17,9 @@ list).
 - `src/aranara.rs`: `AranaraCollections` (official `PlayerAranaraCollectionComp`): `set_state`,
   `state` and `is_valid` (the seam's quest reads), the script count and receive-all calls,
   `AranaraCollectionDataNotify` (rank 6700).
-  - [ ] **In-game:** once a Sumeru quest running `MODIFY_ARANARA_COLLECTION_STATE` is startable
-    (73090's 7309001 has no accept row), finish the step that sets a collection; the Aranara
-    catalog shows it, and still does after a relogin.
+  - [ ] **In-game:** run `quest accept 7309002 --force`, then `quest finish 7309002`; its
+    `MODIFY_ARANARA_COLLECTION_STATE` sets Aranara collection 1 to finished. `give 220055 1` and
+    use Aranyaka from the bag; the Aranara catalog shows entry 1, and still does after a relog.
 - `src/blossom.rs`: `Blossoms` (official `PlayerBlossomComp`), `BlossomReads`,
   `BlossomBriefInfoNotify` (rank 2900), `GetBlossomBriefInfoListReq`, the script schedule calls.
   - [ ] **In-game:** at adventure rank 12 or more, open the Mondstadt map; a ley line blossom
@@ -56,8 +56,9 @@ list).
     reputation board and walk into its region; the clue marker appears, each clue reveals the
     next until the bounty target, defeating it completes the bounty and its reward can be claimed
     once.
-  - [ ] **In-game:** with the same prerequisites, take a bounty and relog; the bounty still shows
-    as taken and its tracker returns.
+  - [ ] **In-game:** once the seam installs `HuntingReads` and `TakeHuntingOfferReq` has a 7.2 cmd
+    id (the 7.2 schema has only its response), take a bounty and relog; the bounty still shows as
+    taken and its tracker returns.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
@@ -66,8 +67,10 @@ list).
 - `src/offering.rs`: `Offerings` (official `PlayerOfferingComp`), `PlayerOfferingReq`,
   `TakeOfferingLevelRewardReq`, `OfferingInteractReq`, `PlayerOfferingDataNotify` (rank 4400),
   the routine open and close actions.
-  - [ ] **In-game:** offer to a sacred tree once; its level rises and the level reward can be
-    claimed from the offering menu.
+  - [ ] **In-game:** run `openstate 1406 1`, `give 107010 10` and `tp 1291 300 -1049 3` (scene 3,
+    Dragonspine), then `quest accept 7014118 --force` so group 133008191 spawns the Frostbearing
+    Tree (gadget 191001). Offer 10 Crimson Agate; its level rises by one and that level's reward
+    can be claimed from the offering menu, one time only.
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
