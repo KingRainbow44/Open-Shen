@@ -1,3 +1,5 @@
+use std::fmt::Display;
+use std::num::NonZeroU64;
 use std::time::Instant;
 
 use metrics::{counter, histogram};
@@ -468,5 +470,62 @@ fn count_save(table: &'static str, uid: Uid, attempted: DataVersion, outcome: Sa
             );
             counter!("db_saves_total", "table" => table, "outcome" => "stale").increment(1);
         }
+    }
+}
+
+pub(crate) const INSERT_ATTEMPTS: u32 = 8;
+pub(crate) const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
+
+pub(crate) fn read_u32(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u32, DataError> {
+    u32::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+pub(crate) fn read_u64(
+    table: &'static str,
+    key: impl Display,
+    column: &'static str,
+    value: i64,
+) -> Result<u64, DataError> {
+    u64::try_from(value).map_err(|_| corrupt(table, key, column, value))
+}
+
+fn corrupt(table: &'static str, key: impl Display, column: &'static str, value: i64) -> DataError {
+    DataError::Corrupt {
+        table,
+        key: key.to_string(),
+        column,
+        detail: value.to_string(),
+    }
+}
+
+/// Saturates at `i64::MAX`, which is also `BAN_PERMANENT`, so "forever" stays forever.
+pub(crate) fn stored_millis(at: UnixMillis) -> i64 {
+    stored_u64(at.0)
+}
+
+pub(crate) fn stored_u64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// Bit-for-bit, not saturating: a replay request id uses all 64 bits.
+pub(crate) fn stored_bits(value: NonZeroU64) -> i64 {
+    value.get() as i64
+}
+
+pub(crate) fn random_replay_request() -> NonZeroU64 {
+    NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN)
+}
+
+pub(crate) fn token_kind(code: i64) -> Option<TokenKind> {
+    match code {
+        1 => Some(TokenKind::Session),
+        2 => Some(TokenKind::Combo),
+        4 => Some(TokenKind::Authkey),
+        _ => None,
     }
 }

@@ -8,15 +8,16 @@ use sqlx::migrate::{Migrate, Migrator};
 use sqlx::{ColumnIndex, Database, Decode, Encode, Executor, IntoArguments, Pool, Row, Type};
 use tracing::warn;
 
+use crate::store::{
+    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
+    stored_bits, stored_millis, stored_u64, token_kind,
+};
 use crate::{
     AccountRow, AuditFilter, AuditRow, BlockRecord, BlockWrite, DataError, DataVersion,
     DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite, MultiBlobKey,
     MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq, PlayerRecord,
     PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind, TokenRow, UidRow,
 };
-
-const INSERT_ATTEMPTS: u32 = 8;
-const MAX_PENDING_OFFLINE_OPS: i64 = 1000;
 
 macro_rules! account_columns {
     () => {
@@ -266,7 +267,7 @@ where
             .bind(email.as_deref())
             .bind(new.password_hash.as_str())
             .bind(new.permissions.to_db_string())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_one(&self.pool)
             .await;
         match created {
@@ -311,9 +312,9 @@ where
             .bind(email.as_deref())
             .bind(row.password_hash.as_str())
             .bind(row.permissions.to_db_string())
-            .bind(sql_millis(row.password_changed_at))
+            .bind(stored_millis(row.password_changed_at))
             .bind(row.country.as_str())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .execute(&self.pool)
             .await;
         match updated {
@@ -334,7 +335,7 @@ where
         let row = sqlx::query(SET_ACCOUNT_PERMISSIONS)
             .bind(i64::from(account.0))
             .bind(permissions.to_db_string())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         row.as_ref().map(account_row).transpose()
@@ -349,7 +350,7 @@ where
         let row = sqlx::query(SET_ACCOUNT_COUNTRY)
             .bind(i64::from(account.0))
             .bind(country)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())
@@ -386,7 +387,7 @@ where
     ) -> Result<(), DataError> {
         sqlx::query(SET_ACCOUNT_BAN)
             .bind(i64::from(account.0))
-            .bind(until.map(sql_millis))
+            .bind(until.map(stored_millis))
             .bind(until.map(|_| reason))
             .execute(&self.pool)
             .await?;
@@ -401,8 +402,8 @@ where
     ) -> Result<(), DataError> {
         sqlx::query(MARK_ACCOUNT_DELETED)
             .bind(i64::from(account.0))
-            .bind(sql_millis(now))
-            .bind(sql_millis(purge_after))
+            .bind(stored_millis(now))
+            .bind(stored_millis(purge_after))
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -418,7 +419,7 @@ where
 
     pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
         let due = sqlx::query(ACCOUNTS_DUE)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_all(&self.pool)
             .await?;
         let mut purged = Vec::with_capacity(due.len());
@@ -427,7 +428,7 @@ where
             // Account first, so a reactivation since the select keeps its tokens; strays expire.
             let deleted = sqlx::query(DELETE_DUE_ACCOUNT)
                 .bind(id)
-                .bind(sql_millis(now))
+                .bind(stored_millis(now))
                 .fetch_optional(&self.pool)
                 .await?;
             if deleted.is_none() {
@@ -447,8 +448,8 @@ where
             .bind(row.token_key.as_str())
             .bind(i64::from(row.account_id.0))
             .bind(i64::from(row.kind as u8))
-            .bind(sql_millis(row.created_at))
-            .bind(sql_millis(row.expires_at))
+            .bind(stored_millis(row.created_at))
+            .bind(stored_millis(row.expires_at))
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -489,7 +490,7 @@ where
 
     pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
         let deleted = sqlx::query(DELETE_EXPIRED_TOKENS)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_all(&self.pool)
             .await?;
         Ok(deleted.len() as u64)
@@ -504,7 +505,7 @@ where
         let rows = sqlx::query(REPLACE_PERMISSIONS)
             .bind(from)
             .bind(to)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_all(&self.pool)
             .await?;
         rows.iter().map(account_row).collect()
@@ -533,7 +534,7 @@ where
         sqlx::query(PUT_SETTING)
             .bind(row.key.as_str())
             .bind(row.value.as_str())
-            .bind(sql_millis(row.updated_at))
+            .bind(stored_millis(row.updated_at))
             .bind(row.updated_by.as_str())
             .execute(&self.pool)
             .await?;
@@ -550,7 +551,7 @@ where
 
     pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {
         let id: i64 = sqlx::query(APPEND_AUDIT)
-            .bind(sql_millis(row.at))
+            .bind(stored_millis(row.at))
             .bind(row.caller.as_str())
             .bind(row.op.as_str())
             .bind(row.region.as_str())
@@ -564,8 +565,8 @@ where
 
     pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError> {
         let rows = sqlx::query(LIST_AUDIT)
-            .bind(filter.since.map(sql_millis))
-            .bind(filter.until.map(sql_millis))
+            .bind(filter.since.map(stored_millis))
+            .bind(filter.until.map(stored_millis))
             .bind(filter.caller.as_deref())
             .bind(filter.target_uid.map(|uid| i64::from(uid.0)))
             .bind(i64::from(filter.limit))
@@ -590,7 +591,7 @@ where
 
     pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError> {
         let deleted = sqlx::query(DELETE_AUDIT_BEFORE)
-            .bind(sql_millis(at))
+            .bind(stored_millis(at))
             .fetch_all(&self.pool)
             .await?;
         Ok(deleted.len() as u64)
@@ -639,7 +640,7 @@ where
             let inserted = sqlx::query(INSERT_NEXT_UID)
                 .bind(i64::from(account.0))
                 .bind(i64::from(first.0))
-                .bind(sql_millis(now))
+                .bind(stored_millis(now))
                 .bind(i64::from(u32::MAX))
                 .fetch_optional(&self.pool)
                 .await;
@@ -665,7 +666,7 @@ where
     ) -> Result<(), DataError> {
         sqlx::query(SET_UID_BAN)
             .bind(i64::from(uid.0))
-            .bind(until.map(sql_millis))
+            .bind(until.map(stored_millis))
             .bind(until.map(|_| reason))
             .execute(&self.pool)
             .await?;
@@ -680,8 +681,8 @@ where
     ) -> Result<(), DataError> {
         sqlx::query(MARK_PLAYER_DELETED)
             .bind(i64::from(uid.0))
-            .bind(sql_millis(now))
-            .bind(sql_millis(purge_after))
+            .bind(stored_millis(now))
+            .bind(stored_millis(purge_after))
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -697,7 +698,7 @@ where
 
     pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
         let due = sqlx::query(PLAYERS_DUE)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_all(&self.pool)
             .await?;
         let mut purged = Vec::with_capacity(due.len());
@@ -730,7 +731,7 @@ where
         }
         let finished = sqlx::query(FINISH_PLAYER_PURGE)
             .bind(uid)
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&mut *purge)
             .await?;
         // A reactivate or another instance's purge got there first: undo every delete.
@@ -775,7 +776,7 @@ where
             .bind(write.summary.nickname.as_str())
             .bind(i64::from(write.summary.level))
             .bind(write.blob.as_bytes())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         if written.is_some() {
@@ -821,7 +822,7 @@ where
                 .bind(i64::from(write.block_id.0))
                 .bind(i64::from(write.data_version.0))
                 .bind(write.blob.as_bytes())
-                .bind(sql_millis(now))
+                .bind(stored_millis(now))
                 .fetch_optional(&self.pool)
                 .await?;
             let outcome = if written.is_some() {
@@ -876,7 +877,7 @@ where
             .bind(uid)
             .bind(i64::from(write.data_version.0))
             .bind(write.blob.as_bytes())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         if written.is_some() {
@@ -940,7 +941,7 @@ where
             .bind(i64::from(key.key))
             .bind(i64::from(record.data_version.0))
             .bind(record.blob.as_slice())
-            .bind(sql_millis(now))
+            .bind(stored_millis(now))
             .fetch_optional(&self.pool)
             .await?;
         if written.is_some() {
@@ -1010,7 +1011,7 @@ where
         payload: &[u8],
         now: UnixMillis,
     ) -> Result<(OfflineOpSeq, bool), DataError> {
-        let request_bits = request_id.map_or(0, |id| sql_bits(id.0));
+        let request_bits = request_id.map_or(0, |id| stored_bits(id.0));
         let mut lost = None;
         for _ in 0..INSERT_ATTEMPTS {
             if let Some(seq) = self.queued_request(uid, request_bits).await? {
@@ -1024,7 +1025,7 @@ where
                 .bind(i64::from(uid.0))
                 .bind(i64::from(kind))
                 .bind(payload)
-                .bind(sql_millis(now))
+                .bind(stored_millis(now))
                 .bind(MAX_PENDING_OFFLINE_OPS)
                 .bind(request_bits)
                 .fetch_optional(&self.pool)
@@ -1079,7 +1080,7 @@ where
     ) -> Result<Vec<OfflineOpRow>, DataError> {
         let rows = sqlx::query(OFFLINE_OPS_AFTER)
             .bind(i64::from(uid.0))
-            .bind(sql_u64(after.0))
+            .bind(stored_u64(after.0))
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await?;
@@ -1103,10 +1104,10 @@ where
         for &(seq, reason) in dead {
             let row = sqlx::query(PARK_LIVE_OFFLINE_OP)
                 .bind(i64::from(uid.0))
-                .bind(sql_u64(seq.0))
+                .bind(stored_u64(seq.0))
                 .bind(reason)
-                .bind(sql_bits(random_replay_request()))
-                .bind(sql_millis(now))
+                .bind(stored_bits(random_replay_request()))
+                .bind(stored_millis(now))
                 .fetch_optional(&self.pool)
                 .await?;
             parked += u64::from(row.is_some());
@@ -1114,20 +1115,20 @@ where
         for statement in [MARK_TRIMMED, KEEP_TRIMMED_REQUESTS] {
             sqlx::query(statement)
                 .bind(i64::from(uid.0))
-                .bind(sql_u64(upto.0))
+                .bind(stored_u64(upto.0))
                 .execute(&self.pool)
                 .await?;
         }
         for &(seq, _) in dead {
             sqlx::query(FORGET_PARKED_REQUEST)
                 .bind(i64::from(uid.0))
-                .bind(sql_u64(seq.0))
+                .bind(stored_u64(seq.0))
                 .execute(&self.pool)
                 .await?;
         }
         let removed = sqlx::query(TRIM_OFFLINE_OPS)
             .bind(i64::from(uid.0))
-            .bind(sql_u64(upto.0))
+            .bind(stored_u64(upto.0))
             .fetch_all(&self.pool)
             .await?;
         Ok((removed.len() as u64, parked))
@@ -1147,13 +1148,13 @@ where
     pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {
         sqlx::query(PARK_OFFLINE_OP)
             .bind(i64::from(op.uid.0))
-            .bind(sql_u64(op.op.seq.0))
+            .bind(stored_u64(op.op.seq.0))
             .bind(i64::from(op.op.kind))
             .bind(op.op.payload.as_slice())
             .bind(op.reason.as_str())
-            .bind(sql_bits(op.replay_request))
-            .bind(sql_millis(op.op.created_at))
-            .bind(sql_millis(op.parked_at))
+            .bind(stored_bits(op.replay_request))
+            .bind(stored_millis(op.op.created_at))
+            .bind(stored_millis(op.parked_at))
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -1168,7 +1169,7 @@ where
         let rows = sqlx::query(DEAD_OFFLINE_OPS)
             .bind(uid.map(|uid| i64::from(uid.0)))
             .bind(i64::from(after.0.0))
-            .bind(sql_u64(after.1.0))
+            .bind(stored_u64(after.1.0))
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await?;
@@ -1196,7 +1197,7 @@ where
     ) -> Result<bool, DataError> {
         let row = sqlx::query(DELETE_DEAD_OFFLINE_OP)
             .bind(i64::from(uid.0))
-            .bind(sql_u64(seq.0))
+            .bind(stored_u64(seq.0))
             .fetch_optional(&self.pool)
             .await?;
         Ok(row.is_some())
@@ -1225,7 +1226,7 @@ where
                 .bind(i64::from(record.gacha_type))
                 .bind(i64::from(record.schedule_id))
                 .bind(i64::from(record.item_id.0))
-                .bind(sql_millis(record.at))
+                .bind(stored_millis(record.at))
                 .execute(&self.pool)
                 .await;
             match inserted {
@@ -1248,7 +1249,7 @@ where
         let rows = sqlx::query(GACHA_RECORDS)
             .bind(i64::from(uid.0))
             .bind(i64::from(gacha_type))
-            .bind(sql_millis(since))
+            .bind(stored_millis(since))
             .bind(i64::from(limit))
             .bind(i64::from(offset))
             .fetch_all(&self.pool)
@@ -1457,60 +1458,6 @@ where
         payload: columns.bytes("payload")?,
         created_at: columns.millis("created_at")?,
     })
-}
-
-fn read_u32(
-    table: &'static str,
-    key: impl Display,
-    column: &'static str,
-    value: i64,
-) -> Result<u32, DataError> {
-    u32::try_from(value).map_err(|_| corrupt(table, key, column, value))
-}
-
-fn read_u64(
-    table: &'static str,
-    key: impl Display,
-    column: &'static str,
-    value: i64,
-) -> Result<u64, DataError> {
-    u64::try_from(value).map_err(|_| corrupt(table, key, column, value))
-}
-
-fn corrupt(table: &'static str, key: impl Display, column: &'static str, value: i64) -> DataError {
-    DataError::Corrupt {
-        table,
-        key: key.to_string(),
-        column,
-        detail: value.to_string(),
-    }
-}
-
-/// Saturates at `i64::MAX`, which is also `BAN_PERMANENT`, so "forever" stays forever.
-fn sql_millis(at: UnixMillis) -> i64 {
-    sql_u64(at.0)
-}
-
-fn sql_u64(value: u64) -> i64 {
-    i64::try_from(value).unwrap_or(i64::MAX)
-}
-
-/// Bit-for-bit, not saturating: a replay request id uses all 64 bits.
-fn sql_bits(value: NonZeroU64) -> i64 {
-    value.get() as i64
-}
-
-fn random_replay_request() -> NonZeroU64 {
-    NonZeroU64::new(rand::random()).unwrap_or(NonZeroU64::MIN)
-}
-
-fn token_kind(code: i64) -> Option<TokenKind> {
-    match code {
-        1 => Some(TokenKind::Session),
-        2 => Some(TokenKind::Combo),
-        4 => Some(TokenKind::Authkey),
-        _ => None,
-    }
 }
 
 fn is_unique_violation(error: &sqlx::Error) -> bool {
