@@ -38,8 +38,8 @@ admin.
   refused, and a card grants no crystals, as nothing adds genesis crystals yet), the card daily
   primogems, the mall product lists, and the refused `RechargeReq` and
   `TakeResinCardDailyRewardReq`.
-  - [ ] **In-game:** open the crystal top-up page; the products show with prices, and choosing one
-    shows a failure without charging or hanging.
+  - [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show
+    with prices, and choosing one shows a failure without charging or hanging.
   - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive,
     and after the next daily reset the daily primogems arrive with the card notice.
 - `src/save.rs`: The `feature-shop/shop`, `feature-shop/battle-pass` and `feature-shop/recharge`

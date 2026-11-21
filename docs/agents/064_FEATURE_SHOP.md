@@ -321,7 +321,9 @@ pub fn grant_product(world: &mut World, player: Entity, product: Product) -> Res
   `ProductMcoinDetailConfigData` (product id string from `ProductIdConfigData` by config id,
   price tier, `mcoinNonFirst`); for `SHOP_TYPE_PACKAGE`, `card_product_list` from
   `ProductCardDetailConfigData` (Blessing of the Welkin Moon: 300 crystals, 90 primogems a day,
-  30 days, 180 days maximum).
+  30 days, 180 days maximum). The 7.2 client lists a product only when sdk's `listPriceTier` names
+  its price tier; sdk names every tier these two tables use, in USD, when `[sdk] pack_path` is set
+  (024), and none otherwise, which empties both tabs.
 - `RechargeReq` always answers `RechargeRsp { retcode: FAIL }` and grants nothing; the in-game
   check confirms the client shows a failure for it without hanging.
 - `grant_product(Mcoin)` grants the row's base crystals plus its bonus: the first-purchase bonus
@@ -513,8 +515,8 @@ In-game checks, on `crates/open-shen-feature-shop/INDEX.md`:
   the item arrives; relog and the count is still lower.
 - [ ] **In-game:** try to buy more than the remaining count from a city shop; the client shows
   the limit and nothing is charged.
-- [ ] **In-game:** open the crystal top-up page; the products show with prices, and choosing one
-  shows a failure without charging or hanging.
+- [ ] **In-game:** with `sdk.pack_path` set, open the crystal top-up page; the products show with
+  prices, and choosing one shows a failure without charging or hanging.
 - [ ] **In-game:** grant the Welkin card with the admin command; the day's primogems arrive, and
   after the next daily reset the daily primogems arrive with the card notice.
 - [ ] **In-game:** set a `battle-pass` calendar entry through admin while logged in; the pass
@@ -602,3 +604,7 @@ None.
   the build. Open: the paid track's admin unlock (035 and 034 need a battle pass kind).
 - [11-21-2026] (07:32:23) Orchestrator fixes after review round 2: a closed season leaves the
   pass alone and a same-id reopen changes nothing; a stale finished event is dropped.
+- [11-21-2026] (09:15:00) The recharge tabs need sdk's price tiers: 024's `listPriceTier` now
+  lists the tiers of `ProductMcoinDetailConfigData` and `ProductCardDetailConfigData` from
+  `[sdk] pack_path`. The 7.2 numbering also maps `ShopGoods` `buy_limit` (11), `single_limit`
+  (1983), `disable_type` (8) and `pre_goods_id_list` (14) now (009).

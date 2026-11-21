@@ -302,8 +302,8 @@ in):
 - (24) `GET /common/hk4e_global/announcement/api/{getAlertPic,getAlertAnn}` and the same under
   `/common/hk4e_cn/` (P): no alert.
 - (25) `GET /admin/mi18n/{*path}` (L): `{"version": 1}` for a `*-version.json` path, else 404.
-- (26) `GET, POST {P}/mdk/shopwindow/shopwindow/listPriceTier` and `listPriceTierV2` (P): no tiers
-  (the human's recharge stub).
+- (26) `GET, POST {P}/mdk/shopwindow/shopwindow/listPriceTier` and `listPriceTierV2` (P): the
+  recharge products' price tiers in USD, none without `pack_path` (the human's recharge stub).
 - (27) `POST /log/sdk/upload`, `/sdk/dataUpload`, `/crash/dataUpload`, `/apm/dataUpload`,
   `/h5/upload`, `/common/h5log/log/batch`, `/log` (L, P): body discarded, `{"code":0}`.
 - (28) `GET /perf/config/verify` (P): `{"code":0}`.
@@ -629,10 +629,11 @@ pub(crate) const STUBS: &[Stub];
 
 Bodies are plain JSON files authored for Open Shen from the field names the references use, each
 the whole response body (envelope included, so the abtest and log sink shapes need no special
-case), served with `content-type: application/json`. Two stubs take values by string replacement of a
+case), served with `content-type: application/json`. Three stubs take values by string replacement of a
 placeholder in their file: `loadConfig` (`"disable_regist": {{disable_regist}}` from
-`sdk.registration`, filled once at start) and ma-passport getConfig (`"country_code":
-"{{country_code}}"`, filled per request from the country chain above) (agent).
+`sdk.registration`, filled once at start), ma-passport getConfig (`"country_code":
+"{{country_code}}"`, filled per request from the country chain above) (agent), and listPriceTier
+(`"tiers": {{price_tiers}}`, filled once at start, below).
 
 Override directory:
 
@@ -686,8 +687,30 @@ Contents in one line each:
 - risky check: `{ id: "none", action: "ACTION_NONE", geetest: null }`.
 - announcement alerts: `getAlertAnn` `{ alert: false, alert_id: 0, remind: false,
   extra_remind: false }`; `getAlertPic` `{ total: 0, list: [] }`.
-- listPriceTier: `{ suggest_currency: "USD", tiers: [] }`.
+- listPriceTier: `{ suggest_currency: "USD", tiers: [...], price_tier_version: "0" }`, the tiers
+  below; the request's `currency` is ignored.
 - log sinks and perf verify: `{ "code": 0 }` (no envelope).
+
+### Price tiers (`price_tier.rs`)
+
+The 7.2 client's native sdk posts `{"currency": ...}` to listPriceTier, reads `data.tiers`, matches
+each recharge product's `price_tier` to a `tier_id`, and drops a product with no match; it shows
+`symbol` plus `price` / 100 to two places. V2 is answered the same; the native sdk never calls it.
+
+```rust
+/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id.
+pub(crate) fn tier_cents(tier_id: &str) -> Option<u32>;
+/// One entry per distinct id, cheapest first; an id `tier_cents` cannot price is skipped with `warn!`.
+pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> serde_json::Value;
+/// Blocking: `Area::Shop` of the pack, the `priceTier` of every mcoin and card product (064).
+pub(crate) fn load_tiers(pack_path: PathBuf) -> Result<serde_json::Value, LoadError>;
+```
+
+Each entry: `{ "tier_id": "Tier_5", "t_price": { "price": "499", "currency": "USD", "symbol":
+"$", "country": "US" } }`, the price a string of cents. When `pack_path` is set, `start` runs
+`load_tiers` on `spawn_blocking` and fills `{{price_tiers}}` with the list; a pack that does not
+load fails `start`, like the wish pages' load (agent). Unset, the list is `[]` and the mall lists
+no recharge product. The wish pages' load, once built, adds its areas to this one.
 
 ### Announcements (`announce.rs`)
 
@@ -804,6 +827,10 @@ listener (`src/open-shen/src/all_in_one/edge.rs`,
   `the_content_body_carries_the_content_file`, `a_duplicate_id_fails_to_load`,
   `a_content_file_without_a_static_dir_fails_to_load`,
   `the_asset_route_refuses_dot_dot_and_unknown_extensions`.
+- `price_tier.rs`: `tier_cents_follows_the_usd_ladder`, `a_tier_entry_carries_its_price_in_cents`,
+  `tiers_are_distinct_cheapest_first_and_unpriced_ones_are_skipped`, and
+  `every_product_tier_of_the_test_pack_has_a_price` (skipped without `OPEN_SHEN_TEST_PACK`).
+- `stubs.rs`, added: `the_price_tier_body_carries_the_tiers_it_is_given`.
 - `device.rs`: `get_fp_echoes_a_sent_fingerprint`, `get_fp_makes_13_hex_when_none_is_sent`.
 - `patch.rs`: `patch_config_carries_both_keys_and_use_sdk_rsa`,
   `rsa_key_xml_matches_the_golden_string`, `check_sign_key_is_the_spki_pem_of_the_server_key`,
@@ -939,6 +966,7 @@ files:
   `WeaponRow.rank_level` and 017's `NameIndex::name`); then `static/gacha_details.html` and the
   details route.
 - [x] `lib.rs`: `start` building `HttpService` (router plus the sweep task from 023) and `run`.
+- [x] `price_tier.rs`, `[sdk] pack_path` and the `{{price_tiers}}` placeholder, tests first.
 - [ ] Record the in-game checks in `src/open-shen-sdk/INDEX.md`; run the endpoint sweep first and
   update the table above from its result.
 - [x] Full gate from `rust.md`.
@@ -996,3 +1024,10 @@ files:
   `SdkConfig`, `HistoryPage` built in `start` with the broker and merged beside `http::router`,
   `gacha_record.html` in `static_dir` replacing the page; a 400 history query asks for 301, as 063
   now stores wish-2 records under the character event type.
+- [11-21-2026] (09:15:00) Built the recharge price tiers: `[sdk] pack_path` (loading only
+  `Area::Shop` so far; the wish pages add their areas), `price_tier.rs` and the `{{price_tiers}}`
+  placeholder in `static/price_tier.json`. The shape is the 7.2 client's native sdk's: its
+  request builder posts the currency, its parser reads `tiers`, `tier_id` and `t_price`, matches
+  each product's `price_tier` and divides the price by 100; V2 is not referenced by it and is
+  answered the same. The cents rule (`Tier_N` is N dollars less a cent up to 50, `Tier_60`
+  $99.99) is the build task's. 038's compose files still mount no pack in sdk.
