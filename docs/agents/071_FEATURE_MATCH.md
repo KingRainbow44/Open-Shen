@@ -133,8 +133,8 @@ pub fn on_team_started(world: &mut World, host: Uid);
 
 `MatchState` sits on the player who started the match; a guest in the host's world shares the
 host's unit (037: a unit is the host plus the guests in its world). A guest's
-`PlayerStartMatchReq` is refused with `MP_MATCH_LIMIT`, as the official `checkMatchAvailability`
-refuses guests.
+`PlayerStartMatchReq` is refused with `MATCH_INCORRECT_SCENE`, as the official
+`checkMatchAvailability` refuses any player outside its own world.
 
 The roles follow the official pools (037). Dungeon and mp play: a unit of two or more players, or
 one that asked to host, hosts; a single player is offered to a host as a guest and confirms alone.
@@ -150,7 +150,7 @@ returning the packets to send so it is unit-testable:
 | `Queued` | `GuestOffered { host, deadline }` | `Confirming` | `PlayerMatchSuccNotify` |
 | `Confirming` (guest) | `GuestAgreed` | `Idle` | `PlayerMatchAgreedResultNotify { REASON_SUCC }`, then the join (below) |
 | `Confirming` (guest) | `Requeued` (confirm timeout, rematched) | `Queued` | `PlayerMatchInfoNotify` |
-| `Hosting` | `GuestAgreed { guest }` | same, `guests` + guest | `PlayerAllowEnterMpAfterAgreeMatchNotify` |
+| `Hosting` | `GuestAgreed { guest }` | same, `guests` + guest | nothing: `PlayerAllowEnterMpAfterAgreeMatchNotify` has no command id in any version |
 | `Queued` (general, card game) | `TeamConfirm { deadline, members }` | `Confirming` | `PlayerMatchSuccNotify`; card game: `PlayerGCGMatchConfirmNotify` |
 | `Confirming` (general, card game) | `Agreed { uids }` | same | `PlayerGeneralMatchConfirmNotify` or `PlayerGCGMatchConfirmNotify` per new agree |
 | `Confirming` (general, card game) | `Dismissed { reason }` | `Queued` or `Idle` | `PlayerGeneralMatchDismissNotify` or `PlayerGCGMatchDismissNotify` |
@@ -167,8 +167,8 @@ State is not saved: a loaded player is always `Idle`. `PlayerPhase::Leaving` pus
 `CancelMatch` when not `Idle`. While not `Idle` the unit's owner pushes `SyncMatchUnit` every
 10 s, as the official `onMatchSyncTimer` does (its period is set where the timer starts, which
 hk4e-sources does not show, so 10 s is agent, inside multi's 20 s; 037), and a sync
-answered "no such unit" (multi restarted) ends the match with `PlayerMatchStopNotify {
-MATCH_REASON_FAILED }`.
+answered with any error (multi restarted) ends the match with `PlayerMatchStopNotify {
+MATCH_REASON_SYSTEM_ERROR }`, as official `onSyncMatchUnitRsp`.
 
 ### Cached world facts (`facts.rs`)
 
@@ -213,12 +213,20 @@ impl Intent for ReportMatchMember {}
 impl Intent for SyncMatchUnit {}
 ```
 
-`check_start`, in order: open state for the match type (`OPEN_STATE_NOT_OPEN`); not `Idle`
-(`MATCH_ALREADY_IN_MATCH`); `world_host` is the player or `None` (`MP_MATCH_LIMIT`); `in_dungeon`
-(`MATCH_INCORRECT_SCENE`); a ban on this target's match id (`MP_MATCH_IN_PUNISH`, the response
-carries `punish_end_time`); for `Dungeon`, `dungeon_records::can_multi_enter`; for `General`, the
-`MatchExcelConfigData` row exists (`MP_MATCH_PLAY_NOT_OPEN`); the unit size is at most the target's
-player cap (`MP_MATCH_FULL`). A `Gcg` target's own checks (open state, bans, the match row, a valid
+`check_start`, in official `onPlayerStartMatchReq` order as far as facts exist here: not in the
+own world, a guest or in a dungeon (`MATCH_INCORRECT_SCENE`); not `Idle`
+(`MATCH_ALREADY_IN_MATCH`); `OPEN_STATE_MULTIPLAYER` (49) closed (`MP_OPEN_STATE_FAIL`); four
+players in the world (`MP_WORLD_IS_FULL`). Then by type. `Dungeon`: the row (`FAIL`), official
+`isCanMulEnter` from the row's `involveType` and the passed dungeons (`FAIL`), `limitLevel`
+(`DUNGEON_ENTER_LEVEL_LIMIT`), the activity dungeon types (`DUNGEON_CHESS`, `DUNGEON_FLEUR_FAIR`,
+`DUNGEON_BLITZ_RUSH`, `DUNGEON_SUMMER_V2`: `ACTIVITY_CLOSE`, activities being stub-only;
+`DUNGEON_WIND_FIELD`: `FAIL`). `General`, official `checkGeneralMatch` without its activity
+checks: the `MatchExcelConfigData` row (`MP_MATCH_PLAY_NOT_OPEN`), a ban on the match id
+(`MP_MATCH_IN_PUNISH`, the response carries `punish_end_time`), more than one player in the world
+(`MP_IN_MP_MODE`), the row's max player count (`MP_MATCH_FULL`). `MATCH_TYPE_MP_PLAY` and unknown
+types answer `FAIL`, as official, which only matches mp plays from their invite. Not built for
+want of a fact: the mp block end (1226), mp availability (1204), an apply in flight (1564), the
+allowed-guest count (1213) and other players pre-entering (1216). A `Gcg` target's own checks (open state, bans, the match row, a valid
 deck) are 074's `check_can_match(match_id)`, which the game's `StartMatch` executor calls before
 it calls multi, since this crate may not name another leaf; a refusal answers
 `PlayerStartMatchRsp` with 074's retcode. `MATCH_TYPE_GCG` is accepted and never answered
@@ -242,13 +250,21 @@ first); a `Gcg` start carries the player alone. The game executes it with
 
 ```rust
 pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply);
-pub enum MultiReply { Started { estimate: Duration }, Failed(Retcode), Cancelled, Confirmed }
+pub enum MultiReply {
+    Started { estimate: Duration },
+    Failed(Retcode),                       // the start
+    Cancelled(Result<(), Retcode>),        // Err: multi held no unit, the match stops here
+    Confirmed(Result<(), Retcode>),
+    Synced(Result<(), Retcode>),           // Err: SYSTEM_ERROR stop
+}
 ```
 
-A broker timeout arrives as `Failed(Retcode::FAIL)`. `PlayerCancelMatchReq` and
-`PlayerConfirmMatchReq` follow the same shape (`on_notify`, intent, reply, `Outbox::respond`);
-a client cancel is `RemoveReason::Cancelled`.
-Cancelling while `Idle` answers `MATCH_NOT_IN_MATCH` without a call.
+A broker timeout arrives as `Failed(Retcode::FAIL)`; a failed start also puts the co-op setting
+back. `PlayerCancelMatchReq` and `PlayerConfirmMatchReq` are `on_request` and answered at once, as
+official `onPlayerCancelMatchReq` and `onPlayerConfirmMatchReq` do (not in the own world: `FAIL`;
+`Idle`: `MATCH_NOT_IN_MATCH`; another match type: `FAIL`), then push their intent; a client cancel
+is `RemoveReason::Cancelled`, and the stop follows multi's `Removed` push (037 pushes one for a
+remove). Cancelling while `Idle` answers `MATCH_NOT_IN_MATCH` without a call.
 
 ### Multi pushes (`events.rs`)
 
@@ -259,7 +275,7 @@ pub enum MatchEvent {
     GuestAgreed { host: Uid, guest: Uid },
     TeamConfirm { deadline: UnixMillis, members: Vec<MatchPlayer> },
     Agreed { agreed: Vec<Uid> },
-    Dismissed { reason: RemoveReason, requeued: bool },
+    Dismissed { reason: RemoveReason, uids: Vec<Uid>, requeued: bool },  // uids: did not agree
     TeamFormed { members: Vec<Uid> },
     Removed { reason: RemoveReason },
     Requeued,
@@ -330,9 +346,13 @@ pub fn refresh(p: &mut MatchPunish, now: UnixMillis, day_start: impl Fn(UnixMill
 ```
 
 A `Removed` or `Dismissed` with `Refused` or `ConfirmTimeout` for this player in a `General` match
-calls `punish`: `times += 1`, `end = now + punishTime` of the row with `times`, or of the last row
-when `times` is past the table. `refresh` clears every entry at the first daily reset after
-`last_refresh` (04:00 in the server's day, the same day boundary 054 defines; agent). Dungeon, mp
+calls `punish`, official `matchPunish`: `refresh` first, `times += 1`, `end = max(end, now) +
+punishTime` of the row with `times`, or of the last row when `times` is past the table. `refresh`,
+official `refreshMatchPunish`: each daily reset crossed since `last_refresh` (054's boundary)
+forgives `DAILY_RECOVER` refusals, and an entry at 0 refusals whose ban has run out is dropped.
+Official reads the count from `CONST_VALUE_MATCH_PUNISH_DAILY_RECOVER`, which the 7.2 client lacks
+([079](079_SERVER_DATA.md#match-punish-daily-recover)), so `DAILY_RECOVER` is `u32::MAX` (every
+refusal forgiven at the reset, the earlier agent pick) until it is recovered. Dungeon, mp
 play and card game matching get no ban, as officially: the punish list is keyed by general match
 id, and dungeon matching has no row. Card game match refusals go to 074's `on_match_refused`
 through the game glue. `PlayerGetForceQuitBanInfoReq` answers the longest running ban with its
@@ -360,17 +380,25 @@ impl InviteFlow {
 }
 ```
 
-Flows live on the owner's entity as `ActiveInvite { kind: InviteKind, id: u32, stage: Stage,
-flow: InviteFlow }` with `InviteKind::{Draft, MpPlay, ScenePlay}` and `Stage::{Invite,
-TwiceConfirm}`; a guest's reply resolves the owner through `MatchFacts::world_host` and
-`PlayerIndex`. A guest leaving the world (`on_member_left`) counts as a refusal (agent).
+Flows live on the owner's entity as `ActiveInvite { id: u32, stage: Stage, flow: InviteFlow }`
+with `Stage::{Invite, TwiceConfirm}`; only drafts use it (below, mp play and scene play), so it has
+no kind. `timer` is an `Option<TimerId>`. As official `onGuestReplyDraftInvite` counts, a flow
+settles once every guest answered (`AllAgreed`, or `Refused` naming the first refuser) or at its
+deadline (`TimedOut`); the owner agrees implicitly. A guest's reply resolves the owner through
+`MatchFacts::world_host` and `PlayerIndex`. A guest leaving the world (`on_member_left`) counts as
+a refusal (agent).
 
 ### Draft (`draft.rs`)
 
-1. `DraftOwnerStartInviteReq { draft_id }`: owner is the world host; row exists; the world has at
-   least `minPlayerCount` players; no match running; for each guest that cannot join (in a
-   dungeon, busy), an entry in `invite_fail_info_list`. Starts `InviteFlow` with
-   `confirmCountDown` seconds and sends `DraftOwnerInviteNotify` to the guests.
+1. `DraftOwnerStartInviteReq { draft_id }`, official `startDraftProgress` order: a draft running
+   (`DRAFT_HAS_ACTIVE_DRAFT`); the row (`FAIL`); official `checkDraftExec`, an activity exec
+   refused as `ACTIVITY_CLOSE` (stub-only activities); owner not the world host
+   (`DRAFT_NOT_IN_MY_WORLD`); fewer than `minPlayerCount` players (`DRAFT_PLAYER_NOT_ENOUGH`); the
+   owner in a dungeon (`DRAFT_INCORRECT_SCENE`); the first guest in a dungeon
+   (`DRAFT_GUEST_NOT_IN_DRAFT_SCENE` with `wrong_uid`, official `checkGuestDraftStart`). Starts
+   `InviteFlow` with `confirmCountDown` seconds and sends `DraftOwnerInviteNotify` to the world.
+   Not built: official's single player draft (`checkSinglePlayerDraftStart`, its enable flag is
+   one of the 7.2 row's three scrambled booleans) and the start limit type and transfer checks.
 2. `DraftGuestReplyInviteReq`: `DraftGuestReplyInviteNotify` to the world; on `AllAgreed`,
    `DraftInviteResultNotify { is_all_agree: true }` and the second round with
    `twiceConfirmCountDown` (`DraftOwnerTwiceConfirmNotify`, replies, `DraftTwiceConfirmResultNotify`).
@@ -384,11 +412,13 @@ pub struct RunDraftExec { pub host: Uid, pub draft_id: u32, pub exec: DraftExec,
 impl Intent for RunDraftExec {}
 ```
 
-`DraftExec` is the `exec` string enum (`DRAFT_EXEC_GALLERY`, `DRAFT_EXEC_AUTOSTART_GALLERY`,
-`DRAFT_EXEC_TOWER_CHALLENGE`, ... 34 values in 7.2, `#[serde(other)] Unknown`). The seam executes
-`Gallery` and `AutostartGallery` through 051 after transferring players to `transferConfig`
-positions; every other value belongs to an activity and is answered with a failed result notify
-(stub-only activities, human ruling).
+`DraftExec` is `Gallery`, `AutostartGallery` or `Activity`, read from the row's `exec` string (34
+values in 7.2; the row keeps the string). The seam executes `Gallery` and `AutostartGallery`
+through 051 after transferring players to `transferConfig` positions; every other value belongs
+to an activity, which is stub-only (human ruling), and is refused at the start as above. The guest
+replies (`DraftGuestReplyInviteReq`, `DraftGuestReplyTwiceConfirmReq`) carry no command id in the
+base protocol nor any 7.2 id, so `draft::guest_reply` is built and tested but not registered; until
+the protocol maps them, every draft times out unagreed.
 
 ### Mp play and scene play (`play.rs`)
 
@@ -402,6 +432,12 @@ pub struct PlayRecords {
 pub struct PlayRecord { pub entry_id: u32, pub play_type: u32, pub closed: bool,
                         pub phase: u32, pub reward_remaining: Vec<Uid> }
 ```
+
+Built: the records, their save part and `play::on_play_opened` and `on_play_closed` for the seam.
+Not built: the handlers below. `MpPlayOwnerCheckReq`, `MpPlayOwnerStartInviteReq`,
+`ScenePlayOwnerCheckReq` and `ScenePlayOwnerStartInviteReq` carry no command id in the base
+protocol nor any 7.2 id, and the invite's countdown is official `getInviteValidTimeSec`, a const
+the 7.2 client lacks; with no way to start an invite, the guest reply handlers wait too.
 
 Records are opened and closed by world-play (051) through events `PlayOpened` and `PlayClosed`
 (assumed names, seam-routed). Handlers: `MpPlayOwnerCheckReq` and `ScenePlayOwnerCheckReq` answer
@@ -456,8 +492,7 @@ Registered with `on_notify` and answered with `Outbox::respond` after multi repl
 Sent: `PlayerMatchInfoNotify`, `PlayerMatchSuccNotify`, `PlayerMatchStopNotify`,
 `PlayerGeneralMatchConfirmNotify`, `PlayerGeneralMatchDismissNotify`,
 `PlayerGCGMatchConfirmNotify`, `PlayerGCGMatchDismissNotify`,
-`PlayerMatchAgreedResultNotify`, `PlayerAllowEnterMpAfterAgreeMatchNotify` (to the host, per guest
-pre-approved), the draft notifies, `MpPlayOwnerInviteNotify`, `MpPlayGuestReplyNotify`,
+`PlayerMatchAgreedResultNotify`, the draft notifies, `MpPlayOwnerInviteNotify`, `MpPlayGuestReplyNotify`,
 `MpPlayInviteResultNotify`, `ScenePlayOwnerInviteNotify`, `ScenePlayGuestReplyNotify`,
 `ScenePlayInviteResultNotify`, `ScenePlayInfoListNotify` (login burst).
 
@@ -471,9 +506,9 @@ Order on start: `PlayerStartMatchRsp`, then `PlayerMatchInfoNotify` (official
 |---|---|---|
 | `MatchExcelConfigData` | general match rows, `confirmTime` | player counts scrambled, named by value and loaded by 037 (`MatchSizes`); 018's entries table holds them to confirm on the 7.2 client |
 | `GCGMatchExcelConfigData` | card game match rows | present, three rows, fields beyond `id` empty in the dump |
-| `MatchPunishExcelConfigData` | `times`, `punishTime` | present |
+| `MatchPunishExcelConfigData` | `times`, `punishTime` | present; `MatchPunishRow` on `DungeonTables.match_punishes` (agent: no new area) |
 | `MpPlayMatchExcelConfigData` | `minPlayers`, `maxPlayers`, `playType` | present, all past activities |
-| `DraftExcelConfigData` | `exec`, `param`, `minPlayerCount`, `confirmCountDown`, `twiceConfirmCountDown`, `transferConfig` | present |
+| `DraftExcelConfigData` | `exec`, `param`, `minPlayerCount`, `confirmCountDown`, `twiceConfirmCountDown`, `transferConfig` | present; `DraftRow` on `DungeonTables.drafts`. Its three booleans are scrambled (`KBNJFDEMDAD`, true on every row, is likely `enableMp`; `KHNPLODOPCK` matches AstaPS-Resource's `isNeedAllAgree` row for row); none is read, and single player drafts wait on naming them (client recovery) |
 | `DungeonExcelConfigData` | multi-enter flag and player cap, through player-core | present |
 | `OpenStateConfigData` | match open states | present |
 
@@ -549,20 +584,25 @@ In-game checks (need 037, 033 and 050):
 
 ## Tasks
 
-- [ ] Create the crate and its `INDEX.md` entry; add match, punish, mp play and draft rows to
+- [x] Create the crate and its `INDEX.md` entry; add match, punish, mp play and draft rows to
   `open-shen-resources` with row tests.
-- [ ] `match_state.rs`: transition tests with `todo!()`, then the transitions.
-- [ ] `punish.rs`: tests, then the component and checks.
-- [ ] `request.rs` and `events.rs`: tests over a world with `MatchFacts` set by hand, then the
+- [x] `match_state.rs`: transition tests with `todo!()`, then the transitions.
+- [x] `punish.rs`: tests, then the component and checks.
+- [x] `request.rs` and `events.rs`: tests over a world with `MatchFacts` set by hand, then the
   handlers and re-entry calls; report the needed `MatchFacts` writer and the intent executors to
   the lead for 032 and 036.
-- [ ] `join.rs`: tests, then the host and guest roles, membership reports and the sync timer.
+- [x] `join.rs`: tests, then the host and guest roles, membership reports and the sync timer.
 - [ ] Report to the lead: the `on_team_started` route of 050's `CandidateTeamStarted` for 032;
   `SetWorldMpMode` for 033; for 074, that 071 sends the card game match notifies and the duel
   arrives through 037.
-- [ ] `invite.rs`, `draft.rs`, `play.rs`: tests, then handlers.
-- [ ] `persist.rs`; login notifies; record in-game items; full gate.
-- [ ] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
+- [x] `invite.rs`, `draft.rs`, `play.rs`: tests, then the draft start handler, the draft guest
+  reply logic and the play records.
+- [ ] Register the draft guest replies, and build the mp play and scene play owner check, invite
+  and guest reply handlers. Blocked: the base requests carry no command id and no 7.2 id is
+  recovered, and the invite countdown (`getInviteValidTimeSec`) is not in the 7.2 client.
+- [x] `persist.rs`; record in-game items; full gate.
+- [ ] Login notifies: `ScenePlayInfoListNotify` needs a burst rank in the game's table.
+- [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
 
 ## Open questions
 
@@ -572,3 +612,13 @@ None.
 
 - [11-20-2026] (19:20:16) On `feat/multi-coop-listing-match-tables`: the `MatchExcelConfigData`
   Data row points at 037's loaded counts and 018's entry, no longer blocked.
+- [11-21-2026] (03:50:51) On `feat/feature-match`: the crate, the match punish and draft rows, the
+  match state, requests and multi's events, the host and guest roles with the sync timer, bans,
+  drafts and the play records with their save part, all test-first; 033's match join executors in
+  the game. Official 3.4 replaced plan guesses where they differed, each noted in the text above:
+  the start checks and retcodes, cancel and confirm answered at once, the sync stop reason, the
+  ban end and daily recover, invites settling once all answered, activity drafts refused at the
+  start. `Confirming` also keeps the agrees already relayed and the estimate. The 7.2 client has
+  no id for `PlayerStartMatchReq`, `PlayerConfirmMatchReq` or `PlayerGetForceQuitBanInfoReq`, so
+  their handlers wait on the protocol too.
+

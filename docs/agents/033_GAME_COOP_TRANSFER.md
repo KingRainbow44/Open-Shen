@@ -1251,7 +1251,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] `home.rs`: the `R.game.{id}.home.drop` subscription and the `conflicting_homes` hand-off
   from 031 as far as matching the home, with `a_home_drop_naming_another_epoch_is_ignored` first.
 - [ ] `home.rs`: unloading a dropped home and its two tests. Blocked by open questions 1 and 2.
-- [ ] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
+- [x] `matchjoin.rs`: tests, then `set_world_mp_mode`, `pre_approve` and the three executors
   (with 071).
 - [x] Multi co-op directory publishes once 037 defines the fields.
 - [x] `search.rs` and `multi/mp.rs`: tests with `todo!()` bodies, watch them fail, implement the
@@ -1636,3 +1636,8 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   "<A> has entered the world" as B's reload clears with A's avatar in view; on a rejoin the toast
   comes with A's avatar. The joined, chat join, apply join, leave screen and party grow-back
   checks are ticked.
+- [11-21-2026] (03:50:51) On `feat/feature-match`: `matchjoin.rs` executes 071's
+  `SetWorldMpMode` (`set_world_mp_mode`), `PreApproveGuests` (`pre_approve`, a refusal logged at
+  `warn!`) and `JoinHostWorld` (`guest_can_apply` with `InFlight::Ignored`, then the deferred
+  `leave_world` to the host's world, whose admission picks `TeamJoin` as `CoopReason::MatchJoin`
+  would); registered by the co-op plugin, so the game links `open-shen-feature-match`.

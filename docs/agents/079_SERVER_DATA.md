@@ -1039,3 +1039,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   account clear per dungeon.
 - **Recoverable:** full from recordings, if a fresh account reaches each dungeon.
 - **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.
+
+### Match punish daily recover
+
+- **Plans:** `071_FEATURE_MATCH.md` (`open-shen-feature-match`, `punish::DAILY_RECOVER`).
+- **Missing:** official `ConstValueExcelConfigMgr::getMatchPunishDailyRecover`, the general match
+  refusals forgiven per daily reset (`refreshMatchPunish`). Today every refusal is forgiven at the
+  first reset.
+- **Why server-side:** no `CONST_VALUE_MATCH_PUNISH*` row in the 7.2 client's
+  `ConstValueExcelConfigData`; hk4e-sources only shows the getter.
+- **Packets:** `PlayerStartMatchRsp` (client-bound, 7.2 id known; the request is unmapped) and
+  `PlayerGetForceQuitBanInfoRsp` (unmapped), after refusing a general match's confirm prompt N
+  times on one day, then once more on a later day.
+- **Derivation:** the ban after the later refusal is `punish_end_time` minus the refusal time; the
+  `MatchPunishExcelConfigData` row whose `punishTime` it equals is `times`, so the recover count
+  is N + 1 - `times` per reset crossed. Two recordings with different N and reset counts settle it.
+- **Recoverable:** full, once general matching runs (its minigames are stub-only).
+- **Recorded:** [11-21-2026] 071, `feat/feature-match`.
