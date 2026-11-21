@@ -75,7 +75,7 @@ impl AnimalCodexCountType {
 #[serde(rename_all = "camelCase", default)]
 pub struct AnimalCodexRow {
     pub id: u32,
-    /// Official `getCreatureDescribeId` of the monsters it covers.
+    /// The monsters' `describeId`; a seen animal looks it up by creature describe id instead.
     pub describe_id: u32,
     pub count_type: AnimalCodexCountType,
     pub is_seen_active: bool,

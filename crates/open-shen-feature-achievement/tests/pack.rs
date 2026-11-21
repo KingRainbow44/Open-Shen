@@ -47,4 +47,11 @@ fn the_7_2_codex_index_knows_every_live_entry_and_the_slime() {
     };
     let unlocked = index.unlock(data.monster(), &slime);
     assert_eq!(unlocked, Some((CodexType::Animal, 20_011_201)));
+    let kill = |id| CodexInput::MonsterKilled {
+        monster_id: MonsterId(id),
+    };
+    let archdeacon = index.unlock(data.monster(), &kill(22_100_101));
+    let crane = index.unlock(data.monster(), &kill(28_030_107));
+    assert_eq!(archdeacon, Some((CodexType::Animal, 22_100_501)));
+    assert_eq!(crane, Some((CodexType::Animal, 28_030_101)));
 }

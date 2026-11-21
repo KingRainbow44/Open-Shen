@@ -92,11 +92,10 @@ impl CodexIndex {
                 (CodexType::Animal, self.animal(monsters, monster_id)?)
             }
             CodexInput::AnimalSeen { monster_id } => {
-                let codex_id = self.animal(monsters, monster_id)?;
-                if !self.seen_active.contains(&codex_id) {
+                if !self.seen_active(monsters, monster_id) {
                     return None;
                 }
-                (CodexType::Animal, codex_id)
+                (CodexType::Animal, self.animal(monsters, monster_id)?)
             }
             CodexInput::ItemObtained { item } => match self.by_material.get(&item) {
                 Some(&codex_id) => (CodexType::Material, codex_id),
@@ -122,10 +121,18 @@ impl CodexIndex {
         Some(found)
     }
 
-    /// Official `getCodexIdByCreatureDescribeId` of the monster's describe id.
+    /// Official `recordAnimalCodex` reads the monster row's `describeId`, not its id's digits.
     pub fn animal(&self, monsters: &MonsterTables, monster_id: MonsterId) -> Option<u32> {
-        let describe_id = monsters.creature_describe_id(monster_id)?;
+        let describe_id = monsters.monsters.get(monster_id)?.describe_id;
         self.by_describe.get(&describe_id).copied()
+    }
+
+    /// Official `onSeeEnvAnimal` gates on the creature describe id's entry, then records by row.
+    fn seen_active(&self, monsters: &MonsterTables, monster_id: MonsterId) -> bool {
+        monsters
+            .creature_describe_id(monster_id)
+            .and_then(|describe_id| self.by_describe.get(&describe_id))
+            .is_some_and(|codex_id| self.seen_active.contains(codex_id))
     }
 
     pub fn weapon(&self, item: ItemId) -> Option<u32> {
@@ -195,6 +202,10 @@ pub(crate) mod tests {
     /// Disused, so a kill of it unlocks nothing.
     pub(crate) const HILICHURL: MonsterId = MonsterId(21_010_101);
     const HILICHURL_DESCRIBE: u32 = 10101;
+    /// Its `describeId` is not its id's digits 2 to 6, which name no describe row.
+    const ARCHDEACON: MonsterId = MonsterId(22_100_101);
+    const ARCHDEACON_DESCRIBE: u32 = 21_005;
+    const ARCHDEACON_CODEX: u32 = 22_100_501;
     pub(crate) const SWORD: ItemId = ItemId(11_101);
     pub(crate) const SWORD_CODEX: u32 = 30_211_101;
     pub(crate) const ORE: ItemId = ItemId(104_011);
@@ -224,6 +235,11 @@ pub(crate) mod tests {
                 ..animal(BIRD_CODEX, BIRD.0, AnimalCodexCountType::Capture)
             },
             animal(FISH_CODEX, FISH.0, AnimalCodexCountType::Fish),
+            animal(
+                ARCHDEACON_CODEX,
+                ARCHDEACON_DESCRIBE,
+                AnimalCodexCountType::Kill,
+            ),
             AnimalCodexRow {
                 is_disuse: true,
                 ..animal(21_010_101, HILICHURL_DESCRIBE, AnimalCodexCountType::Kill)
@@ -268,8 +284,9 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn monster_tables() -> MonsterTables {
-        let monster = |id: MonsterId| MonsterRow {
+        let monster = |id: MonsterId, describe_id| MonsterRow {
             id,
+            describe_id,
             ..MonsterRow::default()
         };
         let describe = |id| MonsterDescribeRow {
@@ -281,16 +298,21 @@ pub(crate) mod tests {
             monsters: Table::from_rows(
                 "monsters",
                 vec![
-                    monster(SLIME),
-                    monster(BIRD),
-                    monster(FISH),
-                    monster(HILICHURL),
+                    monster(SLIME, SLIME_DESCRIBE),
+                    monster(BIRD, BIRD.0),
+                    monster(FISH, FISH.0),
+                    monster(HILICHURL, HILICHURL_DESCRIBE),
+                    monster(ARCHDEACON, ARCHDEACON_DESCRIBE),
                 ],
             )
             .unwrap(),
             describes: Table::from_rows(
                 "describes",
-                vec![describe(SLIME_DESCRIBE), describe(HILICHURL_DESCRIBE)],
+                vec![
+                    describe(SLIME_DESCRIBE),
+                    describe(HILICHURL_DESCRIBE),
+                    describe(ARCHDEACON_DESCRIBE),
+                ],
             )
             .unwrap(),
             animal_describes: Table::from_rows("animals", vec![animal(BIRD), animal(FISH)])
@@ -312,6 +334,19 @@ pub(crate) mod tests {
         assert_eq!(caught, Some((CodexType::Animal, BIRD_CODEX)));
         let index = CodexIndex::build(&codex_tables());
         assert_eq!(index.count_type(FISH_CODEX), AnimalCodexCountType::Fish);
+    }
+
+    #[test]
+    fn a_kill_reads_the_monster_row_s_describe_id_not_its_id_digits() {
+        let killed = unlock(CodexInput::MonsterKilled {
+            monster_id: ARCHDEACON,
+        });
+        let unknown = unlock(CodexInput::MonsterKilled {
+            monster_id: MonsterId(22_100_102),
+        });
+
+        assert_eq!(killed, Some((CodexType::Animal, ARCHDEACON_CODEX)));
+        assert_eq!(unknown, None);
     }
 
     #[test]
