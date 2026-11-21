@@ -119,6 +119,14 @@ pub struct ChapterRow {
     pub need_player_level: u32,
 }
 
+/// `TribalQuestChapterExcelConfigData`: a Tribal Chronicles row and the quest chapter it shows.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TribalChapterRow {
+    pub id: u32,
+    pub chapter_id: ChapterId,
+}
+
 /// `QuestGlobalVarConfigData`; most 7.2 rows carry no `defaultValue`, so they start at 0.
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -220,6 +228,13 @@ impl Row for MainQuestRow {
 impl Row for ChapterRow {
     type Key = ChapterId;
     fn key(&self) -> ChapterId {
+        self.id
+    }
+}
+
+impl Row for TribalChapterRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
         self.id
     }
 }

@@ -218,7 +218,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `LevelLockRow`, `ProfilePictureRow` with `ProfilePictureUnlockType` (the 7.2 obfuscated
   `FBFBNKHLFAO` read through an alias), `OverflowTransformRow`, `AvatarHeroEntityRow`.
 - `excel/quest.rs`: `MainQuestRow` (from `MainQuestExcelConfigData`, which carries the single
-  `activeMode` the 7.2 binout omits), `ChapterRow`, `QuestGlobalVarRow`, `QuestCond`,
+  `activeMode` the 7.2 binout omits), `ChapterRow`, `TribalChapterRow` (a Tribal Chronicles row
+  and its quest chapter), `QuestGlobalVarRow`, `QuestCond`,
   `QuestContent` (`target`, the scrambled 7.2 `param_str`), `QuestExec`, `MainQuestType`,
   `PlayMode`, and `LogicType` with `eval`, official `evaluateLogicComb`.
 - `excel/quest_type.rs`: `QuestCondType`, `QuestContentType` and `QuestExecType`, every 7.2 name
@@ -296,7 +297,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `quest.rs`: `QuestTables` and its loader: `subs_of`, `accept_candidates`,
   `accept_candidates_of`, `post_quests` (official `findPostQuestSet`), `entrances_of` (official
   `findParentQuestEntrance`), `chapter_begun_by`, `chapter_ended_by`, the inference tables, and
-  the talk, giving, bargain, daily task, rand task, coop and personal line tables.
+  the talk, giving, bargain, daily task, rand task, coop, personal line and tribal chapter tables.
 - `server/chest_drop.rs`: `ChestDropRow` and `ChestDrops`, a drop tag overlay by tag and `minLevel`
   (`Server/ChestDrop.json` for chests, `Server/MonsterDropTag.json` for monsters), with `find` at
   the highest `minLevel` not above a level; optional, and a repeated tag and level or a tag not
