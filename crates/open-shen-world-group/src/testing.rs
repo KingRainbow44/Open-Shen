@@ -116,6 +116,7 @@ const TEST_PLUGIN: Plugin = Plugin {
                 arrival_point: |_, _, index| (index == 2).then_some((40, 41)),
             });
         });
+        r.on_event(record::<crate::challenge::ChallengeFinished>);
         r.on_event(record::<GroupTriggerFired>);
         r.on_event(record::<GroupMonstersCleared>);
         r.on_event(record::<GroupsReplaced>);
@@ -379,7 +380,7 @@ fn pack() -> ResourcePack {
     pack
 }
 
-/// Challenge rows by id: 1 timed kills with a record, then one per type the tests start.
+/// Challenge rows by id: 1 timed kills with a record, then one per type or flag the tests start.
 fn challenges() -> Vec<DungeonChallengeRow> {
     let row = |id, kind: &str| DungeonChallengeRow {
         id,
@@ -390,6 +391,8 @@ fn challenges() -> Vec<DungeonChallengeRow> {
     timed.record_type = "CHALLENGE_RECORD_TYPE_IN_TIME".to_owned();
     let mut settles = row(6, "CHALLENGE_KILL_COUNT");
     settles.is_settle_when_all_related_player_exit_sight_as_child = true;
+    let mut unsettled = row(14, "CHALLENGE_KILL_COUNT");
+    unsettled.is_success_when_not_settled = true;
     vec![
         timed,
         row(2, "CHALLENGE_KILL_COUNT"),
@@ -404,6 +407,7 @@ fn challenges() -> Vec<DungeonChallengeRow> {
         row(11, "CHALLENGE_KILL_COUNT_FROZEN_LESS"),
         row(12, "CHALLENGE_GUARD_HP"),
         row(13, "CHALLENGE_SURVIVE_IN_TIME"),
+        unsettled,
     ]
 }
 
