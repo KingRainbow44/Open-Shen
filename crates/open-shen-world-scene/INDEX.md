@@ -23,6 +23,17 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** walk toward a hilichurl camp while one patrols; the patrolling hilichurl
     appears where it walks and moving, not idle at its spawn (last motion).
 - `src/aoi/cell.rs`: `Cell`, `CellRect`, `cell_of` (official `posToCoordinate`).
+- `src/aoi/eye.rs`: Eye points (official `setEyePoint`, `clearEyePoint`, `notifyEyePointState`):
+  `EyePointSpec`, `EyeRegion`, `EyeStream`, `PlayerEyePoint`, `set_eye_point`,
+  `clear_eye_point`, `eye_point`; the view and load anchor follow the point, a view reset drops it.
+  - [ ] **In-game:** trigger a group script that sets a player eye point (a camera-led puzzle);
+    the camera moves to the point and the entities around it appear, and walking the avatar out
+    of the puzzle area returns the view to the avatar.
+- `src/aoi/group_vision.rs`: `GroupVisionType` on group members, the player's
+  `GroupVisionTypes` (own set, region sets, final set), the set, add, del and reset calls and
+  `holds_group_vision_type`.
+  - [ ] **In-game:** walk into a region with a `vision_type_list`, then a group with that vision
+    type appears; walking out hides it again.
 - `src/aoi/mod.rs`: Sight module list and re-exports.
 - `src/aoi/sight.rs`: `SceneSight` (a grid per vision level, or rooms), `Eye`, `Slot`,
   `Placement`, `candidates`.
@@ -40,12 +51,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     load before landing, and no disconnect happens.
   - [ ] **In-game:** in co-op, walk the two players 300 m apart; each still sees the other's
     avatar, while the monsters near the other player disappear.
-- `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see`.
+- `src/aoi/view.rs`: `PlayerView`, `ViewState`, `diff_views`, `Viewer`, `can_see` (a member's
+  group vision type first).
 - `src/aoi/vision.rs`: `VisionLevel`, `VisionSpec`, `VisionTable`, `Visibility`,
   `ActiveParentQuests`, `AoiError`.
-- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the scene and level 1
-  polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its resend on
-  change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`).
+- `src/area.rs`: `EnterWorldAreaReq` (official `enterArea`, `CurrentArea`, the city check, the scene
+  and level 1 polygon check behind `area_polygon_check`), the `SceneUnlockFacts` cached fact and its
+  resend on change, `world_scene_info_list` (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** log in with a fresh account and open the map; Teyvat's map opens, and a scene
     not yet unlocked (Enkanomiya) stays locked (`PlayerWorldSceneInfoListNotify`).
   - [ ] **In-game:** walk from Mondstadt into Liyue; the area name banner shows on crossing and the
@@ -183,8 +195,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/plugin.rs`: `PLUGIN`: world init, timers, handlers, player hooks, persist entries.
 - `src/proto.rs`: Generated `open_shen.world_scene` messages.
 - `src/scene.rs`: `SceneRoot`, `SceneStamp` (begin time and transaction), `SceneIndex`,
-  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene_of_kind` (inits
-  the scene's weather areas),
+  `SceneLayout(s)`, `SceneDummyPoints` and `dummy_point`, `get_or_spawn_scene` (kind from the
+  scene row) and `get_or_spawn_scene_of_kind` (inits the scene's weather areas),
   `despawn_scene` (runs the `despawning` hooks first, then drops a transient dungeon's tag ops),
   `players_in_scene`.
 - `src/tags.rs`: `TagOp`, `SceneTagOp`, `active_scene_tags`, `apply_tag_ops`, `record_tag_op`,

@@ -41,6 +41,8 @@ pub struct SceneSight {
     placed: HashMap<Entity, Placement>,
     always: Vec<Entity>,
     followers: HashMap<Entity, Vec<Entity>>,
+    /// Group members with a non-zero vision type; kept across a re-place, dropped on `remove`.
+    group_vision: HashMap<Entity, u32>,
 }
 
 #[derive(Debug)]
@@ -85,7 +87,17 @@ impl SceneSight {
             placed: HashMap::new(),
             always: Vec::new(),
             followers: HashMap::new(),
+            group_vision: HashMap::new(),
         }
+    }
+
+    pub(crate) fn set_group_vision_type(&mut self, entity: Entity, vision_type: u32) {
+        self.group_vision.insert(entity, vision_type);
+    }
+
+    /// 0 for an entity outside any vision type group.
+    pub fn group_vision_type(&self, entity: Entity) -> u32 {
+        self.group_vision.get(&entity).copied().unwrap_or_default()
     }
 
     /// Re-places an entity already placed, so a visibility change is one call.
@@ -108,6 +120,7 @@ impl SceneSight {
 
     /// Leaving the scene: the entity's room is forgotten too.
     pub fn remove(&mut self, entity: Entity) -> Option<Placement> {
+        self.group_vision.remove(&entity);
         if let SightIndex::Room { room_of, .. } = &mut self.index {
             room_of.remove(&entity);
         }
