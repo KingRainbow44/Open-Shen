@@ -35,6 +35,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
+use crate::excel::matching::{MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
     MonsterMultiPlayerRow, MonsterRow,
@@ -46,8 +47,8 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow, TriggerRow, WeatherRow,
-    WorldAreaRow, WorldAreaType, WorldLevelRow,
+    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow,
+    TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -174,6 +175,8 @@ const LEVEL_TAG_GROUPS_EXCEL: &str = "ExcelBinOutput/LevelTagGroupsExcelConfigDa
 const WEATHER_EXCEL: &str = "ExcelBinOutput/WeatherExcelConfigData.json";
 const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
+const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
+const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
 const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -186,6 +189,8 @@ const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
+const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
+const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -340,6 +345,9 @@ pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
     pub dungeons: Table<DungeonRow>,
     pub passes: Table<DungeonPassRow>,
+    /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
+    pub matches: Table<MatchRow>,
+    pub mp_play_matches: Table<MpPlayMatchRow>,
 }
 
 #[derive(Debug, Default)]
@@ -399,6 +407,9 @@ pub struct SceneTables {
     pub weather_areas: HashMap<SceneId, WeatherAreaShapes>,
     /// Empty when the pack has no `Scripts/Scene`.
     pub environment_zones: HashMap<SceneId, EnvironmentZones>,
+    pub team_resonances: Table<TeamResonanceRow>,
+    /// Keyed by the member's avatar id.
+    pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -973,6 +984,8 @@ impl DungeonTables {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dungeons: load.read_table(DUNGEON_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
+            matches: load.read_table(MATCH_EXCEL),
+            mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
         };
         load.finish(tables)
     }
@@ -982,6 +995,8 @@ impl DungeonTables {
             self.challenges.len(),
             self.dungeons.len(),
             self.passes.len(),
+            self.matches.len(),
+            self.mp_play_matches.len(),
         ]
     }
 }
@@ -1002,6 +1017,8 @@ impl SceneTables {
         let triggers = load.read_table(TRIGGER_EXCEL);
         let weathers = load.read_table(WEATHER_EXCEL);
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
+        let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
+        let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1054,6 +1071,8 @@ impl SceneTables {
             routes,
             weather_areas,
             environment_zones,
+            team_resonances,
+            hexenzirkel_topics,
         })
     }
 
@@ -1091,6 +1110,8 @@ impl SceneTables {
             self.routes.len(),
             weather_areas,
             zones,
+            self.team_resonances.len(),
+            self.hexenzirkel_topics.len(),
         ]
     }
 }

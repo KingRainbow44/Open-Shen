@@ -1,11 +1,11 @@
-//! The world chat channel's system lines: a player entering or leaving the co-op world.
+//! The world chat channel's notify, and its enter and leave lines.
 
 use open_shen_ecs::prelude::{WallClock, World};
 use open_shen_proto::game::{ChatInfo, PlayerChatNotify, chat_info};
 use open_shen_types::Uid;
 
 /// Official `CHANNEL_TEAM`, the channel every player of a world is in.
-const WORLD_CHANNEL: u32 = 0;
+pub(super) const WORLD_CHANNEL: u32 = 0;
 
 /// Official `ChatInfo.SystemHintType`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,18 +25,26 @@ impl Hint {
 
 /// Official `notifyEnterWorldChatChannel` and `notifyLeaveWorldChatChannel` line for `uid`.
 pub(super) fn hint(world: &World, uid: Uid, hint: Hint) -> PlayerChatNotify {
-    let now = world.resource::<WallClock>().now().as_secs();
     let system_hint = chat_info::SystemHint {
         r#type: hint.code(),
         ..chat_info::SystemHint::default()
     };
     let chat_info = ChatInfo {
         uid: uid.0,
-        time: u32::try_from(now).unwrap_or(u32::MAX),
+        time: now(world),
         content: Some(chat_info::Content::SystemHint(system_hint)),
         ..ChatInfo::default()
     };
+    world_line(chat_info)
+}
 
+/// The world clock in the seconds a `ChatInfo.time` carries.
+pub(super) fn now(world: &World) -> u32 {
+    let now = world.resource::<WallClock>().now().as_secs();
+    u32::try_from(now).unwrap_or(u32::MAX)
+}
+
+pub(super) fn world_line(chat_info: ChatInfo) -> PlayerChatNotify {
     PlayerChatNotify {
         chat_info: Some(chat_info),
         channel_id: WORLD_CHANNEL,

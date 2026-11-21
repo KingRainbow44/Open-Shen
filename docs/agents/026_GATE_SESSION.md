@@ -1164,3 +1164,12 @@ game plans; the proto operations run through stdin or `R.gate.{id}.proto.*`):
   gate's rate checks run on a freshly started gate, as the warn is throttled per process (1st,
   2nd, 4th and so on). The limits paragraph gives the peak frame rate its real purpose, and the
   branch's first Progress stamps are local time.
+- [11-20-2026] (19:53:13) `fix/gate-combat-invoke-sequence`: step 2's head no longer only echoes.
+  A frame answering a request still echoes its seq; every other frame takes the session's next
+  pushed seq, counted per receiving session from 1, and a pushed `CombatInvocationsNotify` also
+  carries that value as its body `client_sequence_id`. This differs from official 3.4, whose
+  `GateserverSession::sendPacket` copies the seq of the client packet being handled onto every
+  packet sent while handling it, so other pushes go out at 0. The 7.2 client drops a combat or
+  move sync task whose seq is 0 and orders a remote entity's tasks by it, so the per-receiver
+  counter is a 7.2 client requirement, verified in game both ways. Step 3's debug lines log the
+  head seq used. Details and tests are in 039's progress entry of the same date.

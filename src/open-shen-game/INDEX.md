@@ -51,9 +51,11 @@ The game server: world tasks, login and save, offline operations.
   `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup and the region partition (`mod.rs`), the co-op directory publish (`mp.rs`:
-  each player's `MpListingBin` at login, on change and every 60 s, unlisted without co-op
-  unlocked or alone in a dungeon, each world's publishes in order, removed by a non-transfer
-  leave), the mail executors, durable
+  each owner's `MpListingBin` at login, on change and every 60 s while official
+  `checkMpSceneEnterable` passes as built, held unrefreshed on `NO_ENTER` whatever fails after,
+  unlisted on any other failure (1215 only when bound for another owner's world), each world's
+  publishes in order, removed by any leave), the mail
+  executors, durable
   append and offline op relay
   (`mail.rs`), the mailbox executors (`mailbox.rs`), the `push.mail`, `mail.global` and
   `push.social` subscriptions (`push.rs`), and with `feature-social` the `SocialCall` executor,
@@ -71,6 +73,12 @@ The game server: world tasks, login and save, offline operations.
     the badge shows without a relog and the mailbox lists it.
   - [ ] **In-game:** waits on 035's global mail command. With two players online, on two game
     servers if the region has them, send a global mail; both mailboxes list it without a relog.
+  - [ ] **In-game:** A and B enter freely; B joins A's world; client C's co-op list shows A with
+    two players and never B, and a uid search for B answers that the player is not online.
+  - [ ] **In-game:** A logs in with "no entry" set; B's co-op list and a uid search for A find
+    nothing; once A switches to "enter freely", B's next refresh shows A.
+  - [ ] **In-game:** A, listed and entering freely, takes three guests; client E's co-op list no
+    longer shows A, and shows it again after one guest leaves.
 - `src/preset.rs`: `WorldPreset` (`[game.world]` with its gather, drop and interact log sections,
   `[game.groups]`, `[game.ability]`, `[game.audit]`, `[game.daily]`, `[game.combat]`,
   `[game.dungeon]` as world-dungeon's `DungeonConfig`,

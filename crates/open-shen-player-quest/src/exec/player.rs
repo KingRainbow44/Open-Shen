@@ -5,12 +5,13 @@ use open_shen_player_core::avatar;
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
-use open_shen_player_core::scene_progress::{self, PointVisibility};
+use open_shen_player_core::scene_progress::{self, ForceState, PointVisibility};
 use open_shen_resources::QuestExec;
 use open_shen_types::{ElementType, PointId, Retcode, SceneId};
 
 use super::{ExecCx, ExecError, ExecParams};
 use crate::intent::{ChangeAvatarElement, LockGameTime, LockWeather, QuestLock};
+use crate::tables;
 
 /// Official `unlockPoint` over the list: the first point that cannot unlock ends it.
 pub(super) fn unlock_point(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
@@ -82,6 +83,70 @@ pub(super) fn change_avatar_elemet(cx: &mut ExecCx, exec: &QuestExec) -> Result<
         .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
     request(cx.world, ChangeAvatarElement { uid: cx.uid, plan });
     Ok(())
+}
+
+pub(super) fn lock_force(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    set_forces(cx, exec, ForceState::Locked)
+}
+
+pub(super) fn unlock_force(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    set_forces(cx, exec, ForceState::Unlocked)
+}
+
+/// Official `lockForce` and `unlockForce`: `params[1]` a `,` list, never refused past the params.
+fn set_forces(cx: &mut ExecCx, exec: &QuestExec, state: ForceState) -> Result<(), ExecError> {
+    let params = ExecParams::of(exec);
+    let scene = SceneId(params.u32(0)?);
+    let forces = params.list(1, &[','])?;
+
+    scene_progress::set_forces(cx.world, cx.player, scene, &forces, state);
+    Ok(())
+}
+
+pub(super) fn lock_player_world_scene(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let scene = SceneId(ExecParams::of(exec).u32(0)?);
+
+    if !scene_progress::lock_scene(cx.world, cx.player, scene) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+    Ok(())
+}
+
+pub(super) fn unlock_player_world_scene(
+    cx: &mut ExecCx,
+    exec: &QuestExec,
+) -> Result<(), ExecError> {
+    let scene = SceneId(ExecParams::of(exec).u32(0)?);
+
+    if !scene_progress::unlock_scene(cx.world, cx.player, scene) {
+        return Err(ExecError::Refused(Retcode::FAIL));
+    }
+    Ok(())
+}
+
+/// Official `CHANGE_SKILL_DEPOT`: `params[0]` indexes the current avatar's `candSkillDepotIds`.
+pub(super) fn change_skill_depot(cx: &mut ExecCx, exec: &QuestExec) -> Result<(), ExecError> {
+    let index = ExecParams::of(exec).u32(0)?;
+    let element =
+        candidate_element(cx.world, cx.player, index).ok_or(ExecError::Refused(Retcode::FAIL))?;
+
+    let plan = avatar::check_change_element_to(cx.world, cx.player, element)
+        .map_err(|retcode| ExecError::Refused(Retcode(retcode.0)))?;
+    request(cx.world, ChangeAvatarElement { uid: cx.uid, plan });
+    Ok(())
+}
+
+/// The energy element of the current avatar's candidate depot at `index`.
+fn candidate_element(world: &World, player: Entity, index: u32) -> Option<ElementType> {
+    let current = world.get::<ActiveTeam>(player)?.current;
+    let avatar_id = world.get::<Avatar>(current)?.avatar_id;
+    let data = tables(world);
+    let avatars = data.avatar();
+
+    let row = avatars.avatars.get(avatar_id)?;
+    let depot = *row.cand_skill_depot_ids.get(usize::try_from(index).ok()?)?;
+    let energy = avatars.skill_depots.get(depot)?.energy_skill;
+    Some(avatars.skills.get(energy)?.cost_elem_type)
 }
 
 /// Official `unlockArea` over the list tries every area.
@@ -286,6 +351,84 @@ mod tests {
         assert_eq!(hidden.len(), 1);
         assert_eq!(hidden[0].hide_point_list, [404]);
         assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    fn forces(harness: &Harness) -> Vec<u32> {
+        scene_progress::scene_points(&harness.world, harness.player, SceneId(3))
+            .map(|points| points.forces.iter().copied().collect())
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn lock_and_unlock_force_move_each_listed_force() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, unlock_force, &["3", "1,2"]).unwrap();
+        let unlocked = forces(&harness);
+        run_exec(&mut harness, QUEST, MAIN, lock_force, &["3", "2,7"]).unwrap();
+        let missing = run_exec(&mut harness, QUEST, MAIN, lock_force, &["3"]);
+
+        assert_eq!(unlocked, [1, 2]);
+        assert_eq!(forces(&harness), [1]);
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 1 })));
+    }
+
+    #[test]
+    fn the_player_world_scene_execs_refuse_what_cannot_lock() {
+        let mut harness = Harness::new();
+
+        run_exec(&mut harness, QUEST, MAIN, unlock_player_world_scene, &["3"]).unwrap();
+        let main = run_exec(&mut harness, QUEST, MAIN, lock_player_world_scene, &["3"]);
+        let room = run_exec(
+            &mut harness,
+            QUEST,
+            MAIN,
+            unlock_player_world_scene,
+            &["1080"],
+        );
+        let missing = run_exec(&mut harness, QUEST, MAIN, lock_player_world_scene, &[]);
+
+        let points = scene_progress::scene_points(&harness.world, harness.player, SceneId(3));
+        assert!(points.is_some_and(|points| points.unlocked));
+        assert!(matches!(main, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(room, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
+    }
+
+    #[test]
+    fn change_skill_depot_picks_the_candidate_at_the_index() {
+        let mut harness = Harness::new();
+        let avatar = harness
+            .world
+            .spawn((
+                Avatar {
+                    avatar_id: TRAVELER,
+                },
+                AvatarDepots {
+                    current: COMMON_DEPOT,
+                    depots: BTreeMap::new(),
+                },
+            ))
+            .id();
+        let team = ActiveTeam {
+            avatars: vec![avatar],
+            current: avatar,
+        };
+        harness.world.entity_mut(harness.player).insert(team);
+
+        run_exec(&mut harness, QUEST, MAIN, change_skill_depot, &["1"]).unwrap();
+        let past = run_exec(&mut harness, QUEST, MAIN, change_skill_depot, &["2"]);
+        let missing = run_exec(&mut harness, QUEST, MAIN, change_skill_depot, &[]);
+
+        let plan =
+            avatar::check_change_element_to(&harness.world, harness.player, ElementType::Wind);
+        let change = ChangeAvatarElement {
+            uid: UID,
+            plan: plan.unwrap(),
+        };
+        assert_eq!(harness.intents(), [format!("{change:?}")]);
+        assert!(matches!(past, Err(ExecError::Refused(Retcode::FAIL))));
+        assert!(matches!(missing, Err(ExecError::MissingParam { index: 0 })));
     }
 
     #[test]

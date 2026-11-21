@@ -12,7 +12,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   or one-folder layout, `MAX_ENTRY_BYTES` capped reads and the `MAX_PACK_BYTES` total.
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`), `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables`, `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `TowerTables` with the checked schedule override) with their loaders, which collect every error of the area;
   `MonsterTables::creature_describe_id` (official `getCreatureDescribeId`).
 - `binout/ability.rs`: `AbilityTables` (the ability area: configs, avatar and monster configs by
@@ -145,6 +145,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   (`BuffExcelConfigData`: `ServerBuffType`, time, group, persistent, leave scene,
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
+- `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
+  their 3.4 names, the 7.2 scrambled keys as aliases, and `confirmTime`) and `MpPlayMatchRow`
+  (`maxPlayers`).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and
@@ -166,8 +169,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findDropId`.
 - `excel/reward.rs`: `RewardRow`, `RewardExcelConfigData`'s item list without its padding, with
   the exp and currency columns (`playerExp`, `scoin`, `hcoin` and the rest) folded in as items.
-- `excel/scene.rs`: `SceneRow` with type, subtype and `is_transient_dungeon`, `WorldAreaRow` and
-  `WorldAreaType`, `MapAreaRow` and `MapAreaState`,
+- `excel/scene.rs`: `SceneRow` with type, subtype, `isAllowMapMarkPoint` and
+  `is_transient_dungeon`, `WorldAreaRow` and `WorldAreaType`, `MapAreaRow` and `MapAreaState`,
+  `TeamResonanceRow` with `min_counts` and `TeamResonanceCond`, `HexenzirkelTopicRow` keyed by
+  avatar id,
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
   `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.

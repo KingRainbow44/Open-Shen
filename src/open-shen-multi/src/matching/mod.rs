@@ -19,7 +19,7 @@ use tokio::task::JoinSet;
 use tracing::debug;
 
 use crate::config::MultiConfig;
-use crate::limits::DungeonPlayers;
+use crate::limits::MatchSizes;
 use crate::service::{Fail, MultiService, serve_rpc, serve_topic_in_order};
 use service::MatchService;
 
@@ -55,7 +55,7 @@ enum Command {
 pub(crate) async fn start(
     broker: &Broker,
     config: &MultiConfig,
-    dungeon_players: DungeonPlayers,
+    match_sizes: MatchSizes,
     tasks: &mut Tasks,
 ) -> Result<mpsc::Sender<Vec<Uid>>, BrokerError> {
     let (commands, inbox) = mpsc::channel(QUEUE);
@@ -147,7 +147,7 @@ pub(crate) async fn start(
     };
     serve_rpc(broker, &multi::MATCH_UNIT_SYNC, tag, &limit, tasks, sync).await?;
 
-    let service = MatchService::new(broker.clone(), config.r#match.clone(), dungeon_players);
+    let service = MatchService::new(broker.clone(), config.r#match.clone(), match_sizes);
     tasks.spawn(async move {
         serve(service, inbox, offline_inbox).await;
         tag
@@ -238,7 +238,7 @@ mod tests {
         start(
             &multi,
             &MultiConfig::default(),
-            DungeonPlayers::default(),
+            MatchSizes::default(),
             &mut tasks,
         )
         .await

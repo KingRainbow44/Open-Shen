@@ -145,9 +145,13 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
 - `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
-  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify.
+  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+  `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
+  `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
     the new costume on that avatar at once, without a relog.
+  - [ ] **In-game:** with a team of four holding one Pyro avatar, swap a second Pyro in, then
+    out; the Pyro resonance shows at once and goes at once, without another team change.
 - `src/invoke.rs`: `CombatInvocationsNotify` handler, `CombatInvokeRoutes`, `official_forward`
   (the authority table), `controls`, `recipients`, `forward_rule`, `plan_forwards`,
   `group_receivers`; a golden test that a 7.2 hit's unknown fields echo back byte for byte.
@@ -205,7 +209,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
 - `src/team/entities.rs`: `TeamEntity`, `MpLevelEntity` and their spawns.
 - `src/team/mod.rs`: `OnField`, `CurrentAvatar`, `current_avatar`, `on_field`,
   `allowed_avatars`, `field_avatars`, `sync_scene_team` (switches and member changes),
-  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left).
+  `grown_field` and `grow_field` (a field cut for co-op grows back once a player has left),
+  `resized_field` and `resize_fields` (every other field in the scene cut to the player count on
+  an entry).
   - [ ] **In-game:** switch characters with the number keys ten times quickly; each switch shows
     the swap effect and the party bar highlights the new character every time.
   - [ ] **In-game:** change the party in the party setup screen; the field avatar becomes the
@@ -218,6 +224,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** in co-op, the host changes the party in the party setup screen so a different
     character leads; on the guest's client the host's old avatar disappears and the new lead
     stands in its place.
+  - [x] **In-game:** with B alone in its still-multiplayer world after a guest left, A joins
+    again; B's party bar drops to two avatars at A's arrival.
 - `src/team/notify.rs`: `SceneTeamUpdateNotify` (`is_in_mp` and the avatar infos while a guest
   is in the world or its host is away, official `SceneTeam::isInMpMode`),
   `PlayerEnterSceneInfoNotify`, and the per-receiver `SyncTeamEntityNotify` builders.

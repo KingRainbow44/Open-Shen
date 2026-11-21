@@ -1,12 +1,121 @@
 use std::collections::BTreeMap;
 
+use bevy_ecs::query::QueryState;
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::{AvatarDataNotify, AvatarTeam};
+use open_shen_proto::game::{AvatarDataNotify, AvatarTeam, Retcode};
 use open_shen_types::Guid;
 use tracing::warn;
 
-use super::{TeamId, TeamPreset, TeamRules, Teams};
+use super::facts::WorldFacts;
+use super::presets::{check_can_take_field, check_change_current};
+use super::{TeamId, TeamPreset, TeamRules, Teams, lock};
 use crate::avatar;
+
+/// Which list `ActiveTeam` shows, in priority order from the last.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeamMode {
+    Preset(TeamId),
+    Mp,
+    QuestLock,
+}
+
+/// Official keeps no co-op team, only the scene team share `ChangeMpTeamAvatarReq` writes.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct MpTeam {
+    pub(crate) avatars: Vec<Guid>,
+    pub(crate) lead: Guid,
+}
+
+pub fn mode(world: &World, player: Entity) -> TeamMode {
+    if lock::is_locked(world, player) {
+        return TeamMode::QuestLock;
+    }
+    if WorldFacts::of(world, player).in_mp() {
+        return TeamMode::Mp;
+    }
+
+    let current = world
+        .get::<Teams>(player)
+        .map_or(TeamId::FIRST, |teams| teams.current);
+    TeamMode::Preset(current)
+}
+
+/// Official `onChangeMpTeamAvatarReq` past its scene checks; `allowed` is the player's share.
+pub fn set_mp_team(
+    world: &mut World,
+    player: Entity,
+    guids: &[Guid],
+    current: Guid,
+    allowed: usize,
+    alive: impl Fn(Entity) -> bool,
+) -> Result<(), Retcode> {
+    if !WorldFacts::of(world, player).in_mp() {
+        return Err(Retcode::FAIL);
+    }
+    let team_size = world.resource::<TeamRules>().team_size;
+    if guids.len() > allowed.min(team_size) {
+        return Err(Retcode::FAIL);
+    }
+    if !guids.contains(&current) {
+        return Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM);
+    }
+    check_can_take_field(world, player, guids, &alive)?;
+    check_change_current(world, player, current, &alive)?;
+
+    let team = MpTeam {
+        avatars: guids.to_vec(),
+        lead: current,
+    };
+    world.entity_mut(player).insert(team);
+    write_active(world, player);
+    Ok(())
+}
+
+/// React schedule, `Phase::Player`: co-op starts on the selected team and leaving drops it.
+pub(crate) fn follow_world_facts(
+    world: &mut World,
+    players: &mut QueryState<Entity, Changed<WorldFacts>>,
+) {
+    let changed: Vec<Entity> = players.iter(world).collect();
+    for player in changed {
+        let in_mp = WorldFacts::of(world, player).in_mp();
+        if !in_mp {
+            world.entity_mut(player).remove::<MpTeam>();
+        } else if world.get::<MpTeam>(player).is_none()
+            && let Some(team) = preset_snapshot(world, player)
+        {
+            world.entity_mut(player).insert(team);
+        }
+
+        write_active(world, player);
+    }
+}
+
+/// Official mp mode skips the sync only in `setUpAvatarTeam` and `onChooseCurAvatarTeamReq`.
+fn preset_snapshot(world: &World, player: Entity) -> Option<MpTeam> {
+    let preset = current_preset(world, player)?;
+    let avatars: Vec<Guid> = with_trials(world, player, &preset)
+        .into_iter()
+        .filter_map(|avatar| world.get::<ObjectGuid>(avatar).map(|guid| guid.0))
+        .collect();
+    let lead = preset
+        .last_current
+        .filter(|guid| avatars.contains(guid))
+        .or_else(|| avatars.first().copied())?;
+
+    Some(MpTeam { avatars, lead })
+}
+
+pub(super) fn current_preset(world: &World, player: Entity) -> Option<TeamPreset> {
+    let teams = world.get::<Teams>(player)?;
+    Some(
+        teams
+            .presets
+            .get(&teams.current)
+            .cloned()
+            .unwrap_or_default(),
+    )
+}
 
 /// The field team, empty before the born avatar exists.
 pub fn active_avatars(world: &World, player: Entity) -> Vec<Entity> {
@@ -53,35 +162,39 @@ fn shown_guids(world: &World, player: Entity, guids: &[Guid]) -> Vec<u64> {
         .collect()
 }
 
-/// Official `getAvatarTeamWithTempAvatar`: the preset less stood-in avatars, then the trials.
+/// The mode's list led by its lead, else the preset's `last_current`, else its first avatar.
 pub(crate) fn write_active(world: &mut World, player: Entity) {
-    let Some(teams) = world.get::<Teams>(player) else {
+    let Some(preset) = current_preset(world, player) else {
         return;
     };
-    let preset = teams
-        .presets
-        .get(&teams.current)
-        .cloned()
-        .unwrap_or_default();
-    let trials = avatar::trial::trial_avatars(world, player);
-    let avatar_id = |avatar: Entity| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
-    let stood_in: Vec<_> = trials
-        .iter()
-        .filter_map(|(_, trial)| avatar_id(*trial))
-        .collect();
-    let avatars: Vec<Entity> = preset
-        .avatars
-        .iter()
-        .filter_map(|guid| avatar::by_guid(world, player, *guid))
-        .filter(|avatar| avatar_id(*avatar).is_none_or(|id| !stood_in.contains(&id)))
-        .chain(trials.iter().map(|(_, trial)| *trial))
-        .collect();
-    let current = preset
-        .last_current
-        .and_then(|guid| avatar::by_guid_with_trials(world, player, guid))
-        .filter(|avatar| avatars.contains(avatar))
+
+    let (listed, lead) = match mode(world, player) {
+        TeamMode::QuestLock => {
+            let lock = world.get::<lock::QuestTeamLock>(player);
+            let guids = lock.map_or(&[][..], |lock| &lock.guids);
+            (resolve(world, player, guids), lock.map(|lock| lock.lead))
+        }
+        TeamMode::Mp => {
+            let shared = world.get::<MpTeam>(player);
+            let guids = shared.map_or(&[][..], |team| &team.avatars);
+            (resolve(world, player, guids), shared.map(|team| team.lead))
+        }
+        TeamMode::Preset(_) => (with_trials(world, player, &preset), preset.last_current),
+    };
+    // Official `delTrialAvatar` falls back to the preset once the lock team's trials are gone.
+    let avatars = if listed.is_empty() {
+        with_trials(world, player, &preset)
+    } else {
+        listed
+    };
+    let current = [lead, preset.last_current]
+        .into_iter()
+        .flatten()
+        .filter_map(|guid| avatar::by_guid_with_trials(world, player, guid))
+        .find(|avatar| avatars.contains(avatar))
         .or_else(|| avatars.first().copied());
     let active = current.map(|current| ActiveTeam { avatars, current });
+
     let mut entity = world.entity_mut(player);
     match active {
         Some(active) if entity.get::<ActiveTeam>() != Some(&active) => {
@@ -92,6 +205,30 @@ pub(crate) fn write_active(world: &mut World, player: Entity) {
         }
         _ => {}
     }
+}
+
+fn resolve(world: &World, player: Entity, guids: &[Guid]) -> Vec<Entity> {
+    guids
+        .iter()
+        .filter_map(|guid| avatar::by_guid_with_trials(world, player, *guid))
+        .collect()
+}
+
+/// Official `getAvatarTeamWithTempAvatar`: the preset less stood-in avatars, then the trials.
+pub(super) fn with_trials(world: &World, player: Entity, preset: &TeamPreset) -> Vec<Entity> {
+    let trials = avatar::trial::trial_avatars(world, player);
+    let avatar_id = |avatar: Entity| world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+    let stood_in: Vec<_> = trials
+        .iter()
+        .filter_map(|(_, trial)| avatar_id(*trial))
+        .collect();
+    preset
+        .avatars
+        .iter()
+        .filter_map(|guid| avatar::by_guid(world, player, *guid))
+        .filter(|avatar| avatar_id(*avatar).is_none_or(|id| !stood_in.contains(&id)))
+        .chain(trials.iter().map(|(_, trial)| *trial))
+        .collect()
 }
 
 /// Official `delTrialAvatar`'s replacement: a lead in `gone` hands `last_current` to the new lead.
@@ -122,6 +259,36 @@ pub(crate) fn write_active_without(world: &mut World, player: Entity, gone: &[Gu
     }
 }
 
+/// Official `changeCurAvatar`: the lock or co-op lead, and the preset's when it lists `guid`.
+pub(super) fn set_lead(world: &mut World, player: Entity, guid: Guid) {
+    match mode(world, player) {
+        TeamMode::QuestLock => {
+            if let Some(mut lock) = world.get_mut::<lock::QuestTeamLock>(player) {
+                lock.lead = guid;
+            }
+        }
+        TeamMode::Mp => {
+            if let Some(mut team) = world.get_mut::<MpTeam>(player) {
+                team.lead = guid;
+            }
+            return;
+        }
+        TeamMode::Preset(_) => {}
+    }
+
+    let listed = current_preset(world, player).is_some_and(|preset| preset.avatars.contains(&guid))
+        || avatar::trial::by_guid(world, player, guid).is_some();
+    if !listed {
+        return;
+    }
+    if let Some(mut teams) = world.get_mut::<Teams>(player) {
+        let current = teams.current;
+        if let Some(preset) = teams.presets.get_mut(&current) {
+            preset.last_current = Some(guid);
+        }
+    }
+}
+
 /// Official `syncCurAvatarTeamToSceneTeam` targeting `guid`: it leads the selected team.
 pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
     let Some(mut teams) = world.get_mut::<Teams>(player) else {
@@ -130,6 +297,15 @@ pub(crate) fn lead_with(world: &mut World, player: Entity, guid: Guid) {
     let current = teams.current;
     if let Some(preset) = teams.presets.get_mut(&current) {
         preset.last_current = Some(guid);
+    }
+
+    // Official syncs in co-op too, so the selected team and its trials replace the co-op team.
+    if mode(world, player) == TeamMode::Mp
+        && let Some(team) = preset_snapshot(world, player)
+        && team.avatars.contains(&guid)
+    {
+        let led = MpTeam { lead: guid, ..team };
+        world.entity_mut(player).insert(led);
     }
     write_active(world, player);
 }
@@ -229,11 +405,13 @@ fn is_avatar_of(world: &World, player: Entity, guid: Guid) -> bool {
 mod tests {
     use open_shen_proto::game::ActionReasonType;
 
-    use open_shen_types::AvatarId;
+    use open_shen_types::{AvatarId, MainQuestId, QuestId};
 
     use super::*;
+    use crate::avatar::trial::{GrantMode, TrialGrant, grant};
     use crate::avatar::{self, AddNotify, by_id, obtain};
-    use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, UID};
+    use crate::basic::testing::{AETHER, Harness, LUMINE, NOW, OTHER_AVATAR, TRIAL, UID};
+    use crate::team::set_up_team;
     use crate::team::tests::born;
 
     fn changed_active_team(world: &World, player: Entity) -> bool {
@@ -449,5 +627,186 @@ mod tests {
         write_active(&mut harness.world, player);
         assert!(harness.world.get::<ActiveTeam>(player).is_none());
         assert!(active_avatars(&harness.world, player).is_empty());
+    }
+
+    fn co_op(harness: &mut Harness) {
+        let facts = WorldFacts {
+            players: 2,
+            ..WorldFacts::default()
+        };
+        harness.world.entity_mut(harness.player).insert(facts);
+    }
+
+    fn party(harness: &mut Harness) -> [Guid; 3] {
+        let traveler = born(harness);
+        let other = obtain_into_first_team(harness, OTHER_AVATAR);
+        let lumine = obtain_into_first_team(harness, LUMINE);
+        harness.sent();
+        [traveler, other, lumine]
+    }
+
+    #[test]
+    fn the_co_op_team_applies_only_in_co_op() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        let alone = set_mp_team(&mut harness.world, player, &[lumine], lumine, 4, |_| true);
+
+        co_op(&mut harness);
+        set_mp_team(
+            &mut harness.world,
+            player,
+            &[lumine, traveler],
+            lumine,
+            2,
+            |_| true,
+        )
+        .unwrap();
+
+        assert_eq!(alone, Err(Retcode::FAIL));
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        let lumine_entity = by_id(&harness.world, player, LUMINE).unwrap();
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars, [lumine_entity, aether]);
+        assert_eq!(active.current, lumine_entity);
+    }
+
+    #[test]
+    fn a_co_op_team_past_the_share_is_refused() {
+        let mut harness = Harness::spawned();
+        let [traveler, other, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        let world = &mut harness.world;
+
+        let past_share = set_mp_team(world, player, &[traveler, other], traveler, 1, |_| true);
+        let unlisted = set_mp_team(world, player, &[traveler], lumine, 2, |_| true);
+        let repeated = set_mp_team(world, player, &[traveler, traveler], traveler, 2, |_| true);
+
+        assert_eq!(past_share, Err(Retcode::FAIL));
+        assert_eq!(unlisted, Err(Retcode::AVATAR_NOT_EXIST_IN_TEAM));
+        assert_eq!(repeated, Err(Retcode::DUPLICATE_AVATAR));
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+    }
+
+    #[test]
+    fn setting_up_the_current_team_in_co_op_leaves_the_field_alone() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, _] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        harness.settle();
+        let before = harness.world.get::<ActiveTeam>(player).cloned();
+
+        let world = &mut harness.world;
+        set_up_team(world, player, TeamId::FIRST, &[traveler], traveler, |_| {
+            true
+        })
+        .unwrap();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::Mp);
+        assert_eq!(harness.world.get::<ActiveTeam>(player).cloned(), before);
+        assert_eq!(before.map(|team| team.avatars.len()), Some(3));
+    }
+
+    #[test]
+    fn switching_in_co_op_leaves_the_preset_lead_alone() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        harness.settle();
+
+        crate::team::change_avatar(&mut harness.world, player, traveler, |_| true).unwrap();
+
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        assert_eq!(
+            harness.world.get::<ActiveTeam>(player).unwrap().current,
+            aether
+        );
+        let teams = harness.world.get::<Teams>(player).unwrap();
+        assert_eq!(teams.presets[&TeamId::FIRST].last_current, Some(lumine));
+    }
+
+    #[test]
+    fn leaving_co_op_drops_the_co_op_team() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        let in_co_op = active_avatars(&harness.world, player).len();
+
+        harness
+            .world
+            .entity_mut(player)
+            .insert(WorldFacts::default());
+        harness.settle();
+
+        assert_eq!(in_co_op, 1);
+        assert!(harness.world.get::<MpTeam>(player).is_none());
+        assert_eq!(active_avatars(&harness.world, player).len(), 3);
+        assert_eq!(
+            mode(&harness.world, player),
+            TeamMode::Preset(TeamId::FIRST)
+        );
+    }
+
+    #[test]
+    fn a_quest_lock_wins_over_the_co_op_team() {
+        let mut harness = Harness::spawned();
+        let [traveler, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+
+        lock::lock_guids(&mut harness.world, player, &[traveler]).unwrap();
+
+        assert_eq!(mode(&harness.world, player), TeamMode::QuestLock);
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        assert_eq!(active_avatars(&harness.world, player), [aether]);
+    }
+
+    #[test]
+    fn unlocking_in_co_op_fields_the_selected_team_led_by_the_unlock_pick() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        lock::lock_guids(&mut harness.world, player, &[lumine]).unwrap();
+
+        lock::unlock(&mut harness.world, player);
+
+        let shared = harness.world.get::<MpTeam>(player).unwrap();
+        assert!(shared.avatars.contains(&shared.lead));
+        let aether = by_id(&harness.world, player, AETHER).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert_eq!(active.avatars.len(), 3);
+        assert_eq!(active.current, aether);
+    }
+
+    #[test]
+    fn a_trial_granted_in_co_op_joins_the_field_and_leads() {
+        let mut harness = Harness::spawned();
+        let [_, _, lumine] = party(&mut harness);
+        let player = harness.player;
+        co_op(&mut harness);
+        set_mp_team(&mut harness.world, player, &[lumine], lumine, 1, |_| true).unwrap();
+        let quest = TrialGrant::Quest {
+            main: MainQuestId(306),
+            quest: QuestId(30602),
+        };
+
+        let world = &mut harness.world;
+        let trial = grant(world, player, TRIAL, quest, GrantMode::Compare)
+            .unwrap()
+            .unwrap();
+
+        let trial = avatar::trial::by_guid(&harness.world, player, trial).unwrap();
+        let active = harness.world.get::<ActiveTeam>(player).unwrap();
+        assert!(active.avatars.contains(&trial));
+        assert_eq!(active.current, trial);
     }
 }

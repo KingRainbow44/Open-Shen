@@ -8,6 +8,7 @@ use crate::basic::open_state::OpenStateId;
 use crate::basic::props::PlayerProp;
 use crate::equip::EquipSlot;
 use crate::item::ObtainedItem;
+use crate::scene_progress::ForceState;
 
 /// Every player-core module publishes this one event; subscribers match on `kind`.
 #[derive(Clone, Debug)]
@@ -119,6 +120,18 @@ pub enum PlayerEventKind {
     AreaUnlocked {
         scene_id: SceneId,
         area_id: u32,
+    },
+    SceneUnlocked {
+        scene_id: SceneId,
+    },
+    SceneLocked {
+        scene_id: SceneId,
+    },
+    /// Once per force whose state moved.
+    ForceChanged {
+        scene_id: SceneId,
+        force_id: u32,
+        state: ForceState,
     },
 }
 

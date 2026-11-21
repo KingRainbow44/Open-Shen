@@ -39,7 +39,7 @@ game's chat commands talk through.
     the client allows a longer line, `CHAT_TEXT_MAX_CHARS` is the wrong slot of the const row.
   - [ ] **In-game:** send the server contact a line holding an emoji from the system keyboard;
     the send fails with the client's unsupported-content message and no command runs.
-  - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, with two friends A
+  - [x] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, with two friends A
     and B online, chat both ways with text and a sticker; each line appears once on each side, and
     after a relog the history pulls back in order.
   - [ ] **In-game:** once the protocol repository maps the 7.2 `AskAddFriendReq`, with A and B

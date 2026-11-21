@@ -742,7 +742,7 @@ impl Pool {
         }
     }
 
-    /// Fills teams in uid order; a lone card game unit past its AI time gets an AI seat.
+    /// Fills in uid order, leftovers from the minimum; a late lone card game unit gets an AI seat.
     fn form_teams(&mut self, now: Instant, rng: &mut impl Rng, effects: &mut Vec<MatchEffect>) {
         let size = usize::from(self.rules.max_players);
         let waiting: Vec<MatchUnitId> = self
@@ -766,6 +766,9 @@ impl Pool {
                 self.open_confirm(std::mem::take(&mut forming), None, now, effects);
                 players = 0;
             }
+        }
+        if !forming.is_empty() && players >= usize::from(self.rules.min_players) {
+            self.open_confirm(std::mem::take(&mut forming), None, now, effects);
         }
 
         if let [alone] = forming[..] {
@@ -907,6 +910,7 @@ mod tests {
     fn rules(max_players: u8) -> PoolRules {
         PoolRules {
             max_players,
+            min_players: max_players,
             guest_confirm: Duration::from_secs(30),
             rematch_limit: 4,
             slot: Duration::from_secs(360),
@@ -1583,5 +1587,22 @@ mod tests {
         let (_, members, _) = team_of(&effects).unwrap();
         let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
         assert_eq!(uids, [Uid(1), Uid(2), Uid(4)]);
+    }
+
+    #[test]
+    fn a_general_team_confirms_once_its_minimum_waits_below_the_maximum() {
+        let now = Instant::now();
+        let rules = PoolRules {
+            min_players: 2,
+            ..rules(4)
+        };
+        let mut pool = Pool::new(GENERAL, rules);
+        pool.add(solo(GENERAL, player(1, 5), now), now).unwrap();
+        assert!(team_of(&pool.tick(now, &mut rng())).is_none());
+
+        pool.add(solo(GENERAL, player(2, 5), now), now).unwrap();
+        let (_, members, _) = team_of(&pool.tick(now, &mut rng())).unwrap();
+        let uids: Vec<Uid> = members.iter().map(|member| member.uid).collect();
+        assert_eq!(uids, [Uid(1), Uid(2)]);
     }
 }
