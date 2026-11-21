@@ -118,7 +118,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .get::<super::expedition::AvatarExpedition>(avatar)
             .map(|expedition| AvatarExpeditionState(expedition.state as i32))
             .unwrap_or_default(),
-        trial_avatar_info: super::trial::trial_info(world, avatar),
+        trial_avatar_info: super::trial::trial_info(world, avatar)
+            .or_else(|| super::mirror::gear_info(world, avatar)),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
         pending_promote_reward_list: super::level::pending_promote_rewards(world, avatar),
@@ -144,6 +145,8 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
 fn avatar_type(world: &World, avatar: Entity) -> AvatarType {
     if world.get::<TrialAvatar>(avatar).is_some() {
         AvatarType::TRIAL
+    } else if world.get::<super::mirror::MirrorAvatar>(avatar).is_some() {
+        AvatarType::MIRROR
     } else {
         AvatarType::FORMAL
     }
@@ -184,11 +187,13 @@ fn extra_level_map(world: &World, depots: &AvatarDepots) -> BTreeMap<u32, u32> {
 
 pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
     let trials = super::trial::trial_avatars(world, player);
+    let mirrors = super::mirror::mirrors(world, player);
     let avatar_list = world
         .get::<Roster>(player)
         .into_iter()
         .flat_map(|roster| roster.0.values().copied())
         .chain(trials.iter().map(|(_, avatar)| *avatar))
+        .chain(mirrors.iter().map(|(_, avatar)| *avatar))
         .filter_map(|avatar| avatar_info(world, avatar))
         .collect();
     let mut notify = AvatarDataNotify {

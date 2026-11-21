@@ -7,6 +7,7 @@ pub mod fetter;
 pub mod force;
 mod info;
 mod level;
+pub mod mirror;
 mod obtain;
 mod persist;
 pub mod props;
@@ -132,7 +133,9 @@ pub fn talent_count(world: &World, avatar: Entity) -> u32 {
 
 /// Neither a trial nor a mirror avatar; true for one `Roster` hides.
 pub(crate) fn is_formal(world: &World, avatar: Entity) -> bool {
-    world.get::<AvatarCore>(avatar).is_some() && world.get::<TrialAvatar>(avatar).is_none()
+    world.get::<AvatarCore>(avatar).is_some()
+        && world.get::<TrialAvatar>(avatar).is_none()
+        && world.get::<mirror::MirrorAvatar>(avatar).is_none()
 }
 
 pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
@@ -158,6 +161,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
         schedule.add_systems(trial::despawn_removed.in_set(Phase::Player));
+        schedule.add_systems(mirror::despawn_removed.in_set(Phase::Player));
     });
 }
 
@@ -191,6 +195,7 @@ fn on_spawned(world: &mut World, player: Entity) {
     }
     world.entity_mut(player).insert(roster);
     trial::rebuild_loaded(world, player);
+    mirror::rebuild_loaded(world, player);
 }
 
 pub(super) fn open_depots(world: &mut World, avatar: Entity, tables: &AvatarTables) {
@@ -214,11 +219,12 @@ fn loaded_avatars(world: &World, player: Entity) -> Vec<(Guid, AvatarId, Entity)
     let mut loaded = Vec::new();
     for child in children.iter().copied() {
         let object = world.entity(child);
-        let (Some(avatar), Some(guid), true, false) = (
+        let (Some(avatar), Some(guid), true, false, false) = (
             object.get::<Avatar>(),
             object.get::<ObjectGuid>(),
             object.contains::<AvatarCore>(),
             object.contains::<TrialAvatar>(),
+            object.contains::<mirror::MirrorAvatar>(),
         ) else {
             continue;
         };

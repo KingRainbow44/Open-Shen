@@ -54,7 +54,7 @@ the avatar save part and the avatar login notifies.
   `ModifySkillPoint`, the worn trace effect and weapon skin, equip guids, the
   `team_resonance_list` of team's `TeamResonances`, then the game's
   `WorldAvatarView` fill of the world-owned fields), `avatar_data_notify` (team fields from
-  `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars after
+  `team::fill_avatar_data`), `notify_all` (the `AvatarDataNotify` burst part, trial avatars and mirrors after
   the roster, then `AvatarWeaponSkinDataNotify`, then `AvatarExpeditionDataNotify`), the trial type and `trial_avatar_info`, `write_scene_info` for `AvatarSceneInfo` with its artifacts and
   its weapon (gadget id from the weapon row, empty ability and renderer blocks),
   `level_prop_pair` (the `PROP_LEVEL` pair of `SceneEntityInfo.prop_list`), `send_changed_props`
@@ -84,6 +84,15 @@ the avatar save part and the avatar login notifies.
     ATK and DEF.
   - [ ] **In-game:** ascend an avatar to its first ascension and claim the reward chest on its
     ascension page; the Primogems are added, the chest shows as claimed and stays so after a relog.
+- `mirror.rs`: Mirror avatars (official `MirrorAvatar::initByAvatar`): `SnapshotKind` (official
+  `AvatarSnapshotType`), `MirrorAvatar`, `snapshot` (a copy with the current depot only and its
+  gear spawned as `TrialEquip` under fresh guids, `AvatarAddNotify`, replacing an earlier one of
+  the source and kind), `mirror_of`, `mirrors`, `remove_kind` (off the team, despawned in
+  `Phase::Player` with one `AvatarDelNotify`), the `Spawned` redress of loaded mirrors. No
+  activity or quest takes a snapshot yet.
+  - [ ] **In-game:** once an activity lends mirror avatars, enter it and field one; it shows its
+    source's level, talents and gear, levelling the source leaves it unchanged, and it is gone
+    from the character list once the activity ends.
 - `mod.rs`: `register`, `AvatarCore`, `AvatarDepots`, `Roster`, `ChooseAvatar`, `by_id`, `by_guid`,
   `by_guid_with_trials`, `ids`, `avatars`, `count`, `talent_count`, `choose_avatar`, the burst rank, the
   `Spawned` rebuild of the item summaries, roster, depots, scene info and prop sources, which hides
@@ -114,7 +123,8 @@ the avatar save part and the avatar login notifies.
 - `persist.rs`: `AVATARS`, the `player-core/avatars` entry, `ChooseAvatar`, every depot's skill
   levels and unlocked talents, the owned and worn trace effects and weapon skins and the worn
   weapon's and artifacts' links (`LinkSlot` index the `EquipType`) included; trial avatars as
-  `TrialAvatarBin`, an unknown grant reason dropped.
+  `TrialAvatarBin`, an unknown grant reason dropped; costumes, friendship, taken promote rewards
+  and expeditions; mirrors with their kind, source and gear by value (`MirrorBin`).
 - `props.rs`: `base_props`, `max_energy`, `equip_props` (weapon base, sub stat and refinement affix,
   artifact main stat by level row and sub stats, set bonuses), `active_set_affixes`, `rebuild_base`
   and `rebuild_equip` for `PropSources::Base` and `Equip`, `talent_sources`, `charge_deltas` and
