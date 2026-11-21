@@ -10,11 +10,11 @@ message OfflineOp {
   oneof op {
     GrantItems grant_items = 1;
     GcgSettle gcg_settle = 2;
+    FurnitureMakeHelp furniture_make_help = 3;
     SendMail send_mail = 4;
     AuditResult audit_result = 5;
     ChargeBack charge_back = 6;
   }
-  // 3 waits for furniture_make_help; `reserved` retires it.
 }
 
 message GrantItems {
@@ -49,6 +49,13 @@ message GcgDuelStats {
   uint32 cards_played = 8;
   uint32 summons_created = 9;
   uint32 bursts_used = 10;
+}
+
+// A friend sped up the owner's furniture crafts while visiting the owner's home.
+message FurnitureMakeHelp {
+  uint32 helper_uid = 1;
+  string helper_name = 2;
+  uint32 helper_icon = 3;
 }
 
 // An item-carrying system mail; multi inserts it once per seq when the recipient's game relays it.
