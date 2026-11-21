@@ -619,7 +619,9 @@ pub(crate) fn finish(
         "challenge {} of group {group} finished: {result:?}",
         index.0
     );
-    if let Some((scene_id, group_id)) = keys(world, group) {
+    if stat != FinishStat::Stop
+        && let Some((scene_id, group_id)) = keys(world, group)
+    {
         let finished = ChallengeFinished {
             scene_id,
             group_id,
@@ -1988,8 +1990,7 @@ function action_tagged(context, evt) return 0 end
             .into_iter()
             .map(|finished| (finished.index.0, finished.result))
             .collect();
-        let success = ChallengeResult::Success;
-        assert_eq!(settled, [(100, success), (101, success)]);
+        assert_eq!(settled, [(100, ChallengeResult::Success)]);
         assert!(!world.running(101) && !world.running(102));
     }
 
