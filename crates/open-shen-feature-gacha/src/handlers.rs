@@ -50,7 +50,7 @@ pub(crate) fn find_open<'a>(
         .ok_or(Retcode::GACHA_SCHEDULE_NOT_MATCH)
 }
 
-/// The record `banner` pulls on, already moved onto its schedule.
+/// The record `banner` pulls on, refreshed against its schedule; a wish no longer up is cleared.
 pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> GachaRecord {
     let key = PityKey::of(banner.gacha_type());
     let state = world.get::<GachaState>(player);
@@ -63,6 +63,15 @@ pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> Gach
         &banner.row.guarantees,
         banner.gacha_type(),
     );
+
+    let up5 = banner.up_items(Rarity::S5);
+    let stale = record
+        .pity
+        .wish
+        .is_some_and(|wish| !up5.contains(&wish.item));
+    if stale {
+        record.pity.wish = None;
+    }
     record
 }
 
@@ -217,7 +226,11 @@ fn set_wish(
 
 #[cfg(test)]
 mod tests {
+    use open_shen_protobuf::Message;
+
     use super::*;
+    use crate::banner::{RawBannerEntry, apply_banner_windows};
+    use crate::proto::BannerOverridesBin;
     use crate::testing::*;
 
     fn info(harness: &mut Harness) -> GetGachaInfoRsp {
@@ -262,7 +275,7 @@ mod tests {
     #[test]
     fn gacha_info_is_empty_without_an_open_entry() {
         let mut harness = Harness::new(CHARACTER);
-        crate::banner::apply_banner_windows(&mut harness.world, 2, []);
+        apply_banner_windows(&mut harness.world, 2, []);
 
         assert!(info(&mut harness).gacha_info_list.is_empty());
     }
@@ -282,6 +295,26 @@ mod tests {
             info(&mut harness).gacha_info_list[0].wish_item_id,
             WEAPON_UP[1].0
         );
+    }
+
+    #[test]
+    fn a_wish_no_longer_up_after_an_override_is_cleared() {
+        let mut harness = Harness::new(WEAPON);
+        wish(&mut harness, WEAPON_UP[1]);
+        let mut payload = Vec::new();
+        let overrides = BannerOverridesBin {
+            up5_items: vec![WEAPON_UP[0].0],
+            ..BannerOverridesBin::default()
+        };
+        overrides.encode(&mut payload);
+        let rerun = RawBannerEntry {
+            payload,
+            ..entry(SCHEDULE, WEAPON)
+        };
+
+        apply_banner_windows(&mut harness.world, 2, [rerun]);
+
+        assert_eq!(info(&mut harness).gacha_info_list[0].wish_item_id, 0);
     }
 
     #[test]

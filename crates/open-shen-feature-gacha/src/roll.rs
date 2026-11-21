@@ -181,9 +181,9 @@ fn up_result(
     below: &mut dyn FnMut(u32) -> u32,
 ) -> UpResult {
     let five_star = config.rarity == Rarity::S5;
-    let wished = pity
-        .wish
-        .is_some_and(|wish| tables.wish_max > 0 && wish.progress >= tables.wish_max);
+    let wished = pity.wish.is_some_and(|wish| {
+        tables.wish_max > 0 && wish.progress >= tables.wish_max && config.items.contains(&wish.item)
+    });
     if five_star && wished {
         return UpResult::Wished;
     }
@@ -615,6 +615,24 @@ pub(crate) mod tests {
             (GachaItemType::WeaponS3, 1),
         ]);
         assert_eq!(pity.since_item_type, expected);
+    }
+
+    #[test]
+    fn a_wish_for_an_item_no_longer_up_is_not_granted() {
+        let fixture = five_star_only(weapon());
+        let mut pity = PityState {
+            wish: Some(Wish {
+                item: OTHER_FIVE_WEAPON,
+                progress: 1,
+            }),
+            ..PityState::default()
+        };
+        let mut script = Script::new(&[0, 0, 0]);
+
+        let pulled = roll(&fixture, &mut pity, &mut script);
+
+        assert_eq!((pulled.up, pulled.item), (UpResult::Won, UP_WEAPONS[0]));
+        assert!(script.done());
     }
 
     #[test]
