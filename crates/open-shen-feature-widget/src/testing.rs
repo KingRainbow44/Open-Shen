@@ -88,10 +88,12 @@ fn widget_tables() -> WidgetTables {
     };
     let seelie = WidgetRow {
         ability_group_name: SEELIE_ABILITY.to_owned(),
+        is_team: true,
         ..row(SEELIE, "ConfigWidgetAttachAvatar", 3, &[FlyAttach])
     };
     let both = WidgetRow {
         ability_group_name: BOTH_SLOTS_ABILITY.to_owned(),
+        is_team: true,
         ..row(
             BOTH_SLOTS,
             "ConfigWidgetAbilityGroupGenerator",

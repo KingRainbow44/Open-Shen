@@ -156,11 +156,11 @@ fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffec
         return None;
     }
 
-    let group = config.ability_group?;
+    let (group, scope) = (config.ability_group?, config.ability_scope);
     if change.op == WidgetSlotOp::DETACH {
-        return Some(WidgetEffect::DetachAbility { group });
+        return Some(WidgetEffect::DetachAbility { group, scope });
     }
-    Some(WidgetEffect::AttachAbility { group })
+    Some(WidgetEffect::AttachAbility { group, scope })
 }
 
 fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
@@ -209,6 +209,7 @@ mod tests {
     use open_shen_proto::game::{GetWidgetSlotReq, GetWidgetSlotRsp};
 
     use super::*;
+    use crate::config::AbilityScope;
     use crate::testing::*;
     use crate::use_plan::WidgetEffect;
 
@@ -320,11 +321,14 @@ mod tests {
         set(BOTH_SLOTS, WidgetSlotOp::ATTACH);
         set(BOTH_SLOTS, WidgetSlotOp::DETACH);
 
+        let scope = AbilityScope::Team;
         let attach = |group: &str| WidgetEffect::AttachAbility {
             group: group.to_owned(),
+            scope,
         };
         let detach = |group: &str| WidgetEffect::DetachAbility {
             group: group.to_owned(),
+            scope,
         };
         assert_eq!(
             harness.effects(),

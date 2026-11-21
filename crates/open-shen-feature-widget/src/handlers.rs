@@ -178,11 +178,12 @@ pub fn change_background(
         .iter()
         .map(|material| material.0)
         .collect();
+    let scope = config.ability_scope;
     let ability = config.ability_group.filter(|_| changed);
     if let (Some(group), Some(uid)) = (ability, uid) {
         let effect = match active {
-            true => WidgetEffect::AttachAbility { group },
-            false => WidgetEffect::DetachAbility { group },
+            true => WidgetEffect::AttachAbility { group, scope },
+            false => WidgetEffect::DetachAbility { group, scope },
         };
         request(world, ApplyWidgetEffect { uid, effect });
     }
@@ -260,6 +261,7 @@ mod tests {
     use open_shen_proto::game::{FireworksLaunchDataNotify, FireworksReformDataNotify};
 
     use super::*;
+    use crate::config::AbilityScope;
     use crate::cooldown::UseOutcome;
     use crate::testing::*;
 
@@ -341,7 +343,8 @@ mod tests {
         assert_eq!(
             effects,
             [WidgetEffect::AttachAbility {
-                group: BACKGROUND_ABILITY.to_owned()
+                group: BACKGROUND_ABILITY.to_owned(),
+                scope: AbilityScope::NoneFilter,
             }]
         );
         change_background(&mut harness.world, harness.player, BACKGROUND, false).unwrap();

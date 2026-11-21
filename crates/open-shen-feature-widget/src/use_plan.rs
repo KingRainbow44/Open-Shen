@@ -12,7 +12,7 @@ use open_shen_resources::ResourcePack;
 use open_shen_types::{GadgetId, ItemCount, ItemId, PermissionSet, Retcode, SceneId, Vec3};
 
 use crate::anchor;
-use crate::config::{CdGroupId, ConsumeMode, WidgetConfig};
+use crate::config::{AbilityScope, CdGroupId, ConsumeMode, WidgetConfig};
 use crate::cooldown::{self, Cooldowns, UseOutcome};
 use crate::kind::WidgetKind;
 use crate::slot::{WidgetSlots, check_usable};
@@ -49,9 +49,11 @@ pub enum WidgetEffect {
     /// To the current avatar; the seam picks it.
     AttachAbility {
         group: String,
+        scope: AbilityScope,
     },
     DetachAbility {
         group: String,
+        scope: AbilityScope,
     },
     AddAvatarBuff {
         buff: u32,

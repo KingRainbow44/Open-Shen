@@ -16,6 +16,13 @@ pub enum ConsumeMode {
     ConsumeOne,
 }
 
+/// Official `isTeam`: `addTeamAbilityGroup` when set, else `addNoneFilterAbilityGroup`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AbilityScope {
+    Team,
+    NoneFilter,
+}
+
 /// Official `ActionPanel` and `FlyAttach`; the client's `WidgetSlotTag` 0 and 1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SlotTag {
@@ -39,6 +46,7 @@ pub struct WidgetConfig {
     pub max_by_player: u32,
     pub invalid_scenes: Vec<SceneId>,
     pub ability_group: Option<String>,
+    pub ability_scope: AbilityScope,
     pub buff: Option<u32>,
     pub hint_radius: u32,
     pub max_points: u32,
@@ -73,6 +81,10 @@ impl WidgetConfig {
             invalid_scenes: row.invalid_scene_ids.clone(),
             ability_group: (!row.ability_group_name.is_empty())
                 .then(|| row.ability_group_name.clone()),
+            ability_scope: match row.is_team {
+                true => AbilityScope::Team,
+                false => AbilityScope::NoneFilter,
+            },
             buff: (row.buff_id != 0).then_some(row.buff_id),
             hint_radius: row.hint_radius,
             max_points: row.max_points,
@@ -120,6 +132,21 @@ mod tests {
         assert_eq!(config.lasting, Some(Duration::from_secs(6)));
         assert_eq!((config.max_in_scene, config.max_by_player), (5, 1));
         assert_eq!((config.ability_group, config.buff), (None, None));
+        assert_eq!(config.ability_scope, AbilityScope::NoneFilter);
+    }
+
+    #[test]
+    fn a_team_row_adds_its_ability_group_to_the_team() {
+        let row = WidgetRow {
+            material: ItemId(220014),
+            ability_group_name: "DynamicAbility_Toys_Seelie03".to_owned(),
+            is_team: true,
+            ..WidgetRow::default()
+        };
+
+        let config = WidgetConfig::from_row(&row);
+
+        assert_eq!(config.ability_scope, AbilityScope::Team);
     }
 
     #[test]
