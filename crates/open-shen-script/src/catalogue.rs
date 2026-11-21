@@ -326,7 +326,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
     "GetHostCityLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetHostQuestState" Quest QUEST Official M5 MinusOne;
-    "GetHuntingMonsterExtraSuiteIndexVec" Activity STUB Official M8 EmptyTable;
+    "GetHuntingMonsterExtraSuiteIndexVec" Activity EXPLORATION Official M8 EmptyTable;
     "GetIrodoriChessBuildingPoints" Play PLAY Official M8 MinusOne;
     "GetIrodoriChessSelectedCards" Play PLAY Official M8 EmptyTable;
     "GetLanternRiteValue" Activity STUB Official M8 MinusOne;
