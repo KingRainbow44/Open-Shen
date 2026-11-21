@@ -24,16 +24,8 @@ use crate::score::take_score_reward;
 use crate::send_to;
 use crate::watcher::take_watcher_reward;
 
-/// Rank 2300 of the login burst: every entry that has not ended, then what the login settled.
+/// Rank 2300 of the login burst: what the login settled, then every entry that has not ended.
 pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
-    let now = world.resource::<WallClock>().now();
-    let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
-    let notify = ActivityScheduleInfoNotify {
-        activity_schedule_list,
-        ..ActivityScheduleInfoNotify::default()
-    };
-    send_to(world, player, notify);
-
     let finished = world.entity_mut(player).take::<FinishedAtLogin>();
     for activity_info in finished.map(|held| held.0).unwrap_or_default() {
         let notify = ActivityInfoNotify {
@@ -42,6 +34,14 @@ pub(crate) fn notify_schedule(world: &mut World, player: Entity) {
         };
         send_to(world, player, notify);
     }
+
+    let now = world.resource::<WallClock>().now();
+    let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
+    let notify = ActivityScheduleInfoNotify {
+        activity_schedule_list,
+        ..ActivityScheduleInfoNotify::default()
+    };
+    send_to(world, player, notify);
 }
 
 /// Ids the player holds no record of are skipped.

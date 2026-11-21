@@ -39,11 +39,11 @@ impl Refreshed {
 /// What a refresh tells the client.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sends {
-    /// The login: the burst carries the schedule and the infos of what it settled.
+    /// The login: the burst carries the infos of what it settled, then the schedule.
     Nothing,
     /// A player's own change: notifies only when a record opened, moved or settled.
     Changes,
-    /// A calendar change: the schedule always, then each opened, moved or settled record.
+    /// A calendar change: each settled record, the schedule always, then each opened or moved.
     Schedule,
 }
 
@@ -133,7 +133,7 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis, sends: Sends)
     refreshed
 }
 
-/// Infos of the records a login settled, for the burst to send after the schedule.
+/// Infos of the records a login settled, for the burst to send before the schedule.
 #[derive(Component, Debug)]
 pub(crate) struct FinishedAtLogin(pub(crate) Vec<ActivityInfo>);
 
@@ -346,8 +346,20 @@ fn recheck(world: &mut World, uid: Uid) {
     update_conds(world, player);
 }
 
-/// The schedule once, then each opened, moved or settled record's info, by activity id.
+/// Each settled record's info, the schedule once, then each opened or moved, by activity id.
 fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
+    let mut settled = refreshed.settled.clone();
+    settled.sort_unstable();
+    for activity in settled {
+        if let Some(activity_info) = activity_info(world, player, activity) {
+            let notify = ActivityInfoNotify {
+                activity_info: Some(activity_info),
+                ..ActivityInfoNotify::default()
+            };
+            send_to(world, player, notify);
+        }
+    }
+
     let now = world.resource::<WallClock>().now();
     let activity_schedule_list = schedule_list(world.resource::<ActivityCalendar>(), now);
     let schedule = ActivityScheduleInfoNotify {
@@ -358,7 +370,6 @@ fn send_changes(world: &mut World, player: Entity, refreshed: &Refreshed) {
 
     let mut changed: Vec<ActivityId> = refreshed.opened.clone();
     changed.extend(&refreshed.moved);
-    changed.extend(&refreshed.settled);
     changed.sort_unstable();
     changed.dedup();
     for activity in changed {
@@ -525,9 +536,16 @@ mod tests {
         assert!(harness.records().get(ActivityId(BANNER)).is_none());
         let sent = harness.sent();
         let kinds: Vec<MessageKind> = sent.iter().map(|packet| packet.kind()).collect();
-        let schedule = ActivityScheduleInfoNotify::try_from(sent[0].clone()).unwrap();
-        assert!(schedule.activity_schedule_list.is_empty(), "{kinds:?}");
-        assert_eq!(finished_flags(sent), [(BANNER, true)], "{kinds:?}");
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::ActivityInfoNotify,
+                MessageKind::ActivityScheduleInfoNotify
+            ]
+        );
+        let schedule = ActivityScheduleInfoNotify::try_from(sent[1].clone()).unwrap();
+        assert!(schedule.activity_schedule_list.is_empty());
+        assert_eq!(finished_flags(sent), [(BANNER, true)]);
     }
 
     #[test]
@@ -555,8 +573,14 @@ mod tests {
 
         assert!(harness.records().get(ActivityId(BANNER)).is_none());
         let kinds: Vec<MessageKind> = first.iter().map(|packet| packet.kind()).collect();
-        assert_eq!(kinds[0], MessageKind::ActivityScheduleInfoNotify);
-        assert_eq!(finished_flags(first), [(BANNER, true)], "{kinds:?}");
+        assert_eq!(
+            kinds,
+            [
+                MessageKind::ActivityInfoNotify,
+                MessageKind::ActivityScheduleInfoNotify
+            ]
+        );
+        assert_eq!(finished_flags(first), [(BANNER, true)]);
         assert!(finished_flags(second).is_empty());
     }
 
