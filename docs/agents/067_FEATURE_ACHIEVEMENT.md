@@ -268,8 +268,8 @@ Official one-off data fix 208001 (`checkAndModifyPushTipsCodex`, run by
 `checkVersionAndModifyPlayerData`), on `PlayerPhase::Spawned` after the backfill: a viewed
 `Pushtips` entry whose push tip row has a `rewardId` and a `watcherId` and whose tip is still
 `Start` or `Read` leaves `viewed`, so the client shows its new dot and viewing it pays. Official
-keeps one data version per player; here `Codex::data_version` holds the last fix this codex ran,
-and the fix runs only below 208001, then sets it (agent: a fresh codex runs it on nothing).
+keeps one data version per player; here it lives on the codex: `Codex::data_version` holds the
+last fix this codex ran, and the fix runs only below 208001, then sets it.
 
 Requests:
 
@@ -446,7 +446,9 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `gameserver/src/player/player_codex_comp.cpp` (`recordCodex`, `recordAnimalCodex`,
   `onMonsterBeKilledByHateList`, `recordWeaponCodex`, `tryUpdateWeaponMaxPromoteLevelAndNotify`,
   `recordReliquaryCodex`, `recordQuestCodexOnLogin`, `recordMaterialCodexOnLogin`, `viewCodex`,
-  `setCodexPushtipsLastRead`, `getCodexMonsterBeKilledNum`), `AchievementBin`,
+  `setCodexPushtipsLastRead`, `getCodexMonsterBeKilledNum`, `checkAndModifyPushTipsCodex`),
+  `gameserver/src/player/player.cpp` (`checkVersionAndModifyPlayerData`,
+  `addAllModifyDataFunc`), `AchievementBin`,
   `CodexTypeDataBin`, `PlayerCodexCompBin` in `hk4e_proto/src/server_only/bin.server.pb.cc`.
 - Grasscutter: `src/main/java/emu/grasscutter/game/achievement/Achievements.java`,
   `src/main/java/emu/grasscutter/game/player/PlayerCodex.java`,
@@ -528,3 +530,7 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
   `CodexCompBin`, additive, schema stays 1): a viewed tutorial whose rewarded, watcher-started tip
   is still `Start` or `Read` goes back to unviewed, so viewing it pays. Player-watcher gains
   `PushTips::iter` for the backfill.
+- [11-21-2026] (17:59:29) Review fixes: the 208001 test pins every guard (a paid tip, a tip with
+  no watcher and one with no reward stay viewed). Official also runs every data fix on a new
+  player (its data version loads 0), so the only deviation is where the marker lives: per codex,
+  not per player. References name the fix and its runner.
