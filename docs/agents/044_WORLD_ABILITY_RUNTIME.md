@@ -1455,3 +1455,12 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   that teleport only (a despawned avatar's `clear_abilities` rebuilds its embryos); and the
   client answered the first empty `SceneTeamUpdateNotify` at 17:45:38 with
   `META_REMOVE_ABILITY` for every embryo of all four avatars (20, 23, 32 and 37).
+- [11-21-2026] (14:49:28) Second review fix pass on `fix/world-ability-skills-after-death`.
+  Correction to the 14:38 entry: official 3.4 never checks `target_ability_id_list_` on a client
+  add; `addNewAbility` refuses only a name in `ability_name_hash_set_` and `attachAbility` only an
+  id already in `applied_ability_map_`. `AbilityError::HeldEmbryo` now fires only while the
+  embryo's instance is live, so once the client removes it an add at that id is accepted and the
+  embryo stays in the control block
+  (`a_client_add_at_an_embryo_id_the_client_removed_is_accepted`, seen failing first). The grant
+  reconcile drops an embryo's live instance only when it still has the embryo's name
+  (`a_removed_grant_leaves_a_client_instance_at_its_id`, seen failing first).

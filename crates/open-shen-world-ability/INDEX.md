@@ -159,7 +159,7 @@ authorities read.
   gadgets; official `getAllCommonAbility` order; none for a monster or moving
   gadget while the pack leaves `nonHumanoidMoveAbilities` unnamed, nor for a gadget whose move
   type 7.2 obfuscates), the embryo diff
-  `reconcile` and its once-per-hash warning for an ability the pack lacks.
+  `reconcile` (a dropped embryo's id keeps a client instance of another name) and its once-per-hash warning for an ability the pack lacks.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk into a hilichurl camp and fight
     it; the server log has no `AbilityInvocationFailNotify` line for the hilichurls.
   - [ ] **In-game:** with `open_shen_world_ability=debug`, walk up to a group gadget with config
@@ -212,7 +212,7 @@ authorities read.
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
   HP, special float argument, override params, global values, add and remove ability (the
   client's echo of a held embryo is ignored, an add of another ability at an embryo id is
-  refused), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
+  refused while the embryo's instance is live), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
   - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
