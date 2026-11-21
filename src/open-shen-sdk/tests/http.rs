@@ -51,7 +51,15 @@ async fn harness(sdk: &str) -> Harness {
     let key = Arc::new(load_password_key(&keys_dir()).unwrap());
     let accounts = Accounts::new(store.clone(), &config, Some(key.clone()));
     let client = reqwest::Client::new();
-    let state = SdkState::load(Arc::new(config), accounts.clone(), Some(&key), client).unwrap();
+    let no_tiers = serde_json::Value::Array(Vec::new());
+    let state = SdkState::load(
+        Arc::new(config),
+        accounts.clone(),
+        Some(&key),
+        client,
+        &no_tiers,
+    )
+    .unwrap();
     let peer: SocketAddr = "127.0.0.1:40000".parse().unwrap();
     Harness {
         router: router(state).layer(MockConnectInfo(peer)),

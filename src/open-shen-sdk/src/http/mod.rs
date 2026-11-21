@@ -7,6 +7,7 @@ pub mod granter;
 pub mod headers;
 pub mod passport;
 pub mod patch;
+pub(crate) mod price_tier;
 pub mod register;
 pub mod shield;
 pub mod stubs;
@@ -25,6 +26,7 @@ use axum::routing::{get, on, post};
 use open_shen_crypto::{PasswordKey, RsaKeys};
 use open_shen_data::AccountRow;
 use open_shen_types::UnixMillis;
+use serde_json::Value;
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 
@@ -67,9 +69,10 @@ impl SdkState {
         accounts: Accounts,
         password: Option<&PasswordKey>,
         client: reqwest::Client,
+        price_tiers: &Value,
     ) -> Result<Self, StateError> {
         let static_dir = config.static_dir.as_deref();
-        let stubs = StubSet::load(static_dir, config.registration)?;
+        let stubs = StubSet::load(static_dir, config.registration, price_tiers)?;
         let announcements = Announcements::load(&config.announcements, static_dir)?;
         let patch_config = match RsaKeys::load(&config.keys_dir) {
             Ok(keys) => {

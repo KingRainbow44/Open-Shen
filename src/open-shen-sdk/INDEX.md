@@ -58,7 +58,7 @@ and the registration page.
     world, so gate's token verify and game's account lookup pass the caller check.
 - `src/config.rs`: `[sdk]` (`SdkConfig`, `TurnstileConfig` and its `secret_file`, `[sdk.http]`
   as bootstrap's `HttpConfig`, `country`, `[sdk.geoip]`, `static_dir`, `[sdk.announcements]`,
-  `gacha_history_days`),
+  `gacha_history_days`, `pack_path`),
   `load_config` and its checks (it also takes `[crypto] keys_dir` and
   `[broker] heartbeat_interval_ms`, and loads the stub overrides and announcement files),
   `load_password_key`.
@@ -109,6 +109,10 @@ and the registration page.
   - [ ] **In-game:** start the patched client against a server whose `crypto.keys_dir` holds a key
     set other than the committed one; the patch log shows the keys fetched from
     `/starlight/patchConfig` and login succeeds.
+- `src/http/price_tier.rs`: `tier_cents` (`Tier_N` in USD cents), `tier_list` (listPriceTier's
+  `tiers`), `load_tiers` (the mcoin and card products' tiers from `sdk.pack_path`).
+  - [ ] **In-game:** with `sdk.pack_path` set to the 7.2 pack, open the mall's crystal top-up tab;
+    each crystal pack shows its USD price (the 60 crystal pack $0.99) instead of being hidden.
 - `src/http/register.rs`: `GET` and `POST /account/register` (`Register`), 5 attempts per address
   (IPv6 per /64) per hour through bootstrap's `AddressLimiter`.
   - [ ] **In-game:** with `sdk.registration = "open"` and real Turnstile keys, create an account
@@ -124,10 +128,10 @@ and the registration page.
   - [ ] **In-game:** put an override `shield_load_config.json` with another `name` in
     `sdk.static_dir`, restart sdk; the client's login screen shows the new name.
 - `src/http/turnstile.rs`: `Turnstile` siteverify client, `TurnstileError`, `read_siteverify`.
-- `src/lib.rs`: `SdkError`, `start` (store, broker listeners, sweep, one node `Presence` per
-  `sdk.regions` entry, the registration router, `http::router` and the wish history page; a
-  failing task stops only these) and `run` (`start` plus `health()`, then `http::unknown` for
-  every route's wrong methods).
+- `src/lib.rs`: `SdkError`, `start` (store, broker listeners, the price tiers from `pack_path`,
+  sweep, one node `Presence` per `sdk.regions` entry, the registration router, `http::router` and
+  the wish history page; a failing task stops only these) and `run` (`start` plus `health()`,
+  then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
 - `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{rows}}` and

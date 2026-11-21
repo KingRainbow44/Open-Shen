@@ -3552,6 +3552,7 @@ dependencies = [
  "open-shen-crypto",
  "open-shen-data",
  "open-shen-protobuf",
+ "open-shen-resources",
  "open-shen-transport",
  "open-shen-types",
  "rand 0.10.4",

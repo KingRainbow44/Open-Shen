@@ -12,6 +12,7 @@ open-shen-bootstrap = { workspace = true, features = ["http"] }
 open-shen-crypto = { workspace = true }
 open-shen-data = { workspace = true, features = ["sqlite", "postgres", "mysql", "mongodb"] }
 open-shen-protobuf = { workspace = true }
+open-shen-resources = { workspace = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
 rand = { workspace = true }
