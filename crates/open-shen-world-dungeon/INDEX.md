@@ -53,7 +53,9 @@ settle and its countdown.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`'s point part: `dungeons_at` (an entrance's
   `dungeonIds`, then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the
   weekday, those with a row) and `recommend` (official `getLevelDungeonRecommendDungeonId`), for
-  the game seam's `DungeonEntryInfoReq`.
+  the game seam's `DungeonEntryInfoReq`; `daily_entrances` (the unlocked `isDailyRefresh`
+  entrances by config id, each with its `recommend` of the day) for its
+  `GetDailyDungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
@@ -105,4 +107,4 @@ settle and its countdown.
   entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
   and snapshot and restore of a player.
 - `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
-  131).
+  131, the 16 daily entrances).

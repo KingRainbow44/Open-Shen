@@ -762,7 +762,7 @@ pub struct DailyEntrance {
     pub recommend: Option<DungeonId>,
 }
 
-/// Err names an entrance whose point is no `DungeonEntry` of the scene (official `NOT_FOUND_CONFIG`).
+/// Err names a point that is no `DungeonEntry` of the scene (official `NOT_FOUND_CONFIG`).
 pub fn daily_entrances(
     data: &ResourcePack,
     scene_id: SceneId,
@@ -1002,7 +1002,7 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   test.
 - [x] `entry.rs`: the `dungeonRandomList` daily domains from `DailyDungeonConfigData` by weekday,
   with fixture and 7.2 pack tests.
-- [ ] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
+- [x] `entry.rs`: `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq`, with fixture and
   7.2 pack tests.
 - [ ] `entry.rs`: official's quest dungeons (after 058 exposes unfinished quests with their
   `QUEST_CONTENT_ENTER_DUNGEON` point) and `dungeonRosterList` (`DungeonRosterConfigData`).
@@ -1141,3 +1141,9 @@ None.
   enter-time read is named and the `checkDungeonExists` enter check is an open task.
 - [11-21-2026] (03:58:52) Open task from 053's dungeon binding review: `settle` should accept a
   `Created` instance, as official does for a script settle before the first arrival.
+- [11-21-2026] (05:24:03) On `feat/game-daily-dungeon-entry`: `entry.rs` gains
+  `daily_entrances` for 032's `GetDailyDungeonEntryInfoReq` (official
+  `onGetDailyDungeonEntryInfoReq`), with fixture tests and a 7.2 pack test (16 daily entrances,
+  point 131 recommends 5256 at level 40 on Monday). Agent picks: the 7.2 `isDailyRefresh` rows
+  stand in for official's `isShowInAdvHandbook`, which 017 does not read; config id order; a
+  refresh failure ends the random part as in `dungeons_at`.
