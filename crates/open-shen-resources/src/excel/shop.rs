@@ -1,0 +1,775 @@
+use open_shen_types::{ItemCount, ItemId, RewardId};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Deserializer};
+use tracing::warn;
+
+use super::item_counts;
+use super::tower::LocalTime;
+use super::watcher::TriggerConfig;
+use crate::error::PackError;
+use crate::json::{Presence, read_rows};
+use crate::pack::PackDir;
+use crate::table::{MultiTable, Row, Table};
+
+const SHOP_EXCEL: &str = "ExcelBinOutput/ShopExcelConfigData.json";
+const SHOP_GOODS_EXCEL: &str = "ExcelBinOutput/ShopGoodsExcelConfigData.json";
+const SHOP_ROTATE_EXCEL: &str = "ExcelBinOutput/ShopRotateExcelConfigData.json";
+const BATTLE_PASS_SCHEDULE_EXCEL: &str = "ExcelBinOutput/BattlePassScheduleExcelConfigData.json";
+const BATTLE_PASS_LEVEL_EXCEL: &str = "ExcelBinOutput/BattlePassLevelExcelConfigData.json";
+const BATTLE_PASS_MISSION_EXCEL: &str = "ExcelBinOutput/BattlePassMissionExcelConfigData.json";
+const BATTLE_PASS_REWARD_EXCEL: &str = "ExcelBinOutput/BattlePassRewardExcelConfigData.json";
+const PRODUCT_ID_EXCEL: &str = "ExcelBinOutput/ProductIdConfigData.json";
+const PRODUCT_MCOIN_EXCEL: &str = "ExcelBinOutput/ProductMcoinDetailConfigData.json";
+const PRODUCT_CARD_EXCEL: &str = "ExcelBinOutput/ProductCardDetailConfigData.json";
+
+/// Official `ShopType` codes by excel name; AnimeGameDataModels' table, checked against 7.2 goods.
+const SHOP_TYPES: [(&str, u32); 184] = [
+    ("SHOP_TYPE_RECOMMEND", 900),
+    ("SHOP_TYPE_PACKAGE", 902),
+    ("SHOP_TYPE_MCOIN", 903),
+    ("SHOP_TYPE_PAIMON", 1001),
+    ("SHOP_TYPE_CITY", 1002),
+    ("SHOP_TYPE_BLACKSMITH", 1003),
+    ("SHOP_TYPE_GROCERY", 1004),
+    ("SHOP_TYPE_FOOD", 1005),
+    ("SHOP_TYPE_SEA_LAMP", 1006),
+    ("SHOP_TYPE_VIRTUAL_SHOP", 1007),
+    ("SHOP_TYPE_LIYUE_GROCERY", 1008),
+    ("SHOP_TYPE_LIYUE_SOUVENIR", 1009),
+    ("SHOP_TYPE_LIYUE_RESTAURANT", 1010),
+    ("SHOP_TYPE_NPC_Flora", 1011),
+    ("SHOP_TYPE_NPC_Charles", 1012),
+    ("SHOP_TYPE_NPC_Shiliu", 1013),
+    ("SHOP_TYPE_NPC_Schulz", 1014),
+    ("SHOP_TYPE_NPC_Brook", 1015),
+    ("SHOP_TYPE_NPC_Hopkins", 1016),
+    ("SHOP_TYPE_NPC_Draff", 1017),
+    ("SHOP_TYPE_NPC_Chloris", 1018),
+    ("SHOP_TYPE_NPC_Licai", 1019),
+    ("SHOP_TYPE_NPC_Yueshu", 1020),
+    ("SHOP_TYPE_NPC_Gui", 1021),
+    ("SHOP_TYPE_NPC_Gao", 1022),
+    ("SHOP_TYPE_NPC_Sun", 1023),
+    ("SHOP_TYPE_NPC_Qiming", 1024),
+    ("SHOP_TYPE_NPC_Zhangshun", 1025),
+    ("SHOP_TYPE_NPC_Chen", 1026),
+    ("SHOP_TYPE_NPC_ErNiang", 1027),
+    ("SHOP_TYPE_NPC_Shitou", 1028),
+    ("SHOP_TYPE_NPC_Jifang", 1029),
+    ("SHOP_TYPE_NPC_Zhu", 1030),
+    ("SHOP_TYPE_NPC_Bai", 1031),
+    ("SHOP_TYPE_NPC_Kai", 1032),
+    ("SHOP_TYPE_NPC_Linglang", 1033),
+    ("SHOP_TYPE_NPC_VerrGoldet", 1034),
+    ("SHOP_TYPE_NPC_Zhou", 1035),
+    ("SHOP_TYPE_TASK_Ekaterina", 1036),
+    ("SHOP_TYPE_ACTIVITY_ASTER", 1037),
+    ("SHOP_TYPE_TASK_Tartaglia", 1038),
+    ("SHOP_TYPE_NPC_Harris", 1039),
+    ("SHOP_TYPE_ACTIVITY_DRAGON_SPINE", 1040),
+    ("SHOP_TYPE_ACTIVITY_TREASURE_MAP", 1041),
+    ("SHOP_TYPE_NPC_Yinian", 1042),
+    ("SHOP_TYPE_ACTIVITY_SEA_LAMP", 1043),
+    ("SHOP_TYPE_ACTIVITY_FLEUR_FAIR", 1044),
+    ("SHOP_TYPE_NPC_Changshun", 1045),
+    ("SHOP_TYPE_NPC_Bolai", 1046),
+    ("SHOP_TYPE_NPC_Ashanpo", 1047),
+    ("SHOP_TYPE_HOME", 1048),
+    ("SHOP_TYPE_HOME_LIMIT", 1049),
+    ("SHOP_TYPE_NPC_MasterLu", 1050),
+    ("SHOP_TYPE_NPC_Goth", 1051),
+    ("SHOP_TYPE_COSTUME", 1052),
+    ("SHOP_TYPE_NPC_Obata", 1053),
+    ("SHOP_TYPE_NPC_Qiuyue", 1054),
+    ("SHOP_TYPE_NPC_Ryouko", 1055),
+    ("SHOP_TYPE_INAZUMA_GROCERY", 1056),
+    ("SHOP_TYPE_INAZUMA_SOUVENIR", 1057),
+    ("SHOP_TYPE_INAZUMA_RESTAURANT", 1058),
+    ("SHOP_TYPE_NPC_Kuroda", 1059),
+    ("SHOP_TYPE_NPC_KiminamiAnna", 1060),
+    ("SHOP_TYPE_NPC_Tomoki", 1061),
+    ("SHOP_TYPE_NPC_Karpillia", 1062),
+    ("SHOP_TYPE_BLACKSMITH_INAZUMA", 1063),
+    ("SHOP_TYPE_FISH", 1064),
+    ("SHOP_TYPE_FISH_LIYUE", 1065),
+    ("SHOP_TYPE_FISH_INAZUMA", 1066),
+    ("SHOP_TYPE_NPC_Kiyoko", 1067),
+    ("SHOP_TYPE_EXPIRED_WIDGET_MENGDE", 1068),
+    ("SHOP_TYPE_CAPTURE_ANIMAL_SHOP", 1069),
+    ("SHOP_TYPE_NPC_YamashiroKenta", 1070),
+    ("SHOP_TYPE_FISH_SUMERU", 1071),
+    ("SHOP_TYPE_NPC_Pam", 1072),
+    ("SHOP_TYPE_NPC_Lambad", 1073),
+    ("SHOP_TYPE_NPC_Hamawi", 1074),
+    ("SHOP_TYPE_NPC_Khalid", 1075),
+    ("SHOP_TYPE_NPC_Ahangar", 1076),
+    ("SHOP_TYPE_NPC_Afshin", 1077),
+    ("SHOP_TYPE_NPC_Jut", 1078),
+    ("SHOP_TYPE_NPC_Butrus", 1079),
+    ("SHOP_TYPE_NPC_Jahangir", 1080),
+    ("SHOP_TYPE_NPC_Qiuwei", 1081),
+    ("SHOP_TYPE_NPC_Babak", 1082),
+    ("SHOP_TYPE_NPC_Rama", 1083),
+    ("SHOP_TYPE_NPC_Ashpazi", 1084),
+    ("SHOP_TYPE_NPC_Aramani", 1085),
+    ("SHOP_TYPE_NPC_Aravinay", 1086),
+    ("SHOP_TYPE_NPC_Enteka", 1087),
+    ("SHOP_TYPE_NPC_Azalai", 1088),
+    ("SHOP_TYPE_EXPIRED_WIDGET_INAZUMA", 1089),
+    ("SHOP_TYPE_FISH_FONTAINE", 1090),
+    ("SHOP_TYPE_NPC_Establet", 1091),
+    ("SHOP_TYPE_NPC_Mequignon", 1092),
+    ("SHOP_TYPE_NPC_Boucicaut", 1093),
+    ("SHOP_TYPE_NPC_Sanguinetti", 1094),
+    ("SHOP_TYPE_NPC_Hubel", 1095),
+    ("SHOP_TYPE_NPC_Eugene", 1096),
+    ("SHOP_TYPE_NPC_Louis", 1097),
+    ("SHOP_TYPE_NPC_Crassa", 1098),
+    ("SHOP_TYPE_NPC_Xana", 1099),
+    ("SHOP_TYPE_NPC_Arouet", 1100),
+    ("SHOP_TYPE_NPC_Hinterman", 1101),
+    ("SHOP_TYPE_NPC_Alvard_01", 1102),
+    ("SHOP_TYPE_NPC_Alvard_02", 1103),
+    ("SHOP_TYPE_NPC_Wolsey", 1104),
+    ("SHOP_TYPE_NPC_Pitot", 1105),
+    ("SHOP_TYPE_NPC_Fonta_make_meka", 1106),
+    ("SHOP_TYPE_NPC_Pahsiv_02", 1108),
+    ("SHOP_TYPE_NPC_Lianfang", 1109),
+    ("SHOP_TYPE_NPC_Fengtai", 1110),
+    ("SHOP_TYPE_NPC_Zhenyuan", 1111),
+    ("SHOP_TYPE_NPC_Siyah", 1112),
+    ("SHOP_TYPE_NPC_Chanca", 1113),
+    ("SHOP_TYPE_NPC_Alom", 1114),
+    ("SHOP_TYPE_NPC_Echuah", 1115),
+    ("SHOP_TYPE_NPC_Cipac", 1116),
+    ("SHOP_TYPE_NPC_Bounama", 1117),
+    ("SHOP_TYPE_NPC_Cintli", 1118),
+    ("SHOP_TYPE_NPC_Imix", 1119),
+    ("SHOP_TYPE_NPC_Amazolli", 1120),
+    ("SHOP_TYPE_FISH_NATLAN", 1122),
+    ("SHOP_TYPE_NPC_Anchieta", 1123),
+    ("SHOP_TYPE_EXPIRED_WIDGET_FONTAIN", 1124),
+    ("SHOP_TYPE_NPC_Teuciztli", 1126),
+    ("SHOP_TYPE_NPC_Fournier", 1127),
+    ("SHOP_TYPE_NPC_Motolinia", 1128),
+    ("SHOP_TYPE_NPC_Katya", 1130),
+    ("SHOP_TYPE_NPC_Lyulka", 1131),
+    ("SHOP_TYPE_NPC_Reko", 1132),
+    ("SHOP_TYPE_NPC_Limppu", 1133),
+    ("SHOP_TYPE_NPC_CaiRuo", 1134),
+    ("SHOP_TYPE_NPC_Thabit", 1135),
+    ("SHOP_TYPE_NPC_Richeza", 1136),
+    ("SHOP_TYPE_NPC_Hedvika", 1137),
+    ("SHOP_TYPE_NPC_Demyan", 1138),
+    ("SHOP_TYPE_NPC_Tarno", 1139),
+    ("SHOP_TYPE_NPC_Punchkickduck", 1140),
+    ("SHOP_TYPE_NPC_Nataba", 1141),
+    ("SHOP_TYPE_NPC_Josephus", 1146),
+    ("SHOP_TYPE_NPC_Frith", 1147),
+    ("SHOP_TYPE_NPC_Benthem", 1148),
+    ("SHOP_TYPE_NPC_SNOW_FAIRY", 1149),
+    ("SHOP_TYPE_NPC_Kuzmichev", 1150),
+    ("SHOP_TYPE_NPC_Buturlina", 1151),
+    ("SHOP_TYPE_NPC_Zyryanov", 1152),
+    ("SHOP_TYPE_NPC_Grigory", 1153),
+    ("SHOP_TYPE_NPC_Moes", 1154),
+    ("SHOP_TYPE_NPC_Blyushko", 1155),
+    ("SHOP_TYPE_NPC_Zherebtsov", 1156),
+    ("SHOP_TYPE_NPC_Yaroslav", 1157),
+    ("SHOP_TYPE_NPC_Knyazev", 1158),
+    ("SHOP_TYPE_NPC_Zheleznov", 1159),
+    ("SHOP_TYPE_NPC_Tolstaya", 1160),
+    ("SHOP_TYPE_GCG_CARD", 2000),
+    ("SHOP_TYPE_GCG_CARD_FACE", 2001),
+    ("SHOP_TYPE_GCG_APPEARANCE", 2002),
+    ("SHOP_TYPE_GCG_EXCHANGE", 2003),
+    ("SHOP_TYPE_NPC_WOLF_POSE", 2100),
+    ("SHOP_TYPE_MUSIC_GAME_BOOK", 2200),
+    ("SHOP_TYPE_ACTIVITY_CHANNELLER_SLAB", 15001),
+    ("SHOP_TYPE_ACTIVITY_SUMMER_TIME", 16001),
+    ("SHOP_TYPE_ACTIVITY_BOUNCE_CONJURING", 16002),
+    ("SHOP_TYPE_ACTIVITY_BLITZ_RUSH", 20001),
+    ("SHOP_TYPE_ACTIVITY_CHESS", 20002),
+    ("SHOP_TYPE_ACTIVITY_ROGUELIKE_DUNGEON", 20003),
+    ("SHOP_TYPE_ACTIVITY_WINTER_CAMP", 20004),
+    ("SHOP_TYPE_ACTIVITY_LANTERN_RITE", 20005),
+    ("SHOP_TYPE_ACTIVITY_ROGUE_DIARY", 27001),
+    ("SHOP_TYPE_ACTIVITY_SUMMER_TIME_V2", 28001),
+    ("SHOP_TYPE_ACTIVITY_GRAVEN_INNOCENCE", 30001),
+    ("SHOP_TYPE_ACTIVITY_VINTAGE_ANGEL_S_SHARE", 31001),
+    ("SHOP_TYPE_ACTIVITY_FUNGUS_FIGHTER", 32001),
+    ("SHOP_TYPE_ACTIVITY_EFFIGY_V2", 32002),
+    ("SHOP_TYPE_ACTIVITY_BRICK_BREAKER", 33001),
+    ("SHOP_TYPE_ACTIVITY_FLEURFAIR_V2", 35001),
+    ("SHOP_TYPE_ACTIVITY_JOURNEY", 37001),
+    ("SHOP_TYPE_BEYOND_MCOIN", 100000),
+    ("SHOP_TYPE_BEYOND_COSTUME", 101000),
+    ("SHOP_TYPE_BEYOND_FACE_PART", 102000),
+    ("SHOP_TYPE_BEYOND_EXCHANGE", 103000),
+    ("SHOP_TYPE_BEYOND_RECOMMEND", 104000),
+    ("SHOP_TYPE_BEYOND_RERUN", 105000),
+];
+
+/// The `OPEN_STATE_*` names `ShopExcelConfigData` uses, with Grasscutter's codes.
+const SHOP_OPEN_STATES: [(&str, u32); 16] = [
+    ("OPEN_STATE_SHOP_TYPE_RECOMMANDED", 901),
+    ("OPEN_STATE_SHOP_TYPE_GENESISCRYSTAL", 902),
+    ("OPEN_STATE_SHOP_TYPE_GIFTPACKAGE", 903),
+    ("OPEN_STATE_SHOP_TYPE_PAIMON", 1001),
+    ("OPEN_STATE_SHOP_TYPE_CITY", 1002),
+    ("OPEN_STATE_SHOP_TYPE_BLACKSMITH", 1003),
+    ("OPEN_STATE_SHOP_TYPE_GROCERY", 1004),
+    ("OPEN_STATE_SHOP_TYPE_FOOD", 1005),
+    ("OPEN_STATE_SHOP_TYPE_SEA_LAMP", 1006),
+    ("OPEN_STATE_SHOP_TYPE_VIRTUAL_SHOP", 1007),
+    ("OPEN_STATE_SHOP_TYPE_LIYUE_GROCERY", 1008),
+    ("OPEN_STATE_SHOP_TYPE_LIYUE_SOUVENIR", 1009),
+    ("OPEN_STATE_SHOP_TYPE_LIYUE_RESTAURANT", 1010),
+    ("OPEN_STATE_SHOP_TYPE_INAZUMA_SOUVENIR", 1011),
+    ("OPEN_STATE_SHOP_TYPE_NPC_TOMOKI", 1012),
+    ("OPEN_STATE_HOME", 1500),
+];
+
+/// `SHOP_REFRESH_*`; an absent column is `None`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ShopRefreshType {
+    #[default]
+    #[serde(rename = "SHOP_REFRESH_NONE")]
+    None,
+    #[serde(rename = "SHOP_REFRESH_DAILY")]
+    Daily,
+    #[serde(rename = "SHOP_REFRESH_WEEKLY")]
+    Weekly,
+    #[serde(rename = "SHOP_REFRESH_MONTHLY")]
+    Monthly,
+    #[serde(other)]
+    Unknown,
+}
+
+/// The preconditions the shop evaluates itself; every other one reads another feature's state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum ShopPrecondition {
+    #[default]
+    #[serde(rename = "SHOP_PRECONDITION_NONE")]
+    None,
+    #[serde(rename = "SHOP_PRECONDITION_QUEST_FINISH")]
+    QuestFinish,
+    #[serde(rename = "SHOP_PRECONDITION_QUEST_FINISH_ALL")]
+    QuestFinishAll,
+    #[serde(rename = "SHOP_PRECONDITION_QUEST_FINISH_ANY")]
+    QuestFinishAny,
+    #[serde(other)]
+    Other,
+}
+
+/// `ShopExcelConfigData`, keyed by shop type code; a name without a known code is dropped.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopRow {
+    pub shop_id: u32,
+    #[serde(deserialize_with = "shop_type_code")]
+    pub shop_type: u32,
+    /// 0 when the row names none, or a name this build has no code for.
+    #[serde(rename = "openStateType", deserialize_with = "open_state_code")]
+    pub open_state: u32,
+    pub refresh_type: ShopRefreshType,
+    pub refresh_param: u32,
+    pub city_id: u32,
+}
+
+impl Row for ShopRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.shop_type
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopGoodsRow {
+    pub goods_id: u32,
+    pub shop_type: u32,
+    pub item_id: ItemId,
+    pub item_count: u32,
+    #[serde(deserialize_with = "item_counts")]
+    pub cost_items: Vec<ItemCount>,
+    pub cost_scoin: u32,
+    pub cost_hcoin: u32,
+    pub cost_mcoin: u32,
+    /// 0 is unlimited.
+    pub buy_limit: u32,
+    /// `None` when the row has no time: unbounded on that side.
+    #[serde(deserialize_with = "optional_time")]
+    pub begin_time: Option<LocalTime>,
+    #[serde(deserialize_with = "optional_time")]
+    pub end_time: Option<LocalTime>,
+    pub min_show_level: u32,
+    pub min_player_level: u32,
+    pub max_player_level: u32,
+    pub precondition: ShopPrecondition,
+    /// Slot 0 holds the quest ids, `"1200608,7218505"`.
+    pub precondition_param_list: Vec<String>,
+    pub refresh_type: ShopRefreshType,
+    pub refresh_param: u32,
+    /// 0 is not rotating.
+    pub rotate_id: u32,
+    pub secondary_sheet_id: u32,
+}
+
+impl Row for ShopGoodsRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.goods_id
+    }
+}
+
+/// One item of a rotating goods row's list, keyed by `rotate_id`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShopRotateRow {
+    pub rotate_id: u32,
+    pub item_id: ItemId,
+    pub rotate_order: u32,
+}
+
+impl Row for ShopRotateRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.rotate_id
+    }
+}
+
+/// The begin and end strings are 1998 placeholders in 7.2; seasons come from the calendar.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BattlePassScheduleRow {
+    pub id: u32,
+    pub buy_level_cost_coin_num: u32,
+    /// Day counts of the schedule's cycles, from the Monday of its begin week.
+    pub cycle_list: Vec<u32>,
+    pub level_reward_index_id: u32,
+    pub mail_config_id: u32,
+}
+
+impl Row for BattlePassScheduleRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// Keyed by level; the level 0 row is real and names the points to reach level 1.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BattlePassLevelRow {
+    pub level: u32,
+    pub level_up_need_point: u32,
+}
+
+impl Row for BattlePassLevelRow {
+    type Key = u32;
+    const ZERO_KEY_VALID: bool = true;
+
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
+/// `BATTLE_PASS_MISSION_REFRESH_*`; an absent column is official's default, `Daily`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum BattlePassMissionRefresh {
+    #[default]
+    #[serde(rename = "BATTLE_PASS_MISSION_REFRESH_DAILY")]
+    Daily,
+    #[serde(rename = "BATTLE_PASS_MISSION_REFRESH_CYCLE")]
+    Cycle,
+    #[serde(rename = "BATTLE_PASS_MISSION_REFRESH_SCHEDULE")]
+    Schedule,
+    #[serde(rename = "BATTLE_PASS_MISSION_REFRESH_CYCLE_CROSS_SCHEDULE")]
+    CycleCrossSchedule,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BattlePassMissionRow {
+    pub id: u32,
+    pub add_point: u32,
+    pub progress: u32,
+    pub trigger_config: TriggerConfig,
+    pub refresh_type: BattlePassMissionRefresh,
+    /// 0 belongs to every schedule.
+    pub schedule_id: u32,
+    pub is_disuse: bool,
+    pub is_force: bool,
+}
+
+impl Row for BattlePassMissionRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// 3.4 names; in 7.2 all but `level` are obfuscated, so the rows load with no rewards.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BattlePassRewardRow {
+    pub index_id: u32,
+    pub level: u32,
+    pub free_reward_id_list: Vec<RewardId>,
+    pub paid_reward_id_list: Vec<RewardId>,
+}
+
+impl Row for BattlePassRewardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level
+    }
+}
+
+/// One platform's product id; a config id has a row per platform.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductIdRow {
+    pub config_id: u32,
+    pub product_id: String,
+    pub is_internal: bool,
+}
+
+impl Row for ProductIdRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+/// The base and first-purchase crystal counts are obfuscated in 7.2 and not read.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductMcoinRow {
+    pub config_id: u32,
+    pub price_tier: String,
+    pub mcoin_non_first: u32,
+}
+
+impl Row for ProductMcoinRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum CardProductType {
+    #[serde(rename = "CARD_PRODUCT_TYPE_HCOIN")]
+    Hcoin,
+    #[default]
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProductCardRow {
+    pub config_id: u32,
+    pub card_product_type: CardProductType,
+    pub price_tier: String,
+    pub mcoin_base: u32,
+    pub hcoin_per_day: u32,
+    pub days: u32,
+    pub total_limit_days: u32,
+    /// Crystals granted instead of the card once it would pass `total_limit_days`.
+    pub replace_mcoin_num: u32,
+}
+
+impl Row for ProductCardRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+/// The shop, battle pass and recharge tables, `Area::Shop`.
+#[derive(Debug, Default)]
+pub struct ShopTables {
+    pub shops: Table<ShopRow>,
+    pub goods: Table<ShopGoodsRow>,
+    pub rotates: MultiTable<ShopRotateRow>,
+    pub battle_pass_schedules: Table<BattlePassScheduleRow>,
+    pub battle_pass_levels: Table<BattlePassLevelRow>,
+    pub battle_pass_missions: Table<BattlePassMissionRow>,
+    pub battle_pass_rewards: MultiTable<BattlePassRewardRow>,
+    pub product_ids: MultiTable<ProductIdRow>,
+    pub mcoin_products: Table<ProductMcoinRow>,
+    pub card_products: Table<ProductCardRow>,
+}
+
+impl ShopTables {
+    pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
+        let mut errors = Vec::new();
+        let tables = Self {
+            shops: table(pack, SHOP_EXCEL, &mut errors),
+            goods: table(pack, SHOP_GOODS_EXCEL, &mut errors),
+            rotates: MultiTable::from_rows(
+                SHOP_ROTATE_EXCEL,
+                rows(pack, SHOP_ROTATE_EXCEL, &mut errors),
+            ),
+            battle_pass_schedules: table(pack, BATTLE_PASS_SCHEDULE_EXCEL, &mut errors),
+            battle_pass_levels: table(pack, BATTLE_PASS_LEVEL_EXCEL, &mut errors),
+            battle_pass_missions: table(pack, BATTLE_PASS_MISSION_EXCEL, &mut errors),
+            battle_pass_rewards: MultiTable::from_rows(
+                BATTLE_PASS_REWARD_EXCEL,
+                rows(pack, BATTLE_PASS_REWARD_EXCEL, &mut errors),
+            ),
+            product_ids: MultiTable::from_rows(
+                PRODUCT_ID_EXCEL,
+                rows(pack, PRODUCT_ID_EXCEL, &mut errors),
+            ),
+            mcoin_products: table(pack, PRODUCT_MCOIN_EXCEL, &mut errors),
+            card_products: table(pack, PRODUCT_CARD_EXCEL, &mut errors),
+        };
+        if errors.is_empty() {
+            Ok(tables)
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.shops.len(),
+            self.goods.len(),
+            self.rotates.len(),
+            self.battle_pass_schedules.len(),
+            self.battle_pass_levels.len(),
+            self.battle_pass_missions.len(),
+            self.battle_pass_rewards.len(),
+            self.product_ids.len(),
+            self.mcoin_products.len(),
+            self.card_products.len(),
+        ]
+    }
+
+    /// The rotate list of `rotate_id` in `rotateOrder`.
+    pub fn rotate_list(&self, rotate_id: u32) -> Vec<ItemId> {
+        let mut rows: Vec<&ShopRotateRow> = self.rotates.get(rotate_id).iter().collect();
+        rows.sort_by_key(|row| row.rotate_order);
+        rows.into_iter().map(|row| row.item_id).collect()
+    }
+
+    /// The first non-internal product id of `config_id`: the global client's.
+    pub fn product_id(&self, config_id: u32) -> Option<&str> {
+        let rows = self.product_ids.get(config_id);
+        let row = rows.iter().find(|row| !row.is_internal)?;
+        Some(&row.product_id)
+    }
+}
+
+fn rows<R: DeserializeOwned>(pack: &PackDir, path: &str, errors: &mut Vec<PackError>) -> Vec<R> {
+    read_rows(pack, path, Presence::Required).unwrap_or_else(|error| {
+        errors.push(error);
+        Vec::new()
+    })
+}
+
+fn table<R: Row + DeserializeOwned>(
+    pack: &PackDir,
+    path: &str,
+    errors: &mut Vec<PackError>,
+) -> Table<R> {
+    let rows = rows(pack, path, errors);
+    Table::from_rows(path, rows).unwrap_or_else(|error| {
+        errors.push(error);
+        Table::default()
+    })
+}
+
+/// A name without a code reads as 0, which `Table` drops with a `warn!`.
+fn shop_type_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let code = code_of(&SHOP_TYPES, &name);
+    if code.is_none() {
+        warn!("shop type {name} has no code in this build");
+    }
+    Ok(code.unwrap_or(0))
+}
+
+fn open_state_code<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let code = code_of(&SHOP_OPEN_STATES, &name);
+    if code.is_none() {
+        warn!("shop open state {name} has no code in this build; the shop reads as open");
+    }
+    Ok(code.unwrap_or(0))
+}
+
+fn code_of(table: &[(&str, u32)], name: &str) -> Option<u32> {
+    let found = table.iter().find(|(known, _)| *known == name);
+    found.map(|&(_, code)| code)
+}
+
+fn optional_time<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<LocalTime>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let time = LocalTime::parse(&text)
+        .ok_or_else(|| serde::de::Error::custom(format!("unparsable time {text:?}")))?;
+    Ok(Some(time))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn shop_type_codes_and_names_are_unique() {
+        let names: BTreeSet<_> = SHOP_TYPES.iter().map(|(name, _)| name).collect();
+        let codes: BTreeSet<_> = SHOP_TYPES.iter().map(|(_, code)| code).collect();
+
+        assert_eq!(names.len(), SHOP_TYPES.len());
+        assert_eq!(codes.len(), SHOP_TYPES.len());
+    }
+
+    #[test]
+    fn a_shop_row_reads_its_type_and_open_state_as_codes() {
+        let json = r#"{"shopId": 102, "shopType": "SHOP_TYPE_PAIMON",
+            "openStateType": "OPEN_STATE_SHOP_TYPE_PAIMON", "refreshType": "SHOP_REFRESH_MONTHLY",
+            "refreshParam": 1, "HPLFCDJIFJF": "SHOP_TYPE_PAIMON"}"#;
+
+        let row: ShopRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.shop_type, row.open_state), (1001, 1001));
+        assert_eq!(row.refresh_type, ShopRefreshType::Monthly);
+        assert_eq!(row.refresh_param, 1);
+    }
+
+    #[test]
+    fn a_shop_name_without_a_code_is_dropped_from_the_table() {
+        let json = r#"[{"shopId": 102, "shopType": "SHOP_TYPE_PAIMON"},
+            {"shopId": 999, "shopType": "SHOP_TYPE_NPC_Nobody"}]"#;
+        let rows: Vec<ShopRow> = serde_json::from_str(json).unwrap();
+
+        let table = Table::from_rows("shops", rows).unwrap();
+
+        assert_eq!(table.len(), 1);
+        assert!(table.get(1001).is_some());
+    }
+
+    #[test]
+    fn a_goods_row_reads_its_window_costs_and_quest_list() {
+        let json = r#"{"beginTime": "2020-10-01 04:00:01", "endTime": "2035-01-01 00:00:00",
+            "costItems": [{"count": 34, "id": 221}, {}, {}, {}], "costScoin": 500,
+            "goodsId": 408005, "itemCount": 2, "itemId": 104003, "shopType": 1001,
+            "precondition": "SHOP_PRECONDITION_QUEST_FINISH_ANY",
+            "preconditionParamList": ["1200608,7218505", ""], "rotateId": 10201,
+            "refreshType": "SHOP_REFRESH_WEEKLY", "refreshParam": 4, "buyLimit": 5}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.begin_time, LocalTime::parse("2020-10-01 04:00:01"));
+        assert_eq!(row.end_time, LocalTime::parse("2035-01-01 00:00:00"));
+        let cost = ItemCount {
+            item: ItemId(221),
+            count: 34,
+        };
+        assert_eq!(row.cost_items, [cost]);
+        assert_eq!(row.precondition, ShopPrecondition::QuestFinishAny);
+        assert_eq!(row.precondition_param_list[0], "1200608,7218505");
+        assert_eq!(
+            (row.refresh_type, row.refresh_param),
+            (ShopRefreshType::Weekly, 4)
+        );
+        assert_eq!(
+            (row.rotate_id, row.buy_limit, row.cost_scoin),
+            (10201, 5, 500)
+        );
+    }
+
+    #[test]
+    fn a_goods_row_without_times_or_precondition_is_unbounded_and_open() {
+        let json = r#"{"goodsId": 1002001, "shopType": 20005, "itemId": 101, "itemCount": 1,
+            "precondition": "SHOP_PRECONDITION_HOME_LEVEL"}"#;
+
+        let row: ShopGoodsRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.begin_time, row.end_time), (None, None));
+        assert_eq!(row.precondition, ShopPrecondition::Other);
+        assert_eq!(row.refresh_type, ShopRefreshType::None);
+    }
+
+    #[test]
+    fn a_mission_row_without_a_refresh_type_is_daily() {
+        let json = r#"{"addPoint": 120, "id": 72001, "progress": 1,
+            "triggerConfig": {"paramList": ["", "", "", ""], "triggerType": "TRIGGER_LOGIN"}}"#;
+
+        let row: BattlePassMissionRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.refresh_type, BattlePassMissionRefresh::Daily);
+        assert_eq!((row.add_point, row.schedule_id), (120, 0));
+    }
+
+    #[test]
+    fn the_level_zero_row_stays_in_the_level_table() {
+        let json = r#"[{"levelUpNeedPoint": 1000}, {"level": 1, "levelUpNeedPoint": 1000}]"#;
+        let rows: Vec<BattlePassLevelRow> = serde_json::from_str(json).unwrap();
+
+        let table = Table::from_rows("levels", rows).unwrap();
+
+        assert_eq!(table.len(), 2);
+        assert!(table.get(0).is_some());
+    }
+
+    #[test]
+    fn the_rotate_list_follows_rotate_order() {
+        let row = |item, rotate_order| ShopRotateRow {
+            rotate_id: 10201,
+            item_id: ItemId(item),
+            rotate_order,
+        };
+        let rows = vec![row(1022, 3), row(1020, 1), row(1021, 2)];
+        let tables = ShopTables {
+            rotates: MultiTable::from_rows("rotates", rows),
+            ..ShopTables::default()
+        };
+
+        assert_eq!(
+            tables.rotate_list(10201),
+            [ItemId(1020), ItemId(1021), ItemId(1022)]
+        );
+        assert!(tables.rotate_list(1).is_empty());
+    }
+
+    #[test]
+    fn the_product_id_is_the_first_one_not_internal() {
+        let row = |product_id: &str, is_internal| ProductIdRow {
+            config_id: 1,
+            product_id: product_id.to_owned(),
+            is_internal,
+        };
+        let rows = vec![
+            row("ys_chn_primogem1ststall_tier1", true),
+            row("ys_glb_primogem1ststall_tier1", false),
+            row("YSPS4VC1STTIER01", false),
+        ];
+        let tables = ShopTables {
+            product_ids: MultiTable::from_rows("product ids", rows),
+            ..ShopTables::default()
+        };
+
+        assert_eq!(tables.product_id(1), Some("ys_glb_primogem1ststall_tier1"));
+        assert_eq!(tables.product_id(2), None);
+    }
+}

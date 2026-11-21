@@ -146,6 +146,11 @@ pub use excel::scene::{
     TeamResonanceCond, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
     WorldLevelRow,
 };
+pub use excel::shop::{
+    BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow, BattlePassRewardRow,
+    BattlePassScheduleRow, CardProductType, ProductCardRow, ProductIdRow, ProductMcoinRow,
+    ShopGoodsRow, ShopPrecondition, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
+};
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{
     LocalTime, TowerBuffRow, TowerCond, TowerFloorRow, TowerLevelRow, TowerRewardRow,
