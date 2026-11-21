@@ -1444,9 +1444,41 @@ mod tests {
         let mut gone = deleted(&harness.sent());
         gone.sort_unstable();
         assert_eq!(gone, [QUEST.0, NEXT.0]);
-        let missing =
-            crate::api::clear_parent(&mut harness.world, harness.player, MainQuestId(999));
+    }
+
+    #[test]
+    fn clearing_a_main_needs_only_its_row_not_a_live_parent() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        let idle = crate::api::clear_parent(world, player, SINGLE);
+        let missing = crate::api::clear_parent(world, player, MainQuestId(999));
+
+        assert_eq!(idle, Ok(()));
         assert_eq!(missing, Err(Retcode::QUEST_NOT_EXIST));
+    }
+
+    #[test]
+    fn clearing_a_finished_parent_tells_the_client_its_child_states_are_gone() {
+        let mut harness = Harness::with_finished_parent();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        crate::api::clear_parent(world, player, MAIN).unwrap();
+        harness.settle();
+
+        assert_eq!(
+            harness.book().quest(QUEST).unwrap().state,
+            QuestState::Unfinished
+        );
+        let sent = harness.sent();
+        assert_eq!(
+            kinds(&sent)[0],
+            MessageKind::FinishedParentQuestUpdateNotify
+        );
+        let parents: Vec<wire::FinishedParentQuestUpdateNotify> = of(&sent);
+        let parent = &parents[0].parent_quest_list[0];
+        assert_eq!(parent.parent_quest_id, MAIN.0);
+        assert!(parent.child_quest_list.is_empty());
     }
 
     #[test]
