@@ -1014,3 +1014,10 @@ None.
   started or a module picked in the shop window has its merchant. A zero-count buy was already
   refused; now tested. Agent pick: a new main house that opens the current room resets that room
   to its default save, as official's erase and re-create.
+- [11-21-2026] (12:53:23) 075 stage 1 on `feat/feature-home`: `excel/home.rs` gained the level
+  row's reward, store caps and craft slot count, comfort level, furniture type, furniture make,
+  event and wood rows and the npc row's `talkIDs`; this crate's test harness fills them with
+  defaults. The game now registers this plugin under the `world-home` feature and routes
+  `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged` and `HomeShopRefreshed` to
+  075, and 075's first module, unlocks and friend option into a loaded home world.
+

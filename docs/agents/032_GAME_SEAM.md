@@ -1838,3 +1838,13 @@ None.
   `multi/calendar.rs` hands the `Activity` entries to `apply_calendar`. The `activity.rs` routes
   and executors (`on_play_settled`, the fact writers, `StartGallery`, `SetActivityCondState`)
   stay open.
+- [11-21-2026] (12:53:23) `seam/home.rs` (with world-home and feature-home): the
+  `HomeArrangementChanged`, `HomeComfortChanged`, `HomeLevelChanged` and `HomeShopRefreshed`
+  routes to 075 (here, else through `PlayerLocator::world_of` and `WorldHandle::run`), 075's
+  `HomeCreated`, `HomeUnlocksChanged` and `FriendEnterHomeOptionChanged` into a loaded home world
+  (dropped with `warn!` otherwise), the `AddHomeExp` executor, and an `EnterHome` executor that
+  answers `HOME_NOT_SUPPORT`. Open: `HomeSummonFinished` (052 has none), the real `EnterHome`
+  executor, `HomeSceneInitFinishReq` with `notify_after_init`, `HomeBasicInfoNotify`, the comfort
+  notify on entry and the arrangement transaction all wait for 033's home hosting; the limited
+  shop crossings and their tests are not built.
+

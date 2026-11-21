@@ -640,26 +640,62 @@ In-game checks, recorded in the crate's `INDEX.md` (need 052 and 033 for entry):
 
 ## Tasks
 
-- [ ] Create the crate and its `INDEX.md` entry; add the home rows to `Area::Home` with tests.
-- [ ] `trust.rs`, `resource.rs`: tests (paused clock), then implementation; report `AddHomeExp`
+- [x] Create the crate and its `INDEX.md` entry; add the home rows to `Area::Home` with tests.
+- [x] `trust.rs`, `resource.rs`: tests (paused clock), then implementation; report `AddHomeExp`
   (run in the owner's home world, dropped with `warn!` when none is loaded) and the
   `HomeLevelChanged` route to the lead for 052 and 032.
-- [ ] Add `furnitureMakeSlotCount` (`EMPOBPPEDJI`) to 018's name map (report to 018's owner).
-- [ ] `unlock.rs`: tests, then choose module, item unlocks, notifies.
-- [ ] `make.rs`: tests, then start, take, cancel, fast finish, finish timer.
-- [ ] `shop.rs`: the owner's copy and `on_refreshed`; hand the shop rules above (window, open,
+- [x] Add `furnitureMakeSlotCount` (`EMPOBPPEDJI`) to 018's name map (report to 018's owner).
+- [x] `unlock.rs`: tests, then choose module, item unlocks, notifies.
+- [x] `make.rs`: tests, then start, take, cancel, fast finish, finish timer.
+- [x] `shop.rs`: the owner's copy and `on_refreshed`; hand the shop rules above (window, open,
   buy) to 052's owner, who builds the goods, the roll and the crossing.
-- [ ] `companion.rs`, `wood.rs`, `snapshot.rs`: tests, then handlers.
-- [ ] `enter.rs`: `TryEnterHomeReq` and `EnterHome`; report the executor and the event routes
+- [x] `companion.rs`, `wood.rs`, `snapshot.rs`: tests, then handlers.
+- [x] `enter.rs`: `TryEnterHomeReq` and `EnterHome`; report the executor and the event routes
   to the lead for 032 and 033.
 - [ ] `offline.rs`: `FurnitureMakeHelp` as 015's oneof field 3, apply tests.
 - [ ] `blueprint.rs` (stage 2): tests, then handlers; report the share-code index service and
   its subjects to the lead for 036.
-- [ ] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
+- [x] Report to the lead for 032: the routes of 052's `HomeArrangementChanged`,
   `HomeComfortChanged`, `HomeLevelChanged`, `HomeShopRefreshed` and `HomeSummonFinished` into
   this crate's calls.
-- [ ] `persist.rs`; login burst; in-game items; full gate.
+- [x] `persist.rs`; login burst; in-game items; full gate.
 
 ## Open questions
 
 None.
+
+## Progress
+
+- [11-21-2026] (12:53:23) Stage 1 built on `feat/feature-home`: the crate (every module but
+  `blueprint.rs`), the 7.2 home rows in `excel/home.rs`, the four unlock use ops, player-core
+  `fetter::add_exp_for` (official `addMyAvatarFetterExpForIds`), and the game's `seam/home.rs`.
+  Ports, from hk4e-sources `gameserver/src/player/home/`: `home_resource.cpp`
+  (`Resource::update`, `takeAndRefresh`, `getNextRefreshTime`, `onHomeStateOpen`,
+  `onHomeAvatarStateOpen`, `onTakeHomeCoin`, `onTakeFetterExp`, `onTimer`); `furniture_make.cpp`
+  (`startMake`, `takeFurnitureMake`, `cancelFurnitureMake`, `checkAndNotifyFurnitureFinish`,
+  `getMaxSlotSize`, `calcReturnItemRatioByProudSkill`, `onOfflineOpExec`); `home_avatar.cpp`
+  (`recordHomeAvatarTalkIdFinish`, `updateRewardEventIdMapByAvatar`, `isEventCanReward`,
+  `getEventReward`, `notifyAllData`); `player_home_comp.cpp` (`chooseModuleByClient`,
+  `unlockModule`, `setSeenModuleId`, `checkEnterHome`, `notifyAllData`) and
+  `handler/player_home_handler.cpp` (`onSetFriendEnterHomeOptionReq`, the wood exchange).
+  Corrections to the design: formulas and make counts are keyed by furniture item id, as
+  official; `HomeState` is `first_module: Option` with open states read live, so `ever_entered`,
+  `shown`, `helps_given` and `last_daily` are gone; taking realm currency is all or nothing, as
+  official `checkAddItem`; a take or cancel with a mismatched index is
+  `FURNITURE_MAKE_INDEX_ERROR`; crafting needs the owner's own home world (9714); 7.2 event rows
+  carry no conditions; `furnitureMakeSlotCount` was already named by 018's map in the 7.2.0-next
+  pack. Agent picks: companionship exp with nobody deployed is refused with
+  `HOME_AVATAR_NOT_SHOW` before the store is taken (official loses it); the wood exchange has no
+  limit or record (7.2 rows carry none) and its info lists every wood row; a reward event's
+  `guid` is 0 (052 names no suite guid); pending reward events that can no longer pay drop on
+  each layout change; the first make counts even when no home world takes the exp; the talk id
+  is not checked against the npc row, as official; `EnterTarget` prefers main house, then safe
+  point, then a point; the game's `EnterHome` executor answers `HOME_NOT_SUPPORT` until home
+  worlds are hosted. Skipped: `GetHomeLevelUpRewardReq` (`take_level_reward` built and tested,
+  no 7.2 or base command id), `FurnitureMakeHelpReq` and the help offline op (stage 2; the
+  apply side, `make::apply_help`, is built and tested), watcher reports (no home kinds in 061's
+  table), `HomeSummonFinished` (052 has no such event), the `MakeSlotFallback` preset from
+  config (the pack names the field), the start's pending obtain count check (617). TDD note:
+  `unlock.rs` and the resource rows were written before their tests; every later module had its
+  tests run red against `todo!()` stubs first.
+
