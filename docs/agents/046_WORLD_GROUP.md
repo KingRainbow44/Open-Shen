@@ -1105,17 +1105,23 @@ crate's `PlayerEnteredRegion` (quest facts).
 
 A region whose script has a `vision_type_list` (019) adds it to the vision type set of the player
 whose avatar enters, through 040's `add_region_group_vision_types(world, player, region,
-types)`, and the leave, the region's despawn or the player's scene change removes it with
+types, mutex)`, and the leave, the region's despawn or the player's scene change removes it with
 `del_region_group_vision_types` (official `Region::addRegionGroupVisionType` and
-`PlayerViewMgr::addRegionGroupVisionTypeSet`). An avatar entering a region whose script sets
+`PlayerViewMgr::addRegionGroupVisionTypeSet`). `mutex` is the scene's vision type mutex table,
+which `SceneGroups.vision_mutex` holds from 019's `load_vision_type_mutex` (a broken file is
+logged and read as none). A same-scene goto clears the player's region sets while its hidden
+avatar stays a region member, where official's avatar leaves and re-enters the scene; so every
+`update_regions` re-grants a vision region's types to an avatar member whose player lacks them. An avatar entering a region whose script sets
 `is_trigger_reload_group` sets its scene's `GroupReload` `requested` flag (`load.rs`).
 
-For each player with 040's `PlayerEyePoint` whose current avatar's `Transform` changed,
-`update_regions` builds the big region's `ScriptRegion` from its `RegionScript` (group
-`spec.region.group_id`, config id `spec.big_region`) without spawning it, as official
-`Group::createDummyRegion` does, and calls `clear_eye_point(world, player, spec.region.entity)`
-when the avatar is outside it (official `PlayerViewMgr::onTimer`, "avatar_ptr is not in big
-region").
+053's eye point bindings set the point through `hold_eye_point(world, player, spec, big)`: the
+big region's `ScriptRegion`, built from its `RegionScript` without spawning it (official
+`Group::createDummyRegion`, `dummy_region`), is kept on the player as `EyeBigRegion { small,
+shape }` for a newly set point, as official keeps the dummy on the eye point. For each player
+with 040's `PlayerEyePoint` whose current avatar's `Transform` changed, `update_regions` tests the
+avatar against that copy and calls `clear_eye_point(world, player, spec.region.entity)` when it is
+outside (official `PlayerViewMgr::onTimer`, "avatar_ptr is not in big region"); the group may be
+unloaded by then.
 
 A region entity is spawned through 039's `spawn_entities` with `SpawnSpec { category: Region,
 visibility: Visibility::Hidden, authority: AuthorityRule::Host, id: SpawnId::Allocate, .. }`
@@ -1582,7 +1588,10 @@ Unit tests, in the file they cover (hand-written chunks and structs in the real 
   `switching_avatars_inside_a_region_moves_membership_without_an_event`,
   `a_team_change_dropping_the_current_avatar_moves_membership_without_an_event`,
   `a_region_vision_type_list_applies_only_while_inside`,
-  `an_avatar_leaving_the_big_region_clears_the_eye_point`.
+  `standing_in_a_mutex_source_region_hides_the_target_regions_type`,
+  `a_same_scene_goto_inside_a_vision_region_keeps_its_types`,
+  `an_avatar_leaving_the_big_region_clears_the_eye_point`,
+  `leaving_the_big_region_clears_the_eye_point_after_its_group_unloads`.
 - `vm.rs`: `current_call_is_removed_after_a_failing_action`,
   `a_panic_inside_a_call_leaves_no_current_call_behind`,
   `vm_use_nested_in_a_call_fails_instead_of_building_a_second_vm`,
@@ -2337,3 +2346,11 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   `an_avatar_leaving_the_big_region_clears_the_eye_point`,
   `a_vision_type_group_loads_only_while_a_scene_player_holds_its_type`,
   `a_vision_type_change_alone_does_not_reload`, seen failing first. Not run in-game.
+- [11-20-2026] (23:40:00) Review fixes on `feat/world-scene-aoi-eye-vision`: region vision types
+  are re-granted to an avatar still inside after a same-scene goto; the scene's vision type mutex
+  table (`SceneGroups.vision_mutex`) filters the region types; `hold_eye_point` keeps a copy of
+  the big region (`EyeBigRegion`), so leaving it clears the eye point after the group unloads.
+  Tests `a_same_scene_goto_inside_a_vision_region_keeps_its_types`,
+  `standing_in_a_mutex_source_region_hides_the_target_regions_type`,
+  `leaving_the_big_region_clears_the_eye_point_after_its_group_unloads`, seen failing first. Not
+  run in-game.

@@ -1461,6 +1461,9 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `ids.rs`: tests first (wrap, skip, index move), then `EntityIdAlloc`, `InScene` hooks,
   `EntityIndex`.
 - [x] `scene.rs` and `world.rs`: tests, then scenes, `SceneLayouts`, `WorldState`, `OwnedWorld`.
+- [ ] Follow-up for 050: world-dungeon's `enter.rs` still spawns its scene through
+  `get_or_spawn_scene_of_kind` with `SceneKind::Dungeon` picked there; switch it to
+  `get_or_spawn_scene`, which reads the kind from the scene row (041's enter path already does).
 - [x] `peer.rs` tests and implementation.
 - [ ] `entity.rs` and `info.rs`: spawn, despawn and look notify tests against a stub sight (040
   lands next), then implementation and `sync_avatar_look`.
@@ -1887,3 +1890,6 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   columns are ignored) and the city check on area entry are built. Official refuses a duplicate area
   across cities at load; not ported. Tests `get_or_spawn_scene_takes_the_kind_from_the_scene_row`,
   `a_level_one_area_in_no_city_fails_and_leaves_no_area`, seen failing first. Not run in-game.
+- [11-20-2026] (23:40:00) Review fix on `feat/world-scene-aoi-eye-vision`: 041's `join_scene` and
+  transfer start now spawn through `get_or_spawn_scene`, so the new function has its callers;
+  world-dungeon's dungeon entry is left for 050 (open task above).

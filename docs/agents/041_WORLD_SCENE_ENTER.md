@@ -630,7 +630,6 @@ per player per scene entry; the mp level entity (`EntityCategory::MpLevel`, `Hid
 pub(crate) fn world_player_info(world: &World) -> WorldPlayerInfoNotify;
 pub(crate) fn scene_player_info(world: &World, scene: Entity) -> ScenePlayerInfoNotify;
 pub(crate) fn host_player(world: &World) -> HostPlayerNotify;
-pub(crate) fn on_join_world(world: &mut World, player: Entity);   // from 039's Spawned hook
 ```
 
 - `WorldPlayerInfoNotify`: `player_uid_list` and `player_info_list` (each `PlayerCard`) in peer
@@ -730,12 +729,19 @@ pub fn move_avatar_by_point_array(world: &mut World, scene: Entity, mv: PointArr
    `PointArray::point(id)` to a `PlatformPoint { point_id, position, rotation, velocity }`, and the
    selected points are neither empty nor past the official length cap; else `FAIL`. An array id
    the table lacks answers `FAIL`.
-3. The route runs from the avatar's position through the selected points at `speed` (official
-   `PlatformRoute::initByPointArray`), as a base `Route`.
+3. The route runs from the avatar's position through the selected points (official
+   `PlatformRoute::initByPointArray`, a one-way base `Route`). Before each array point goes a lead
+   point at the previous position (the avatar's for the first), velocity 1, arrive range 2; both
+   take the facing of the step towards the array point, and a non-zero `speed` replaces the array
+   point's velocity. The facing is a look rotation in radians (pitch `-asin(y)`, yaw
+   `atan2(x, z)`, roll 0 of the unit direction; a zero step faces 0), an assumption the in-game
+   check settles (Open questions).
 4. `AvatarFollowRouteNotify { entity_id, route, client_params, start_scene_time_ms, template_id }`
    goes to every viewer of the avatar, the owner included (official `notifyViewingPlayers`), with
-   the scene time as start. The client moves the avatar and reports the moves through 039's
-   movement path; the server does not move it.
+   the scene time as start. Official adds the player's round trip time, capped at 999 ms; no
+   round trip time reaches the world task, so the start is the bare scene time until a seam
+   provides one. The client moves the avatar and reports the moves through 039's movement path;
+   the server does not move it.
 
 `template_id` names a `ConfigAvatarMoveByPointArrayData` entry (effects and play mode), which only
 the client reads.
@@ -901,7 +907,9 @@ Unit tests:
   `with_no_unlocked_point_revive_uses_the_born_position`.
 - `avatar_route.rs`: `a_point_array_move_sends_one_follow_route_notify_to_viewers`,
   `the_route_starts_at_the_avatar_and_follows_the_listed_points`,
-  `an_unknown_point_array_is_refused`, `an_empty_point_list_is_refused`,
+  `a_script_speed_overrides_each_array_points_velocity`,
+  `facing_turns_level_and_vertical_directions_as_a_look_rotation`,
+  `an_unknown_point_array_or_point_is_refused`, `an_empty_or_overlong_point_list_is_refused`,
   `a_player_outside_the_scene_is_refused`.
 
 In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
@@ -952,8 +960,8 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `avatar_route.rs`:
   - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
-    travels along the path with its effect and ends at the last point, and a co-op partner sees
-    the same movement.
+    travels along the path facing its way with its effect and ends at the last point, and a
+    co-op partner sees the same movement.
 - `points.rs`:
   - [ ] **In-game:** let the whole party fall in a fight and pick revive; the party revives at the
     nearest unlocked waypoint, not at the world's born point.
@@ -1023,11 +1031,11 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 - [x] `players.rs`: `on_join_world` (the game's co-op admission sends it; see the design).
 - [x] `enter/points.rs`: tests, then reach check and unlock announcement.
 - [x] `enter/points.rs`: revive tests, then `revive_destination` and its types.
-- [ ] `avatar_route.rs` (M5), blocked on the facing rotation (Open questions): tests, then
-  `move_avatar_by_point_array`; copy the point list length
-  cap and the start time (it reads the player's round trip time) from
-  `internalMoveAvatarByPointArray`, and the route building from `PlatformRoute::initByPointArray`.
-  Tell 053 the function (M5).
+- [x] `avatar_route.rs` (M5): tests, then `move_avatar_by_point_array`; copy the point list length
+  cap from `internalMoveAvatarByPointArray`, and the route building from
+  `PlatformRoute::initByPointArray`. Tell 053 the function (M5).
+- [ ] `avatar_route.rs`: add `min(rtt, 999)` ms to the start once a seam hands the world task the
+  player's round trip time.
 - [x] Tell 031, 032 and 033 the final names (`LoginEnter`, `TransferDest`, `CrossWorldTransfer`,
   `begin_arrival`, `TransferFinished`, `is_entering`, `in_own_main_world`, `in_dungeon`) in their
   plans' progress logs: 031 maps `LoginKind` to `LoginEnter`, 033 subscribes to
@@ -1037,13 +1045,13 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
 
 ## Open questions
 
-- Official `internalMoveAvatarByPointArray` puts a lead point before each array point (from the
-  avatar, then from the previous point; velocity 1, arrive range 2) and turns both to face the
-  next point through `directionToRotation(dir, false)`, which returns radians. The decompiled
-  body of `directionToRotation` mixes its axes, so the facing formula is not recovered; the rest
-  (cap 1000 points, `speed` overriding each real point's velocity, start at scene time plus
-  `min(rtt, 999)` ms, `AvatarFollowRouteNotify` to every viewer and the owner) is. Recover the
-  formula (from the 7.2 client or the server's disassembly) before building.
+- Official `internalMoveAvatarByPointArray` turns each lead point and array point to face the
+  step through `directionToRotation(dir, false)`. Its decompiled body reads, for the unit
+  direction `t`, `(-atan2f(t.z * t.y, t.x * t.x + t.y * t.y), -asin(-t.z * t.x),
+  -atan2f(t.y, t.x))`, which gives yaw 0 for every level direction, so it is taken as a
+  register misread. `avatar_route.rs` uses a look rotation instead (pitch `-asin(y)`, yaw
+  `atan2(x, z)`, roll 0, radians): an assumption. The in-game check on `avatar_route.rs` settles
+  it; confirm against the 7.2 client if the avatar faces the wrong way.
 
 ## Progress
 
@@ -1200,3 +1208,10 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   dropped; `on_join_world` is ticked against the game's co-op admission, which sends official
   `notifyAllPlayerInfo` to every world player. `avatar_route.rs` not built: the facing rotation of
   official's lead points is not recovered (Open questions).
+- [11-20-2026] (23:40:00) Review fixes on `feat/world-scene-aoi-eye-vision`: `avatar_route.rs`
+  built (`PointArrayMove`, `move_avatar_by_point_array`, a lead point before each array point,
+  the script speed over each point's velocity, `AvatarFollowRouteNotify` to the avatar's
+  viewers), with the facing as a look rotation (Open questions) and the start at the bare scene
+  time, as no round trip time reaches the world (open task). 053 binds both script calls. The
+  enter path now spawns scenes through 039's `get_or_spawn_scene`. Tests seen failing first; the
+  in-game check on `avatar_route.rs` is unticked. Not run in-game.
