@@ -63,7 +63,15 @@ impl ModuleState {
             .get(&scene)
             .ok_or(HomeError::NoDefaultSave(scene.0))?;
         let exterior = scene == self.exterior;
-        let arrangement = SceneArrangement::from_default(scene, save, exterior, outdoor);
+        let first_guid = self
+            .scenes
+            .values()
+            .flat_map(SceneArrangement::all_furniture)
+            .map(|piece| piece.guid + 1)
+            .max()
+            .unwrap_or(1);
+        let arrangement =
+            SceneArrangement::from_default(scene, save, exterior, outdoor, first_guid);
         self.scenes.insert(scene, arrangement);
         Ok(())
     }
@@ -186,6 +194,23 @@ mod tests {
             ModuleState::new(&tables, 9, 1),
             Err(HomeError::UnknownModule(9))
         ));
+    }
+
+    #[test]
+    fn default_guids_are_unique_across_the_module() {
+        let module = ModuleState::new(&tables(), 1, 1).unwrap();
+
+        let mut guids: Vec<u32> = module
+            .scenes
+            .values()
+            .flat_map(SceneArrangement::all_furniture)
+            .map(|piece| piece.guid)
+            .collect();
+        let count = guids.len();
+        guids.sort_unstable();
+        guids.dedup();
+
+        assert_eq!(guids.len(), count);
     }
 
     #[test]

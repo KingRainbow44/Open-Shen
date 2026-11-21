@@ -200,6 +200,7 @@ impl SceneArrangement {
         save: &DefaultArrangement,
         exterior: bool,
         outdoor_unlocked: u32,
+        first_guid: u32,
     ) -> Self {
         let mut blocks = BTreeMap::new();
         for block in &save.block_arrangement_info_list {
@@ -250,13 +251,13 @@ impl SceneArrangement {
             tmp_version: save.tmp_version,
             block_places: Vec::new(),
         };
-        arrangement.assign_guids();
+        arrangement.assign_guids(first_guid);
         arrangement
     }
 
-    /// Default saves carry no guids; every piece gets the next free one, from 1.
-    fn assign_guids(&mut self) {
-        let mut next = 1;
+    /// Default saves carry no guids; every piece gets the next one from `first`.
+    fn assign_guids(&mut self, first: u32) {
+        let mut next = first;
         let mut take = |furniture: &mut Furniture| {
             furniture.guid = next;
             next += 1;
@@ -703,14 +704,14 @@ mod tests {
             ..DefaultArrangement::default()
         };
 
-        let exterior = SceneArrangement::from_default(SceneId(2001), &save, true, 1);
-        let room = SceneArrangement::from_default(SceneId(2201), &save, false, 1);
+        let exterior = SceneArrangement::from_default(SceneId(2001), &save, true, 1, 5);
+        let room = SceneArrangement::from_default(SceneId(2201), &save, false, 1, 1);
 
         assert_eq!(exterior.unlocked_blocks(), [1]);
         assert_eq!(room.unlocked_blocks(), [1, 2]);
         assert!(exterior.main_house.is_none());
         let guids: Vec<u32> = exterior.all_furniture().map(|piece| piece.guid).collect();
-        assert_eq!(guids, [1, 2]);
+        assert_eq!(guids, [5, 6]);
         assert_eq!(exterior.tmp_version, 2);
         assert!(exterior.born.is_some());
     }

@@ -8,7 +8,7 @@ use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::scene::get_or_spawn_scene;
 
 use crate::arrangement::{Furniture, SceneArrangement};
-use crate::module::current_module;
+use crate::module::{ModuleState, current_module};
 use crate::root::home_root;
 
 /// On the root while the current module's scenes are spawned.
@@ -86,14 +86,13 @@ pub fn jump(world: &mut World, player: Entity, enter_room: bool) -> Result<(), R
     begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
 }
 
-/// `HomeTransferReq`: to a placed piece by guid in the player's scene, or the main house.
+/// `HomeTransferReq`: to a placed piece by guid in either live scene, or the main house.
 pub fn transfer(
     world: &mut World,
     player: Entity,
     guid: u32,
     to_main_house: bool,
 ) -> Result<(), Retcode> {
-    let presence = *world.get::<ScenePresence>(player).ok_or(Retcode::FAIL)?;
     let module = current_module(world).ok_or(Retcode::FAIL)?;
     let target = if to_main_house {
         module
@@ -102,11 +101,7 @@ pub fn transfer(
             .and_then(|exterior| exterior.main_house)
             .map(|house| (module.exterior, house))
     } else {
-        module
-            .scenes
-            .get(&presence.scene_id)
-            .and_then(|scene| scene.all_furniture().find(|piece| piece.guid == guid))
-            .map(|piece: &Furniture| (presence.scene_id, *piece))
+        find_piece(module, guid)
     };
     let (scene_id, piece) = target.ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
 
@@ -116,6 +111,15 @@ pub fn transfer(
         rot: Some(piece.pose.rot),
     };
     begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
+}
+
+/// Official `getTransferScenePoint` looks through every scene of the module, not the player's.
+fn find_piece(module: &ModuleState, guid: u32) -> Option<(SceneId, Furniture)> {
+    module.live_scenes().into_iter().find_map(|scene_id| {
+        let scene = module.scenes.get(&scene_id)?;
+        let piece = scene.all_furniture().find(|piece| piece.guid == guid)?;
+        Some((scene_id, *piece))
+    })
 }
 
 /// Moves `uid` to the current exterior's born point, as official after a module change.
@@ -131,5 +135,22 @@ pub(crate) fn send_to_exterior(world: &mut World, uid: Uid, reason: TransferReas
     };
     if let Err(code) = begin_transfer(world, player, dest, reason) {
         tracing::debug!("home transfer of {uid} to the exterior refused: {code:?}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{EXTERIOR, ROOM, tables};
+
+    #[test]
+    fn a_piece_is_found_in_the_other_live_scene() {
+        let module = ModuleState::new(&tables(), 1, 1).unwrap();
+        let door = module.scenes[&ROOM].doors[0];
+        let house = module.scenes[&EXTERIOR].main_house.unwrap();
+
+        assert_eq!(find_piece(&module, door.guid), Some((ROOM, door)));
+        assert_eq!(find_piece(&module, house.guid), Some((EXTERIOR, house)));
+        assert_eq!(find_piece(&module, 999), None);
     }
 }
