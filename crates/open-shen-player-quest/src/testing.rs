@@ -138,6 +138,15 @@ const CITY_MAIN: MainQuestId = MainQuestId(942);
 /// Accepted once Aranara 1 of type 1 is collected.
 pub(crate) const ARANARA_QUEST: QuestId = QuestId(94301);
 const ARANARA_MAIN: MainQuestId = MainQuestId(943);
+/// Blocked: `FORCED_ENTRANCE` has no accept row, so only a forced accept starts the main.
+const FORCED_MAIN: MainQuestId = MainQuestId(944);
+pub(crate) const FORCED_ENTRANCE: QuestId = QuestId(94401);
+/// Accepted once `FORCED_ENTRANCE` finished.
+pub(crate) const FORCED_NEXT: QuestId = QuestId(94402);
+/// Accepted at `HIGH_LEVEL`.
+pub(crate) const FORCED_SIDE: QuestId = QuestId(94403);
+/// Accepted by finishing talk 94411, which no test pack talk is.
+pub(crate) const FORCED_TALKED: QuestId = QuestId(94404);
 
 /// A closed map area of scene 3.
 pub(crate) const MAP_AREA: u32 = 7;
@@ -423,6 +432,19 @@ pub(crate) fn test_tables() -> QuestTables {
     subs.push(city);
     let collected = vec![cond(QuestCondType::AranaraCollectionStateEq, &[1, 1, 2])];
     subs.push(sub(ARANARA_QUEST, ARANARA_MAIN, 1, collected));
+    subs.push(SubQuestRow {
+        accept: None,
+        ..sub(FORCED_ENTRANCE, FORCED_MAIN, 1, Vec::new())
+    });
+    let forced_next = state(FORCED_ENTRANCE, QuestState::Finished);
+    subs.push(sub(FORCED_NEXT, FORCED_MAIN, 2, forced_next));
+    let high = vec![cond(
+        QuestCondType::PlayerLevelEqualGreater,
+        &[i64::from(HIGH_LEVEL)],
+    )];
+    subs.push(sub(FORCED_SIDE, FORCED_MAIN, 3, high));
+    let talked = vec![cond(QuestCondType::CompleteTalk, &[94411])];
+    subs.push(sub(FORCED_TALKED, FORCED_MAIN, 4, talked));
 
     let mut repeat = main_row(REPEAT_MAIN, PlayMode::All);
     repeat.repeatable = true;
@@ -456,6 +478,7 @@ pub(crate) fn test_tables() -> QuestTables {
         main_row(LINE_MAIN, PlayMode::All),
         main_row(CITY_MAIN, PlayMode::All),
         main_row(ARANARA_MAIN, PlayMode::All),
+        main_row(FORCED_MAIN, PlayMode::All),
         MainQuestRow {
             series: 94,
             ..main_row(COOP_MAIN, PlayMode::All)

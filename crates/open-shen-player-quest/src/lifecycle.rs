@@ -96,6 +96,7 @@ pub(crate) fn check_accept(
         .ok_or(QuestError::UnknownQuest(quest))?;
 
     if gate == Gate::Honour
+        && !parent_live(book, row.main)
         && let Startability::Blocked(reasons) = startability_with(
             data.quest(),
             row.main,
@@ -129,6 +130,12 @@ pub(crate) fn check_accept(
     } else {
         Err(QuestError::CondsNotMet(quest))
     }
+}
+
+/// The gate only holds a main back; once a parent is live its steps answer to their own conds.
+pub(crate) fn parent_live(book: &QuestBook, main: MainQuestId) -> bool {
+    book.parent(main)
+        .is_some_and(|parent| parent.state == ParentQuestState::None)
 }
 
 pub(crate) fn finished_once(book: &QuestBook, main: MainQuestId) -> bool {
@@ -752,8 +759,9 @@ fn accept_by_cond(world: &mut World, player: Entity) {
     let source = AcceptSource::Cond;
     let mut accepts = Vec::new();
     for main in quests.mains.iter() {
-        let startable = startability_with(quests, main.id, &plugins, &handlers);
-        if startable != Startability::Startable {
+        if !parent_live(book, main.id)
+            && startability_with(quests, main.id, &plugins, &handlers) != Startability::Startable
+        {
             continue;
         }
         let candidates = match book.parent(main.id) {
@@ -828,10 +836,10 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
-        HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, QUEST,
-        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers,
-        UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, FORCED_ENTRANCE, FORCED_NEXT, FORCED_SIDE,
+        GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL, HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL,
+        MIDDLE, NEXT, PARALLEL, QUEST, REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, SINGLE,
+        SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -914,6 +922,41 @@ mod tests {
 
         assert!(matches!(honoured, Err(QuestError::Blocked(..))));
         assert!(skipped.is_ok());
+    }
+
+    fn force(harness: &mut Harness, quest: QuestId) {
+        harness.push(QuestOp::Accept {
+            quest,
+            source: AcceptSource::Gm,
+            gate: Gate::Skip,
+        });
+    }
+
+    #[test]
+    fn a_forced_main_accepts_its_next_step_on_its_own() {
+        let mut harness = Harness::new();
+        let before = check(&harness, FORCED_NEXT, AcceptSource::Gm);
+        assert!(matches!(before, Err(QuestError::Blocked(..))));
+
+        force(&mut harness, FORCED_ENTRANCE);
+        harness.push(QuestOp::Finish {
+            quest: FORCED_ENTRANCE,
+        });
+
+        let next = harness.book().quest(FORCED_NEXT).unwrap().state;
+        assert_eq!(next, QuestState::Unfinished);
+    }
+
+    #[test]
+    fn login_accepts_the_steps_of_a_forced_main() {
+        let mut harness = Harness::new();
+        force(&mut harness, FORCED_ENTRANCE);
+        harness.set_level(HIGH_LEVEL);
+
+        harness.login();
+
+        let side = harness.book().quest(FORCED_SIDE).unwrap().state;
+        assert_eq!(side, QuestState::Unfinished);
     }
 
     #[test]
@@ -1412,6 +1455,7 @@ mod tests {
         );
         assert!(book.quest(NEXT).is_none());
         assert!(book.quest(BLOCKED_QUEST).is_none());
+        assert!(book.quest(FORCED_SIDE).is_none());
     }
 
     #[test]

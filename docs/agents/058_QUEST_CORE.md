@@ -1214,3 +1214,16 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   feature-exploration, `CondCx` carries the accepting quest, and `QuestTrigger` gains
   `CityLevelUp` and `AranaraState`. The `QuestFacts` fields `city_levels`, `reputation_requests`
   and `aranara_states` stay unbuilt with the rest of the struct.
+- [11-21-2026] (17:24:27) Rule on `fix/player-quest-forced-main-steps` (not this plan's owner):
+  the startability gate holds only a main with no live parent. Once a parent is live, made by a
+  gated accept or by `quest accept --force`, each of its steps is checked as official 3.4
+  `canAcceptQuest` checks it: its own accept conds, no main-wide gate (official has none). A step
+  with no accept row still never accepts on its own (`CondsNotMet`). Reason: after `quest accept
+  1000501 --force` and its finish, 1000502 (its own row, `STATE_EQUAL [1000501, 3]`) stayed
+  unaccepted because 1000501 has none, so every forced main stalled at its second step. Design:
+  `check_accept` skips the gate for a live parent; the login accept and the talk offer
+  (`cond_meet.rs`) try the steps of a live parent whatever the gate says. Tests:
+  `a_forced_main_accepts_its_next_step_on_its_own`, `login_accepts_the_steps_of_a_forced_main`
+  (`lifecycle.rs`), `a_step_of_a_forced_main_is_offered` (`cond_meet.rs`),
+  `a_forced_main_s_next_step_accepts_on_its_own` (`tests/pack.rs`, 1000501 to 1000502); a blocked
+  main with no parent stays refused.

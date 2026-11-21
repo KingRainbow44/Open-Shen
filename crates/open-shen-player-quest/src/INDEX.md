@@ -42,8 +42,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `cond/vars.rs`: `QUEST_VAR_*` on the accepting quest's parent, `QUEST_GLOBAL_VAR_*`.
 - `cond_meet.rs`: Official `updateServerCondMeetStatus`: `CondMeet`, the quests only a talk holds
   back, checked by the last queued `QuestOp::CondMeet` after the cond, quest var and post quest
-  accepts and at login, `ServerCondMeetQuestListUpdateNotify` deltas and the whole set in the
-  quest burst.
+  accepts and at login (the gate skipped for a live parent), `ServerCondMeetQuestListUpdateNotify`
+  deltas and the whole set in the quest burst.
 - `config_time.rs`: Excel time strings (`"2021-03-16 00:00:00"`) read in the region's offset,
   `has_passed` (blank or unparsable has passed).
 - `content.rs`: `ContentHandler` (update and refresh), `ContentCx`, `Step`, `ContentEvent`, the
@@ -221,7 +221,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     and the others hurt; the fallen one stands up and every field member's HP bar is full.
 - `gate.rs`: `Gate`, `HandlerKind`, `BlockReason` with its `BlockReasonKind`, `Startability`,
   `startability`, `each_type`; a main quest is blocked while any type it uses has no handler, or
-  needs a plugin this build lacks; a talk the main owns counts its finish execs.
+  needs a plugin this build lacks; a talk the main owns counts its finish execs. The gate holds
+  only a main with no live parent: once a parent is live, forced or not, each step answers to its
+  own accept conds, as official `canAcceptQuest`.
 - `giving.rs`: Quest givings after official `PlayerGivingComp`: `Givings`, `activate`,
   `deactivate`, pure `check_offer` (exact, group and vague group), `ItemGivingReq` in official
   order (each item line checked for a repeat, then a zero count), the `ITEM_GIVING_ACTIVED` and
@@ -254,7 +256,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   quest refresh), refresh and picture repair, the daily reset of `today_finish_count` and the daily task refresh, the level up
   and quest finish rechecks of personal lines and coop chapters, `QuestUpdateQuestVarReq`,
   `AddQuestContentProgressReq`.
-- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`), start (held
+- `lifecycle.rs`: Accept (official `canAcceptQuest` and `internalAcceptQuest`, the gate skipped
+  for a live parent), start (held
   `Unstarted` under the chapter's level; scene ranges, the content refresh and the parent's var
   update), finish (the step's gain items as `QUEST_ITEM`, clipped at their stack limit, before
   its finish execs) and fail with
@@ -278,6 +281,12 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
     once, and after a relog it can be accepted again.
+  - [ ] **In-game:** `quest accept 1000501 --force`, then `quest finish 1000501`; 1000502 shows
+    in the quest log at once with no second force, and `quest finish 1000502` answers
+    `finished quest 1000502`.
+  - [ ] **In-game:** `prop player_level 28`, `quest accept 1500501 --force`, `quest finish
+    1500501`; 1500502 shows in the quest log with no force; `quest finish 1500502` brings
+    1500503 the same way.
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
