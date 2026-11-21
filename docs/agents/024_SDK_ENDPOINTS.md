@@ -698,7 +698,8 @@ each recharge product's `price_tier` to a `tier_id`, and drops a product with no
 `symbol` plus `price` / 100 to two places. V2 is answered the same; the native sdk never calls it.
 
 ```rust
-/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id.
+/// `Tier_N` in US cents: `N * 100 - 1` for 1 to 50, 9999 for 60, `None` for any other id
+/// (`Tier_05` and `Tier_+5` included, so they never shadow `Tier_5`).
 pub(crate) fn tier_cents(tier_id: &str) -> Option<u32>;
 /// One entry per distinct id, cheapest first; an id `tier_cents` cannot price is skipped with `warn!`.
 pub(crate) fn tier_list<'a>(tier_ids: impl IntoIterator<Item = &'a str>) -> serde_json::Value;
@@ -710,7 +711,9 @@ Each entry: `{ "tier_id": "Tier_5", "t_price": { "price": "499", "currency": "US
 "$", "country": "US" } }`, the price a string of cents. When `pack_path` is set, `start` runs
 `load_tiers` on `spawn_blocking` and fills `{{price_tiers}}` with the list; a pack that does not
 load fails `start`, like the wish pages' load (agent). Unset, the list is `[]` and the mall lists
-no recharge product. The wish pages' load, once built, adds its areas to this one.
+no recharge product; the all-in-one sets it from `[resources] path` when the file gives none
+(022). An override of the `price_tier` stub is checked with the real list filled in, so one that
+quotes `{{price_tiers}}` fails `start` as not JSON. The wish pages' load, once built, adds its areas to this one.
 
 ### Announcements (`announce.rs`)
 

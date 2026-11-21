@@ -1149,3 +1149,9 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
     change; left out of the commits. Gap summary: 1238 of 1738 base commands have a 7.2 cmd id;
     1137 base fields absent.
+- [11-21-2026] (10:19:10) Review fixes on `fix/proto-v72-recovered-ids`: the
+  `UgcMusicBriefInfo.ugc_guid` and `GetUgcRsp.ugc_guid` overrides cite AstaPS (5 and 8) instead
+  of the dump; regenerated `v72/proto/` is unchanged. sdk's price tiers skip non-canonical ids
+  (`Tier_05`), a quoted `{{price_tiers}}` override fails start, and the all-in-one defaults
+  `[sdk] pack_path` to `[resources] path`. Whether the dump-only field numbers may stay waits on
+  the human (Inputs 1).
