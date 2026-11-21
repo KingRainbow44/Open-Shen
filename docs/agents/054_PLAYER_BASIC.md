@@ -707,7 +707,7 @@ pub fn recheck(world: &mut World, player: Entity, kind: CondKind) -> Vec<OpenSta
 pub fn recheck_all(world: &mut World, player: Entity) -> Vec<OpenStateId>;
 /// Item use `ITEM_USE_SET_OPEN_STATE` and admin commands.
 pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32);
-/// One change notify holding only the states that changed, none when nothing did.
+/// One `OpenStateUpdateNotify` of every stored state, none when nothing changed.
 pub fn set_many(
     world: &mut World,
     player: Entity,
@@ -735,11 +735,13 @@ pub fn set_many(
   level walk with no gain, so a finished ascension quest lifts the cap.
 - At runtime, each state set goes out in its own one-entry `OpenStateChangeNotify` and emits
   `OpenStateChanged`, as the official `setOpenState` sends `notifyOpenStateData(key)` per set.
-  `set_many` is for admin batches (034's `openstate all`, about 700 rows in 7.2): one
-  `OpenStateChangeNotify` with every state whose last given value differs from the stored one,
-  an `OpenStateChanged` per such state, so the client reacts to one notify instead of about 700
-  (gate's frequency limit counts client frames only, see Progress). `set` is `set_many` of one
-  entry.
+  `set_many` is for admin batches (034's `openstate all`, about 700 rows in 7.2), as official GM
+  `OPEN_STATE all`: each state is stored without a notify (`setOpenState(.., is_notify 0)`), then
+  one `OpenStateUpdateNotify` carries every stored state (`notifyAllOpenStateData`), not only the
+  changed ones. It emits an `OpenStateChanged` per state whose last given value differs from the
+  stored one, and sends nothing when none does (agent: official sends the update regardless).
+  An `OpenStateChangeNotify` holding every state made the 7.2 client react per state (Progress).
+  `set` stays one one-entry `OpenStateChangeNotify`, none when the value is unchanged.
 - A row with no cond and no `defaultState` stays closed until something sets it.
 - `SetOpenStateReq { key, value }` is the official `setOpenStateByClient`: a row missing from the
   pack or without `allowClientOpen` is `FAIL`, any other value is set as sent, and the response
@@ -1305,6 +1307,8 @@ Unit tests, in the file they cover:
   `recheck_by_kind_skips_states_without_that_kind`,
   `a_reputation_cond_passes_its_level_in_param2_to_the_evaluator`,
   `a_missing_row_reads_open_as_official`,
+  `set_many_sends_one_update_notify_of_every_stored_state`,
+  `set_many_compares_against_the_value_before_the_call`, `set_sends_a_one_entry_change_notify`,
   `set_open_state_req_refuses_a_row_without_allow_client_open`,
   `strict_client_open_needs_the_conds_and_a_value_of_zero_or_one`.
 - `resin.rs`: `regen_adds_one_per_interval_and_stops_at_the_cap`,
@@ -1796,3 +1800,12 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/basic
   now says `ByCostume` pictures are unlocked by `unlock_costume` and the `Login` repair, and the
   costume picture check names the item that grants Aether's costume (340023). In-game checks
   unchanged and not run.
+- [11-21-2026] (14:02:22) Human request (2026-11-21) on `fix/game-console-openstate-relog`:
+  one `OpenStateChangeNotify` holding every state still drew a burst of about 484
+  `GetWidgetQuickSlotListReq` in 0.25 s from the 7.2 client, so `set_many` now follows official
+  GM `OPEN_STATE all` (hk4e-sources `procOpenState`): the states are stored without a notify and
+  one `OpenStateUpdateNotify` (`notifyAllOpenStateData`) carries every stored state. `set` keeps
+  its one-entry `OpenStateChangeNotify`. Tests seen failing first:
+  `set_many_sends_one_update_notify_of_every_stored_state` and the reworked
+  `set_many_compares_against_the_value_before_the_call`; `set_sends_a_one_entry_change_notify`
+  pins the unchanged single path. The console check in 034 is unticked until it is run again.
