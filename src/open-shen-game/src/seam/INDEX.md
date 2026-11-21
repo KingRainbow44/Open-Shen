@@ -265,9 +265,11 @@ and info hooks, and the moderation callout.
   `TransPoint`, then `ANY_MANUAL_TRANSPORT` to the quests; refused in a dungeon), `PersonalSceneJumpReq` (without open hours), the
   `GetScenePointReq` and `GetSceneAreaReq` lists of `belong_uid`, `GetMapAreaReq` from
   player-core's `map_areas` of the world owner, and player-core's `notify_all_marks` on each
-  `EnteredScene` (official `playerEnterScene`, login included).
+  `SceneInitFinished` (official `playerEnterScene`, login and same-scene teleports included).
   - [ ] **In-game:** add a custom map pin, relog, then open the map; the pin is still there
     without adding it again, and it still shows after teleporting into a domain and back out.
+  - [ ] **In-game:** add a custom map pin, then teleport to a waypoint in the same scene; the pin
+    still shows on the map afterwards.
   - [ ] **In-game:** walk to a locked waypoint near Mondstadt and activate it; it unlocks, then
     teleport to it from the map; the loading screen clears on the waypoint. Ordinary waypoints
     only: nothing unlocks a Statue of The Seven yet.

@@ -705,8 +705,8 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 - [ ] Insert `TeamCounterAvatars::from_tables` in `init_world`.
 - [x] `scene_progress/`: tests, then marks and `MarkMapReq`, `open_all`, forces and the world
   scene lock.
-- [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login included (official
-  `playerEnterScene`; the seam's `scene.rs` on `EnteredScene`).
+- [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login and same-scene
+  teleports included (official `playerEnterScene`; the seam's `scene.rs` on `SceneInitFinished`).
 - [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
   `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
@@ -1027,7 +1027,8 @@ None.
     (official `unlockTeamAvatarByQuest`, without its revive) and writes it as `last_current`.
   - Co-op: `mode` is `Mp` whenever `WorldFacts::in_mp`; co-op starts on a snapshot of the
     selected team (`follow_world_facts`), so `set_up_team` and `choose_team` leave the field
-    alone, as official skips `syncCurAvatarTeamToSceneTeam` in mp mode.
+    alone, as official `setUpAvatarTeam` and `onChooseCurAvatarTeamReq` skip
+    `syncCurAvatarTeamToSceneTeam` in mp mode.
   - A lock or co-op list with no avatar left (its trial removed) falls back to the selected
     team with its trials, as official `delTrialAvatar`; the lock itself stays until unlocked.
   - Resonance: trial avatars are neither counted nor granted (official skips
@@ -1036,6 +1037,21 @@ None.
     sit in `TeamResonances` and fill `team_resonance_list` of `AvatarInfo` and
     `SceneAvatarInfo` (scope widened to `avatar/info.rs` for this).
   - Marks: `MapMark` compares positions by bits, as official's serialised compare, so a NaN pin
-    matches; the seam's `scene.rs` sends `AllMarkPointNotify` on every `EnteredScene`.
+    matches; the seam's `scene.rs` sends `AllMarkPointNotify` on every `SceneInitFinished`
+    (the 19:37:57 fixes below).
   - Outside the brief: `a11fdd24` left world-scene's test fixture without the new `SceneRow`
     column; `e403cb07` defaults it in `crates/open-shen-world-scene/src/testing.rs`.
+- [11-20-2026] (19:37:57) Second review fixes on `feat/player-core-team-scene-progress`, official
+  3.4:
+  - Co-op sync: official `unlockTeamAvatarByQuest`, `setUpTrialAvatarInTeam` and
+    `delTrialAvatar` call `syncCurAvatarTeamToSceneTeam` without an mp check. `lead_with` (trial
+    grants) and `unlock` now replace `MpTeam` in co-op with the selected team and its trials,
+    led by the target, so the co-op lead never names a guid outside its list. `delTrialAvatar`'s
+    co-op sync is not built.
+  - Resonance: `rebuild` requests one more react pass when a list changes, and world-scene's
+    `sync_team_resonance` resends `SceneTeamUpdateNotify` to the world when an on-field avatar's
+    `team_resonance_list` differs from `ShownResonances` (scope widened to world-scene's
+    `info.rs` and `plugin.rs`). Official also sends `TeamResonanceChangeNotify`, left unsent
+    because the 7.2 message is trimmed.
+  - Marks: `AllMarkPointNotify` follows `SceneInitFinished`, so same-scene teleports get it too,
+    as official `sceneInitFinish` runs `playerEnterScene` on every `SceneInitFinishReq`.
