@@ -51,12 +51,13 @@ impl<'s> Outbound<'s> {
         };
         let kind = packet.kind();
         self.session.shared.peaks.record_body(kind, body.len());
+        let head_seq = self.queue(version, cmd_id, &body, client_seq, flush, key);
         if self.session.shared.log_packets {
             let dir = Direction::Outbound.label();
-            let (cmd_id, len) = (cmd_id.0, body.len());
-            debug!(dir, kind = ?kind, cmd_id, len, body = packet.to_json(), "server packet");
+            let (cmd_id, len, head_seq) = (cmd_id.0, body.len(), head_seq.0);
+            // `body` is pre-stamp; a pushed CombatInvocationsNotify carries head_seq too.
+            debug!(dir, kind = ?kind, cmd_id, len, head_seq, body = packet.to_json(), "server packet");
         }
-        self.queue(version, cmd_id, &body, client_seq, flush, key);
         Ok(())
     }
 
@@ -69,13 +70,16 @@ impl<'s> Outbound<'s> {
         flush: Flush,
     ) -> Result<(), SessionError> {
         let version = self.require_version()?;
+        let key = OutboundKey::Current;
+        let head_seq = self.queue(version, cmd_id, body, client_seq, flush, key);
         if self.session.shared.log_packets {
             let dir = Direction::Outbound.label();
-            let (cmd_id, len) = (cmd_id.0, body.len());
-            debug!(dir, cmd_id, len, "server packet, encoded elsewhere");
+            let (cmd_id, len, head_seq) = (cmd_id.0, body.len(), head_seq.0);
+            debug!(
+                dir,
+                cmd_id, len, head_seq, "server packet, encoded elsewhere"
+            );
         }
-        let key = OutboundKey::Current;
-        self.queue(version, cmd_id, body, client_seq, flush, key);
         Ok(())
     }
 
@@ -130,7 +134,7 @@ impl<'s> Outbound<'s> {
         client_seq: ClientSeq,
         flush: Flush,
         key: OutboundKey,
-    ) {
+    ) -> ClientSeq {
         let pushed = client_seq == ClientSeq::NONE;
         let client_seq = self.head_seq(client_seq);
         let body = if pushed {
@@ -148,6 +152,8 @@ impl<'s> Outbound<'s> {
             flush,
         };
         self.session.queued.push(command);
+
+        client_seq
     }
 }
 
