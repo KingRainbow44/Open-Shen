@@ -131,6 +131,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `open_shen::feature::shop`: shops with goods limits, refresh cycles and rotating goods, the
   mall's recommend, package and crystal tabs, the battle pass on seasons opened by operator
   calendar entries, and recharge products whose client purchases are refused.
+- `[sdk] pack_path` (`OPEN_SHEN__SDK__PACK_PATH`, a pack directory or `.zip`; the all-in-one
+  defaults it to `[resources] path`): sdk lists the mcoin and card products' price tiers in USD
+  from it, and a pack that fails to load stops sdk. A `price_tier.json` in `static_dir` must keep
+  the `{{price_tiers}}` placeholder.
 
 ### Removed
 
