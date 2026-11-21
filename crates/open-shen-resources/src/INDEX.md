@@ -92,6 +92,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   7.2's unnamed `Hexenzirkel` condition, `UnlockTalentParam`, `AddTalentExtraLevel`, `ModifySkillPoint`, `Other` for the rest),
   `TalentArg` (`%n` params resolved as official `evaluateParam`) and `TalentType`, read into
   `AvatarTables.open_configs`.
+- `binout/widget.rs`: `WidgetTables` for `Area::Widget`: `ConfigWidgetNew.json`'s `WidgetRow`s by
+  material (`$type`, the legacy `ConfigWidget.json` `$type` of the same material, `cdGroup`,
+  `WidgetOccupyTag`s, the kind fields) and `CdGroupRow`s, the lunch box revive and heal sets;
+  either file absent loads empty.
 - `binout/world_area.rs`: `WorldAreaShapes` (level 1 polygons by `areaID1`, a duplicate fails)
   and `AreaPolygon::contains` (official `isInSimplePolygon` on x and z, not the 0.001-tolerant
   strip test of official's area check) from `BinOutput/Scene/WorldArea/scene<N>_worldArea.json`,

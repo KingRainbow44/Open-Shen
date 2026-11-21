@@ -1,0 +1,394 @@
+//! `WidgetReportReq` and the world's answers to detectors: hints, misses, collected points.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::item;
+use open_shen_proto::game::{
+    ClientCollectorData, ClientCollectorDataNotify, OneoffGatherPointDetectorData,
+    OneoffGatherPointDetectorDataNotify, SkyCrystalDetectorData,
+    SkyCrystalDetectorDataUpdateNotify, WidgetReportReq,
+};
+use open_shen_types::{ItemId, Retcode};
+
+use crate::config::WidgetConfig;
+use crate::kind::WidgetKind;
+use crate::send_to;
+use crate::slot::WidgetSlots;
+use crate::state::{DetectorHint, WidgetState};
+use crate::use_plan::on_detect_failed;
+
+/// The world's answer to `FindGatherPoint` or `FindSkyCrystal`; `None` is a miss.
+pub fn on_gather_hint(
+    world: &mut World,
+    player: Entity,
+    material: ItemId,
+    hint: Option<DetectorHint>,
+) {
+    let Some(hint) = hint else {
+        on_detect_failed(world, player, material);
+        return;
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let Some(config) = WidgetConfig::find(&data, material) else {
+        return;
+    };
+
+    let mut entity = world.entity_mut(player);
+    let mut state = entity.entry::<WidgetState>().or_default().into_mut();
+    match config.kind {
+        Some(WidgetKind::OneoffGatherPointDetector) => {
+            state.detectors.insert(material, hint);
+            notify_detectors(world, player);
+        }
+        Some(WidgetKind::LightStone) => {
+            state.sky_crystal = Some(hint);
+            notify_sky_crystal(world, player);
+        }
+        _ => {}
+    }
+}
+
+/// Official `onOneoffGatherCollected`: a hint that pointed at the collected point goes.
+pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config: u32) {
+    let Some(mut state) = world.get_mut::<WidgetState>(player) else {
+        return;
+    };
+    let collected = |hint: &DetectorHint| hint.group == group && hint.config == config;
+    let before = state.detectors.len();
+    state.detectors.retain(|_, hint| !collected(hint));
+    let detectors_changed = state.detectors.len() != before;
+    let sky_changed = state.sky_crystal.as_ref().is_some_and(collected);
+    if sky_changed {
+        state.sky_crystal = None;
+    }
+
+    if detectors_changed {
+        notify_detectors(world, player);
+    }
+    if sky_changed {
+        notify_sky_crystal(world, player);
+    }
+}
+
+/// Official `onClientReport`, by the material's kind; only a collect needs the widget owned.
+pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Result<(), Retcode> {
+    let data = world.resource::<GameData>().0.clone();
+    let material = ItemId(req.material_id);
+    let config = WidgetConfig::find(&data, material).ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
+    let kind = config.kind.ok_or(Retcode::INVALID_WIDGET_MATERIAL_ID)?;
+    if req.is_client_collect && kind == WidgetKind::ClientCollector {
+        let slots = world.get::<WidgetSlots>(player);
+        if slots.and_then(|slots| slots.quick_use) != Some(material) {
+            return Err(Retcode::WIDGET_NOT_SET_QUICK_USE);
+        }
+        if item::count(world, player, material) == 0 {
+            return Err(Retcode::INVALID_WIDGET_MATERIAL_ID);
+        }
+    }
+
+    let mut entity = world.entity_mut(player);
+    let mut state = entity.entry::<WidgetState>().or_default().into_mut();
+    if req.is_client_collect {
+        if kind != WidgetKind::ClientCollector {
+            return Err(Retcode::FAIL);
+        }
+        collect(&mut state, &config);
+        let notify = ClientCollectorDataNotify {
+            client_collector_data_list: vec![collector_to_client(&state, &config)],
+            ..ClientCollectorDataNotify::default()
+        };
+        send_to(world, player, notify);
+        return Ok(());
+    }
+    if req.is_clear_hint {
+        state
+            .detectors
+            .remove(&material)
+            .ok_or(Retcode::WIDGET_DETECTOR_NO_HINT_TO_CLEAR)?;
+        notify_detectors(world, player);
+        return Ok(());
+    }
+    if req.is_clear_sky_crystal_hint {
+        state
+            .sky_crystal
+            .take()
+            .ok_or(Retcode::WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR)?;
+        notify_sky_crystal(world, player);
+        return Ok(());
+    }
+    if kind == WidgetKind::WeatherWizard {
+        if req.weather_wizard_shield_value > config.shield_max {
+            return Err(Retcode::FAIL);
+        }
+        state.shield = req.weather_wizard_shield_value;
+    }
+
+    Ok(())
+}
+
+/// A collector gains its `rechargePoints`, never past `maxPoints`.
+pub fn collect(state: &mut WidgetState, config: &WidgetConfig) {
+    let points = state.collectors.entry(config.material).or_default();
+    *points = points
+        .saturating_add(config.recharge_points)
+        .min(config.max_points);
+}
+
+pub(crate) fn collector_to_client(
+    state: &WidgetState,
+    config: &WidgetConfig,
+) -> ClientCollectorData {
+    ClientCollectorData {
+        material_id: config.material.0,
+        curr_points: state.collectors.get(&config.material).copied().unwrap_or(0),
+        max_points: config.max_points,
+        ..ClientCollectorData::default()
+    }
+}
+
+pub(crate) fn detectors_to_client(
+    world: &World,
+    state: &WidgetState,
+) -> Vec<OneoffGatherPointDetectorData> {
+    let data = world.resource::<GameData>().0.clone();
+    let radius =
+        |material| WidgetConfig::find(&data, material).map_or(0, |config| config.hint_radius);
+    let hints = state.detectors.iter();
+    hints
+        .map(|(&material, hint)| OneoffGatherPointDetectorData {
+            material_id: material.0,
+            hint_center_pos: Some(to_vector(hint.centre)),
+            group_id: hint.group,
+            config_id: hint.config,
+            is_hint_valid: true,
+            hint_radius: radius(material),
+            ..OneoffGatherPointDetectorData::default()
+        })
+        .collect()
+}
+
+pub(crate) fn sky_crystal_to_client(state: &WidgetState) -> SkyCrystalDetectorData {
+    let Some(hint) = state.sky_crystal else {
+        return SkyCrystalDetectorData::default();
+    };
+    SkyCrystalDetectorData {
+        hint_center_pos: Some(to_vector(hint.centre)),
+        group_id: hint.group,
+        config_id: hint.config,
+        is_hint_valid: true,
+        ..SkyCrystalDetectorData::default()
+    }
+}
+
+fn notify_detectors(world: &mut World, player: Entity) {
+    let state = world
+        .get::<WidgetState>(player)
+        .cloned()
+        .unwrap_or_default();
+    let notify = OneoffGatherPointDetectorDataNotify {
+        oneoff_gather_point_detector_data_list: detectors_to_client(world, &state),
+        ..OneoffGatherPointDetectorDataNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+fn notify_sky_crystal(world: &mut World, player: Entity) {
+    let state = world
+        .get::<WidgetState>(player)
+        .cloned()
+        .unwrap_or_default();
+    let notify = SkyCrystalDetectorDataUpdateNotify {
+        sky_crystal_detector_data: Some(sky_crystal_to_client(&state)),
+        ..SkyCrystalDetectorDataUpdateNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::QuickUseWidgetReq;
+    use open_shen_types::{PermissionSet, SceneId, Vec3};
+
+    use super::*;
+    use crate::testing::*;
+    use crate::use_plan::{UseContext, apply_use, check_quick_use};
+
+    fn hint(group: u32, config: u32) -> DetectorHint {
+        DetectorHint {
+            centre: Vec3::new(100.0, 0.0, 200.0),
+            group,
+            config,
+        }
+    }
+
+    fn report_req(material: ItemId) -> WidgetReportReq {
+        WidgetReportReq {
+            material_id: material.0,
+            ..WidgetReportReq::default()
+        }
+    }
+
+    #[test]
+    fn collector_points_stop_at_max_points() {
+        let config = WidgetConfig::find(&test_pack(), COLLECTOR).unwrap();
+        let mut state = WidgetState::default();
+
+        for _ in 0..7 {
+            collect(&mut state, &config);
+        }
+
+        assert_eq!(state.collectors[&COLLECTOR], 5);
+    }
+
+    #[test]
+    fn a_client_collect_report_adds_points_and_notifies() {
+        let mut harness = Harness::new();
+        harness.give(COLLECTOR, 1);
+        harness.slot(COLLECTOR);
+        let req = WidgetReportReq {
+            is_client_collect: true,
+            ..report_req(COLLECTOR)
+        };
+
+        let reported = report(&mut harness.world, harness.player, &req);
+
+        assert_eq!(reported, Ok(()));
+        let notify = harness.sent_of::<ClientCollectorDataNotify>();
+        let data = &notify[0].client_collector_data_list[0];
+        assert_eq!(
+            (data.material_id, data.curr_points, data.max_points),
+            (COLLECTOR.0, 1, 5)
+        );
+    }
+
+    #[test]
+    fn a_collect_report_needs_the_collector_slotted_then_owned() {
+        let mut harness = Harness::new();
+        let collect = WidgetReportReq {
+            is_client_collect: true,
+            ..report_req(COLLECTOR)
+        };
+
+        let unslotted = report(&mut harness.world, harness.player, &collect);
+        harness.slot(COLLECTOR);
+        let unowned = report(&mut harness.world, harness.player, &collect);
+
+        assert_eq!(unslotted, Err(Retcode::WIDGET_NOT_SET_QUICK_USE));
+        assert_eq!(unowned, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
+        assert!(harness.state().collectors.is_empty());
+    }
+
+    #[test]
+    fn a_hint_left_by_the_last_detector_can_still_be_cleared() {
+        let mut harness = Harness::new();
+        harness.give(DETECTOR, 1);
+        harness.slot(DETECTOR);
+        let permissions = PermissionSet::empty();
+        let cx = UseContext {
+            scene: SceneId(3),
+            avatar_pos: Vec3::default(),
+            avatar_rot: Vec3::default(),
+            permissions: &permissions,
+        };
+        let req = QuickUseWidgetReq::default();
+        let plan = check_quick_use(&harness.world, harness.player, &req, &cx).unwrap();
+        apply_use(&mut harness.world, harness.player, plan);
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        let clear = WidgetReportReq {
+            is_clear_hint: true,
+            ..report_req(DETECTOR)
+        };
+
+        let cleared = report(&mut harness.world, harness.player, &clear);
+
+        assert_eq!(harness.count(DETECTOR), 0);
+        assert_eq!(cleared, Ok(()));
+        assert!(harness.state().detectors.is_empty());
+    }
+
+    #[test]
+    fn a_shield_value_past_the_maximum_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(WEATHER_WIZARD, 1);
+        let shield = |value| WidgetReportReq {
+            weather_wizard_shield_value: value,
+            ..report_req(WEATHER_WIZARD)
+        };
+
+        let (world, player) = (&mut harness.world, harness.player);
+        let over = report(world, player, &shield(4));
+        let full = report(world, player, &shield(3));
+
+        assert_eq!((over, full), (Err(Retcode::FAIL), Ok(())));
+        assert_eq!(harness.state().shield, 3);
+    }
+
+    #[test]
+    fn clearing_a_missing_hint_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(DETECTOR, 1);
+        let clear = WidgetReportReq {
+            is_clear_hint: true,
+            ..report_req(DETECTOR)
+        };
+        let clear_sky = WidgetReportReq {
+            is_clear_sky_crystal_hint: true,
+            ..report_req(DETECTOR)
+        };
+
+        let (world, player) = (&mut harness.world, harness.player);
+        let missing = report(world, player, &clear);
+        let missing_sky = report(world, player, &clear_sky);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        let cleared = report(world, player, &clear);
+
+        assert_eq!(missing, Err(Retcode::WIDGET_DETECTOR_NO_HINT_TO_CLEAR));
+        assert_eq!(
+            missing_sky,
+            Err(Retcode::WIDGET_SKY_CRYSTAL_NO_HINT_TO_CLEAR)
+        );
+        assert_eq!(cleared, Ok(()));
+        assert!(harness.state().detectors.is_empty());
+        let unknown = report(&mut harness.world, harness.player, &report_req(ItemId(1)));
+        assert_eq!(unknown, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
+    }
+
+    #[test]
+    fn a_hint_is_stored_and_sent_with_its_radius() {
+        let mut harness = Harness::new();
+
+        on_gather_hint(
+            &mut harness.world,
+            harness.player,
+            DETECTOR,
+            Some(hint(9, 1)),
+        );
+
+        assert_eq!(harness.state().detectors[&DETECTOR], hint(9, 1));
+        let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
+        let data = &notify[0].oneoff_gather_point_detector_data_list[0];
+        assert_eq!(
+            (data.material_id, data.group_id, data.config_id),
+            (DETECTOR.0, 9, 1)
+        );
+        assert!(data.is_hint_valid);
+        assert_eq!(data.hint_radius, 160);
+    }
+
+    #[test]
+    fn collecting_the_hinted_point_clears_the_hint() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+        on_gather_hint(world, player, DETECTOR, Some(hint(9, 1)));
+        harness.sent();
+
+        on_gather_collected(&mut harness.world, harness.player, 9, 2);
+        assert_eq!(harness.state().detectors.len(), 1);
+        on_gather_collected(&mut harness.world, harness.player, 9, 1);
+
+        assert!(harness.state().detectors.is_empty());
+        let notify = harness.sent_of::<OneoffGatherPointDetectorDataNotify>();
+        assert_eq!(notify.len(), 1);
+        assert!(notify[0].oneoff_gather_point_detector_data_list.is_empty());
+    }
+}

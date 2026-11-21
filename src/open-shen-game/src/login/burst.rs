@@ -35,6 +35,7 @@ pub const RANK_REGION_SEARCH: LoginRank = LoginRank(5200);
 pub const RANK_HOME: LoginRank = LoginRank(5300);
 pub const RANK_GROUP_LINK: LoginRank = LoginRank(5800);
 pub const RANK_FISHING: LoginRank = LoginRank(5900);
+pub const RANK_FIREWORKS: LoginRank = LoginRank(6000);
 pub const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 pub const RANK_GCG: LoginRank = LoginRank(6800);
 /// No 3.4 component: the tribe data notify came later.
@@ -46,7 +47,7 @@ mod tests {
 
     use super::*;
 
-    const ALL: [LoginRank; 33] = [
+    const ALL: [LoginRank; 34] = [
         RANK_BASIC,
         RANK_ITEM,
         RANK_AVATAR,
@@ -77,6 +78,7 @@ mod tests {
         RANK_HOME,
         RANK_GROUP_LINK,
         RANK_FISHING,
+        RANK_FIREWORKS,
         RANK_ARANARA_COLLECTION,
         RANK_GCG,
         RANK_TRIBE,

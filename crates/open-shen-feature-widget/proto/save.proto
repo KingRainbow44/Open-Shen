@@ -1,0 +1,72 @@
+syntax = "proto3";
+package open_shen.feature_widget;
+
+// The `feature-widget/widget` part: slots, cooldown groups and per-kind state.
+message WidgetCompBin {
+  uint32 quick_use_material = 1;
+  uint32 attach_avatar_material = 2;
+  repeated uint32 quick_list = 3;
+  uint32 quick_list_extra = 4;
+  repeated CooldownBin group_cooldowns = 5;
+  repeated AnchorPointBin anchors = 6;
+  uint64 last_anchor_use_ms = 7;
+  uint64 last_bonfire_use_ms = 8;
+  map<uint32, uint32> lunch_box = 9;
+  repeated DetectorHintBin detectors = 10;
+  DetectorHintBin sky_crystal = 11;
+  map<uint32, uint32> collector_points = 12;
+  repeated uint32 backgrounds = 13;
+  uint32 shield = 14;
+  uint32 next_widget_id = 15;
+}
+
+// Official `WidgetCoolDownInfoBin`, keyed by cooldown group.
+message CooldownBin {
+  uint32 id = 1;
+  uint64 last_use_ms = 2;
+  bool success = 3;
+}
+
+message AnchorPointBin {
+  uint32 id = 1;
+  uint32 scene_id = 2;
+  VectorBin pos = 3;
+  VectorBin rot = 4;
+  uint64 end_ms = 5;
+}
+
+message VectorBin {
+  float x = 1;
+  float y = 2;
+  float z = 3;
+}
+
+message DetectorHintBin {
+  uint32 material_id = 1;
+  VectorBin centre = 2;
+  uint32 group_id = 3;
+  uint32 config_id = 4;
+}
+
+// The `feature-widget/fireworks` part, official `PlayerFireworksCompBin`.
+message FireworksCompBin {
+  repeated FireworksReformBin reforms = 1;
+  uint32 last_launch_scheme_id = 2;
+  repeated FireworksLaunchSchemeBin schemes = 3;
+}
+
+message FireworksReformBin {
+  uint32 id = 1;
+  repeated FireworksParamBin params = 2;
+}
+
+message FireworksLaunchSchemeBin {
+  uint32 scheme_id = 1;
+  repeated uint32 fireworks_ids = 2;
+  repeated FireworksParamBin params = 3;
+}
+
+message FireworksParamBin {
+  uint32 kind = 1;
+  int32 value = 2;
+}

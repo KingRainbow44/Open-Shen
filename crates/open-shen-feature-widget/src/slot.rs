@@ -1,0 +1,410 @@
+//! `WidgetSlots`: the quick-use and attach-avatar slots and the 7.2 quick slot wheel.
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::item;
+use open_shen_proto::game::{
+    SetWidgetSlotReq, WidgetSlotChangeNotify, WidgetSlotData, WidgetSlotOp, WidgetSlotTag,
+};
+use open_shen_resources::ResourcePack;
+use open_shen_types::{ItemId, Retcode};
+
+use crate::config::{SlotTag, WidgetConfig};
+use crate::kind::WidgetKind;
+use crate::use_plan::WidgetEffect;
+use crate::{ApplyWidgetEffect, WidgetSlotsChanged, send_to};
+
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct WidgetSlots {
+    pub quick_use: Option<ItemId>,
+    pub attach_avatar: Option<ItemId>,
+    pub quick_list: Vec<ItemId>,
+    /// The obfuscated second field of the 7.2 quick slot list, kept as sent.
+    pub quick_list_extra: u32,
+}
+
+impl WidgetSlots {
+    pub fn get(&self, tag: SlotTag) -> Option<ItemId> {
+        match tag {
+            SlotTag::QuickUse => self.quick_use,
+            SlotTag::AttachAvatar => self.attach_avatar,
+        }
+    }
+
+    fn slot_mut(&mut self, tag: SlotTag) -> &mut Option<ItemId> {
+        match tag {
+            SlotTag::QuickUse => &mut self.quick_use,
+            SlotTag::AttachAvatar => &mut self.attach_avatar,
+        }
+    }
+}
+
+/// One `WidgetSlotChangeNotify`; `material` is the widget that took or left the slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SlotChange {
+    pub tag: SlotTag,
+    pub op: WidgetSlotOp,
+    pub material: ItemId,
+}
+
+/// Official `commonCheckWidgetBeforeUse`; an `Activity` kind stands in for the active check.
+pub fn check_usable(
+    world: &World,
+    player: Entity,
+    data: &ResourcePack,
+    material: ItemId,
+) -> Result<WidgetConfig, Retcode> {
+    if material.0 == 0 {
+        return Err(Retcode::FAIL);
+    }
+    if data.item().materials.get(material).is_none() {
+        return Err(Retcode::NOT_FOUND_CONFIG);
+    }
+    if item::count(world, player, material) == 0 {
+        return Err(Retcode::ITEM_COUNT_IS_ZERO);
+    }
+    let config = WidgetConfig::find(data, material).ok_or(Retcode::INVALID_QUICK_USE_WIDGET)?;
+    if config.kind == Some(WidgetKind::Activity) {
+        return Err(Retcode::WIDGET_NOT_ACTIVE);
+    }
+
+    Ok(config)
+}
+
+/// Official `setSlot`: the config's own tags decide the slots, whatever `tag_list` says.
+pub fn set_slot(
+    slots: &mut WidgetSlots,
+    data: &ResourcePack,
+    config: &WidgetConfig,
+    op: WidgetSlotOp,
+) -> Vec<SlotChange> {
+    let mut changes = Vec::new();
+    for &tag in &config.slots {
+        if op == WidgetSlotOp::DETACH {
+            clear(slots, tag, &mut changes);
+            continue;
+        }
+        if let Some(held) = slots.get(tag) {
+            let held_tags = WidgetConfig::find(data, held).map_or(vec![tag], |held| held.slots);
+            for held_tag in held_tags {
+                clear(slots, held_tag, &mut changes);
+            }
+        }
+        *slots.slot_mut(tag) = Some(config.material);
+        changes.push(SlotChange {
+            tag,
+            op: WidgetSlotOp::ATTACH,
+            material: config.material,
+        });
+    }
+
+    changes
+}
+
+/// Official `doClearSlot`: an empty slot clears silently.
+fn clear(slots: &mut WidgetSlots, tag: SlotTag, changes: &mut Vec<SlotChange>) {
+    if let Some(material) = slots.slot_mut(tag).take() {
+        changes.push(SlotChange {
+            tag,
+            op: WidgetSlotOp::DETACH,
+            material,
+        });
+    }
+}
+
+/// `SetWidgetSlotReq`: a detach skips the use checks, an attach also passes on `WIDGET_NOT_ACTIVE`.
+pub fn set_slot_req(world: &mut World, player: Entity, req: &SetWidgetSlotReq) -> Retcode {
+    let data = world.resource::<GameData>().0.clone();
+    let material = ItemId(req.material_id);
+    let Some(config) = WidgetConfig::find(&data, material) else {
+        return Retcode::FAIL;
+    };
+    if req.op != WidgetSlotOp::DETACH {
+        match check_usable(world, player, &data, material) {
+            Ok(_) | Err(Retcode::WIDGET_NOT_ACTIVE) => {}
+            Err(retcode) => return retcode,
+        }
+    }
+
+    let mut entity = world.entity_mut(player);
+    let mut slots = entity.entry::<WidgetSlots>().or_default().into_mut();
+    let changes = set_slot(&mut slots, &data, &config, req.op);
+    let after = slot_list(&slots);
+    for &change in &changes {
+        send_to(world, player, change_notify(change));
+    }
+
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return Retcode::SUCC;
+    };
+    for change in changes {
+        if let Some(effect) = ability_effect(&data, change) {
+            request(world, ApplyWidgetEffect { uid, effect });
+        }
+    }
+    emit(world, WidgetSlotsChanged { uid, slots: after });
+
+    Retcode::SUCC
+}
+
+/// Official `WidgetAbilityGroupGenerator::onAttachAvatar`, which the weather wizard inherits.
+fn ability_effect(data: &ResourcePack, change: SlotChange) -> Option<WidgetEffect> {
+    if change.tag != SlotTag::AttachAvatar {
+        return None;
+    }
+    let config = WidgetConfig::find(data, change.material)?;
+    let generates = matches!(
+        config.kind,
+        Some(WidgetKind::AbilityGroupGenerator | WidgetKind::WeatherWizard)
+    );
+    if !generates {
+        return None;
+    }
+
+    let (group, scope) = (config.ability_group?, config.ability_scope);
+    if change.op == WidgetSlotOp::DETACH {
+        return Some(WidgetEffect::DetachAbility { group, scope });
+    }
+    Some(WidgetEffect::AttachAbility { group, scope })
+}
+
+fn change_notify(change: SlotChange) -> WidgetSlotChangeNotify {
+    // Official sends material 0 on a detach.
+    let material = match change.op {
+        WidgetSlotOp::DETACH => ItemId(0),
+        _ => change.material,
+    };
+    let slot = WidgetSlotData {
+        tag: tag_to_client(change.tag),
+        material_id: material.0,
+        is_active: true,
+        ..WidgetSlotData::default()
+    };
+    WidgetSlotChangeNotify {
+        slot: Some(slot),
+        op: change.op,
+        ..WidgetSlotChangeNotify::default()
+    }
+}
+
+pub(crate) fn tag_to_client(tag: SlotTag) -> WidgetSlotTag {
+    match tag {
+        SlotTag::QuickUse => WidgetSlotTag::QUICK_USE,
+        SlotTag::AttachAvatar => WidgetSlotTag::ATTACH_AVATAR,
+    }
+}
+
+/// Official `packSlotInfo`: quick use, then attach avatar, an empty one as material 0, inactive.
+pub fn slot_list(slots: &WidgetSlots) -> Vec<WidgetSlotData> {
+    let slot = |tag: SlotTag| {
+        let material = slots.get(tag);
+        WidgetSlotData {
+            tag: tag_to_client(tag),
+            material_id: material.map_or(0, |material| material.0),
+            is_active: material.is_some(),
+            ..WidgetSlotData::default()
+        }
+    };
+
+    vec![slot(SlotTag::QuickUse), slot(SlotTag::AttachAvatar)]
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{GetWidgetSlotReq, GetWidgetSlotRsp};
+
+    use super::*;
+    use crate::config::AbilityScope;
+    use crate::testing::*;
+    use crate::use_plan::WidgetEffect;
+
+    fn req(material: ItemId, op: WidgetSlotOp) -> SetWidgetSlotReq {
+        SetWidgetSlotReq {
+            material_id: material.0,
+            op,
+            tag_list: vec![WidgetSlotTag::ATTACH_AVATAR],
+            ..SetWidgetSlotReq::default()
+        }
+    }
+
+    #[test]
+    fn setting_quick_use_needs_an_owned_widget_with_a_config() {
+        let mut harness = Harness::new();
+
+        let unowned = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BUILDER, WidgetSlotOp::ATTACH),
+        );
+        harness.give(BUILDER, 1);
+        let owned = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BUILDER, WidgetSlotOp::ATTACH),
+        );
+        let no_row = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(PLAIN, WidgetSlotOp::ATTACH),
+        );
+
+        assert_eq!(unowned, Retcode::ITEM_COUNT_IS_ZERO);
+        assert_eq!(owned, Retcode::SUCC);
+        assert_eq!(no_row, Retcode::FAIL);
+        assert_eq!(harness.slots().quick_use, Some(BUILDER));
+        assert_eq!(harness.slots().attach_avatar, None);
+        let notify = harness.sent_of::<WidgetSlotChangeNotify>();
+        let slot = notify[0].slot.clone().unwrap();
+        assert_eq!((notify.len(), notify[0].op), (1, WidgetSlotOp::ATTACH));
+        assert_eq!(
+            (slot.tag, slot.material_id),
+            (WidgetSlotTag::QUICK_USE, BUILDER.0)
+        );
+    }
+
+    #[test]
+    fn an_activity_widget_still_takes_its_slot() {
+        let mut harness = Harness::new();
+        harness.give(RING, 1);
+
+        let set = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(RING, WidgetSlotOp::ATTACH),
+        );
+
+        assert_eq!(set, Retcode::SUCC);
+        assert_eq!(harness.slots().quick_use, Some(RING));
+    }
+
+    #[test]
+    fn a_second_attach_avatar_widget_replaces_the_first_and_its_other_slot() {
+        let mut harness = Harness::new();
+        harness.give(BOTH_SLOTS, 1);
+        harness.give(SEELIE, 1);
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BOTH_SLOTS, WidgetSlotOp::ATTACH),
+        );
+        harness.sent();
+
+        let set = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(SEELIE, WidgetSlotOp::ATTACH),
+        );
+
+        assert_eq!(set, Retcode::SUCC);
+        assert_eq!(harness.slots().attach_avatar, Some(SEELIE));
+        assert_eq!(harness.slots().quick_use, None);
+        let ops: Vec<_> = harness
+            .sent_of::<WidgetSlotChangeNotify>()
+            .into_iter()
+            .map(|notify| (notify.op, notify.slot.unwrap().tag))
+            .collect();
+        assert_eq!(
+            ops,
+            [
+                (WidgetSlotOp::DETACH, WidgetSlotTag::QUICK_USE),
+                (WidgetSlotOp::DETACH, WidgetSlotTag::ATTACH_AVATAR),
+                (WidgetSlotOp::ATTACH, WidgetSlotTag::ATTACH_AVATAR),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_attach_avatar_slot_adds_and_removes_its_ability_group() {
+        let mut harness = Harness::new();
+        harness.give(SEELIE, 1);
+        harness.give(BOTH_SLOTS, 1);
+        harness.give(WEATHER_WIZARD, 1);
+        let mut set = |material, op| {
+            set_slot_req(&mut harness.world, harness.player, &req(material, op));
+        };
+
+        set(SEELIE, WidgetSlotOp::ATTACH);
+        set(BOTH_SLOTS, WidgetSlotOp::ATTACH);
+        set(WEATHER_WIZARD, WidgetSlotOp::ATTACH);
+        set(WEATHER_WIZARD, WidgetSlotOp::DETACH);
+
+        let scope = AbilityScope::Team;
+        let attach = |group: &str| WidgetEffect::AttachAbility {
+            group: group.to_owned(),
+            scope,
+        };
+        let detach = |group: &str| WidgetEffect::DetachAbility {
+            group: group.to_owned(),
+            scope,
+        };
+        assert_eq!(
+            harness.effects(),
+            [
+                attach(SEELIE_ABILITY),
+                detach(SEELIE_ABILITY),
+                attach(BOTH_SLOTS_ABILITY),
+                detach(BOTH_SLOTS_ABILITY),
+                attach(WEATHER_WIZARD_ABILITY),
+                detach(WEATHER_WIZARD_ABILITY),
+            ]
+        );
+        let detached = harness.sent_of::<WidgetSlotChangeNotify>();
+        let last = detached.last().unwrap();
+        assert_eq!(
+            (last.op, last.slot.clone().unwrap().material_id),
+            (WidgetSlotOp::DETACH, 0)
+        );
+    }
+
+    #[test]
+    fn detaching_clears_the_slot_and_an_empty_slot_detaches_silently() {
+        let mut harness = Harness::new();
+        harness.give(BUILDER, 1);
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BUILDER, WidgetSlotOp::ATTACH),
+        );
+        harness.sent();
+
+        let first = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BUILDER, WidgetSlotOp::DETACH),
+        );
+        let second = set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(BUILDER, WidgetSlotOp::DETACH),
+        );
+
+        assert_eq!((first, second), (Retcode::SUCC, Retcode::SUCC));
+        assert_eq!(harness.slots().quick_use, None);
+        assert_eq!(harness.sent_of::<WidgetSlotChangeNotify>().len(), 1);
+    }
+
+    #[test]
+    fn the_slot_list_names_both_slots_in_official_order() {
+        let mut harness = Harness::new();
+        harness.give(SEELIE, 1);
+        set_slot_req(
+            &mut harness.world,
+            harness.player,
+            &req(SEELIE, WidgetSlotOp::ATTACH),
+        );
+
+        let rsp: GetWidgetSlotRsp = harness.request(GetWidgetSlotReq::default());
+
+        let listed: Vec<_> = rsp
+            .slot_list
+            .iter()
+            .map(|slot| (slot.tag, slot.material_id, slot.is_active))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (WidgetSlotTag::QUICK_USE, 0, false),
+                (WidgetSlotTag::ATTACH_AVATAR, SEELIE.0, true),
+            ]
+        );
+    }
+}

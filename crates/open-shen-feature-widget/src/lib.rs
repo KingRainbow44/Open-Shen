@@ -1,0 +1,92 @@
+//! Gadgets in the bag, player side: slots, cooldown groups, per-kind state and use plans.
+
+pub mod anchor;
+pub mod config;
+pub mod cooldown;
+pub mod fireworks;
+pub mod handlers;
+pub mod kind;
+mod persist;
+pub mod proto;
+pub mod report;
+pub mod slot;
+pub mod state;
+#[cfg(test)]
+mod testing;
+pub mod use_plan;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::Command;
+use open_shen_proto::game::WidgetSlotData;
+use open_shen_types::Uid;
+
+use crate::use_plan::WidgetEffect;
+
+/// The game's burst ranks; a test pins them to its table.
+const RANK_WIDGET: LoginRank = LoginRank(4000);
+const RANK_FIREWORKS: LoginRank = LoginRank(6000);
+
+pub const PLUGIN: Plugin = Plugin {
+    name: "feature-widget",
+    api: 1,
+    build,
+};
+
+/// Official `notifyPlayerWidgetInfoToOthers`; the seam sends the other players their copy.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WidgetSlotsChanged {
+    pub uid: Uid,
+    pub slots: Vec<WidgetSlotData>,
+}
+
+impl Event for WidgetSlotsChanged {}
+
+/// A side-local request that still touches the world, run by the seam's executor.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ApplyWidgetEffect {
+    pub uid: Uid,
+    pub effect: WidgetEffect,
+}
+
+impl Intent for ApplyWidgetEffect {}
+
+fn build(r: &mut Registrar) {
+    r.add(open_shen_player_core::PLUGIN);
+    r.persist(persist::WIDGET);
+    r.persist(persist::FIREWORKS);
+    r.on_player(PlayerPhase::Login, anchor::on_login);
+    r.on_request(handlers::on_get_slot);
+    r.on_request(handlers::on_set_slot);
+    r.on_request(handlers::on_get_quick_slot_list);
+    r.on_request(handlers::on_set_quick_slot_list);
+    r.on_request(handlers::on_set_up_lunch_box);
+    r.on_request(handlers::on_report);
+    r.on_request(handlers::on_change_background);
+    r.login_notify(RANK_WIDGET, handlers::notify_all);
+    r.login_notify(RANK_FIREWORKS, fireworks::notify_all);
+}
+
+pub(crate) fn send_to<M: Command>(world: &mut World, player: Entity, message: M) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    send(world, Recipient::Player(uid), message);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_burst_ranks_match_the_game_table() {
+        let burst = include_str!("../../../src/open-shen-game/src/login/burst.rs");
+
+        for (name, rank) in [
+            ("RANK_WIDGET", RANK_WIDGET),
+            ("RANK_FIREWORKS", RANK_FIREWORKS),
+        ] {
+            let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);
+            assert!(burst.contains(&line), "{line}");
+        }
+    }
+}

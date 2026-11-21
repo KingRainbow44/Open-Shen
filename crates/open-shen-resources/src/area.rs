@@ -95,12 +95,13 @@ pub enum Area {
     Names,
     Craft,
     Watcher,
+    Widget,
     /// Not in `ALL`: the game asks for it only with `[game.world] world_spawns` on.
     WorldSpawns,
 }
 
 impl Area {
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Avatar,
         Self::Weapon,
         Self::Item,
@@ -122,6 +123,7 @@ impl Area {
         Self::Names,
         Self::Craft,
         Self::Watcher,
+        Self::Widget,
     ];
 
     /// Its excel rows name binout configs by path hash, so its load reads `Index/PathHash.json`.

@@ -1245,3 +1245,10 @@ In-game checks:
 - [11-20-2026] (21:50:02) On `feat/world-group-followups` (review fixes): "Rows and fields other plans declare"
   names 046's `RefreshPolicyRow` and its tests, and `WorldSpawnRow`'s optional `refreshId`, test
   extended in `world_spawn_rows_are_keyed_by_scene_and_group` and seen failing first.
+- [11-20-2026] (23:24:10) From 072's `feat/feature-widget-quick-use`: `Area::Widget` (in `ALL`)
+  with `WidgetTables` in `binout/widget.rs`: `BinOutput/WidgetNew/ConfigWidgetNew.json`'s
+  `widgetConfigMap` as `WidgetRow`s by material and `cdGroupConfigMap` as `CdGroupRow`s, each row
+  carrying the legacy `BinOutput/Widget/ConfigWidget.json` `$type` of the same material (072's
+  fallback kind map), and the lunch box revive and heal sets. Either file absent loads empty; the
+  7.2 pack holds 104 widgets and 44 cooldown groups. `$type` stays as the pack spells it until
+  018's name map renames the hashes.
