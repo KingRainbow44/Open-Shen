@@ -442,7 +442,7 @@ impl AdminRouter {
         self.finish(caller, &op, &scope, Some(uid), discarded).await
     }
 
-    /// One line per gate in server id order; a failing gate does not stop the rest.
+    /// One line per gate in server id order; one failing gate stops none, all failing is Err.
     pub async fn proto_op(
         &self,
         caller: &Caller,
@@ -466,9 +466,14 @@ impl AdminRouter {
         };
         self.record(caller, &name, &scope, None, outcome).await;
 
-        sent.map(|report| AdminOutcome {
-            lines: report.lines,
-        })
+        match sent? {
+            report if report.failed == report.gates => {
+                Err(AdminError::BadArgument(report.lines.join("; ")))
+            }
+            report => Ok(AdminOutcome {
+                lines: report.lines,
+            }),
+        }
     }
 
     /// `None` clears the runtime window, so dispatch falls back to its config's.
@@ -3685,6 +3690,25 @@ mod tests {
         );
         assert!(third.recv().await.is_some());
         assert_eq!(outcome, "2 of 3 gates failed");
+    }
+
+    #[tokio::test]
+    async fn a_proto_op_no_gate_took_is_an_error_naming_each_gate() {
+        let bus = InProcessBus::new();
+        let servers = vec![
+            server_info(ServiceKind::Gate, 1, ServerStatus::LIVE),
+            server_info(ServiceKind::Gate, 2, ServerStatus::LIVE),
+        ];
+        let _lists = listed(&bus, servers).await;
+        let _first = remapper(&bus, 1, "no field SceneEntityInfo.entity_id").await;
+        let _second = remapper(&bus, 2, "no field SceneEntityInfo.entity_id").await;
+        let _audits = answered_audits(&bus).await;
+
+        let ran = router(&bus).proto_op(&token(), None, remap()).await;
+
+        let lines = "gate 1: no field SceneEntityInfo.entity_id; \
+                     gate 2: no field SceneEntityInfo.entity_id";
+        assert_eq!(ran, Err(AdminError::BadArgument(lines.to_owned())));
     }
 
     #[tokio::test]
