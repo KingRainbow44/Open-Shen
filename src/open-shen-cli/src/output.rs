@@ -19,7 +19,8 @@ pub enum Reply {
     Standing(v1::PlayerStandingReply),
     Replaced(v1::ReplacePermissionsReply),
     GlobalMail(v1::GlobalMailReply),
-    DeadOps(v1::ListDeadOpsReply),
+    /// The page and the limit it was asked with.
+    DeadOps(v1::ListDeadOpsReply, u32),
     DeadOp(v1::DeadOpJson),
     Replayed(v1::ReplayDeadOpReply),
     Audit(v1::ListAuditReply),
@@ -59,7 +60,7 @@ impl Reply {
             Self::Standing(reply) => serde_json::to_string_pretty(reply),
             Self::Replaced(reply) => serde_json::to_string_pretty(reply),
             Self::GlobalMail(reply) => serde_json::to_string_pretty(reply),
-            Self::DeadOps(reply) => serde_json::to_string_pretty(reply),
+            Self::DeadOps(reply, _) => serde_json::to_string_pretty(reply),
             Self::DeadOp(reply) => serde_json::to_string_pretty(reply),
             Self::Replayed(reply) => serde_json::to_string_pretty(reply),
             Self::Audit(reply) => serde_json::to_string_pretty(reply),
@@ -86,7 +87,7 @@ impl Reply {
             Self::Standing(reply) => vec![standing_line(reply)],
             Self::Replaced(reply) => vec![format!("{} accounts changed", reply.changed)],
             Self::GlobalMail(reply) => vec![format!("global mail {} sent", reply.id)],
-            Self::DeadOps(reply) => reply.ops.iter().map(dead_line).collect(),
+            Self::DeadOps(reply, limit) => dead_page(reply, *limit),
             Self::DeadOp(reply) => vec![reply.json.clone()],
             Self::Replayed(reply) => vec![replayed_line(reply)],
             Self::Audit(reply) => reply.rows.iter().map(audit_line).collect(),
@@ -156,6 +157,19 @@ fn dead_line(op: &v1::DeadOp) -> String {
         ..
     } = op;
     format!("{uid}  {seq}  kind {kind}  parked at {parked_at_ms}  {reason}")
+}
+
+/// A full page may have more after it, so its last row is printed as the next cursor.
+fn dead_page(reply: &v1::ListDeadOpsReply, limit: u32) -> Vec<String> {
+    let mut lines: Vec<String> = reply.ops.iter().map(dead_line).collect();
+    if let Some(last) = reply.ops.last()
+        && reply.ops.len() == limit as usize
+    {
+        let (uid, seq) = (last.uid, last.seq);
+        lines.push(format!("more: --after-uid {uid} --after-seq {seq}"));
+    }
+
+    lines
 }
 
 fn replayed_line(reply: &v1::ReplayDeadOpReply) -> String {
@@ -316,6 +330,35 @@ mod tests {
         );
         assert_eq!(json["blocks"], 3);
         assert!(json.get("player_blob").is_none());
+    }
+
+    #[test]
+    fn a_full_dead_page_ends_with_the_next_cursor() {
+        let op = |seq| v1::DeadOp {
+            uid: 7,
+            seq,
+            kind: 6,
+            reason: "gone".to_owned(),
+            parked_at_ms: 20,
+            ..v1::DeadOp::default()
+        };
+        let full = Reply::DeadOps(
+            v1::ListDeadOpsReply {
+                ops: vec![op(3), op(4)],
+            },
+            2,
+        );
+        let short = Reply::DeadOps(v1::ListDeadOpsReply { ops: vec![op(3)] }, 2);
+
+        assert_eq!(
+            full.render(Output::Text),
+            "7  3  kind 6  parked at 20  gone\n7  4  kind 6  parked at 20  gone\n\
+             more: --after-uid 7 --after-seq 4"
+        );
+        assert_eq!(
+            short.render(Output::Text),
+            "7  3  kind 6  parked at 20  gone"
+        );
     }
 
     #[test]

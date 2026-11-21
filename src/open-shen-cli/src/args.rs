@@ -359,8 +359,14 @@ pub enum DeadCommand {
     List {
         #[arg(long)]
         uid: Option<u32>,
-        #[arg(long, default_value_t = 0)]
+        /// dbgate lists at most 100 a page.
+        #[arg(long, default_value_t = 100, value_parser = clap::value_parser!(u32).range(1..=100))]
         limit: u32,
+        /// The cursor a full page prints last.
+        #[arg(long, requires = "after_seq")]
+        after_uid: Option<u32>,
+        #[arg(long, requires = "after_uid")]
+        after_seq: Option<u64>,
     },
     Show {
         uid: u32,
@@ -997,5 +1003,41 @@ mod tests {
             panic!("not a calendar remove");
         };
         assert_eq!((kind, id), (CalendarKind::BattlePass, 12));
+    }
+
+    #[test]
+    fn a_dead_list_asks_for_a_full_page_and_takes_a_cursor() {
+        let list = |args: &[&str]| match parse(args).command {
+            Command::OfflineOp(OfflineOpCommand::Dead(DeadCommand::List {
+                limit,
+                after_uid,
+                after_seq,
+                ..
+            })) => (limit, after_uid, after_seq),
+            other => panic!("not a dead list: {other:?}"),
+        };
+        let cursor = [
+            "offline-op",
+            "dead",
+            "list",
+            "--after-uid",
+            "7",
+            "--after-seq",
+            "4",
+        ];
+        let over = [
+            "open-shen-cli",
+            "--token",
+            "t",
+            "offline-op",
+            "dead",
+            "list",
+        ];
+        let half = ["--after-uid", "7"];
+
+        assert_eq!(list(&["offline-op", "dead", "list"]), (100, None, None));
+        assert_eq!(list(&cursor), (100, Some(7), Some(4)));
+        assert!(Cli::try_parse_from(over.iter().chain(&["--limit", "101"])).is_err());
+        assert!(Cli::try_parse_from(over.iter().chain(&half)).is_err());
     }
 }

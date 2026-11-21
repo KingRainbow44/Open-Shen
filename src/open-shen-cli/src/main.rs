@@ -660,16 +660,21 @@ async fn dead_op(
     command: &DeadCommand,
 ) -> Result<Reply, Failure> {
     let (uid, seq) = match command {
-        DeadCommand::List { uid, limit } => {
+        DeadCommand::List {
+            uid,
+            limit,
+            after_uid,
+            after_seq,
+        } => {
             let request = v1::ListDeadOpsRequest {
                 region,
                 uid: uid.unwrap_or_default(),
+                after_uid: after_uid.unwrap_or_default(),
+                after_seq: after_seq.unwrap_or_default(),
                 limit: *limit,
-                ..v1::ListDeadOpsRequest::default()
             };
-            return Ok(Reply::DeadOps(
-                client.list_dead_ops(request).await?.into_inner(),
-            ));
+            let listed = client.list_dead_ops(request).await?.into_inner();
+            return Ok(Reply::DeadOps(listed, *limit));
         }
         DeadCommand::Show { uid, seq }
         | DeadCommand::Replay { uid, seq }
