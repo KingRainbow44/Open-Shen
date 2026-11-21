@@ -180,7 +180,7 @@ fn gacha_info(banner: &Banner, record: &GachaRecord) -> GachaInfo {
     }
 }
 
-/// Every banner open for the player, or bare `GACHA_INAVAILABLE` as official when none is.
+/// Open banners with restrictions always off, or bare `GACHA_INAVAILABLE` as official when none is.
 pub(crate) fn on_get_gacha_info(
     world: &mut World,
     ctx: &HandlerCtx,
