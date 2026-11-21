@@ -183,7 +183,7 @@ fn is_full(team: &CandidateTeam) -> bool {
     team.members.len() >= team.player_limit as usize
 }
 
-/// Official `canJoinTeam`: alive. Trial avatars never reach a player's team here.
+/// Official `canJoinTeam`: alive; its formal (not a trial avatar) check is not built.
 fn can_join(world: &World, avatar: Entity) -> bool {
     world
         .get::<Life>(avatar)
