@@ -54,6 +54,7 @@ impl BattlePassWindows {
 }
 
 /// The calendar entry's fields, as the game glue hands them over.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RawSeasonEntry {
     pub id: u32,
     pub ref_id: u32,
