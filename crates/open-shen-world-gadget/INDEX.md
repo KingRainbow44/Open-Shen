@@ -59,7 +59,8 @@ monster weapons and the monster death pipeline.
   `EvtDestroyGadgetNotify` from the creator only (forwarded even once gone, official), the
   creator's `LeftScene`, and a `ByOwner` gadget's owner dying despawn them. `LocalGadgetOwner`
   marks a `ByOwner` gadget's owner; its death, its despawn or an avatar owner leaving the scene
-  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`.
+  sends the scene `EvtLocalGadgetOwnerLeaveSceneNotify`. The gadget gets its fight props at the
+  config's `levelOption` level (`client_gadget_level`: owner, sender's world level or config).
   - [ ] **In-game:** stand in a hilichurl archer's line of fire; each arrow that hits takes HP
     off the avatar, and the server log has no `client gadget` drop warning.
   - [ ] **In-game:** use Sucrose's or Amber's skill that spawns a gadget in co-op; the partner
@@ -68,6 +69,9 @@ monster weapons and the monster death pipeline.
     client controls shoots; the guest sees the arrows fly, and they vanish when they land.
   - [ ] **In-game:** in co-op, the guest fires a charged shot with a bow; the host sees the arrow
     fly, and the server log has no `has no client mark, dropped` warning.
+  - [ ] **In-game:** fight the Zharptitsa until it raises its ice pillars
+    (`Zharptitsa_01_IcePillar_Impulse`, `levelOption` `Creator`, 999 HP); hitting a pillar wears
+    it down and it breaks, and the server log has no `client gadget` drop warning.
 - `src/consts.rs`: `GadgetState` and `GadgetType` (official 3.4 codes), the `GadgetState`,
   `GadgetBornType` (official `NONE` and `GROUND` only), `RouteType` and `RouteRecordMode` Lua
   tables and `SANDBOX_TABLES`.
