@@ -1,7 +1,9 @@
 //! Test environments and in-process gate tunnels for the runtime's tests.
 
 use std::collections::{BTreeMap, HashMap};
+use std::fs;
 use std::num::NonZeroU16;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -127,6 +129,19 @@ pub(crate) fn fixture_pack() -> ResourcePack {
     let config = ResourcesConfig { path: path.into() };
     let pack = PackDir::open(&config).unwrap();
     ResourcePack::load_from(&pack, &Area::ALL).unwrap()
+}
+
+pub(crate) fn copy_dir(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
 }
 
 fn game_sections(extra: &str) -> GameSections {

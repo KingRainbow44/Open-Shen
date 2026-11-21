@@ -174,7 +174,9 @@ pub(crate) mod tests {
     use super::*;
     use crate::config::LoginSaveConfig;
     use crate::preset::WorldPreset;
-    use crate::runtime::testing::{Harness, fixture_pack, scene_three_preset, unlaid_preset};
+    use crate::runtime::testing::{
+        Harness, copy_dir, fixture_pack, scene_three_preset, unlaid_preset,
+    };
 
     pub(crate) const UID: u32 = 10001;
     /// The fixture pack's one hero entity.
@@ -355,19 +357,6 @@ pub(crate) mod tests {
         harness.gate.kinds_until(7, changes).await;
         assert_eq!(state(&harness).await.1.0, 2);
         harness.shutdown().await;
-    }
-
-    fn copy_dir(from: &Path, to: &Path) {
-        fs::create_dir_all(to).unwrap();
-        for entry in fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            let target = to.join(entry.file_name());
-            if entry.file_type().unwrap().is_dir() {
-                copy_dir(&entry.path(), &target);
-            } else {
-                fs::copy(entry.path(), target).unwrap();
-            }
-        }
     }
 
     /// The fixture pack with the resin open state added as the 7.2 row has it, open by default.
