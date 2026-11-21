@@ -363,7 +363,7 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   emptied. Official 3.4 passes the avatar entity id into a set it otherwise keys by player uid;
   the set here holds avatars and `engaged_players` reads their owners. Official also ignores the
   notify for a monster `isLogIgnored` holds for (no AI config, or `friendliness > 0`); not built,
-  it waits for the AI config data.
+  it waits for `ConfigEntity` to read `aibeta.friendliness` (open task).
 - `AlertMonsters`, official `alert_monster_set_` (`PlayerAvatarComp::onMonsterAlertChange`): the
   same notify inserts each monster for the avatar's owner on `is_alert` and removes it otherwise,
   so any one avatar's end clears it. A `LeftScene` removes it (official `onLeaveScene`), as does
@@ -372,14 +372,19 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid>;
   takes a despawning monster out of its avatars' owners' sets (official `clearAlertAvatar`).
   `player_in_alert`, the set not empty, fills 042's `StaminaHooks`.
 - `CreatureDamaged` adds the attacker uid's damage to the hate list.
-- `engaged_players`: hate list uids plus owners of alerted avatars, those still in the scene.
-  Used for drop owners and `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the
-  alert set (by uid), a player whose avatar this monster killed (not built) and the killer; it
-  never reads the hurt map. The hate list stands in for the unbuilt `EntityAiSyncNotify` uids.
+- `engaged_players`: hate list uids, owners of the alerted entities and the players whose
+  `LastDeath.murderer` is this monster, those still in the scene. Used for drop owners and
+  `BossKilledByHate`. Official `getEngagedPlayerOnScene` reads only the alert set (by uid), a
+  player whose avatar this monster killed (`isKilledByEntity`, the murderer's top owner; here one
+  owner hop) and the killer; it never reads the hurt map, which stays as a stand-in.
 - `EntityAiSyncNotify` and `EvtAiSyncSkillCdNotify` are forwarded by 043's combat forwarding.
-  Official also fills the alert set from `EntityAiSyncNotify.local_avatar_alerted_monster_list`
-  (by the sender's uid, removing the monsters missing since the last notify); that handler is
-  world-combat's and does not read the list yet.
+  Official `onEntityAiSyncNotify` also fills the alert sets from
+  `local_avatar_alerted_monster_list` with no authority check: world-combat emits
+  `AiSyncAlerts { player, scene, monsters }` and `alert.rs`'s `on_ai_sync_alerts` adds the
+  sender's player to each listed monster's `MonsterAlert` (official keys this path by uid, so the
+  set holds the player entity here) and the monster to its `AlertMonsters`, then drops from both
+  every monster of `AlertMonsters` the list lacks (official `getDiffMonsterAlertSet`, which also
+  ends alerts the notify path added for that player).
 
 ### Death pipeline (`death.rs`)
 
@@ -768,10 +773,12 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [x] `npc/mod.rs`: group NPC spawn.
 - [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5).
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
-- [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
+- [x] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
-  Official also ignores alerts for a monster whose AI config is missing or friendly
-  (`isLogIgnored`); waits for the AI config data.
+- [ ] Official ignores alerts on both paths for a monster whose AI config is missing or friendly
+  (`isLogIgnored`): 044's `ConfigEntity` (resources `binout/entity.rs`) reads
+  `aibeta.friendliness`, then `alert.rs` skips such a monster; the test harness monsters need
+  configs first.
 - [x] `death.rs` M2: order tests, then the pipeline without drops.
 - [ ] `death.rs` M3: drops, hate list owners, `BossKilledByHate`, summons, challenge input and
   what a `Disappear` kill-self skips, copied from `Monster::onDie`. Built all but step 4's
@@ -1166,3 +1173,39 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   on a held part spawns nothing (official enters the entity first, then drops it from its map),
   and a dropped weapon entity lingers until the scene goes. The weapon entity takes the monster's
   position and no abilities, as `spawn_monster`'s weapons do. Not run in-game.
+- [11-20-2026] (21:50:10) Design and build of the second alert path on
+  `feat/world-gadget-monster-gaps`, official 3.4 `FightHandler::onEntityAiSyncNotify`,
+  `PlayerAvatarComp::getDiffMonsterAlertSet`, `Monster::getEngagedPlayerOnScene` and
+  `isKilledByEntity`. World-combat's `on_entity_ai_sync` emits `AiSyncAlerts` (exported from its
+  `lib.rs`, since world-combat cannot reach world-gadget) for any sender in a scene, an empty list
+  included, before forwarding as before; world-gadget's `on_ai_sync_alerts` applies it as the
+  alert section says (a sender no longer in that scene changes nothing, and `MONSTER_BATTLE` is
+  raised by the existing add-to-empty rule); `engaged_players` adds the players whose
+  `LastDeath.murderer` is the monster. Agent picks: AI sync alerts key `MonsterAlert` by the
+  player entity, and `LastDeath.murderer` (one owner hop) stands in for official's top owner.
+  Not built: `isLogIgnored` (open task: `ConfigEntity` in resources `binout/entity.rs` does not read
+  `aibeta.friendliness`, which 296 of the 7.2 pack's 1,429 monster configs set to 1 and 3 to 2).
+  Tests, each seen failing on a `todo!()` stub first: world-combat
+  `an_ai_sync_hands_its_alert_list_to_subscribers` (and the outside-scene test checks no event);
+  world-gadget `an_ai_sync_alert_adds_the_monster_to_both_sets_and_raises_monster_battle_once`,
+  `a_monster_missing_from_the_next_ai_sync_leaves_both_sets`,
+  `an_ai_sync_needs_no_authority_over_the_monster`,
+  `an_ai_sync_drops_a_monster_the_notify_path_added`,
+  `engaged_players_include_a_player_alerted_through_ai_sync` and
+  `engaged_players_include_a_player_this_monster_killed_last`. In-game checks recorded unticked on
+  `monster/alert.rs` and `monster/hate.rs`; not run.
+- [11-20-2026] (21:50:10) Subfield daily count and guest ban (open task) stay unbuilt on
+  `feat/world-gadget-monster-gaps`. Official 3.4 `Creature::internalDropSubfield` drops a player
+  whose `PlayerSceneComp::refreshAndGetSubfieldDropNum(entity_type, id)` reached the row's
+  `daily_max_count` (a saved per-player map by entity kind and id, cleared on a new day by
+  `isSameDay` with the time offset; `addSubfieldDropNum` after each drop), and with `is_ban_guest`
+  drops only for the world owner, nothing at all when the owner is not among the players.
+  `Gadget::dropSubfield` sets `is_ban_guest` from the script's `guest_ban_drop & 2`
+  (`GADGET_GUEST_BAN_SUBFIELD`), `Monster::dropSubfield` from `& 0x20`
+  (`MONSTER_GUEST_BAN_SUBFIELD`). Blocked: the daily count needs a player-scope save part, the
+  day rule player-core owns, and the server-only `dailyMaxCount` column the seeds lack (a 0 takes
+  `ConstValueExcelConfigMgr::getSubfieldDropDailyLimit`, likely `CONST_VALUE_DROP_SUBFIELD_PARAM`,
+  9999 in the 7.2 client, slot unconfirmed; 079#subfield-drops); the guest ban needs the Lua group
+  parser to read `guest_ban_drop` (79 7.2 group files set it, on monsters mostly 63 and on 18
+  gadgets 63, 1 or 3) and gadget and monster spawn to keep it, both outside world-gadget's
+  `subfield.rs`.
