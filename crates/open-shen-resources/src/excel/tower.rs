@@ -165,6 +165,8 @@ pub struct TowerCond {
     /// `TOWER_COND_CHALLENGE_LEFT_TIME_MORE_THAN` and the other official `TowerCondType` names.
     pub tower_cond_type: String,
     pub argument_list: Vec<u32>,
+    /// The second half of a mirrored level; a left time check falls back to its index.
+    pub argument_list_upper: Vec<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -341,6 +343,7 @@ mod tests {
         assert_eq!((level.level_group_id, level.level_index), (1, 1));
         assert_eq!(level.dungeon_id, DungeonId(3310));
         assert_eq!(level.conds[0].argument_list, [1, 90]);
+        assert_eq!(level.conds[0].argument_list_upper, [1, 90]);
         assert_eq!(reward.key(), (15, 12));
         assert_eq!(reward.reward_id_9_stars, RewardId(610056));
         assert_eq!(reward.reward_id_room[2], RewardId(626312));
