@@ -142,6 +142,18 @@ pub enum ItemUseOp {
     /// The combine id.
     #[serde(rename = "ITEM_USE_UNLOCK_COMBINE")]
     UnlockCombine,
+    /// The realm (home module) id.
+    #[serde(rename = "ITEM_USE_UNLOCK_HOME_MODULE")]
+    UnlockHomeModule,
+    /// The furniture item id, not the formula's config id.
+    #[serde(rename = "ITEM_USE_UNLOCK_FURNITURE_FORMULA")]
+    UnlockFurnitureFormula,
+    /// The furniture suite id.
+    #[serde(rename = "ITEM_USE_UNLOCK_FURNITURE_SUITE")]
+    UnlockFurnitureSuite,
+    /// The home bgm id.
+    #[serde(rename = "ITEM_USE_UNLOCK_HOME_BGM")]
+    UnlockHomeBgm,
     /// The card id.
     #[serde(rename = "ITEM_USE_GAIN_GCG_CARD")]
     GainGcgCard,

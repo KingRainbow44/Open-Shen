@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 
-use open_shen_types::{AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, SceneId, Vec3};
+use open_shen_types::{
+    AvatarId, GadgetId, ItemCount, ItemId, MonsterId, NpcId, RewardId, SceneId, Vec3,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 
@@ -18,6 +20,11 @@ const NPC_EXCEL: &str = "ExcelBinOutput/HomeWorldNPCExcelConfigData.json";
 const ANIMAL_EXCEL: &str = "ExcelBinOutput/HomeworldAnimalExcelConfigData.json";
 const PLANT_EXCEL: &str = "ExcelBinOutput/HomeWorldPlantExcelConfigData.json";
 const FARM_FIELD_EXCEL: &str = "ExcelBinOutput/HomeWorldFarmFieldExcelConfigData.json";
+const COMFORT_LEVEL_EXCEL: &str = "ExcelBinOutput/HomeWorldComfortLevelExcelConfigData.json";
+const FURNITURE_TYPE_EXCEL: &str = "ExcelBinOutput/HomeWorldFurnitureTypeExcelConfigData.json";
+const FURNITURE_MAKE_EXCEL: &str = "ExcelBinOutput/FurnitureMakeExcelConfigData.json";
+const EVENT_EXCEL: &str = "ExcelBinOutput/HomeWorldEventExcelConfigData.json";
+const WOOD_EXCEL: &str = "ExcelBinOutput/HomeWorldWoodExcelConfigData.json";
 const LIMIT_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLimitShopExcelConfigData.json";
 /// Absent from the 7.2 dump; packs carry it recovered, else 030's config fallback applies.
 const LEAST_SHOP_EXCEL: &str = "ExcelBinOutput/HomeWorldLeastShopExcelConfigData.json";
@@ -56,6 +63,14 @@ pub struct HomeLevelRow {
     pub limit_shop_goods_count: u32,
     /// Exterior blocks `1..=count` are unlocked.
     pub outdoor_unlock_block_count: u32,
+    pub reward_id: RewardId,
+    /// Free realms the owner may hold at this level.
+    pub free_unlock_module_count: u32,
+    pub home_coin_store_limit: u32,
+    pub home_fetter_exp_store_limit: u32,
+    /// `None` when the pack names neither key, so 030's configured fallback applies.
+    #[serde(alias = "EMPOBPPEDJI")]
+    pub furniture_make_slot_count: Option<u32>,
 }
 
 impl Row for HomeLevelRow {
@@ -106,6 +121,9 @@ pub struct HomeFurnitureRow {
     pub room_scene_id: SceneId,
     /// Copies the module's two live scenes may hold; 0 is no limit.
     pub arrange_limit: u32,
+    /// `HomeWorldFurnitureTypeExcelConfigData` type ids.
+    #[serde(rename = "furnType")]
+    pub furn_types: Vec<u32>,
 }
 
 impl Row for HomeFurnitureRow {
@@ -126,6 +144,8 @@ pub struct HomeNpcRow {
     pub furniture_id: ItemId,
     #[serde(rename = "npcID")]
     pub npc_id: NpcId,
+    #[serde(rename = "talkIDs")]
+    pub talk_ids: Vec<u32>,
 }
 
 impl Row for HomeNpcRow {
@@ -222,6 +242,148 @@ impl Row for HomeFarmFieldRow {
     fn key(&self) -> ItemId {
         self.field_item_id
     }
+}
+
+/// `HomeWorldComfortLevelExcelConfigData`: the realm currency and companionship rates per level.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HomeComfortLevelRow {
+    #[serde(rename = "levelID")]
+    pub level_id: u32,
+    /// The comfort a module needs for this level; absent, so 0, on level 1.
+    pub comfort: u32,
+    pub home_coin_produce_rate: u32,
+    pub companionship_exp_produce_rate: u32,
+}
+
+impl Row for HomeComfortLevelRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.level_id
+    }
+}
+
+/// `HomeWorldFurnitureTypeExcelConfigData`: a furniture type and its category.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeFurnitureTypeRow {
+    #[serde(rename = "typeID")]
+    pub type_id: u32,
+    #[serde(rename = "typeCategoryID")]
+    pub type_category_id: u32,
+}
+
+impl Row for HomeFurnitureTypeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.type_id
+    }
+}
+
+/// `FurnitureMakeExcelConfigData`: one furniture formula, by config id.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct FurnitureMakeRow {
+    #[serde(rename = "configID")]
+    pub config_id: u32,
+    #[serde(rename = "furnitureItemID")]
+    pub furniture_item_id: ItemId,
+    pub count: u32,
+    /// Trust rank exp of the first make only.
+    pub exp: u32,
+    #[serde(rename = "makeTime")]
+    pub make_secs: u32,
+    #[serde(rename = "materialItems", deserialize_with = "item_counts")]
+    pub material_items: Vec<ItemCount>,
+    #[serde(rename = "maxAccelerateTime")]
+    pub max_accelerate_secs: u32,
+    #[serde(rename = "quickFetchMaterialNum")]
+    pub quick_fetch_material_num: u32,
+}
+
+impl Row for FurnitureMakeRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.config_id
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum HomeEventType {
+    #[default]
+    #[serde(rename = "HOME_AVATAR_REWARD_EVENT")]
+    Reward,
+    #[serde(rename = "HOME_AVATAR_SUMMON_EVENT")]
+    Summon,
+    #[serde(other)]
+    Other,
+}
+
+/// `HomeWorldEventExcelConfigData`: a companion's reward or summon event.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct HomeEventRow {
+    #[serde(rename = "eventID")]
+    pub event_id: u32,
+    #[serde(rename = "eventType")]
+    pub event_type: HomeEventType,
+    #[serde(rename = "avatarID")]
+    pub avatar_id: AvatarId,
+    #[serde(rename = "furnitureSuitID")]
+    pub suite_id: u32,
+    pub order: u32,
+    #[serde(rename = "rewardID")]
+    pub reward_id: RewardId,
+}
+
+impl Row for HomeEventRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.event_id
+    }
+}
+
+/// One `materialList` triple: `cost` of `item` buys `gain` of the wood.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WoodMaterial {
+    pub item: ItemId,
+    pub cost: u32,
+    pub gain: u32,
+}
+
+/// `HomeWorldWoodExcelConfigData`; 7.2 rows carry no exchange limit or refresh type.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct HomeWoodRow {
+    pub wood_id: ItemId,
+    #[serde(deserialize_with = "wood_materials")]
+    pub material_list: Vec<WoodMaterial>,
+}
+
+impl Row for HomeWoodRow {
+    type Key = ItemId;
+
+    fn key(&self) -> ItemId {
+        self.wood_id
+    }
+}
+
+fn wood_materials<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<WoodMaterial>, D::Error> {
+    let triples = Vec::<[u32; 3]>::deserialize(deserializer)?;
+    Ok(triples
+        .into_iter()
+        .map(|[item, cost, gain]| WoodMaterial {
+            item: ItemId(item),
+            cost,
+            gain,
+        })
+        .collect())
 }
 
 /// `HomeWorldLimitShopExcelConfigData`: one goods of the weekend merchant.
@@ -342,6 +504,11 @@ pub struct HomeTables {
     pub animals: Table<HomeAnimalRow>,
     pub plants: Table<HomePlantRow>,
     pub farm_fields: Table<HomeFarmFieldRow>,
+    pub comfort_levels: Table<HomeComfortLevelRow>,
+    pub furniture_types: Table<HomeFurnitureTypeRow>,
+    pub furniture_makes: Table<FurnitureMakeRow>,
+    pub events: Table<HomeEventRow>,
+    pub woods: Table<HomeWoodRow>,
     pub limit_shop: Table<HomeLimitShopRow>,
     /// Keyed by level, rows in file order; empty when the pack lacks the recovered table.
     pub least_shop: MultiTable<HomeLeastShopRow>,
@@ -361,6 +528,11 @@ impl HomeTables {
             animals: table(pack, ANIMAL_EXCEL, &mut errors),
             plants: table(pack, PLANT_EXCEL, &mut errors),
             farm_fields: table(pack, FARM_FIELD_EXCEL, &mut errors),
+            comfort_levels: table(pack, COMFORT_LEVEL_EXCEL, &mut errors),
+            furniture_types: table(pack, FURNITURE_TYPE_EXCEL, &mut errors),
+            furniture_makes: table(pack, FURNITURE_MAKE_EXCEL, &mut errors),
+            events: table(pack, EVENT_EXCEL, &mut errors),
+            woods: table(pack, WOOD_EXCEL, &mut errors),
             limit_shop: table(pack, LIMIT_SHOP_EXCEL, &mut errors),
             least_shop: MultiTable::from_rows(LEAST_SHOP_EXCEL, least_shop),
             default_saves: default_saves(pack, &mut errors),
@@ -382,6 +554,11 @@ impl HomeTables {
             self.animals.len(),
             self.plants.len(),
             self.farm_fields.len(),
+            self.comfort_levels.len(),
+            self.furniture_types.len(),
+            self.furniture_makes.len(),
+            self.events.len(),
+            self.woods.len(),
             self.limit_shop.len(),
             self.least_shop.len(),
             self.default_saves.len(),
@@ -473,14 +650,103 @@ mod tests {
     }
 
     #[test]
+    fn a_level_row_reads_its_reward_store_limits_and_the_obfuscated_slot_count() {
+        let rows: Vec<HomeLevelRow> = serde_json::from_str(
+            r#"[{"EMPOBPPEDJI": 3, "freeUnlockModuleCount": 1, "homeCoinStoreLimit": 300, "homeFetterExpStoreLimit": 50,
+                 "level": 1, "rewardId": 4100001},
+                {"furnitureMakeSlotCount": 15, "level": 10},
+                {"level": 2}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].reward_id, RewardId(4100001));
+        assert_eq!(rows[0].free_unlock_module_count, 1);
+        assert_eq!(rows[0].home_coin_store_limit, 300);
+        assert_eq!(rows[0].home_fetter_exp_store_limit, 50);
+        assert_eq!(rows[0].furniture_make_slot_count, Some(3));
+        assert_eq!(rows[1].furniture_make_slot_count, Some(15));
+        assert_eq!(rows[2].furniture_make_slot_count, None);
+    }
+
+    #[test]
+    fn a_furniture_make_row_reads_its_times_and_drops_material_padding() {
+        let row: FurnitureMakeRow = serde_json::from_str(
+            r#"{"configID": 38, "count": 1, "exp": 60, "furnitureItemID": 360101,
+                "makeTime": 50400, "materialItems": [{"count": 8, "id": 101307}, {}, {}],
+                "maxAccelerateTime": 14400, "quickFetchMaterialNum": 1}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.config_id, 38);
+        assert_eq!(row.furniture_item_id, ItemId(360101));
+        assert_eq!((row.make_secs, row.max_accelerate_secs), (50400, 14400));
+        assert_eq!(
+            row.material_items,
+            [ItemCount {
+                item: ItemId(101307),
+                count: 8
+            }]
+        );
+    }
+
+    #[test]
+    fn an_event_row_reads_its_kind_and_a_comfort_level_its_rates() {
+        let events: Vec<HomeEventRow> = serde_json::from_str(
+            r#"[{"avatarID": 10000003, "eventID": 1, "eventType": "HOME_AVATAR_REWARD_EVENT",
+                 "furnitureSuitID": 31, "order": 1, "rewardID": 990002, "talkID": 6900312},
+                {"eventID": 2, "eventType": "HOME_AVATAR_SUMMON_EVENT", "lasttime": 300}]"#,
+        )
+        .unwrap();
+        let level: HomeComfortLevelRow = serde_json::from_str(
+            r#"{"comfort": 20000, "companionshipExpProduceRate": 5, "homeCoinProduceRate": 30,
+                "levelID": 10}"#,
+        )
+        .unwrap();
+
+        assert_eq!(events[0].event_type, HomeEventType::Reward);
+        assert_eq!((events[0].suite_id, events[0].order), (31, 1));
+        assert_eq!(events[0].reward_id, RewardId(990002));
+        assert_eq!(events[1].event_type, HomeEventType::Summon);
+        assert_eq!((level.level_id, level.comfort), (10, 20000));
+        assert_eq!(
+            (
+                level.home_coin_produce_rate,
+                level.companionship_exp_produce_rate
+            ),
+            (30, 5)
+        );
+    }
+
+    #[test]
+    fn a_wood_row_reads_its_triples_as_item_cost_and_gain() {
+        let row: HomeWoodRow = serde_json::from_str(
+            r#"{"materialList": [[101001, 3, 1], [101002, 2, 1]], "priorityLevel": 10,
+                "woodId": 101301}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.wood_id, ItemId(101301));
+        assert_eq!(
+            row.material_list[0],
+            WoodMaterial {
+                item: ItemId(101001),
+                cost: 3,
+                gain: 1
+            }
+        );
+    }
+
+    #[test]
     fn a_furniture_row_reads_its_room_scene_and_arrange_limit() {
         let rows: Vec<HomeFurnitureRow> = serde_json::from_str(
-            r#"[{"id": 375101, "roomSceneID": 2201, "specialFurnitureType": "Apartment"},
+            r#"[{"furnType": [9002, 9001], "id": 375101, "roomSceneID": 2201,
+                 "specialFurnitureType": "Apartment"},
                 {"arrangeLimit": 1, "id": 360904}]"#,
         )
         .unwrap();
 
         assert_eq!(rows[0].room_scene_id, SceneId(2201));
+        assert_eq!(rows[0].furn_types, [9002, 9001]);
         assert_eq!(rows[0].arrange_limit, 0);
         assert_eq!(rows[1].arrange_limit, 1);
     }
