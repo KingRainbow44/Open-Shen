@@ -185,7 +185,7 @@ pub(crate) fn on_login(world: &mut World, player: Entity) {
 pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
     let opened = matches!(
         event.kind,
-        PlayerEventKind::OpenStateChanged { id, value } if id == OPEN_STATE_BATTLE_PASS && value != 0
+        PlayerEventKind::OpenStateChanged { id: OPEN_STATE_BATTLE_PASS, value } if value != 0
     );
     if opened || matches!(event.kind, PlayerEventKind::DailyRefresh { .. }) {
         refresh(world, event.player, true);
