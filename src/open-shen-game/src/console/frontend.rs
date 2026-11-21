@@ -62,7 +62,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         Ok(words) => words,
         Err(error) => return invalid(error, None),
     };
-    let Some(line) = split(words) else {
+    let Some(mut line) = split(words) else {
         return LineResult::Reply(vec!["type help for the commands".to_owned()]);
     };
 
@@ -83,7 +83,7 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
     }
 
     let usage = found.usage();
-    let Some(target) = resolve_target(found.rule(), &line, &input) else {
+    let Some(target) = resolve_target(found.rule(), &mut line.args, &input) else {
         return invalid(ArgError::Missing("@uid"), usage);
     };
     let (command, node) = found.guard();
@@ -178,11 +178,9 @@ pub fn render(result: Result<AdminOutcome, AdminError>) -> Vec<String> {
     }
 }
 
-/// A line split into its command, its arguments and the `@uid` taken out of them.
 struct Line {
     name: String,
     args: Vec<String>,
-    at: Option<Uid>,
 }
 
 #[derive(Clone, Copy)]
@@ -216,18 +214,24 @@ impl<'a> Found<'a> {
     }
 }
 
-/// `None` when a player command has no target: no `@uid`, none remembered, no own uid.
-fn resolve_target(rule: TargetRule, line: &Line, input: &LineInput<'_>) -> Option<Option<Uid>> {
+/// Takes a targeted command's `@uid` out of `args`; `None` if no `@uid`, remembered or own uid.
+fn resolve_target(
+    rule: TargetRule,
+    args: &mut Vec<String>,
+    input: &LineInput<'_>,
+) -> Option<Option<Uid>> {
     if rule == TargetRule::None {
         return Some(None);
     }
 
+    let at = args.iter().position(|word| at_uid(word).is_some());
+    let at = at.and_then(|index| at_uid(&args.remove(index)));
     let own = match &input.caller {
         Caller::Player(uid) => Some(*uid),
         _ => None,
     };
 
-    line.at.or(input.remembered).or(own).map(Some)
+    at.or(input.remembered).or(own).map(Some)
 }
 
 /// A flag's node is known only once the line parsed: `quest accept --force`.
@@ -254,14 +258,7 @@ fn split(mut words: Vec<String>) -> Option<Line> {
         false => name,
     };
 
-    let at = words.iter().position(|word| at_uid(word).is_some());
-    let at = at.and_then(|index| at_uid(&words.remove(index)));
-
-    Some(Line {
-        name,
-        args: words,
-        at,
-    })
+    Some(Line { name, args: words })
 }
 
 fn at_uid(word: &str) -> Option<Uid> {
@@ -627,7 +624,7 @@ mod tests {
             "command.questreport"
         ));
 
-        let local = as_console("questreport --live --json @100000002");
+        let local = as_console("questreport --live --json");
 
         let LineResult::Local { command, args, .. } = local else {
             panic!("expected a local run, got {local:?}");
@@ -643,6 +640,7 @@ mod tests {
             ("quest-report", "missing --live"),
             ("quest-report --live --main", "missing main_id"),
             ("quest-report --live --verbose", "unexpected --verbose"),
+            ("quest-report --live @100000002", "unexpected @100000002"),
         ] {
             let error = error.to_owned();
             assert_eq!(
@@ -684,8 +682,26 @@ mod tests {
         assert_eq!(list.target, None);
         assert!(matches!(list.op.op, Some(admin_op::Op::OnlineCount(_))));
 
-        let banner = routed(as_me("command.announce", "announce 30 hi @100000002"));
+        let banner = routed(as_me(
+            "command.announce",
+            "announce 30 ask @100000002 for help",
+        ));
         assert_eq!(banner.target, None);
+        let Some(admin_op::Op::Announce(announce)) = banner.op.op else {
+            panic!("not an announce");
+        };
+        assert_eq!(announce.text, "ask @100000002 for help");
+
+        let grant = "permission set 7 @5";
+        let set = SetPermissionsReq {
+            account_id: 7,
+            permissions: "@5".to_owned(),
+            ..SetPermissionsReq::default()
+        };
+        assert_eq!(
+            as_console(grant),
+            LineResult::Account(AccountCall::Set(set))
+        );
     }
 
     #[test]
