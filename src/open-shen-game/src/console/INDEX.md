@@ -30,8 +30,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   - [x] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
 - `commands.rs`: The stock specs (`help`, `target`, `give`, `tp`, `spawn`, `prop`, `unlockmap`,
-  `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `permission`,
-  `openstate`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
+  `godmode`, `quest`, `quest-report`, `heal`, `kick`, `list`, `announce`, `mail`, `recharge`,
+  `permission`, `openstate`) and their parsers into `AdminOp` or an `AccountCall`; `quest_report`, the live
   report that both `quest-report` and a uid 0 `QuestReport` op print; `openstate` runs as a
   custom command, `all` as one `OpenStateChangeNotify`.
   - [ ] **In-game:** with two clients logged in, type `announce 30 Restart in five minutes` on

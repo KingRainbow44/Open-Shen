@@ -65,6 +65,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `#[non_exhaustive]`, so an exhaustive match on it breaks. The stock `unlockmap`,
   `quest-report` (`questreport`), `kick`, `list` (`online`), `announce`, `mail` and `permission`
   (`perm`) commands join every registry, so a builder command can't reuse those names either.
+- The stock `recharge` command joins every registry, so a builder command can't reuse its name.
 - `GameServer::console`, `ConsoleHandle`, `run_stdin` and `serve_with_stdin`: the game binary and
   the all-in-one read operator commands from stdin unless `[game.console] stdin = false`. SIGTTIN
   is ignored, so a server that is or later goes to a shell's background stops reading instead of
