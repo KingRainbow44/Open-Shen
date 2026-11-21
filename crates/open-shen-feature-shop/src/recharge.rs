@@ -63,8 +63,9 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     let now = world.resource::<WallClock>().now();
     let rules = *world.resource::<DailyRules>();
     let mut state = world.get::<Recharge>(player).cloned().unwrap_or_default();
+    let today = refresh::day_index(now, rules);
     let running = state.cards.get(&config_id).copied();
-    let running = running.filter(|card| remain_days(*card, now, rules) > 0);
+    let running = running.filter(|card| today < refresh::day_index(card.expire, rules));
     if running.is_some_and(|card| remain_days(card, now, rules) > row.total_limit_days) {
         return Err(Retcode::FAIL);
     }
@@ -300,6 +301,18 @@ mod tests {
         let finish = harness.sent_of::<OrderFinishNotify>();
         assert_eq!(finish[0].product_id, CARD_PRODUCT);
         assert_eq!(finish[0].card_product_remain_days, 30);
+    }
+
+    #[test]
+    fn a_card_renewed_the_day_before_its_expiry_day_pays_that_day_once() {
+        let mut harness = Harness::new();
+        grant_card(&mut harness).unwrap();
+        daily_refresh(&mut harness, "2026-12-17 05:00:00");
+
+        grant_card(&mut harness).unwrap();
+
+        assert_eq!(harness.count(PRIMOGEM), 180);
+        assert_eq!(card(&harness).expire, at("2027-01-17 12:00:00"));
     }
 
     #[test]
