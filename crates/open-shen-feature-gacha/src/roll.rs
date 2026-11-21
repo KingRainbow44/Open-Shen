@@ -100,6 +100,9 @@ pub fn roll_one(
     for row in tables.rarities {
         *pity.since_rarity.entry(row.key).or_default() += 1;
     }
+    for row in tables.item_types {
+        *pity.since_item_type.entry(row.key).or_default() += 1;
+    }
     for index in 0..tables.guarantees.len() {
         *pity.guarantees.entry(index as u32).or_default() += 1;
     }
@@ -232,7 +235,7 @@ fn in_pool(tables: &RollTables, item: ItemId, up: UpResult) -> Result<Pulled, Ro
 /// A pool item outside the up list, by item type then weight; a `Lost` with none takes an up item.
 fn pick_rest(
     tables: &RollTables,
-    pity: &mut PityState,
+    pity: &PityState,
     rarity: Rarity,
     up: Option<&UpConfig>,
     result: UpResult,
@@ -256,13 +259,9 @@ fn pick_rest(
         };
     }
 
-    for row in &eligible {
-        *pity.since_item_type.entry(row.key).or_default() += 1;
-    }
     let since = |item_type| pity.since_item_type.get(&item_type).copied().unwrap_or(0);
     let item_type = pick_by_chance(&eligible, since, below(PROB_TOTAL))
         .expect("eligible holds at least one row");
-    pity.since_item_type.insert(item_type, 0);
 
     let total_weight: u32 = candidates(item_type).map(|row| row.weight).sum();
     if total_weight == 0 {
@@ -284,6 +283,7 @@ fn pick_rest(
 }
 
 fn record_outcome(pity: &mut PityState, rarity: Rarity, pulled: &Pulled) {
+    pity.since_item_type.insert(pulled.item_type, 0);
     match pulled.up {
         UpResult::NoUp => {}
         UpResult::Lost => *pity.up_lost.entry(rarity).or_default() += 1,
@@ -594,6 +594,25 @@ pub(crate) mod tests {
             assert!(!UP_FOURS.contains(&pulled.item), "{pulled:?}");
             assert_eq!(pity.up_lost[&Rarity::S4], 1);
         }
+    }
+
+    #[test]
+    fn item_type_counters_advance_on_every_pull_and_reset_on_any_pull_of_that_type() {
+        let fixture = character();
+        let mut pity = PityState::default();
+        let mut script = Script::new(&[9999, 0, 0, 100, 0, 0]);
+
+        roll(&fixture, &mut pity, &mut script);
+        let won = roll(&fixture, &mut pity, &mut script);
+
+        assert_eq!((won.up, won.item_type), (UpResult::Won, GachaItemType::AvatarS4));
+        let expected = BTreeMap::from([
+            (GachaItemType::AvatarS5, 2),
+            (GachaItemType::AvatarS4, 0),
+            (GachaItemType::WeaponS4, 2),
+            (GachaItemType::WeaponS3, 1),
+        ]);
+        assert_eq!(pity.since_item_type, expected);
     }
 
     #[test]
