@@ -9,7 +9,7 @@ use crate::damage::DamageElement;
 use crate::dice::{Cost, CostItem, CostKind, Element};
 use crate::error::CatalogError;
 use crate::ids::{CardId, DeckId, RuleId, SkillId};
-use crate::setup::{DeckList, PhaseTimers};
+use crate::setup::DeckList;
 
 /// Bump when an engine change alters the outcome of some operation list; 037 then settles rooms.
 pub const RULES_REVISION: u32 = 2;
@@ -119,8 +119,8 @@ pub struct RuleConfig {
     pub draw_per_round: u32,
     pub reactions: Vec<u32>,
     pub round_limit: u32,
-    /// Stays `None` until the rule rows' timer fields are named; `DuelSetup.timers` then holds.
-    pub timers: Option<PhaseTimers>,
+    /// `initTimeOut`, the host's wait for every client to load before `Duel::start`.
+    pub init_timeout_ms: Option<u64>,
     /// The opening hand of the side that acts first.
     pub first_hand: u32,
     pub second_hand: u32,
@@ -501,7 +501,7 @@ fn rules(tables: &GcgTables) -> BTreeMap<RuleId, RuleConfig> {
         draw_per_round: row.draw_card_num,
         reactions: row.element_reaction_list.clone(),
         round_limit: tables.limits.round_limit,
-        timers: None,
+        init_timeout_ms: (row.init_time_out > 0).then(|| u64::from(row.init_time_out) * 1000),
         first_hand: or_default(row.first_draw_num, DEFAULT_OPENING_HAND),
         second_hand: or_default(row.second_draw_num, DEFAULT_OPENING_HAND),
         hand_limit: or_default(row.hand_card_limit, DEFAULT_HAND_LIMIT),
@@ -677,7 +677,7 @@ mod tests {
             (unset.first_hand, unset.second_hand, unset.hand_limit),
             (4, 4, 99)
         );
-        assert_eq!(rule.timers, None);
+        assert_eq!(rule.init_timeout_ms, Some(100_000));
         assert_eq!(
             catalog.limits(),
             DeckLimits {

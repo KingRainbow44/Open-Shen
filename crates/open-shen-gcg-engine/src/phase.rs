@@ -5,8 +5,8 @@ use crate::dice::Dice;
 use crate::ids::{CardGuid, Controller, DuelTime};
 use crate::ops::Operation;
 use crate::output::{ActionKind, Msg, Pack, PerformKind};
-use crate::setup::FirstHand;
-use crate::state::{Deadline, Duel, EndReason, Life};
+use crate::setup::{FirstHand, PhaseTimers};
+use crate::state::{Clock, Deadline, Duel, EndReason, Life};
 
 /// Official `init_dice_num`.
 const ROLL_DICE: u8 = 8;
@@ -119,6 +119,7 @@ impl Duel {
 
         self.open_pack(ActionKind::SpecialPhase, None);
         self.change_phase_in_pack(Phase::Redraw, Controller::ALL.to_vec());
+        self.set_clocks(|timers| timers.start_bonus_ms);
         self.wait(Awaiting::Redraw { who: both() });
 
         self.take_log()
@@ -183,35 +184,56 @@ impl Duel {
     pub(crate) fn wait(&mut self, awaiting: Awaiting) {
         self.awaiting = awaiting;
         self.deadlines = [None, None];
+        for controller in Controller::ALL {
+            if self.awaiting.waits_for(controller) {
+                self.arm(controller);
+            }
+        }
+    }
+
+    /// Official `tryStart`: base plus what is left of the pool; nothing runs when both are 0.
+    pub(crate) fn arm(&mut self, who: Controller) {
+        let clock = self.clocks[who.index()];
+        let total = clock.base_ms.saturating_add(clock.bonus_ms);
+        if total == 0 {
+            return;
+        }
+
+        let deadline = Deadline {
+            begin: self.now,
+            end: DuelTime(self.now.0.saturating_add(total)),
+        };
+        self.deadlines[who.index()] = Some(deadline);
+        self.emit(Msg::OpTimer {
+            controller: who,
+            phase: self.phase,
+            begin: deadline.begin,
+            deadline: deadline.end,
+        });
+    }
+
+    /// Official `setTime(turn_time, pool)` on both sides.
+    pub(crate) fn set_clocks(&mut self, pool: fn(&PhaseTimers) -> u64) {
         let Some(timers) = self.timers else {
             return;
         };
 
-        let (duration, phase) = match self.awaiting {
-            Awaiting::Redraw { .. } | Awaiting::SelectOnStage { .. } => {
-                (timers.init_ms, self.phase)
-            }
-            Awaiting::Reroll { .. } => (timers.reroll_ms, self.phase),
-            Awaiting::Action { .. } => (timers.action_ms, self.phase),
-            Awaiting::DieSelect { .. } => (timers.die_select_ms, self.phase),
-            Awaiting::Nothing => return,
+        self.clocks = [Clock {
+            base_ms: timers.turn_ms,
+            bonus_ms: pool(&timers),
+        }; 2];
+    }
+
+    /// Official `tryStop`: time spent past the base comes off the pool.
+    pub(crate) fn stop_clock(&mut self, who: Controller) {
+        let Some(deadline) = self.deadlines[who.index()].take() else {
+            return;
         };
-        for controller in Controller::ALL {
-            if !self.awaiting.waits_for(controller) {
-                continue;
-            }
-            let deadline = Deadline {
-                begin: self.now,
-                end: DuelTime(self.now.0.saturating_add(duration)),
-            };
-            self.deadlines[controller.index()] = Some(deadline);
-            self.emit(Msg::OpTimer {
-                controller,
-                phase,
-                begin: deadline.begin,
-                deadline: deadline.end,
-            });
-        }
+
+        let clock = &mut self.clocks[who.index()];
+        let spent = self.now.0.saturating_sub(deadline.begin.0);
+        let overrun = spent.saturating_sub(clock.base_ms);
+        clock.bonus_ms = clock.bonus_ms.saturating_sub(overrun);
     }
 
     /// One controller is done with a simultaneous wait; their timer stops.
@@ -265,6 +287,7 @@ impl Duel {
             });
         }
 
+        self.set_clocks(|timers| timers.roll_bonus_ms);
         self.wait(Awaiting::Reroll {
             who: both(),
             left: [REROLLS; 2],
@@ -276,6 +299,7 @@ impl Duel {
         self.open_pack(ActionKind::NextPhase, None);
         self.change_phase_in_pack(Phase::PreMain, Vec::new());
         self.change_phase_in_pack(Phase::Main, vec![self.current]);
+        self.set_clocks(|timers| timers.round_bonus_ms);
         self.hand_turn();
     }
 
@@ -717,6 +741,69 @@ mod tests {
             deadline: DuelTime(5500),
         };
         assert!(msgs(&choices[1].2).contains(&&timer));
+    }
+
+    #[test]
+    fn an_overrun_drains_the_round_pool_for_the_next_wait() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+        to_main(&catalog, &mut duel, [0, 0]);
+        crate::testing::give_omni(&mut duel, Controller::A, 8);
+        let card = duel.field(Controller::A).hand[0];
+
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        let packs = duel
+            .apply(&catalog, Controller::A, play, DuelTime(2500))
+            .unwrap();
+
+        let timer = Msg::OpTimer {
+            controller: Controller::A,
+            phase: Phase::Main,
+            begin: DuelTime(2500),
+            deadline: DuelTime(4000),
+        };
+        assert!(msgs(&packs).contains(&&timer));
+        assert!(duel.tick(&catalog, DuelTime(3999)).is_empty());
+        assert_eq!(duel.tick(&catalog, DuelTime(4000)).len(), 1);
+    }
+
+    #[test]
+    fn a_second_reroll_waits_on_what_is_left_of_the_pool() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, timed(), 1);
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        if let Awaiting::Reroll { left, .. } = &mut duel.awaiting {
+            *left = [2, 1];
+        }
+
+        let reroll = Operation::Reroll { dice: vec![0] };
+        let packs = duel
+            .apply(&catalog, Controller::A, reroll, DuelTime(1500))
+            .unwrap();
+
+        let timer = Msg::OpTimer {
+            controller: Controller::A,
+            phase: Phase::Dice,
+            begin: DuelTime(1500),
+            deadline: DuelTime(3000),
+        };
+        assert!(msgs(&packs).contains(&&timer));
     }
 
     #[test]

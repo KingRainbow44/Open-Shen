@@ -11,10 +11,10 @@ impl DuelSetup {
             FirstHand::Fixed(controller) => controller.wire(),
         };
         let timers = self.timers.map(|timers| proto::PhaseTimersBin {
-            init_ms: timers.init_ms,
-            reroll_ms: timers.reroll_ms,
-            action_ms: timers.action_ms,
-            die_select_ms: timers.die_select_ms,
+            turn_ms: timers.turn_ms,
+            start_bonus_ms: timers.start_bonus_ms,
+            roll_bonus_ms: timers.roll_bonus_ms,
+            round_bonus_ms: timers.round_bonus_ms,
             ..Default::default()
         });
 
@@ -42,10 +42,10 @@ impl DuelSetup {
                 value: count as u64,
             })?;
         let timers = bin.timers.map(|timers| PhaseTimers {
-            init_ms: timers.init_ms,
-            reroll_ms: timers.reroll_ms,
-            action_ms: timers.action_ms,
-            die_select_ms: timers.die_select_ms,
+            turn_ms: timers.turn_ms,
+            start_bonus_ms: timers.start_bonus_ms,
+            roll_bonus_ms: timers.roll_bonus_ms,
+            round_bonus_ms: timers.round_bonus_ms,
         });
 
         Ok(Self {
@@ -239,10 +239,10 @@ mod tests {
             first: FirstHand::Fixed(Controller::B),
             seats: [player, fixed],
             timers: Some(PhaseTimers {
-                init_ms: 1000,
-                reroll_ms: 0,
-                action_ms: 300,
-                die_select_ms: 0,
+                turn_ms: 1000,
+                start_bonus_ms: 0,
+                roll_bonus_ms: 300,
+                round_bonus_ms: 0,
             }),
         }
     }

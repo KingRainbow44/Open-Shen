@@ -167,6 +167,13 @@ pub(crate) struct Deadline {
     pub(crate) end: DuelTime,
 }
 
+/// One side's official `GCGOperationTimer`: the base of each wait and what is left of the pool.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Clock {
+    pub(crate) base_ms: u64,
+    pub(crate) bonus_ms: u64,
+}
+
 /// One duel; a function of its catalog, setup, seed and the operations applied to it.
 #[derive(Clone, Debug)]
 pub struct Duel {
@@ -192,6 +199,7 @@ pub struct Duel {
     pub(crate) die_queue: Vec<Controller>,
     pub(crate) fresh_defeats: Vec<CardGuid>,
     pub(crate) deadlines: [Option<Deadline>; 2],
+    pub(crate) clocks: [Clock; 2],
     pub(crate) stats: [DuelStats; 2],
     pub(crate) outcome: Option<Outcome>,
     pub(crate) now: DuelTime,
@@ -213,7 +221,7 @@ impl Duel {
         }
 
         let mut duel = Self {
-            timers: rule.timers.or(setup.timers),
+            timers: setup.timers,
             rule,
             seats: setup.seats.clone().map(|seat| Seat {
                 card_faces: seat.card_faces,
@@ -236,6 +244,7 @@ impl Duel {
             die_queue: Vec::new(),
             fresh_defeats: Vec::new(),
             deadlines: [None, None],
+            clocks: Default::default(),
             stats: Default::default(),
             outcome: None,
             now: DuelTime::default(),

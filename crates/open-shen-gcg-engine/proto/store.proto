@@ -24,10 +24,10 @@ message SeatSetupBin {
 }
 
 message PhaseTimersBin {
-  uint64 init_ms = 1;
-  uint64 reroll_ms = 2;
-  uint64 action_ms = 3;
-  uint64 die_select_ms = 4;
+  uint64 turn_ms = 1;
+  uint64 start_bonus_ms = 2;
+  uint64 roll_bonus_ms = 3;
+  uint64 round_bonus_ms = 4;
 }
 
 message OperationBin {

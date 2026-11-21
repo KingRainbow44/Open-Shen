@@ -67,11 +67,20 @@ impl Duel {
             return Err(OpError::Finished);
         }
         self.now = now;
+        let (clocks, deadlines) = (self.clocks, self.deadlines);
+        self.stop_clock(who);
 
         match self.dispatch(catalog, who, op) {
-            Ok(()) => Ok(self.take_log()),
+            Ok(()) => {
+                // Official `tryHandlerOpration`: a side still waiting (another reroll) restarts.
+                if self.awaiting.waits_for(who) && self.deadlines[who.index()].is_none() {
+                    self.arm(who);
+                }
+                Ok(self.take_log())
+            }
             Err(error) => {
                 self.log.clear();
+                (self.clocks, self.deadlines) = (clocks, deadlines);
                 Err(error)
             }
         }

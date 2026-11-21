@@ -35,14 +35,17 @@ pub struct SeatSetup {
     pub hp_override: Vec<u32>,
 }
 
-/// How long each wait lasts; no default exists, so without one nothing times out.
+/// Official `GCGOperationTimer`: each wait gets `turn_ms` plus what is left of its phase's pool.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PhaseTimers {
-    /// Redraw and the opening character choice.
-    pub init_ms: u64,
-    pub reroll_ms: u64,
-    pub action_ms: u64,
-    pub die_select_ms: u64,
+    /// `turnTime`, the base of every wait.
+    pub turn_ms: u64,
+    /// `startBonusTime`, the pool of the redraw and the opening character choice.
+    pub start_bonus_ms: u64,
+    /// `rollBonusTime`, the pool of the reroll.
+    pub roll_bonus_ms: u64,
+    /// `roundTime`, the pool of a round's actions and forced choices.
+    pub round_bonus_ms: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +54,6 @@ pub struct DuelSetup {
     pub first: FirstHand,
     /// Indexed by `Controller::index`.
     pub seats: [SeatSetup; 2],
-    /// Multi's configured fallback while the rule rows' timer fields stay unnamed.
+    /// Multi's configured timers, since the 7.2 rule rows' timer keys are not all located.
     pub timers: Option<PhaseTimers>,
 }

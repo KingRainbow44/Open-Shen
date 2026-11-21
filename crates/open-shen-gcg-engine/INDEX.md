@@ -32,6 +32,9 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `CardSnapshot`.
 - `src/phase.rs`: `Phase` (`GCGPhaseType` values), `Awaiting`, `Duel::start`, `Duel::tick` and
   the phase steps from opening to round end.
+  - [ ] **In-game:** with operation timers configured, let a turn run past the turn time; the
+    client's countdown ends where the duel times out, and the next turn's countdown is shorter by
+    the overrun.
   - [ ] **In-game:** pass every round of a duel until the round limit; the duel ends with no
     winner right after round 14's End phase, the client shows the round limit result, and no
     15th round starts.
@@ -39,8 +42,8 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
 - `src/reaction.rs`: `Aura`, which element stays or reacts, and the attach tokens.
 - `src/resolve.rs`: The action queue: skills, triggered effects first, defeats and the die queue.
 - `src/rng.rs`: `DuelRng`, xoshiro256** seeded through SplitMix64, with `below` and `shuffle`.
-- `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind`, `DeckList`, `FirstHand`,
-  `PhaseTimers`.
+- `src/setup.rs`: `DuelSetup`, `SeatSetup` with `SeatKind` (`Built` or `Fixed`), `DeckList`,
+  `FirstHand`, `PhaseTimers` (official turn time and bonus pools).
 - `src/state.rs`: `Duel` and its board: `Zone`, `Field`, `CharacterState`, `CardState`,
   `Outcome`, `DuelStats`; `Duel::new` checks decks, places characters and shuffles; draws stop at
   the rule's hand limit and the rest leave play.

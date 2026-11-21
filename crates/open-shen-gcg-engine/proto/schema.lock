@@ -18,10 +18,10 @@ message OperationBin
   field 8 surrender SurrenderBin implicit oneof op
 message PassBin
 message PhaseTimersBin
-  field 1 init_ms uint64 implicit
-  field 2 reroll_ms uint64 implicit
-  field 3 action_ms uint64 implicit
-  field 4 die_select_ms uint64 implicit
+  field 1 turn_ms uint64 implicit
+  field 2 start_bonus_ms uint64 implicit
+  field 3 roll_bonus_ms uint64 implicit
+  field 4 round_bonus_ms uint64 implicit
 message PlayCardBin
   field 1 card uint32 implicit
   field 2 dice uint32 repeated

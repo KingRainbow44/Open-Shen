@@ -213,7 +213,7 @@ impl TestCatalog {
             id,
             draw_card_num: draw_per_round,
             element_reaction_list: reactions.to_vec(),
-            init_time_out: 0,
+            init_time_out: 100,
             disconnect_time_out: 0,
             first_draw_num: 5,
             second_draw_num: 5,
@@ -361,14 +361,14 @@ mod duels {
         }
     }
 
-    /// `setup` with every wait timed: init 1s, reroll 2s, action 3s, die select 4s.
+    /// `setup` with every wait timed: turn 1s, pools of 0s to open, 1s to reroll, 2s a round.
     pub(crate) fn timed() -> DuelSetup {
         let mut setup = setup();
         setup.timers = Some(PhaseTimers {
-            init_ms: 1000,
-            reroll_ms: 2000,
-            action_ms: 3000,
-            die_select_ms: 4000,
+            turn_ms: 1000,
+            start_bonus_ms: 0,
+            roll_bonus_ms: 1000,
+            round_bonus_ms: 2000,
         });
 
         setup
