@@ -81,8 +81,10 @@ and info hooks, and the moderation callout.
   and `Gathered` (the gadget row's `explore.exp` to the area, when the big world owner did it; a
   chest in a pattern group adds none), and the `GetInvestigationMonsterReq` handler: each enemy's
   places from the group scripts, best first, alive unless the group's killed record names it; an
-  enemy with no place is left out, and the `NotifyOfferingGroup` executor (`EVENT_OFFERING_LEVELUP`
-  to the group, loaded in the scene its script belongs to). Tests on a hand-built camp group.
+  enemy with no place is left out, the `NotifyOfferingGroup` executor (`EVENT_OFFERING_LEVELUP`
+  to the group, loaded in the scene its script belongs to), the `GroupRequest` executor (dynamic
+  groups of the owner's world) and the blossoms' `BlossomReads` (a group's block list position,
+  the adjusted monster level, every group registrable). Tests on a hand-built camp group.
   - [x] **In-game:** open the handbook's Enemies tab; the list shows, and tracking an enemy marks
     it on the map.
   - [ ] **In-game:** open a common chest in Mondstadt, then the city's reputation page; the

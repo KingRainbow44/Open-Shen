@@ -4,8 +4,10 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
+use open_shen_feature_exploration::blossom::BlossomReads;
 use open_shen_feature_exploration::events::NotifyOfferingGroup;
 use open_shen_feature_exploration::explore;
+use open_shen_feature_exploration::groups::GroupRequest;
 use open_shen_feature_exploration::investigation::{self, MonsterListing};
 use open_shen_lua::{GroupScript, ScriptEvent};
 use open_shen_player_core::scene_progress::is_area_unlocked;
@@ -16,10 +18,12 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::InvestigationMonsterRow;
 use open_shen_types::{ConfigId, GroupId, MonsterId, SceneId, Uid, Vec3};
+use open_shen_world_combat::props::init::adjust_monster_level;
 use open_shen_world_gadget::chest::ChestOpened;
 use open_shen_world_gadget::gather::Gathered;
 use open_shen_world_group::api::{find_group, is_group_dead, notify_lua};
 use open_shen_world_group::consts::EventType;
+use open_shen_world_group::dynamic::{Unload, register_dynamic_group, unregister_dynamic_group};
 use open_shen_world_group::event::GroupTarget;
 use open_shen_world_group::group::{Group, MemberKind};
 use open_shen_world_group::records::GroupRecords;
@@ -35,6 +39,66 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_event(gathered);
     r.on_request(on_get_investigation_monster);
     r.on_intent(notify_offering_group);
+    r.on_intent(group_request);
+    r.init_world(|world, _| world.insert_resource(blossom_reads()));
+}
+
+fn blossom_reads() -> BlossomReads {
+    BlossomReads {
+        group_place,
+        can_register: |_, _, _| true,
+        show_level,
+    }
+}
+
+/// Official `findGroupInfoConfig`'s `pos`, from the scene's block list.
+fn group_place(world: &World, group_id: GroupId) -> Option<(SceneId, Vec3)> {
+    let scene_id = super::quest::group_scene(world, group_id)?;
+    let scripts = world.get_resource::<SceneScripts>()?;
+    let (_, entry) = scripts.0.get(&scene_id)?.entries.get(&group_id)?;
+    Some((scene_id, entry.pos))
+}
+
+/// Official `getMonsterShowLevel` with no scene offset: adjusted, capped by the monster curve.
+fn show_level(world: &World, base_level: u32, world_level: u32) -> u32 {
+    let data = &world.resource::<GameData>().0;
+    let level = adjust_monster_level(data, world_level, base_level);
+    let top = data.monster().curves.iter().map(|row| row.level).max();
+    top.map_or(level, |top| level.min(top))
+}
+
+/// Official `getGroupSceneMap`: each group in the owner's own scene that holds it.
+fn group_request(world: &mut World, intent: GroupRequest) {
+    let (uid, groups) = match &intent {
+        GroupRequest::Register { uid, groups, .. }
+        | GroupRequest::Unregister { uid, groups, .. } => (*uid, groups.clone()),
+    };
+    if uid != world.resource::<WorldOwner>().uid {
+        debug!("{intent:?} outside the owner's world, ignored");
+        return;
+    }
+
+    for group in groups {
+        let Some(scene) = super::quest::group_scene(world, group) else {
+            debug!("group {} has no scene script, not requested", group.0);
+            continue;
+        };
+        match intent {
+            GroupRequest::Register { revise_level, .. } => {
+                if let Err(error) = register_dynamic_group(world, uid, scene, group, revise_level) {
+                    debug!("group {} not registered: {error}", group.0);
+                }
+            }
+            GroupRequest::Unregister { force, .. } => {
+                let unload = if force {
+                    Unload::Now
+                } else {
+                    Unload::WhenOutOfRange
+                };
+                unregister_dynamic_group(world, uid, scene, group, unload);
+            }
+        }
+    }
 }
 
 fn chest_opened(world: &mut World, event: &ChestOpened) {
