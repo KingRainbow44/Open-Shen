@@ -9,11 +9,14 @@ and shells on the host.
 
 ---
 
-- `src/args.rs`: The clap tree (`account`, `player`, `server`, `run`), the `OPEN_SHEN_ADMIN_*`
-  fallbacks, `ID:COUNT` items, the plain `http://` loopback-only rule and the `run` words quoted
-  for the game's line grammar.
+- `src/args.rs`: The clap tree (`account`, `player`, `server`, `mail global`, `activity
+  calendar`, `offline-op dead`, `proto`, `maintenance`, `audit`, `run`), the `OPEN_SHEN_ADMIN_*`
+  fallbacks, `ID:COUNT` items, RFC 3339 times, `KIND:P,...` calendar conditions,
+  `<Message>.<field>=<number>` remaps, the plain `http://` loopback-only rule and the `run` words
+  quoted for the game's line grammar.
 - `src/main.rs`: Connect (TLS with the system roots plus `--ca`), the bearer token, one call per
-  command, the password read from stdin, exit codes.
+  command, the password read from stdin, export files written and read as `PlayerExport`, a
+  banner payload file, exit codes.
   - [ ] **In-game:** `printf '%s\n' "$PW" | open-shen-cli account create tester`; log in with
     tester and that password from the 7.2 client; the account reaches the world.
   - [ ] **In-game:** with the player in the world, `open-shen-cli player give <uid> 202 1000`;
@@ -45,4 +48,54 @@ and shells on the host.
     CLI prints the game's line and Mora rises by 10.
   - [ ] **In-game:** `open-shen-cli run --uid <uid> -- give "Mystic Enhancement Ore" 10` with
     the player online; the quoted name reaches the game as one word and 10 ores arrive.
-- `src/output.rs`: `Reply`, text lines and JSON output, the exit code of each gRPC status.
+  - [ ] **In-game:** export a logged-out player with `open-shen-cli player export <uid> save.bin`,
+    log in and walk far away, log out, `player import <uid> save.bin --expected-version <v>`
+    with the current version; log in; the avatar stands where it stood at export.
+  - [ ] **In-game:** export a logged-out player, log in and play until the region database holds
+    more `block` rows for the uid than the export has blocks, log out, import the export; the
+    row count matches the export again, and the next login reaches the world in the exported
+    state.
+  - [ ] **In-game:** `open-shen-cli account ban <id> --reason test` while the player is in the
+    world; the client shows the disconnect prompt, and logging in again passes the account login
+    but stops at the black-uid prompt with the ban's end date and reason. `account unban <id>`;
+    login works again.
+  - [ ] **In-game:** `open-shen-cli player ban <uid> --reason test` while the player is in the
+    world; the client is kicked, and logging in again stops at the black-uid prompt after the
+    account login, which shows the ban's end date and reason.
+  - [ ] **In-game:** after `open-shen-cli player ban <uid>`, `player unban <uid>`; logging in
+    again passes the black-uid check and reaches the world.
+  - [ ] **In-game:** `open-shen-cli player delete <uid>`; after the account login, the login is
+    refused as an unknown player; `player reactivate <uid>` inside the grace; the same login
+    reaches the world with its save.
+  - [ ] **In-game:** `open-shen-cli account delete <id>`; the login is refused as an unknown
+    account; `account reactivate <id>` inside the grace; the same login reaches the world with its
+    save.
+  - [ ] **In-game:** `open-shen-cli account permissions-replace command.give command.*` while an
+    account holding exactly `command.give` is online; a chat command other than give now runs.
+  - [ ] **In-game:** `open-shen-cli maintenance set <region> --begin <now> --end <in an hour>
+    --message test`; a new login shows the maintenance dialog with the message;
+    `maintenance clear <region>`; login works again; `audit list` shows both operations with the
+    token's name.
+  - [ ] **In-game:** change the nickname in the client while `[game.audit] url` points at a stub
+    service, then `open-shen-cli player audit-result <uid> nickname <name> pass`; the profile
+    shows the new name (online at once, or after the next login when logged out).
+  - [ ] **In-game:** `open-shen-cli player charge-back <uid> 201 100` with the player online;
+    Primogems drop by 100 (to 0 and into debt when fewer were held).
+  - [ ] **In-game:** `open-shen-cli activity calendar set activity <schedule_id> <activity_id>
+    <now> <in a week>` while a player is in the world; the event appears in the events menu
+    without a restart, and `activity calendar remove activity <schedule_id>` closes it. With
+    `--cond` naming a player level above the player's, it stays closed.
+  - [ ] **In-game:** `open-shen-cli activity calendar set banner <schedule_id> <banner_id> <now>
+    <in a week>`; the wish menu shows the banner without a restart.
+  - [ ] **In-game:** `open-shen-cli mail global send Patch Sorry --item 201:300 --end <in a week>`
+    while a player is in the world; the mail shows in the mailbox; an account created after the
+    send never gets it; `mail global revoke <id>` removes it from mailboxes that had not read it.
+  - [ ] **In-game:** make an offline op fail to apply, then `open-shen-cli offline-op dead list`,
+    `offline-op dead show <uid> <seq>`, and `offline-op dead replay <uid> <seq>` after fixing the
+    cause; the next login applies it and the list no longer shows it.
+  - [ ] **In-game:** `open-shen-cli server quest-report` prints the live report of the lowest
+    game, and `--json --main 353` prints only main quest 353 as JSON, after 034's executor.
+  - [ ] **In-game:** `open-shen-cli player unlockmap <uid>` on a fresh account in the world; the
+    map shows every waypoint unlocked and every area open, after 034's executor.
+- `src/output.rs`: `Reply`, text lines and JSON output (an export without its blobs, a full
+  dead-op page ending with the next cursor), the exit code of each gRPC status.

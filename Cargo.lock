@@ -2405,8 +2405,10 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "open-shen-admin-api",
+ "prost",
  "serde",
  "serde_json",
+ "time",
  "tokio",
  "tonic",
 ]
@@ -3047,6 +3049,7 @@ dependencies = [
  "rsa",
  "rustls",
  "serde",
+ "serde_json",
  "sha2 0.11.1",
  "thiserror",
  "tokio",

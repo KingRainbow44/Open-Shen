@@ -279,6 +279,7 @@ mod tests {
             caller: Caller::Console { server: GAME },
             region: None,
             target: Some(Uid(100_000_001)),
+            server: None,
             op: AdminOp {
                 op: Some(admin_op::Op::GrantItems(GrantItemsOp::default())),
                 ..AdminOp::default()

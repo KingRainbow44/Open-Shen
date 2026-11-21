@@ -1,6 +1,6 @@
 use open_shen_types::{PermissionNode, PermissionSet, Uid};
 
-use super::{AdminError, Caller, admin_op};
+use super::{AdminError, Caller, ProtoOp, StandingChange, admin_op};
 
 /// The nodes of the admin methods that are not ops.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,20 +8,50 @@ pub enum AdminNode {
     AccountCreate,
     AccountPermissions,
     AccountRead,
+    AccountBan,
+    AccountDelete,
     PlayerFind,
     PlayerStatus,
+    PlayerExport,
+    PlayerImport,
+    PlayerBan,
+    PlayerDelete,
     ServerList,
+    RegionMaintenance,
+    AuditRead,
+    MailGlobal,
+    ActivityCalendar,
+    OfflineOpRead,
+    OfflineOpReplay,
+    OfflineOpDiscard,
+    ProtoRemap,
+    ProtoSchema,
     Run,
 }
 
 impl AdminNode {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 22] = [
         Self::AccountCreate,
         Self::AccountPermissions,
         Self::AccountRead,
+        Self::AccountBan,
+        Self::AccountDelete,
         Self::PlayerFind,
         Self::PlayerStatus,
+        Self::PlayerExport,
+        Self::PlayerImport,
+        Self::PlayerBan,
+        Self::PlayerDelete,
         Self::ServerList,
+        Self::RegionMaintenance,
+        Self::AuditRead,
+        Self::MailGlobal,
+        Self::ActivityCalendar,
+        Self::OfflineOpRead,
+        Self::OfflineOpReplay,
+        Self::OfflineOpDiscard,
+        Self::ProtoRemap,
+        Self::ProtoSchema,
         Self::Run,
     ];
 
@@ -30,15 +60,52 @@ impl AdminNode {
             Self::AccountCreate => "admin.account.create",
             Self::AccountPermissions => "admin.account.permissions",
             Self::AccountRead => "admin.account.read",
+            Self::AccountBan => "admin.account.ban",
+            Self::AccountDelete => "admin.account.delete",
             Self::PlayerFind => "admin.player.find",
             Self::PlayerStatus => "admin.player.status",
+            Self::PlayerExport => "admin.player.export",
+            Self::PlayerImport => "admin.player.import",
+            Self::PlayerBan => "admin.player.ban",
+            Self::PlayerDelete => "admin.player.delete",
             Self::ServerList => "admin.server.list",
+            Self::RegionMaintenance => "admin.region.maintenance",
+            Self::AuditRead => "admin.audit.read",
+            Self::MailGlobal => "admin.mail.global",
+            Self::ActivityCalendar => "admin.activity.calendar",
+            Self::OfflineOpRead => "admin.offline_op.read",
+            Self::OfflineOpReplay => "admin.offline_op.replay",
+            Self::OfflineOpDiscard => "admin.offline_op.discard",
+            Self::ProtoRemap => "admin.proto.remap",
+            Self::ProtoSchema => "admin.proto.schema",
             Self::Run => "admin.run",
         }
     }
 
     pub fn node(self) -> PermissionNode {
         PermissionNode::parse(self.as_str()).expect("admin nodes are valid nodes")
+    }
+
+    /// An unban needs the ban node, a reactivation the delete node.
+    pub const fn account_standing(change: StandingChange) -> Self {
+        match change {
+            StandingChange::Unban => Self::AccountBan,
+            StandingChange::Delete | StandingChange::Reactivate => Self::AccountDelete,
+        }
+    }
+
+    pub const fn uid_standing(change: StandingChange) -> Self {
+        match change {
+            StandingChange::Unban => Self::PlayerBan,
+            StandingChange::Delete | StandingChange::Reactivate => Self::PlayerDelete,
+        }
+    }
+
+    pub const fn proto(op: &ProtoOp) -> Self {
+        match op {
+            ProtoOp::Remap(_) | ProtoOp::ClearRemaps(_) => Self::ProtoRemap,
+            ProtoOp::LoadSchema(_) => Self::ProtoSchema,
+        }
     }
 }
 
@@ -56,6 +123,10 @@ pub fn op_node(op: &admin_op::Op) -> Option<&'static str> {
         admin_op::Op::Announce(_) => "command.announce",
         admin_op::Op::SendMail(_) => "command.mail",
         admin_op::Op::Godmode(_) => "command.godmode",
+        admin_op::Op::UnlockMap(_) => "command.unlockmap",
+        admin_op::Op::QuestReport(_) => "command.questreport",
+        admin_op::Op::AuditResult(_) => "admin.player.audit",
+        admin_op::Op::ChargeBack(_) => "admin.player.chargeback",
         // The game checks the registered spec's node when it parses the line.
         admin_op::Op::Custom(_) => return None,
     };
@@ -70,7 +141,7 @@ pub fn flag_node(op: &admin_op::Op) -> Option<&'static str> {
     }
 }
 
-/// The op's node, plus `<node>.others` when it acts on a uid other than the caller's own.
+/// The op's node, plus `<node>.others` for a `command.*` node acting on another uid.
 pub fn required_nodes(
     caller: &Caller,
     op: &admin_op::Op,
@@ -80,10 +151,14 @@ pub fn required_nodes(
         return Vec::new();
     };
     let own = matches!(caller, Caller::Player(uid) if Some(*uid) == target);
-    let untargeted = matches!(op, admin_op::Op::OnlineCount(_) | admin_op::Op::Announce(_));
+    let untargeted = matches!(
+        op,
+        admin_op::Op::OnlineCount(_) | admin_op::Op::Announce(_) | admin_op::Op::QuestReport(_)
+    );
+    let command = node.starts_with("command.");
     let node = PermissionNode::parse(node).expect("op nodes are valid nodes");
     let mut nodes = vec![node.clone()];
-    if target.is_some() && !own && !untargeted {
+    if command && target.is_some() && !own && !untargeted {
         let others = format!("{}.others", node.as_str());
         nodes.push(PermissionNode::parse(&others).expect("op nodes leave room for .others"));
     }
@@ -122,9 +197,12 @@ mod tests {
     use super::*;
     use crate::admin::{
         AnnounceOp, CustomOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction,
-        QuestOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp,
+        QuestOp, QuestReportOp, SendMailOp, SetPropOp, SpawnOp, TeleportOp, UnlockMapOp,
     };
     use crate::identity::ServerId;
+    use crate::proto::{
+        AuditResult, ChargeBack, ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq,
+    };
 
     const OWN: Uid = Uid(100_000_001);
     const OTHER: Uid = Uid(100_000_002);
@@ -160,6 +238,23 @@ mod tests {
             ),
             (admin_op::Op::Quest(QuestOp::default()), "command.quest"),
             (admin_op::Op::Heal(HealOp::default()), "command.heal"),
+            (
+                admin_op::Op::UnlockMap(UnlockMapOp::default()),
+                "command.unlockmap",
+            ),
+        ]
+    }
+
+    fn offline_ops() -> Vec<(admin_op::Op, &'static str)> {
+        vec![
+            (
+                admin_op::Op::AuditResult(AuditResult::default()),
+                "admin.player.audit",
+            ),
+            (
+                admin_op::Op::ChargeBack(ChargeBack::default()),
+                "admin.player.chargeback",
+            ),
         ]
     }
 
@@ -173,6 +268,10 @@ mod tests {
                 admin_op::Op::Announce(AnnounceOp::default()),
                 "command.announce",
             ),
+            (
+                admin_op::Op::QuestReport(QuestReportOp::default()),
+                "command.questreport",
+            ),
         ]
     }
 
@@ -182,7 +281,8 @@ mod tests {
 
     #[test]
     fn each_op_needs_its_command_node() {
-        for (op, node) in targeted_ops().into_iter().chain(untargeted_ops()) {
+        let ops = targeted_ops().into_iter().chain(untargeted_ops());
+        for (op, node) in ops.chain(offline_ops()) {
             assert_eq!(op_node(&op), Some(node), "{op:?}");
         }
         let custom = admin_op::Op::Custom(CustomOp::default());
@@ -253,7 +353,8 @@ mod tests {
     fn a_star_satisfies_every_op() {
         let token = Caller::Token("ops".to_owned());
         let all = PermissionSet::all();
-        for (op, _) in targeted_ops().into_iter().chain(untargeted_ops()) {
+        let ops = targeted_ops().into_iter().chain(untargeted_ops());
+        for (op, _) in ops.chain(offline_ops()) {
             assert!(holds_all(&all, &required_nodes(&token, &op, Some(OTHER))));
         }
         assert!(AdminNode::ALL.iter().all(|node| all.allows(&node.node())));
@@ -275,10 +376,80 @@ mod tests {
     }
 
     #[test]
+    fn audit_result_and_charge_back_need_their_admin_nodes_without_others() {
+        let callers = [Caller::Token("ops".to_owned()), Caller::Player(OWN)];
+        for caller in callers {
+            for (op, node) in offline_ops() {
+                assert_eq!(texts(&required_nodes(&caller, &op, Some(OTHER))), [node]);
+                assert_eq!(texts(&required_nodes(&caller, &op, Some(OWN))), [node]);
+            }
+        }
+    }
+
+    #[test]
+    fn each_ban_and_delete_op_needs_its_admin_node() {
+        let cases = [
+            (
+                StandingChange::Unban,
+                "admin.account.ban",
+                "admin.player.ban",
+            ),
+            (
+                StandingChange::Delete,
+                "admin.account.delete",
+                "admin.player.delete",
+            ),
+            (
+                StandingChange::Reactivate,
+                "admin.account.delete",
+                "admin.player.delete",
+            ),
+        ];
+        for (change, account, uid) in cases {
+            assert_eq!(AdminNode::account_standing(change).as_str(), account);
+            assert_eq!(AdminNode::uid_standing(change).as_str(), uid);
+        }
+        assert_eq!(AdminNode::AccountBan.as_str(), "admin.account.ban");
+        assert_eq!(AdminNode::PlayerBan.as_str(), "admin.player.ban");
+    }
+
+    #[test]
+    fn each_dead_letter_command_needs_its_own_node() {
+        let nodes = [
+            AdminNode::OfflineOpRead,
+            AdminNode::OfflineOpReplay,
+            AdminNode::OfflineOpDiscard,
+        ];
+        assert_eq!(
+            nodes.map(AdminNode::as_str),
+            [
+                "admin.offline_op.read",
+                "admin.offline_op.replay",
+                "admin.offline_op.discard"
+            ]
+        );
+    }
+
+    #[test]
+    fn proto_remap_and_schema_load_need_separate_nodes() {
+        let remap = ProtoOp::Remap(ProtoRemapReq::default());
+        let clear = ProtoOp::ClearRemaps(ProtoClearRemapsReq::default());
+        let load = ProtoOp::LoadSchema(ProtoLoadSchemaReq::default());
+
+        assert_eq!(AdminNode::proto(&remap).as_str(), "admin.proto.remap");
+        assert_eq!(AdminNode::proto(&clear).as_str(), "admin.proto.remap");
+        assert_eq!(AdminNode::proto(&load).as_str(), "admin.proto.schema");
+    }
+
+    #[test]
     fn a_star_minus_admin_set_refuses_every_admin_op() {
         let held = set("*,-admin.*");
         for node in AdminNode::ALL {
             assert!(!held.allows(&node.node()), "{node:?}");
+        }
+        let token = Caller::Token("ops".to_owned());
+        for (op, _) in offline_ops() {
+            assert!(!holds_all(&held, &required_nodes(&token, &op, Some(OWN))));
         }
         let give = admin_op::Op::GrantItems(GrantItemsOp::default());
         let token = Caller::Token("ops".to_owned());

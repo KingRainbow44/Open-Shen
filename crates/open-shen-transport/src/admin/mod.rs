@@ -1,5 +1,6 @@
 //! Admin operations: who asked, the request, its outcome, and the router that sends it.
 
+mod audit;
 mod nodes;
 mod router;
 
@@ -9,14 +10,15 @@ use open_shen_types::{Retcode, Uid};
 
 pub use crate::proto::{
     AdminCommandReq, AdminCommandRsp, AdminErrorCode, AdminOp, AnnounceOp, CallerInfo, CustomOp,
-    GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp, QuestAction, QuestOp, RunCommandReq,
-    RunCommandRsp, SendMailOp, ServerAnnounce, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
-    caller_info,
+    ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp,
+    QuestAction, QuestOp, QuestReportOp, RunCommandReq, RunCommandRsp, SendMailOp, ServerAnnounce,
+    SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op, caller_info,
 };
 pub use nodes::{AdminNode, check_grant, flag_node, op_node, required_nodes};
-pub use router::{AdminRouter, op_name};
+pub use router::{AdminRouter, op_name, text_mail};
 
 use crate::identity::{Region, ServerId};
+use crate::proto::{ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq};
 
 /// Who asked; `Display` is the audit form.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,12 +34,30 @@ pub struct AdminRequest {
     /// `None`: the router's own region.
     pub region: Option<Region>,
     pub target: Option<Uid>,
+    /// `QuestReport`'s game; `None`: the lowest live one.
+    pub server: Option<ServerId>,
     pub op: AdminOp,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct AdminOutcome {
     pub lines: Vec<String>,
+}
+
+/// The standing calls besides a ban, on an account (sdk) or a uid (the region's dbgate).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StandingChange {
+    Unban,
+    Delete,
+    Reactivate,
+}
+
+/// One of 026's protocol requests, sent to every gate of a region.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ProtoOp {
+    Remap(ProtoRemapReq),
+    ClearRemaps(ProtoClearRemapsReq),
+    LoadSchema(ProtoLoadSchemaReq),
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
