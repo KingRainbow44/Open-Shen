@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use open_shen_ecs::persist::WorldRole;
+use open_shen_ecs::persist::{WorldRole, snapshot};
 use open_shen_ecs::prelude::*;
 use open_shen_lua::mlua::{Table, Value};
 use open_shen_lua::{LuaError, SandboxSpec, ScriptCache, Vm, VmLimits, host};
@@ -162,7 +162,7 @@ fn point(kind: ScenePointKind, tran_pos: Vec3) -> ScenePoint {
     }
 }
 
-fn scene_tables() -> SceneTables {
+fn scene_tables(dungeon_subtype: &str) -> SceneTables {
     let scenes = vec![
         SceneRow {
             id: BIG_WORLD,
@@ -172,6 +172,7 @@ fn scene_tables() -> SceneTables {
         SceneRow {
             id: DUNGEON_SCENE,
             scene_type: SceneType::Dungeon,
+            subtype: dungeon_subtype.into(),
             ..SceneRow::default()
         },
     ];
@@ -307,7 +308,7 @@ fn avatar_tables() -> AvatarTables {
     }
 }
 
-fn pack() -> ResourcePack {
+fn pack(dungeon_subtype: &str) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(avatar_tables());
@@ -316,7 +317,7 @@ fn pack() -> ResourcePack {
         const_values: const_values(),
         ..ItemTables::default()
     });
-    pack.set_scene(scene_tables());
+    pack.set_scene(scene_tables(dungeon_subtype));
     pack.set_gadget(GadgetTables::default());
     pack.set_monster(MonsterTables::default());
     pack.set_npc(NpcTables::default());
@@ -371,6 +372,15 @@ pub(crate) struct Harness {
 impl Harness {
     /// The owner logged in at scene 3's born point with a fire and an ice avatar.
     pub fn new() -> Self {
+        Self::with_dungeon_subtype("")
+    }
+
+    /// As `new`, with the dungeon scene's subtype `SCENE_SUB_TYPE_PERSISTENT_DUNGEON`.
+    pub fn persistent() -> Self {
+        Self::with_dungeon_subtype("SCENE_SUB_TYPE_PERSISTENT_DUNGEON")
+    }
+
+    fn with_dungeon_subtype(dungeon_subtype: &str) -> Self {
         let cache = ScriptCache::preload(sources());
         let sandbox = SandboxSpec {
             constants: [
@@ -399,7 +409,7 @@ impl Harness {
             owner: OWNER,
             kind: WorldKind::Big,
             seed: 7,
-            data: Arc::new(pack()),
+            data: Arc::new(pack(dungeon_subtype)),
             now: START,
         };
         let layouts = [(BIG_WORLD, layout(2000.0)), (DUNGEON_SCENE, layout(1000.0))];
@@ -430,9 +440,21 @@ impl Harness {
     }
 
     fn restore(&mut self, uid: Uid, role: WorldRole) {
+        self.restore_saved(uid, &SaveEnvelope::default(), role);
+    }
+
+    pub fn restore_saved(&mut self, uid: Uid, envelope: &SaveEnvelope, role: WorldRole) {
         self.registry
-            .restore_player(&mut self.world, uid, &SaveEnvelope::default(), role)
+            .restore_player(&mut self.world, uid, envelope, role)
             .unwrap();
+    }
+
+    pub fn snapshot(&mut self, uid: Uid) -> SaveEnvelope {
+        let player = self.player(uid);
+        let registry = self.registry.clone();
+        snapshot(&mut self.world, registry.persist(), player)
+            .unwrap()
+            .envelope
     }
 
     /// The guest joined at scene 3's born point.

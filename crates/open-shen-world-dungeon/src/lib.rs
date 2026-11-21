@@ -8,7 +8,9 @@ pub mod events;
 mod handlers;
 pub mod instance;
 pub mod pass;
+pub mod persistent;
 pub mod points;
+pub mod proto;
 pub mod revive;
 pub mod settle;
 pub mod statue;
@@ -28,6 +30,7 @@ pub use error::DungeonError;
 pub use events::{DungeonLeft, DungeonStarted, DungeonStatueClaimed};
 pub use instance::{DungeonPhase, DungeonScene, dungeon_of, pass_input};
 pub use pass::{PassCond, PassInput, PassLogic, PassRule, PassState, PassTracker};
+pub use persistent::{PERSISTENT_ENTRY, PersistentDungeons, PersistentState};
 pub use revive::{
     DieOption, DungeonDeath, ReviveState, die_option, on_all_dead, revives_left, revives_used,
 };
@@ -45,6 +48,7 @@ pub const PLUGIN: Plugin = Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_gadget::PLUGIN);
     r.init_world(init);
+    r.persist(PERSISTENT_ENTRY);
     r.on_event(instance::on_challenge_finished);
     r.on_event(instance::on_group_monsters_cleared);
     r.on_event(instance::on_left_scene);
@@ -59,8 +63,8 @@ fn build(r: &mut Registrar) {
 
 fn init(world: &mut World, _: &WorldInit) {
     world.init_resource::<DungeonConfig>();
-    world
-        .resource_mut::<InfoHooks>()
-        .despawning
-        .push(instance::on_scene_despawning);
+    let mut hooks = world.resource_mut::<InfoHooks>();
+    hooks.despawning.push(instance::on_scene_despawning);
+    // Ahead of world-group's hook, which drops a dungeon's groups unsaved.
+    hooks.despawning.insert(0, persistent::on_scene_despawning);
 }

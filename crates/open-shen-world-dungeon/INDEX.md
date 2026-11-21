@@ -10,6 +10,9 @@ settle and its countdown.
 
 ---
 
+- `build.rs`: Compiles `proto/` into the crate's save messages.
+- `proto/save.proto`: `PersistentDungeonsCompBin`, the `world-dungeon/persistent` save part.
+- `proto/schema.lock`: The save schema lock; regenerate with `OPEN_SHEN_BLESS_LOCK=1 cargo test`.
 - `src/config.rs`: `DungeonConfig` (`[game.dungeon]`, both switches stricter than official and
   off by default).
 - `src/def.rs`: `DungeonDef` and `resolve` (017's `DungeonRow` joined with its `DungeonPassRow`),
@@ -18,7 +21,7 @@ settle and its countdown.
   official `isSpecialReplayDungeon`.
 - `src/enter.rs`: `EnterPlan`, `check_enter` (official `enterDungeon`'s world checks: the
   creator's own world, plot dungeons alone, `isCanMulEnter`, no entry into a settled run),
-  `enter`, `quit` (a lone player's running instance is cancelled first, failed on giving up),
+  `enter` (the row's type as world-group's `SceneDungeonType` on the scene), `quit` (a lone player's running instance is cancelled first, failed on giving up),
   `restart` (official `checkRestartDungeon` and `handlePlayerReplayDungeon`'s world checks, every
   member free to transfer, then the reset in place), `ReturnPoint`, `QuitReason`,
   `RestartReason`.
@@ -34,15 +37,23 @@ settle and its countdown.
 - `src/handlers.rs`: The `PlayerQuitDungeonReq`, `DungeonRestartReq` (a daily restart) and
   `DungeonDieOptionReq` handlers.
 - `src/instance.rs`: `DungeonScene` on the scene entity, `DungeonPhase`, `create` (a dynamic level
-  dungeon's `DungeonWorldLevel`), `reset` (world-group's `reset_instance_groups`), the start on
+  dungeon's `DungeonWorldLevel`, a persistent dungeon's stored groups and points), `reset` (world-group's `reset_instance_groups`), the start on
   the first `TransferFinished` with the `InTime` timer, an arrival into a closing run sent out,
   the pass inputs (`MonsterDied`, `GroupMonstersCleared`, `ChallengeFinished`, `pass_input`),
   and 039's despawning hook cancelling a run nobody finished.
-- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`).
+- `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-dungeon`), its save entry and
+  despawning hooks.
 - `src/pass.rs`: `PassRule` from a pass row, `PassCond`, `PassInput`, `PassTracker`, official
   `DungeonCondition` and `checkDungeonResult`.
+- `src/persistent.rs`: Official `PersistentDungeonScene`: `PersistentDungeons` on the world
+  owner (`PERSISTENT_ENTRY`, dormant while a guest), `is_persistent` (the scene's
+  `SCENE_SUB_TYPE_PERSISTENT_DUNGEON` subtype), `restore` on create and the despawning hook that
+  snapshots the groups and points back, ahead of world-group's.
+  - [ ] **In-game:** enter a persistent dungeon, open a mechanism, leave and enter again; the
+    mechanism is still open.
 - `src/points.rs`: `DungeonWayPointActivateReq` and `DungeonSlipRevivePointActivateReq`,
   `DungeonWayPointNotify` (an add to the instance, the whole list on arrival).
+- `src/proto.rs`: The generated save messages.
 - `src/revive.rs`: `on_all_dead` (`DungeonPlayerDieNotify` with the revives used and the const
   wait, `EVENT_DUNGEON_ALL_AVATAR_DIE`), `die_option` (revive at the newest way point with the
   hurt revive percent, replay, give up), `revives_used`, `revives_left`, `ReviveState`,
@@ -68,4 +79,5 @@ settle and its countdown.
   - [ ] **In-game:** clear a domain and claim the reward tree with condensed resin; one condensed
     resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
-  entering through the handshake, a Lua probe on the settle event.
+  entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
+  and snapshot and restore of a player.
