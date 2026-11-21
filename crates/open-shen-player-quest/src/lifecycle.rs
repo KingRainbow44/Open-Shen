@@ -590,16 +590,8 @@ fn rollback_parent(
     });
     push_all(world, player, removes);
 
-    let Some(state) = target.filter(|&state| state != QuestState::Unstarted) else {
-        return Ok(());
-    };
-    let begin_exec = row
-        .accept
-        .as_ref()
-        .map_or(&[][..], |accept| &accept.begin_exec);
-    if begin_exec.is_empty() {
-        warn!("rollback target {to} has no begin exec; only its progress resets ({state:?})");
-        reset_progress(world, player, to);
+    // Official only zeroes a target with no begin exec; ours lack the server-only field.
+    if target.is_none_or(|state| state == QuestState::Unstarted) {
         return Ok(());
     }
     let again = [
@@ -616,20 +608,6 @@ fn rollback_parent(
     ];
     push_all(world, player, again);
     Ok(())
-}
-
-/// Official `Quest::resetProgress`; its `QuestProgressUpdateNotify` lacks a 7.2 fail list.
-fn reset_progress(world: &mut World, player: Entity, quest: QuestId) {
-    let Some(mut book) = world.get_mut::<QuestBook>(player) else {
-        return;
-    };
-    let Some(live) = book.quests.get_mut(&quest) else {
-        return;
-    };
-    live.finish_progress.fill(0);
-    live.fail_progress.fill(0);
-
-    notify::send_list_update(world, player, quest);
 }
 
 /// Official `Quest::checkAndUpdateState` on a live quest whose counters moved.
@@ -1319,13 +1297,12 @@ mod tests {
         assert!(book.quest(WATCH_REWIND).is_none());
     }
 
+    // 357's shape: 35721 (hidden, rewind, no begin exec) finished, 35722 live and failing.
     #[test]
-    fn rollback_to_a_step_with_no_begin_exec_resets_its_progress_in_place() {
+    fn rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again() {
         let mut harness = Harness::with_live_quest();
         harness.push(QuestOp::Finish { quest: QUEST });
-        let player = harness.player;
-        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
-        book.quests.get_mut(&QUEST).unwrap().finish_progress = vec![1];
+        assert!(harness.book().quest(NEXT).is_some());
         harness.sent();
         harness.clear_events();
 
@@ -1339,12 +1316,16 @@ mod tests {
         let quest = book.quest(QUEST).unwrap();
         assert_eq!(
             (quest.state, &quest.finish_progress[..]),
-            (QuestState::Finished, &[0][..])
+            (QuestState::Unfinished, &[0][..])
         );
-        let sent = harness.sent();
-        assert_eq!(deleted(&sent), [NEXT.0]);
-        assert_eq!(updates(&sent), [(QUEST.0, 3)]);
-        assert!(harness.quest_states().is_empty());
+        assert_eq!(deleted(&harness.sent()), [NEXT.0, QUEST.0]);
+        assert_eq!(
+            harness.quest_states(),
+            [
+                (QUEST, QuestState::Unstarted),
+                (QUEST, QuestState::Unfinished)
+            ]
+        );
     }
 
     #[test]
