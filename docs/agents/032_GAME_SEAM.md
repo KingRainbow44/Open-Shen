@@ -1878,3 +1878,7 @@ None.
   `collection_type` and runs `aranara::set_state`; it fills in 058's `WorldReads` city level,
   accepted request (`request::is_accepted_by_request`) and Aranara state after `seam/quest.rs`
   installs it. `ReputationRequestChanged` is not published; the request cond reads instead.
+- [11-21-2026] (16:53:24) From 048 (`feat/world-gadget-viewpoint`): `SceneryViewed { uid,
+  scene_id, group_id, config_id }` becomes `record(CodexInput::ViewpointUnlocked)` on the
+  viewer's entity, in `seam/achievement.rs` with feature-achievement (official
+  `PlayerCodexComp::onViewScenery`).

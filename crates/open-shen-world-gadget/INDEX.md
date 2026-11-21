@@ -218,7 +218,7 @@ monster weapons and the monster death pipeline.
   `GadgetInteractReq`, and `GadgetInteracted`; a monster target goes to `monster/env_animal.rs`,
   a gadget env animal to `env_animal.rs`, and a trifle plans its pickup (`PickItem`) with no
   distance check; a quest gadget (`QuestGadget`) dies on a `Finish`, out of its group, and its
-  `GadgetInteracted` drives 059's `INTERACT_GADGET`.
+  `GadgetInteracted` drives 059's `INTERACT_GADGET`; a viewpoint (`View`) goes to `view.rs`.
 - `src/kill_self.rs`: The `KillSelf` ability action (official `killSelfHandler`): at once or
   after its `duration` on a wall timer, a living creature dies through `change_hp(SubKillSelf)`
   with its `kill_self_type`, then the target leaves with `VISION_DIE`, at once or, when the HP
@@ -451,6 +451,14 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** open a chest that can drop an energy particle (material 2024); it opens, the
     particle lies on the ground and touching it removes it (no energy until 042).
   - [ ] **In-game:** in co-op, the host opens a chest; the guest sees none of its drops.
+- `src/view.rs`: Official `GadgetViewComp` on `ViewPoint` gadgets: `View` (its info's
+  `interact_id` is the gadget id), `SceneryViewed` for the codex, then the group death
+  (`ANY_GADGET_DIE`, one-off record) and dead then `VISION_DIE` on a `Finish`.
+  - [ ] **In-game:** `tp 2495 245 -1413 3` to the Starfell Lake viewpoint (scene 3, group
+    133003635, config 635001, at 2498 242 -1416), walk into the floating marker and use its
+    prompt; the camera pans and the marker vanishes.
+  - [ ] **In-game:** after that, log out and back in, then return to the Starfell Lake viewpoint
+    (one-off in its script); the marker is gone.
 - `src/weapon.rs`: `WeaponGadget` and `sync_field_weapons`, official `AvatarWeaponGadget`: a
   hidden `Weapon` entity, `ChildOf` the avatar, under 041's `OnField.weapon_id` for each field
   avatar whose weapon has an excel row; replaced on a weapon change (same id) and despawned off the

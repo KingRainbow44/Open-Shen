@@ -480,3 +480,7 @@ None.
   the event, so a restore re-adding a finished root's watcher no longer resends it as finished
   (dormant-restore test, relog in-game check); the merged notify and this rule are marked agent
   picks; the seam report task is ticked.
+- [11-21-2026] (16:53:24) From 048 (`feat/world-gadget-viewpoint`): `SceneryViewed { uid,
+  scene_id, group_id, config_id }` becomes `record(CodexInput::ViewpointUnlocked)` on the
+  viewer's entity, in `seam/achievement.rs` with feature-achievement (official
+  `PlayerCodexComp::onViewScenery`).
