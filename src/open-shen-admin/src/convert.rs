@@ -1,14 +1,24 @@
+use std::net::IpAddr;
+
 use open_shen_admin_api::v1;
-use open_shen_common::proto::ItemCount;
+use open_shen_common::proto::{CalendarEntryBin, EntryConditionBin, ItemCount};
 use open_shen_transport::admin::{
-    AdminError, AdminOp, AnnounceOp, GodmodeOp, GrantItemsOp, HealOp, KickOp, OnlineCountOp,
-    QuestAction, QuestOp, SendMailOp, SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
+    AdminError, AdminOp, AnnounceOp, ExportedBlock, ExportedPlayer, GodmodeOp, GrantItemsOp,
+    HealOp, KickOp, OnlineCountOp, ProtoOp, QuestAction, QuestOp, QuestReportOp, SendMailOp,
+    SetPropOp, SpawnKind, SpawnOp, TeleportOp, UnlockMapOp, admin_op, text_mail,
 };
 use open_shen_transport::proto::{
-    AccountInfo, CreateAccountReq, FindPlayerReq, GetAccountReq, PlayerLocation, PlayerPresence,
-    PlayerRowSummary, ServerInfo, SetPermissionsReq, find_player_req, get_account_req,
+    AccountInfo, AuditEntry, AuditKind, AuditResult, BanAccountReq, BanUidReq, CalendarKeyBin,
+    ChargeBack, CreateAccountReq, DeadOfflineOp, FieldRemapEntry, FindPlayerReq, GetAccountReq,
+    ListAuditReq, ListDeadOfflineOpsReq, PlayerLocation, PlayerPresence, PlayerRowSummary,
+    ProtoClearRemapsReq, ProtoLoadSchemaReq, ProtoRemapReq, RemoveCalendarEntriesReq,
+    ReplacePermissionsReq, SendGlobalMailReq, ServerInfo, SetCalendarEntriesReq, SetPermissionsReq,
+    UidStandingRsp, find_player_req, get_account_req,
 };
-use open_shen_transport::{Region, ServerState, ServiceKind};
+use open_shen_transport::{Region, ServerState, ServiceKind, StopServerWindow};
+
+/// `PlayerExport.format` this server writes and reads.
+const EXPORT_FORMAT: u32 = 1;
 
 /// `""` is the admin server's own region.
 pub fn region(name: &str) -> Result<Option<Region>, AdminError> {
@@ -70,6 +80,18 @@ pub fn run_op(request: &v1::RunOpRequest) -> Result<AdminOp, AdminError> {
             on: godmode.on,
             ..GodmodeOp::default()
         }),
+        Api::UnlockMap(_) => admin_op::Op::UnlockMap(UnlockMapOp::default()),
+        Api::QuestReport(report) => admin_op::Op::QuestReport(QuestReportOp {
+            json: report.json,
+            main_id: report.main_id,
+            ..QuestReportOp::default()
+        }),
+        Api::AuditResult(verdict) => admin_op::Op::AuditResult(audit_result(verdict)?),
+        Api::ChargeBack(charge) => admin_op::Op::ChargeBack(ChargeBack {
+            currency: charge.currency,
+            amount: charge.amount,
+            ..ChargeBack::default()
+        }),
     };
 
     Ok(AdminOp {
@@ -119,6 +141,25 @@ fn quest_op(quest: &v1::Quest) -> Result<QuestOp, AdminError> {
         quest_id: quest.quest_id,
         force: quest.force,
         ..QuestOp::default()
+    })
+}
+
+fn audit_result(verdict: &v1::AuditResult) -> Result<AuditResult, AdminError> {
+    let kind = match verdict.kind() {
+        v1::audit_result::Kind::Nickname => AuditKind::NICKNAME,
+        v1::audit_result::Kind::Signature => AuditKind::SIGNATURE,
+        v1::audit_result::Kind::Unspecified => {
+            return Err(AdminError::BadArgument(
+                "audit result needs a nickname or signature kind".to_owned(),
+            ));
+        }
+    };
+
+    Ok(AuditResult {
+        kind,
+        content: verdict.content.clone(),
+        pass: verdict.pass,
+        ..AuditResult::default()
     })
 }
 
@@ -243,10 +284,257 @@ pub fn server(info: ServerInfo) -> v1::Server {
     }
 }
 
+/// The file form of an export, stamped with the time it was taken.
+pub fn player_export(player: ExportedPlayer, exported_at_ms: u64) -> v1::PlayerExport {
+    let blocks = player.blocks.into_iter().map(|block| v1::ExportBlock {
+        block_id: block.block_id,
+        data_version: block.data_version,
+        blob: block.blob,
+    });
+
+    v1::PlayerExport {
+        format: EXPORT_FORMAT,
+        uid: player.uid,
+        data_version: player.data_version,
+        nickname: player.nickname,
+        level: player.level,
+        player_blob: player.player_blob,
+        blocks: blocks.collect(),
+        exported_at_ms,
+    }
+}
+
+/// An export of another format than 1 is refused; `was_online` is not part of the file.
+pub fn exported_player(export: v1::PlayerExport) -> Result<ExportedPlayer, AdminError> {
+    if export.format != EXPORT_FORMAT {
+        return Err(AdminError::BadArgument(format!(
+            "export format {} is not {EXPORT_FORMAT}",
+            export.format
+        )));
+    }
+    let blocks = export.blocks.into_iter().map(|block| ExportedBlock {
+        block_id: block.block_id,
+        data_version: block.data_version,
+        blob: block.blob,
+        ..ExportedBlock::default()
+    });
+
+    Ok(ExportedPlayer {
+        uid: export.uid,
+        data_version: export.data_version,
+        nickname: export.nickname,
+        level: export.level,
+        player_blob: export.player_blob,
+        blocks: blocks.collect(),
+        ..ExportedPlayer::default()
+    })
+}
+
+pub fn ban_account(request: v1::BanAccountRequest) -> BanAccountReq {
+    BanAccountReq {
+        account_id: request.account_id,
+        until_ms: request.until_ms,
+        reason: request.reason,
+        ..BanAccountReq::default()
+    }
+}
+
+pub fn ban_player(request: &v1::BanPlayerRequest) -> BanUidReq {
+    BanUidReq {
+        uid: request.uid,
+        until_ms: request.until_ms,
+        reason: request.reason.clone(),
+        ..BanUidReq::default()
+    }
+}
+
+pub fn player_standing(uid: u32, standing: UidStandingRsp) -> v1::PlayerStandingReply {
+    v1::PlayerStandingReply {
+        uid,
+        banned_until_ms: standing.banned_until_ms,
+        deleted_at_ms: standing.deleted_at_ms,
+        purge_after_ms: standing.purge_after_ms,
+    }
+}
+
+pub fn replace_permissions(request: v1::ReplacePermissionsRequest) -> ReplacePermissionsReq {
+    ReplacePermissionsReq {
+        from: request.from,
+        to: request.to,
+        ..ReplacePermissionsReq::default()
+    }
+}
+
+/// The CLI's mail shape as a text mail; `created_before_ms` 0 stays 0 for the router.
+pub fn global_mail(request: &v1::SendGlobalMailRequest) -> SendGlobalMailReq {
+    let mail = request.mail.as_ref().map(|mail| {
+        text_mail(&SendMailOp {
+            title: mail.title.clone(),
+            content: mail.content.clone(),
+            sender: mail.sender.clone(),
+            items: mail.items.iter().map(item).collect(),
+            expire_days: mail.expire_days,
+            ..SendMailOp::default()
+        })
+    });
+
+    SendGlobalMailReq {
+        mail,
+        begin_at_ms: request.begin_at_ms,
+        end_at_ms: request.end_at_ms,
+        created_before_ms: request.created_before_ms,
+        ..SendGlobalMailReq::default()
+    }
+}
+
+/// Kinds pass as their codes; the router refuses one multi does not know.
+pub fn calendar_entries(request: &v1::SetCalendarEntriesRequest) -> SetCalendarEntriesReq {
+    SetCalendarEntriesReq {
+        entries: request.entries.iter().map(calendar_entry).collect(),
+        ..SetCalendarEntriesReq::default()
+    }
+}
+
+fn calendar_entry(entry: &v1::CalendarEntry) -> CalendarEntryBin {
+    let conditions = entry.conditions.iter().map(|condition| EntryConditionBin {
+        kind: condition.kind,
+        params: condition.params.clone(),
+        ..EntryConditionBin::default()
+    });
+
+    CalendarEntryBin {
+        kind: calendar_kind(entry.kind),
+        id: entry.id,
+        ref_id: entry.ref_id,
+        begin_ms: entry.begin_at_ms,
+        end_ms: entry.end_at_ms,
+        conditions: conditions.collect(),
+        payload: entry.payload.clone(),
+        ..CalendarEntryBin::default()
+    }
+}
+
+pub fn calendar_keys(request: &v1::RemoveCalendarEntriesRequest) -> RemoveCalendarEntriesReq {
+    let keys = request.keys.iter().map(|key| CalendarKeyBin {
+        kind: calendar_kind(key.kind),
+        id: key.id,
+        ..CalendarKeyBin::default()
+    });
+
+    RemoveCalendarEntriesReq {
+        keys: keys.collect(),
+        ..RemoveCalendarEntriesReq::default()
+    }
+}
+
+/// The API's enum values are 036's codes; a negative one becomes 0, which the router refuses.
+fn calendar_kind(kind: i32) -> u32 {
+    u32::try_from(kind).unwrap_or_default()
+}
+
+pub fn list_dead_ops(request: &v1::ListDeadOpsRequest) -> ListDeadOfflineOpsReq {
+    ListDeadOfflineOpsReq {
+        uid: request.uid,
+        after_uid: request.after_uid,
+        after_seq: request.after_seq,
+        limit: request.limit,
+        ..ListDeadOfflineOpsReq::default()
+    }
+}
+
+pub fn dead_op(op: DeadOfflineOp) -> v1::DeadOp {
+    v1::DeadOp {
+        uid: op.uid,
+        seq: op.seq,
+        kind: op.kind,
+        reason: op.reason,
+        created_at_ms: op.created_at,
+        parked_at_ms: op.parked_at,
+        payload_bytes: u32::try_from(op.payload.len()).unwrap_or(u32::MAX),
+    }
+}
+
+pub fn remap(request: &v1::RemapProtoRequest) -> ProtoOp {
+    let entries = request.entries.iter().map(|entry| FieldRemapEntry {
+        message: entry.message.clone(),
+        field: entry.field.clone(),
+        number: entry.number,
+        ..FieldRemapEntry::default()
+    });
+
+    ProtoOp::Remap(ProtoRemapReq {
+        version: request.version.clone(),
+        entries: entries.collect(),
+        ..ProtoRemapReq::default()
+    })
+}
+
+pub fn clear_remaps(request: &v1::ProtoVersionRequest) -> ProtoOp {
+    ProtoOp::ClearRemaps(ProtoClearRemapsReq {
+        version: request.version.clone(),
+        ..ProtoClearRemapsReq::default()
+    })
+}
+
+pub fn load_schema(request: &v1::LoadProtoSchemaRequest) -> ProtoOp {
+    ProtoOp::LoadSchema(ProtoLoadSchemaReq {
+        version: request.version.clone(),
+        dir: request.dir.clone(),
+        ..ProtoLoadSchemaReq::default()
+    })
+}
+
+/// An `allow_ips` entry that is not an IP address is a bad argument.
+pub fn maintenance_window(
+    request: &v1::SetMaintenanceRequest,
+) -> Result<StopServerWindow, AdminError> {
+    let mut allow_ips = Vec::with_capacity(request.allow_ips.len());
+    for text in &request.allow_ips {
+        let ip = text
+            .parse::<IpAddr>()
+            .map_err(|_| AdminError::BadArgument(format!("{text:?} is not an IP address")))?;
+        allow_ips.push(ip);
+    }
+
+    Ok(StopServerWindow {
+        begin_unix_secs: request.begin,
+        end_unix_secs: request.end,
+        url: request.url.clone(),
+        message: request.message.clone(),
+        allow_ips,
+    })
+}
+
+pub fn list_audit(request: v1::ListAuditRequest) -> ListAuditReq {
+    ListAuditReq {
+        since_ms: request.since_ms,
+        until_ms: request.until_ms,
+        caller: request.caller,
+        target_uid: request.target_uid,
+        limit: request.limit,
+        ..ListAuditReq::default()
+    }
+}
+
+pub fn audit_row(entry: AuditEntry) -> v1::AuditRow {
+    v1::AuditRow {
+        id: entry.id,
+        at_ms: entry.at_ms,
+        caller: entry.caller,
+        op: entry.op,
+        region: entry.region,
+        target_uid: entry.target_uid,
+        outcome: entry.outcome,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use open_shen_transport::admin::SpawnKind;
-    use open_shen_transport::proto::ServerStatus;
+    use open_shen_common::proto::mail_body;
+    use open_shen_transport::admin::{ExportedBlock, SpawnKind};
+    use open_shen_transport::proto::{
+        AuditKind, ProtoClearRemapsReq, ProtoLoadSchemaReq, ServerStatus,
+    };
 
     use super::*;
 
@@ -317,6 +605,20 @@ mod tests {
             }),
             Api::SendMail(mail),
             Api::Godmode(v1::Godmode { on: true }),
+            Api::UnlockMap(v1::UnlockMap {}),
+            Api::QuestReport(v1::QuestReport {
+                json: true,
+                main_id: 353,
+            }),
+            Api::AuditResult(v1::AuditResult {
+                kind: v1::audit_result::Kind::Signature as i32,
+                content: "hello".to_owned(),
+                pass: false,
+            }),
+            Api::ChargeBack(v1::ChargeBack {
+                currency: 201,
+                amount: 100,
+            }),
         ];
         for case in cases {
             let op = run_op(&run_op_of(case.clone())).unwrap().op.unwrap();
@@ -354,6 +656,20 @@ mod tests {
                     assert_eq!(mail.expire_days, 7);
                 }
                 (Api::Godmode(_), admin_op::Op::Godmode(godmode)) => assert!(godmode.on),
+                (Api::UnlockMap(_), admin_op::Op::UnlockMap(_)) => {}
+                (Api::QuestReport(_), admin_op::Op::QuestReport(report)) => {
+                    assert_eq!((report.json, report.main_id), (true, 353));
+                }
+                (Api::AuditResult(_), admin_op::Op::AuditResult(verdict)) => {
+                    assert_eq!(verdict.kind, AuditKind::SIGNATURE);
+                    assert_eq!((verdict.content.as_str(), verdict.pass), ("hello", false));
+                }
+                (Api::ChargeBack(_), admin_op::Op::ChargeBack(charge)) => {
+                    assert_eq!(
+                        (charge.currency, charge.amount, charge.reason),
+                        (201, 100, 0)
+                    );
+                }
                 (case, op) => panic!("{case:?} became {op:?}"),
             }
         }
@@ -530,5 +846,311 @@ mod tests {
             Some(get_account_req::Key::AccountId(7))
         );
         assert_eq!(get_account(v1::GetAccountRequest::default()).key, None);
+    }
+
+    #[test]
+    fn an_unspecified_audit_kind_is_a_bad_argument() {
+        let verdict = v1::run_op_request::Op::AuditResult(v1::AuditResult::default());
+        assert!(matches!(
+            run_op(&run_op_of(verdict)),
+            Err(AdminError::BadArgument(_))
+        ));
+    }
+
+    fn exported() -> ExportedPlayer {
+        ExportedPlayer {
+            uid: 100_000_001,
+            data_version: 4,
+            nickname: "Traveler".to_owned(),
+            level: 60,
+            player_blob: vec![1, 2, 3],
+            blocks: vec![ExportedBlock {
+                block_id: 3,
+                data_version: 7,
+                blob: vec![4, 5],
+                ..ExportedBlock::default()
+            }],
+            ..ExportedPlayer::default()
+        }
+    }
+
+    #[test]
+    fn an_exported_player_round_trips_through_the_api_export() {
+        let export = player_export(exported(), 1_800_000_000_000);
+
+        assert_eq!(
+            (export.format, export.exported_at_ms),
+            (1, 1_800_000_000_000)
+        );
+        assert_eq!(exported_player(export), Ok(exported()));
+    }
+
+    #[test]
+    fn an_export_of_another_format_is_a_bad_argument() {
+        let export = v1::PlayerExport {
+            format: 2,
+            ..player_export(exported(), 1)
+        };
+
+        assert!(matches!(
+            exported_player(export),
+            Err(AdminError::BadArgument(_))
+        ));
+    }
+
+    #[test]
+    fn bans_carry_their_end_and_reason() {
+        let account = ban_account(v1::BanAccountRequest {
+            account_id: 7,
+            until_ms: 99,
+            reason: "spam".to_owned(),
+        });
+        let player = ban_player(&v1::BanPlayerRequest {
+            region: "east".to_owned(),
+            uid: 100_000_001,
+            until_ms: 0,
+            reason: "cheating".to_owned(),
+        });
+
+        assert_eq!((account.account_id, account.until_ms), (7, 99));
+        assert_eq!(account.reason, "spam");
+        assert_eq!((player.uid, player.until_ms), (100_000_001, 0));
+        assert_eq!(player.reason, "cheating");
+    }
+
+    #[test]
+    fn a_player_standing_keeps_its_times() {
+        let standing = UidStandingRsp {
+            banned_until_ms: 1,
+            deleted_at_ms: 2,
+            purge_after_ms: 3,
+            ..UidStandingRsp::default()
+        };
+
+        let reply = player_standing(100_000_001, standing);
+
+        assert_eq!(reply.uid, 100_000_001);
+        assert_eq!(
+            (
+                reply.banned_until_ms,
+                reply.deleted_at_ms,
+                reply.purge_after_ms
+            ),
+            (1, 2, 3)
+        );
+    }
+
+    #[test]
+    fn a_global_mail_carries_its_window_and_text_body() {
+        let request = v1::SendGlobalMailRequest {
+            region: String::new(),
+            mail: Some(v1::SendMail {
+                title: "Patch".to_owned(),
+                content: "Sorry".to_owned(),
+                sender: "Ops".to_owned(),
+                items: vec![stack(201, 300)],
+                expire_days: 30,
+            }),
+            begin_at_ms: 1,
+            end_at_ms: 2,
+            created_before_ms: 0,
+        };
+
+        let mail = global_mail(&request);
+
+        assert_eq!(
+            (mail.begin_at_ms, mail.end_at_ms, mail.created_before_ms),
+            (1, 2, 0)
+        );
+        let body = mail.mail.unwrap();
+        let Some(mail_body::Content::Text(text)) = body.content else {
+            panic!("the mail is not a text mail");
+        };
+        assert_eq!(
+            (text.title.as_str(), text.sender.as_str()),
+            ("Patch", "Ops")
+        );
+        assert_eq!(body.items[0].item, Some(item(201, 300)));
+        assert_eq!(body.expire_days, 30);
+    }
+
+    #[test]
+    fn calendar_entries_keep_every_field_and_their_kind_code() {
+        let request = v1::SetCalendarEntriesRequest {
+            region: String::new(),
+            entries: vec![v1::CalendarEntry {
+                kind: v1::CalendarKind::GachaBanner as i32,
+                id: 900,
+                ref_id: 50,
+                begin_at_ms: 1,
+                end_at_ms: 2,
+                conditions: vec![v1::CalendarCondition {
+                    kind: 3,
+                    params: vec![20, 1],
+                }],
+                payload: vec![8, 1],
+            }],
+        };
+        let keys = v1::RemoveCalendarEntriesRequest {
+            region: String::new(),
+            keys: vec![v1::CalendarKey {
+                kind: v1::CalendarKind::BattlePassSeason as i32,
+                id: 12,
+            }],
+        };
+
+        let entry = calendar_entries(&request).entries.remove(0);
+        let key = calendar_keys(&keys).keys.remove(0);
+
+        assert_eq!((entry.kind, entry.id, entry.ref_id), (2, 900, 50));
+        assert_eq!((entry.begin_ms, entry.end_ms), (1, 2));
+        assert_eq!(entry.conditions[0].kind, 3);
+        assert_eq!(entry.conditions[0].params, [20, 1]);
+        assert_eq!(entry.payload, [8, 1]);
+        assert_eq!((key.kind, key.id), (3, 12));
+    }
+
+    #[test]
+    fn a_dead_op_shows_its_payload_size_and_times() {
+        let op = DeadOfflineOp {
+            uid: 1,
+            seq: 4,
+            kind: 6,
+            payload: vec![0; 9],
+            reason: "gone".to_owned(),
+            created_at: 10,
+            parked_at: 20,
+            ..DeadOfflineOp::default()
+        };
+
+        let dead = dead_op(op);
+
+        assert_eq!((dead.uid, dead.seq, dead.kind), (1, 4, 6));
+        assert_eq!((dead.created_at_ms, dead.parked_at_ms), (10, 20));
+        assert_eq!((dead.payload_bytes, dead.reason.as_str()), (9, "gone"));
+    }
+
+    #[test]
+    fn proto_requests_become_their_gate_ops() {
+        let remap_request = v1::RemapProtoRequest {
+            region: String::new(),
+            version: "v72".to_owned(),
+            entries: vec![v1::ProtoRemapEntry {
+                message: "SceneEntityInfo".to_owned(),
+                field: "entity_id".to_owned(),
+                number: 9,
+            }],
+        };
+        let ProtoOp::Remap(sent) = remap(&remap_request) else {
+            panic!("not a remap");
+        };
+        assert_eq!(sent.version, "v72");
+        let entry = &sent.entries[0];
+        assert_eq!(
+            (entry.message.as_str(), entry.field.as_str(), entry.number),
+            ("SceneEntityInfo", "entity_id", 9)
+        );
+
+        let version = v1::ProtoVersionRequest {
+            region: String::new(),
+            version: "v72".to_owned(),
+        };
+        let clear = ProtoClearRemapsReq {
+            version: "v72".to_owned(),
+            ..ProtoClearRemapsReq::default()
+        };
+        assert_eq!(clear_remaps(&version), ProtoOp::ClearRemaps(clear));
+        let load = v1::LoadProtoSchemaRequest {
+            region: String::new(),
+            version: "v72".to_owned(),
+            dir: "/schemas".to_owned(),
+        };
+        let loaded = ProtoLoadSchemaReq {
+            version: "v72".to_owned(),
+            dir: "/schemas".to_owned(),
+            ..ProtoLoadSchemaReq::default()
+        };
+        assert_eq!(load_schema(&load), ProtoOp::LoadSchema(loaded));
+    }
+
+    #[test]
+    fn a_maintenance_window_parses_its_allowed_ips() {
+        let request = v1::SetMaintenanceRequest {
+            region: "east".to_owned(),
+            begin: 10,
+            end: 20,
+            url: "https://status".to_owned(),
+            message: "Patch".to_owned(),
+            allow_ips: vec!["10.0.0.1".to_owned(), "::1".to_owned()],
+        };
+
+        let window = maintenance_window(&request).unwrap();
+
+        assert_eq!((window.begin_unix_secs, window.end_unix_secs), (10, 20));
+        assert_eq!(
+            (window.url.as_str(), window.message.as_str()),
+            ("https://status", "Patch")
+        );
+        assert_eq!(
+            window.allow_ips,
+            [
+                "10.0.0.1".parse::<std::net::IpAddr>().unwrap(),
+                "::1".parse().unwrap()
+            ]
+        );
+
+        let bad = v1::SetMaintenanceRequest {
+            allow_ips: vec!["office".to_owned()],
+            ..request
+        };
+        assert!(matches!(
+            maintenance_window(&bad),
+            Err(AdminError::BadArgument(_))
+        ));
+    }
+
+    #[test]
+    fn audit_reads_keep_their_filter_and_rows() {
+        let filter = list_audit(v1::ListAuditRequest {
+            since_ms: 1,
+            until_ms: 2,
+            caller: "token ops".to_owned(),
+            target_uid: 7,
+            limit: 5,
+        });
+        let row = audit_row(AuditEntry {
+            id: 3,
+            at_ms: 4,
+            caller: "token ops".to_owned(),
+            op: "kick".to_owned(),
+            region: "dev".to_owned(),
+            target_uid: 7,
+            outcome: "ok".to_owned(),
+            ..AuditEntry::default()
+        });
+
+        assert_eq!((filter.since_ms, filter.until_ms, filter.limit), (1, 2, 5));
+        assert_eq!(
+            (filter.caller.as_str(), filter.target_uid),
+            ("token ops", 7)
+        );
+        assert_eq!((row.id, row.at_ms, row.target_uid), (3, 4, 7));
+        assert_eq!(
+            (row.op.as_str(), row.region.as_str(), row.outcome.as_str()),
+            ("kick", "dev", "ok")
+        );
+    }
+
+    #[test]
+    fn a_bulk_replace_keeps_both_sets() {
+        let replace = replace_permissions(v1::ReplacePermissionsRequest {
+            from: "command.give".to_owned(),
+            to: "command.*".to_owned(),
+        });
+
+        assert_eq!(
+            (replace.from.as_str(), replace.to.as_str()),
+            ("command.give", "command.*")
+        );
     }
 }

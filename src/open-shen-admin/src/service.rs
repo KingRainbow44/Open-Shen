@@ -1,11 +1,12 @@
 use open_shen_admin_api::v1;
 use open_shen_admin_api::v1::admin_service_server::AdminService;
 use open_shen_transport::admin::{
-    AdminError, AdminNode, AdminRequest, AdminRouter, Caller, op_name, required_nodes,
+    AdminError, AdminNode, AdminRequest, AdminRouter, Caller, ProtoOp, StandingChange, op_name,
+    required_nodes,
 };
-use open_shen_transport::proto::{AuditEntry, RunCommandReq};
-use open_shen_transport::{Region, Scope};
-use open_shen_types::{PermissionNode, Uid, UnixMillis};
+use open_shen_transport::proto::{AuditEntry, RevokeGlobalMailReq, RunCommandReq};
+use open_shen_transport::{Region, Scope, ServerId};
+use open_shen_types::{AccountId, PermissionNode, Uid, UnixMillis};
 use tonic::{Request, Response, Status};
 
 use crate::auth::TokenCaller;
@@ -62,6 +63,91 @@ impl Admin {
             missing.as_str()
         )))
     }
+
+    async fn account_standing(
+        &self,
+        request: Request<v1::AccountIdRequest>,
+        change: StandingChange,
+    ) -> Result<Response<v1::AccountReply>, Status> {
+        let node = AdminNode::account_standing(change).node();
+        let op = standing_op(change, "account");
+        let call = self.check(&request, &op, None, None, &[node]).await?;
+        let account = AccountId(request.get_ref().account_id);
+        let changed = self
+            .router
+            .account_standing(&call.caller, change, account)
+            .await;
+
+        account_reply(changed)
+    }
+
+    async fn uid_standing(
+        &self,
+        request: Request<v1::PlayerIdRequest>,
+        change: StandingChange,
+    ) -> Result<Response<v1::PlayerStandingReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let uid = request.get_ref().uid;
+        let node = AdminNode::uid_standing(change).node();
+        let op = standing_op(change, "player");
+        let call = self
+            .check(&request, &op, region.as_ref(), target(uid), &[node])
+            .await?;
+        let changed = self
+            .router
+            .uid_standing(&call.caller, region, change, Uid(uid))
+            .await;
+
+        let standing = convert::player_standing(uid, changed.map_err(bad)?);
+
+        Ok(Response::new(standing))
+    }
+
+    /// The node check of a dead-letter call; returns the caller, region, uid and seq.
+    async fn dead_op(
+        &self,
+        request: &Request<v1::DeadOpRequest>,
+        op: &str,
+        node: AdminNode,
+    ) -> Result<(Call, Option<Region>, Uid, u64), Status> {
+        let dead = request.get_ref();
+        let region = convert::region(&dead.region).map_err(bad)?;
+        let uid = Uid(dead.uid);
+        let call = self
+            .check(request, op, region.as_ref(), Some(uid), &[node.node()])
+            .await?;
+
+        Ok((call, region, uid, dead.seq))
+    }
+
+    async fn proto_op<T>(
+        &self,
+        request: &Request<T>,
+        region: Option<Region>,
+        op: ProtoOp,
+    ) -> Result<Response<v1::OpReply>, Status> {
+        let node = AdminNode::proto(&op).node();
+        let call = self
+            .check(request, "proto_op", region.as_ref(), None, &[node])
+            .await?;
+        let ran = self.router.proto_op(&call.caller, region, op).await;
+
+        let output = ran.map_err(bad)?.lines;
+
+        Ok(Response::new(v1::OpReply { output }))
+    }
+
+    /// `""` is the admin server's own region, which a scope always names here.
+    fn region_or_own(&self, name: &str) -> Result<Region, Status> {
+        if let Some(region) = convert::region(name).map_err(bad)? {
+            return Ok(region);
+        }
+
+        match &self.scope {
+            Scope::Region(region) => Ok(region.clone()),
+            Scope::Global => Err(Status::invalid_argument("name the region")),
+        }
+    }
 }
 
 /// The interceptor put it there; a request without one never got past it.
@@ -77,6 +163,22 @@ fn bad(error: AdminError) -> Status {
 
 fn target(uid: u32) -> Option<Uid> {
     (uid != 0).then_some(Uid(uid))
+}
+
+fn empty(done: Result<(), AdminError>) -> Result<Response<v1::Empty>, Status> {
+    done.map_err(bad)?;
+
+    Ok(Response::new(v1::Empty {}))
+}
+
+/// The audit name of a refused standing call, as the router names the ones it runs.
+fn standing_op(change: StandingChange, on: &str) -> String {
+    let verb = match change {
+        StandingChange::Unban => "unban",
+        StandingChange::Delete => "delete",
+        StandingChange::Reactivate => "reactivate",
+    };
+    format!("{verb}_{on}")
 }
 
 fn account_reply(
@@ -187,6 +289,7 @@ impl AdminService for Admin {
         let region = convert::region(&request.get_ref().region).map_err(bad)?;
         let op = convert::run_op(request.get_ref()).map_err(bad)?;
         let target = target(request.get_ref().target_uid);
+        let server = ServerId::new(request.get_ref().server_id);
         let internal = op.op.as_ref().expect("convert::run_op always sets the op");
         let caller = Caller::Token(token(&request)?.name);
         let nodes = required_nodes(&caller, internal, target);
@@ -198,7 +301,7 @@ impl AdminService for Admin {
             caller: call.caller,
             region,
             target,
-            server: None,
+            server,
             op,
         };
         let ran = self.router.run(run).await.map_err(bad)?;
@@ -253,5 +356,404 @@ impl AdminService for Admin {
         };
 
         Ok(Response::new(reply))
+    }
+
+    async fn export_player(
+        &self,
+        request: Request<v1::ExportPlayerRequest>,
+    ) -> Result<Response<v1::PlayerExport>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let uid = Uid(request.get_ref().uid);
+        let node = AdminNode::PlayerExport.node();
+        let call = self
+            .check(
+                &request,
+                "export_player",
+                region.as_ref(),
+                Some(uid),
+                &[node],
+            )
+            .await?;
+        let exported = self.router.export_player(&call.caller, region, uid).await;
+
+        let export = convert::player_export(exported.map_err(bad)?, UnixMillis::now().0);
+
+        Ok(Response::new(export))
+    }
+
+    async fn import_player(
+        &self,
+        request: Request<v1::ImportPlayerRequest>,
+    ) -> Result<Response<v1::ImportPlayerReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let uid = Uid(request.get_ref().uid);
+        let node = AdminNode::PlayerImport.node();
+        let call = self
+            .check(
+                &request,
+                "import_player",
+                region.as_ref(),
+                Some(uid),
+                &[node],
+            )
+            .await?;
+        let request = request.into_inner();
+        let export = request.export.unwrap_or_default();
+        let player = convert::exported_player(export).map_err(bad)?;
+        let imported = self
+            .router
+            .import_player(
+                &call.caller,
+                region,
+                uid,
+                player,
+                request.expected_data_version,
+            )
+            .await;
+
+        let data_version = imported.map_err(bad)?;
+
+        Ok(Response::new(v1::ImportPlayerReply { data_version }))
+    }
+
+    async fn ban_account(
+        &self,
+        request: Request<v1::BanAccountRequest>,
+    ) -> Result<Response<v1::AccountReply>, Status> {
+        let node = AdminNode::AccountBan.node();
+        let call = self
+            .check(&request, "ban_account", None, None, &[node])
+            .await?;
+        let ban = convert::ban_account(request.into_inner());
+        let banned = self.router.ban_account(&call.caller, ban).await;
+
+        account_reply(banned)
+    }
+
+    async fn unban_account(
+        &self,
+        request: Request<v1::AccountIdRequest>,
+    ) -> Result<Response<v1::AccountReply>, Status> {
+        self.account_standing(request, StandingChange::Unban).await
+    }
+
+    async fn delete_account(
+        &self,
+        request: Request<v1::AccountIdRequest>,
+    ) -> Result<Response<v1::AccountReply>, Status> {
+        self.account_standing(request, StandingChange::Delete).await
+    }
+
+    async fn reactivate_account(
+        &self,
+        request: Request<v1::AccountIdRequest>,
+    ) -> Result<Response<v1::AccountReply>, Status> {
+        self.account_standing(request, StandingChange::Reactivate)
+            .await
+    }
+
+    async fn ban_player(
+        &self,
+        request: Request<v1::BanPlayerRequest>,
+    ) -> Result<Response<v1::PlayerStandingReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let uid = request.get_ref().uid;
+        let node = AdminNode::PlayerBan.node();
+        let call = self
+            .check(
+                &request,
+                "ban_player",
+                region.as_ref(),
+                target(uid),
+                &[node],
+            )
+            .await?;
+        let ban = convert::ban_player(request.get_ref());
+        let banned = self.router.ban_uid(&call.caller, region, ban).await;
+
+        let standing = convert::player_standing(uid, banned.map_err(bad)?);
+
+        Ok(Response::new(standing))
+    }
+
+    async fn unban_player(
+        &self,
+        request: Request<v1::PlayerIdRequest>,
+    ) -> Result<Response<v1::PlayerStandingReply>, Status> {
+        self.uid_standing(request, StandingChange::Unban).await
+    }
+
+    async fn delete_player(
+        &self,
+        request: Request<v1::PlayerIdRequest>,
+    ) -> Result<Response<v1::PlayerStandingReply>, Status> {
+        self.uid_standing(request, StandingChange::Delete).await
+    }
+
+    async fn reactivate_player(
+        &self,
+        request: Request<v1::PlayerIdRequest>,
+    ) -> Result<Response<v1::PlayerStandingReply>, Status> {
+        self.uid_standing(request, StandingChange::Reactivate).await
+    }
+
+    async fn send_global_mail(
+        &self,
+        request: Request<v1::SendGlobalMailRequest>,
+    ) -> Result<Response<v1::GlobalMailReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::MailGlobal.node();
+        let call = self
+            .check(&request, "send_global_mail", region.as_ref(), None, &[node])
+            .await?;
+        let mail = convert::global_mail(request.get_ref());
+        let sent = self
+            .router
+            .send_global_mail(&call.caller, region, mail)
+            .await;
+
+        let id = sent.map_err(bad)?;
+
+        Ok(Response::new(v1::GlobalMailReply { id }))
+    }
+
+    async fn revoke_global_mail(
+        &self,
+        request: Request<v1::RevokeGlobalMailRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::MailGlobal.node();
+        let call = self
+            .check(
+                &request,
+                "revoke_global_mail",
+                region.as_ref(),
+                None,
+                &[node],
+            )
+            .await?;
+        let revoke = RevokeGlobalMailReq {
+            id: request.get_ref().id,
+            ..RevokeGlobalMailReq::default()
+        };
+        let revoked = self
+            .router
+            .revoke_global_mail(&call.caller, region, revoke)
+            .await;
+
+        empty(revoked)
+    }
+
+    async fn set_calendar_entries(
+        &self,
+        request: Request<v1::SetCalendarEntriesRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::ActivityCalendar.node();
+        let call = self
+            .check(
+                &request,
+                "set_calendar_entries",
+                region.as_ref(),
+                None,
+                &[node],
+            )
+            .await?;
+        let set = convert::calendar_entries(request.get_ref());
+        let done = self
+            .router
+            .set_calendar_entries(&call.caller, region, set)
+            .await;
+
+        empty(done)
+    }
+
+    async fn remove_calendar_entries(
+        &self,
+        request: Request<v1::RemoveCalendarEntriesRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let node = AdminNode::ActivityCalendar.node();
+        let op = "remove_calendar_entries";
+        let call = self
+            .check(&request, op, region.as_ref(), None, &[node])
+            .await?;
+        let remove = convert::calendar_keys(request.get_ref());
+        let done = self
+            .router
+            .remove_calendar_entries(&call.caller, region, remove)
+            .await;
+
+        empty(done)
+    }
+
+    async fn list_dead_ops(
+        &self,
+        request: Request<v1::ListDeadOpsRequest>,
+    ) -> Result<Response<v1::ListDeadOpsReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let uid = target(request.get_ref().uid);
+        let node = AdminNode::OfflineOpRead.node();
+        let call = self
+            .check(&request, "list_dead_ops", region.as_ref(), uid, &[node])
+            .await?;
+        let list = convert::list_dead_ops(request.get_ref());
+        let listed = self.router.list_dead_ops(&call.caller, region, list).await;
+
+        let ops = listed.map_err(bad)?.into_iter().map(convert::dead_op);
+
+        Ok(Response::new(v1::ListDeadOpsReply { ops: ops.collect() }))
+    }
+
+    async fn show_dead_op(
+        &self,
+        request: Request<v1::DeadOpRequest>,
+    ) -> Result<Response<v1::DeadOpJson>, Status> {
+        let (call, region, uid, seq) = self
+            .dead_op(&request, "show_dead_op", AdminNode::OfflineOpRead)
+            .await?;
+        let shown = self
+            .router
+            .show_dead_op(&call.caller, region, uid, seq)
+            .await;
+
+        let json = shown.map_err(bad)?;
+
+        Ok(Response::new(v1::DeadOpJson { json }))
+    }
+
+    async fn replay_dead_op(
+        &self,
+        request: Request<v1::DeadOpRequest>,
+    ) -> Result<Response<v1::ReplayDeadOpReply>, Status> {
+        let (call, region, uid, seq) = self
+            .dead_op(&request, "replay_dead_op", AdminNode::OfflineOpReplay)
+            .await?;
+        let replayed = self
+            .router
+            .replay_dead_op(&call.caller, region, uid, seq)
+            .await;
+
+        let (seq, duplicate) = replayed.map_err(bad)?;
+
+        Ok(Response::new(v1::ReplayDeadOpReply { seq, duplicate }))
+    }
+
+    async fn discard_dead_op(
+        &self,
+        request: Request<v1::DeadOpRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let (call, region, uid, seq) = self
+            .dead_op(&request, "discard_dead_op", AdminNode::OfflineOpDiscard)
+            .await?;
+        let discarded = self
+            .router
+            .discard_dead_op(&call.caller, region, uid, seq)
+            .await;
+
+        empty(discarded)
+    }
+
+    async fn remap_proto(
+        &self,
+        request: Request<v1::RemapProtoRequest>,
+    ) -> Result<Response<v1::OpReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let op = convert::remap(request.get_ref());
+
+        self.proto_op(&request, region, op).await
+    }
+
+    async fn clear_proto_remaps(
+        &self,
+        request: Request<v1::ProtoVersionRequest>,
+    ) -> Result<Response<v1::OpReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let op = convert::clear_remaps(request.get_ref());
+
+        self.proto_op(&request, region, op).await
+    }
+
+    async fn load_proto_schema(
+        &self,
+        request: Request<v1::LoadProtoSchemaRequest>,
+    ) -> Result<Response<v1::OpReply>, Status> {
+        let region = convert::region(&request.get_ref().region).map_err(bad)?;
+        let op = convert::load_schema(request.get_ref());
+
+        self.proto_op(&request, region, op).await
+    }
+
+    async fn replace_permissions(
+        &self,
+        request: Request<v1::ReplacePermissionsRequest>,
+    ) -> Result<Response<v1::ReplacePermissionsReply>, Status> {
+        let node = AdminNode::AccountPermissions.node();
+        let call = self
+            .check(&request, "replace_permissions", None, None, &[node])
+            .await?;
+        let replace = convert::replace_permissions(request.into_inner());
+        let replaced = self
+            .router
+            .replace_permissions(&call.caller, &call.token.permissions, replace)
+            .await;
+
+        let changed = replaced.map_err(bad)?;
+
+        Ok(Response::new(v1::ReplacePermissionsReply { changed }))
+    }
+
+    async fn set_maintenance(
+        &self,
+        request: Request<v1::SetMaintenanceRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let region = self.region_or_own(&request.get_ref().region)?;
+        let node = AdminNode::RegionMaintenance.node();
+        let call = self
+            .check(&request, "set_maintenance", Some(&region), None, &[node])
+            .await?;
+        let window = convert::maintenance_window(request.get_ref()).map_err(bad)?;
+        let set = self
+            .router
+            .set_maintenance(&call.caller, region, Some(window))
+            .await;
+
+        empty(set)
+    }
+
+    async fn clear_maintenance(
+        &self,
+        request: Request<v1::RegionRequest>,
+    ) -> Result<Response<v1::Empty>, Status> {
+        let region = self.region_or_own(&request.get_ref().region)?;
+        let node = AdminNode::RegionMaintenance.node();
+        let call = self
+            .check(&request, "clear_maintenance", Some(&region), None, &[node])
+            .await?;
+        let cleared = self
+            .router
+            .set_maintenance(&call.caller, region, None)
+            .await;
+
+        empty(cleared)
+    }
+
+    async fn list_audit(
+        &self,
+        request: Request<v1::ListAuditRequest>,
+    ) -> Result<Response<v1::ListAuditReply>, Status> {
+        let uid = target(request.get_ref().target_uid);
+        let node = AdminNode::AuditRead.node();
+        let call = self
+            .check(&request, "list_audit", None, uid, &[node])
+            .await?;
+        let filter = convert::list_audit(request.into_inner());
+        let listed = self.router.list_audit(&call.caller, filter).await;
+
+        let rows = listed.map_err(bad)?.into_iter().map(convert::audit_row);
+
+        Ok(Response::new(v1::ListAuditReply {
+            rows: rows.collect(),
+        }))
     }
 }

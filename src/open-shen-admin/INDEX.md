@@ -14,7 +14,9 @@ sets, each call checked and handed to `AdminRouter`.
 - `src/config.rs`: `[admin]` (`AdminConfig`, `AdminTlsConfig`, `TokenConfig` with the token
   redacted from Debug) and `load_config`.
 - `src/convert.rs`: `v1` requests to the transport admin messages and the replies back: ops,
-  accounts, player rows, presence, servers, region names and server kind labels.
+  accounts, player rows, presence, servers, region names, server kind labels, the export file,
+  bans and standings, global mail, calendar entries, dead ops, proto ops, maintenance windows
+  and audit rows.
 - `src/lib.rs`: `run` (tokens, TLS, ping, node presence, the tonic server) and
   `AdminServerError`.
   - [ ] **In-game:** start a region with `[admin] listen = "0.0.0.0:22400"` and

@@ -12,7 +12,34 @@ service AdminService {
   rpc RunOp(RunOpRequest) returns (OpReply);
   rpc RunCommand(RunCommandRequest) returns (OpReply);
   rpc ListServers(ListServersRequest) returns (ListServersReply);
+  rpc ExportPlayer(ExportPlayerRequest) returns (PlayerExport);
+  rpc ImportPlayer(ImportPlayerRequest) returns (ImportPlayerReply);
+  rpc BanAccount(BanAccountRequest) returns (AccountReply);
+  rpc UnbanAccount(AccountIdRequest) returns (AccountReply);
+  rpc DeleteAccount(AccountIdRequest) returns (AccountReply);
+  rpc ReactivateAccount(AccountIdRequest) returns (AccountReply);
+  rpc BanPlayer(BanPlayerRequest) returns (PlayerStandingReply);
+  rpc UnbanPlayer(PlayerIdRequest) returns (PlayerStandingReply);
+  rpc DeletePlayer(PlayerIdRequest) returns (PlayerStandingReply);
+  rpc ReactivatePlayer(PlayerIdRequest) returns (PlayerStandingReply);
+  rpc SendGlobalMail(SendGlobalMailRequest) returns (GlobalMailReply);
+  rpc RevokeGlobalMail(RevokeGlobalMailRequest) returns (Empty);
+  rpc SetCalendarEntries(SetCalendarEntriesRequest) returns (Empty);
+  rpc RemoveCalendarEntries(RemoveCalendarEntriesRequest) returns (Empty);
+  rpc ListDeadOps(ListDeadOpsRequest) returns (ListDeadOpsReply);
+  rpc ShowDeadOp(DeadOpRequest) returns (DeadOpJson);
+  rpc ReplayDeadOp(DeadOpRequest) returns (ReplayDeadOpReply);
+  rpc DiscardDeadOp(DeadOpRequest) returns (Empty);
+  rpc RemapProto(RemapProtoRequest) returns (OpReply);
+  rpc ClearProtoRemaps(ProtoVersionRequest) returns (OpReply);
+  rpc LoadProtoSchema(LoadProtoSchemaRequest) returns (OpReply);
+  rpc ReplacePermissions(ReplacePermissionsRequest) returns (ReplacePermissionsReply);
+  rpc SetMaintenance(SetMaintenanceRequest) returns (Empty);
+  rpc ClearMaintenance(RegionRequest) returns (Empty);
+  rpc ListAudit(ListAuditRequest) returns (ListAuditReply);
 }
+
+message Empty {}
 
 message Account {
   uint32 account_id = 1;
@@ -46,6 +73,46 @@ message GetAccountRequest {
 
 message AccountReply {
   Account account = 1;
+}
+
+message AccountIdRequest {
+  uint32 account_id = 1;
+}
+
+// until_ms 0: permanent
+message BanAccountRequest {
+  uint32 account_id = 1;
+  uint64 until_ms = 2;
+  string reason = 3;
+}
+
+message ReplacePermissionsRequest {
+  string from = 1;
+  string to = 2;
+}
+
+message ReplacePermissionsReply {
+  uint32 changed = 1;
+}
+
+message PlayerIdRequest {
+  string region = 1;
+  uint32 uid = 2;
+}
+
+// until_ms 0: permanent
+message BanPlayerRequest {
+  string region = 1;
+  uint32 uid = 2;
+  uint64 until_ms = 3;
+  string reason = 4;
+}
+
+message PlayerStandingReply {
+  uint32 uid = 1;
+  uint64 banned_until_ms = 2;
+  uint64 deleted_at_ms = 3;
+  uint64 purge_after_ms = 4;
 }
 
 message FindPlayersRequest {
@@ -99,11 +166,11 @@ message ItemStack {
   uint32 count = 2;
 }
 
-// 20, 21 and 23 to 25 belong to ops not built yet; never reuse them.
+// 20 belongs to GrantProduct, not built yet; never reuse it.
 message RunOpRequest {
   string region = 1;
   uint32 target_uid = 2;   // 0: none
-  uint32 server_id = 3;    // quest_report's game, an op not built yet
+  uint32 server_id = 3;    // quest_report's game; 0: the lowest live one
   oneof op {
     GiveItems give = 10;
     Teleport teleport = 11;
@@ -115,7 +182,11 @@ message RunOpRequest {
     OnlineCount online_count = 17;
     Announce announce = 18;
     SendMail send_mail = 19;
+    UnlockMap unlock_map = 21;
     Godmode godmode = 22;
+    QuestReport quest_report = 23;
+    AuditResult audit_result = 24;
+    ChargeBack charge_back = 25;
   }
 }
 
@@ -183,6 +254,32 @@ message Godmode {
   bool on = 1;
 }
 
+message UnlockMap {}
+
+// main_id 0: every main quest
+message QuestReport {
+  bool json = 1;
+  uint32 main_id = 2;
+}
+
+// A moderation service's verdict on a nickname or signature the player set.
+message AuditResult {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    NICKNAME = 1;
+    SIGNATURE = 2;
+  }
+  Kind kind = 1;
+  string content = 2;
+  bool pass = 3;
+}
+
+// currency: its item id; the balance may go below zero
+message ChargeBack {
+  uint32 currency = 1;
+  uint32 amount = 2;
+}
+
 message RunCommandRequest {
   string region = 1;
   uint32 target_uid = 2;
@@ -208,4 +305,191 @@ message Server {
 
 message ListServersReply {
   repeated Server servers = 1;
+}
+
+message ExportPlayerRequest {
+  string region = 1;
+  uint32 uid = 2;
+}
+
+// The export file the CLI writes is this message, protobuf encoded.
+message PlayerExport {
+  uint32 format = 1;   // 1
+  uint32 uid = 2;
+  uint32 data_version = 3;
+  string nickname = 4;
+  uint32 level = 5;
+  bytes player_blob = 6;   // sealed for this uid, as stored
+  repeated ExportBlock blocks = 7;
+  uint64 exported_at_ms = 8;
+}
+
+message ExportBlock {
+  uint32 block_id = 1;
+  uint32 data_version = 2;
+  bytes blob = 3;
+}
+
+message ImportPlayerRequest {
+  string region = 1;
+  uint32 uid = 2;
+  PlayerExport export = 3;
+  uint32 expected_data_version = 4;
+}
+
+message ImportPlayerReply {
+  uint32 data_version = 1;
+}
+
+// created_before_ms 0: the send time, so accounts created later never get it
+message SendGlobalMailRequest {
+  string region = 1;
+  SendMail mail = 2;
+  uint64 begin_at_ms = 3;
+  uint64 end_at_ms = 4;
+  uint64 created_before_ms = 5;
+}
+
+message GlobalMailReply {
+  uint32 id = 1;
+}
+
+message RevokeGlobalMailRequest {
+  string region = 1;
+  uint32 id = 2;
+}
+
+enum CalendarKind {
+  CALENDAR_KIND_UNSPECIFIED = 0;
+  CALENDAR_KIND_ACTIVITY = 1;
+  CALENDAR_KIND_GACHA_BANNER = 2;
+  CALENDAR_KIND_BATTLE_PASS_SEASON = 3;
+}
+
+// kind: a NewActivityCondType code
+message CalendarCondition {
+  uint32 kind = 1;
+  repeated uint32 params = 2;
+}
+
+message CalendarEntry {
+  CalendarKind kind = 1;
+  uint32 id = 2;
+  uint32 ref_id = 3;
+  uint64 begin_at_ms = 4;
+  uint64 end_at_ms = 5;
+  repeated CalendarCondition conditions = 6;
+  bytes payload = 7;
+}
+
+message SetCalendarEntriesRequest {
+  string region = 1;
+  repeated CalendarEntry entries = 2;
+}
+
+message CalendarKey {
+  CalendarKind kind = 1;
+  uint32 id = 2;
+}
+
+message RemoveCalendarEntriesRequest {
+  string region = 1;
+  repeated CalendarKey keys = 2;
+}
+
+message ListDeadOpsRequest {
+  string region = 1;
+  uint32 uid = 2;   // 0: every uid
+  uint32 after_uid = 3;
+  uint64 after_seq = 4;
+  uint32 limit = 5;
+}
+
+message DeadOp {
+  uint32 uid = 1;
+  uint64 seq = 2;
+  uint32 kind = 3;
+  string reason = 4;
+  uint64 created_at_ms = 5;
+  uint64 parked_at_ms = 6;
+  uint32 payload_bytes = 7;
+}
+
+message ListDeadOpsReply {
+  repeated DeadOp ops = 1;
+}
+
+message DeadOpRequest {
+  string region = 1;
+  uint32 uid = 2;
+  uint64 seq = 3;
+}
+
+message DeadOpJson {
+  string json = 1;
+}
+
+message ReplayDeadOpReply {
+  uint64 seq = 1;
+  bool duplicate = 2;
+}
+
+message ProtoRemapEntry {
+  string message = 1;
+  string field = 2;
+  uint32 number = 3;
+}
+
+message RemapProtoRequest {
+  string region = 1;
+  string version = 2;
+  repeated ProtoRemapEntry entries = 3;
+}
+
+message ProtoVersionRequest {
+  string region = 1;
+  string version = 2;
+}
+
+// dir: a path on the gate hosts
+message LoadProtoSchemaRequest {
+  string region = 1;
+  string version = 2;
+  string dir = 3;
+}
+
+// times in unix seconds, as dispatch's windows
+message SetMaintenanceRequest {
+  string region = 1;
+  int64 begin = 2;
+  int64 end = 3;
+  string url = 4;
+  string message = 5;
+  repeated string allow_ips = 6;
+}
+
+message RegionRequest {
+  string region = 1;
+}
+
+message ListAuditRequest {
+  uint64 since_ms = 1;
+  uint64 until_ms = 2;
+  string caller = 3;
+  uint32 target_uid = 4;
+  uint32 limit = 5;
+}
+
+message AuditRow {
+  uint64 id = 1;
+  uint64 at_ms = 2;
+  string caller = 3;
+  string op = 4;
+  string region = 5;
+  uint32 target_uid = 6;
+  string outcome = 7;
+}
+
+message ListAuditReply {
+  repeated AuditRow rows = 1;
 }
