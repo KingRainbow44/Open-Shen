@@ -101,7 +101,7 @@ them while each is built.
 | `AnchorPoint` (portable waypoint) | up to the config count of `{ id, scene, pos, rot, end }`, last use time | `SpawnGadget` the waypoint; teleport is `TransferPlayer` | 1 |
 | `Bonfire` | last use time | `SpawnGadget`; nearby bonfires go on combat (world) | 1 |
 | `LunchBox` | slot to food item map | none (eating is item use, 032) | 1 |
-| `AbilityGroupGenerator` (legacy `AttachAvatar`: seelies, Endora) | the attach-avatar slot | `AttachAbility` when the attach-avatar slot takes it, `DetachAbility` when it leaves; a quick use answers `FAIL` (official `WidgetBase::onQuickUse`) | 1 |
+| `AbilityGroupGenerator` (legacy `AttachAvatar`: seelies, Endora) | the attach-avatar slot | `AttachAbility` when the attach-avatar slot takes it, `DetachAbility` when it leaves, on the team when the row's `isTeam` is set and on the avatar alone (official none filter) otherwise; a quick use answers `FAIL` (official `WidgetBase::onQuickUse`) | 1 |
 | `GadgetCreator` (official `WidgetTeapotCreator`, `ConfigWidgetToyAdeptiAbode`) | none | `SpawnGadget` or `RetractGadget` (oldest first past the cap); its use answers `FAIL` until built | 1 |
 | `GadgetBuilder` | none | `SpawnGadget` with a lifetime | 1 |
 | `OpenPage` | none | none, the client opens a page | 1 |
@@ -114,7 +114,7 @@ them while each is built.
 | `Camera`, `ScanCamera`, `TakePhoto` | none | `ScanEntity { entity_id }` for scan quests | 2 |
 | `CaptureAnimal` | skill flag | `CaptureMonster { entity_id }`, answered with the drop | 2 |
 | `AttachAbilityGroup`, `UseAttachAbilityTrigger`, `ThunderBirdFeather` | attached flag, material | `AttachAbilityGroup` / `DetachAbilityGroup` on the team | 3 |
-| `WeatherWizard` | shield value | `SetTeamGlobalValue` (shield) | 3 |
+| `WeatherWizard` | shield value | its ability group with the attach-avatar slot, as the generator it extends (official `WidgetWeatherWizard`); `SetTeamGlobalValue` (shield) | 3 |
 | `Background` | active flag | `AttachAbilityGroup` while active | 3 |
 | `FireworksLauncher` | reform data, schemes | `SpawnGadget` per launch | 3 |
 | `Activity` | none | none: `QuickUseWidgetRsp { WIDGET_NOT_ACTIVE }` | stub |
@@ -135,6 +135,7 @@ pub struct WidgetConfig {
     pub max_by_player: u32,
     pub invalid_scenes: Vec<SceneId>,
     pub ability_group: Option<String>,
+    pub ability_scope: AbilityScope,      // from `isTeam`
     pub buff: Option<u32>,
     pub hint_radius: u32,
     pub max_points: u32,
@@ -142,6 +143,7 @@ pub struct WidgetConfig {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum ConsumeMode { Keep, ConsumeOne }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum SlotTag { QuickUse, AttachAvatar }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum AbilityScope { Team, NoneFilter }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)] pub struct CdGroupId(pub u32);
 ```
 
@@ -243,8 +245,8 @@ pub enum WidgetEffect {
     DetectNearby { material: ItemId, gadget: Option<GadgetId> },
     DetectTreasureSpots { material: ItemId },
     ScanEntity { entity_id: u32 },
-    AttachAbility { group: String },      // to the current avatar, the seam picks it
-    DetachAbility { group: String },
+    AttachAbility { group: String, scope: AbilityScope }, // the seam picks the current avatar
+    DetachAbility { group: String, scope: AbilityScope },
     AddAvatarBuff { buff: u32 },
     Transfer { scene: SceneId, pos: Vec3, rot: Vec3 },
 }
@@ -261,9 +263,12 @@ Player-side checks, in order (official `quickUseWidgetNew`): a quick-use materia
 (`WIDGET_NOT_SET_QUICK_USE`); `check_usable` (above); kind known (`INVALID_WIDGET_MATERIAL_ID`)
 and not `Activity` (`WIDGET_NOT_ACTIVE`); the group cooldown; the request's `param` oneof matches
 the kind (`WIDGET_QUICK_USE_REQ_PARAM_ERROR`: location for gadget builder and bonfire, camera
-info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `doBag`) takes any
-widget row, slot tags or not (no row is `NOT_FOUND_CONFIG`), and runs the same checks without the
-slot. An anchor point follows official `checkUseAnchorPoint` and `useAnchorPoint` instead: no
+info for cameras); `ConsumeOne` needs `check_cost` of one. A bag use (official `onWidgetDoBagReq`
+and `doBag`) answers `FAIL` for a material with no widget row, then runs `check_usable`; only an
+anchor point, a bonfire or a buff toy is used from the bag, slot tags or not, with the same checks
+minus the slot. Every other kind answers `FAIL` (official `WidgetBase::onDoBagUse`; the gadget
+creator's own `onDoBagUse` is not built). An anchor point follows official `checkUseAnchorPoint`
+and `useAnchorPoint` instead: no
 param and no group cooldown; the first anchor row's invalid scenes, count of unexpired anchors
 (`WIDGET_ANCHOR_POINT_FULL`) and own `coolDown` decide; it is placed at the current avatar's
 position and rotation from `UseContext`, never at the request's location. The seam adds the world-side checks (in combat
@@ -317,9 +322,10 @@ pub fn on_gather_collected(world: &mut World, player: Entity, group: u32, config
   `on_gather_hint` stores the hint and sends `OneoffGatherPointDetectorDataNotify` or
   `SkyCrystalDetectorDataUpdateNotify`; `on_gather_collected` clears a hint that pointed at the
   collected point (official `onOneoffGatherCollected`).
-- `WidgetReportReq`: an unowned widget is `INVALID_WIDGET_MATERIAL_ID` (official
-  `findBaseWidget`); `is_client_collect` needs the collector in the quick-use slot
-  (`WIDGET_NOT_SET_QUICK_USE`) and adds `rechargePoints` up to `maxPoints`
+- `WidgetReportReq`: a material with no widget row or kind is `INVALID_WIDGET_MATERIAL_ID`
+  (official `findBaseWidget`, whose widget outlives the last item); `is_client_collect` needs the
+  collector in the quick-use slot (`WIDGET_NOT_SET_QUICK_USE`), then owned
+  (`INVALID_WIDGET_MATERIAL_ID`), and adds `rechargePoints` up to `maxPoints`
   (`ClientCollectorDataNotify`), `is_clear_hint` and `is_clear_sky_crystal_hint` clear a hint
   (`WIDGET_DETECTOR_NO_HINT_TO_CLEAR` when none), `weather_wizard_shield_value` sets the shield,
   `FAIL` past the row's `shieldMax`.
@@ -478,13 +484,15 @@ Unit tests:
   `a_bag_use_places_the_anchor_point_at_the_avatar_whatever_the_request_says`,
   `an_anchor_point_needs_no_location_and_skips_the_group_cooldown`,
   `an_expired_anchor_point_makes_room_for_the_next`,
-  `a_widget_with_slot_tags_is_still_used_from_the_bag`;
+  `only_an_anchor_point_bonfire_or_buff_widget_is_used_from_the_bag`,
+  `a_bag_use_of_a_material_with_no_widget_row_fails_before_the_use_checks`;
   `a_use_triggers_the_use_widget_quest_trigger` waits on 059.
 - `anchor.rs`: `placing_past_the_anchor_cap_is_refused`,
   `an_expired_anchor_no_longer_counts_toward_the_cap`, `expired_anchors_are_dropped_at_login`,
   `using_an_anchor_returns_a_transfer_effect`.
 - `report.rs`: `collector_points_stop_at_max_points`,
-  `a_report_needs_an_owned_widget_and_a_collect_a_slotted_one`,
+  `a_collect_report_needs_the_collector_slotted_then_owned`,
+  `a_hint_left_by_the_last_detector_can_still_be_cleared`,
   `a_shield_value_past_the_maximum_is_refused`, `clearing_a_missing_hint_is_refused`,
   `collecting_the_hinted_point_clears_the_hint`.
 - `handlers.rs`: `the_login_burst_sends_all_widget_data_and_fireworks_at_their_own_ranks`.
@@ -497,7 +505,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
   shows it after a relog.
 - [ ] **In-game:** place a portable waypoint, walk away, teleport to it from the map; the
-  waypoint gadget stands where placed and the teleport lands there.
+  waypoint gadget stands where the character stood and the teleport lands there.
 - [ ] **In-game:** use a gadget with a cooldown twice in a row; the second use is refused and the
   cooldown ring counts down.
 - [ ] **In-game:** (stage 2) use an ore or crystal detector near a one-off gather point; the hint
@@ -600,3 +608,9 @@ None.
   `next_anchor_point_usable_time` do not reach the 7.2 client: its `AllWidgetDataNotify` mapping
   has `material_id_list` but neither of those fields, and its `AnchorPointDataNotify` maps no
   field (009).
+- [11-21-2026] (00:36:11) Second review fixes on `feat/feature-widget-quick-use`: a bag use answers
+  `FAIL` for a material with no widget row and for every kind but the anchor point, bonfire and
+  buff toy; a report needs the widget owned only for a collect, after the quick-use slot, so a
+  hint left by the last detector can still be cleared; `isTeam` is read into `WidgetRow` and
+  carried as `AbilityScope` on `AttachAbility` and `DetachAbility`; the weather wizard's ability
+  group follows the attach-avatar slot like the generator's.

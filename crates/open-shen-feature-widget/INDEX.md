@@ -20,7 +20,8 @@ points, detector hints, collectors, background toggles and fireworks.
   - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
     recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
     gadget stands where the character stood and the teleport lands there.
-- `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`.
+- `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`,
+  `AbilityScope` (`isTeam`).
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`).
@@ -43,8 +44,8 @@ points, detector hints, collectors, background toggles and fireworks.
   the `WidgetSlotsChanged` event, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/report.rs`: `report` (owned widgets only; collector points for the slotted collector, hint
-  clears, weather wizard shield up to `shieldMax`),
+- `src/report.rs`: `report` (collector points for the slotted, owned collector, hint clears,
+  weather wizard shield up to `shieldMax`),
   `on_gather_hint`, `on_gather_collected`, the detector, sky crystal and collector client data.
   - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
     a one-off gather point; the hint circle appears, and collecting the point clears it.
@@ -52,14 +53,15 @@ points, detector hints, collectors, background toggles and fireworks.
     points in the field; the point count rises to its maximum.
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
   (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
-  generator's group follows the attach-avatar slot through `ApplyWidgetEffect`), `slot_list`.
+  generator's or weather wizard's group follows the attach-avatar slot through
+  `ApplyWidgetEffect`), `slot_list`.
   - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
     shows it after a relog.
   - [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the
     attach-avatar slot; it follows the active character, and unequipping it removes it.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows and `Harness` over a hand-built pack.
-- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (any widget row), `effect_of`,
+- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (anchor point, bonfire and buff toy only), `effect_of`,
   `apply_use`, `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`
   (scene, current avatar position and rotation, permissions); an anchor point is placed at the
   avatar, without the group cooldown.
