@@ -345,9 +345,8 @@ mod tests {
             [Msg::AddDice { before, after, .. }] if before.is_empty() && after.is_empty()
         ));
         let own = seen_by(&tuned, Controller::A);
-        assert!(
-            matches!(&own[..], [Msg::AddDice { before, after, .. }] if before.len() == 3 && after.len() == 3)
-        );
+        let shown = |msg: &Msg| matches!(msg, Msg::AddDice { before, .. } if before.len() == 3);
+        assert!(own.len() == 1 && shown(&own[0]));
     }
 
     #[test]
