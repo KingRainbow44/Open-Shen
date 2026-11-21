@@ -1,6 +1,6 @@
 //! The gacha glue: the `AppendGachaRecords` and `IssueAuthkey` executors, the calendar fetch.
 
-use open_shen_ecs::prelude::{Registrar, World};
+use open_shen_ecs::prelude::{PlayerPhase, Registrar, World};
 use open_shen_feature_gacha::{AppendGachaRecords, IssueAuthkey, on_authkey_issued};
 use open_shen_transport::catalogue::{dbgate, sdk};
 use open_shen_transport::proto::{AppendGachaRecordsReq, IssueAuthkeyReq};
@@ -15,6 +15,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.on_intent(append_records);
     r.on_intent(issue_authkey);
     r.init_world(|world, _| calendar::refresh(world));
+    // A sleeping world reused for a returning player missed every push since it slept.
+    r.on_player(PlayerPhase::Spawned, |world, _| calendar::refresh(world));
 }
 
 /// Fire and forget: the pulls are already in the save, the records only feed the history page.

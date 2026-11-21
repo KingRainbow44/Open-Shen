@@ -54,8 +54,9 @@ The game server: world tasks, login and save, offline operations.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup and the region partition (`mod.rs`), with feature-gacha the region calendar
   (`calendar.rs`: `activity.global.get` split by kind, the `GachaBanner` entries applied through
-  `apply_banner_windows` in each new world and, on `activity.changed`, fetched once and applied
-  in each world of a player here), the co-op directory publish (`mp.rs`:
+  `apply_banner_windows` in each new world and on each spawn, retried with backoff until it
+  lands, and, on `activity.changed`, fetched once and applied in each world of a player here),
+  the co-op directory publish (`mp.rs`:
   each owner's `MpListingBin` at login, on change and every 60 s while official
   `checkMpSceneEnterable` passes as built, held unrefreshed on `NO_ENTER` whatever fails after,
   unlisted on any other failure (1215 only when bound for another owner's world), each world's
