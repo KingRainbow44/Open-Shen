@@ -212,6 +212,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
     ]);
     let level = LevelEntity {
         avatar_abilities: entity(&[("Level_Test_Avatar", false)]).abilities,
+        ..LevelEntity::default()
     };
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", configs).unwrap(),

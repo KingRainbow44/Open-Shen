@@ -11,33 +11,36 @@ pub struct LevelEntity {
     /// Every avatar in the scene holds these after its config abilities; 7.2 hides the key.
     #[serde(alias = "KNNDIKNGIJP")]
     pub avatar_abilities: Vec<EntityAbility>,
+    /// The scene entity holds these after the `ConfigGlobalCombat` level lists.
+    #[serde(alias = "IBCDACLGKLN")]
+    pub abilities: Vec<EntityAbility>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn avatar_names(level: &LevelEntity) -> Vec<&str> {
-        level
-            .avatar_abilities
+    fn names(abilities: &[EntityAbility]) -> Vec<&str> {
+        abilities
             .iter()
             .map(|ability| ability.ability_name.as_str())
             .collect()
     }
 
     #[test]
-    fn avatar_abilities_read_by_name() {
+    fn ability_lists_read_by_name() {
         let level: LevelEntity = serde_json::from_str(
             r#"{ "avatarAbilities": [{ "abilityID": "AirGun", "abilityName": "Dvalin_S01_AirGun" }],
                  "abilities": [{ "abilityName": "Dvalin_S00_ResetSkyBox" }] }"#,
         )
         .unwrap();
 
-        assert_eq!(avatar_names(&level), ["Dvalin_S01_AirGun"]);
+        assert_eq!(names(&level.avatar_abilities), ["Dvalin_S01_AirGun"]);
+        assert_eq!(names(&level.abilities), ["Dvalin_S00_ResetSkyBox"]);
     }
 
     #[test]
-    fn avatar_abilities_read_under_the_7_2_keys() {
+    fn ability_lists_read_under_the_7_2_keys() {
         let level: LevelEntity = serde_json::from_str(
             r#"{ "$type": "KODHCNPMHAG",
                  "IBCDACLGKLN": [{ "EJPDMBBCLBC": "Dvalin_S00_ResetSkyBox",
@@ -47,7 +50,8 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(avatar_names(&level), ["Dvalin_S01_AirGun"]);
+        assert_eq!(names(&level.avatar_abilities), ["Dvalin_S01_AirGun"]);
         assert_eq!(level.avatar_abilities[0].ability_override, "");
+        assert_eq!(names(&level.abilities), ["Dvalin_S00_ResetSkyBox"]);
     }
 }

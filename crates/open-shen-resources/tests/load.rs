@@ -1349,6 +1349,7 @@ fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
         .collect();
     assert_eq!(names, ["Dvalin_S01_AirGun"]);
     assert!(ability.configs.get("Dvalin_S01_AirGun").is_some());
+    assert_eq!(level.abilities[0].ability_name, "Dvalin_S00_ResetSkyBox");
     let big_world = &ability.level_entities["Level_BigWorld"];
     assert_eq!(
         big_world.avatar_abilities[0].ability_name,
