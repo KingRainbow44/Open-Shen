@@ -177,6 +177,8 @@ mod tests {
             "feature-social",
             #[cfg(feature = "feature-tower")]
             "feature-tower",
+            #[cfg(feature = "feature-widget")]
+            "feature-widget",
             "game-login",
             "game-coop",
             "game-seam",
