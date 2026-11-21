@@ -73,6 +73,9 @@ pub(crate) fn insert(
         let mut index = entity.entry::<WatcherIndex>().or_default().into_mut();
         index.0.entry(kind).or_default().insert(id);
     }
+    if config.trigger.known() == Some(WatcherTriggerType::CombatConfigCommon) {
+        client::refresh_ability_groups(world, player);
+    }
 
     if finished {
         progressed(world, player, id);
@@ -123,12 +126,17 @@ pub(crate) fn take(world: &mut World, player: Entity, id: WatcherId) -> Option<S
     let mut entity = world.get_entity_mut(player).ok()?;
     let mut watchers = entity.get_mut::<Watchers>()?;
     let state = watchers.active.remove(&id)?;
-    if let Some(kind) = state.config.trigger.known()
+    let kind = state.config.trigger.known();
+    if let Some(kind) = kind
         && let Some(mut index) = entity.get_mut::<WatcherIndex>()
         && let Some(ids) = index.0.get_mut(&kind)
     {
         ids.remove(&id);
     }
+    if kind == Some(WatcherTriggerType::CombatConfigCommon) {
+        client::refresh_ability_groups(world, player);
+    }
+
     Some(Saved {
         cur: state.cur,
         vars: state.vars,

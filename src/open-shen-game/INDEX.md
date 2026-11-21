@@ -48,7 +48,7 @@ The game server: world tasks, login and save, offline operations.
   `src/login/INDEX.md`.
 - `src/main.rs`: The stock binary through the bootstrap's `main`, `/metrics` included, on
   `GameBuilder::stock`, with the stdin console through `serve_with_stdin`; a first argument
-  `quest-report` runs that subcommand instead.
+  `quest-report` or `watcher-report` runs that subcommand instead.
 - `src/multi/`: The game's side of multi: `ServerCalls`, each world's multi calls with the
   partition lookup and the region partition (`mod.rs`), the co-op directory publish (`mp.rs`:
   each player's `MpListingBin` at login, on change and every 60 s, unlisted without co-op
@@ -118,6 +118,9 @@ The game server: world tasks, login and save, offline operations.
   indexed in `src/save/INDEX.md`.
 - `src/seam/`: The `game-seam` plugin: event routes, intent executors and the audit callout,
   indexed in `src/seam/INDEX.md`.
+- `src/watcher_report.rs`: The offline `watcher-report --pack <dir> [--json]` subcommand: loads
+  only the watcher area and prints each global watcher trigger type with its row count and
+  whether this build moves it, as text or JSON; fails on bad arguments or a pack load error.
 - `tests/groups.rs`: Groups on the real scene, group, gadget and script plugins with a
   hand-written pack: a camp's chest unlocking after its monsters die, a group keeping its
   state through a block save, the block codec and a fresh world, and a room group keeping its

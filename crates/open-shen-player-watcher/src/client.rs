@@ -3,12 +3,22 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::avatar::{self, trial};
+use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_proto::game::{WatcherAllDataNotify, WatcherChangeNotify, WatcherEventNotify};
+use open_shen_resources::{ResourcePack, WatcherTriggerType};
+use open_shen_types::{AbilityHash, AvatarId};
 use tracing::debug;
 
 use crate::api::{Step, apply, is_announced};
 use crate::state::{WatcherId, Watchers};
 use crate::table::{TriggerMode, handler};
+
+/// An ability group a live watcher grants, and the feature tag an avatar needs for it.
+struct CombatGrant {
+    group: Box<str>,
+    feature_tag: Option<u32>,
+}
 
 /// Official `onWatcherEventNotify`: trusted, as 3.4 trusted it; server watchers ignore it.
 pub(crate) fn on_event_notify(world: &mut World, ctx: &HandlerCtx, notify: WatcherEventNotify) {
@@ -42,6 +52,97 @@ fn client_watchers(world: &World, player: Entity, raw: u32) -> Vec<WatcherId> {
         }
     }
     ids
+}
+
+/// Official `processAbilityGroupOnAddWatcher` and `OnDelWatcher`, redone from the live watchers.
+pub(crate) fn refresh_ability_groups(world: &mut World, player: Entity) {
+    let grants = combat_grants(world, player);
+    let data = world.resource::<GameData>().0.clone();
+    let mut avatars: Vec<Entity> = avatar::ids(world, player)
+        .into_iter()
+        .filter_map(|avatar_id| avatar::by_id(world, player, avatar_id))
+        .collect();
+    avatars.extend(
+        trial::trial_avatars(world, player)
+            .into_iter()
+            .map(|(_, avatar)| avatar),
+    );
+
+    for avatar in avatars {
+        let avatar_id = world.get::<Avatar>(avatar).map(|avatar| avatar.avatar_id);
+        let abilities = granted_to(&data, avatar_id, &grants);
+        let mut entity = world.entity_mut(avatar);
+        let mut granted = entity.entry::<GrantedAbilities>().or_default().into_mut();
+        GrantedAbilities::set(&mut granted, AbilitySource::Watcher, abilities);
+    }
+}
+
+/// A new avatar joins the grants the live watchers hold.
+pub(crate) fn on_player_event(world: &mut World, event: &PlayerEvent) {
+    let obtained = matches!(event.kind, PlayerEventKind::AvatarObtained { .. });
+    if obtained && !combat_grants(world, event.player).is_empty() {
+        refresh_ability_groups(world, event.player);
+    }
+}
+
+/// 7.2 rows: `["LevelAbility_X:Watcher_Y", group, feature tag]`; no group grants nothing.
+fn combat_grants(world: &World, player: Entity) -> Vec<CombatGrant> {
+    let Some(watchers) = world.get::<Watchers>(player) else {
+        return Vec::new();
+    };
+
+    let mut grants = Vec::new();
+    for state in watchers.active.values() {
+        let config = &state.config;
+        let combat = config.trigger.known() == Some(WatcherTriggerType::CombatConfigCommon);
+        if !combat || config.params[1].is_empty() {
+            continue;
+        }
+        grants.push(CombatGrant {
+            group: config.params[1].clone(),
+            feature_tag: config.param(2).filter(|&tag| tag != 0),
+        });
+    }
+
+    grants
+}
+
+/// Each group's target abilities once, in grant order; official skips a group the pack lacks.
+fn granted_to(
+    data: &ResourcePack,
+    avatar_id: Option<AvatarId>,
+    grants: &[CombatGrant],
+) -> Vec<AbilityHash> {
+    let mut abilities = Vec::new();
+    for grant in grants {
+        if let Some(tag) = grant.feature_tag
+            && !has_feature_tag(data, avatar_id, tag)
+        {
+            continue;
+        }
+        let Some(group) = data.avatar().ability_groups.get(&grant.group) else {
+            debug!("watcher ability group {} is not in the pack", grant.group);
+            continue;
+        };
+        for ability in &group.target_abilities {
+            let hash = AbilityHash::of(&ability.ability_name);
+            if !abilities.contains(&hash) {
+                abilities.push(hash);
+            }
+        }
+    }
+
+    abilities
+}
+
+fn has_feature_tag(data: &ResourcePack, avatar_id: Option<AvatarId>, tag: u32) -> bool {
+    let Some(row) = avatar_id.and_then(|avatar_id| data.avatar().avatars.get(avatar_id)) else {
+        return false;
+    };
+    data.ability()
+        .feature_tags
+        .tags(row.feature_tag_group_id)
+        .contains(&tag)
 }
 
 pub(crate) fn announce_added(world: &mut World, player: Entity, id: WatcherId) {
@@ -90,11 +191,79 @@ fn live_ids(world: &World, player: Entity) -> BTreeSet<u32> {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::WatcherChangeNotify;
-    use open_shen_resources::WatcherTriggerType;
 
     use super::*;
     use crate::state::WatcherKind;
-    use crate::testing::{Harness, config};
+    use crate::testing::{
+        ABILITY_GROUP, BOW_ABILITY_GROUP, BOW_LISTENER, BOW_TAG, BOWMAN, Harness, LISTENER,
+        SWORDSMAN, config,
+    };
+
+    const COMBAT: WatcherId = WatcherId::new(WatcherKind::Achievement, 82003);
+
+    fn combat(group: &str, feature_tag: &str) -> crate::WatcherConfig {
+        config(
+            WatcherTriggerType::CombatConfigCommon,
+            ["LevelAbility_Test:Watcher_Test", group, feature_tag, "", ""],
+            1,
+        )
+    }
+
+    fn granted(harness: &Harness, avatar_id: AvatarId) -> BTreeSet<AbilityHash> {
+        let avatar = avatar::by_id(&harness.world, harness.player, avatar_id).unwrap();
+        harness
+            .world
+            .get::<GrantedAbilities>(avatar)
+            .map(|granted| granted.all().collect())
+            .unwrap_or_default()
+    }
+
+    fn just(ability: &str) -> BTreeSet<AbilityHash> {
+        BTreeSet::from([AbilityHash::of(ability)])
+    }
+
+    #[test]
+    fn a_combat_watcher_grants_its_ability_group_while_live() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+
+        harness.add(COMBAT, &combat(ABILITY_GROUP, ""));
+        harness.obtain_avatar(BOWMAN);
+
+        assert_eq!(granted(&harness, SWORDSMAN), just(LISTENER));
+        assert_eq!(granted(&harness, BOWMAN), just(LISTENER));
+
+        harness.run(|world, player| crate::api::remove(world, player, COMBAT));
+
+        assert!(granted(&harness, SWORDSMAN).is_empty());
+        assert!(granted(&harness, BOWMAN).is_empty());
+    }
+
+    #[test]
+    fn a_feature_tag_limits_the_grant_to_avatars_holding_it() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(SWORDSMAN);
+        harness.obtain_avatar(BOWMAN);
+
+        harness.add(COMBAT, &combat(BOW_ABILITY_GROUP, &BOW_TAG.to_string()));
+
+        assert!(granted(&harness, SWORDSMAN).is_empty());
+        assert_eq!(granted(&harness, BOWMAN), just(BOW_LISTENER));
+    }
+
+    #[test]
+    fn an_empty_group_param_grants_nothing() {
+        let mut harness = Harness::new();
+        harness.obtain_avatar(BOWMAN);
+
+        harness.add(COMBAT, &combat("", ""));
+        harness.add(
+            WatcherId::new(WatcherKind::Achievement, 82004),
+            &combat("Watcher_Group_The_Pack_Lacks", ""),
+        );
+
+        assert!(granted(&harness, BOWMAN).is_empty());
+    }
 
     const TUTORIAL: WatcherId = WatcherId::new(WatcherKind::Achievement, 1);
     const SERVER: WatcherId = WatcherId::new(WatcherKind::Activity, 1);

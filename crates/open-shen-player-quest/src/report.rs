@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use open_shen_resources::ResourcePack;
+use open_shen_resources::{QuestExecType, ResourcePack};
 use open_shen_types::MainQuestId;
 
+use crate::exec::QuestExecFailures;
 use crate::gate::{
     BlockReason, BlockReasonKind, HandlerKind, Startability, each_type, startability_with,
 };
@@ -22,6 +23,8 @@ pub struct QuestReport {
     pub by_reason: BTreeMap<BlockReasonKind, u32>,
     /// Startable mains that run at least one recovered handler, with those handlers.
     pub recovered: Vec<(MainQuestId, Vec<HandlerKind>)>,
+    /// Live reports only: the process's failed execs since it started.
+    pub failed_execs: Option<BTreeMap<(MainQuestId, QuestExecType), u64>>,
 }
 
 /// The gate over every main quest of the pack, against this build's handlers and `plugins`.
@@ -42,6 +45,7 @@ pub(crate) fn report_with(
         blocked: Vec::new(),
         by_reason: BTreeMap::new(),
         recovered: Vec::new(),
+        failed_execs: None,
     };
     for main in tables.mains.iter() {
         report.mains += 1;
@@ -65,6 +69,18 @@ pub(crate) fn report_with(
     }
 
     report
+}
+
+/// `report` plus the failed execs `failures` has counted in this process.
+pub fn report_live(
+    pack: &ResourcePack,
+    plugins: &[&str],
+    failures: &QuestExecFailures,
+) -> QuestReport {
+    QuestReport {
+        failed_execs: Some(failures.snapshot()),
+        ..report(pack, plugins)
+    }
 }
 
 fn recovered_kinds(
@@ -113,6 +129,10 @@ pub fn render_text(report: &QuestReport, out: &mut String) {
     for (main, kinds) in &report.recovered {
         let _ = writeln!(out, "main {main} runs recovered {kinds:?}");
     }
+    for ((main, kind), count) in report.failed_execs.iter().flatten() {
+        let exec = kind.excel_name();
+        let _ = writeln!(out, "main {main}: exec {exec} failed {count} times");
+    }
 }
 
 /// The report as one JSON object; reasons and handler kinds as `describe` and `Debug` text.
@@ -139,15 +159,25 @@ pub fn render_json(report: &QuestReport) -> String {
         })
         .collect();
 
-    serde_json::json!({
+    let mut json = serde_json::json!({
         "pack_version": report.pack_version,
         "mains": report.mains,
         "startable": report.startable,
         "by_reason": by_reason,
         "blocked": blocked,
         "recovered": recovered,
-    })
-    .to_string()
+    });
+    if let Some(failed) = &report.failed_execs {
+        let failed: Vec<serde_json::Value> = failed
+            .iter()
+            .map(|((main, kind), count)| {
+                serde_json::json!({ "main": main.0, "exec": kind.excel_name(), "count": count })
+            })
+            .collect();
+        json["failed_execs"] = failed.into();
+    }
+
+    json.to_string()
 }
 
 /// One main's startability: `{"main": 351, "startable": false, "reasons": ["NoSubQuests"]}`.
@@ -295,6 +325,32 @@ mod tests {
                 vec![HandlerKind::Cond(QuestCondType::ActivityOpen)]
             )]
         );
+    }
+
+    #[test]
+    fn a_live_report_carries_the_failed_exec_counts() {
+        let failures = QuestExecFailures::default();
+        failures.record(MainQuestId(1), QuestExecType::SetQuestVar);
+        failures.record(MainQuestId(1), QuestExecType::SetQuestVar);
+        let mut text = String::new();
+
+        let live = report_live(&pack(), &[], &failures);
+        render_text(&live, &mut text);
+        let json: serde_json::Value = serde_json::from_str(&render_json(&live)).unwrap();
+        let offline: serde_json::Value =
+            serde_json::from_str(&render_json(&report(&pack(), &[]))).unwrap();
+
+        let counted = BTreeMap::from([((MainQuestId(1), QuestExecType::SetQuestVar), 2)]);
+        assert_eq!(live.failed_execs, Some(counted));
+        assert!(
+            text.contains("main 1: exec QUEST_EXEC_SET_QUEST_VAR failed 2 times"),
+            "{text}"
+        );
+        assert_eq!(
+            json["failed_execs"],
+            serde_json::json!([{ "main": 1, "exec": "QUEST_EXEC_SET_QUEST_VAR", "count": 2 }])
+        );
+        assert!(offline.get("failed_execs").is_none());
     }
 
     #[test]

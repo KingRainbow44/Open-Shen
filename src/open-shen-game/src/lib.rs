@@ -12,6 +12,7 @@ pub mod quest_report;
 pub mod runtime;
 pub mod save;
 pub mod seam;
+pub mod watcher_report;
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -25,7 +25,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
     the chapter card shows the chapter as done.
 - `cond.rs`: `CondHandler`, `CondCx`, the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
-  (an unknown or unsupported cond is false).
+  (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
+  `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
 - `cond/items.rs`: `PACK_HAVE_ITEM`, `ITEM_NUM_LESS_THAN`, `HISTORY_GOT_ANY_ITEM`.
 - `cond/player.rs`: `PLAYER_LEVEL_EQUAL_GREATER`, `OPEN_STATE_EQUAL`, `PLAYER_CHOOSE_MALE` (the
   born avatar), `SCENE_LEVEL_TAG_EQ` through `WorldReads`, and the recovered
@@ -288,8 +289,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   current avatar on scene, group reach, current dungeon, dummy point and own world reads the seam
   installs.
 - `report.rs`: `QuestReport`, `report` (the gate over every main quest row, a main counted once
-  per reason kind, startable mains running recovered handlers), `render_text`, `render_json`,
-  `render_main_json` (one main's startability), `describe`.
+  per reason kind, startable mains running recovered handlers), `report_live` (plus the process's
+  failed execs from `QuestExecFailures`), `render_text`, `render_json`, `render_main_json` (one
+  main's startability), `describe`.
   - [ ] **In-game:** start a quest that `quest-report` lists as blocked with a GM command; the
     command answers refused and the quest log is unchanged.
 - `reward.rs`: `grant`, official `ParentQuest::finish`'s reward: the main's
@@ -314,8 +316,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   - [ ] **In-game:** once main 10003 is startable, finish its talk 1000312; a loading screen
     plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
-  and the built content table, two trial avatar rows and a step whose begin exec grants one, the
-  world intents it logs, and `run_exec`.
+  and the built content table, two trial avatar rows and a step whose begin exec grants one, a
+  step accepted by the Lua notify key `42`, the world intents it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
   `TIME_VAR_GT_EQ` (hours) and `TIME_VAR_PASS_DAY` (reset days) conds and contents, and the
@@ -323,8 +325,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   with a first check at once.
 - `trigger.rs`: `QuestTrigger` (skills and dungeon entry and settles too), `Entered`, `trigger`
   (a dungeon settle recorded first; dungeon entry marks the run unsettled, a settle or another
-  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts), `lua_notify` (official `onLuaNotifyQuest`'s
-  content update), `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
+  scene clears it; any scene entry re-checks `PRESENT_AT_SPECIFIC_SCENE` accepts), `lua_notify` (official `onLuaNotifyQuest`:
+  the content update, then the `LUA_NOTIFY` accepts while the key is held as a number),
+  `accept_by_cond` (official `tryAcceptQuestByCond`), `quest_var_changed`
   (official `onQuestVarUpdate`), and the player-core events turned into accepts and content events.
 - `vars.rs`: `write_quest_vars` (one sequence bump per call), `quest_var`, `parent_var`,
   `quest_global_var`, `set_global_var` (a key with a row re-runs its accepts and contents), the

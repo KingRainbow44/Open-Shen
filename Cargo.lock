@@ -2758,6 +2758,7 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-types",
+ "serde_json",
  "tracing",
 ]
 
@@ -2954,6 +2955,7 @@ dependencies = [
  "open-shen-resources",
  "open-shen-script",
  "open-shen-types",
+ "open-shen-world-dungeon",
  "open-shen-world-group",
  "open-shen-world-scene",
 ]

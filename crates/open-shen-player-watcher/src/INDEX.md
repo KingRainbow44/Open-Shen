@@ -16,7 +16,19 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** relog after making progress on a watcher-driven goal (once 067 or 062
     exists); the progress is unchanged.
 - `client.rs`: `WatcherEventNotify` (client watchers only, every kind with the bare id),
-  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher.
+  `WatcherChangeNotify` once the burst has run, `WatcherAllDataNotify` of every live watcher, and
+  the `COMBAT_CONFIG_COMMON` ability grant (official `processAbilityGroupOnAddWatcher`): each live
+  watcher's `params[1]` ability group, limited to avatars holding the `params[2]` feature tag when
+  set, written to every formal and trial avatar's `GrantedAbilities` under `Watcher` when such a
+  watcher is added or removed and on `AvatarObtained`.
+  - [ ] **In-game:** finish quest 35101, which gates the first combat tutorial (global row 1001,
+    a `COMBAT_CONFIG_COMMON` client watcher with no ability group); its tip appears in the tips
+    list.
+  - [ ] **In-game:** once 067 adds achievements, log in with a team holding an avatar whose
+    feature tags include 1055 and one without; achievement 82003's watcher (group
+    `Achievement_Avatar_Shooter`) puts `Avatar_Common_Achievement_Listener` in the first's
+    scene-entry abilities only (an `AbilityChangeNotify` carries it only for a watcher
+    added mid-session).
   - [ ] **In-game:** on a fresh account, meet monster 20010901 for the first time (global row
     2009, a `NEW_MONSTER` client watcher with no predicate); tip 2009 enters the tips list.
 - `event.rs`: `WatcherProgressed`, `PushTipsChanged`.
@@ -39,9 +51,15 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   its vars, tips the pack lost are dropped, an unknown tip state loads `Finish`.
 - `proto.rs`: Generated `open_shen.player_watcher` messages and the lock test.
 - `push_tips.rs`: `PushTipsState`, `PushTips`, `start` (official `internalAddPushTips` and its
-  change notify), `PushTipsAllDataNotify`.
+  change notify), `PushTipsAllDataNotify`, `GetPushTipsRewardReq` (official `takePushTipsReward`:
+  every tip known, started and not finished or the batch is refused, the rewards checked together
+  under `PUSH_TIPS_REWARD`, then every tip `Finish`, the grant, one change notify; the response
+  echoes the list).
+  - [ ] **In-game:** on a fresh account, meet monster 20010901 so tip 2009 enters the tips list,
+    open it and claim its reward; Primogems rise by one (reward 300001), and after a relog the tip
+    shows as claimed and its reward cannot be claimed again.
 - `report.rs`: `TypeReport`, `report`: the global rows per trigger type and whether a handler
-  moves them.
+  moves them; `render_text` and `render_json` for the game's `watcher-report`.
 - `state.rs`: `WatcherKind` (saved codes), `WatcherId`, `WatcherConfig`, `WatcherProgress`,
   `WatcherStatus`, `Watchers`, `Vars` (official `var_map_`), `Saved` (a dormant watcher's
   progress and vars), `WatcherIndex`.
@@ -59,4 +77,5 @@ Sources of `open-shen-player-watcher`. Owners add their watchers on `Login`; the
   - [ ] **In-game:** on a fresh account, the login burst's `WatcherAllDataNotify` lists 9013;
     unlock waypoint 547 of scene 3 (global row 9013), then relog; it no longer lists 9013.
 - `testing.rs`: Test-only `Harness` over a hand-built pack with four global watchers, a tip and
-  two waypoints.
+  two rewarded ones, two waypoints, and two avatars with two watcher ability groups, one avatar
+  holding a feature tag.

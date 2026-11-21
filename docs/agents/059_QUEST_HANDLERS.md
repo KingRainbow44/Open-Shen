@@ -458,11 +458,18 @@ are what the handler reads. Stage is when the driver exists. Ref: `G` Grasscutte
 Selection rule for M5 (agent): every type whose driver is built by the end of M5 (world crates of
 M1 to M4, player-core, this crate). By occurrence that is 44,226 of 47,438 content uses (93%) and
 22,856 of 26,151 exec uses (87%), and 2,979 of 4,507 main quests fully supported (058). The tasks
-of 060 add 3,633; dungeon contents at M7 3,762; leaf types at M8+ 3,879. The remaining 499 main
-quests use post-3.4 types and wait on their recovery (below); the types blocking the most main
-quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
-`SET_MAP_LAYER_UNLOCK_STATE` 87, `SET_IS_GAME_TIME_LOCKED_V2` 58, `BATCH_SET_QUEST_VAR` 50,
-`UNLOCK_AVATAR_TEAM_V2` 44 and `EXIT_VEHICLE` 26, so they are recovered first.
+of 060 add 3,633; dungeon contents at M7 3,762; leaf types at M8+ 3,879. The mains blocked by
+an unsupported type wait on its recovery (below), the type blocking the most mains first, in the
+order measured next.
+
+Measured by `quest-report` over the 7.2 pack with this build's handlers (11-20-2026): 4,543 main
+quest rows, 102 startable, 4,441 blocked; mains blocked per reason: `NoAcceptData` 4,395,
+`Unsupported` 778, `NoFinishData` 248, `NoSubQuests` 36; no startable main runs a recovered
+handler. 110 unsupported types block a main; the most: exec `UNLOCK_MIRROR_AVATAR_TEAM` 183,
+content `MAIN_COOP_ENTER_SAVE_POINT` 134, exec `SET_MAP_LAYER_UNLOCK_STATE` 101, exec
+`SET_IS_GAME_TIME_LOCKED_V2` 60, exec `UNLOCK_AVATAR_TEAM_V2` 45, content
+`ACTIVITY_TRIGGER_UPDATE` 34, talk exec `NOTIFY_GROUP_LUA_TALK_FINISH` 27, exec `EXIT_VEHICLE` 26,
+exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 21.
 
 #### Conditions (40 types used by 3.4 code)
 
@@ -481,7 +488,7 @@ quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
 | `PLAYER_CHOOSE_MALE` | 0 | 28 | none | 054 born avatar | M5 | - |
 | `QUEST_GLOBAL_VAR_LESS` | 0 | 21 | key, value | global var | M5 | GA |
 | `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
-| `LUA_NOTIFY` | 0 | 3 | `param_str` key | the `LuaNotify` key being raised | M5 | GA |
+| `LUA_NOTIFY` | 0 | 3 | `param[0]` number | the raised key parsed as a number (`LuaNotifyParam`), 0 outside a notify | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
 | `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | element | 056 traveller element unlocks | M5 | - |
 | `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
@@ -993,8 +1000,10 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] Resources: `QuestCondType`, `QuestContentType`, `QuestExecType` with every 7.2 name and
   `Unknown`; parse tests over a slice of real rows.
 - [ ] `trigger.rs`, `refresh.rs`, `intent.rs`: types; `QuestIndex` tests, then code.
-- [ ] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups one file at a time,
-  each test-first.
+- [x] `cond.rs` tables and `eval_conds`: table tests, then the M5 cond groups whose driver is
+  built, `LUA_NOTIFY` included, each test-first.
+- [ ] The M5 conds with no driver on main: `CUR_CLIMATE`, `PLAYER_ENTER_REGION`,
+  `AVATAR_CAN_CHANGE_ELEMENT`, `AVATAR_ELEMENT_EQUAL`, `AVATAR_ELEMENT_NOT_EQUAL`.
 - [x] `content.rs` `apply_update` and `refresh`: rule tests, then code.
 - [ ] Content groups, test-first, in usage order: talk and Lua and plot; quest state and vars;
   scene and region; items; gadgets, triggers and groups; time.
@@ -1004,7 +1013,7 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
 - [ ] 032: register executors for the new intents (`SetGameTime`, `LockGameTime` and
   `LockWeather` mapping `QuestLock` to 039's `TimeLock`, `SetAranaraCollection`,
   `SetActivityCondState`); routes for each `QuestTrigger` variant.
-- [ ] Run `quest-report` against the built pack and record the counts in this plan's catalog.
+- [x] Run `quest-report` against the built pack and record the counts in this plan's catalog.
 - [ ] Recover the post-3.4 types in the work list order: for each, record the evidence in its
   catalog row, write its test, add the `Recovered` entry and its in-game item; list in this plan
   every type found ambiguous, with why.
@@ -1673,3 +1682,22 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
     70061 x2, test main 800). `ITEM_NUM_LESS`: 1 use (test main 800).
   - `PRESENT_AT_SPECIFIC_SCENE` cond (132): 2 uses, both talk begin conds.
   - The 75024 in-game check now starts from 7502401, since 7502411 is only accepted after 7502410.
+- [11-20-2026] (17:55:00) Design on `feat/player-quest-watcher-tooling`, official 3.4
+  `onLuaNotifyQuest` and `checkCond`: `trigger::lua_notify` parses the key as a `u32` (official
+  `strToNum`; a key such as `Q1000303` leaves the param 0), holds it on the player as the runtime
+  component `cond::LuaNotifyParam` while it pushes the content update and runs the
+  `LUA_NOTIFY` accept checks, then drops it (official `setLuaNotifyQuestParam(0)`). The cond
+  (`cond.rs`, `Official`) holds when `params[0]` equals the held param, 0 when none is held;
+  no params is false. Tests: `cond.rs` `lua_notify_cond_matches_the_raised_key`; `trigger.rs`
+  `a_lua_notify_accepts_quests_waiting_on_its_number_only_while_raised`. The catalog counts are
+  refreshed by running `quest-report` over the 7.2 pack once the branch builds.
+- [11-20-2026] (18:14:00) Built as designed on `feat/player-quest-watcher-tooling`, each test
+  seen failing on a `todo!()` stub first: the `LUA_NOTIFY` cond (`Official`, moved from
+  `M5_CONDS_WAITING` to `M5_CONDS`), `cond::LuaNotifyParam`, and `trigger::lua_notify` holding the
+  key as a number around the `LUA_NOTIFY` accept checks; the test pack gains main 920, accepted
+  by key `42`. No in-game check: no 7.2 accept uses the cond and its 3 talk uses are checked by
+  the client. `quest-report` over the 7.2 pack is unchanged by the cond (102 startable, 778
+  blocked by an unsupported type); the catalog records the full counts.
+- [11-20-2026] (19:19:46) Review fixes on `feat/player-quest-watcher-tooling`: the `LUA_NOTIFY`
+  cond row reads the numeric `param[0]`, and the selection rule points to the measured blocking
+  order instead of the research counts.

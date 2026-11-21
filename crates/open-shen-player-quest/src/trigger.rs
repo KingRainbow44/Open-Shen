@@ -9,6 +9,7 @@ use open_shen_types::{
     SkillId,
 };
 
+use crate::cond::LuaNotifyParam;
 use crate::content::{ContentEvent, ItemChange};
 use crate::gate::Gate;
 use crate::lifecycle;
@@ -144,9 +145,16 @@ fn record_settle(world: &mut World, player: Entity, dungeon: DungeonId, settle: 
     }
 }
 
-/// Official `onLuaNotifyQuest`, the content half: `LUA_NOTIFY` contents whose key is `key`.
+/// Official `onLuaNotifyQuest`: contents match the key, accept conds the key read as a number.
 pub fn lua_notify(world: &mut World, player: Entity, key: &str) {
+    if let Ok(param) = key.parse() {
+        world.entity_mut(player).insert(LuaNotifyParam(param));
+    }
+
     update(world, player, ContentEvent::LuaNotify { key: key.into() });
+    accept_by_cond(world, player, QuestCondType::LuaNotify, None);
+
+    world.entity_mut(player).remove::<LuaNotifyParam>();
 }
 
 pub(crate) fn update(world: &mut World, player: Entity, event: ContentEvent) {
@@ -257,10 +265,11 @@ mod tests {
     use super::*;
     use crate::api::state;
     use crate::cond::CONDS;
+    use crate::cond::LuaNotifyParam;
     use crate::handler::Handlers;
     use crate::reads::WorldReads;
     use crate::state::QuestState;
-    use crate::testing::{HISTORY_QUEST, Harness, MATERIAL, PRESENT_QUEST, TAG_QUEST};
+    use crate::testing::{HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, TAG_QUEST};
 
     fn with_built_conds() -> Harness {
         let mut harness = Harness::new();
@@ -315,6 +324,31 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, PRESENT_QUEST),
             QuestState::Unfinished
+        );
+    }
+
+    #[test]
+    fn a_lua_notify_accepts_quests_waiting_on_its_number_only_while_raised() {
+        let mut harness = with_built_conds();
+
+        for key in ["41", "Q42", ""] {
+            lua_notify(&mut harness.world, harness.player, key);
+            harness.settle();
+        }
+        assert!(harness.book().quest(LUA_QUEST).is_none());
+
+        lua_notify(&mut harness.world, harness.player, "42");
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, LUA_QUEST),
+            QuestState::Unfinished
+        );
+        assert!(
+            harness
+                .world
+                .get::<LuaNotifyParam>(harness.player)
+                .is_none()
         );
     }
 

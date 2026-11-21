@@ -13,6 +13,7 @@ open-shen-proto = { workspace = true }
 open-shen-protobuf = { workspace = true }
 open-shen-resources = { workspace = true }
 open-shen-types = { workspace = true }
+serde_json = { workspace = true }
 tracing = { workspace = true }
 
 [build-dependencies]
