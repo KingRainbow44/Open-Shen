@@ -1313,4 +1313,5 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   - Tests, seen failing first (the no-row case passes unbuilt): `tribal.rs`'s four, against a
     made-up chapter 9005 with row 1. The in-game check is on `tribal.rs`'s index entry.
 - [11-21-2026] (18:30:00) The tribal chapter Open question now keeps only `NOT_OPEN`, `LOCK` and
-  `start_time`; the `chapter.rs` check points at `tribal.rs`, which carries the Tribal Chronicles check.
+  `start_time`; the `chapter.rs` check points at `tribal.rs`, which carries the Tribal Chronicles
+  check.
