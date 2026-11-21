@@ -10,6 +10,7 @@ use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
 use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
+use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     ActivityCondItem, ActivityCondRow, ActivityTables, ActivityWatcherRow, AvatarTables,
     DropTables, ItemTables, LogicType, MaterialRow, NewActivityCondType, NewActivityRow,
@@ -350,10 +351,11 @@ impl Harness {
     }
 
     pub(crate) fn claim_watcher(&mut self, activity: u32, watcher: u32) -> Result<(), Retcode> {
-        let player = self.player;
-        let claimed = take_watcher_reward(&mut self.world, player, ActivityId(activity), watcher);
+        let (player, activity) = (self.player, ActivityId(activity));
+        let reason = ActionReasonType::ACTIVITY_WATCHER;
+        let claimed = take_watcher_reward(&mut self.world, player, activity, watcher, reason);
         self.settle();
-        claimed
+        claimed.map(drop)
     }
 
     /// Moves every watcher whose first param is empty or `param` by one.

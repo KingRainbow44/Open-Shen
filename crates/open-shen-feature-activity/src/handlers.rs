@@ -1,13 +1,18 @@
 //! The base activity requests and the login burst.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActivityBannerClearReq, ActivityBannerClearRsp, ActivityPlayOpenAnimNotify,
+    ActionReasonType, ActivityBannerClearReq, ActivityBannerClearRsp, ActivityPlayOpenAnimNotify,
     ActivityScheduleInfoNotify, ActivitySelectAvatarCardReq, ActivitySelectAvatarCardRsp,
-    ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardReq,
-    ActivityTakeWatcherRewardRsp, GetActivityInfoReq, GetActivityInfoRsp,
+    ActivityTakeScoreRewardReq, ActivityTakeScoreRewardRsp, ActivityTakeWatcherRewardBatchReq,
+    ActivityTakeWatcherRewardBatchRsp, ActivityTakeWatcherRewardReq, ActivityTakeWatcherRewardRsp,
+    GetActivityInfoReq, GetActivityInfoRsp, ItemParam,
 };
-use open_shen_types::Retcode;
+use open_shen_resources::ResourcePack;
+use open_shen_types::{ItemCount, Retcode};
+use tracing::debug;
 
 use crate::calendar::ActivityCalendar;
 use crate::ids::ActivityId;
@@ -51,7 +56,8 @@ pub(crate) fn on_take_watcher_reward(
     req: ActivityTakeWatcherRewardReq,
 ) -> ActivityTakeWatcherRewardRsp {
     let activity = ActivityId(req.activity_id);
-    let taken = take_watcher_reward(world, ctx.player, activity, req.watcher_id);
+    let reason = ActionReasonType::ACTIVITY_WATCHER;
+    let taken = take_watcher_reward(world, ctx.player, activity, req.watcher_id, reason);
 
     ActivityTakeWatcherRewardRsp {
         activity_id: req.activity_id,
@@ -59,6 +65,69 @@ pub(crate) fn on_take_watcher_reward(
         retcode: taken.err().unwrap_or(Retcode::SUCC).0,
         ..ActivityTakeWatcherRewardRsp::default()
     }
+}
+
+/// Official `onActivityTakeWatcherRewardBatchReq`: claims what it can; an empty list fails.
+pub(crate) fn on_take_watcher_reward_batch(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: ActivityTakeWatcherRewardBatchReq,
+) -> ActivityTakeWatcherRewardBatchRsp {
+    let activity = ActivityId(req.activity_id);
+    let mut rsp = ActivityTakeWatcherRewardBatchRsp {
+        activity_id: req.activity_id,
+        ..ActivityTakeWatcherRewardBatchRsp::default()
+    };
+    if open_record(world, ctx.player, activity).is_none() {
+        rsp.retcode = Retcode::ACTIVITY_CLOSE.0;
+        return rsp;
+    }
+
+    let reason = ActionReasonType::ACTIVITY_WATCHER_BATCH;
+    let mut items = Vec::new();
+    for &watcher_id in &req.watcher_id_list {
+        match take_watcher_reward(world, ctx.player, activity, watcher_id, reason) {
+            Ok(granted) => {
+                rsp.watcher_id_list.push(watcher_id);
+                items.extend(granted);
+            }
+            Err(retcode) => debug!("batch claim of watcher {watcher_id} refused: {retcode:?}"),
+        }
+    }
+
+    let data = world.resource::<GameData>().0.clone();
+    rsp.item_list = merged(&data, &items);
+    rsp.retcode = if req.watcher_id_list.is_empty() {
+        Retcode::FAIL.0
+    } else {
+        Retcode::SUCC.0
+    };
+
+    rsp
+}
+
+/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
+    let param = |item_id, count| ItemParam {
+        item_id,
+        count,
+        ..ItemParam::default()
+    };
+    let mut params = Vec::new();
+    let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
+    for line in items {
+        if data.item().materials.contains(line.item) {
+            let count = materials.entry(line.item.0).or_default();
+            *count = count.saturating_add(line.count);
+        } else {
+            params.push(param(line.item.0, line.count));
+        }
+    }
+    for (item, count) in materials {
+        params.push(param(item, count));
+    }
+
+    params
 }
 
 pub(crate) fn on_take_score_reward(
@@ -168,6 +237,45 @@ mod tests {
         assert_eq!((info[0].activity_id, info[0].activity_type), (BANNER, 2100));
         assert!(!info[0].is_starting && !info[0].is_finished);
         assert_eq!(info[0].watcher_info_list.len(), 2);
+    }
+
+    #[test]
+    fn a_batch_claim_takes_the_finished_watchers_and_lists_their_items() {
+        let mut harness = Harness::open(BANNER);
+        harness.progress(0);
+        let req = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            watcher_id_list: vec![WATCHER, AUTO_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let rsp: ActivityTakeWatcherRewardBatchRsp = harness.request(req.into());
+
+        assert_eq!((rsp.retcode, rsp.activity_id), (Retcode::SUCC.0, BANNER));
+        assert_eq!(rsp.watcher_id_list, [WATCHER]);
+        let items: Vec<(u32, u32)> = rsp.item_list.iter().map(|p| (p.item_id, p.count)).collect();
+        assert_eq!(items, [(GEM.0, 10)]);
+        assert_eq!(harness.count(GEM), 10);
+    }
+
+    #[test]
+    fn a_batch_claim_of_a_closed_activity_or_no_watcher_fails() {
+        let mut harness = Harness::open(BANNER);
+        let closed = ActivityTakeWatcherRewardBatchReq {
+            activity_id: OTHER,
+            watcher_id_list: vec![OTHER_WATCHER],
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+        let empty = ActivityTakeWatcherRewardBatchReq {
+            activity_id: BANNER,
+            ..ActivityTakeWatcherRewardBatchReq::default()
+        };
+
+        let closed: ActivityTakeWatcherRewardBatchRsp = harness.request(closed.into());
+        let empty: ActivityTakeWatcherRewardBatchRsp = harness.request(empty.into());
+
+        assert_eq!(closed.retcode, Retcode::ACTIVITY_CLOSE.0);
+        assert_eq!(empty.retcode, Retcode::FAIL.0);
     }
 
     #[test]

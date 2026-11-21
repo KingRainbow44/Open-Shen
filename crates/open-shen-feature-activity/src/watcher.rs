@@ -7,7 +7,7 @@ use open_shen_player_watcher::{
 };
 use open_shen_proto::game::{ActionReasonType, ActivityUpdateWatcherNotify, ActivityWatcherInfo};
 use open_shen_resources::reward;
-use open_shen_types::Retcode;
+use open_shen_types::{ItemCount, Retcode};
 use tracing::{debug, warn};
 
 use crate::cond::update_conds;
@@ -43,7 +43,8 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
         .get(id)
         .is_some_and(|row| row.is_auto_grant);
     if auto && event.status == WatcherStatus::Finished {
-        if let Err(retcode) = take_watcher_reward(world, player, activity, id) {
+        let reason = ActionReasonType::ACTIVITY_WATCHER;
+        if let Err(retcode) = take_watcher_reward(world, player, activity, id, reason) {
             debug!("auto-grant watcher {id} not claimed: {retcode:?}");
         }
         return;
@@ -57,7 +58,8 @@ pub(crate) fn take_watcher_reward(
     player: Entity,
     activity: ActivityId,
     watcher_id: u32,
-) -> Result<(), Retcode> {
+    reason: ActionReasonType,
+) -> Result<Vec<ItemCount>, Retcode> {
     let record = world
         .get::<Activities>(player)
         .and_then(|all| all.get(activity));
@@ -87,8 +89,7 @@ pub(crate) fn take_watcher_reward(
         warn!("activity watcher {watcher_id} claimed without its reward: {error}");
         Vec::new()
     });
-    let reason = ActionReason::new(ActionReasonType::ACTIVITY_WATCHER);
-    item::grant(world, player, &items, reason);
+    item::grant(world, player, &items, ActionReason::new(reason));
     if let Some(mut activities) = world.get_mut::<Activities>(player)
         && let Some(record) = activities.records.get_mut(&activity)
     {
@@ -97,7 +98,7 @@ pub(crate) fn take_watcher_reward(
     send_watcher(world, player, activity, watcher_id);
     update_conds(world, player);
 
-    Ok(())
+    Ok(items)
 }
 
 pub(crate) fn watcher_info(

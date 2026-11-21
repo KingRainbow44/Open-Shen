@@ -5,7 +5,6 @@ use std::sync::Mutex;
 
 use open_shen_ecs::prelude::*;
 use open_shen_proto::game::{
-    ActivityTakeWatcherRewardBatchReq, ActivityTakeWatcherRewardBatchRsp,
     AkaFesRhythmFinishPlayReq, AkaFesRhythmFinishPlayRsp, BartenderCancelOrderReq,
     BartenderCancelOrderRsp, BartenderCompleteOrderReq, BartenderCompleteOrderRsp,
     BartenderGetFormulaReq, BartenderGetFormulaRsp, BlessingAcceptGivePicReq,
@@ -75,7 +74,6 @@ macro_rules! activity_stubs {
 
 // Every command pair of the base schema's `cmd_activity.proto` the base handlers leave over.
 activity_stubs! {
-    ActivityTakeWatcherRewardBatchReq => ActivityTakeWatcherRewardBatchRsp,
     AkaFesRhythmFinishPlayReq => AkaFesRhythmFinishPlayRsp,
     BartenderCancelOrderReq => BartenderCancelOrderRsp,
     BartenderCompleteOrderReq => BartenderCompleteOrderRsp,
@@ -149,10 +147,11 @@ mod tests {
     use crate::testing::*;
 
     const SCHEMA: &str = include_str!("../../open-shen-proto/base/proto/cmd_activity.proto");
-    const HANDLED: [&str; 5] = [
+    const HANDLED: [&str; 6] = [
         "ActivityBannerClearReq",
         "ActivitySelectAvatarCardReq",
         "ActivityTakeScoreRewardReq",
+        "ActivityTakeWatcherRewardBatchReq",
         "ActivityTakeWatcherRewardReq",
         "GetActivityInfoReq",
     ];

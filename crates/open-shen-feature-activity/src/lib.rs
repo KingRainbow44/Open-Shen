@@ -58,6 +58,7 @@ fn build(r: &mut Registrar) {
     r.on_event(watcher::on_progressed);
     r.on_request(handlers::on_get_activity_info);
     r.on_request(handlers::on_take_watcher_reward);
+    r.on_request(handlers::on_take_watcher_reward_batch);
     r.on_request(handlers::on_take_score_reward);
     r.on_request(handlers::on_banner_clear);
     r.on_request(handlers::on_select_avatar_card);

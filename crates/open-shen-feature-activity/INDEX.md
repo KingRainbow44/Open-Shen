@@ -29,8 +29,9 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/event.rs`: `ActivityStarted`, `ActivitySettled`, `ActivityCondChanged` and
   `ActivityPlaySettled`.
 - `src/handlers.rs`: The login `ActivityScheduleInfoNotify` (rank 2300), `GetActivityInfoReq`,
-  `ActivityTakeWatcherRewardReq`, `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`,
-  `ActivitySelectAvatarCardReq` and the client's `ActivityPlayOpenAnimNotify`.
+  `ActivityTakeWatcherRewardReq`, `ActivityTakeWatcherRewardBatchReq`,
+  `ActivityTakeScoreRewardReq`, `ActivityBannerClearReq`, `ActivitySelectAvatarCardReq` and the
+  client's `ActivityPlayOpenAnimNotify`.
   - [ ] **In-game:** schedule one `GENERAL_BANNER` activity open now and log in; the events menu
     lists it with its begin and end dates and opens without hanging.
 - `src/ids.rs`: `ActivityId`, `ActivityScheduleId` and `ActivityCondId`.
