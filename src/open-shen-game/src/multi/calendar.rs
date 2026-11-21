@@ -5,7 +5,10 @@ use std::time::Duration;
 
 use open_shen_common::proto::CalendarEntryBin;
 use open_shen_ecs::prelude::{Resource, World};
+#[cfg(feature = "feature-gacha")]
 use open_shen_feature_gacha::{BannerWindows, RawBannerEntry, apply_banner_windows};
+#[cfg(feature = "feature-shop")]
+use open_shen_feature_shop::{BattlePassWindows, RawSeasonEntry, apply_battle_pass_windows};
 use open_shen_transport::catalogue::multi;
 use open_shen_transport::multi::PartitionMap;
 use open_shen_transport::proto::{GetGlobalActivityReq, GetGlobalActivityRsp};
@@ -17,8 +20,11 @@ use tracing::{debug, warn};
 use super::ServerCalls;
 use crate::runtime::defer;
 
-/// Multi's `CalendarKind::GachaBanner` code; a test pins it to multi's enum.
+/// Multi's `CalendarKind` codes; a test pins them to multi's enum.
+#[cfg(feature = "feature-gacha")]
 const GACHA_BANNER_KIND: u32 = 2;
+#[cfg(feature = "feature-shop")]
+const BATTLE_PASS_SEASON_KIND: u32 = 3;
 
 const RETRY_PAUSE: Duration = Duration::from_secs(1);
 const RETRY_PAUSE_CAP: Duration = Duration::from_secs(60);
@@ -31,27 +37,51 @@ struct CalendarFetch(CancellationToken);
 #[derive(Clone, Debug)]
 pub(crate) struct Calendar {
     pub(crate) revision: u64,
+    #[cfg(feature = "feature-gacha")]
     pub(crate) banners: Vec<RawBannerEntry>,
+    #[cfg(feature = "feature-shop")]
+    pub(crate) seasons: Vec<RawSeasonEntry>,
 }
 
-/// Picks out the `GachaBanner` entries as feature-gacha reads them; other kinds are dropped.
+/// Picks out each built-in owner's kind as that feature reads it; other kinds are dropped.
 pub(crate) fn split(rsp: GetGlobalActivityRsp) -> Calendar {
-    let mut banners = Vec::new();
+    let mut calendar = Calendar {
+        revision: rsp.revision,
+        #[cfg(feature = "feature-gacha")]
+        banners: Vec::new(),
+        #[cfg(feature = "feature-shop")]
+        seasons: Vec::new(),
+    };
     for entry in rsp.entries {
-        if entry.kind == GACHA_BANNER_KIND {
-            banners.push(raw_banner(entry));
+        match entry.kind {
+            #[cfg(feature = "feature-gacha")]
+            GACHA_BANNER_KIND => calendar.banners.push(raw_banner(entry)),
+            #[cfg(feature = "feature-shop")]
+            BATTLE_PASS_SEASON_KIND => calendar.seasons.push(raw_season(entry)),
+            _ => {}
         }
     }
 
-    Calendar {
-        revision: rsp.revision,
-        banners,
-    }
+    calendar
 }
 
+#[cfg(feature = "feature-gacha")]
 fn raw_banner(entry: CalendarEntryBin) -> RawBannerEntry {
     let conditions = entry.conditions.into_iter();
     RawBannerEntry {
+        id: entry.id,
+        ref_id: entry.ref_id,
+        begin: UnixMillis(entry.begin_ms),
+        end: UnixMillis(entry.end_ms),
+        conditions: conditions.map(|cond| (cond.kind, cond.params)).collect(),
+        payload: entry.payload,
+    }
+}
+
+#[cfg(feature = "feature-shop")]
+fn raw_season(entry: CalendarEntryBin) -> RawSeasonEntry {
+    let conditions = entry.conditions.into_iter();
+    RawSeasonEntry {
         id: entry.id,
         ref_id: entry.ref_id,
         begin: UnixMillis(entry.begin_ms),
@@ -74,10 +104,15 @@ pub(crate) async fn fetch(broker: &Broker, context: &Context) -> Result<Calendar
     Ok(split(rsp))
 }
 
-/// A world without feature-gacha's plugin holds no `BannerWindows` and skips the banners.
+/// A world without an owner's plugin holds none of its windows and skips that kind.
 pub(crate) fn apply(world: &mut World, calendar: Calendar) {
+    #[cfg(feature = "feature-gacha")]
     if world.contains_resource::<BannerWindows>() {
         apply_banner_windows(world, calendar.revision, calendar.banners);
+    }
+    #[cfg(feature = "feature-shop")]
+    if world.contains_resource::<BattlePassWindows>() {
+        apply_battle_pass_windows(world, calendar.revision, calendar.seasons);
     }
 }
 
@@ -152,6 +187,7 @@ pub(crate) fn refresh(world: &mut World) {
 mod tests {
     use std::future::pending;
 
+    #[cfg(feature = "feature-gacha")]
     use open_shen_common::proto::EntryConditionBin;
     use open_shen_transport::{Delivery, QueueGroup, Request, Service, ServiceKind};
     use tokio::time::Instant;
@@ -190,6 +226,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "feature-gacha")]
     #[test]
     fn the_game_glue_hands_each_calendar_kind_to_its_owner() {
         let mut banner = entry(GACHA_BANNER_KIND, 7);
@@ -219,11 +256,39 @@ mod tests {
         assert_eq!(calendar.banners, [expected]);
     }
 
+    #[cfg(feature = "feature-gacha")]
     #[test]
     fn the_banner_kind_matches_multi_s_calendar_kind() {
         let multi = include_str!("../../../open-shen-multi/src/activity/calendar.rs");
 
         assert!(multi.contains(&format!("GachaBanner = {GACHA_BANNER_KIND},")));
+    }
+
+    #[cfg(feature = "feature-shop")]
+    #[test]
+    fn the_season_kind_matches_multi_s_calendar_kind() {
+        let multi = include_str!("../../../open-shen-multi/src/activity/calendar.rs");
+
+        assert!(multi.contains(&format!("BattlePassSeason = {BATTLE_PASS_SEASON_KIND},")));
+    }
+
+    #[cfg(feature = "feature-shop")]
+    #[test]
+    fn battle_pass_season_entries_go_to_the_shop() {
+        let rsp = GetGlobalActivityRsp {
+            revision: 4,
+            entries: vec![entry(1, 5), entry(BATTLE_PASS_SEASON_KIND, 9)],
+            ..GetGlobalActivityRsp::default()
+        };
+
+        let calendar = split(rsp);
+
+        let seasons: Vec<_> = calendar
+            .seasons
+            .iter()
+            .map(|season| (season.id, season.ref_id))
+            .collect();
+        assert_eq!(seasons, [(9, 1009)]);
     }
 
     #[tokio::test(start_paused = true)]

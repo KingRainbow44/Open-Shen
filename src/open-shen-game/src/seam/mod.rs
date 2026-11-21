@@ -21,6 +21,8 @@ mod quest_exec;
 mod revive;
 mod routes;
 mod scene;
+#[cfg(feature = "feature-shop")]
+mod shop;
 mod team;
 // No caller yet: the equip, item and interact handlers move onto it in a later change.
 #[cfg_attr(not(test), expect(dead_code))]
@@ -89,6 +91,10 @@ fn build(r: &mut Registrar) {
     #[cfg(feature = "feature-gacha")]
     if r.has(open_shen_feature_gacha::PLUGIN.name) {
         gacha::register(r);
+    }
+    #[cfg(feature = "feature-shop")]
+    if r.has(open_shen_feature_shop::PLUGIN.name) {
+        shop::register(r);
     }
     #[cfg(feature = "feature-social")]
     if r.has(open_shen_feature_social::PLUGIN.name) {
@@ -199,6 +205,8 @@ mod tests {
             "feature-gacha",
             #[cfg(feature = "feature-mail")]
             "feature-mail",
+            #[cfg(feature = "feature-shop")]
+            "feature-shop",
             #[cfg(feature = "feature-social")]
             "feature-social",
             #[cfg(feature = "feature-tower")]
