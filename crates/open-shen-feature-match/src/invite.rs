@@ -48,6 +48,12 @@ impl InviteFlow {
         Ok(self.outcome())
     }
 
+    /// A guest leaving refuses, whatever it answered before (agent); `None` for no guest.
+    pub fn leave(&mut self, guest: Uid) -> Option<InviteOutcome> {
+        *self.guests.get_mut(&guest)? = Some(MatchReply::Refuse);
+        Some(self.outcome())
+    }
+
     pub fn expire(&self) -> InviteOutcome {
         match self.outcome() {
             InviteOutcome::Pending => InviteOutcome::TimedOut,
@@ -129,7 +135,7 @@ fn on_deadline(world: &mut World, fired: Fired) {
     settle(world, fired.owner, outcome);
 }
 
-/// A guest leaving the world counts as its refusal (agent).
+/// A guest leaving the world refuses its open invite.
 pub(crate) fn on_guest_left(world: &mut World, host: Uid, guest: Uid) {
     let Some(owner) = owner_of(world, Some(host)) else {
         return;
@@ -137,7 +143,7 @@ pub(crate) fn on_guest_left(world: &mut World, host: Uid, guest: Uid) {
     let mut invite = world
         .get_mut::<ActiveInvite>(owner)
         .expect("owner_of found the invite");
-    let Ok(outcome) = invite.flow.reply(guest, MatchReply::Refuse) else {
+    let Some(outcome) = invite.flow.leave(guest) else {
         return;
     };
 
@@ -199,6 +205,16 @@ mod tests {
 
         assert_eq!(flow.reply(OWNER, MatchReply::Agree), Err(Retcode::FAIL));
         assert_eq!(flow.reply(FIRST, MatchReply::Refuse), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_guest_leaving_after_agreeing_turns_its_answer_into_a_refusal() {
+        let mut flow = flow();
+        flow.reply(FIRST, MatchReply::Agree).unwrap();
+        flow.reply(SECOND, MatchReply::Agree).unwrap();
+
+        assert_eq!(flow.leave(FIRST), Some(InviteOutcome::Refused(FIRST)));
+        assert_eq!(flow.leave(OWNER), None);
     }
 
     #[test]

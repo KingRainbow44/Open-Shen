@@ -286,10 +286,15 @@ fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFl
     invite::settle(world, owner, outcome);
 }
 
+/// The guests still in this world join the host; one who left since its answer is left out.
 fn run_exec(world: &mut World, draft_id: u32, host: Uid, guests: Vec<Uid>) {
     let Some(row) = row(world, draft_id) else {
         return;
     };
+    let index = world.resource::<PlayerIndex>();
+    let guests = guests
+        .into_iter()
+        .filter(|&guest| index.get(guest).is_some());
     let exec = RunDraftExec {
         host,
         draft_id,
@@ -534,6 +539,16 @@ mod tests {
         let drafts = harness.captured().drafts;
         assert_eq!(drafts[0].players, [HOST, GUEST]);
         assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_draft_exec_leaves_out_a_player_no_longer_in_the_world() {
+        let mut harness = Harness::host_with_guest();
+
+        run_exec(&mut harness.world, GALLERY_DRAFT, HOST, vec![GUEST, OTHER]);
+        harness.settle();
+
+        assert_eq!(harness.captured().drafts[0].players, [HOST, GUEST]);
     }
 
     #[test]
