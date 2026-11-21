@@ -33,7 +33,8 @@ the avatar save part and the avatar login notifies.
     granted.
 - `fashion.rs`: `CostumeId`, `unlock_costume` (official `addCostume`: `AvatarGainCostumeNotify`,
   the 7.2 `ByCostume` pictures), the `isDefaultUnlock` costumes unlocked the same way at each
-  login, `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
+  login (a fresh login drops their notify; the burst's `owned_costume_list` carries them),
+  `check_change_costume` and `change_costume` with the `AvatarChangeCostumeReq` handler
   (official `avatarChangeCostume` retcodes, 0 the default outfit, the head image following), the
   owned and worn costume readers.
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
