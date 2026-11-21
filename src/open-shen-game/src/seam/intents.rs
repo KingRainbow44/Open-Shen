@@ -164,7 +164,8 @@ mod tests {
 
     use open_shen_ecs::prelude::*;
     use open_shen_player_core::basic::audit::ContentAudit;
-    use open_shen_types::{AvatarId, Uid, UnixMillis};
+    use open_shen_types::{AvatarId, FightProp, Uid, UnixMillis};
+    use open_shen_world_combat::{FightProps, Life, refresh, set_hp_ratio};
 
     use super::*;
     use crate::builder::BuildError;
@@ -235,20 +236,51 @@ mod tests {
         assert_eq!(request.other_pending, "");
     }
 
+    /// A guid's entity alive at half of 1000 HP, so a heal that lands shows.
+    fn wounded(world: &mut World, player: Entity, guid: Guid) -> Entity {
+        let entity = spawn_object(world, player, guid).unwrap();
+        world.entity_mut(entity).insert(PropSources::default());
+
+        let mut sources = world.get_mut::<PropSources>(entity).unwrap();
+        let base = PropMap(vec![(FightProp::BaseHp, 1000.0)]);
+        PropSources::set(&mut sources, PropSource::Base, base);
+
+        let mut props = FightProps::default();
+        refresh(&mut props, world.get::<PropSources>(entity).unwrap());
+        world.entity_mut(entity).insert((props, Life::ALIVE));
+        set_hp_ratio(world, entity, 0.5);
+
+        entity
+    }
+
+    fn cur_hp(world: &World, entity: Entity) -> f32 {
+        world.get::<FightProps>(entity).unwrap().cur_hp()
+    }
+
     #[test]
     fn an_intent_for_an_unknown_guid_is_dropped() {
         let mut world = world_with_player(AuditState::Waiting);
         world.init_resource::<GuidIndex>();
+        world.init_resource::<Outbox>();
+        world.init_resource::<SignalQueue>();
         let player = world.resource::<PlayerIndex>().get(UID).unwrap();
-        let avatar = spawn_object(&mut world, player, Guid::new(UID, 1)).unwrap();
+        let avatar = wounded(&mut world, player, Guid::new(UID, 1));
         world.entity_mut(avatar).insert(Avatar {
             avatar_id: AvatarId(10000007),
         });
-        spawn_object(&mut world, player, Guid::new(UID, 2)).unwrap();
+        let weapon = wounded(&mut world, player, Guid::new(UID, 2));
+        let heal_of = |guid| HealAvatar {
+            avatar: guid,
+            amount: HealAmount::Flat(100.0),
+        };
 
-        assert_eq!(avatar_of(&world, Guid::new(UID, 1)), Some(avatar));
-        assert_eq!(avatar_of(&world, Guid::new(UID, 2)), None);
-        assert_eq!(avatar_of(&world, Guid::new(UID, 3)), None);
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 2)));
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 3)));
+        assert_eq!(cur_hp(&world, weapon), 500.0);
+        assert_eq!(cur_hp(&world, avatar), 500.0);
+
+        heal_avatar(&mut world, heal_of(Guid::new(UID, 1)));
+        assert_eq!(cur_hp(&world, avatar), 600.0);
     }
 
     /// `None` when the stock registry runs `I` through exactly one executor.
