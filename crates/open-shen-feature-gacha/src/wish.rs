@@ -288,6 +288,7 @@ mod tests {
     use open_shen_proto::game::AvatarAddNotify;
 
     use super::*;
+    use crate::banner::apply_banner_windows;
     use crate::testing::*;
 
     fn wish(harness: &mut Harness, times: u32) -> DoGachaRsp {
@@ -374,6 +375,23 @@ mod tests {
 
         assert_eq!(rsp.retcode, Retcode::GACHA_INVALID_TIMES.0);
         assert_eq!(harness.count(FATE), 1);
+    }
+
+    #[test]
+    fn alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule() {
+        let mut harness = Harness::new(CHARACTER);
+        let entries = [entry(SCHEDULE, CHARACTER), entry(11, SPECIAL)];
+        apply_banner_windows(&mut harness.world, 2, entries);
+        harness.give(FATE, 3);
+
+        for (schedule, gacha_type) in [(SCHEDULE, 301), (11, 400), (SCHEDULE, 301)] {
+            assert_eq!(pull(&mut harness, schedule, gacha_type, 1).retcode, 0);
+        }
+
+        let record = &harness.state().records[&PityKey(GachaType::ActivityAvatar)];
+        assert_eq!(record.schedule_id, SCHEDULE);
+        assert_eq!(record.pity.guarantees[&FIVE_STAR_RULE], 3);
+        assert_eq!(record.schedule_total, 3);
     }
 
     #[test]

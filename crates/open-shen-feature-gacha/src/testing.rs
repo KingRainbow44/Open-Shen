@@ -12,9 +12,10 @@ use open_shen_proto::Packet;
 use open_shen_proto::game::ActionReasonType;
 use open_shen_resources::{
     AvatarRow, AvatarSkillDepotRow, AvatarTables, AvatarTalentRow, ConstValueRow, ConstValues,
-    GachaBannerRow, GachaItemType, GachaPoolRow, GachaProbRow, GachaProbRuleRow, GachaRadianceRow,
-    GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, ItemTables, MaterialRow, MultiTable,
-    QualityType, ResourcePack, Table, TokenOutcome, WeaponRow, WeaponTables,
+    GachaBannerRow, GachaGuaranteeRow, GachaItemType, GachaPoolRow, GachaProbRow, GachaProbRuleRow,
+    GachaRadianceRow, GachaTables, GachaTokenDropRow, GachaType, GachaUpRow, GuaranteeKind,
+    GuaranteeReset, ItemTables, MaterialRow, MultiTable, QualityType, ResourcePack, Table,
+    TokenOutcome, WeaponRow, WeaponTables,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, ItemCount, ItemId, ItemType, SkillDepotId, Uid, UnixMillis,
@@ -56,6 +57,8 @@ pub(crate) const CHARACTER: u32 = 1001;
 /// Character event wish-2, sharing `CHARACTER`'s pity and guarantee rule.
 pub(crate) const SPECIAL: u32 = 1002;
 pub(crate) const NEWBIE: u32 = 1004;
+/// The five-star guarantee rule of `CHARACTER` and `SPECIAL`, reset on a schedule change.
+pub(crate) const FIVE_STAR_RULE: u32 = 1;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
 /// Always the promotional five-star, won.
@@ -203,6 +206,13 @@ fn gacha_tables() -> GachaTables {
         ],
         display_up4: vec![FOUR_UP],
         display_up5: vec![PROMO],
+        guarantees: vec![GachaGuaranteeRow {
+            id: FIVE_STAR_RULE,
+            kind: GuaranteeKind::NCount,
+            count: 90,
+            rarity: Rarity::S5,
+            reset: GuaranteeReset::ScheduleChange,
+        }],
         ..banner(CHARACTER, GachaType::ActivityAvatar, 1, 1)
     };
     let special = GachaBannerRow {

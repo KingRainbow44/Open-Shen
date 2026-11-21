@@ -10,7 +10,7 @@ use open_shen_types::{ItemId, Retcode, UnixMillis};
 use crate::banner::{Banner, BannerCond, BannerSet, BannerWindows};
 use crate::roll::Wish;
 use crate::state::{GachaRecord, GachaState};
-use crate::types::{PityKey, Rarity};
+use crate::types::{GachaType, PityKey, Rarity};
 
 /// Banners open at `now` whose conditions hold for `player`, by sort id.
 pub(crate) fn open_for<'a>(
@@ -58,11 +58,21 @@ pub(crate) fn record_for(world: &World, player: Entity, banner: &Banner) -> Gach
         .and_then(|state| state.records.get(&key))
         .cloned()
         .unwrap_or_default();
-    record.switch_schedule(
-        banner.schedule_id,
-        &banner.row.guarantees,
-        banner.gacha_type(),
-    );
+
+    let set = world.resource::<BannerSet>();
+    let windows = world.resource::<BannerWindows>();
+    let now = world.resource::<WallClock>().now();
+    let open = set.open_at(windows, now, &|_| true);
+    let owner = match banner.gacha_type() {
+        GachaType::SpecialActivityAvatar => open
+            .iter()
+            .find(|open| open.gacha_type() == GachaType::ActivityAvatar),
+        _ => Some(banner),
+    };
+    if let Some(owner) = owner {
+        let guarantees = &owner.row.guarantees;
+        record.switch_schedule(owner.schedule_id, guarantees, owner.gacha_type());
+    }
 
     let up5 = banner.up_items(Rarity::S5);
     let stale = record
