@@ -405,6 +405,12 @@ fn add_new_ability(
 
     let id = (ability.instanced_ability_id != 0)
         .then_some(InstancedAbilityId(ability.instanced_ability_id));
+    if let Some(echoed) = id.and_then(|id| held_embryo(world, entity, id, name.0, override_name)) {
+        for (key, value) in overrides {
+            echoed.overrides.set(key, value);
+        }
+        return Ok(());
+    }
     if let Some(id) = id {
         detach_ability(world, entity, id);
     }
@@ -417,6 +423,22 @@ fn add_new_ability(
     }
     attach_ability(world, entity, id);
     Ok(())
+}
+
+/// The 7.2 client echoes every embryo after init; replacing them would empty the control block.
+fn held_embryo(
+    world: &mut World,
+    entity: Entity,
+    id: InstancedAbilityId,
+    name: AbilityHash,
+    override_name: AbilityKey,
+) -> Option<&mut AbilityInstance> {
+    let abilities = world.get_mut::<Abilities>(entity)?.into_inner();
+    abilities.get_mut(id).filter(|instance| {
+        instance.origin.is_embryo()
+            && instance.config.hash == name
+            && instance.override_name == override_name
+    })
 }
 
 #[cfg(test)]
@@ -438,7 +460,8 @@ mod tests {
     use super::*;
     use crate::instance::add_ability;
     use crate::state::AbilityStates;
-    use crate::testing::{GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
+    use crate::sync::ability_control_block;
+    use crate::testing::{AVATAR_CONFIG_ABILITY, GUARDED, HEAL_BUFF, Harness, OWNER, SHIELD};
     use crate::values::GlobalValues;
 
     struct Meta {
@@ -1004,6 +1027,40 @@ mod tests {
         assert_eq!(instance.override_name, DEFAULT_OVERRIDE);
         assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
         assert_eq!(meta.instance(41).config.hash, SHIELD);
+    }
+
+    #[test]
+    fn the_client_echo_of_an_embryo_keeps_it_in_the_control_block() {
+        let mut meta = Meta::new();
+        let embryo = meta.instance(1);
+        assert_eq!(embryo.config.hash, AVATAR_CONFIG_ABILITY);
+        let mut abilities = meta
+            .harness
+            .world
+            .get_mut::<Abilities>(meta.avatar)
+            .unwrap();
+        let instance = abilities.get_mut(InstancedAbilityId(1)).unwrap();
+        instance.server_overrides.set(key_hash("Talent"), 1.0);
+
+        let echo = AbilityMetaAddAbility {
+            ability: Some(AbilityAppliedAbility {
+                ability_name: Some(named("Avatar_Test_Config")),
+                override_map: vec![scalar("Range", 2.0)],
+                instanced_ability_id: 1,
+                ..AbilityAppliedAbility::default()
+            }),
+            ..AbilityMetaAddAbility::default()
+        };
+
+        meta.run(on(0), AbilityData::AbilityMetaAddNewAbility(echo))
+            .unwrap();
+
+        let instance = meta.instance(1);
+        assert_eq!(instance.origin, embryo.origin);
+        assert_eq!(instance.server_overrides.get(key_hash("Talent")), Some(1.0));
+        assert_eq!(instance.overrides.get(key_hash("Range")), Some(2.0));
+        let block = ability_control_block(&meta.harness.world, meta.avatar);
+        assert_eq!(block.ability_embryo_list[0].ability_id, 1);
     }
 
     #[test]
