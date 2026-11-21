@@ -48,9 +48,10 @@ enum QuestAction {
   QUEST_ACTION_NONE = 0;
   QUEST_ACTION_ACCEPT = 1;
   QUEST_ACTION_FINISH = 2;
+  QUEST_ACTION_CLEAR = 3;
 }
 
-// force: accept past the startability gate
+// force: accept past the startability gate; clear: quest_id is a main quest id
 message QuestOp {
   QuestAction action = 1;
   uint32 quest_id = 2;

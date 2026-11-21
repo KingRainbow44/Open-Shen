@@ -7,7 +7,7 @@ use open_shen_player_core::item::{
 };
 use open_shen_player_core::scene_progress::{UnlockCount, open_all, unlock_all};
 use open_shen_player_quest::state::QuestState;
-use open_shen_player_quest::{Gate, QuestError, force_accept, force_finish, state};
+use open_shen_player_quest::{Gate, QuestError, clear_parent, force_accept, force_finish, state};
 use open_shen_proto::game::{
     ActionReasonType, GadgetBornType, MonsterBornType, Retcode as ProtoRetcode, VisionType,
 };
@@ -15,7 +15,9 @@ use open_shen_transport::admin::{
     AdminError, AdminOp, CustomOp, GodmodeOp, GrantItemsOp, GrantProductOp, QuestAction, QuestOp,
     SetPropOp, SpawnKind, SpawnOp, TeleportOp, admin_op,
 };
-use open_shen_types::{GadgetId, ItemCount, LifeState, MonsterId, QuestId, Retcode, SceneId, Vec3};
+use open_shen_types::{
+    GadgetId, ItemCount, LifeState, MainQuestId, MonsterId, QuestId, Retcode, SceneId, Vec3,
+};
 use open_shen_world_combat::{
     GmInvincible, HealAmount, HpReason, Life, ReviveHp, StaminaReason, change_avatar_stamina,
     change_stamina, heal, revive, set_temporary_stamina,
@@ -339,7 +341,7 @@ fn godmode(world: &mut World, player: Entity, op: &GodmodeOp) -> Result<Vec<Stri
     Ok(vec!["godmode off".to_owned()])
 }
 
-/// Official GM `QUEST ACCEPT` and `QUEST FINISH`: a finish runs the normal finish path.
+/// Official GM `QUEST ACCEPT`, `FINISH` and `CLEAR FATHER`; a finish runs the normal path.
 fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>, ExecError> {
     let quest = QuestId(op.quest_id);
     let refused = |error: QuestError| ExecError::QuestRefused(error.to_string());
@@ -360,8 +362,15 @@ fn quest(world: &mut World, player: Entity, op: &QuestOp) -> Result<Vec<String>,
             Ok(vec![format!("finished quest {quest}")])
         }
 
+        QuestAction::CLEAR => {
+            let main = MainQuestId(op.quest_id);
+            clear_parent(world, player, main)
+                .map_err(|_| ExecError::QuestRefused(format!("main quest {main} is not live")))?;
+            Ok(vec![format!("cleared main quest {main}")])
+        }
+
         _ => Err(ExecError::QuestRefused(
-            "the action is neither accept nor finish".to_owned(),
+            "the action is not accept, finish or clear".to_owned(),
         )),
     }
 }
@@ -974,7 +983,7 @@ mod tests {
         };
         assert_eq!(refused, not_live(NEXT));
         assert_eq!(unstarted, QuestState::None);
-        let unset_text = "quest refused: the action is neither accept nor finish";
+        let unset_text = "quest refused: the action is not accept, finish or clear";
         assert_eq!(unset.unwrap_err().to_string(), unset_text);
         assert_eq!(again, not_live(FIRST));
     }

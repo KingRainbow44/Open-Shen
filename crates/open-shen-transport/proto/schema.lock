@@ -1257,6 +1257,7 @@ enum QuestAction
   value 0 QUEST_ACTION_NONE
   value 1 QUEST_ACTION_ACCEPT
   value 2 QUEST_ACTION_FINISH
+  value 3 QUEST_ACTION_CLEAR
 enum ReplyStatus
   value 0 REPLY_STATUS_OK
   value 1 REPLY_STATUS_BAD_REQUEST
