@@ -125,10 +125,20 @@ unbound name.
   `Life` over the scene team), `GetPlayerVehicleType` (0, no vehicle is built),
   `UpdatePlayerValidPos` (world-scene's `set_last_valid`), `TransPlayerToPos` and
   `MovePlayerToPos` (world-scene's `begin_transfer` to four spots around `pos`, another scene
-  only a world or room this world has spawned, saved or set as its main scene).
+  only a world or room this world has spawned, saved or set as its main scene), the M6 uid and
+  entity getters (`GetAvatarEntityIdByUid`, `GetTeamEntityIdByUid`, `GetUidByAvatarEntityId`,
+  `GetUidByTeamEntityId` and the recovered `GetTeamUidByEntityId`, 0 on a miss),
+  `CheckIsInMpMode` (`WorldState::mode`) and `GetSurroundUidList`.
   - [ ] **In-game:** in group 133008487 (scene 3, Dragonspine, near x 1040, z -848), fly or climb
     into region 487021 (about y 575); the avatar is moved to about x 1174, y 407, z -1021 (1 m
     along x from the script's point).
+  - [ ] **In-game:** in co-op, at worktop 183001 of group 133212183 (scene 3, Inazuma, near
+    x -3183, z -3266), choose the electro core trial option; `CheckIsInMpMode` answers true,
+    reminder 400053 shows and the trial does not start. Alone, the same option starts it.
+  - [ ] **In-game:** with quest 101610 finished and group 133107087 on suite 2 (scene 3, near
+    x -654, z 244), leave and come back so the group reloads; its load trigger reads the first
+    scene player's avatar through `GetAvatarEntityIdByUid` into `GetQuestState`, refreshes to
+    the empty suite 1 and the gadgets are gone.
 - `src/fns/points.rs`: `HideScenePoint`, `UnhideScenePoint`, `UnlockScenePoint`,
   `LockCurScenePoint` (a `PORTAL` trans point only) and `UnfreezeGroupLimit` over player-core's
   scene progress for the scene owner on the frame's scene.
@@ -193,7 +203,7 @@ unbound name.
 - `src/lib.rs`: `PLUGIN` (`script`), the installer pushed into 046's `VmInstallers`,
   `script_lib`, the public binding API.
 - `src/testing.rs`: Test harness: a world from the real plugins, a test member builder, the
-  owner's and a guest's avatar, peers, a bare gadget, controller scripts, ticks and timers, the `Record` probe, `group_script`.
+  owner's and a guest's avatar, team entities, peers, a bare gadget, controller scripts, ticks and timers, the `Record` probe, `group_script`.
 - `src/unimplemented.rs`: The `ScriptLib` `__index` stub for unbound names and their fallbacks.
   - [ ] **In-game:** with server logging at `warn`, play through an area for ten minutes; each
     unimplemented `ScriptLib` function appears at most once in the log.
