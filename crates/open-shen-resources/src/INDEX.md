@@ -127,7 +127,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `findGroupReviseLevel`.
 - `excel/dungeon.rs`: `DungeonChallengeRow`, its type and record type names and the 3.4 settle
   and hide flags; `DungeonRow` (type, involve, pass cond, revive, countdowns, statue,
-  `isDynamicLevel`) and `DungeonPassRow` with its padded `DungeonPassCond`s.
+  `isDynamicLevel`, day enter count, enter cost, first pass reward), `DungeonEntryRow` (the
+  entrance point, its type and a trial entry's weekly boss dungeons) and `DungeonPassRow` with
+  its padded `DungeonPassCond`s.
 - `excel/feature_tag.rs`: `FeatureTagGroupRow` and `FeatureTagGroups`, tag ids by
   `featureTagGroupID` with the zero padding dropped.
 - `excel/gadget.rs`: `GadgetRow` (type name, vision level, `jsonName`, `hasMove`), `GatherRow`

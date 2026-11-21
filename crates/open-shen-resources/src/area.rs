@@ -26,7 +26,7 @@ use crate::excel::craft::{
     CombineRow, CompoundBoostRow, CompoundRow, CookBonusRow, CookRecipeRow, ForgeRow,
     ForgeUpdateRow,
 };
-use crate::excel::dungeon::{DungeonChallengeRow, DungeonPassRow, DungeonRow};
+use crate::excel::dungeon::{DungeonChallengeRow, DungeonEntryRow, DungeonPassRow, DungeonRow};
 use crate::excel::gadget::{
     GadgetCurveRow, GadgetInteractRow, GadgetPropRow, GadgetRow, GatherRow,
 };
@@ -204,6 +204,7 @@ const ENV_ANIMAL_GATHER_EXCEL: &str = "ExcelBinOutput/EnvAnimalGatherExcelConfig
 const NPC_EXCEL: &str = "ExcelBinOutput/NpcExcelConfigData.json";
 const DUNGEON_CHALLENGE_EXCEL: &str = "ExcelBinOutput/DungeonChallengeConfigData.json";
 const DUNGEON_EXCEL: &str = "ExcelBinOutput/DungeonExcelConfigData.json";
+const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.json";
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
@@ -368,6 +369,7 @@ pub struct NpcTables {
 pub struct DungeonTables {
     pub challenges: Table<DungeonChallengeRow>,
     pub dungeons: Table<DungeonRow>,
+    pub entries: Table<DungeonEntryRow>,
     pub passes: Table<DungeonPassRow>,
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
@@ -1041,6 +1043,7 @@ impl DungeonTables {
         let tables = Self {
             challenges: load.read_table(DUNGEON_CHALLENGE_EXCEL),
             dungeons: load.read_table(DUNGEON_EXCEL),
+            entries: load.read_table(DUNGEON_ENTRY_EXCEL),
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
@@ -1052,6 +1055,7 @@ impl DungeonTables {
         vec![
             self.challenges.len(),
             self.dungeons.len(),
+            self.entries.len(),
             self.passes.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
