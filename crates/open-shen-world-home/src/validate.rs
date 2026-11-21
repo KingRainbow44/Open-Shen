@@ -234,7 +234,6 @@ fn check_guids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
     Ok(())
 }
 
-/// The live scene of the module that `scene_id` is not.
 fn other_live_scene(module: &ModuleState, scene_id: SceneId) -> Option<&SceneArrangement> {
     let other = module
         .live_scenes()

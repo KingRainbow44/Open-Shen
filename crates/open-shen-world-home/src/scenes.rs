@@ -122,7 +122,7 @@ pub fn transfer(
     begin_transfer(world, player, dest, TransferReason::TransPoint).map(|_| ())
 }
 
-/// Official `getTransferScenePoint` looks through every scene of the module, not the player's.
+/// Official `getTransferScenePoint`: the piece may stand in the scene the player is not in.
 fn find_piece(module: &ModuleState, guid: u32) -> Option<(SceneId, Furniture)> {
     module.live_scenes().into_iter().find_map(|scene_id| {
         let scene = module.scenes.get(&scene_id)?;
