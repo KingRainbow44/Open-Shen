@@ -11,6 +11,9 @@ pub struct WorldSpawnRow {
     pub group_id: GroupId,
     pub block_id: BlockId,
     pub pos: Vec3,
+    /// A row without one never respawns its kills: only a refresh clears dead records.
+    #[serde(default)]
+    pub refresh_id: Option<u32>,
     pub spawns: Vec<WorldSpawn>,
 }
 
@@ -44,8 +47,8 @@ mod tests {
     use crate::table::Table;
 
     const ROWS: &str = r#"[
-        {"blockId": 2, "groupId": 9, "pos": {"x": 10.0, "y": 1.0, "z": 20.0}, "sceneId": 3,
-         "spawns": [{"configId": 1, "level": 5, "monsterId": 21010101, "poseId": 9003,
+        {"blockId": 2, "groupId": 9, "pos": {"x": 10.0, "y": 1.0, "z": 20.0}, "refreshId": 1003,
+         "sceneId": 3, "spawns": [{"configId": 1, "level": 5, "monsterId": 21010101, "poseId": 9003,
                      "pos": {"x": 11.0, "y": 1.0, "z": 21.0}, "rot": {"x": 0.0, "y": 90.0, "z": 0.0}},
                     {"configId": 2, "gadgetId": 70500000, "level": 1,
                      "pos": {"x": 12.0, "y": 1.0, "z": 22.0}}]},
@@ -60,12 +63,16 @@ mod tests {
 
         let row = table.get((SceneId(3), GroupId(9))).unwrap();
         assert_eq!(row.block_id, BlockId(2));
+        assert_eq!(row.refresh_id, Some(1003));
         assert_eq!(row.spawns[0].monster_id, Some(MonsterId(21010101)));
         assert_eq!(row.spawns[0].pose_id, 9003);
         assert_eq!(row.spawns[0].rot, Vec3::new(0.0, 90.0, 0.0));
         assert_eq!(row.spawns[1].gadget_id, Some(GadgetId(70500000)));
         assert_eq!(row.spawns[1].monster_id, None);
-        assert!(table.contains((SceneId(4), GroupId(9))));
+        assert_eq!(
+            table.get((SceneId(4), GroupId(9))).unwrap().refresh_id,
+            None
+        );
     }
 
     #[test]

@@ -69,7 +69,7 @@ fn entry(row: &WorldSpawnRow) -> BlockGroupEntry {
         id: row.group_id,
         pos: row.pos,
         area: None,
-        refresh_id: None,
+        refresh_id: row.refresh_id,
         dynamic_load: false,
         replaceable: None,
         business_type: None,
@@ -220,6 +220,7 @@ mod tests {
             group_id: GroupId(group),
             block_id: BlockId(block),
             pos: NEAR,
+            refresh_id: None,
             spawns: vec![
                 WorldSpawn {
                     monster_id: Some(HILI),
@@ -275,6 +276,20 @@ mod tests {
             PLAIN
         );
         assert!(harness.group(scene, 7).is_some());
+    }
+
+    #[test]
+    fn an_overlay_group_takes_the_refresh_id_of_its_row() {
+        let refreshing = WorldSpawnRow {
+            refresh_id: Some(1003),
+            ..row(2, 900)
+        };
+
+        let (harness, scene) = entered(Some(vec![refreshing]));
+
+        let group = harness.group(scene, 900).unwrap();
+        let held = harness.world.get::<Group>(group).unwrap();
+        assert_eq!(held.entry.refresh_id, Some(1003));
     }
 
     #[test]
