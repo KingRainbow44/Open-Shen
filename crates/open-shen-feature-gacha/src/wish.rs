@@ -17,7 +17,7 @@ use crate::handlers::{find_open, record_for, store_record, times_limit};
 use crate::history::AppendGachaRecords;
 use crate::roll::{Pulled, UpResult, roll_one};
 use crate::state::GachaState;
-use crate::types::GachaItemType;
+use crate::types::{GachaItemType, GachaType};
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
@@ -65,6 +65,9 @@ fn do_gacha(world: &mut World, ctx: &HandlerCtx, req: &DoGachaReq) -> Result<DoG
     let windows = world.resource::<BannerWindows>().clone();
     let (schedule_id, gacha_type) = (req.gacha_schedule_id, req.gacha_type);
     let banner = find_open(world, player, &set, &windows, schedule_id, gacha_type)?;
+    if banner.gacha_type() == GachaType::Newbie && times == 1 {
+        return Err(Retcode::GACHA_INVALID_TIMES);
+    }
 
     let random = world
         .get::<GachaState>(player)
@@ -360,6 +363,17 @@ mod tests {
         assert_eq!(refused.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
         assert_ne!(refused.new_gacha_random, 0);
         assert_eq!(next.retcode, 0);
+    }
+
+    #[test]
+    fn a_single_pull_on_the_beginner_banner_is_refused() {
+        let mut harness = Harness::new(NEWBIE);
+        harness.give(FATE, 1);
+
+        let rsp = pull(&mut harness, SCHEDULE, 100, 1);
+
+        assert_eq!(rsp.retcode, Retcode::GACHA_INVALID_TIMES.0);
+        assert_eq!(harness.count(FATE), 1);
     }
 
     #[test]

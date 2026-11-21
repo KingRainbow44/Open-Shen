@@ -53,6 +53,7 @@ pub(crate) fn constellation(avatar: ItemId) -> ItemId {
 
 /// The character event banner, published rates and fan-made radiance.
 pub(crate) const CHARACTER: u32 = 1001;
+pub(crate) const NEWBIE: u32 = 1004;
 pub(crate) const WEAPON: u32 = 2001;
 pub(crate) const STANDARD: u32 = 3001;
 /// Always the promotional five-star, won.
@@ -217,6 +218,7 @@ fn gacha_tables() -> GachaTables {
     };
     let banners = vec![
         character,
+        banner(NEWBIE, GachaType::Newbie, 1, 1),
         weapon,
         banner(STANDARD, GachaType::Standard, 1, 1),
         sure(SURE_PROMO, 10_000, Rarity::S5, PROMO, 4),
