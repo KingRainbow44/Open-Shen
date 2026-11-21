@@ -126,13 +126,16 @@ impl DuelIds {
 struct Writes {
     version: DataVersion,
     in_flight: bool,
-    /// The operation count the last finished write held; `None` before the first.
-    written: Option<usize>,
+    /// What the last finished write held; `None` before the first.
+    written: Option<WriteKey>,
     /// The settles are queued, so the snapshot goes once no write is in flight.
     settled: bool,
 }
 
-type WriteDone = (DuelId, Result<DataVersion, StoreError>, usize);
+/// The operation count and each seat's server seq, which a replay must reach.
+type WriteKey = (usize, [u32; 2]);
+
+type WriteDone = (DuelId, Result<DataVersion, StoreError>, WriteKey);
 
 /// One shard's rooms, run by one actor task so every room change is atomic.
 pub(super) struct Shard {
@@ -404,7 +407,7 @@ impl Shard {
     }
 
     /// A finished write; the next one goes out if the log grew meanwhile.
-    pub(super) fn written(&mut self, (id, result, ops): WriteDone) {
+    pub(super) fn written(&mut self, (id, result, key): WriteDone) {
         let Some(writes) = self.writes.get_mut(&id) else {
             return;
         };
@@ -413,7 +416,7 @@ impl Shard {
         match result {
             Ok(version) => {
                 writes.version = version;
-                writes.written = Some(ops);
+                writes.written = Some(key);
             }
             Err(error) => warn!("snapshot of duel {} not written: {error}", id.0),
         }
@@ -480,13 +483,13 @@ impl Shard {
             return;
         };
         let writes = self.writes.entry(id).or_default();
+        let key = (room.ops.len(), room.server_seq);
         let stopped = writes.settled || !room_needs_snapshot(room);
-        if writes.in_flight || stopped || writes.written == Some(room.ops.len()) {
+        if writes.in_flight || stopped || writes.written == Some(key) {
             return;
         }
 
         writes.in_flight = true;
-        let ops = room.ops.len();
         let mut versioned = Versioned {
             value: room_bin(room),
             version: writes.version,
@@ -497,7 +500,7 @@ impl Shard {
             let saved = store
                 .save(BlobKind::GcgRoom, owner, id.0.get(), &mut versioned)
                 .await;
-            (id, saved.map(|()| versioned.version), ops)
+            (id, saved.map(|()| versioned.version), key)
         });
     }
 
