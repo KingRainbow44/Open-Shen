@@ -700,7 +700,8 @@ mod tests {
     use crate::phase::Phase;
     use open_shen_resources::GcgCardType;
 
-    use crate::testing::{T0, TestCatalog, give_omni, in_main, msgs, with_card};
+    use crate::script::{Place, Side};
+    use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
 
     const SCRIPTED: u32 = 900_001;
 
@@ -1105,6 +1106,82 @@ mod tests {
 
         assert_eq!(duel.card(scripted).unwrap().zone, Zone::Removed);
         assert_eq!(duel.character(b).unwrap().hp, 9);
+    }
+
+    #[test]
+    fn a_played_support_takes_its_usage_and_shield_and_hears_enter_play() {
+        let catalog = with_card(
+            CardCatalog::for_tests(),
+            SCRIPTED,
+            GcgCardType::Assist,
+            r#""usage": {"count": 2}, "modifiers": [{"type": "AddShield", "points": 1}],
+                "triggers": [{"point": "EnterPlay", "then": [{"type": "ChangeCardVar",
+                "token": 100, "op": "Add", "value": 1}]}]"#,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 1);
+        let card = add_to_hand(&mut duel, Controller::A, SCRIPTED);
+
+        let play = Operation::PlayCard {
+            card,
+            dice: vec![0],
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+
+        let tokens = &duel.card(card).unwrap().tokens;
+        assert_eq!(tokens.get(&TokenKey::LIFE), Some(&2));
+        assert_eq!(tokens.get(&TokenKey::SHIELD), Some(&1));
+        assert_eq!(tokens.get(&TokenKey(100)), Some(&1));
+    }
+
+    #[test]
+    fn card_and_switch_cost_modifiers_each_spend_one_usage() {
+        let usage = r#""usage": {"count": 2}, "modifiers": "#;
+        let catalog = [
+            r#"[{"type": "PlayCardCostRevise", "delta": -1}]"#,
+            r#"[{"type": "ChangeCharacterReviseCost", "delta": -1}]"#,
+            r#"[{"type": "ChangeCharacterSetQuick"}]"#,
+        ]
+        .into_iter()
+        .zip(SCRIPTED..)
+        .fold(CardCatalog::for_tests(), |catalog, (modifiers, id)| {
+            with_card(
+                catalog,
+                id,
+                GcgCardType::OnStage,
+                &format!("{usage}{modifiers}"),
+            )
+        })
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        let combat = Place::CombatStatus { side: Side::Own };
+        let cards: Vec<CardGuid> = (SCRIPTED..SCRIPTED + 3)
+            .map(|id| create(&mut duel, &catalog, Controller::A, id, combat))
+            .collect();
+        let event = duel.field(Controller::A).hand[0];
+        let character = duel.field(Controller::A).characters[1];
+
+        let play = Operation::PlayCard {
+            card: event,
+            dice: Vec::new(),
+            targets: Vec::new(),
+            replace: None,
+        };
+        duel.apply(&catalog, Controller::A, play, T0).unwrap();
+        let switch = Operation::SelectOnStage {
+            character,
+            dice: Vec::new(),
+        };
+        duel.apply(&catalog, Controller::A, switch, T0).unwrap();
+
+        let usages: Vec<i32> = cards
+            .iter()
+            .map(|card| duel.card(*card).unwrap().tokens[&TokenKey::LIFE])
+            .collect();
+        assert_eq!(usages, [1, 1, 1]);
     }
 
     #[test]

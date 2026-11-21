@@ -915,6 +915,17 @@ mod tests {
     }
 
     #[test]
+    fn a_created_card_runs_its_on_use() {
+        let catalog = status(r#""on_use": [{"type": "GenDice", "face": "Omni", "count": 1}]"#);
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 2);
+
+        create(&mut duel, &catalog, Controller::A, STATUS, ON_CHARACTER);
+
+        assert_eq!(duel.field(Controller::A).dice.len(), 3);
+    }
+
+    #[test]
     fn a_created_card_with_no_usage_left_leaves_play_at_once() {
         let catalog = status(
             r#""usage": {"count": 0}, "triggers": [{"point": "LeavePlay", "then": [
