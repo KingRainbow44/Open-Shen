@@ -522,7 +522,7 @@ suite!(
         concurrent_connects_to_a_fresh_database_all_migrate_it,
         an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
     ],
-    mongodb_only: [],
+    mongodb_only: [a_blob_over_the_mongodb_document_limit_is_refused_by_name],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -3104,6 +3104,38 @@ async fn a_mysql_database_with_a_64_character_name_migrates() {
     };
     db.store().await.close().await;
     db.cleanup().await;
+}
+
+/// SQLite and Postgres take the same blob; MongoDB caps a whole document at 16 MiB.
+#[cfg(feature = "mongodb")]
+async fn a_blob_over_the_mongodb_document_limit_is_refused_by_name(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    let over = vec![7; 16 * 1024 * 1024];
+    let mut write = player(uid, 1, "paimon", "x");
+    write.blob = SealedBlob::from_stored(over.clone());
+    let refused = store.save_player(&write, UnixMillis(1)).await;
+    let Err(DataError::MongoBlobTooLarge { size, limit }) = refused else {
+        panic!("{:?}", refused.map(|_| ()));
+    };
+    assert_eq!(size, over.len());
+
+    let refused = store
+        .save_multi_blob(&multi_blob(5, 7, 1, 1, &over), UnixMillis(1))
+        .await;
+    assert!(
+        matches!(refused, Err(DataError::MongoBlobTooLarge { .. })),
+        "{:?}",
+        refused.map(|_| ())
+    );
+    assert!(store.load_player(uid).await.unwrap().is_none());
+
+    write.blob = SealedBlob::from_stored(vec![7; limit]);
+    let saved = store.save_player(&write, UnixMillis(2)).await.unwrap();
+    assert_eq!(saved, SaveOutcome::Written);
 }
 
 #[test]

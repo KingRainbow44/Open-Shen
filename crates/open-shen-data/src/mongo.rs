@@ -24,6 +24,8 @@ use crate::{
 };
 
 const DUPLICATE_KEY: i32 = 11000;
+/// MongoDB's 16 MiB document cap, less room for the key and summary fields beside the blob.
+const MAX_BLOB_BYTES: usize = 16 * 1024 * 1024 - 64 * 1024;
 /// The last migration ledger number mapped here; a database stamped higher is refused.
 const SCHEMA_VERSION: i64 = 10;
 /// `_id` of the `counter` document holding the stamped version, beside the per-table id counters.
@@ -763,10 +765,11 @@ impl MongoStore {
         write: &PlayerWrite,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
+        let blob = blob_field(write.blob.as_bytes())?;
         let fields = doc! {
             "nickname": write.summary.nickname.as_str(),
             "level": i64::from(write.summary.level),
-            "blob": binary(write.blob.as_bytes()),
+            "blob": blob,
             "updated_at": stored_millis(now),
         };
         let key = doc! { "_id": i64::from(write.uid.0) };
@@ -861,8 +864,9 @@ impl MongoStore {
         let mut outcomes = Vec::with_capacity(writes.len());
         for write in writes {
             let key = doc! { "uid": i64::from(uid.0), "block_id": i64::from(write.block_id.0) };
+            let blob = blob_field(write.blob.as_bytes())?;
             let fields = doc! {
-                "blob": binary(write.blob.as_bytes()),
+                "blob": blob,
                 "updated_at": stored_millis(now),
             };
             let outcome = self
@@ -904,8 +908,9 @@ impl MongoStore {
         write: &HomeWrite,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
+        let blob = blob_field(write.blob.as_bytes())?;
         let fields = doc! {
-            "blob": binary(write.blob.as_bytes()),
+            "blob": blob,
             "updated_at": stored_millis(now),
         };
         let key = doc! { "_id": i64::from(write.uid.0) };
@@ -950,8 +955,9 @@ impl MongoStore {
         record: &MultiBlobRecord,
         now: UnixMillis,
     ) -> Result<SaveOutcome, DataError> {
+        let blob = blob_field(&record.blob)?;
         let fields = doc! {
-            "blob": binary(&record.blob),
+            "blob": blob,
             "updated_at": stored_millis(now),
         };
         let label = multi_blob_label(record.key);
@@ -1575,6 +1581,17 @@ fn binary(bytes: &[u8]) -> Binary {
         subtype: BinarySubtype::Generic,
         bytes: bytes.to_vec(),
     }
+}
+
+/// Named here, since the server only says the document is over 16 MiB.
+fn blob_field(bytes: &[u8]) -> Result<Binary, DataError> {
+    if bytes.len() > MAX_BLOB_BYTES {
+        return Err(DataError::MongoBlobTooLarge {
+            size: bytes.len(),
+            limit: MAX_BLOB_BYTES,
+        });
+    }
+    Ok(binary(bytes))
 }
 
 /// The larger of the trim mark and the live top seq, the pair SQL's append reads.

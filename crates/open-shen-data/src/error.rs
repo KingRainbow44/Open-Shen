@@ -29,6 +29,9 @@ pub enum DataError {
     #[cfg(feature = "mongodb")]
     #[error("the mongodb database is at schema {stored}, newer than this binary's {known}")]
     MongoSchemaTooNew { stored: i64, known: i64 },
+    #[cfg(feature = "mongodb")]
+    #[error("a {size} byte blob is over the {limit} bytes a mongodb document leaves it")]
+    MongoBlobTooLarge { size: usize, limit: usize },
     #[cfg(feature = "mysql")]
     #[error("the mysql migration lock was not granted (GET_LOCK returned {0:?})")]
     MySqlMigrationLock(Option<i64>),
