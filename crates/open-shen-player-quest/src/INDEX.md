@@ -130,7 +130,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     2010137; the daily bonus lands in the bag, and talking to her again offers no reward talk.
   - [ ] **In-game:** on the day after the first commissions, open the commission list; it is
     empty and the menu does not hang.
-  - [ ] **In-game:** with two cities' commissions open, pick a city in the commission screen's
+  - [x] **In-game:** with two cities' commissions open, pick a city in the commission screen's
     filter, close the screen and reopen it; the filter still shows that city.
 - `daily/refresh.rs`: Pure `generate` in official `generateDailyTask` order (custom pool by
   refresh count, then the common pool by weight with the city's backup list), `open_cities`; the
