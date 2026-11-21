@@ -13,7 +13,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the general and mp play match, match punish and draft rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -162,8 +162,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
-  their 3.4 names, the 7.2 scrambled keys as aliases, and `confirmTime`) and `MpPlayMatchRow`
-  (`maxPlayers`).
+  their 3.4 names, the 7.2 scrambled keys as aliases, and `confirmTime`), `MpPlayMatchRow`
+  (`maxPlayers`), `MatchPunishRow` keyed by refusal count, and `DraftRow` with its
+  `DraftPosition`s (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and

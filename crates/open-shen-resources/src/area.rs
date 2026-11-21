@@ -36,7 +36,7 @@ use crate::excel::item::{
     ReliquaryLevelRow, ReliquaryMainPropRow, ReliquaryPowerupRow, ReliquaryRow, ReliquarySetRow,
     ShareCdRow,
 };
-use crate::excel::matching::{MatchRow, MpPlayMatchRow};
+use crate::excel::matching::{DraftRow, MatchPunishRow, MatchRow, MpPlayMatchRow};
 use crate::excel::monster::{
     AnimalDescribeRow, EnvAnimalGatherRow, MonsterAffixRow, MonsterCurveRow, MonsterDescribeRow,
     MonsterMultiPlayerRow, MonsterRow,
@@ -212,6 +212,8 @@ const DUNGEON_ENTRY_EXCEL: &str = "ExcelBinOutput/DungeonEntryExcelConfigData.js
 const DUNGEON_PASS_EXCEL: &str = "ExcelBinOutput/DungeonPassExcelConfigData.json";
 const MATCH_EXCEL: &str = "ExcelBinOutput/MatchExcelConfigData.json";
 const MP_PLAY_MATCH_EXCEL: &str = "ExcelBinOutput/MpPlayMatchExcelConfigData.json";
+const MATCH_PUNISH_EXCEL: &str = "ExcelBinOutput/MatchPunishExcelConfigData.json";
+const DRAFT_EXCEL: &str = "ExcelBinOutput/DraftExcelConfigData.json";
 const COOK_RECIPE_EXCEL: &str = "ExcelBinOutput/CookRecipeExcelConfigData.json";
 const COOK_BONUS_EXCEL: &str = "ExcelBinOutput/CookBonusExcelConfigData.json";
 const COMPOUND_EXCEL: &str = "ExcelBinOutput/CompoundExcelConfigData.json";
@@ -382,6 +384,9 @@ pub struct DungeonTables {
     /// General match teams; with the mp plays, beside the dungeons multi's pools size from.
     pub matches: Table<MatchRow>,
     pub mp_play_matches: Table<MpPlayMatchRow>,
+    /// Keyed by refusal count.
+    pub match_punishes: Table<MatchPunishRow>,
+    pub drafts: Table<DraftRow>,
 }
 
 #[derive(Debug, Default)]
@@ -1101,6 +1106,8 @@ impl DungeonTables {
             passes: load.read_table(DUNGEON_PASS_EXCEL),
             matches: load.read_table(MATCH_EXCEL),
             mp_play_matches: load.read_table(MP_PLAY_MATCH_EXCEL),
+            match_punishes: load.read_table(MATCH_PUNISH_EXCEL),
+            drafts: load.read_table(DRAFT_EXCEL),
         };
         load.finish(tables)
     }
@@ -1113,6 +1120,8 @@ impl DungeonTables {
             self.passes.len(),
             self.matches.len(),
             self.mp_play_matches.len(),
+            self.match_punishes.len(),
+            self.drafts.len(),
         ]
     }
 }
