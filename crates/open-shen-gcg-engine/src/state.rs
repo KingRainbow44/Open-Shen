@@ -459,6 +459,14 @@ impl Duel {
         }
 
         self.open_pack(ActionKind::Draw, Some(controller));
+        // Official `GCGUtils::moveCard` shows each card as a hand card first, burned ones too.
+        for guid in &drawn {
+            let card = CardSnapshot {
+                zone: Zone::Hand,
+                ..self.snapshot(*guid)
+            };
+            self.emit(Msg::NewCard { card });
+        }
         self.emit(Msg::MoveCard {
             controller,
             from: Zone::Deck,
@@ -467,10 +475,6 @@ impl Duel {
             failed: failed.to_vec(),
             reason: Reason::Default,
         });
-        for guid in kept {
-            let card = self.snapshot(*guid);
-            self.emit(Msg::NewCard { card });
-        }
     }
 
     /// The card as its owner sees it.

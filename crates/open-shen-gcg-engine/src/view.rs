@@ -290,6 +290,54 @@ mod tests {
     }
 
     #[test]
+    fn a_card_burned_past_the_hand_limit_shows_only_to_its_owner() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        for _ in 0..4 {
+            let guid = duel.add_card(TestCatalog::EVENT, Controller::A, Zone::Hand);
+            duel.fields[0].hand.push(guid);
+        }
+        duel.apply(&catalog, Controller::A, Operation::Pass, T0)
+            .unwrap();
+
+        let packs = duel
+            .apply(&catalog, Controller::B, Operation::Pass, T0)
+            .unwrap();
+
+        let draw = packs
+            .iter()
+            .find(|pack| pack.action == ActionKind::Draw && pack.controller == Some(Controller::A))
+            .unwrap();
+        let (moved, burned) = draw
+            .msgs
+            .iter()
+            .enumerate()
+            .find_map(|(index, msg)| match msg {
+                Msg::MoveCard { failed, .. } if failed.len() == 1 => Some((index, failed[0])),
+                _ => None,
+            })
+            .unwrap();
+        let reveal = |viewer| {
+            duel.render(draw, viewer)
+                .msgs
+                .into_iter()
+                .enumerate()
+                .find_map(|(index, msg)| match msg {
+                    Msg::NewCard { card } if card.guid == burned => Some((index, card)),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (index, own) = reveal(Controller::A);
+        assert!(index < moved);
+        assert_eq!(own.id, duel.cards[&burned].id);
+        assert!(own.show);
+        let (_, other) = reveal(Controller::B);
+        assert_eq!(other.id, CardId(0));
+        assert!(!other.show);
+    }
+
+    #[test]
     fn the_opponent_sees_neither_tuned_faces_nor_rerolled_indices() {
         let catalog = CardCatalog::for_tests().build();
         let mut duel = started(&catalog, setup(), 1);
