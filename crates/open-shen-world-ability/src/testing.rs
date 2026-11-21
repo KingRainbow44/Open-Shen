@@ -11,8 +11,8 @@ use open_shen_resources::{
     AbilityConfigs, AbilityProps, AbilityState, AbilityTables, AvatarRow, AvatarSkillRow,
     AvatarTables, BuffRow, ConfigAbility, ConfigEntity, ConfigModifier, DefaultAbilities,
     DynamicFloat, EntityAbility, FeatureTagGroupRow, FeatureTagGroups, GadgetRow, GadgetTables,
-    ItemTables, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex, PathHashRow,
-    ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table, key_hash,
+    ItemTables, LevelEntity, MonsterAffixRow, MonsterRow, MonsterTables, PathHash, PathHashIndex,
+    PathHashRow, ResourcePack, SceneRow, SceneTables, ServerBuffType, Sites, Table, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ClientSeq, ElementType, EntityCategory, GadgetId, Guid, MonsterId,
@@ -42,6 +42,8 @@ use crate::state::AbilityStateChanged;
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const GUEST: Uid = Uid(2);
 const BIG_WORLD: SceneId = SceneId(3);
+/// A dungeon whose level entity config `Level_Test` gives avatars `LEVEL_AVATAR_ABILITY`.
+const LEVEL_DUNGEON: SceneId = SceneId(20020);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 const AVATAR: AvatarId = AvatarId(10000007);
 const AVATAR_CONFIG: &str = "BinOutput/Avatar/ConfigAvatar_Test.json";
@@ -55,6 +57,7 @@ pub(crate) const GRANTED: AbilityHash = AbilityHash::of("Test_Granted");
 pub(crate) const GUARDED: AbilityHash = AbilityHash::of("Test_Guarded");
 pub(crate) const AVATAR_CONFIG_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Config");
 pub(crate) const DEFAULT_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Avatar_Test_Default");
+pub(crate) const LEVEL_AVATAR_ABILITY: AbilityHash = AbilityHash::of("Level_Test_Avatar");
 pub(crate) const TEAM_ABILITY: AbilityHash = AbilityHash::of("TeamAbility_Test");
 pub(crate) const MP_LEVEL_ABILITY: AbilityHash = AbilityHash::of("SceneAbility_Test");
 /// Element, default, item and server buff lists, one each, in that order.
@@ -83,7 +86,7 @@ pub(crate) const DRIVEN_GADGET: GadgetId = GadgetId(70000003);
 /// Moves by an obfuscated 7.2 type, config `Gadget_Hidden`.
 pub(crate) const HIDDEN_MOVE_GADGET: GadgetId = GadgetId(70000004);
 
-const NAMES: [&str; 21] = [
+const NAMES: [&str; 22] = [
     "Test_Sword",
     "Test_Shield",
     "Test_Granted",
@@ -105,6 +108,7 @@ const NAMES: [&str; 21] = [
     "Gadget_Test_Still",
     "Gadget_Test_Driven",
     "Gadget_Test_Hidden",
+    "Level_Test_Avatar",
 ];
 
 fn entity(names: &[(&str, bool)]) -> ConfigEntity {
@@ -206,6 +210,9 @@ pub(crate) fn ability_tables() -> AbilityTables {
             entity(&[("Gadget_Test_Still", false)]),
         ),
     ]);
+    let level = LevelEntity {
+        avatar_abilities: entity(&[("Level_Test_Avatar", false)]).abilities,
+    };
     AbilityTables {
         configs: AbilityConfigs::from_configs("test", configs).unwrap(),
         entities: HashMap::from([
@@ -213,6 +220,7 @@ pub(crate) fn ability_tables() -> AbilityTables {
             (MONSTER_CONFIG.to_owned(), monster),
         ]),
         gadgets,
+        level_entities: HashMap::from([("Level_Test".to_owned(), level)]),
         defaults: DefaultAbilities {
             default_avatar_abilities: names(&["Avatar_Test_Default"]),
             default_team_abilities: names(&["TeamAbility_Test"]),
@@ -304,8 +312,14 @@ pub(crate) fn pack() -> ResourcePack {
         scene_type: SceneType::World,
         ..SceneRow::default()
     };
+    let dungeon = SceneRow {
+        id: LEVEL_DUNGEON,
+        scene_type: SceneType::Dungeon,
+        level_entity_config: "Level_Test".to_owned(),
+        ..SceneRow::default()
+    };
     pack.set_scene(SceneTables {
-        scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene]).unwrap(),
+        scenes: Table::from_rows("SceneExcelConfigData.json", vec![scene, dungeon]).unwrap(),
         ..SceneTables::default()
     });
     let heal = BuffRow {
@@ -455,6 +469,13 @@ impl Harness {
     pub fn big_world(&mut self) -> Entity {
         let scene =
             get_or_spawn_scene_of_kind(&mut self.world, BIG_WORLD, SceneKind::BigWorld).unwrap();
+        self.settle();
+        scene
+    }
+
+    pub fn level_dungeon(&mut self) -> Entity {
+        let scene =
+            get_or_spawn_scene_of_kind(&mut self.world, LEVEL_DUNGEON, SceneKind::Dungeon).unwrap();
         self.settle();
         scene
     }

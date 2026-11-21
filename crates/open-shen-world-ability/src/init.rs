@@ -191,7 +191,7 @@ fn dispatch_into<'a>(
     }
 }
 
-/// Official `clearAbilityComp` on an avatar leaving its scene; global values survive, as official.
+/// Official `clearAbilityComp`, then the embryos for the avatar's scene; global values survive.
 pub(crate) fn clear_abilities(world: &mut World, avatar: Entity) {
     let keys: Vec<ModifierKey> = world
         .get::<Modifiers>(avatar)

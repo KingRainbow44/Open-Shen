@@ -8,6 +8,7 @@ use open_shen_resources::{
 };
 use open_shen_types::{AbilityHash, GadgetId, MonsterId};
 use open_shen_world_scene::ids::InScene;
+use open_shen_world_scene::scene::SceneRoot;
 use tracing::{debug, warn};
 
 use crate::exec::mixins::attach_ability;
@@ -67,7 +68,7 @@ pub(crate) fn default_wanted<'a>(names: impl IntoIterator<Item = &'a String>) ->
         .collect()
 }
 
-/// Avatar embryo order: config, `defaultAvatarAbilities`, then grants in source order.
+/// Avatar embryo order: config, its scene's level `avatarAbilities`, defaults, then grants.
 pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
     let data = world.resource::<GameData>().0.clone();
     let mut wanted = Vec::new();
@@ -78,6 +79,14 @@ pub(crate) fn avatar_wanted(world: &World, avatar: Entity) -> Vec<Wanted> {
         .and_then(|path| data.ability().entities.get(path))
     {
         wanted.extend(config_wanted(config, Origin::Config));
+    }
+    if let Some(level) = world
+        .get::<InScene>(avatar)
+        .and_then(|in_scene| world.get::<SceneRoot>(in_scene.scene))
+        .and_then(|root| data.scene().scenes.get(root.id))
+        .and_then(|row| data.ability().level_entities.get(&row.level_entity_config))
+    {
+        wanted.extend(entries_wanted(&level.avatar_abilities, Origin::Default));
     }
     wanted.extend(default_wanted(
         &data.ability().defaults.default_avatar_abilities,
@@ -436,16 +445,21 @@ pub(crate) type GrantFilter = (
 mod tests {
     use std::sync::Arc;
 
-    use open_shen_proto::game::AbilityChangeNotify;
+    use open_shen_proto::game::{AbilityChangeNotify, VisionType};
     use open_shen_resources::{AvatarTables, OpenConfigTable};
-    use open_shen_types::Vec3;
+    use open_shen_types::{EntityCategory, Vec3};
+    use open_shen_world_scene::aoi::Visibility;
+    use open_shen_world_scene::authority::AuthorityRule;
+    use open_shen_world_scene::entity::{
+        SpawnId, SpawnSpec, Transform, VisionContext, despawn_entities, spawn_entities,
+    };
 
     use super::*;
     use crate::instance::AbilityInstance;
     use crate::testing::{
         self, AVATAR_CONFIG_ABILITY, DEFAULT_AVATAR_ABILITY, DRIVEN_GADGET, GRANTED, GUARDED,
-        HIDDEN_MOVE_GADGET, Harness, MONSTER, OWNER, POST_AFFIX, PRE_AFFIX, ROLLING_GADGET, SHIELD,
-        STILL_GADGET, SWORD,
+        HIDDEN_MOVE_GADGET, Harness, LEVEL_AVATAR_ABILITY, MONSTER, OWNER, POST_AFFIX, PRE_AFFIX,
+        ROLLING_GADGET, SHIELD, STILL_GADGET, SWORD,
     };
 
     const LIMBO_RATIO: AbilityKey = AbilityKey(AbilityHash::of("LimboHPRatio"));
@@ -882,6 +896,55 @@ mod tests {
                 (4, SHIELD, Origin::Granted)
             ]
         );
+    }
+
+    fn move_to(harness: &mut Harness, avatar: Entity, scene: Entity) {
+        let vision = VisionContext {
+            kind: VisionType::MEET,
+            param: 0,
+        };
+        despawn_entities(&mut harness.world, &[avatar], vision);
+        let spec = SpawnSpec {
+            scene,
+            category: EntityCategory::Avatar,
+            transform: Transform::default(),
+            visibility: Visibility::Hidden,
+            authority: AuthorityRule::Owner(OWNER),
+            id: SpawnId::Allocate,
+        };
+        spawn_entities(&mut harness.world, vec![(Some(avatar), spec)], vision).unwrap();
+        harness.settle();
+    }
+
+    #[test]
+    fn an_avatar_holds_its_scenes_level_abilities_after_its_config() {
+        let mut harness = Harness::new();
+        let big_world = harness.big_world();
+        let dungeon = harness.level_dungeon();
+        let avatar = harness.enter(OWNER, big_world, Vec3::ZERO);
+        let outside = [
+            (1, AVATAR_CONFIG_ABILITY, Origin::Config),
+            (2, DEFAULT_AVATAR_ABILITY, Origin::Default),
+        ];
+        assert_eq!(names(&harness, avatar), outside);
+
+        move_to(&mut harness, avatar, dungeon);
+        assert_eq!(
+            names(&harness, avatar),
+            [
+                (1, AVATAR_CONFIG_ABILITY, Origin::Config),
+                (2, LEVEL_AVATAR_ABILITY, Origin::Default),
+                (3, DEFAULT_AVATAR_ABILITY, Origin::Default)
+            ]
+        );
+        let block = crate::sync::ability_control_block(&harness.world, avatar);
+        assert_eq!(
+            block.ability_embryo_list[1].ability_name_hash, LEVEL_AVATAR_ABILITY.0,
+            "the embryo list the scene team notify carries"
+        );
+
+        move_to(&mut harness, avatar, big_world);
+        assert_eq!(names(&harness, avatar), outside);
     }
 
     #[test]

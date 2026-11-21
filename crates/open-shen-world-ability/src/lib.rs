@@ -94,5 +94,6 @@ fn init_world(world: &mut World, _: &WorldInit) {
     hooks.team_enter.push(sync::team_enter);
     hooks.mp_level_enter.push(sync::mp_level_enter);
     hooks.spawned.push(team::init_server_entity_abilities);
+    hooks.avatar_entered.push(init::clear_abilities);
     hooks.avatar_left.push(init::clear_abilities);
 }

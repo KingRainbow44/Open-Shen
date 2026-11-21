@@ -152,8 +152,9 @@ authorities read.
   hit), 7.2's heal tag check on `PredicateCtx::heal_tag` (`EKFEGIIACOL`; false outside a heal),
   `FeatureTags` and `GadgetEntityType`.
 - `src/grant.rs`: `sync_granted_abilities` on a new avatar or a `GrantedAbilities` or
-  `GrantedTalents` change (config abilities, `defaultAvatarAbilities`, then grants in source
-  order; talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
+  `GrantedTalents` change (config abilities, the `avatarAbilities` of its scene's level entity
+  config, `defaultAvatarAbilities`, then grants in source order;
+  talent `ModifyAbility` specials into the server override map, those under 7.2's unnamed
   `Hexenzirkel` condition left out, `UnlockTalentParam` into `TalentParams`),
   `init_monster_abilities` and
   `init_gadget_abilities` (excel `FeatureTags` on avatars and monsters, `GadgetEntityType` on
@@ -174,6 +175,11 @@ authorities read.
   - [ ] **In-game:** unlock a constellation through admin commands while that avatar is on the
     field, then use its skill and burst; both play and hit, and the server log has no
     `AbilityInvocationFailNotify`.
+  - [ ] **In-game:** with quest 35721 running (`quest clear 357 @<uid>`, then
+    `quest accept 35721 @<uid>` if it did not come back), `tp 2252 216 -888 3` to the domain
+    entrance by the Mondstadt fountain (scene 3 point 67), enter Stormterror's domain (dungeon
+    2004) and left-click at Dvalin; the Traveler fires wind blades that hit its weak points
+    instead of plunging.
 - `src/group.rs`: `SkillLock` and `set_allow_use_skill`, which sends `CanUseSkillNotify` only on
   a change.
 - `src/ids.rs`: `InstancedAbilityId` and `InstancedModifierId`.
@@ -182,8 +188,8 @@ authorities read.
   forwards the notify once to the other players official's `getCreatureNotifyPlayerUid` names
   (every other scene player for a change notify), dropped for the sender's own entities while
   its entry is still `Notified`; `clear_abilities`, official's `clearAbilityComp` on
-  `InfoHooks::avatar_left`.
-  - [x] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's
+  `InfoHooks::avatar_left` and `avatar_entered`, then the embryos of the avatar's scene.
+  - [ ] **In-game:** B alone in its world, A asks to join and B accepts; after B's reload, B's
     Kaeya normal attacks and casts his skill, and so does B's Traveler after a switch.
   - [ ] **In-game:** in co-op, the guest walks up to a hilichurl camp the host already sees; the
     guest's monsters play their idle and attack abilities in sync with the host's.
