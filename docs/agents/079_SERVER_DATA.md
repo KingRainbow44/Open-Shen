@@ -631,8 +631,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 ### Challenge settle and counting
 
 - **Plans:** `018_RESOURCE_PACK.md`, `047_WORLD_GROUP_CHALLENGE.md` (`open-shen-world-group`).
-- **Missing:** whether and how the server reads `isSuccessWhenNotSettled` (parsed, unused, so
-  `SURVIVE_IN_TIME` fails at its deadline; absent in 3.4). The exit-sight settle rule is official
+- **Missing:** whether and how the server reads `isSuccessWhenNotSettled` (absent in 3.4; built
+  as 047's best guess: a flagged child still running when its father ends settles as a success). The exit-sight settle rule is official
   3.4 code and its column a 7.2 client column, so it is client recovery (047, 018). In-game, an exploding-barrel challenge counted 1/4 with no barrel
   exploded; the count most likely comes from the group or gadget controller Lua the pack lacks
   ([Gadget and monster controllers](#gadget-and-monster-controllers)), which a recording would
