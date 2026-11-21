@@ -1294,3 +1294,9 @@ In-game checks:
 - [11-21-2026] (07:11:03) 051 added `GalleryRow` (`excel/gallery.rs`, `GalleryExcelConfigData`)
   to `DungeonTables::galleries`, named fields only: the 7.2 pack's `isEnableMpPrepare` holds 3.4's
   `isPermitInputInPrepare`, and the real mp prepare switch and `galleryMpType` stay scrambled.
+- [11-21-2026] (18:58:05) `monster_base_props` keeps a base flat when no grow entry with a curve
+  names its prop, as official `Creature::calcLevelPropByLevel` skips a `grow_curve` of 0, and
+  needs the level curve row only for a prop that has one. Story Dvalin 29010101 and 29010103 carry
+  only empty `propGrowCurves` entries in the 7.2 pack, so they spawn with HP 200, ATK 100, DEF 0.
+  Tests: `monster_base_props_keep_a_base_without_a_grow_curve_flat` (empty, `GROW_CURVE_NONE` and
+  untyped entries) and `the_real_pack_story_dvalin_keeps_its_flat_bases_at_any_level`.
