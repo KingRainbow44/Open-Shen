@@ -81,13 +81,13 @@ crates/open-shen-feature-exploration/
   proto/save.proto      one CompBin per module
   src/lib.rs            PLUGIN, stage registration
   src/daily.rs          DayClock: server day and week boundaries (from 054's offset)
-  src/groups.rs         GroupRequest intents (GroupSignal, RegisteredGroups not built yet)
+  src/groups.rs         GroupRequest intents (GroupSignal, RegisteredGroups superseded)
   src/events.rs         the events this crate publishes
   src/watchers.rs       those events as player-watcher leaf reports
   src/conds.rs          the three CondKind evaluators
   src/city.rs  src/blossom.rs  src/offering.rs  src/explore.rs  src/reputation.rs  src/tribal.rs
-  src/hunting.rs  src/investigation.rs  src/routine.rs  src/region_search.rs  src/group_link.rs
-  src/aranara.rs  src/fishing.rs
+  src/hunting.rs  src/request.rs  src/investigation.rs  src/routine.rs  src/aranara.rs
+  src/fishing.rs        (region_search and group_link: not built, see their sections)
   src/persist.rs
 ```
 
@@ -122,13 +122,13 @@ pub fn on_group_signal(world: &mut World, owner: Entity, signal: GroupSignal);
 Built: `GroupRequest { Register { uid, groups, revise_level } | Unregister { uid, groups, force }
 }`, which the seam runs through 046 `register_dynamic_group` on the scene whose script holds each
 group (official `getGroupSceneMap`). Official blossoms need no `GroupSignal`: their feeds are the
-group scripts' `ScriptLib` calls (below). Not built yet: `GroupSignal` and `RegisteredGroups`,
-which hunting, routine, region search and group link still use as designed here: those
-modules' requests record the group in `RegisteredGroups`, and 032 routes `GroupMonstersCleared` and
-`GroupTriggerFired` to `on_group_signal` for the world owner; a group not in `RegisteredGroups`
-is ignored, so 046 never learns the reason. Each module below says which signal finishes its
-groups. Every module that registers groups registers them again at its owner's `Login` in their
-own world (blossom's `start_all`), because dynamic groups are world runtime state.
+group scripts' `ScriptLib` calls (below). `GroupSignal` and `RegisteredGroups` are superseded
+and not built: official 3.4 hunting and routines take their feeds directly (a clue finished, a
+monster of a group died, a gather, a challenge), so the seam calls `hunting::on_clue_finished`,
+`hunting::on_monster_died`, `routine::on_monster_died`, `routine::on_gathered` and
+`routine::on_challenge_finished` with the group, and each module matches the group itself. Every
+module that registers groups registers them again at its owner's `Login` in their own world
+(blossom's `start_all`), because dynamic groups are world runtime state.
 
 Day boundaries: `DayClock::day_start(now)` and `week_start(now)` come from 054's daily refresh
 offset (04:00 server time officially); modules refresh lazily on login, on their requests, and
@@ -311,7 +311,16 @@ pub struct RequestSlot { pub request_id: u32, pub quest: QuestId, pub reward_tak
   city. The entrances (`ReputationEntrance`: quest, request, explore, hunter) gate the claims with
   every cond (`7109`); a city exp item in a reward (`virtualItemId`) goes to `add_exp` instead of
   the bag. Requests and bounties refresh weekly, official `next_refresh_time` (Monday at the reset
-  hour), not daily; the request half (refresh, accept, cancel, the finish feed) is not built yet.
+  hour), not daily.
+- Requests, built in `request.rs` as official `CityReputation`: the weekly `doRefreshRequest`
+  above, which also cancels accepted parents and draws one request per NPC by weight (Algorithm
+  S over the NPCs); accept in the official check order, then player-quest's `accept` with
+  `AcceptSource::Reputation` (a refusal there is logged); cancel; the parent quest's finish pays
+  the row's `rewardId` once (`CITY_REPUTATION_REQUEST`), so exp arrives through the reward's city
+  exp item and no exp is added directly. `request_info`, `total_accept_request_num` and the map
+  info's new flag fill the city info. Not built: the forced refresh time (const slot 4) and the
+  quest's own `QUEST_COND_CITY_REPUTATION_REQUEST`, which is player-quest's (Tasks; it reads
+  `request::is_accepted_by_request`).
 
 ### `tribal` (stage 2), recovered
 
@@ -364,8 +373,8 @@ pub struct TribalRules { pub open_when_unresolved: bool }
   800 in 7.2). A tribe starts at level 0. `add_exp` levels up through `nextLevelExp` exactly as
   city reputation does, sends the tribe level-up notify, and calls
   `recheck(CondKind::TribalReputationFinishNum)` when the tribe reaches its last row. As the
-  official 3.4 `CityReputation::addExp` and `tryLevelup`, exp is added saturating with no max-level
-  guard, and level-ups stop at the last row: exp past it is kept, not dropped.
+  official 3.4 `CityReputation::addExp`, level-ups stop at the last row and the last row's exp is
+  clamped to its row, as city reputation is built.
 - Level rewards: claim per level, reached and not taken (`TribalReputationLevelNotReach`,
   `TribalReputationLevelTaken`), grants the level row's `rewardId`.
 - Explore rewards: `explore::percent(tables, explore, &row.exploreAreaVec)`, the crate-private
@@ -386,38 +395,41 @@ pub struct TribalRules { pub open_when_unresolved: bool }
 
 ### `hunting` (stage 2)
 
+Built as official `PlayerHuntingComp` and `HuntingRecord`:
+
 ```rust
-#[derive(Component, Debug, Default)]
-pub struct Hunting {
-    pub offers: Vec<HuntingOffer>,
-    pub week_finished: Vec<(u32, u32)>,          // (refresh id, monster config id)
-    pub last_refresh: UnixMillis,
-    pub ongoing: Option<OngoingHunt>,            // runtime and saved
-}
-pub struct HuntingOffer { pub refresh_id: u32, pub monster: u32, pub city: CityId,
-                          pub difficulty: u32, pub state: OfferState, pub reward_taken: bool }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum OfferState { Unstarted, Started, Finished, Failed }
-pub struct OngoingHunt { pub pair: (u32, u32), pub region: u32, pub clues_done: u32,
-                         pub stage: HuntStage, pub fail_at: UnixMillis }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HuntStage { Clue, Final }
+pub struct Hunting { pub offers: Vec<HuntingOffer>, pub week_finished: Vec<HuntingPair>,
+    pub last_refresh: u32, pub week_refresh_ids: BTreeSet<u32>, pub week_monsters: BTreeSet<u32>,
+    pub new_hunting: bool }
+pub struct HuntingOffer { pub pair: HuntingPair, pub city: CityId,
+    pub difficulty: HuntingDifficulty, pub state: OfferState }
+pub enum OfferState { Unstarted, Started, Succeeded }
+/// Runtime only, never saved: a relog ends the chase as official `onLogout`.
+pub struct OngoingHunt { .. }
+/// Installed by the seam: the avatar's position and a group's position.
+pub struct HuntingReads { pub avatar_pos: fn(&World, Entity) -> Option<Vec3>,
+    pub group_pos: fn(&World, GroupId) -> Option<Vec3> }
+pub fn on_clue_finished(world: &mut World, owner: Entity, group: GroupId);
+pub fn on_monster_died(world: &mut World, owner: Entity, group: GroupId, config_id: u32);
 ```
 
-- Weekly refresh: offers per city from `HuntingRefresh` rows and `HuntingMonster` rows matching
-  the city and `refreshCond`; the weekly cap is the reputation function's
-  (`HuntingAlreadyFinishOfferLimit`), the second value of `CONST_VALUE_CITY_REPUTATION_PARAM` (3
-  in 7.2, the official `hunting_weekly_finish_num`).
-- `TakeHuntingOfferReq`: no other ongoing (`HuntingHasUnfinishedOffer`); picks the
-  `HuntingRegion`, registers its `clueGroup` (`GroupRequest`, `GroupReason::Hunting`), sets
-  `fail_at = now + limitTime`, sends `HuntingStartNotify`.
-- Feeds: `GroupSignal::TriggerFired` in a clue group (the clue gadget's trigger, agent):
-  `clues_done += 1`, `HuntingRevealClueNotify`; after `searchPointNum` clues, register
-  `destinationGroup` and send `HuntingRevealFinalNotify`; `MonsterDied` of the bounty monster in the
-  final group: `HuntingSuccessNotify`, offer `Finished`. A wall timer at `fail_at`:
-  `HuntingFailNotify`, groups unregistered.
-- `GetHuntingOfferRewardReq` grants `finishRewardId` once; `HuntingGiveUpReq` fails it;
-  `GetCityHuntingOfferReq` lists.
+- Weekly refresh: three offers per city, one per difficulty, each region's
+  `certainFinalMonsterId` first, never a refresh id or monster used this week; the weekly cap is
+  the second value of `CONST_VALUE_CITY_REPUTATION_PARAM`. A city missing a difficulty is skipped,
+  not the whole refresh (agent).
+- `TakeHuntingOfferReq` marks the offer started; nothing loads until the avatar enters the region
+  (a 1 s wall timer, plane distance under `centerRadius`). Entering picks the destination by
+  `createPosType`, starts the `limitTime` fail timer and loads the first clue: a random clue kind,
+  placed in a ring sector toward the destination (60 degrees wide in all, agent; R/2 to R),
+  registered with `CONST_VALUE_HUNTING_REVISE_LEVEL` of the difficulty. Each finished clue
+  unloads its group (force) and loads the next; after `searchPointNum` clues the final group
+  loads (`HuntingRevealFinalNotify`). The bounty monster's death succeeds; the fail timer fails.
+- `GetHuntingOfferRewardReq` pays `finishRewardId` once and redraws the slot; `HuntingGiveUpReq`
+  and the other requests follow the official checks. Login repairs a started offer and sends
+  `HuntingOngoingNotify`; leaving ends the chase.
+- Not built: the 7.2 time and weather refresh conds (no 7.2 rows use them), safe groups on group
+  replacement, `ScriptLib` clue spawning, the ability group, guest events,
+  `HUNTING_FINISH_TYPE_ALL`, watcher triggers 932 and 933.
 
 ### `investigation` (stage 2)
 
@@ -453,17 +465,46 @@ pub struct ChapterRecord { pub progress: u32, pub reward_taken: bool }
   one-off monster also lists as dead, though official reads only the init-suite record, which a
   refresh clears (agent: world-group never respawns a one-off kill).
 
-### `routine` (stage 3), world-owner scope
+### `routine` (stage 3)
 
-`Routines(BTreeMap<RoutineType, RoutineTypeRecord>)` with
-`{ finished_num, last_refresh, routines: Vec<{ routine_id, progress, finished }> }`.
-`routine::open(type)` (from an offering action) draws routines from `RoutineDetail` rows of the
-type, registers their `groupId`, sends `WorldAllRoutineTypeNotify`. Feeds: `MonsterDied` and
-`Gathered` in a routine group and `GroupSignal::MonstersCleared` of a routine group advance
-`finishContent.progress` (`ROUTINE_FINISH_KILL_MONSTER` and the other finish types, each a small
-match arm); finishing grants `rewardId`, `WorldRoutineChangeNotify`. Daily refresh rerolls.
+Built as official `PlayerRoutineComp`, saved per player (official) rather than on the world owner
+as first designed; groups register only on the player's own world and feeds count only there.
+
+```rust
+pub struct Routines(pub BTreeMap<u32 /* routine type */, RoutineTypeRecord>);
+pub struct RoutineTypeRecord { pub finished_num: u32, pub last_refresh: u32,
+    pub routines: BTreeMap<u32, RoutineProgress> }
+pub struct RoutineProgress { pub progress: u32, pub finished: bool }
+pub fn on_monster_died(world: &mut World, player: Entity, group: GroupId);
+pub fn on_gathered(world: &mut World, player: Entity, group: GroupId);
+pub fn on_challenge_finished(world: &mut World, player: Entity, group: GroupId, success: bool);
+pub fn world_notify(world: &World, owner: Entity) -> WorldAllRoutineTypeNotify;
+```
+
+- Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE` (param `ROUTINE_SNOW_MOUNTAIN`) open and
+  close a type. Opening draws at once and sends `PlayerRoutineDataNotify` and
+  `WorldRoutineTypeRefreshNotify` (agent: the open's notify flag is lost in the source); closing
+  unloads every group and tells the world `WorldRoutineTypeCloseNotify`.
+- Draw (official `doRefreshSnowMountainRoutins`): up to the second value of
+  `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` from the rows tagged with its first value (209), then the
+  other non-backup rows, then the backup rows, uniform each, until `refreshNum`. Every 7.2
+  `condVec` is empty, so routine conds are not read. The type's `refreshId` policy (weekly,
+  Monday 04:00) decides when a type redraws: at login, on the daily refresh and before a feed.
+- Feeds: a kill, gather or successful challenge in a routine's group adds one when the routine's
+  `finishType` matches; reaching `progress` finishes it. Every player in the owner's world is
+  credited on their own record (`finished_num + 1`, `PlayerRoutineDataNotify`,
+  `RoutineFinished`), paid `rewardId` while `finished_num <= rewardLimitNum` (host or guest
+  reason) and told `ROUTINE_TYPE_REWARD_MAX_NUM` past it; a player without the type is told
+  `ROUTINE_TYPE_NOT_OPEN` unless they reached the closing offering level. The group unloads
+  `delayUnloadTime` later; `WorldRoutineChangeNotify` goes to the world.
+- `RoutineType`'s `refreshNum` and `rewardLimitNum` are scrambled (`AGOEELJPFGM`,
+  `JBCBBJKPJNC`) and both read 5, so their order is an agent pick, read through aliases.
 
 ### `region_search` (stage 3), world-owner scope
+
+Not built: in official 3.4 a play opens only from an activity's actions and progresses only
+through `ScriptLib.AddRegionSearchProgress`, with no quest path; no activity system exists yet.
+The design below stays for when one does.
 
 `RegionSearches(Vec<SearchPlay>)` mirroring `RegionSearchPlayBin`. A play is opened by quest or
 activity (`RegionSearchOpened` from a quest exec, assumed). Feeds: `PlayerEnteredRegion` for a
@@ -474,6 +515,9 @@ of one of its `oneoffGroupList` or `recycleGroupList` groups adds progress
 
 ### `group_link` (stage 3), world-owner scope
 
+Not built: in official 3.4 bundles are registered only by activities or GM and finished by
+their Lua, so it waits on the activity system as region search does.
+
 `GroupLinks { links, bundles: BTreeMap<u32, BundleRecord { activated, show_mark }>, finished:
 BTreeSet<u32> }`. Bundles without `playType` are permanent world content: registered at spawn
 when their groups exist, marked on the map (`GroupLinkAllNotify`). Feed: a
@@ -483,26 +527,37 @@ belong to activities (stub-only) and are not registered.
 
 ### `aranara` (stage 3)
 
-`AranaraCollections(BTreeMap<u32 /* type */, BTreeMap<u32 /* state */, BTreeSet<u32>>>)`.
-`pub fn set_state(world: &mut World, player: Entity, id: u32, state: u32)` looks the type up
-from the row, sends `AddAranaraCollectionNotify` and emits `AranaraStateChanged { uid, id,
-state }`. Feeds: `ScriptLib` calls from Lua (053 calls `set_state` directly, mechanism 7), 032's
-executor for 059's `SetAranaraCollection { uid, id, state }` intent, and `WatcherProgressed`
-for watcher-linked items. The 7.2 `AranaraCollectionExcelConfigData` names its type field only
-through an obfuscated key (`PHHOGPAAAPH`); it is the row's one field besides `id` and its values
-are `ARANARA_COLLECTION_TYPE_*`, so it is the 3.4 `type` and enters 018's name map as that. The
-watcher link of an item is recovered from the 7.2 data and client and marked as recovered; an item
-whose link cannot be recovered is reported and changes state only through script calls and
-intents.
+Built as official `PlayerAranaraCollectionComp`:
+`AranaraCollections(BTreeMap<u32 /* type */, BTreeMap<u32 /* id */, u32 /* state */>>)`, state 0
+never kept.
+
+```rust
+pub fn set_state(world: &mut World, player: Entity, collection_type: u32, id: u32,
+    state: u32) -> bool;
+pub fn state(world: &World, player: Entity, collection_type: u32, id: u32) -> u32;
+pub fn count(world: &World, player: Entity, collection_type: u32, state: u32) -> u32;
+pub fn receive_all(world: &mut World, player: Entity, collection_type: u32) -> u32;
+```
+
+- `set_state` is official `modifyCollectionState`, the quest exec's call: its params are type,
+  id and state (three, not two), the row must exist with that type and the state must be valid.
+  The same state does nothing; a change sends `AddAranaraCollectionNotify` and emits
+  `AranaraStateChanged { uid, collection_type, id, state }`, which player-quest's
+  `ARANARA_COLLECTION_STATE_EQ` re-check listens for.
+- `count` and `receive_all` are `ScriptLib.GetAranaraCollectableCountByTypeAndState` and
+  `RecieveAllAranaraCollectionByType` (collectable to collected) on the scene owner.
+- Official 3.4 has no watcher link: its watcher observer only sends the catalog's global watcher
+  notify, so no item changes state from a watcher and nothing is recovered for it.
+- The 7.2 type field was obfuscated (`PHHOGPAAAPH`); the pack now names it `type`, and the row
+  reads both.
 
 ### `fishing` (stage 3)
 
-`FishingRecord { last_rod: ItemId }`. The minigame (`EnterFishingReq` to `FishBattleEndReq`) is a
-world crossing handled by the seam with 048's fish pool; on a successful `FishBattleEndReq` the
-seam calls `fishing::on_caught(world, player, &[FishId], rod) -> Vec<ItemCount>`: each fish
-grants its `Fish.itemId` (and `rewardId`), the avatar's `PROUD_EFFECT_FISHING_EXTRA_OUTPUT` life
-effect may add one, `last_rod` is set, `PlayerFishingDataNotify` sent, watcher `FishCaught`
-reported.
+Built as official `PlayerFishingComp`: `FishingRecord { last_rod: ItemId }`,
+`pub fn set_last_rod(world, player, rod)` (the seam's `FishCastRodReq` calls it;
+`PlayerFishingDataNotify` only on a change) and the login notify. The catch, its reward, the pool
+daily limit and the `PROUD_EFFECT_FISHING_EXTRA_OUTPUT` talent extra are the fish pool's
+(gadget side, 048), not this crate's.
 
 ### Events and conds (`events.rs`, `conds.rs`)
 
@@ -513,7 +568,10 @@ pub struct BlossomProgressFinished { pub uid: Uid, pub refresh_id: u32, pub refr
 pub struct ReputationRequestChanged { pub uid: Uid, pub request_id: u32, pub state: RequestState }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestState { Accepted, Cleared }
-pub struct AranaraStateChanged { pub uid: Uid, pub id: u32, pub state: u32 }
+pub struct AranaraStateChanged {
+    pub uid: Uid, pub collection_type: u32, pub id: u32, pub state: u32,
+}
+pub struct RoutineFinished { pub uid: Uid, pub routine_type: u32, pub routine_id: u32 }
 ```
 
 032 was to write 058's `QuestFacts.city_levels`, `reputation_requests` and `aranara_states` from
@@ -532,15 +590,8 @@ task under Tasks). 054's table names 069 as its registrar.
 
 Modules return retcodes to handlers. A blossom refresh with no drop at a world level reads its
 last entry, as official `findBlossomDropReward`, so blossoms need no load-time error. The
-reputation requests (Tasks) are to validate their rows with:
-
-```rust
-#[derive(Debug, thiserror::Error)]
-pub enum ExplorationError {
-    #[error("reputation city {0}: level {1} has no request group")]
-    MissingRequestGroup(u32, u32),
-}
-```
+reputation requests need no load-time error either: as official, a level whose group has no
+rows draws nothing.
 
 ## Persistence
 
@@ -557,16 +608,17 @@ One tag per module, schema 1 each, payloads in `proto/save.proto` named after th
 | `feature-exploration/tribal` | `Player` | none (post-3.4); fields recovered from the 7.2 data |
 | `feature-exploration/hunting` | `Player` | `PlayerHuntingCompBin` (35) |
 | `feature-exploration/investigation` | `Player` | `PlayerInvestigationCompBin` (19) |
-| `feature-exploration/routine` | `WorldOwner` | `PlayerRoutineCompBin` (40) |
+| `feature-exploration/routine` | `Player` | `PlayerRoutineCompBin` (40) |
 | `feature-exploration/region-search` | `WorldOwner` | `PlayerRegionSearchCompBin` (46) |
 | `feature-exploration/group-link` | `WorldOwner` | `PlayerGroupLinkCompBin` (53) |
 | `feature-exploration/aranara` | `Player` | `PlayerAranaraCollectionCompBin` (61) |
 | `feature-exploration/fishing` | `Player` | `PlayerFishingCompBin` (54) |
 
 World-owner scope, as official, is for state that describes groups the owner's world hosts: a
-player's blossoms, routines, region searches and group links belong to their own world only, and a
-guest sees the host's. It loads only in a world the player owns (021). An ongoing bounty survives a
-relog (`fail_at` is saved); its groups are registered again at login.
+player's blossoms, region searches and group links belong to their own world only, and a guest
+sees the host's. It loads only in a world the player owns (021). Routines are per player as
+official, their groups registered on the player's own world. An ongoing bounty is not saved: as
+official, a relog ends the chase and login repairs the offer.
 
 ## Events and intents
 
@@ -578,13 +630,13 @@ relog (`fail_at` is saved); its groups are registered again at login.
 | explore | `ChestOpened`, `Gathered` | none |
 | reputation | `QuestStateChanged` (player-quest, direct) | `CityReputationLevelUp`, `ReputationRequestChanged`, `recheck(CityReputationLevel)` |
 | tribal | `ItemsObtained` (direct) | `recheck(TribalReputationFinishNum)` |
-| hunting | `GroupSignal`, `MonsterDied` | `GroupRequest` |
+| hunting | `on_clue_finished`, `on_monster_died` (seam calls), `HuntingReads` | `GroupRequest` |
 | investigation | `WatcherProgressed`, `PlayerEvent` open state and level up (direct) | none |
-| routine | `MonsterDied`, `Gathered`, `GroupSignal` | `GroupRequest` |
+| routine | `on_monster_died`, `on_gathered`, `on_challenge_finished` (seam calls), offering actions, daily refresh | `GroupRequest`, `RoutineFinished`, watcher reports |
 | region_search | `PlayerEnteredRegion`, `GroupSignal`, `RegionSearchOpened` | `GroupRequest` |
 | group_link | `GroupSignal` | `GroupRequest` |
-| aranara | script calls (mechanism 7), `SetAranaraCollection` (032), `WatcherProgressed` | `AranaraStateChanged` |
-| fishing | seam call from the fishing crossing | `FishCaught` |
+| aranara | script calls (mechanism 7), `SetAranaraCollection` (032) | `AranaraStateChanged` |
+| fishing | `set_last_rod` from the seam's cast | none |
 
 The seam's new routes (reported to the lead for 032): `GroupMonstersCleared` and
 `GroupTriggerFired` to `on_group_signal`; `MonsterDied` to hunting and routine; `Gathered` to
@@ -615,8 +667,9 @@ module needs are the tribe info and data notify, the level-up notify, and the th
 Login burst (031), owner's own world, each through `login_notify` at 100 times the official
 component's construction index: `PlayerInvestigationAllInfoNotify` (2200), `BlossomBriefInfoNotify`
 (2900), `CityReputationDataNotify` (3900), `PlayerOfferingDataNotify` (4400),
-`WorldAllRoutineTypeNotify` (4600), `RegionSearchNotify` (5200), `GroupLinkAllNotify` (5800),
-`PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700). The tribe data notify has
+`PlayerRoutineDataNotify` (4600; `WorldAllRoutineTypeNotify` goes on world entry through
+`routine::world_notify`, as official `PlayerWorld`), `RegionSearchNotify` (5200),
+`GroupLinkAllNotify` (5800), `PlayerFishingDataNotify` (5900), `AranaraCollectionDataNotify` (6700). The tribe data notify has
 no official 3.4 component, so it takes 6900 (agent): the first slot past the last 3.4 component
 (GCG, index 68), where a component added after 3.4 lands when appended to the construction order.
 031's table lists it. A level up sends the item notifies, then `CityReputationLevelupNotify`, the
@@ -631,16 +684,16 @@ tribe level-up notify or `LevelupCityRsp`.
 | `OfferingLevelUp`, `OfferingVersion`, `OfferingOpenStateConfigData` | offering | present |
 | `ExploreAreaTotalExpExcelConfigData`, `WorldAreaExploreEventConfigData` | explore | present (73 areas, 78 events) |
 | `ReputationCity`, `ReputationLevel`, `ReputationRequest`, `ReputationQuest`, `ReputationExplore` | reputation | present; `ReputationLevel`'s `requestNum` and `requestAcceptNum` are obfuscated (`LBPGCPBMBBK`, `OOHICIKJAHN`), located through their 3.4 names in 018's name map; both are 3 on all 46 rows, so value matching cannot say which is which: 018 records `LBPGCPBMBBK` as `requestNum` and `OOHICIKJAHN` as `requestAcceptNum`, to be confirmed from the 7.2 client; behaviour does not depend on the order until the values differ |
-| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingClue*` | hunting | present |
+| `HuntingRefresh`, `HuntingMonster`, `HuntingRegion`, `HuntingGroupInfo` | hunting | present |
 | `InvestigationConfigData`, `InvestigationTargetConfigData`, `InvestigationMonsterConfigData` | investigation | present |
-| `RoutineType`, `RoutineDetail` | routine | present (one type) |
+| `RoutineType`, `RoutineDetail` | routine | present (one type, 28 routines); `RoutineType`'s `refreshNum` and `rewardLimitNum` obfuscated (`AGOEELJPFGM`, `JBCBBJKPJNC`, both 5), read through aliases in an agent-picked order |
 | `RegionSearch`, `RegionSearchRegion`, `RegionSearchCond` | region_search | present (one row) |
 | `GroupLinksBundle`, `GroupLinksBundleReward` | group_link | present |
 | `AranaraCollection` | aranara | present; type field obfuscated (`PHHOGPAAAPH`), named `type` in 018's map |
 | `Fish`, `FishPool`, `FishRod` | fishing | present |
 | `TribalReputation`, `TribalReputationLevel`, `TribalReputationExplore`, `TribalReputationQuest`, `TribalReputationEntrance` | tribal | present (6 tribes, 30 levels, 18 explore, 29 quest, 24 entrance rows); tribe id obfuscated (`APMMIEAGIDA`), named `tribeId` in 018's map (recovered); unused `TribalReputation` fields `AAJDGNCEFMG` (a second open state per tribe), `CADGKKNAGKF` and `OAOIJDKDCHM` (reward ids paying tribe exp), `LMDHIMJPCMJ`, `HLJNNCJBMMA`, `LBDENHFGIFO` are recovery items (Tasks) |
 | `ReputationCityTotalReward` (Natlan rows) | tribal | present (6 rows, `LLJPGFLHBBJ` 1 to 6); not built until the field and its claim are recovered (Tasks) |
-| `ConstValueExcelConfigData` | reputation, hunting | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3) |
+| `ConstValueExcelConfigData` | reputation, hunting, routine | `CONST_VALUE_CITY_REPUTATION_PARAM` (history size 12, weekly bounties 3), `CONST_VALUE_HUNTING_REVISE_LEVEL`, `CONST_VALUE_SNOW_MOUNTAIN_ROUTINE` (tag 209, two tagged routines) |
 | scene group scripts for the groups above | all | 7.1-era Lua (019), so 7.2-only groups are missing; stages 2 and 3 are built on them and the pack validation reports each group whose script is missing |
 
 ## Tests
@@ -670,8 +723,6 @@ Unit tests per module:
 - `explore.rs`: `points_add_up_per_area_and_zero_adds_nothing`,
   `a_pooled_city_divides_its_points_by_every_area_total`,
   `a_sectional_city_weights_each_area_percent_by_its_ratio`.
-- `groups.rs` (with `GroupSignal`, Tasks): `a_signal_for_an_unregistered_group_is_ignored`,
-  `a_signal_reaches_the_module_that_registered_the_group`.
 - `reputation.rs`: `finishing_a_request_quest_adds_exp_and_levels_up`,
   `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
   `the_draw_leaves_out_the_last_twelve_request_ids`, `a_new_request_group_clears_the_history`,
@@ -680,25 +731,38 @@ Unit tests per module:
   `accepting_a_request_emits_reputation_request_changed`,
   `the_city_reputation_level_cond_reads_the_city_level`.
 - `tribal.rs`: `a_tribe_exp_item_adds_exp_to_its_tribe`, `exp_levels_up_through_next_level_exp`,
-  `exp_past_the_last_level_is_kept_and_the_level_stays`,
+  `exp_past_the_last_level_is_clamped_and_the_level_stays`,
   `a_level_reward_needs_the_level_and_pays_once`,
   `an_explore_reward_needs_the_percent_of_the_tribe_areas`,
   `a_parent_quest_reward_needs_its_quest_finished`, `a_closed_tribe_is_refused_as_not_open`,
   `an_unresolved_open_state_follows_the_fallback_switch`,
   `the_finish_num_cond_counts_tribes_at_their_last_level`,
   `the_obfuscated_tribe_field_groups_the_tribe_rows`.
-- `hunting.rs`: `taking_an_offer_registers_the_clue_group`,
+- `request.rs`: `requests_refresh_once_per_week`, `a_request_without_quest_data_is_never_offered`,
+  `the_draw_leaves_out_the_history`, `a_new_request_group_clears_the_history`,
+  `the_accept_limit_counts_every_accepted_request_finished_or_not`,
+  `finishing_a_request_quest_pays_its_reward_once`, and the draw, cancel and info tests.
+- `hunting.rs`: `taking_an_offer_waits_for_the_region_before_any_group_loads`,
+  `entering_the_region_loads_the_first_clue_and_starts_the_clock`,
   `the_last_clue_reveals_the_final_group`, `the_bounty_fails_at_its_time_limit`,
-  `a_finished_offer_pays_once`.
+  `the_bounty_monster_succeeds_and_its_reward_pays_once_then_redraws_the_slot`, and the cap and
+  give-up tests.
 - `investigation.rs`: `login_gives_every_unfinished_target_its_watcher_under_the_investigation_kind`,
   `a_finished_watcher_finishes_its_target_and_drops_the_watcher`,
   `chapter_progress_counts_target_rewards_taken`, the claim and chapter unlock tests.
-- `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`, `fishing.rs`: one test per
-  feed, for example `a_routine_kill_counts_only_monsters_of_its_group`,
-  `a_bundle_finishes_when_every_group_finished`, `a_catch_grants_the_fish_item`,
-  `set_state_emits_aranara_state_changed`.
-- `persist.rs`: `every_module_round_trips`, `world_owner_tags_are_registered_with_world_owner_scope`.
-- `aranara.rs`: `the_obfuscated_type_field_reads_as_the_collection_type`.
+- `routine.rs`: `opening_draws_a_special_then_the_normal_then_the_backup_routine`,
+  `a_routine_kill_counts_only_monsters_of_its_group`,
+  `a_finish_pays_its_reward_until_the_weekly_limit`,
+  `a_finished_group_unloads_after_the_type_delay`,
+  `the_weekly_refresh_redraws_and_resets_the_finished_count`, and the close, relogin and notify
+  tests.
+- `aranara.rs`: `set_state_emits_aranara_state_changed`, `a_wrong_type_id_or_state_is_refused`,
+  `receiving_all_moves_only_collectable_ones`, and the count and notify tests.
+- `fishing.rs`: `a_new_rod_is_kept_and_sent`, `the_same_rod_again_sends_nothing`.
+- `persist.rs`: a round trip per module, `only_blossoms_and_area_points_belong_to_the_world_owner`.
+- resources: `the_obfuscated_type_field_reads_as_the_collection_type`,
+  `routine_rows_read_their_7_2_keys`, `hunting_rows_read_their_7_2_keys`,
+  `tribe_rows_read_their_7_2_keys`.
 
 In-game checks, recorded in the crate's `INDEX.md`:
 
@@ -723,7 +787,13 @@ In-game checks, recorded in the crate's `INDEX.md`:
   bounty target; defeating it completes the bounty and its reward can be claimed.
 - [ ] **In-game (stage 2):** in the handbook, claim an experience target already met; the reward
   arrives once.
-- [ ] **In-game (stage 3):** catch a fish at a fishing point; the fish arrives in the bag.
+- [ ] **In-game (stage 3):** once the seam feeds the routine kills and sends `world_notify`,
+  raise the Dragonspine tree to its routine level; the routine markers show and clearing one pays
+  its reward.
+- [ ] **In-game (stage 3):** once player-quest runs `MODIFY_ARANARA_COLLECTION_STATE`, finish a
+  quest that sets a collection; the Aranara catalog shows it after a relogin.
+- [ ] **In-game (stage 3):** once the seam's cast calls `set_last_rod`, cast with a second rod and
+  relog; that rod is preselected. (The catch itself is the fish pool's, 048.)
 
 ## References
 
@@ -759,8 +829,8 @@ In-game checks, recorded in the crate's `INDEX.md`:
 
 - [x] Create the crate, `daily.rs` and `conds.rs` with tests; add it to `crates/INDEX.md`.
 - [x] `groups.rs` (`GroupRequest` and its seam executor) and `events.rs`, with the stage 1 modules.
-- [ ] `GroupSignal` and `RegisteredGroups` in `groups.rs`, with the modules and the reputation
-  requests that use them.
+- [x] `GroupSignal` and `RegisteredGroups` in `groups.rs`: superseded, not built; hunting and
+  routines take official direct feeds from the seam instead.
 - [x] Stage 1 data rows in `open-shen-resources` (city, blossom, offering) with row tests.
 - [x] `city.rs`: tests, then implementation; the handbook's `TRIGGER_CITY_LEVEL_UP` targets.
 - [ ] Player-watcher leaves (player-watcher's owner) for the triggers `watchers.rs` already
@@ -790,18 +860,34 @@ In-game checks, recorded in the crate's `INDEX.md`:
 - [ ] Recovery: what 7.2's `BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY` (param: a city id)
   requires; until then cities 3 to 8 show no daily blossoms.
 - [x] `offering.rs`: tests, then implementation (without pari search).
-- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, `OPEN_ROUTINE` and `CLOSE_ROUTINE`
-  (with `routine.rs`), 7.2's newer action types and `OfferingOpenState.actionVec`, and the open
-  state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
+- [x] Offering actions `OPEN_ROUTINE` and `CLOSE_ROUTINE`, with `routine.rs`.
+- [ ] Offering actions not built: `SET_GADGET_CHAIN_LEVEL`, 7.2's newer action types and
+  `OfferingOpenState.actionVec`, and the open state ids of the post-3.4 offerings (`OPEN_STATE_OFFERINGPARI` and later), which read closed.
 - [ ] The 7.2 cmd ids of `GetBlossomBriefInfoListReq`, `OpenBlossomCircleCampGuideNotify`,
   `PlayerOfferingReq` and `OfferingInteractReq` (009's owner); their handlers are built on the
   base messages.
 - [x] Stage 2 rows for explore, reputation and investigation; `explore.rs`, `investigation.rs`
   and `reputation.rs` without requests, tests first each; the seam's `GetInvestigationMonsterReq`
   and explore point routes.
-- [ ] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
-- [ ] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
+- [x] Stage 2 hunting rows and `hunting.rs`, built on the 7.1-era group scripts.
+- [ ] Hunting not built: the time and weather refresh conds, safe groups on group replacement,
+  `ScriptLib` clue spawning, the ability group, guest events, `HUNTING_FINISH_TYPE_ALL` and
+  watcher triggers 932 and 933.
+- [ ] The seam (032's owner): install `HuntingReads`, call `hunting::on_clue_finished` and
+  `hunting::on_monster_died`, and the routine feeds `on_monster_died`, `on_gathered` and
+  `on_challenge_finished`; send `routine::world_notify` to whoever enters a world; call
+  `fishing::set_last_rod` from `FishCastRodReq`; run 059's `SetAranaraCollection` through
+  `aranara::set_state`; install `TribalRules` from `[game.exploration]`.
+- [x] Reputation requests: the weekly refresh, `AcceptCityReputationRequestReq`,
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
+- [ ] Reputation requests not built: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM`
+  slot 4).
+- [ ] Player-quest (058 and 059's owner): `QUEST_COND_CITY_REPUTATION_REQUEST` over
+  `request::is_accepted_by_request` (without it player-quest refuses the request quests) and
+  `ARANARA_COLLECTION_STATE_EQ` over `aranara::state`, re-checked on `AranaraStateChanged`.
+- [ ] The 7.2 cmd ids of `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`,
+  `GetCityHuntingOfferReq`, `TakeHuntingOfferReq` and `GetHuntingOfferRewardReq` (009's owner);
+  their handlers are built on the base messages.
 - [ ] Explore points official adds that are not built: unlocking a waypoint (the event row weight
   times the point's `exploreRatio`, to be confirmed), the temple interact and the dungeon item add.
 - [ ] `InvestigationMonsterUpdateNotify` when the tracked enemy dies or its group is replaced,
@@ -809,18 +895,22 @@ In-game checks, recorded in the crate's `INDEX.md`:
   notify with its ack flag in `Investigations` (its client ack has no 7.2 command).
 - [ ] The 7.2 cmd ids of `TakeInvestigationRewardReq`, `TakeInvestigationTargetRewardReq` and
   `GetCityReputationInfoReq` (009's owner); their handlers are built on the base messages.
-- [ ] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
-  evaluator, and `TribalRules` from `[game.exploration]` (report the section to 030's owner); its
-  packets once the messages are recovered (below). Report to 018's owner (`tribeId` for
-  `APMMIEAGIDA`) and 055's owner (tribe exp items emit `ItemsObtained` only).
-- [ ] Stage 3 rows; `routine.rs`, `region_search.rs`, `group_link.rs`, `aranara.rs`,
-  `fishing.rs`, pari search, built now on the 7.1-era group scripts; the pack validation report
-  lists the groups these stages need whose scripts are missing.
-- [ ] Add `requestNum` (`LBPGCPBMBBK`), `requestAcceptNum` (`OOHICIKJAHN`) and the aranara
-  `type` field to 018's name map (report to 018's owner); confirm the reputation pair's order
-  from the 7.2 client, since both read 3 on every row (recovery below).
-- [ ] Recover the aranara items' watcher links from the 7.2 data and client; record how, report
-  what cannot be recovered.
+- [x] `tribal.rs`: tribal rows, tests, then implementation and the `TribalReputationFinishNum`
+  evaluator and `TribalRules`.
+- [ ] Tribal: `TribalRules` read from `[game.exploration]` (030's owner and the seam); its packets
+  once the messages are recovered (below). Report to 018's owner (`tribeId` for `APMMIEAGIDA`)
+  and 055's owner (tribe exp items emit `ItemsObtained` only).
+- [x] Stage 3 rows and `routine.rs`, `aranara.rs` and `fishing.rs`.
+- [ ] Stage 3 not built: `region_search.rs` and `group_link.rs` (activity-only in 3.4, wait on the
+  activity system), pari search; the pack validation report lists the groups these stages need
+  whose scripts are missing.
+- [x] Add `requestNum` (`LBPGCPBMBBK`) and `requestAcceptNum` (`OOHICIKJAHN`) to 018's name map
+  (on a resources branch awaiting its merge; the rows read both keys meanwhile); the aranara `type`
+  is already there.
+- [ ] `RoutineType`'s `AGOEELJPFGM` and `JBCBBJKPJNC` (`refreshNum`, `rewardLimitNum` by agent
+  pick, both 5) into 018's name map once the 7.2 client confirms their order.
+- [x] Recover the aranara items' watcher links: official 3.4 has none (its watcher observer only
+  sends the catalog's global watcher notify), so nothing is recovered.
 - [ ] Recovery (this and each recovery task below is settled from the 7.2 client binary, not
   decided): `ReputationLevel`'s `LBPGCPBMBBK` and `OOHICIKJAHN` are both 3 on every 7.2 row, so
   value matching cannot say which is `requestNum` and which is `requestAcceptNum`. 018 records
@@ -839,8 +929,10 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `CITY_REPUTATION_NOT_OPEN_TRIBAL` (7203). Verify the fallback in-game until then.
 - [x] `persist.rs` for explore, reputation and investigation; their login notifies at 2200 and
   3900; their in-game items; full gate.
-- [ ] `persist.rs` per remaining module as each lands; login notifies at the ranks under Packets
-  (report them to 031); in-game items; full gate per stage.
+- [x] `persist.rs` for tribal, hunting, routine, aranara and fishing; their login notifies at 4600,
+  5900 and 6700; their in-game items; full gate.
+- [ ] `persist.rs` for region search and group link with their modules; the tribe data notify at
+  6900 once its message is recovered.
 
 ## Open questions
 
@@ -892,3 +984,12 @@ In-game checks, recorded in the crate's `INDEX.md`:
   login registration, errors, events table, tests, in-game items) now matches the build.
 - [11-21-2026] (08:05:42) Orchestrator fixes after review round 2: the city and offering watcher
   leaves need the official refresh on add; the hunting re-registration reads at login.
+- [11-21-2026] (08:57:31) Stages 2 and 3 built on `feat/feature-exploration-world`, as official
+  3.4 where the plan differed: reputation requests, bounties (direct seam feeds, chase not saved),
+  routines (per player), Aranara collections (three-param `set_state`, no watcher link) and the
+  fishing rod record; the tribal exp clamp follows city reputation. `GroupSignal` and
+  `RegisteredGroups` are superseded; region search and group link wait on activities. Agent picks:
+  the bounty clue sector is 60 degrees wide in all; a city missing a bounty difficulty is skipped;
+  the snow mountain const reads tag then count; `RoutineType`'s scrambled pair reads refresh count
+  first; opening a routine type notifies at once. Seam, player-quest and cmd id follow-ups are
+  under Tasks.
