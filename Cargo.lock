@@ -2721,10 +2721,12 @@ dependencies = [
  "open-shen-proto",
  "open-shen-protobuf",
  "open-shen-resources",
+ "open-shen-script-feature-exploration",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
  "open-shen-script-world-gadget",
+ "open-shen-script-world-play",
  "open-shen-sdk",
  "open-shen-transport",
  "open-shen-types",
@@ -3139,10 +3141,12 @@ dependencies = [
  "open-shen-protobuf-compiler",
  "open-shen-resources",
  "open-shen-script",
+ "open-shen-script-feature-exploration",
  "open-shen-script-player-quest",
  "open-shen-script-world-ability",
  "open-shen-script-world-dungeon",
  "open-shen-script-world-gadget",
+ "open-shen-script-world-play",
  "open-shen-transport",
  "open-shen-types",
  "open-shen-world-ability",
@@ -3493,6 +3497,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "open-shen-script-feature-exploration"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-feature-exploration",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-group",
+ "open-shen-world-scene",
+]
+
+[[package]]
 name = "open-shen-script-player-quest"
 version = "0.1.0"
 dependencies = [
@@ -3559,6 +3579,24 @@ dependencies = [
  "open-shen-world-group",
  "open-shen-world-scene",
  "tracing",
+]
+
+[[package]]
+name = "open-shen-script-world-play"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "open-shen-ecs",
+ "open-shen-lua",
+ "open-shen-proto",
+ "open-shen-resources",
+ "open-shen-script",
+ "open-shen-types",
+ "open-shen-world-combat",
+ "open-shen-world-gadget",
+ "open-shen-world-group",
+ "open-shen-world-play",
+ "open-shen-world-scene",
 ]
 
 [[package]]

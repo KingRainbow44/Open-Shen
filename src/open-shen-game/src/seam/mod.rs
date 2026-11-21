@@ -209,6 +209,8 @@ mod tests {
             "script-world-gadget",
             #[cfg(feature = "script-world-dungeon")]
             "script-world-dungeon",
+            #[cfg(feature = "script-world-play")]
+            "script-world-play",
             "player-quest",
             #[cfg(feature = "script-player-quest")]
             "script-player-quest",
@@ -219,6 +221,8 @@ mod tests {
             "feature-craft",
             #[cfg(feature = "feature-exploration")]
             "feature-exploration",
+            #[cfg(feature = "script-feature-exploration")]
+            "script-feature-exploration",
             #[cfg(feature = "feature-gacha")]
             "feature-gacha",
             #[cfg(feature = "feature-mail")]
