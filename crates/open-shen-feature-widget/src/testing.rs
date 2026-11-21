@@ -35,6 +35,7 @@ pub(crate) const RING: ItemId = ItemId(220021);
 pub(crate) const UNRESOLVED: ItemId = ItemId(220026);
 pub(crate) const WAYPOINT: ItemId = ItemId(220005);
 pub(crate) const BACKGROUND: ItemId = ItemId(220050);
+pub(crate) const WEATHER_WIZARD: ItemId = ItemId(220072);
 pub(crate) const BACKGROUND_ABILITY: &str = "Background_Test";
 /// A material with no widget row.
 pub(crate) const PLAIN: ItemId = ItemId(101001);
@@ -115,6 +116,15 @@ fn widget_tables() -> WidgetTables {
         ability_group_name: BACKGROUND_ABILITY.to_owned(),
         ..row(BACKGROUND, "ConfigWidgetBackground", 21, &[])
     };
+    let weather_wizard = WidgetRow {
+        shield_max: 3,
+        ..row(
+            WEATHER_WIZARD,
+            "ConfigWidgetWeatherWizard",
+            19,
+            &[FlyAttach],
+        )
+    };
     let lunch_box = WidgetRow {
         revive_materials: vec![REVIVE_FOOD],
         heal_materials: HealMaterials {
@@ -125,7 +135,16 @@ fn widget_tables() -> WidgetTables {
     };
 
     let rows = [
-        builder, detector, collector, seelie, both, ring, unresolved, waypoint, background,
+        builder,
+        detector,
+        collector,
+        seelie,
+        both,
+        ring,
+        unresolved,
+        waypoint,
+        background,
+        weather_wizard,
         lunch_box,
     ];
     let mut tables: WidgetTables = rows.into_iter().collect();
@@ -142,6 +161,7 @@ fn widget_tables() -> WidgetTables {
         (10, group(60.0, 0.0)),
         (12, group(2.0, 0.0)),
         (14, group(5.0, 0.0)),
+        (19, group(1.0, 0.0)),
         (20, group(5.0, 0.0)),
         (21, group(1.0, 0.0)),
     ]);

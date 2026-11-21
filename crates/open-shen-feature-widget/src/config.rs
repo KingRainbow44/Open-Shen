@@ -43,6 +43,7 @@ pub struct WidgetConfig {
     pub hint_radius: u32,
     pub max_points: u32,
     pub recharge_points: u32,
+    pub shield_max: u32,
 }
 
 impl WidgetConfig {
@@ -76,6 +77,7 @@ impl WidgetConfig {
             hint_radius: row.hint_radius,
             max_points: row.max_points,
             recharge_points: row.recharge_points,
+            shield_max: row.shield_max,
         }
     }
 

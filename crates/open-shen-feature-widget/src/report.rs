@@ -116,6 +116,9 @@ pub fn report(world: &mut World, player: Entity, req: &WidgetReportReq) -> Resul
         return Ok(());
     }
     if kind == WidgetKind::WeatherWizard {
+        if req.weather_wizard_shield_value > config.shield_max {
+            return Err(Retcode::FAIL);
+        }
         state.shield = req.weather_wizard_shield_value;
     }
 
@@ -270,6 +273,23 @@ mod tests {
         assert_eq!(unowned, Err(Retcode::INVALID_WIDGET_MATERIAL_ID));
         assert_eq!(unslotted, Err(Retcode::WIDGET_NOT_SET_QUICK_USE));
         assert!(harness.state().collectors.is_empty());
+    }
+
+    #[test]
+    fn a_shield_value_past_the_maximum_is_refused() {
+        let mut harness = Harness::new();
+        harness.give(WEATHER_WIZARD, 1);
+        let shield = |value| WidgetReportReq {
+            weather_wizard_shield_value: value,
+            ..report_req(WEATHER_WIZARD)
+        };
+
+        let (world, player) = (&mut harness.world, harness.player);
+        let over = report(world, player, &shield(4));
+        let full = report(world, player, &shield(3));
+
+        assert_eq!((over, full), (Err(Retcode::FAIL), Ok(())));
+        assert_eq!(harness.state().shield, 3);
     }
 
     #[test]
