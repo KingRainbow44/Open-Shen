@@ -233,6 +233,7 @@ pub struct Codex {
     pub types: BTreeMap<CodexType, TypeData>,
     pub killed: BTreeMap<u32, u32>,                // AnimalCodex id -> kills
     pub last_read_push_tip: Option<(u32, u32)>,    // (codex id, type id), as official
+    pub data_version: u32,                         // the last official data fix run, 208001
 }
 pub struct TypeData {
     pub unlocked: BTreeSet<u32>,
@@ -257,9 +258,18 @@ pub struct TypeData {
 Backfill on `PlayerPhase::Spawned` (official `recordQuestCodexOnLogin`,
 `recordMaterialCodexOnLogin`): quest entries for main quests finished at least once
 (`total_finish_count > 0`), with notifies as official; material entries for every id in
-`ItemHistory`, without. The other official login steps (book items, weapon promote records and
-viewed push tips rebuilt from older saves, `removeBookMaterialByBookCodex`) repair data this
-server never wrote and are not built.
+`ItemHistory`, without. The same backfill unlocks, without a notify, the `Pushtips` entry of
+every held push tip in `Start` or `Read` (agent, not official: tutorials started before this
+crate existed never got their entry, and the login notify lists them unviewed). The other
+official login steps (book items, weapon promote records and viewed push tips rebuilt from older
+saves, `removeBookMaterialByBookCodex`) repair data this server never wrote and are not built.
+
+Official one-off data fix 208001 (`checkAndModifyPushTipsCodex`, run by
+`checkVersionAndModifyPlayerData`), on `PlayerPhase::Spawned` after the backfill: a viewed
+`Pushtips` entry whose push tip row has a `rewardId` and a `watcherId` and whose tip is still
+`Start` or `Read` leaves `viewed`, so the client shows its new dot and viewing it pays. Official
+keeps one data version per player; here `Codex::data_version` holds the last fix this codex ran,
+and the fix runs only below 208001, then sets it (agent: a fresh codex runs it on nothing).
 
 Requests:
 
@@ -314,6 +324,7 @@ message CodexCompBin {
   map<uint32, uint32> killed = 2;             // AnimalCodex id -> kills
   uint32 last_read_codex = 3;
   uint32 last_read_type = 4;
+  uint32 data_version = 5;                    // the last official data fix run
 }
 message CodexTypeBin {
   uint32 type = 1;
@@ -390,7 +401,9 @@ Unit tests:
 - `codex/record.rs`: `a_new_unlock_notifies_once_and_a_repeat_is_silent`,
   `kills_count_even_after_the_entry_is_unlocked`, `weapon_promote_only_raises_the_max_level`,
   `an_obtained_weapon_records_its_promote_level`,
-  `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted).
+  `backfill_unlocks_finished_quests_and_held_materials` (a main quest finished once, restarted),
+  `backfill_unlocks_the_entries_of_started_and_read_tips_silently`,
+  `fix_208001_reopens_viewed_tutorials_whose_tip_is_unpaid`, `fix_208001_runs_once_per_codex`.
 - `codex/handlers.rs`: `kill_counts_answer_0_until_the_entry_is_unlocked`,
   `a_repeated_codex_id_fails_the_query`, `viewing_marks_only_unlocked_unviewed_ids`,
   `the_full_notify_lists_unviewed_then_viewed_ids`, `set_read_needs_an_unlocked_push_tip_entry`,
@@ -472,7 +485,8 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
    unlock the `PUSHTIPS` entry of every held tip in `Start` or `Read` (not official)? Related:
    official data fix 208001 (`checkAndModifyPushTipsCodex`) moves a viewed tutorial whose tip is
    still `Start` or `Read` back to unviewed, which would let tutorials viewed before the reward
-   existed pay. Recommended: yes to both, as one-off login repairs.
+   existed pay. Recommended: yes to both, as one-off login repairs. Closed 11-21: both built (see
+   Progress).
 
 ## Progress
 
@@ -507,3 +521,10 @@ In-game checks, on `crates/open-shen-feature-achievement/INDEX.md`:
 - [11-21-2026] (17:21:56) Review fixes: a test pins the all-or-nothing batch (one finished tip
   refuses every reward, reads and views still land). Open question 1 records the tutorials an
   older account never unlocked; not built.
+- [11-21-2026] (17:37:20) Open question 1 closed, both repairs built test-first (human decision:
+  build both). The spawn backfill unlocks the `Pushtips` entry of every held tip in `Start` or
+  `Read`, silently (deviation, not official: official only unlocks on the tip's start). Official
+  data fix 208001 runs once per codex on spawn, gated by a new saved `data_version` (field 5 of
+  `CodexCompBin`, additive, schema stays 1): a viewed tutorial whose rewarded, watcher-started tip
+  is still `Start` or `Read` goes back to unviewed, so viewing it pays. Player-watcher gains
+  `PushTips::iter` for the backfill.
