@@ -363,6 +363,7 @@ fn assert_fixture_monster_rows(resources: &ResourcePack) {
     assert_eq!(pass.conds[0].param, [1001001, 0, 0]);
     let entry = resources.dungeon().entries.get(1).unwrap();
     assert_eq!(entry.cooldown_tips_dungeon_id, [DungeonId(1)]);
+    assert_eq!(resources.dungeon().serials.get(1003).unwrap().take_cost, 60);
     assert_eq!(
         resources.scene().world_levels.get(9).unwrap().monster_level,
         100
