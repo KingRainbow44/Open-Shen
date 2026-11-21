@@ -78,6 +78,8 @@ pub struct OngoingHunt {
     pub clues_done: u32,
     pub chosen: BTreeSet<GroupId>,
     pub destination: Option<GroupId>,
+    /// The region poll, live only while the chase waits for the avatar.
+    pub area_check: Option<TimerId>,
 }
 
 /// The world's answers, installed by the seam.
@@ -323,12 +325,8 @@ fn unregister(world: &mut World, player: Entity, groups: Vec<GroupId>) {
 
 /// Official `HuntingRecord::start`: the record waits, polling for the avatar in the region.
 fn begin(world: &mut World, player: Entity, pair: HuntingPair, city: CityId) {
-    let hunt = OngoingHunt {
-        pair,
-        city,
-        ..OngoingHunt::default()
-    };
-    world.entity_mut(player).insert(hunt);
+    stop_area_check(world, player);
+
     let check = TimerSpec {
         clock: Clock::Wall,
         delay: AREA_CHECK,
@@ -337,22 +335,38 @@ fn begin(world: &mut World, player: Entity, pair: HuntingPair, city: CityId) {
         callback: on_area_check,
         payload: 0,
     };
-    let _ = schedule(world, check);
+    let hunt = OngoingHunt {
+        pair,
+        city,
+        area_check: schedule(world, check).ok(),
+        ..OngoingHunt::default()
+    };
+    world.entity_mut(player).insert(hunt);
+}
+
+fn stop_area_check(world: &mut World, player: Entity) {
+    let check = world
+        .get_mut::<OngoingHunt>(player)
+        .and_then(|mut hunt| hunt.area_check.take());
+    if let Some(check) = check {
+        cancel(world, check);
+    }
 }
 
 fn on_area_check(world: &mut World, fired: Fired) {
-    let Some(hunt) = world.get::<OngoingHunt>(fired.owner) else {
+    let refresh_id = world
+        .get::<OngoingHunt>(fired.owner)
+        .filter(|hunt| hunt.area_check == Some(fired.id))
+        .map(|hunt| hunt.pair.refresh_id);
+    let Some(refresh_id) = refresh_id else {
         cancel(world, fired.id);
         return;
     };
-    if hunt.started {
-        return;
-    }
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     let Some(region) = tables
         .hunting_refreshes
-        .get(hunt.pair.refresh_id)
+        .get(refresh_id)
         .and_then(|row| tables.hunting_regions.get(row.region_id))
     else {
         return;
@@ -402,6 +416,9 @@ fn enter_area(world: &mut World, player: Entity, tables: &ExplorationTables) {
     } else {
         placed
     };
+    if let Some(check) = hunt.area_check.take() {
+        cancel(world, check);
+    }
     hunt.destination = pick(world, &pool).copied();
     hunt.started = true;
     hunt.clues_done = 0;
@@ -664,6 +681,9 @@ fn terminate(world: &mut World, player: Entity, how: Terminate) {
     };
 
     world.entity_mut(player).remove::<OngoingHunt>();
+    if let Some(check) = hunt.area_check {
+        cancel(world, check);
+    }
     unregister(world, player, hunt.chosen.into_iter().collect());
     if fails {
         set_offer_state(world, player, hunt.pair, OfferState::Unstarted);
@@ -1051,6 +1071,42 @@ mod tests {
         assert!(!ongoing(&harness).unwrap().started);
         assert!(registered(&harness).is_empty());
         assert!(!hunting(&harness).new_hunting);
+    }
+
+    #[test]
+    fn the_area_check_stops_once_the_chase_starts() {
+        let mut harness = ready();
+        let pair = offer(&harness, HuntingDifficulty::Easy).pair;
+        take(&mut harness, pair);
+        let check = ongoing(&harness).unwrap().area_check.unwrap();
+
+        harness.move_avatar(Some(HUNT_CENTER));
+        let now = harness.world.resource::<WallClock>().now();
+        harness.advance_to(now.0 + 1000);
+
+        assert!(ongoing(&harness).unwrap().started);
+        assert_eq!(ongoing(&harness).unwrap().area_check, None);
+        assert!(!cancel(&mut harness.world, check));
+    }
+
+    #[test]
+    fn retaking_or_giving_up_leaves_no_area_check_behind() {
+        let mut harness = ready();
+        let easy = offer(&harness, HuntingDifficulty::Easy).pair;
+        take(&mut harness, easy);
+        let first = ongoing(&harness).unwrap().area_check.unwrap();
+        let medium = offer(&harness, HuntingDifficulty::Medium).pair;
+        take(&mut harness, medium);
+        let second = ongoing(&harness).unwrap().area_check.unwrap();
+
+        let req = HuntingGiveUpReq {
+            hunting_pair: pair_proto(medium),
+            ..HuntingGiveUpReq::default()
+        };
+        harness.call(on_give_up, req);
+
+        assert!(!cancel(&mut harness.world, first));
+        assert!(!cancel(&mut harness.world, second));
     }
 
     #[test]
