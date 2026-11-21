@@ -3103,6 +3103,7 @@ dependencies = [
 name = "open-shen-gcg-engine"
 version = "0.1.0"
 dependencies = [
+ "open-shen-resources",
  "thiserror",
 ]
 

@@ -1,0 +1,310 @@
+use open_shen_resources::{
+    GcgCardRow, GcgCardType, GcgCharRow, GcgCost, GcgCostType, GcgElement, GcgLimits,
+    GcgReactionRow, GcgRuleRow, GcgSkillRow, GcgSkillTag, GcgTables, Row, Table,
+};
+
+use crate::catalog::{CardCatalog, SkillTag};
+use crate::dice::{CostKind, Element};
+use crate::error::CatalogError;
+use crate::ids::{CardId, RuleId};
+use crate::setup::DeckList;
+
+/// Hand-made rows loaded through `CardCatalog::load`: four characters, 15 events, a few odd cards.
+#[derive(Default)]
+pub struct TestCatalog {
+    characters: Vec<GcgCharRow>,
+    cards: Vec<GcgCardRow>,
+    skills: Vec<GcgSkillRow>,
+    reactions: Vec<GcgReactionRow>,
+    rules: Vec<GcgRuleRow>,
+}
+
+impl CardCatalog {
+    pub fn for_tests() -> TestCatalog {
+        TestCatalog::standard()
+    }
+}
+
+impl TestCatalog {
+    pub const RULE: RuleId = RuleId(1);
+    /// Physical 1 to the opposing active character, one unaligned die.
+    pub const EVENT: CardId = CardId(330_001);
+    /// The same event, paid with the once-per-duel legend cost.
+    pub const LEGEND: CardId = CardId(330_100);
+    /// A support with no skill.
+    pub const SUPPORT: CardId = CardId(321_001);
+    /// An event whose skill has no script.
+    pub const UNWRITTEN: CardId = CardId(332_001);
+    pub const EVENT_SKILL: u32 = 3_300_001;
+    pub const FILLER_EVENTS: u32 = 15;
+
+    fn standard() -> Self {
+        let mut catalog = Self::default().rule(Self::RULE.0, 2, &[101, 102, 106, 115, 116]);
+        for (id, element, name) in [
+            (1101, Element::Cryo, "Ice"),
+            (1201, Element::Hydro, "Water"),
+            (1301, Element::Pyro, "Fire"),
+            (1701, Element::Dendro, "Grass"),
+        ] {
+            let skills = [id * 10 + 1, id * 10 + 2, id * 10 + 3];
+            let own = CostKind::Element(element);
+            catalog = catalog
+                .character(id, 10, 2, element, &skills)
+                .skill(
+                    skills[0],
+                    "Effect_Damage_Physic_2",
+                    SkillTag::Normal,
+                    &[(own, 1), (CostKind::Unaligned, 2)],
+                    1,
+                )
+                .skill(
+                    skills[1],
+                    &format!("Effect_Damage_{name}_3"),
+                    SkillTag::Elemental,
+                    &[(own, 3)],
+                    1,
+                )
+                .skill(
+                    skills[2],
+                    &format!("Effect_Damage_{name}_5"),
+                    SkillTag::Burst,
+                    &[(own, 3), (CostKind::Energy, 2)],
+                    0,
+                );
+        }
+        for (id, first, second) in [
+            (101, Element::Cryo, Element::Pyro),
+            (102, Element::Hydro, Element::Pyro),
+            (106, Element::Cryo, Element::Hydro),
+            (115, Element::Pyro, Element::Dendro),
+            (116, Element::Hydro, Element::Dendro),
+        ] {
+            catalog = catalog.reaction(id, first, second, id).skill(
+                id,
+                &format!("Reaction_{id}"),
+                SkillTag::Passive,
+                &[],
+                0,
+            );
+        }
+
+        catalog = catalog.skill(
+            Self::EVENT_SKILL,
+            "Effect_Damage_Physic_1",
+            SkillTag::Normal,
+            &[],
+            0,
+        );
+        for offset in 0..Self::FILLER_EVENTS {
+            catalog = catalog.card(
+                Self::EVENT.0 + offset,
+                GcgCardType::Event,
+                &[(CostKind::Unaligned, 1)],
+                &[Self::EVENT_SKILL],
+            );
+        }
+
+        catalog
+            .card(
+                Self::LEGEND.0,
+                GcgCardType::Event,
+                &[(CostKind::Legend, 1)],
+                &[Self::EVENT_SKILL],
+            )
+            .card(
+                Self::SUPPORT.0,
+                GcgCardType::Assist,
+                &[(CostKind::Unaligned, 1)],
+                &[],
+            )
+            .skill(3_320_011, "Card_Event_332001", SkillTag::Normal, &[], 0)
+            .card(Self::UNWRITTEN.0, GcgCardType::Event, &[], &[3_320_011])
+    }
+
+    /// Cryo, Hydro and Pyro with two of each filler event.
+    pub fn deck() -> DeckList {
+        let cards = (0..Self::FILLER_EVENTS)
+            .flat_map(|offset| [CardId(Self::EVENT.0 + offset); 2])
+            .collect();
+
+        DeckList {
+            characters: vec![CardId(1101), CardId(1201), CardId(1301)],
+            cards,
+        }
+    }
+
+    pub fn character(
+        mut self,
+        id: u32,
+        hp: u32,
+        max_energy: u32,
+        element: Element,
+        skills: &[u32],
+    ) -> Self {
+        self.characters.retain(|row| row.id != id);
+        self.characters.push(GcgCharRow {
+            id,
+            hp,
+            max_energy,
+            skill_list: skills.to_vec(),
+            tag_list: vec![format!("GCG_TAG_ELEMENT_{}", tag_name(element))],
+        });
+
+        self
+    }
+
+    pub fn skill(
+        mut self,
+        id: u32,
+        script: &str,
+        tag: SkillTag,
+        cost: &[(CostKind, u8)],
+        energy_recharge: u32,
+    ) -> Self {
+        self.skills.retain(|row| row.id != id);
+        self.skills.push(GcgSkillRow {
+            id,
+            cost_list: costs(cost),
+            energy_recharge,
+            skill_tag_list: vec![skill_tag(tag)],
+            skill_json: script.to_owned(),
+            choose_target_list: Vec::new(),
+        });
+
+        self
+    }
+
+    pub fn card(
+        mut self,
+        id: u32,
+        card_type: GcgCardType,
+        cost: &[(CostKind, u8)],
+        skills: &[u32],
+    ) -> Self {
+        self.cards.retain(|row| row.id != id);
+        self.cards.push(GcgCardRow {
+            id,
+            card_type,
+            cost_list: costs(cost),
+            skill_list: skills.to_vec(),
+            tag_list: Vec::new(),
+            choose_target_list: Vec::new(),
+            is_can_obtain: true,
+        });
+
+        self
+    }
+
+    pub fn reaction(mut self, id: u32, first: Element, second: Element, skill: u32) -> Self {
+        self.reactions.retain(|row| row.id != id);
+        self.reactions.push(GcgReactionRow {
+            id,
+            element_type1: gcg_element(first),
+            element_type2: gcg_element(second),
+            skill_id: skill,
+        });
+
+        self
+    }
+
+    pub fn rule(mut self, id: u32, draw_per_round: u32, reactions: &[u32]) -> Self {
+        self.rules.retain(|row| row.id != id);
+        self.rules.push(GcgRuleRow {
+            id,
+            draw_card_num: draw_per_round,
+            element_reaction_list: reactions.to_vec(),
+            init_time_out: 0,
+            disconnect_time_out: 0,
+        });
+
+        self
+    }
+
+    pub fn tables(self) -> GcgTables {
+        GcgTables {
+            characters: table(self.characters),
+            cards: table(self.cards),
+            skills: table(self.skills),
+            reactions: table(self.reactions),
+            rules: table(self.rules),
+            limits: GcgLimits {
+                deck_size: 30,
+                character_count: 3,
+                copy_limit: 2,
+                round_limit: 15,
+            },
+            ..GcgTables::default()
+        }
+    }
+
+    pub fn try_build(self) -> Result<CardCatalog, Vec<CatalogError>> {
+        CardCatalog::load(&self.tables())
+    }
+
+    pub fn build(self) -> CardCatalog {
+        self.try_build().expect("test catalog loads")
+    }
+}
+
+fn table<R: Row>(rows: Vec<R>) -> Table<R> {
+    Table::from_rows("test", rows).expect("unique test rows")
+}
+
+fn costs(cost: &[(CostKind, u8)]) -> Vec<GcgCost> {
+    cost.iter()
+        .map(|&(kind, count)| GcgCost {
+            cost_type: cost_type(kind),
+            count: u32::from(count),
+        })
+        .collect()
+}
+
+fn cost_type(kind: CostKind) -> GcgCostType {
+    match kind {
+        CostKind::Element(Element::Cryo) => GcgCostType::DiceCryo,
+        CostKind::Element(Element::Hydro) => GcgCostType::DiceHydro,
+        CostKind::Element(Element::Pyro) => GcgCostType::DicePyro,
+        CostKind::Element(Element::Electro) => GcgCostType::DiceElectro,
+        CostKind::Element(Element::Anemo) => GcgCostType::DiceAnemo,
+        CostKind::Element(Element::Geo) => GcgCostType::DiceGeo,
+        CostKind::Element(Element::Dendro) => GcgCostType::DiceDendro,
+        CostKind::Matching => GcgCostType::DiceSame,
+        CostKind::Unaligned => GcgCostType::DiceVoid,
+        CostKind::Energy => GcgCostType::Energy,
+        CostKind::Legend => GcgCostType::Legend,
+    }
+}
+
+fn skill_tag(tag: SkillTag) -> GcgSkillTag {
+    match tag {
+        SkillTag::Normal => GcgSkillTag::Normal,
+        SkillTag::Elemental => GcgSkillTag::Elemental,
+        SkillTag::Burst => GcgSkillTag::Burst,
+        SkillTag::Passive => GcgSkillTag::Passive,
+        SkillTag::Vehicle => GcgSkillTag::Vehicle,
+    }
+}
+
+fn gcg_element(element: Element) -> GcgElement {
+    match element {
+        Element::Cryo => GcgElement::Cryo,
+        Element::Hydro => GcgElement::Hydro,
+        Element::Pyro => GcgElement::Pyro,
+        Element::Electro => GcgElement::Electro,
+        Element::Anemo => GcgElement::Anemo,
+        Element::Geo => GcgElement::Geo,
+        Element::Dendro => GcgElement::Dendro,
+    }
+}
+
+fn tag_name(element: Element) -> &'static str {
+    match element {
+        Element::Cryo => "CRYO",
+        Element::Hydro => "HYDRO",
+        Element::Pyro => "PYRO",
+        Element::Electro => "ELECTRO",
+        Element::Anemo => "ANEMO",
+        Element::Geo => "GEO",
+        Element::Dendro => "DENDRO",
+    }
+}
