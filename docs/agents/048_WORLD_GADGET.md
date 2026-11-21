@@ -94,8 +94,7 @@ crates/open-shen-world-gadget/src/
   platform.rs      Platform, route start, stop, change; route data
   route.rs         SimRoute and the official scene route simulation
   gear.rs          Gear (official GearComp), gear_value, set_gear_value
-  weapon.rs        WeaponGadget, spawn_field_weapons, respawn_weapon_gadget, despawn_field_weapons,
-                   monster weapons
+  weapon.rs        WeaponGadget, sync_field_weapons (avatar weapon entities)
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
   death.rs         gadget death pipeline
   ability.rs       045 action executors and mixin hooks for gadget kinds
@@ -1046,27 +1045,35 @@ pub fn set_gear_value(world: &mut World, gadget: Entity, which: GearValue, value
 ### Weapon gadgets (`weapon.rs`)
 
 ```rust
-#[derive(Component, Clone, Copy, Debug)]
-pub struct WeaponGadget { pub weapon_id: ItemId, pub item: Option<Entity>, pub holder: Entity }
+/// Official `AvatarWeaponGadget`: the field avatar's weapon, `ChildOf(holder)`, never saved.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WeaponGadget { pub item: Entity, pub gadget_id: GadgetId, pub holder: Entity }
 
-/// React system on Added<OnField> (041): the weapon under the id 041 allocated.
-pub fn spawn_field_weapons(added: Query<(Entity, &OnField), Added<OnField>>, ..);
-pub fn respawn_weapon_gadget(changed: Query<(Entity, &Equipment), Changed<Equipment>>, ..);
-/// React system on RemovedComponents<OnField>: despawns the avatar's weapon entity.
-pub fn despawn_field_weapons(removed: RemovedComponents<OnField>, ..);
-pub fn weapon_scene_info(world: &World, weapon: Entity) -> Option<SceneWeaponInfo>;
+/// React system: spawns, respawns or despawns field weapons to match `OnField` and `Equipment`.
+pub(crate) fn sync_field_weapons(world: &mut World);
 ```
 
 - A weapon entity has category `Weapon`, `ChildOf(avatar)` (020 rule) and no `ObjectGuid`, so 021
-  skips it; it is rebuilt from `Equipment` and `EquipSummary` on every scene entry.
-  `spawn_field_weapons` spawns it with `SpawnSpec { category: Weapon, visibility:
-  Visibility::Hidden, id: SpawnId::Reserved(on_field.weapon_id), .. }` in the same settle as
-  041's `join_scene`, before the view activates (041 allocates the id so its burst can name it;
-  world-scene never calls this crate).
-- `respawn_weapon_gadget`, react schedule, `Phase::World`, `.before(CombatSet::Recalc)` and
-  before 044's ability sync (032 order): despawn the old weapon entity, spawn the new one under
-  the same reserved id, send `AvatarEquipChangeNotify` to the scene when the avatar is on the
-  field.
+  skips it; it is rebuilt from `Equipment` and `EquipSummary` on every scene entry. One react
+  system, `Phase::World`, `.before(CombatSet::Recalc)`, reconciles every avatar whose `OnField` or
+  `Equipment` changed or whose `OnField` was removed: an avatar on the field (`OnField`, `InScene`)
+  whose `Equipment.weapon` has an `EquipSummary` naming a `WeaponExcelConfigData` row wants a weapon
+  of that row's `gadgetId`; anything else wants none. A weapon of the same item already under
+  `OnField.weapon_id` in the avatar's scene stays (a relic change lands here). Else the old one
+  leaves with `VISION_DIE` (official `leaveScene`) and the new one is spawned with `SpawnSpec {
+  category: Weapon, visibility: Visibility::Hidden, authority: Owner(uid), id:
+  SpawnId::Reserved(on_field.weapon_id), .. }` and `VISION_MEET`, at the avatar's transform. Hidden,
+  as official `addGridlessEntity`, so no appear goes out. A refused spawn (the id taken) logs and
+  leaves no entity. It runs in the same settle as 041's `join_scene`; world-scene never calls this
+  crate.
+- Official `EquipComp::createAndSetWeaponGadget` gives the new weapon a new entity id on each
+  change. Here the reserved id is kept (agent): the seam's `send_equip_change` sends
+  `AvatarEquipChangeNotify` naming `OnField.weapon_id` before the react pass runs, and it is the
+  only sender of that notify, so this crate sends none.
+- `weapon_scene_info` is not built: player-core's `scene_weapon` already fills `SceneWeaponInfo`
+  (gadget, item, guid, level, promote level, affixes) and world-scene's info hook sets its
+  `entity_id` from `OnField.weapon_id`. Not built either: the weapon's own abilities, props and HP
+  (official `WeaponGadget::init`), as for monster weapons.
 - Monster weapons: 049 calls `spawn_monster_weapon(world, monster, gadget_id)` for each excel
   `equips` entry; their entity ids go into `SceneMonsterInfo.weapon_list`.
 
@@ -1308,7 +1315,7 @@ Consumed: 043's `CreatureDied` for gadgets and for the owners of `ByOwner` clien
 `LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons).
 Transactions (mechanism 5): 032's interact handler calls `plan` and `apply`; 032's item effect
 calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSummary` read by
-`respawn_weapon_gadget`.
+`sync_field_weapons`.
 
 ## Packets
 
@@ -1316,7 +1323,7 @@ calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSum
   (state change, interactability change), `LifeStateChangeNotify`
   (dead, before a gathered point or opened chest leaves; 042's once built), `WorktopOptionNotify`,
   `PlatformStartRouteNotify`, `PlatformStopRouteNotify`, `PlatformChangeRouteNotify`,
-  `AvatarEquipChangeNotify` (with the weapon respawn), forwarded `EvtCreateGadgetNotify` and
+  forwarded `EvtCreateGadgetNotify` and
   `EvtDestroyGadgetNotify`. Appear and disappear notifies are 040's, carrying
   `scene_gadget_info`.
 - Handled here (`on_request` or `on_notify`): `SelectWorktopOptionReq` -> `SelectWorktopOptionRsp
@@ -1481,7 +1488,8 @@ Unit tests:
   `a_7_2_client_id_holds_its_index_under_every_category`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
   `a_weapon_entity_appears_with_the_id_041_allocated`,
-  `leaving_the_field_despawns_the_weapon`.
+  `leaving_the_field_despawns_the_weapon`, `a_relic_change_keeps_the_weapon_entity`,
+  `a_taken_weapon_id_spawns_no_weapon`.
 - `client.rs`: `the_creator_option_takes_the_owners_level`,
   `the_world_level_option_takes_the_senders_world_level`,
   `no_option_or_no_property_takes_the_config_level_or_one`,
@@ -1600,6 +1608,8 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - `weapon.rs`:
   - [ ] **In-game:** log in; the current avatar holds its weapon. Switch the weapon; the weapon in
     hand changes for the player and for a co-op partner.
+  - [ ] **In-game:** hit a hilichurl with a catalyst or bow normal attack whose hit names the
+    weapon entity; the hilichurl takes damage and the server log has no unknown attacker line.
 
 ## References
 
@@ -1641,8 +1651,11 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] 017 rows: `GadgetRow` fields, `GatherRow`, `GadgetInteractRow`, with parse tests.
 - [x] `consts.rs` with its value tests.
 - [x] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
-- [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
-  then `respawn_weapon_gadget`.
+- [x] `weapon.rs` for M1: the field weapon entity spawned, respawned on a weapon change and
+  despawned off the field (`sync_field_weapons`); `weapon_scene_info` is player-core's
+  `scene_weapon` and `AvatarEquipChangeNotify` the seam's.
+- [ ] A new weapon entity id on each weapon change, as official `createAndSetWeaponGadget`: the
+  seam has to respawn the weapon before `send_equip_change` and rewrite `OnField.weapon_id`.
 - [x] `ability.rs` (S2 of 045): `CreateGadget`, `CreateMovingPlatform` (an `Ability` platform),
   `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
   subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
@@ -2426,3 +2439,16 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   gadget on `Viewer`; `GadgetError::FixedRoute`'s message still names a point array. Two 7.2 fields
   read nothing here: `sightGroupWithOwner` (no sight groups) and the action payload's `room_id`.
   In-game checks unticked on `ability.rs`; not run.
+- [11-20-2026] (21:24:28) Design for `weapon.rs` (M1), official 3.4 `EquipComp::createAndSetWeaponGadget`
+  and `WeaponGadget`: one react system, `sync_field_weapons`, before `CombatSet::Recalc`, keeps a
+  hidden `Weapon` entity with `WeaponGadget` and `ChildOf(avatar)` under `OnField.weapon_id` for
+  each field avatar holding a weapon with an excel row, respawned on a weapon change and despawned
+  off the field (see Weapon gadgets). `AvatarEquipChangeNotify` stays the seam's alone and
+  `weapon_scene_info` is player-core's `scene_weapon`. Agent pick: the reserved id is kept on a
+  change, where official allocates a new one. Unit tests in `weapon.rs` (the Tests list); the
+  in-game check stays the weapon switch.
+- [11-20-2026] (21:34:27) `weapon.rs` built as the 21:24:28 design: `WeaponGadget` and
+  `sync_field_weapons` (react, before `CombatSet::Recalc`), with the five `weapon.rs` tests, each
+  seen failing on a `todo!()` stub first. A weapon id built by hand with the avatar's index (as
+  some harnesses do) is refused by 039 and leaves no weapon, logged. Not run in-game; the weapon
+  switch and a weapon-named hit are unticked on `weapon.rs`.
