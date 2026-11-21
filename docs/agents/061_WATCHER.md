@@ -1075,3 +1075,17 @@ None.
 - [11-21-2026] (02:28:59) From 063: `TRIGGER_GACHA_NUM` is a `Leaf` entry in `HANDLERS`, reported by
   the wish with its own matcher (every pull, params unread, as official). The fixtures' unsupported
   type is now `TRIGGER_FETTER_LEVEL_AVATAR_NUM`.
+- [11-21-2026] (12:30:00) Design for 069's leaves, each official 3.4: `Leaf` entries for
+  `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`, `TRIGGER_FINISH_ROUTINE` and
+  `TRIGGER_OFFERING_LEVEL`, reported by 069's `watchers.rs`. `CityLevelUpWatcher` and
+  `OfferingLevelWatcher` are refreshable (`refreshProgressImpl`, `player/watcher/watcher.cpp`), and
+  this crate cannot read 069, so `set_leaf_refresh(world, kind, RefreshFn)` keeps a leaf's refresh
+  in a `LeafRefreshes` resource and `api::refresh` runs it on add like a server watcher's; 069
+  installs both at world init. Tests: a leaf refresh runs on add, and 069's refreshes and reports
+  move real watchers. In-game: the city level achievements on a statue level reached before.
+- [11-21-2026] (12:38:09) Built as designed above on `feat/player-quest-watcher-exploration`, the
+  leaf refresh test seen failing on a `todo!()` stub first; 069's handbook statue targets now
+  finish through the leaf and its refresh. Not added: `Leaf` entries for
+  `TRIGGER_OPEN_BLOSSOM_CHEST` and the climate meter and group variable blossom triggers, which
+  069 does not report yet.

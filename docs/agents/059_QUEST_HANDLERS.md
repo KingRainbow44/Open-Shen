@@ -426,7 +426,8 @@ pub struct UnregisterQuestSceneRange { pub uid: Uid, pub quest: QuestId }
 // executed by 032 through a leaf function: 062 and 069
 pub struct SetActivityCondState { pub uid: Uid, pub cond_id: u32, pub state: CondActive } // 062
 pub enum CondActive { Active, Inactive }
-pub struct SetAranaraCollection { pub uid: Uid, pub id: u32, pub state: u32 }         // 069
+pub struct SetAranaraCollection { pub uid: Uid, pub collection_type: u32, pub id: u32,
+                                 pub state: u32 }                                       // 069
 // blocked: no world plan has a bored play entry point yet (051 defines none)
 pub struct OpenBored { pub uid: Uid, pub bored_id: u32 }
 ```
@@ -510,10 +511,10 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `PERSONAL_LINE_UNLOCK` | 0 | 0 | personal line id | 060 personal line | M5+ | GA |
 | `ACTIVITY_COND` | 6 | 0 | activity cond id | fact `activity_conds` (062) | M8+ | GA |
 | `ACTIVITY_END` | 5 | 0 | activity id | fact `activity_ended` (062) | M8+ | GA |
-| `CITY_LEVEL_EQUAL_GREATER` | 0 | 1 | city id, level | fact `city_levels` (069) | M8+ | - |
+| `CITY_LEVEL_EQUAL_GREATER` | 0 | 1 | city id, level | `WorldReads::city_level` (069 `city::level`), needs feature-exploration; built | M8+ | - |
 | `ACTIVITY_SCHEDULE_OPEN_AND_COND` | 0 | 0 | activity id, cond id | facts `activity_open`, `activity_conds` | M8+ | - |
-| `ARANARA_COLLECTION_STATE_EQ` | 0 | 0 | collection id, state | fact `aranara_states` (069) | M8+ | - |
-| `CITY_REPUTATION_REQUEST` | 0 | 0 | city id, request id | fact `reputation_requests` (069) | M8+ | - |
+| `ARANARA_COLLECTION_STATE_EQ` | 0 | 0 | collection type, id, state | `WorldReads::aranara_state` (069 `aranara::state`, `None` for an invalid pair), needs feature-exploration; built | M8+ | - |
+| `CITY_REPUTATION_REQUEST` | 0 | 0 | none (the accepting quest) | `WorldReads::reputation_request` (069 `request::is_accepted_by_request`), needs feature-exploration; built | M8+ | - |
 | `GCG_EXP_OVERFLOW` | 0 | 0 | none | fact `gcg_exp_overflow` (074) | M8+ | - |
 
 #### Contents (79 types used by 3.4 code)
@@ -592,7 +593,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `IRODORI_POETRY_FINISH_FILL_POETRY` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `IRODORI_POETRY_REACH_MIN_PROGRESS` | 3 | Event | activity param | 062 calls `trigger` | M8+ | - |
 | `NOT_UNLOCKED_RECIPE` | 3 | State | recipe id | 068 calls `trigger` | M8+ | - |
-| `CITY_LEVEL_UP` | 2 | State | city id, level | fact `city_levels` (069) | M8+ | - |
+| `CITY_LEVEL_UP` | 2 | Event and refresh | city id, level | `QuestTrigger::CityLevelUp` (seam from 069 `CityLevelChanged`), refresh `WorldReads::city_level`, needs feature-exploration; built | M8+ | - |
 | `AVATAR_RENAME_COMPLETE` | 1 | State | avatar id | 056 rename (assumed) | M8+ | - |
 | `CAPTURE_USE_MATERIAL_LIST` | 1 | Event | material list | leaf capture calls `trigger` | M8+ | - |
 | `USE_WIDGET` | 1 | Event | widget id | 072 calls `trigger` | M8+ | - |
@@ -691,7 +692,7 @@ Notes on the content table (agent, each to verify against `Quest::isParamMatch` 
 | `DEC_DAILY_TASK_VAR` | 0 | task id, index, delta | 060 `daily::set_var` | M5+ | - |
 | `FAIL_MAINCOOP` | 0 | coop id | 060 `coop::fail` | M5+ | - |
 | `START_BARGAIN` | 0 | bargain id | 060 `bargain::start` | M5+ | GA |
-| `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection id, state | intent `SetAranaraCollection` (032 calls 069) | M8+ | - |
+| `MODIFY_ARANARA_COLLECTION_STATE` | 31 | collection type, id, state | intent `SetAranaraCollection` (032 calls 069 `aranara::set_state`), needs feature-exploration; built | M8+ | - |
 | `ACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` (032 calls 062) | M8+ | - |
 | `INACTIVE_ACTIVITY_COND_STATE` | 18 | activity cond id | intent `SetActivityCondState` | M8+ | - |
 | `OPEN_BORED` | 0 | bored id | intent `OpenBored`, blocked (no world entry point) | M8+ | - |
@@ -1737,3 +1738,32 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   a template group (official `SceneBlockGroupComp::createPatternGroup(pattern_id, ..)` looks the
   script up with `LuaConfigMgr::findPatternGroupInfoConfig(pattern_id)`); world-group's
   `create_pattern_group` and `remove_pattern_group` are built, scripts from fixtures only (079).
+- [11-21-2026] (12:30:00) Design for 069's leaf rows (feature-exploration), each official 3.4.
+  `WorldReads` gains `city_level` (city id to level, `None` with no record), `reputation_request`
+  (the quest is on an accepted city request) and `aranara_state` (`None` for an invalid type and
+  id), defaulting to unmet; the seam installs them over 069's `city::level`,
+  `request::is_accepted_by_request` and `aranara::state`. `CondCx` gains the accepting `quest`.
+  Conds, each `Needs::Plugin("feature-exploration")`, from `PlayerQuestComp::checkCond`
+  (`player/quest/player_quest_comp.cpp`): `CITY_LEVEL_EQUAL_GREATER` (city, level; a city with no
+  record fails), `CITY_REPUTATION_REQUEST` (the accepting quest, params unread),
+  `ARANARA_COLLECTION_STATE_EQ` (type, id, state; `getCollectionState` failing on an invalid
+  type and id fails it). Content `CITY_LEVEL_UP` (city, level): `Quest::isParamMatch` adds 1 when
+  the level went from below the target to at least it, `Quest::refreshProgress` writes 1 once the
+  level is reached. Exec `MODIFY_ARANARA_COLLECTION_STATE` (type, id, state; fewer than three
+  fails, as `execAction`) pushes `SetAranaraCollection { uid, collection_type, id, state }`.
+  `QuestTrigger::CityLevelUp { city_id, last_level, level }` re-checks `CITY_LEVEL_EQUAL_GREATER`
+  accepts, then moves the contents (`City::onLevelup`, then `onCityLevelup`);
+  `QuestTrigger::AranaraState` only re-checks `ARANARA_COLLECTION_STATE_EQ`
+  (`onAranaraCollectionStateChangeEvent`). Tests: each cond, content and exec fn, the table rows
+  needing the plugin, and a city level trigger accepting a waiting quest and moving its content;
+  the seam's translation and reads are wiring. In-game: 46902 and 80013 finish on the statue
+  level; a request quest starts at the board; 73090's Aranara step shows in the catalog.
+- [11-21-2026] (12:38:09) Built as designed above on `feat/player-quest-watcher-exploration`,
+  each test seen failing on a `todo!()` stub first: `cond/exploration.rs`, `CITY_LEVEL_UP` in
+  `content/player.rs`, `MODIFY_ARANARA_COLLECTION_STATE` in `exec/player.rs`, the two triggers
+  and the `WorldReads` entries; the test harness registers a stand-in `feature-exploration`
+  plugin so the gate passes their quests. Catalog rows above updated. 7.2 data: no accept cond
+  uses the three conds (the request quests have no accept rows), `CITY_LEVEL_EQUAL_GREATER`
+  appears once in a talk begin cond of 800, `CITY_LEVEL_UP` finishes 46902 and 80013, and the 31
+  Aranara execs sit in 73090 to 73099; `quest-report` still blocks 469, 800 and 73090 on other
+  sub quests' missing accept rows.

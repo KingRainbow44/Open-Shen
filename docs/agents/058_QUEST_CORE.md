@@ -374,8 +374,9 @@ finish removes it.
 
 Superseded by 059's slice A build: no `QuestFacts` component exists. The quest crate reads world
 state through `WorldReads` (`reads.rs`), function pointers the game seam installs (location,
-level tags, group gadget state, game clock, group scene, current avatar on scene, group reach),
-and contents refresh only on start and at login, as official. The human accepted this as
+level tags, group gadget state, game clock, group scene, current avatar on scene, group reach,
+and 069's city level, accepted city request and Aranara state), and contents refresh only on
+start and at login, as official. The human accepted this as
 crossing mechanism 8 (001 section 5, 032); the text below is the replaced design.
 
 ```rust
@@ -1208,3 +1209,8 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   lines in `render_text` and `render_json`. No console or admin caller exists yet: the
   `quest-report --live` command waits on 034's `SpecKind::Local`, the admin op on 035. No in-game
   check: nothing a client does reads the report.
+- [11-21-2026] (12:38:09) From 069's follow-ups (059 Progress has the detail): `WorldReads` gains
+  the city level, accepted request and Aranara state reads the seam installs over
+  feature-exploration, `CondCx` carries the accepting quest, and `QuestTrigger` gains
+  `CityLevelUp` and `AranaraState`. The `QuestFacts` fields `city_levels`, `reputation_requests`
+  and `aranara_states` stay unbuilt with the rest of the struct.

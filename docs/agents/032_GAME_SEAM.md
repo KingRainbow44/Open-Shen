@@ -1838,3 +1838,11 @@ None.
   `multi/calendar.rs` hands the `Activity` entries to `apply_calendar`. The `activity.rs` routes
   and executors (`on_play_settled`, the fact writers, `StartGallery`, `SetActivityCondState`)
   stay open.
+- [11-21-2026] (12:38:09) From 059 and 069 on `feat/player-quest-watcher-exploration`:
+  `seam/exploration.rs` `register_quest`, with feature-exploration and player-quest, replaces the
+  unbuilt `QuestFacts` writers of the route table's `CityLevelChanged` and `AranaraStateChanged`
+  row: `CityLevelChanged` becomes `QuestTrigger::CityLevelUp` (the level before it the step's
+  last) and `AranaraStateChanged` `QuestTrigger::AranaraState`; `SetAranaraCollection` now carries
+  `collection_type` and runs `aranara::set_state`; it fills in 058's `WorldReads` city level,
+  accepted request (`request::is_accepted_by_request`) and Aranara state after `seam/quest.rs`
+  installs it. `ReputationRequestChanged` is not published; the request cond reads instead.

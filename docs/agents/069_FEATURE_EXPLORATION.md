@@ -858,7 +858,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   routines take official direct feeds from the seam instead.
 - [x] Stage 1 data rows in `open-shen-resources` (city, blossom, offering) with row tests.
 - [x] `city.rs`: tests, then implementation; the handbook's `TRIGGER_CITY_LEVEL_UP` targets.
-- [ ] Player-watcher leaves (player-watcher's owner) for the triggers `watchers.rs` already
+- [x] Player-watcher leaves (player-watcher's owner) for the triggers `watchers.rs` already
   reports: `TRIGGER_CITY_LEVEL_UP` (8 achievements; investigation's own finish of its targets can
   go once it lands), `TRIGGER_OFFERING_LEVEL`, `TRIGGER_FINISH_BLOSSOM_PROGRESS` and
   `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`. Not reported yet: `TRIGGER_OPEN_BLOSSOM_CHEST`
@@ -868,7 +868,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   (and load) they read the current city or offering level, so a plain `Leaf` loses every level
   reached before the watcher exists. They need a refresh through a read this crate or the seam
   installs (a fn-pointer resource, as `BlossomReads`), since player-watcher cannot depend on us.
-- [ ] Player-quest (058 and 059's owner): `QUEST_COND_CITY_LEVEL_EQUAL_GREATER` and
+- [x] Player-quest (058 and 059's owner): `QUEST_COND_CITY_LEVEL_EQUAL_GREATER` and
   `QUEST_CONTENT_CITY_LEVEL_UP` over `city::level`, a `WorldReads` entry for it, and a seam route
   from `CityLevelChanged` running the cond's accept re-check and the content update (official
   `onLevelup`), for 7.2's 46902 and 80013.
@@ -917,7 +917,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `CancelCityReputationRequestReq`, the finish feed and `request_info` in the city info.
 - [ ] Reputation requests not built: the forced refresh time (`CONST_VALUE_CITY_REPUTATION_PARAM`
   slot 4).
-- [ ] Player-quest (058 and 059's owner): `QUEST_COND_CITY_REPUTATION_REQUEST` over
+- [x] Player-quest (058 and 059's owner): `QUEST_COND_CITY_REPUTATION_REQUEST` over
   `request::is_accepted_by_request` (without it player-quest refuses the request quests) and
   `ARANARA_COLLECTION_STATE_EQ` over `aranara::state`, re-checked on `AranaraStateChanged`. Both
   Aranara entries carry the collection type: 059's `SetAranaraCollection` gains
@@ -1066,3 +1066,20 @@ None.
   `RefreshBlossomGroup` (the world side's schedule notify and `EVENT_BLOSSOM_PROGRESS_FINISH`
   included). The blossom world-side task stays open for the chest gadget and the rest it lists;
   `CreateBlossomChestByGroupId` and the two hunting clue calls stay stubs until 069 builds them.
+- [11-21-2026] (12:38:09) From player-quest and player-watcher's owner on
+  `feat/player-quest-watcher-exploration`, each official 3.4: player-watcher has `Leaf` entries for
+  `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`, `TRIGGER_FINISH_BLOSSOM_PROGRESS`,
+  `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM` and `TRIGGER_FINISH_ROUTINE`, and
+  `set_leaf_refresh`; `watchers.rs` installs the city and offering refreshes at world init
+  (`CityLevelUpWatcher` and `OfferingLevelWatcher::refreshProgressImpl`), so `investigation.rs`
+  no longer finishes its statue targets itself. Player-quest has `CITY_LEVEL_EQUAL_GREATER`,
+  `CITY_REPUTATION_REQUEST`, `ARANARA_COLLECTION_STATE_EQ`, content `CITY_LEVEL_UP` and exec
+  `MODIFY_ARANARA_COLLECTION_STATE` (type, id, state), all needing this plugin. The seam
+  (`seam/exploration.rs`, with player-quest) turns `CityLevelChanged` and `AranaraStateChanged`
+  into quest triggers, runs `SetAranaraCollection` through `aranara::set_state` (that part of the
+  seam task above), and installs `WorldReads`' city level, `is_accepted_by_request` and Aranara
+  state (`aranara::is_valid` is now public for it). Still open, as listed:
+  `TRIGGER_OPEN_BLOSSOM_CHEST`, the climate meter and group variable blossom triggers, none
+  reported yet. 7.2's 469, 800 and 73090 stay unstartable on other sub quests' missing accept
+  rows, and the request quests have no accept rows at all, so their in-game items wait on the
+  pack.
