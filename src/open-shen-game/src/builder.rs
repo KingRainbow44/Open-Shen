@@ -29,6 +29,8 @@ pub fn stock_plugins() -> Vec<Plugin> {
         open_shen_player_watcher::PLUGIN,
         #[cfg(feature = "feature-craft")]
         open_shen_feature_craft::PLUGIN,
+        #[cfg(feature = "feature-exploration")]
+        open_shen_feature_exploration::PLUGIN,
         #[cfg(feature = "feature-gacha")]
         open_shen_feature_gacha::PLUGIN,
         #[cfg(feature = "feature-mail")]
