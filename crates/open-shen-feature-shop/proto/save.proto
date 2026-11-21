@@ -22,15 +22,15 @@ message BattlePassCompBin {
   uint32 level = 3;
   uint32 point = 4;
   uint32 cycle_points = 5;
-  // 1 free, 2 paid, 3 paid extra.
+  // 1 free, 2 paid.
   uint32 track = 6;
   repeated RewardTakenBin taken = 7;
   bool viewed = 8;
+  // Ascending mission id.
   repeated MissionBin missions = 9;
   bool mail_sent = 10;
-  // The cycle index the cycle missions were last refreshed in.
-  uint32 cycle = 11;
-  uint64 mission_refresh_ms = 12;
+  uint64 last_refresh_ms = 11;
+  uint64 weekly_refresh_ms = 12;
 }
 
 message RewardTakenBin {
@@ -48,8 +48,12 @@ message MissionBin {
 
 // The `feature-shop/recharge` part; modelled on the official `PlayerRechargeCompBin`.
 message RechargeCompBin {
-  // 0 is none.
-  uint32 card_config_id = 1;
-  uint64 card_expire_ms = 2;
-  uint64 card_last_reward_ms = 3;
+  // Ascending config id.
+  repeated CardBin cards = 1;
+}
+
+message CardBin {
+  uint32 config_id = 1;
+  uint64 expire_ms = 2;
+  uint64 last_reward_ms = 3;
 }

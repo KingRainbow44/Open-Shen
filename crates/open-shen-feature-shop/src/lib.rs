@@ -3,6 +3,7 @@
 pub mod battle_pass;
 pub mod proto;
 pub mod recharge;
+pub mod save;
 pub mod shop;
 #[cfg(test)]
 mod testing;
@@ -27,6 +28,9 @@ const RANK_BATTLE_PASS: LoginRank = LoginRank(3000);
 
 fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
+    r.persist(save::SHOP);
+    r.persist(save::BATTLE_PASS);
+    r.persist(save::RECHARGE);
     r.init_world(init);
     r.init_world(battle_pass::schedule::init);
     r.on_player(PlayerPhase::Spawned, battle_pass::schedule::on_spawned);
