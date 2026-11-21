@@ -210,6 +210,8 @@ pub struct RawBannerEntry {
 
 #[derive(Debug, thiserror::Error)]
 pub enum BannerError {
+    #[error("its gacha type has no 3.4 code")]
+    UnknownType,
     #[error("prob rule {0} does not exist")]
     MissingRule(u32),
     #[error("prob rule {0} has no rarity row")]
@@ -319,6 +321,9 @@ fn check_up(pool: &[GachaPoolRow], up: &[UpConfig]) -> Result<(), BannerError> {
 }
 
 fn check_row(data: &ResourcePack, row: &GachaBannerRow) -> Result<(), BannerError> {
+    if row.gacha_type == GachaType::Unknown {
+        return Err(BannerError::UnknownType);
+    }
     let tables = data.gacha();
     let rule = tables.prob_rules.get(row.prob_rule_id);
     let rule = rule.ok_or(BannerError::MissingRule(row.prob_rule_id))?;
@@ -390,6 +395,15 @@ mod tests {
         );
 
         assert_eq!(open(&world, NOW, 60), [(12, CHARACTER)]);
+    }
+
+    #[test]
+    fn a_banner_of_an_unknown_gacha_type_is_dropped() {
+        let mut world = world();
+
+        apply_banner_windows(&mut world, 1, [entry(SCHEDULE, UNKNOWN_TYPE)]);
+
+        assert!(open(&world, NOW, 60).is_empty());
     }
 
     #[test]

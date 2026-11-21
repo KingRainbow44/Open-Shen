@@ -63,6 +63,8 @@ pub(crate) const SURE_RADIANCE: u32 = 4002;
 pub(crate) const SURE_FOUR: u32 = 4003;
 /// Its up item is outside its pool, so it never loads.
 pub(crate) const BROKEN: u32 = 9001;
+/// A gacha type with no 3.4 code, as the chronicled wish reads.
+pub(crate) const UNKNOWN_TYPE: u32 = 9002;
 
 fn material(id: ItemId) -> MaterialRow {
     MaterialRow {
@@ -221,6 +223,7 @@ fn gacha_tables() -> GachaTables {
         sure(SURE_RADIANCE, 0, Rarity::S5, PROMO, 4),
         sure(SURE_FOUR, 10_000, Rarity::S4, FOUR, 5),
         broken,
+        banner(UNKNOWN_TYPE, GachaType::Unknown, 1, 1),
     ];
 
     let pools = vec![
