@@ -5,7 +5,7 @@ mod music;
 
 use open_shen_ecs::prelude::*;
 
-/// Official `PlayerUgcComp` construction index 62; a test pins it to the game's table.
+/// Official `PlayerUgcComp` is the 63rd component built, rank 6300 in 031; a test pins it.
 const RANK_UGC: LoginRank = LoginRank(6300);
 
 pub const PLUGIN: Plugin = Plugin {
