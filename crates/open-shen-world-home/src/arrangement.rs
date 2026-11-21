@@ -18,6 +18,7 @@ use crate::error::HomeError;
 use crate::events::{HomeArrangementChanged, HomeComfortChanged, ModuleComfort};
 use crate::frames::{HomePictureFrames, sync_frames};
 use crate::plant::{HomeFields, sync_fields};
+use crate::scenes::LiveScenes;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Pose {
@@ -558,7 +559,33 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     for (id, block) in &mut proposed.blocks {
         block.unlocked = current.blocks.get(id).is_some_and(|before| before.unlocked);
     }
-    module.scenes.insert(scene_id, proposed.clone());
+    let new_house = proposed
+        .main_house
+        .map(|house| house.furniture_id)
+        .filter(|house| current.main_house.map(|old| old.furniture_id) != Some(*house));
+
+    let mut next = module.clone();
+    next.scenes.insert(scene_id, proposed.clone());
+    let old_room = next.room_scene;
+    let mut synced = vec![proposed.clone()];
+    if let Some(house) = new_house {
+        let room = tables
+            .furniture
+            .get(house)
+            .map_or(SceneId(0), |row| row.room_scene_id);
+        let outdoor = tables
+            .levels
+            .get(level)
+            .map_or(0, |row| row.outdoor_unlock_block_count);
+        next.change_room(tables, room, outdoor)?;
+        synced.push(SceneArrangement {
+            scene_id: old_room,
+            ..SceneArrangement::default()
+        });
+        synced.push(next.scenes[&room].clone());
+    }
+    *module = next;
+
     let comfort_after = module_comfort(tables, module, level).total;
     let changed = HomeArrangementChanged {
         owner,
@@ -580,14 +607,22 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
     if let Some(mut state) = entity.get_mut::<EditState>() {
         state.last_update = Some(now);
     }
-    if let Some(mut fields) = entity.get_mut::<HomeFields>() {
-        sync_fields(&mut fields, tables, module_id, &proposed);
+    for arrangement in &synced {
+        if let Some(mut fields) = entity.get_mut::<HomeFields>() {
+            sync_fields(&mut fields, tables, module_id, arrangement);
+        }
+        if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
+            sync_frames(&mut frames, tables, module_id, arrangement);
+        }
     }
-    if let Some(mut frames) = entity.get_mut::<HomePictureFrames>() {
-        sync_frames(&mut frames, tables, module_id, &proposed);
+
+    if new_house.is_some() {
+        respawn_new_room(world, root);
+    } else {
+        crate::shop::check_refresh(world, now);
+        crate::spawn::respawn(world, scene_id);
     }
-    crate::shop::check_refresh(world, now);
-    crate::spawn::respawn(world, scene_id);
+
     emit(world, changed);
     if comfort_after != comfort_before {
         let modules = vec![ModuleComfort {
@@ -597,6 +632,17 @@ pub fn apply(world: &mut World, mut proposed: SceneArrangement) -> Result<(), Ho
         emit(world, HomeComfortChanged { owner, modules });
     }
     Ok(())
+}
+
+/// Official `HomeWorld::changeRoomScene`: the new room spawns and the old one goes.
+fn respawn_new_room(world: &mut World, root: Entity) {
+    let old = world.get::<LiveScenes>(root).copied();
+    if let Err(error) = crate::scenes::spawn_live(world) {
+        tracing::debug!("home room changed without live scenes: {error}");
+    }
+    if let Some(old) = old {
+        crate::module::drop_if_unused(world, old.room);
+    }
 }
 
 fn furniture_list(list: &[HomeFurnitureData]) -> Vec<Furniture> {
@@ -737,5 +783,30 @@ mod tests {
         assert_eq!(stored.unlocked_blocks(), current.unlocked_blocks());
         assert_eq!(stored.tmp_version, 9);
         assert!(!world.resource::<SignalQueue>().is_empty());
+    }
+
+    #[test]
+    fn a_new_main_house_swaps_the_live_room_for_its_own() {
+        use crate::scenes::LiveScenes;
+        use crate::testing::{EXTERIOR, OTHER_HOUSE, OTHER_ROOM, ROOM, live_world, piece};
+        use open_shen_world_scene::scene::scene_entity;
+
+        let mut world = live_world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        let root = crate::root::home_root(&world).unwrap();
+        let old = *world.get::<LiveScenes>(root).unwrap();
+        let mut proposed = crate::module::current_module(&world).unwrap().scenes[&EXTERIOR].clone();
+        proposed.blocks.get_mut(&1).unwrap().deployed = vec![piece(OTHER_HOUSE, 50)];
+        proposed.main_house = Some(piece(OTHER_HOUSE, 50));
+
+        apply(&mut world, proposed).unwrap();
+
+        let module = crate::module::current_module(&world).unwrap();
+        assert_eq!(module.room_scene, OTHER_ROOM);
+        assert!(!module.scenes.contains_key(&ROOM));
+        let live = *world.get::<LiveScenes>(root).unwrap();
+        assert_eq!(live.exterior, old.exterior);
+        assert_eq!(scene_entity(&world, OTHER_ROOM), Some(live.room));
+        assert!(world.get_entity(old.room).is_err());
     }
 }

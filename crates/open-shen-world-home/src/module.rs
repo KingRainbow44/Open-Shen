@@ -79,6 +79,22 @@ impl ModuleState {
         Ok(())
     }
 
+    /// Official `changeRoomScene`: the old room's arrangement goes, the new one starts default.
+    pub(crate) fn change_room(
+        &mut self,
+        tables: &HomeTables,
+        room: SceneId,
+        outdoor: u32,
+    ) -> Result<(), HomeError> {
+        let old = self.room_scene;
+        self.add_default_scene(tables, room, outdoor)?;
+        if old != room {
+            self.scenes.remove(&old);
+        }
+        self.room_scene = room;
+        Ok(())
+    }
+
     /// The exterior and the current room, the two scenes that are live and count.
     pub fn live_scenes(&self) -> [SceneId; 2] {
         [self.exterior, self.room_scene]
@@ -182,7 +198,7 @@ pub(crate) fn on_left_scene(world: &mut World, left: &LeftScene) {
 }
 
 /// An old module's scene goes once nobody stands in it, so its groups start fresh next time.
-fn drop_if_unused(world: &mut World, scene: Entity) {
+pub(crate) fn drop_if_unused(world: &mut World, scene: Entity) {
     let live = home_root(world).and_then(|root| world.get::<LiveScenes>(root).copied());
     if live.is_some_and(|live| live.exterior == scene || live.room == scene) {
         return;
@@ -213,7 +229,7 @@ mod tests {
 
     use super::*;
     use crate::testing::{
-        EXTERIOR, GUEST, OWNER, ROOM, SECOND_EXTERIOR, live_world, tables, world,
+        EXTERIOR, GUEST, OTHER_ROOM, OWNER, ROOM, SECOND_EXTERIOR, live_world, tables, world,
     };
 
     #[test]
@@ -245,6 +261,36 @@ mod tests {
         guids.dedup();
 
         assert_eq!(guids.len(), count);
+    }
+
+    #[test]
+    fn a_room_change_replaces_the_old_room_with_the_new_ones_default() {
+        let tables = tables();
+        let mut module = ModuleState::new(&tables, 1, 1).unwrap();
+        module.scenes.get_mut(&ROOM).unwrap().bgm_id = 7;
+
+        module.change_room(&tables, OTHER_ROOM, 1).unwrap();
+
+        assert_eq!(module.live_scenes(), [EXTERIOR, OTHER_ROOM]);
+        assert_eq!(
+            module.scenes.keys().copied().collect::<Vec<_>>(),
+            [EXTERIOR, OTHER_ROOM]
+        );
+        let exterior_guids: Vec<u32> = module.scenes[&EXTERIOR]
+            .all_furniture()
+            .map(|piece| piece.guid)
+            .collect();
+        let room = &module.scenes[&OTHER_ROOM];
+        assert!(
+            room.all_furniture()
+                .all(|piece| !exterior_guids.contains(&piece.guid))
+        );
+        assert_eq!(room.doors.len(), 1);
+        assert!(matches!(
+            module.change_room(&tables, SceneId(2299), 1),
+            Err(HomeError::NoDefaultSave(2299))
+        ));
+        assert_eq!(module.room_scene, OTHER_ROOM);
     }
 
     #[test]
