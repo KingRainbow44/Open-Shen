@@ -68,7 +68,7 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `CreatureDied { entity, scene, killer, killer_entity, reason, attack_tag }`.
 - `044_WORLD_ABILITY_RUNTIME` and `045_WORLD_ABILITY_ACTIONS`: `Executors`, `ActionCtx`,
   `MixinCtx`, `MixinHooks`, `ActionKind`, `MixinKind`, `ConfigAction`, `ConfigMixin`,
-  `ExecError`, the intent `SpawnTrifles`, `init_creature_abilities`, `AbilitySet`.
+  `ExecError`, `owner_killed`, `init_creature_abilities`, `AbilitySet`.
 - `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
 - `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
 - `003_TYPES`: `EntityId::is_client_allocated(mark)`, given `open_shen_proto::ENTITY_CLIENT_MARK`
@@ -98,7 +98,7 @@ crates/open-shen-world-gadget/src/
                    monster weapons
   client.rs        ClientGadget, EvtCreateGadgetNotify, EvtDestroyGadgetNotify, owner cleanup
   death.rs         gadget death pipeline
-  ability.rs       045 action executors and mixin hooks for gadget kinds, the SpawnTrifles executor
+  ability.rs       045 action executors and mixin hooks for gadget kinds
   persist.rs       GADGET_PARTS entry and payloads
   error.rs         GadgetError, SpawnError
   monster/, npc/   049
@@ -1190,8 +1190,9 @@ On world-combat's `CreatureDied` for a gadget, in official `Gadget::onDie` order
 `init_world` registers in 045's `Executors`: the actions `CreateGadget`, `Summon`,
 `KillServerGadget`, `ChangeGadgetState`, `CreateMovingPlatform` and `DropSubfield`; the mixin
 hooks `ServerCreateGadgetOnKillMixin` (`on_owner_killed`), `FieldEntityCountChangeMixin`,
-`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`; and an executor for 045's
-intent `SpawnTrifles`, which calls `spawn_world_drops` with the intent's owners. 060's
+`ScenePropSyncMixin`, `MoveStateMixin` and `WindSeedSpawnerMixin`. There is no `SpawnTrifles`
+intent: `GenerateElemBall` runs here (`elem_ball.rs`) and spawns its trifles itself. What was
+built and what waits is in the 20:59:25 progress line of 11-20-2026. 060's
 `SetGadgetState { uid, group_id, config_id, state }` is executed by 032, which resolves the
 gadget with 046's `find_group` and `member` and calls `set_state`.
 
@@ -1304,7 +1305,7 @@ Published (mechanism 1), types in this crate:
   `INTERACT_GADGET`; never for a caught env animal, monster or gadget.
 
 Consumed: 043's `CreatureDied` for gadgets and for the owners of `ByOwner` client gadgets;
-`LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons); 045's `SpawnTrifles` intent.
+`LeftScene` for a creator's client gadgets; 041's `OnField` added and removed (weapons).
 Transactions (mechanism 5): 032's interact handler calls `plan` and `apply`; 032's item effect
 calls `spawn_at_avatar`. Shared components (mechanism 3): `Equipment`, `EquipSummary` read by
 `respawn_weapon_gadget`.
@@ -1642,8 +1643,17 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] `gadget.rs` and `state.rs`: tests, then spawn, scene info, the group builder registration.
 - [ ] `weapon.rs` for M1: `spawn_field_weapons`, `despawn_field_weapons`, `weapon_scene_info`;
   then `respawn_weapon_gadget`.
-- [ ] `ability.rs` (S2 of 045): the six action executors, the five mixin hooks, the
-  `SpawnTrifles` executor; `spawn_at_avatar` for 032.
+- [x] `ability.rs` (S2 of 045): `CreateGadget`, `CreateMovingPlatform` (an `Ability` platform),
+  `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook with the `CreatureDied`
+  subscription, and `spawn_at_avatar` for 032. (`ChangeGadgetState` and `DropSubfield` were built
+  earlier; the `SpawnTrifles` intent does not exist, `elem_ball.rs` spawns its trifles itself.)
+- [ ] `ability.rs` remainder: `Summon` (017 loads no `ConfigMonster` `summonTags`, and 7.2 hides
+  `aliveByOwner`, `hasDrop`, `isElite`, `levelDelta` and `affixList`, client recovery);
+  `FieldEntityCountChangeMixin` and `ScenePropSyncMixin` (recover info, once world-ability has
+  their `MixinState`); `WindSeedSpawnerMixin` with the scene's wind seed play; alive-by-owner sub
+  creatures leaving with their owner (official `onBeforeLeaveScene`, an owner despawn hook in
+  039); the caller of `spawn_at_avatar` (017's `ITEM_USE_MAKE_GADGET` op, 055's item effect).
+  `MoveStateMixin` needs nothing: official has no hook for it.
 - [x] `interact/`: check tests on `&World`, then `plan` and `apply` skeleton.
 - [x] `chest.rs`, `gather.rs`, `worktop.rs`: tests, then each kind; record the in-game items.
 - [x] `persist.rs` and `proto/save.proto`.
@@ -1709,8 +1719,9 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
 - [x] Gear `OnTimer` (official `GearComp::start`): the one-second `GearTicked` timer here, the
   controller call and the context-gadget gear and begin time bindings in 053; tests first.
 - [x] `INDEX.md` with the in-game items; full gate.
-- [ ] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
-  `CreatureDied` death; it runs once 045 subscribes `exec::owner_killed` to `CreatureDied`.
+- [x] `ServerCreateGadgetOnKillMixin`'s `on_owner_killed` is a 045 `KillFn`, handed the
+  `CreatureDied` death; `ability::on_creature_died` runs `exec::owner_killed` before the death
+  handlers despawn the actor.
 - [ ] Gadget spawn: insert 045's `EntityTags` from the config's `entityTags.initTags`, without
   a notify, as official `Gadget` init's `changeTag(.., false)`; 044's `ConfigEntity` reads the
   field.
@@ -2349,3 +2360,69 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   and before the props call). The in-game check (Zharptitsa ice pillars) is on `client.rs`'s
   `INDEX.md` entry, unticked; not run. `EvtDestroyServerGadgetNotify` stays open with the rest of
   the split task.
+- [11-20-2026] (20:59:25) Design for `ability.rs` (task 1638), official 3.4
+  `AbilityComp::createGadgetHandler`, `createMovingPlatformHandler`, `killServerGadgetHandler`,
+  `AbilityServerCreateGadgetOnKillMixin::onKill`, `Creature::onDie` and
+  `PlayerItemComp::useItemMakeGadget`. `ExecCtx::entity` is official `source_ptr`, `target` is
+  `target_ptr`; no handler status reaches the client, so every refusal is a `debug!`.
+  - `AbilityGadget { camp_id, camp_target_type, target_entity_id }` (official
+    `GadgetAbilityComp`) fills `SceneGadgetInfo.ability_gadget` through an `InfoHooks::entity` hook
+    run after the gadget's; `SubCreature { alive_by_owner }` marks a gadget in its owner's (official
+    `Gadget::owner`) sub creature set.
+  - `CreateGadget`: only `byServer`; the source in a scene, the payload's
+    `AbilityActionCreateGadget` position (`isPosValid`) and rotation (`isValidRot`); owner the
+    target under `ownerIsTarget`, else the source; level 1 (official `GadgetParam`'s, `levelOption`
+    is read only for a client create); born `NONE`; `AbilityGadget` with the target's entity id;
+    `SubCreature`, alive by owner under `lifeByOwnerIsAlive` or `lifeByOwnerV2`; authority the
+    owner's peer (`AuthorityRule::Owner`), `Viewer` without one; appears with `VISION_MEET`.
+    Not read: `sightGroupWithOwner`, the owner's group vision type, `room_id`.
+  - `CreateMovingPlatform`: as `CreateGadget` without the `byServer` check or the payload, at the
+    source's position and rotation, with a `PlatformKind::Ability` platform instead of
+    `AbilityGadget`: `pos_offset` the source position, `rot_offset` the rotation's quaternion under
+    `enableRotationOffset`, else the identity; `is_active` false (official `PlatformComp`
+    constructor); no route, so `start` and `stop` are `UnknownRoute`, `set_route` is `FixedRoute`
+    as for a point array, and nothing is saved.
+  - `KillServerGadget`: every `SubCreature` gadget of the target's with the configured gadget id
+    loses its HP (`CHANGE_HP_SUB_ABILITY`); an HP-less one leaves with `VISION_DIE`.
+  - `ServerCreateGadgetOnKillMixin` (`on_owner_killed`): at the dying actor's position and
+    rotation, owned by it, `AbilityGadget` naming it, one `WorldRng` pick under `randomCreate`
+    (else every listed id), authority `Viewer`, `VISION_MEET`; no `SubCreature`, since 7.2 has no
+    `lifeByOwnerIsAlive` there. `ability::on_creature_died`, subscribed before the monster and
+    gadget death handlers (which despawn the actor), first kills its alive-by-owner sub creatures
+    (`CHANGE_HP_SUB_SUMMON`), then runs 045's `owner_killed`.
+  - `spawn_at_avatar(world, player, gadget_id)`: one metre ahead of the current avatar
+    (`fromEuler(rot)` applied to forward), its rotation, born `GROUND`, no owner, `VISION_MEET`.
+    Nothing calls it yet: resources has no `ITEM_USE_MAKE_GADGET` op.
+  - Not built: `Summon` (no `ConfigMonster` `summonTags` loader, and 7.2 hides `aliveByOwner`,
+    `hasDrop`, `isElite`, `levelDelta`, `affixList`); `FieldEntityCountChangeMixin` and
+    `ScenePropSyncMixin` (their payloads only feed `fillRecoverInfo`, which needs new world-ability
+    `MixinState` variants); `MoveStateMixin` (official has no hook, only the dash anticheat reads
+    its type); `WindSeedSpawnerMixin` (no 7.2 site, and the scene's wind seed play is not built);
+    the `SpawnTrifles` intent (no such intent exists: `GenerateElemBall` spawns its trifles in
+    `elem_ball.rs`); alive-by-owner sub creatures leaving with their owner (official
+    `onBeforeLeaveScene`, needs an owner despawn hook in world-scene).
+  - Tests: `create_gadget_spawns_the_configured_gadget_at_the_target`,
+    `create_gadget_not_run_by_server_spawns_nothing`,
+    `create_gadget_owned_by_its_target_names_the_target_as_owner`,
+    `create_gadget_at_an_invalid_position_spawns_nothing`,
+    `a_created_gadget_takes_its_owners_authority`,
+    `a_created_gadget_alive_by_its_owner_dies_with_it`,
+    `create_moving_platform_spawns_an_ability_platform_at_the_source`,
+    `kill_server_gadget_kills_only_the_targets_created_gadgets_of_that_id`,
+    `a_dying_creature_creates_its_on_kill_gadgets_where_it_died` (through `kill` and the event
+    order), `random_create_makes_one_gadget_of_the_list`,
+    `spawn_at_avatar_places_the_gadget_a_metre_ahead_of_the_current_avatar`; `platform.rs`
+    `an_ability_platform_has_no_route_to_start`. In-game (unticked, on `ability.rs`): Albedo's
+    Solar Isotoma, and a Cryo Abyss Mage's on-kill gadget.
+- [11-20-2026] (21:10:50) Built `ability.rs` as the 20:59:25 design: `CreateGadget`,
+  `CreateMovingPlatform` (`PlatformKind::Ability` with `PlatformOffset` in `platform.rs`, inactive,
+  no route), `KillServerGadget`, the `ServerCreateGadgetOnKillMixin` kill hook and
+  `spawn_at_avatar`; `ability::on_creature_died` subscribed before both death handlers, and an
+  `InfoHooks::entity` hook after the gadget's for `ability_gadget`. Every new test was seen
+  failing on a `todo!()` stub first; the on-kill test also fails with the subscription moved after
+  the death handlers, which pins the order. Agent picks: ability gadgets are built by hand as client
+  gadgets are, since `spawn_gadget` appears with `VISION_BORN` and `Viewer` authority, so they get
+  no `Interactable`, `TalkState` or kind component; an owner without an authority peer leaves the
+  gadget on `Viewer`; `GadgetError::FixedRoute`'s message still names a point array. Two 7.2 fields
+  read nothing here: `sightGroupWithOwner` (no sight groups) and the action payload's `room_id`.
+  In-game checks unticked on `ability.rs`; not run.
