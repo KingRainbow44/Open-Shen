@@ -797,16 +797,44 @@ pub(crate) mod tests {
         );
     }
 
-    /// Share of pulls in percent that `counts` accepts, over a fixed-seed run.
-    fn rate(fixture: &Fixture, pulls: u32, counts: impl Fn(&Pulled) -> bool) -> f64 {
+    /// Every pull of a fixed-seed run, in order.
+    fn run(fixture: &Fixture, pulls: u32) -> Vec<Pulled> {
         let mut rng = WorldRng::from_seed(72);
         let mut pity = PityState::default();
-        let mut hits = 0;
-        for _ in 0..pulls {
-            let pulled = roll_one(&fixture.tables(), &mut pity, &mut |n| rng.below(n)).unwrap();
-            hits += u32::from(counts(&pulled));
-        }
-        f64::from(hits) * 100.0 / f64::from(pulls)
+        let mut below = |n| rng.below(n);
+        (0..pulls)
+            .map(|_| roll_one(&fixture.tables(), &mut pity, &mut below).unwrap())
+            .collect()
+    }
+
+    /// Share of pulls in percent that `counts` accepts, over a fixed-seed run.
+    fn rate(fixture: &Fixture, pulls: u32, counts: impl Fn(&Pulled) -> bool) -> f64 {
+        let hits = run(fixture, pulls).iter().filter(|pulled| counts(pulled)).count();
+        hits as f64 * 100.0 / f64::from(pulls)
+    }
+
+    /// Share of five-stars that are `PROMO`, over a fixed-seed run.
+    fn promo_share(fixture: &Fixture, pulls: u32) -> f64 {
+        let pulled = run(fixture, pulls);
+        let fives = pulled.iter().filter(|pulled| pulled.item_type.rarity() == Rarity::S5);
+        let (fives, promos) = fives.fold((0, 0), |(fives, promos), pulled| {
+            (fives + 1, promos + u32::from(pulled.item == PROMO))
+        });
+        f64::from(promos) / f64::from(fives)
+    }
+
+    #[test]
+    fn the_seeded_radiance_table_gives_the_fitted_promotional_share() {
+        let pulls = 1_200_000;
+        let fitted = 1.0 / 1.45;
+        let mut without = character();
+        without.radiance = None;
+
+        let seeded = promo_share(&character(), pulls);
+        let without = promo_share(&without, pulls);
+
+        assert!((seeded - fitted).abs() < 0.01, "seeded: {seeded:.4}");
+        assert!((without - fitted).abs() >= 0.01, "without: {without:.4}");
     }
 
     #[test]
