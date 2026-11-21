@@ -11,6 +11,7 @@ pub mod mirror;
 mod obtain;
 mod persist;
 pub mod props;
+mod recommend;
 mod skill;
 mod skin;
 pub mod trial;
@@ -157,6 +158,8 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(expedition::on_start);
     registrar.on_request(fashion::on_avatar_change_costume);
     registrar.on_request(fetter::on_avatar_fetter_level_reward);
+    registrar.on_request(recommend::on_get_avatar_recommendation);
+    registrar.on_request(recommend::on_get_reliquary_recommendation);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
