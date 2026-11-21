@@ -56,10 +56,11 @@ admin.
   package and crystal tabs, and the recommend tab built from `ShopmallRecommendRow`s),
   `BuyGoodsReq` (the recommend tab buys from the goods' own shop), `BatchBuyGoodsReq` (card shop
   only, stops at its first refusal) and `GetActivityShopSheetInfoReq` (empty).
-  - [x] **In-game:** open Paimon's Bargains; the stardust and starglitter tabs list their goods
-    with prices, and an Intertwined Fate exchange offers up to its monthly limit of 5.
+  - [ ] **In-game:** open Paimon's Bargains; the stardust and starglitter tabs list their goods
+    with prices, and an Intertwined Fate exchange offers up to its monthly limit of 5 minus what
+    was bought this month.
   - [ ] **In-game:** buy one Intertwined Fate from the stardust tab; the exchange then offers at
-    most 4 (seen: still 5, the client may read `bought_num` from another 7.2 field).
+    most 4, the client capping at `buy_limit` (11) minus `bought_num` (15).
   - [ ] **In-game:** open the shop's recommend tab; the Welkin card shows with its days left.
 - `src/shop/mod.rs`: `ShopRecords`, `GoodsRecord` and `ShopRules` (the rotation anchor).
 - `src/shop/refresh.rs`: Official day, week and month counts at the reset hour, `same_cycle`,
