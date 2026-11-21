@@ -18,10 +18,12 @@ and operations in, ordered message packs and an outcome out. No I/O, clock or EC
   `RuleConfig` (hand sizes, init timeout), `DeckLimits`, NPC decks; `script`, `declared`,
   `is_playable` (created cards included), `unplayable`, `unrunnable_reactions`, and `fingerprint`
   (xxh3 over the defs, the skill scripts, the declared values and `RULES_REVISION`); a script
-  reading a declared key its set lacks fails the load.
+  reading a declared key its set lacks, or holding a `DamageRevise` outside a reaction skill's
+  `on_use`, fails the load.
 - `src/damage.rs`: `DamageElement` and `Duel::deal`: element modifiers, reaction with its
   skill's `DamageRevise` bonus, damage modifiers, shields (combat statuses for the active
-  character only), HP, then `SkillResult` and the damage events.
+  character only), HP, then `SkillResult`, the reaction (`ReactionBegin`, its skill,
+  `ReactionEnd`) and the damage events.
 - `src/dice.rs`: `Element`, `DieFace` (`GCGDiceSideType` values), `Dice` with `roll`, the display
   `sort` and `remove`; `Cost`, `CostKind`, `pay` (exact cover only) and `Payment`.
 - `src/effect.rs`: The `Effect` interpreter (`Duel::run_effect`), `Target` resolution, cards

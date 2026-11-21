@@ -397,7 +397,12 @@ Pipeline, in order:
    (`skill/gcg_skill_logic.cpp`); the skill's other effects (side effects, spread damage, the
    statuses it creates) run after this hit's `SkillResult`, as official
    `GCGSkill::onElementReaction` queues the skill and `GCGSkill::doAllEffects` runs
-   `doElementReaction` once the effect that reacted is done (`skill/gcg_skill.cpp`). With no
+   `doElementReaction` once the effect that reacted is done (`skill/gcg_skill.cpp`). The client
+   sees the hit's `SkillResult`, then `ReactionBegin`, the reaction skill's effects and
+   `ReactionEnd`: official `doDamage` sends `GCGMsgSkillResult` before `onElementReaction`, and
+   `doElementReaction` sends `ReactionBegin` as it runs the queued skill. The engine queues
+   `ReactionBegin` just before the reaction skill, after the hit's used-up modifiers (agent); an
+   `AttachElement` that reacts queues the same three steps per target. With no
    reaction the element is applied to the aura. Cryo and Dendro may coexist; Anemo and Geo never
    stay on a character.
 3. Additive revisions (`DamageRevise`), then multiplicative (`DamageMultiple`, rounded up).
@@ -526,7 +531,9 @@ pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValu
 - Scripts. The catalog parses every `Server/Gcg/Skill/` file at load into `SkillRun::Script`; a file
   that does not parse is `CatalogError::BadScript`, a `CreateCard` of a card the tables lack is
   `CatalogError::UnknownCreatedCard`, a `Value::Declared` key absent from the skill's numeric
-  declared set is `CatalogError::UnknownDeclaredValue`. A script file wins over a generic name. A
+  declared set is `CatalogError::UnknownDeclaredValue`, and an `Effect::DamageRevise` in a
+  trigger or in the `on_use` of a script no reaction skill names is
+  `CatalogError::MisplacedDamageRevise`. A script file wins over a generic name. A
   card is playable when every skill runs and every card its scripts create is playable.
 - Which cards run what. A card's behaviour is the scripts of its `skillList`: `on_use` when a
   character uses the skill, an event card is played, or a card enters play (played or created);
@@ -551,8 +558,9 @@ pub struct DeclaredValues(BTreeMap<i32, i32>);           // one Gcg_DeclaredValu
   `EndPhase` before the round's draws, both first side then the other; `BeforeSkill` and
   `AfterSkill` around a character's skill; `AfterPlayCard` after the card's effects; `AfterSwitch`
   on a switch or `ChangeOnstage`; `DealDamage` (source's side), `TakeDamage` (target's side) and
-  `Reaction` (source's side, about the acting character, also for an `AttachElement` that reacts)
-  after the `SkillResult`; `CharacterDefeated` when the queue empties with a fresh defeat, before
+  `Reaction` (source's side) after the `SkillResult`; `DealDamage` and `Reaction` are about the
+  acting character, the source's own character when a status or equipment deals the damage or
+  attaches the element (agent); `CharacterDefeated` when the queue empties with a fresh defeat, before
   the win check, so a revive trigger can still save the side.
 - Board order for triggers and modifiers is the fallback above. Attachments run statuses before
   equipment, each in attach order.
@@ -641,11 +649,14 @@ pub enum CatalogError {
     UnknownCreatedCard(String, CardId),
     #[error("skill script {0} reads declared value {1}, which its declared value set lacks")]
     UnknownDeclaredValue(String, i32),
+    #[error("skill script {0} holds a DamageRevise outside a reaction skill's on_use")]
+    MisplacedDamageRevise(String),
 }
 ```
 
 Stage 2 adds a variant for a script that does not parse, one for a script creating an unknown
-card and one for a script reading a declared value its set lacks, with the interpreter.
+card, one for a script reading a declared value its set lacks and one for a misplaced
+`DamageRevise`, with the interpreter.
 
 A missing script is not an error: the card is simply unplayable. `GcgTables` (in
 `open-shen-resources`, `excel/gcg.rs`) holds `GcgCharRow`, `GcgCardRow`, `GcgSkillRow`,
@@ -1102,6 +1113,9 @@ In-game checks are recorded by 037 (duel play) and 074 (player side). These belo
   timer keys into `RuleConfig` through 017 aliases, with `DuelSetup.timers` as the fallback for a
   row without them.
 - [ ] Full gate from `rust.md` after each stage.
+- [ ] Send `GCGMsgNoDamageSkillResult` for an `AttachElement` (official
+  `GCGSkillLogic::doAttachElementAndAllEffect` sends it before queueing the reaction); the engine
+  sends no message for an attach yet.
 
 ## Open questions
 
@@ -1180,3 +1194,8 @@ None.
   `onDelCard`); a created card at 0 usage leaves at once; an End phase reroll lapses at the next
   Dice phase (agent); the scrambled 7.2 numeric declared kinds load by alias, and a script
   reading an undeclared key fails the load; the in-game checks for stage 2 are recorded.
+- [11-21-2026] (12:44:40) Second review fixes (`feat/gcg-engine-stage2`): `ReactionBegin` follows
+  the hit's `SkillResult` and opens just before the reaction skill on both paths (official
+  `doDamage`, `doElementReaction`); `DealDamage` and `Reaction` from a status's damage are about
+  its character (agent); a misplaced `DamageRevise` fails the load. The missing attach
+  `NoDamageSkillResult` is an open task.
