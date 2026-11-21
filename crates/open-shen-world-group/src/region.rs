@@ -135,6 +135,7 @@ pub fn update_regions(
     let released = std::mem::take(&mut world.resource_mut::<ReleasedControls>().0);
     drop_departed(world, &released);
     drop_gone_vision_regions(world);
+    regrant_vision_types(world);
     if candidates.is_empty() {
         return;
     }
@@ -204,6 +205,27 @@ fn drop_gone_vision_regions(world: &mut World) {
         .collect();
     for (player, region) in gone {
         del_region_group_vision_types(world, player, region);
+    }
+}
+
+/// Official re-grants on a goto's re-entry; here the hidden avatar never leaves `RegionMembers`.
+fn regrant_vision_types(world: &mut World) {
+    let mut regions = world.query::<(Entity, &ScriptRegion, &RegionMembers)>();
+    let inside: Vec<(Entity, Entity)> = regions
+        .iter(world)
+        .filter(|(_, shape, _)| !shape.vision_types.is_empty())
+        .flat_map(|(region, _, members)| members.iter().map(move |member| (region, member)))
+        .collect();
+    for (region, member) in inside {
+        let avatar = world
+            .get::<EntityKind>(member)
+            .is_some_and(|kind| kind.0 == EntityCategory::Avatar);
+        let held = owner_of(world, member)
+            .and_then(|(player, _)| world.get::<GroupVisionTypes>(player))
+            .is_some_and(|types| types.regions().any(|held| held == region));
+        if avatar && !held {
+            move_vision_types(world, region, member, RegionMove::Enter);
+        }
     }
 }
 
@@ -817,6 +839,28 @@ suites = { { regions = { 1 }, rand_weight = 100 } }
         despawn_entities(&mut harness.world, &[region], crate::spawn::MISS);
         harness.tick();
         assert!(!holds(&harness));
+    }
+
+    #[test]
+    fn a_same_scene_goto_inside_a_vision_region_keeps_its_types() {
+        use open_shen_world_scene::aoi::reset_view;
+
+        let setup = Setup {
+            groups: &[(7, Vec3::new(500.0, 0.0, 500.0), VISION)],
+            ..Setup::default()
+        };
+        let mut harness = Harness::new(setup);
+        let scene = harness.big_world();
+        let player = harness.enter(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        let avatar = harness.avatar(OWNER, scene, Vec3::new(100.0, 0.0, 100.0));
+        harness.load(scene, 7);
+        harness.tick();
+        harness.walk(avatar, Vec3::new(505.0, 0.0, 500.0));
+
+        reset_view(&mut harness.world, player);
+        harness.tick();
+
+        assert!(holds_group_vision_type(&harness.world, player, 9));
     }
 
     const EYE: &str = r#"
