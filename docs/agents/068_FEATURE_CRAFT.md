@@ -791,7 +791,7 @@ In-game checks, recorded on each file in the crate's `INDEX.md`:
 - [x] Login notifies through `login_notify` at ranks 1300, 2100, 4300; record the in-game items in
   `INDEX.md`.
 - [x] Add the retcodes used here to 003's `retcodes!` list (report to 003's owner).
-- [ ] Full gate from `rust.md`.
+- [x] Full gate from `rust.md`.
 
 ## Open questions
 
