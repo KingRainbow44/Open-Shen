@@ -380,14 +380,14 @@ macro_rules! instantiate {
     )*};
 }
 
-/// `file` needs several connections, `sql` raw SQL, `server_sql` a server that migrates once.
+/// `file` needs several connections, `sql` raw SQL, `server_sql` a server that migrates once and
+/// holds named locks.
 macro_rules! suite {
     (
         memory: [$($memory:ident),* $(,)?],
         file: [$($file:ident),* $(,)?],
         sql: [$($sql:ident),* $(,)?],
-        server_sql: [$($server:ident),* $(,)?],
-        postgres_only: [$($postgres:ident),* $(,)?] $(,)?
+        server_sql: [$($server:ident),* $(,)?] $(,)?
     ) => {
         mod sqlite {
             instantiate!(super::TestDb::sqlite_memory, "" => $($memory),*);
@@ -397,7 +397,7 @@ macro_rules! suite {
         #[cfg(feature = "postgres")]
         mod postgres {
             instantiate!(super::TestDb::postgres, super::POSTGRES_URL_VAR =>
-                $($memory,)* $($file,)* $($sql,)* $($server,)* $($postgres),*);
+                $($memory,)* $($file,)* $($sql,)* $($server),*);
         }
 
         #[cfg(feature = "mysql")]
@@ -495,8 +495,10 @@ suite!(
         migration_0009_claims_the_names_of_existing_accounts,
         a_database_migrated_through_0009_without_0003_gains_multi_blob,
     ],
-    server_sql: [concurrent_connects_to_a_fresh_database_all_migrate_it],
-    postgres_only: [an_append_racing_an_append_and_its_trim_never_reuses_their_seq],
+    server_sql: [
+        concurrent_connects_to_a_fresh_database_all_migrate_it,
+        an_append_racing_an_append_and_its_trim_never_reuses_their_seq,
+    ],
 );
 
 fn config(url: &str) -> DatabaseConfig {
@@ -1678,7 +1680,7 @@ async fn append_on_mark(db: &TestDb) {
 
 /// Holds a kind 99 append after it picked its seq, until the test frees advisory lock (7, 1).
 #[cfg(feature = "postgres")]
-const STALL_APPEND: &str = "CREATE FUNCTION stall_append() RETURNS trigger \
+const STALL_APPEND_POSTGRES: &str = "CREATE FUNCTION stall_append() RETURNS trigger \
     LANGUAGE plpgsql AS $$ BEGIN IF NEW.kind = 99 THEN \
     PERFORM pg_advisory_lock(7, 1); PERFORM pg_advisory_unlock(7, 1); END IF; \
     RETURN NEW; END $$; \
@@ -1686,7 +1688,7 @@ const STALL_APPEND: &str = "CREATE FUNCTION stall_append() RETURNS trigger \
     FOR EACH ROW EXECUTE FUNCTION stall_append()";
 /// While `stall_mark_on` has a row, holds an append's mark upsert on advisory lock (7, 2).
 #[cfg(feature = "postgres")]
-const STALL_MARK: &str = "CREATE TABLE stall_mark_on (); \
+const STALL_MARK_POSTGRES: &str = "CREATE TABLE stall_mark_on (); \
     CREATE FUNCTION stall_mark() RETURNS trigger \
     LANGUAGE plpgsql AS $$ BEGIN IF EXISTS (SELECT FROM stall_mark_on) THEN \
     PERFORM pg_advisory_lock(7, 2); PERFORM pg_advisory_unlock(7, 2); END IF; \
@@ -1699,16 +1701,229 @@ const WAITING_PID: &str = "SELECT pid FROM pg_locks WHERE locktype = 'advisory' 
 #[cfg(feature = "postgres")]
 const BLOCKED_BY: &str =
     "SELECT COUNT(*) FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid))";
-#[cfg(feature = "postgres")]
+
+/// The Postgres stalls on named locks `stall_append.<database>` and `stall_mark.<database>`.
+#[cfg(feature = "mysql")]
+const STALL_APPEND_MYSQL: &str = "CREATE TRIGGER stall_append BEFORE INSERT ON offline_op \
+    FOR EACH ROW BEGIN IF NEW.kind = 99 THEN \
+    SET @stall = GET_LOCK(CONCAT('stall_append.', DATABASE()), 600); \
+    SET @stall = RELEASE_LOCK(CONCAT('stall_append.', DATABASE())); END IF; END";
+/// Switched on by a lock, not a table: MySQL reads a table in a trigger under a shared row lock.
+#[cfg(feature = "mysql")]
+const STALL_MARK_MYSQL: &str = "CREATE TRIGGER stall_mark BEFORE INSERT ON offline_op_trimmed \
+    FOR EACH ROW BEGIN IF IS_USED_LOCK(CONCAT('stall_marks_on.', DATABASE())) IS NOT NULL THEN \
+    SET @stall = GET_LOCK(CONCAT('stall_mark.', DATABASE()), 600); \
+    SET @stall = RELEASE_LOCK(CONCAT('stall_mark.', DATABASE())); END IF; END";
+/// `INFO` names the trigger statement waiting, which names its lock, on MySQL and MariaDB alike.
+#[cfg(feature = "mysql")]
+const WAITING_ID: &str = "SELECT CAST(ID AS SIGNED) FROM information_schema.PROCESSLIST \
+    WHERE DB = DATABASE() AND STATE = 'User lock' AND INFO LIKE CONCAT('%', ?, '.%')";
+/// MySQL 8 moved `INNODB_LOCK_WAITS` here; MariaDB still has only the old table.
+#[cfg(feature = "mysql")]
+const BLOCKED_BY_MYSQL: &str = "SELECT COUNT(*) FROM performance_schema.data_lock_waits AS waits \
+    JOIN performance_schema.threads AS blocking ON blocking.THREAD_ID = waits.BLOCKING_THREAD_ID \
+    WHERE blocking.PROCESSLIST_ID = ?";
+#[cfg(feature = "mysql")]
+const BLOCKED_BY_MARIADB: &str = "SELECT COUNT(*) \
+    FROM information_schema.INNODB_LOCK_WAITS AS waits \
+    JOIN information_schema.INNODB_TRX AS blocking ON blocking.trx_id = waits.blocking_trx_id \
+    WHERE blocking.trx_mysql_thread_id = ?";
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 const POLL_DEADLINE: std::time::Duration = std::time::Duration::from_secs(10);
 
-#[cfg(feature = "postgres")]
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 type AppendTask = tokio::task::JoinHandle<OfflineOpSeq>;
 
-#[cfg(feature = "postgres")]
-async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &TestDb) {
-    use sqlx::Connection;
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+#[derive(Clone, Copy, Debug)]
+enum Stall {
+    Append,
+    Mark,
+}
 
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+impl Stall {
+    #[cfg(feature = "postgres")]
+    const fn advisory_objid(self) -> i32 {
+        match self {
+            Self::Append => 1,
+            Self::Mark => 2,
+        }
+    }
+
+    #[cfg(feature = "mysql")]
+    const fn lock_name(self) -> &'static str {
+        match self {
+            Self::Append => "stall_append",
+            Self::Mark => "stall_mark",
+        }
+    }
+}
+
+/// The test's own connection: it holds the stall locks and watches who waits on them.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+enum Gate {
+    #[cfg(feature = "postgres")]
+    Postgres(sqlx::PgConnection),
+    #[cfg(feature = "mysql")]
+    MySql {
+        gate: sqlx::MySqlConnection,
+        mariadb: bool,
+    },
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+impl Gate {
+    /// Installs the stall triggers, then connects.
+    async fn open(db: &TestDb) -> Self {
+        use sqlx::Connection;
+
+        match db.backend {
+            #[cfg(feature = "postgres")]
+            Backend::Postgres => {
+                db.run(STALL_APPEND_POSTGRES).await;
+                db.run(STALL_MARK_POSTGRES).await;
+                Self::Postgres(sqlx::PgConnection::connect(&db.url).await.unwrap())
+            }
+            #[cfg(feature = "mysql")]
+            Backend::MySql => {
+                db.run(STALL_APPEND_MYSQL).await;
+                db.run(STALL_MARK_MYSQL).await;
+                let mut gate = sqlx::MySqlConnection::connect(&db.url).await.unwrap();
+                let version = sqlx::query_scalar::<_, String>("SELECT VERSION()");
+                let mariadb = version
+                    .fetch_one(&mut gate)
+                    .await
+                    .unwrap()
+                    .contains("MariaDB");
+                Self::MySql { gate, mariadb }
+            }
+            // SQLite and MongoDB, or a backend this build leaves out.
+            #[allow(unreachable_patterns)]
+            _ => unreachable!("{:?} has no stall triggers", db.backend),
+        }
+    }
+
+    async fn hold(&mut self, stall: Stall) {
+        match self {
+            #[cfg(feature = "postgres")]
+            Self::Postgres(gate) => {
+                let lock = sqlx::query("SELECT pg_advisory_lock(7, $1)");
+                lock.bind(stall.advisory_objid())
+                    .execute(gate)
+                    .await
+                    .unwrap();
+            }
+            #[cfg(feature = "mysql")]
+            Self::MySql { gate, .. } => {
+                let lock =
+                    sqlx::query_scalar::<_, i64>("SELECT GET_LOCK(CONCAT(?, '.', DATABASE()), 0)");
+                assert_eq!(
+                    lock.bind(stall.lock_name()).fetch_one(gate).await.unwrap(),
+                    1
+                );
+            }
+        }
+    }
+
+    async fn free(&mut self, stall: Stall) {
+        match self {
+            #[cfg(feature = "postgres")]
+            Self::Postgres(gate) => {
+                let unlock = sqlx::query("SELECT pg_advisory_unlock(7, $1)");
+                unlock
+                    .bind(stall.advisory_objid())
+                    .execute(gate)
+                    .await
+                    .unwrap();
+            }
+            #[cfg(feature = "mysql")]
+            Self::MySql { gate, .. } => {
+                let unlock = sqlx::query("SELECT RELEASE_LOCK(CONCAT(?, '.', DATABASE()))");
+                unlock.bind(stall.lock_name()).execute(gate).await.unwrap();
+            }
+        }
+    }
+
+    /// While on, an append's mark upsert waits on `Stall::Mark`.
+    async fn stall_marks(&mut self, on: bool) {
+        let statement = match (&self, on) {
+            #[cfg(feature = "postgres")]
+            (Self::Postgres(_), true) => "INSERT INTO stall_mark_on DEFAULT VALUES",
+            #[cfg(feature = "postgres")]
+            (Self::Postgres(_), false) => "DELETE FROM stall_mark_on",
+            #[cfg(feature = "mysql")]
+            (Self::MySql { .. }, true) => {
+                "SELECT GET_LOCK(CONCAT('stall_marks_on.', DATABASE()), 0)"
+            }
+            #[cfg(feature = "mysql")]
+            (Self::MySql { .. }, false) => {
+                "SELECT RELEASE_LOCK(CONCAT('stall_marks_on.', DATABASE()))"
+            }
+        };
+        match self {
+            #[cfg(feature = "postgres")]
+            Self::Postgres(gate) => {
+                sqlx::query(statement).execute(gate).await.unwrap();
+            }
+            #[cfg(feature = "mysql")]
+            Self::MySql { gate, .. } => {
+                sqlx::query(statement).execute(gate).await.unwrap();
+            }
+        }
+    }
+
+    /// The session waiting in the trigger that `stall` holds, if one is.
+    async fn waiter(&mut self, stall: Stall) -> Option<i64> {
+        match self {
+            #[cfg(feature = "postgres")]
+            Self::Postgres(gate) => {
+                let pid = sqlx::query_scalar::<_, i32>(WAITING_PID)
+                    .bind(i64::from(stall.advisory_objid()))
+                    .fetch_optional(gate);
+                pid.await.unwrap().map(i64::from)
+            }
+            #[cfg(feature = "mysql")]
+            Self::MySql { gate, .. } => {
+                let id = sqlx::query_scalar::<_, i64>(WAITING_ID)
+                    .bind(stall.lock_name())
+                    .fetch_optional(gate);
+                id.await.unwrap()
+            }
+        }
+    }
+
+    /// True once another session waits on a lock that `holder` holds.
+    async fn blocks_anyone(&mut self, holder: i64) -> bool {
+        match self {
+            #[cfg(feature = "postgres")]
+            Self::Postgres(gate) => {
+                let blocked = sqlx::query_scalar::<_, i64>(BLOCKED_BY)
+                    .bind(i32::try_from(holder).unwrap())
+                    .fetch_one(gate);
+                blocked.await.unwrap() > 0
+            }
+            #[cfg(feature = "mysql")]
+            Self::MySql { gate, mariadb } => {
+                let query = if *mariadb {
+                    // MariaDB refreshes its `INNODB_*` tables only after 100 ms without a read.
+                    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+                    BLOCKED_BY_MARIADB
+                } else {
+                    BLOCKED_BY_MYSQL
+                };
+                let blocked = sqlx::query_scalar::<_, i64>(query)
+                    .bind(holder)
+                    .fetch_one(gate);
+                blocked.await.unwrap() > 0
+            }
+        }
+    }
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &TestDb) {
     let store = Arc::new(db.store().await);
     let earlier = Uid(FIRST_UID.0 + 1);
     let fresh = Uid(FIRST_UID.0 + 2);
@@ -1716,9 +1931,7 @@ async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &Tes
     append_ops(&store, earlier, 2).await;
     let trim = store.trim_offline_ops(earlier, OfflineOpSeq(1), &[], UnixMillis(1));
     trim.await.unwrap();
-    db.run(STALL_APPEND).await;
-    db.run(STALL_MARK).await;
-    let mut gate = sqlx::PgConnection::connect(&db.url).await.unwrap();
+    let mut gate = Gate::open(db).await;
     // A uid's first op, then one with only the zero mark an append leaves, then a real trim mark.
     for uid in [fresh, FIRST_UID, earlier] {
         let (stalled, raced) = race_an_append_and_its_trim(&store, &mut gate, uid).await;
@@ -1732,8 +1945,8 @@ async fn an_append_racing_an_append_and_its_trim_never_reuses_their_seq(db: &Tes
     );
 }
 
-/// Spawns an append of `kind`; kind 99 stalls on advisory lock (7, 1) after picking its seq.
-#[cfg(feature = "postgres")]
+/// Spawns an append of `kind`; kind 99 stalls on `Stall::Append` after picking its seq.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     let store = Arc::clone(store);
     tokio::spawn(async move {
@@ -1742,16 +1955,13 @@ fn spawn_append(store: &Arc<Store>, uid: Uid, kind: u32) -> AppendTask {
     })
 }
 
-/// The pid waiting on advisory lock (7, `objid`); panics if `append` ends without waiting.
-#[cfg(feature = "postgres")]
-async fn waiting_on(gate: &mut sqlx::PgConnection, objid: i64, append: &mut AppendTask) -> i32 {
+/// The session waiting on `stall`; panics if `append` ends without waiting.
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+async fn waiting_on(gate: &mut Gate, stall: Stall, append: &mut AppendTask) -> i64 {
     let poll = async {
         loop {
-            let pid = sqlx::query_scalar(WAITING_PID)
-                .bind(objid)
-                .fetch_optional(&mut *gate);
-            if let Some(pid) = pid.await.unwrap() {
-                return Some(pid);
+            if let Some(session) = gate.waiter(stall).await {
+                return Some(session);
             }
             if append.is_finished() {
                 return None;
@@ -1760,35 +1970,29 @@ async fn waiting_on(gate: &mut sqlx::PgConnection, objid: i64, append: &mut Appe
         }
     };
     let waiting = tokio::time::timeout(POLL_DEADLINE, poll).await;
-    match waiting.unwrap_or_else(|_| panic!("no append waited on advisory lock (7, {objid})")) {
-        Some(pid) => pid,
+    match waiting.unwrap_or_else(|_| panic!("no append waited on {stall:?}")) {
+        Some(session) => session,
         None => {
             let seq = append.await.unwrap();
-            panic!("append took {seq:?} without waiting on advisory lock (7, {objid})")
+            panic!("append took {seq:?} without waiting on {stall:?}")
         }
     }
 }
 
-#[cfg(feature = "postgres")]
-async fn on_gate(gate: &mut sqlx::PgConnection, statement: &'static str) {
-    sqlx::query(statement).execute(gate).await.unwrap();
-}
-
 /// The stalled append's seq, then the racer's, which the trim removed if the racer won.
-#[cfg(feature = "postgres")]
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 async fn race_an_append_and_its_trim(
     store: &Arc<Store>,
-    gate: &mut sqlx::PgConnection,
+    gate: &mut Gate,
     uid: Uid,
 ) -> (OfflineOpSeq, OfflineOpSeq) {
-    on_gate(gate, "SELECT pg_advisory_lock(7, 1)").await;
+    gate.hold(Stall::Append).await;
     let mut stalled = spawn_append(store, uid, 99);
-    let stalled_pid = waiting_on(gate, 1, &mut stalled).await;
+    let stalled_session = waiting_on(gate, Stall::Append, &mut stalled).await;
     let racer = spawn_append(store, uid, 1);
     let poll = async {
         loop {
-            let blocked = sqlx::query_scalar::<_, i64>(BLOCKED_BY).bind(stalled_pid);
-            if racer.is_finished() || blocked.fetch_one(&mut *gate).await.unwrap() > 0 {
+            if racer.is_finished() || gate.blocks_anyone(stalled_session).await {
                 break;
             }
             tokio::task::yield_now().await;
@@ -1801,36 +2005,36 @@ async fn race_an_append_and_its_trim(
         let raced = racer.await.unwrap();
         let trim = store.trim_offline_ops(uid, raced, &[], UnixMillis(3));
         trim.await.unwrap();
-        on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+        gate.free(Stall::Append).await;
         raced
     } else {
-        on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+        gate.free(Stall::Append).await;
         racer.await.unwrap()
     };
     (stalled.await.unwrap(), raced)
 }
 
 /// The trimmed seq, then that of an append whose snapshot predates both its append and its trim.
-#[cfg(feature = "postgres")]
+#[cfg(any(feature = "postgres", feature = "mysql"))]
 async fn append_after_an_append_and_its_trim(
     store: &Arc<Store>,
-    gate: &mut sqlx::PgConnection,
+    gate: &mut Gate,
     uid: Uid,
 ) -> (OfflineOpSeq, OfflineOpSeq) {
-    on_gate(gate, "SELECT pg_advisory_lock(7, 1)").await;
-    on_gate(gate, "SELECT pg_advisory_lock(7, 2)").await;
+    gate.hold(Stall::Append).await;
+    gate.hold(Stall::Mark).await;
     let mut stalled = spawn_append(store, uid, 99);
-    waiting_on(gate, 1, &mut stalled).await;
-    on_gate(gate, "INSERT INTO stall_mark_on DEFAULT VALUES").await;
-    // Held in its mark upsert's trigger: its snapshot is taken, its mark row not yet locked.
+    waiting_on(gate, Stall::Append, &mut stalled).await;
+    gate.stall_marks(true).await;
+    // Held in its mark upsert's trigger: its transaction is open, its mark row not yet locked.
     let mut late = spawn_append(store, uid, 1);
-    waiting_on(gate, 2, &mut late).await;
-    on_gate(gate, "SELECT pg_advisory_unlock(7, 1)").await;
+    waiting_on(gate, Stall::Mark, &mut late).await;
+    gate.free(Stall::Append).await;
     let trimmed = stalled.await.unwrap();
-    on_gate(gate, "DELETE FROM stall_mark_on").await;
+    gate.stall_marks(false).await;
     let trim = store.trim_offline_ops(uid, trimmed, &[], UnixMillis(3));
     trim.await.unwrap();
-    on_gate(gate, "SELECT pg_advisory_unlock(7, 2)").await;
+    gate.free(Stall::Mark).await;
     (trimmed, late.await.unwrap())
 }
 
