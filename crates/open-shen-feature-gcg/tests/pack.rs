@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
+use open_shen_feature_gcg::deck::try_unlock_slots;
 use open_shen_feature_gcg::items::face_type;
+use open_shen_feature_gcg::model::GcgDeckSystem;
 use open_shen_resources::{Area, ResourcePack, ResourcesConfig};
 
 fn real_pack(areas: &[Area]) -> Option<ResourcePack> {
@@ -32,4 +34,19 @@ fn every_7_2_face_row_is_one_face_type_of_its_card_and_gold_is_type_1() {
         }
     }
     assert_eq!(seen.len(), 1274);
+}
+
+#[test]
+fn the_7_2_deck_slots_unlock_four_at_once_and_the_other_sixteen_by_duel_level() {
+    let Some(data) = real_pack(&[Area::Gcg]) else {
+        return;
+    };
+    let storages = &data.gcg().deck_storages;
+    let mut sys = GcgDeckSystem::default();
+
+    let at_once = try_unlock_slots(&mut sys, storages, 0);
+    let leveled = try_unlock_slots(&mut sys, storages, u32::MAX);
+
+    assert_eq!(at_once.len(), 4);
+    assert_eq!(leveled.len(), 16);
 }

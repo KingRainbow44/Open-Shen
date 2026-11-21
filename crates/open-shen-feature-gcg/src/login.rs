@@ -16,7 +16,9 @@ use crate::progress;
 pub const RANK: LoginRank = LoginRank(6800);
 
 pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    crate::open_level_if_due(world, player);
     crate::open_if_due(world, player);
+    crate::unlock_slots(world, player);
     let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
         return;
     };

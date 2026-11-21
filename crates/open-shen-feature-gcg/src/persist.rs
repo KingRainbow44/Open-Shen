@@ -408,4 +408,14 @@ mod tests {
         ];
         round_trip(&duel, active_duel_bin, active_duel, &golden);
     }
+
+    #[test]
+    fn a_player_without_saved_card_game_parts_loads_none_of_them() {
+        let harness = crate::testing::Harness::new();
+        let player = harness.world.entity(harness.player);
+
+        assert!(!player.contains::<GcgActiveDuel>());
+        assert!(!player.contains::<GcgDeckSystem>());
+        assert!(!player.contains::<GcgProgress>());
+    }
 }

@@ -82,11 +82,30 @@ pub(crate) fn gain_exp(world: &mut World, player: Entity, uid: Uid, exp: u32) {
     world.entity_mut(player).insert(progress);
     send(world, Recipient::Player(uid), notify);
     if !gain.levels.is_empty() {
-        open_state::recheck(world, player, CondKind::GcgLevel);
+        on_level_up(world, player, uid);
     }
     if gain.overflow == ExpOverflow::AtMaxLevel {
         emit(world, GcgExpOverflowed { uid });
     }
+}
+
+/// Official `onLevelStateOpen` after it raised the level to 1.
+pub(crate) fn on_level_opened(world: &mut World, player: Entity, uid: Uid) {
+    on_level_up(world, player, uid);
+
+    let progress = world
+        .get::<GcgProgress>(player)
+        .cloned()
+        .unwrap_or_default();
+    send(world, Recipient::Player(uid), basic_notify(&progress));
+}
+
+/// Official `GCGBasic::onLevelUp`: the deck slots, then the open states gated on the level.
+fn on_level_up(world: &mut World, player: Entity, uid: Uid) {
+    if crate::unlock_slots(world, player) {
+        crate::send_deck_data(world, player, uid);
+    }
+    open_state::recheck(world, player, CondKind::GcgLevel);
 }
 
 pub(crate) fn basic_notify(progress: &GcgProgress) -> GCGBasicDataNotify {

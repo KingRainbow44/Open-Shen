@@ -10,7 +10,7 @@ use open_shen_proto::game::{
     GCGDSChangeFieldReq, GCGDSChangeFieldRsp, GCGDSDeckSaveReq, GCGDSDeckSaveRsp,
     GCGDSDeckUpdateNotify, GCGDSDeleteDeckReq, GCGDSDeleteDeckRsp,
 };
-use open_shen_resources::{ConstValues, GcgGameRow, GcgTables};
+use open_shen_resources::{ConstValues, GcgDeckStorageRow, GcgGameRow, GcgTables, Table};
 use open_shen_types::{Retcode, UnixMillis};
 
 use crate::duel::StartError;
@@ -21,6 +21,7 @@ const SAVE_CD: &str = "CONST_VALUE_GCG_DECK_SAVE_CD";
 const RENAME_CD: &str = "CONST_VALUE_GCG_DECK_CHANGE_NAME_CD";
 const INIT_DECK: &str = "CONST_VALUE_GCG_DECK_SYSTEM_INIT_DECK";
 const FIRST_SLOT: DeckSlot = DeckSlot(1);
+const UNLOCK_AT_LEVEL: &str = "DUEL_LEVEL";
 
 /// The `CONST_VALUE_GCG_*` deck limits; a missing constant leaves its limit at zero.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -172,7 +173,8 @@ impl InitDeck {
 
 /// Official `onDeckSystemOpen`: the initial cards, slot 1 holding them, once.
 pub fn open_deck_system(sys: &mut GcgDeckSystem, init: &InitDeck, now: UnixMillis) -> bool {
-    if !sys.unlocked_slots.is_empty() {
+    // Not the unlocked slots: login unlocks those before the open state opens.
+    if !sys.decks.is_empty() {
         return false;
     }
     for card in init.0.characters.iter().chain(&init.0.cards) {
@@ -188,6 +190,28 @@ pub fn open_deck_system(sys: &mut GcgDeckSystem, init: &InitDeck, now: UnixMilli
     sys.unlocked_slots.insert(FIRST_SLOT);
     sys.current = Some(FIRST_SLOT);
     true
+}
+
+/// Official `tryUnlockDeck`: slots without a cond, and `DUEL_LEVEL` slots at `level`.
+pub fn try_unlock_slots(
+    sys: &mut GcgDeckSystem,
+    storages: &Table<GcgDeckStorageRow>,
+    level: u32,
+) -> Vec<DeckSlot> {
+    let mut unlocked = Vec::new();
+    for row in storages.iter() {
+        let slot = DeckSlot(row.id);
+        let due = match row.unlock_cond.as_str() {
+            "" => true,
+            UNLOCK_AT_LEVEL => row.unlock_param <= level,
+            _ => false,
+        };
+        if due && sys.unlocked_slots.insert(slot) {
+            unlocked.push(slot);
+        }
+    }
+
+    unlocked
 }
 
 /// The duel-time deck: the game row's fixed `cardGroupId` deck, else the valid current deck.
@@ -770,5 +794,32 @@ pub(crate) mod tests {
         let face = change_card_face(&mut sys, GcgCardId(1), 101);
         assert_eq!(face, Err(Retcode::GCG_DS_CARD_FACE_IS_LOCK));
         assert_eq!(sys.decks[&DeckSlot(1)].card_back, 7);
+    }
+
+    #[test]
+    fn slots_without_a_cond_unlock_at_once_and_duel_level_slots_at_their_level() {
+        let slot = |id, unlock_cond: &str, unlock_param| GcgDeckStorageRow {
+            id,
+            unlock_cond: unlock_cond.into(),
+            unlock_param,
+        };
+        let rows = vec![
+            slot(1, "", 0),
+            slot(2, "DUEL_LEVEL", 3),
+            slot(3, "DUEL_LEVEL", 5),
+            slot(4, "SOMETHING_ELSE", 0),
+        ];
+        let storages = Table::from_rows("storages", rows).unwrap();
+        let mut sys = GcgDeckSystem::default();
+
+        let first = try_unlock_slots(&mut sys, &storages, 0);
+        let leveled = try_unlock_slots(&mut sys, &storages, 4);
+        let again = try_unlock_slots(&mut sys, &storages, 4);
+
+        assert_eq!(first, [DeckSlot(1)]);
+        assert_eq!(leveled, [DeckSlot(2)]);
+        assert!(again.is_empty());
+        let unlocked: Vec<u32> = sys.unlocked_slots.iter().map(|slot| slot.0).collect();
+        assert_eq!(unlocked, [1, 2]);
     }
 }
