@@ -140,7 +140,7 @@ struct Writes {
     settled: bool,
     /// Settles not yet queued, stored in place of the room so a restart appends them as is.
     pending: Vec<Settle>,
-    /// Held until `pending` is stored, or a restart could replay the room after one seat queued.
+    /// Held until `pending` is stored or saves give up, or a restart could replay a queued seat.
     unsent: Option<Vec<Settle>>,
 }
 
@@ -642,7 +642,8 @@ impl Shard {
             return;
         };
         let stored = writes.written == Some(WriteKey::Settles(writes.pending.len()));
-        if !(stored || writes.halted || writes.pending.is_empty()) {
+        let given_up = writes.halted || writes.failures >= SETTLE_TRIES;
+        if !(stored || given_up || writes.pending.is_empty()) {
             return;
         }
         let Some(settles) = writes.unsent.take() else {
@@ -926,6 +927,31 @@ mod tests {
         region
             .until(|db| db.appends.len() == 2 && db.rows.is_empty())
             .await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_settle_is_appended_once_its_pending_write_failed_every_try() {
+        let region = Region::new().await;
+        let duel = started(&region).await;
+        region.until(|db| db.rows.len() == 1).await;
+        region.db.lock().unwrap().fail_saves = 1000;
+        let give_up = GcgGiveUpReq {
+            duel_id: duel.duel_id,
+            verify_code: duel.verify_code,
+            uid: 1,
+            ..GcgGiveUpReq::default()
+        };
+
+        region.call(&multi::GCG_DUEL_GIVE_UP, &give_up).await;
+        region.until(|db| db.appends.len() == 2).await;
+
+        let db = region.db();
+        assert!(1000 - db.fail_saves >= SETTLE_TRIES, "appended before the cap");
+        assert!(
+            db.settles
+                .iter()
+                .all(|(_, settle)| settle.end_reason == EndReason::GiveUp.wire())
+        );
     }
 
     #[tokio::test(start_paused = true)]
