@@ -64,3 +64,5 @@ list).
   go to `add_exp`, the rest through player-core's grant.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
   handbook and enemy pack, recording this crate's events and intents.
+- `src/watchers.rs`: Player-watcher leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,
+  `TRIGGER_FINISH_BLOSSOM_PROGRESS` and `TRIGGER_FINISH_SPECIFED_TYPE_BLOSSOM_NUM`.

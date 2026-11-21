@@ -16,13 +16,14 @@ pub mod reputation;
 mod reward;
 #[cfg(test)]
 mod testing;
+mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
 use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
-use crate::events::CityLevelChanged;
+use crate::events::{BlossomProgressFinished, CityLevelChanged, OfferingLevelChanged};
 
 /// The game's burst ranks; a test pins them to its table.
 const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
@@ -58,6 +59,9 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
+    r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
+    r.on_event::<OfferingLevelChanged>(watchers::on_offering_level_changed);
+    r.on_event::<BlossomProgressFinished>(watchers::on_blossom_progress_finished);
     r.on_request(blossom::on_get_brief_info_list);
     r.on_request(city::on_levelup);
     r.on_request(offering::on_offering);
