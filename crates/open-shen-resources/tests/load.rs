@@ -866,6 +866,47 @@ fn ability_configs_entity_lists_and_defaults_load_from_the_pack() {
     );
 }
 
+const DVALIN_LEVELS: &str = r#"{
+    "Level_Dvalin_S00": { "$type": "KODHCNPMHAG",
+        "KNNDIKNGIJP": [{ "EJPDMBBCLBC": "", "FNKFMMKPGBP": "Dvalin_S01_AirGun", "GADMKFHCDGB": "" }] },
+    "Level_Dvalin_S04": { "avatarAbilities": [{ "abilityName": "Dvalin_S04_AvatarFlyingCamera" }] }
+}"#;
+const DVALIN_LEVELS_AGAIN: &str = r#"{ "Level_Dvalin_S00": { "avatarAbilities": [] } }"#;
+
+#[test]
+fn level_entity_configs_load_by_name_with_the_ability_area() {
+    let pack = TempPack::new(
+        "level-entity",
+        &[
+            (
+                "BinOutput/LevelEntity/ConfigLevelEntity_Dvalin.json",
+                Some(DVALIN_LEVELS),
+            ),
+            (
+                "BinOutput/LevelEntity/Hashed/123.json",
+                Some(DVALIN_LEVELS_AGAIN),
+            ),
+        ],
+    );
+
+    let resources = pack.load_areas(&[Area::Ability]).unwrap();
+
+    let levels = &resources.ability().level_entities;
+    let names = |name: &str| -> Vec<String> {
+        levels[name]
+            .avatar_abilities
+            .iter()
+            .map(|ability| ability.ability_name.clone())
+            .collect()
+    };
+    assert_eq!(
+        names("Level_Dvalin_S00"),
+        ["Dvalin_S01_AirGun"],
+        "the file sorting first is kept"
+    );
+    assert_eq!(names("Level_Dvalin_S04"), ["Dvalin_S04_AvatarFlyingCamera"]);
+}
+
 #[test]
 fn ability_prop_rows_load_with_the_ability_area() {
     let rows = r#"[
@@ -1287,6 +1328,32 @@ fn the_real_pack_loads_without_errors() {
         Some("BinOutput/Quest/7022.json")
     );
     assert!(!scripts.is_empty());
+}
+
+#[test]
+fn the_real_pack_names_the_stormterror_scenes_avatar_ability() {
+    let Some(config) = real_pack() else {
+        return;
+    };
+
+    let resources = ResourcePack::load(&config, &[Area::Scene, Area::Ability]).unwrap();
+
+    let scene = resources.scene().scenes.get(SceneId(20020)).unwrap();
+    assert_eq!(scene.level_entity_config, "Level_Dvalin_S00");
+    let ability = resources.ability();
+    let level = &ability.level_entities["Level_Dvalin_S00"];
+    let names: Vec<&str> = level
+        .avatar_abilities
+        .iter()
+        .map(|entry| entry.ability_name.as_str())
+        .collect();
+    assert_eq!(names, ["Dvalin_S01_AirGun"]);
+    assert!(ability.configs.get("Dvalin_S01_AirGun").is_some());
+    let big_world = &ability.level_entities["Level_BigWorld"];
+    assert_eq!(
+        big_world.avatar_abilities[0].ability_name,
+        "GrapplingHookSkill_Ability"
+    );
 }
 
 #[test]

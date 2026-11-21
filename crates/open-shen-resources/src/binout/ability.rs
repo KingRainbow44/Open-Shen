@@ -19,6 +19,7 @@ use crate::binout::entity::ConfigEntity;
 use crate::binout::global_combat::{
     DefaultAbilities, ElementReactions, GLOBAL_COMBAT, GlobalCombatFile,
 };
+use crate::binout::level_entity::{LEVEL_ENTITY_DIR, LevelEntity};
 use crate::error::PackError;
 use crate::excel::ability_prop::{AbilityPropRow, AbilityProps};
 use crate::excel::combat::{
@@ -45,6 +46,8 @@ pub struct AbilityTables {
     pub entities: HashMap<String, ConfigEntity>,
     /// By the gadget row's `jsonName`; a name in two files keeps the first in path order.
     pub gadgets: HashMap<String, ConfigEntity>,
+    /// By config name; a name in two files keeps the first in path order.
+    pub level_entities: HashMap<String, LevelEntity>,
     pub defaults: DefaultAbilities,
     pub props: AbilityProps,
     /// Read by `ByHasFeatureTag` through an avatar's or monster's `featureTagGroupID`.
@@ -80,6 +83,12 @@ impl AbilityTables {
             Err(mut failed) => errors.append(&mut failed),
         }
         let gadgets = read_tree::<HashMap<String, ConfigEntity>>(pack, GADGET_CONFIG_DIR)
+            .map(first_by_name)
+            .unwrap_or_else(|mut failed| {
+                errors.append(&mut failed);
+                HashMap::new()
+            });
+        let level_entities = read_tree::<HashMap<String, LevelEntity>>(pack, LEVEL_ENTITY_DIR)
             .map(first_by_name)
             .unwrap_or_else(|mut failed| {
                 errors.append(&mut failed);
@@ -140,6 +149,7 @@ impl AbilityTables {
             configs,
             entities,
             gadgets,
+            level_entities,
             defaults: global_combat.default_abilities,
             props,
             feature_tags,

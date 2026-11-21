@@ -13,6 +13,8 @@ pub struct ConfigEntity {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct EntityAbility {
+    /// 7.2's level entity configs hide the key.
+    #[serde(alias = "FNKFMMKPGBP")]
     pub ability_name: String,
     /// Empty is `"Default"`.
     pub ability_override: String,
