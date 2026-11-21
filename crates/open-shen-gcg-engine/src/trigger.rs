@@ -312,9 +312,9 @@ mod tests {
     use crate::ids::{CardId, TokenKey};
     use crate::ops::Operation;
     use crate::output::{ActionKind, Msg};
-    use crate::script::{CardTag, Cmp, Place, Side, Target};
+    use crate::script::{CardTag, Cmp, Effect, Place, Side, Target};
     use crate::testing::{
-        T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, set_hp, with_card,
+        T0, TestCatalog, create, give_omni, in_main, msgs, pass_round, run, set_hp, with_card,
     };
 
     const CARD: u32 = 900_001;
@@ -746,6 +746,25 @@ mod tests {
         duel.apply(&catalog, Controller::A, elemental, T0).unwrap();
 
         assert_eq!((count(&duel, mine), count(&duel, theirs)), (1, 0));
+    }
+
+    #[test]
+    fn a_reaction_from_attach_element_is_heard_by_the_acting_characters_status() {
+        let catalog = holding(GcgCardType::State, &counting("Reaction"));
+        let mut duel = in_main(&catalog, [0, 0]);
+        let a = duel.active(Controller::A).unwrap();
+        let b = duel.active(Controller::B).unwrap();
+        let status = create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+
+        let attach = Effect::AttachElement {
+            element: Element::Pyro,
+            target: Target::OpponentActive,
+        };
+        run(&mut duel, &catalog, a, attach);
+
+        assert_eq!(count(&duel, status), 1);
     }
 
     #[test]

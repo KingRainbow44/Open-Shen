@@ -88,7 +88,7 @@ impl Duel {
                         },
                     ]);
                     let event = Event {
-                        character: Some(target),
+                        character: self.own_character(ctx.this).or(Some(ctx.this)),
                         skill: Some(reaction.skill),
                         ..Event::at(TriggerPoint::Reaction, owner)
                     };
