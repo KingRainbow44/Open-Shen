@@ -90,15 +90,17 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,
   `player_entered` from the init finish (replays for the last one waited on), and the end
   (`CutSceneEndNotify`, `CutSceneEnded` with its `CutSceneOutcome`).
-  - [ ] **In-game:** in scene 9, pick option 64 on the worktop of group 199002050 (near x 531,
-    z -92); cutscene 790271301 plays, and when it ends the group adds its quest progress
-    `7902713finished` (the quest moves on).
-  - [ ] **In-game:** start that cutscene and, while it plays, `tp` to a spot near the worktop in
-    scene 9; after the short loading screen the cutscene plays again, and its end still moves the
-    quest on.
+  - [ ] **In-game:** at level 25 enter dungeon 2020 (Stormterror, door at scene 3 point 38,
+    `tp 2658 303 123 3`) and walk into the 20 m region of group 220025001 around x 11, z 74;
+    cutscene 200201 plays with its 60 s wait, and when it ends the group spawns Stormterror.
+    (Group 199002050's worktop in scene 9 is `dynamic_load` and nothing in 7.2 registers it.)
+  - [ ] **In-game:** start that cutscene and, while it plays, `tp 11 2 74 20025`; after the short
+    loading screen the cutscene plays again, and its end still spawns Stormterror.
 - `src/enter/burst.rs`: `scene_init_burst`, the `SceneInitFinishReq` notifies in AstaPS's order.
-  - [ ] **In-game:** change the scene 3 level tag by an admin command, then relog; the scene
-    loads with the changed level tag's look, not the default (`LevelTagDataNotify` in the burst).
+  - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
+    `quest accept 7513607 --force` and `quest finish 7513607` (its exec changes to level tag
+    137), then relog; the scene loads with tag 137's look, not the default
+    (`LevelTagDataNotify` in the burst).
   - [ ] **In-game:** log in with a team holding a Hexenzirkel member and one holding a moonsign
     character; the team counter shows on the party bar (the two counter notifies after row 14).
 - `src/enter/dest.rs`: `TransferDest`, `TransferReason`, `resolve` to a scene and position (a
@@ -223,9 +225,11 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   - [ ] **In-game:** needs a level tag admin command first (no stock command changes one; official's
     GM is `LEVEL_TAG CHANGE`): switch the scene 5 level tag from day (1) to night (2); the scene
     reloads in night lighting.
-  - [ ] **In-game:** in scene 3, finish sub quest 7513607, whose exec changes to level tag 137
-    `5_2_TKC_02` (in no series); scene tags 1517 and 1499 come on, 1498 and 1500 go off, group
-    133508481 loads, and no other level tag is dropped from `LevelTagDataNotify`.
+  - [ ] **In-game:** at scene 3 point 1476 (`tp -141 1331 10077 3`), run
+    `quest accept 7513607 --force` and `quest finish 7513607`, whose exec changes to level tag
+    137 `5_2_TKC_02` (in no series); scene tag 1499 comes on (1517 is on by default), 1498
+    and 1500 go off with no terrain reload, point 1476 unlocks, and no other level tag is
+    dropped from `LevelTagDataNotify`. Its dynamic group 133508481 has no script in the 7.2 pack.
   - [ ] **In-game:** in scene 3, finish sub quest 7213402 (its finish adds scene tag 111
     `Ruinup`, which loads); a short loading screen plays, the avatar stands on the same spot
     facing the same way, and the changed terrain shows without a relog.
