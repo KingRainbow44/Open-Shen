@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{AvatarId, SceneId};
+use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, Uint32Pair};
+use open_shen_types::{AvatarId, ItemId, SceneId};
 
 use crate::unlock::HomeModuleId;
 use crate::{companion, resource, watchers};
@@ -20,6 +21,8 @@ pub struct HomeSnapshot {
     pub deployed: Vec<AvatarId>,
     /// The current realm's suites that may hold a companion, by scene: suite id and guid.
     pub suites: BTreeMap<SceneId, Vec<(u32, u32)>>,
+    /// The current realm's placed furniture by item, as official `furniture_arrange_count_list`.
+    pub furniture_counts: BTreeMap<ItemId, u32>,
 }
 
 impl HomeSnapshot {
@@ -56,6 +59,8 @@ pub struct ArrangementFacts {
     pub deployed: Vec<AvatarId>,
     /// Suite id and guid.
     pub suites: Vec<(u32, u32)>,
+    /// Across every scene of the module.
+    pub furniture_counts: BTreeMap<ItemId, u32>,
 }
 
 fn snapshot_mut(world: &mut World, player: Entity) -> Mut<'_, HomeSnapshot> {
@@ -72,7 +77,24 @@ pub fn on_arrangement(world: &mut World, owner: Entity, facts: ArrangementFacts)
     snapshot.cur_module = Some(facts.module);
     snapshot.deployed = facts.deployed;
     snapshot.suites.insert(facts.scene, facts.suites);
+    snapshot.furniture_counts = facts.furniture_counts;
+    notify_arrange_counts(world, owner);
     companion::refresh_rewards(world, owner);
+}
+
+/// Official `sendFurnitureCurModuleArrangeCountNotify` from the snapshot.
+pub(crate) fn notify_arrange_counts(world: &mut World, owner: Entity) {
+    let counts = HomeSnapshot::of(world, owner).furniture_counts;
+    let pairs = counts.into_iter().map(|(item, count)| Uint32Pair {
+        key: item.0,
+        value: count,
+        ..Uint32Pair::default()
+    });
+    let notify = FurnitureCurModuleArrangeCountNotify {
+        furniture_arrange_count_list: pairs.collect(),
+        ..FurnitureCurModuleArrangeCountNotify::default()
+    };
+    crate::send_to(world, owner, notify);
 }
 
 /// Each module of 052's `HomeComfortChanged`, copied by 032.
@@ -96,7 +118,7 @@ pub fn on_level(world: &mut World, owner: Entity, level: u32) {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::HomeResourceNotify;
+    use open_shen_proto::game::{FurnitureCurModuleArrangeCountNotify, HomeResourceNotify};
 
     use super::*;
     use crate::testing::*;
@@ -107,6 +129,7 @@ mod tests {
             scene: SceneId(2001),
             deployed,
             suites: vec![(SUITE, SUITE_GUID)],
+            furniture_counts: BTreeMap::from([(CHAIR, 2)]),
         }
     }
 
@@ -120,6 +143,22 @@ mod tests {
         let snapshot = HomeSnapshot::of(&harness.world, harness.player);
         assert_eq!(snapshot.deployed, [RETURNER]);
         assert!(snapshot.shows_suite(SUITE));
+    }
+
+    #[test]
+    fn arrangement_facts_send_the_realms_furniture_counts() {
+        let mut harness = Harness::new();
+
+        on_arrangement(&mut harness.world, harness.player, facts(vec![]));
+
+        let counts = HomeSnapshot::of(&harness.world, harness.player).furniture_counts;
+        assert_eq!(counts, BTreeMap::from([(CHAIR, 2)]));
+        let [notify] = harness
+            .sent_of::<FurnitureCurModuleArrangeCountNotify>()
+            .try_into()
+            .unwrap();
+        let pair = &notify.furniture_arrange_count_list[0];
+        assert_eq!((pair.key, pair.value), (CHAIR.0, 2));
     }
 
     #[test]

@@ -191,6 +191,11 @@ fn to_bin(parts: &HomeParts) -> HomeCompBin {
         trust_level: snapshot.trust_level,
         deployed: snapshot.deployed.iter().map(|avatar| avatar.0).collect(),
         suites: suites.collect(),
+        furniture_counts: snapshot
+            .furniture_counts
+            .iter()
+            .map(|(item, &count)| (item.0, count))
+            .collect(),
         ..HomeSnapshotBin::default()
     };
     HomeCompBin {
@@ -302,6 +307,11 @@ fn from_bin(bin: HomeCompBin) -> HomeParts {
         trust_level: snapshot_bin.trust_level,
         deployed: snapshot_bin.deployed.into_iter().map(AvatarId).collect(),
         suites: suites.collect(),
+        furniture_counts: snapshot_bin
+            .furniture_counts
+            .into_iter()
+            .map(|(item, count)| (ItemId(item), count))
+            .collect(),
     };
     HomeParts {
         unlock,
@@ -399,6 +409,7 @@ mod tests {
                 trust_level: 3,
                 deployed: vec![companion],
                 suites: BTreeMap::from([(SceneId(2001), vec![(31, 4411)])]),
+                furniture_counts: BTreeMap::from([(ItemId(360101), 3)]),
             },
         }
     }

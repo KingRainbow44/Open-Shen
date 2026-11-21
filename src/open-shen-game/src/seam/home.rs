@@ -115,6 +115,7 @@ fn arrangement_changed(world: &mut World, event: &HomeArrangementChanged) {
         scene: event.scene_id,
         deployed: event.placed_avatars.clone(),
         suites: event.suites_with_avatar.clone(),
+        furniture_counts: event.furniture_counts.clone(),
     };
     on_owner(world, event.owner, move |world, player| {
         snapshot::on_arrangement(world, player, facts);

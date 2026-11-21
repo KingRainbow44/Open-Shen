@@ -451,7 +451,7 @@ mod tests {
             module: HomeModuleId(FREE_MODULE),
             scene: SceneId(2001),
             deployed: vec![COMPANION, RETURNER],
-            suites: vec![],
+            ..ArrangementFacts::default()
         };
         snapshot::on_arrangement(&mut harness.world, harness.player, facts);
         harness.advance_secs(3 * HOUR_SECS);

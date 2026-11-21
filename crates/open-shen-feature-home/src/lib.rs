@@ -77,6 +77,7 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
 /// Official `PlayerHomeComp::notifyAllData`, the parts this side owns, in its order.
 fn notify_all(world: &mut World, player: Entity) {
     unlock::notify_comp_info(world, player);
+    snapshot::notify_arrange_counts(world, player);
     unlock::notify_all_formulas(world, player);
     unlock::notify_all_suites(world, player);
     resource::notify(world, player);

@@ -42,6 +42,7 @@ message HomeSnapshotBin
   field 4 deployed uint32 repeated
   field 5 suites SceneSuitesBin repeated
   field 6 module_comfort map<uint32,uint32> repeated
+  field 7 furniture_counts map<uint32,uint32> repeated
 message LimitedShopInfoBin
   field 1 last_refresh_ms fixed64 implicit
   field 2 djinn DjinnSpotBin repeated

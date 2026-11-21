@@ -81,6 +81,8 @@ message HomeSnapshotBin {
   repeated SceneSuitesBin suites = 5;
   // Module id to comfort, every module 052 reported.
   map<uint32, uint32> module_comfort = 6;
+  // Furniture item id to its placed count in the current module.
+  map<uint32, uint32> furniture_counts = 7;
 }
 
 message SceneSuitesBin {

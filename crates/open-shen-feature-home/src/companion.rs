@@ -274,6 +274,7 @@ mod tests {
                 .into_iter()
                 .map(|suite| (suite, SUITE_GUID))
                 .collect(),
+            ..ArrangementFacts::default()
         };
         snapshot::on_arrangement(&mut harness.world, harness.player, facts);
     }
@@ -346,6 +347,7 @@ mod tests {
             scene: SceneId(2001),
             deployed: vec![COMPANION],
             suites: vec![(SUITE, SUITE_GUID + 1)],
+            ..ArrangementFacts::default()
         };
         snapshot::on_arrangement(&mut harness.world, harness.player, moved);
 
