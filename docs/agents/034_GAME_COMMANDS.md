@@ -799,6 +799,11 @@ Unit tests:
   `run_command_checks_the_tokens_permissions`, `an_announcement_reaches_every_online_player_once`,
   `a_custom_op_for_a_game_without_it_is_unknown_command`,
   `a_quest_report_op_for_uid_zero_returns_the_rendered_report`.
+- `combat.rs`: `killall_kills_the_scenes_monsters_but_spares_partners_and_other_scenes`,
+  `killall_takes_at_most_one_group_id`, `killall_outside_a_scene_is_refused`,
+  `energy_fills_every_field_avatar_and_leaves_the_bench`, `energy_takes_no_arguments`.
+- `tests/groups.rs` (the real group, gadget and script plugins):
+  `killall_unlocks_the_camp_chest_through_the_death_pipeline`.
 
 In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 
@@ -838,6 +843,14 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
   `give 202 1` to the Server contact then works without a relog. From a player holding only
   `admin.account.permissions` and `command.give`, `permission set <id> command.*` replies no
   permission.
+- [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin, then `killall @<uid>`; the
+  reply says `killed 3 monsters` and the three hilichurls fall and fade out.
+- [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
+  group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
+  the seal's count, it reaches 10 of 10 and the seal opens.
+- [ ] **In-game:** use every team member's burst so all four burst icons are empty, then type
+  `energy @<uid>`; the reply says `filled the energy of 4 avatars` and every burst icon is full,
+  the current avatar's burst castable at once.
 
 ## References
 
@@ -899,6 +912,7 @@ In-game checks, recorded in `src/open-shen-game/src/console/INDEX.md`:
 - [x] `stdin.rs` and `GameServer::console`; wire `run_stdin` into the stock binary and 022's
   all-in-one entry.
 - [x] Create `src/open-shen-game/src/console/INDEX.md` with the in-game items; run the full gate.
+- [x] `combat.rs`: the stock `killall` and `energy` custom commands, with their tests.
 
 ## Open questions
 
@@ -1129,3 +1143,14 @@ None.
   official name as its alias, and no unit test for `relog`, a single send whose effect only shows
   on a client. `openstate` and `relog` added to the stock table. The `openstate all` check in
   `console/INDEX.md` is unticked and the `relog` check recorded unticked; neither run.
+- [11-21-2026] (15:37:19) Human request (2026-11-21) on `feat/game-console-kill-energy`, for
+  testers to finish a seal battle: new stock `killall [group_id]` (alias `kill_all_monster`,
+  node `command.killall`, Online, custom), official GM `GROUP KILL_ALL_MONSTER`, killing through
+  043's `kill` under `SUB_GM` so 049's pipeline, group records, 047's challenges and 051's seal
+  battles count each death; and `energy` (node `command.energy`, Online, custom), the fill of
+  official GM `ENERGY INFINITE ON`, through 042's `add_energy`. Both live in `console/combat.rs`.
+  Agent picks (Stock commands above): partners spared, ungrouped monsters killed, the current
+  avatar as killer, no radius, no infinite flag. Tests seen failing on `todo!()` stubs first: the
+  five `combat.rs` tests and `tests/groups.rs`'s
+  `killall_unlocks_the_camp_chest_through_the_death_pipeline`. Three in-game checks recorded
+  unticked in `console/INDEX.md`, not run.
