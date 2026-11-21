@@ -651,6 +651,7 @@ fn is_special(kind: ProfilePictureUnlockType) -> bool {
 #[cfg(test)]
 mod tests {
     use open_shen_proto::game::{ActionReasonType, Birthday as BirthdayMessage};
+    use open_shen_proto::{MessageKind, Packet};
     use open_shen_resources::ConstValueRow;
 
     use super::*;
@@ -839,6 +840,12 @@ mod tests {
         assert_eq!(unchanged.signature, "Hi");
     }
 
+    /// The avatar `Login` hook announces each new default unlock costume; profile sends nothing.
+    fn only_default_costume_gains(sent: Vec<Packet>) -> bool {
+        let gain = MessageKind::AvatarGainCostumeNotify;
+        sent.iter().all(|packet| packet.kind() == gain)
+    }
+
     #[test]
     fn login_unlocks_and_wears_the_default_name_card() {
         let mut harness = Harness::spawned();
@@ -849,7 +856,7 @@ mod tests {
         assert_eq!(profile.name_card, ItemId(210_001));
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         assert_eq!(card.name_card_id, 210_001);
-        assert!(harness.sent().is_empty());
+        assert!(only_default_costume_gains(harness.sent()));
     }
 
     #[test]
@@ -993,7 +1000,7 @@ mod tests {
         let card = &harness.world.get::<PlayerCard>(player).unwrap().0;
         let worn = card.profile_picture.as_ref().unwrap();
         assert_eq!(worn.picture_id, AETHER_PICTURE.0);
-        assert!(harness.sent().is_empty());
+        assert!(only_default_costume_gains(harness.sent()));
     }
 
     #[test]
