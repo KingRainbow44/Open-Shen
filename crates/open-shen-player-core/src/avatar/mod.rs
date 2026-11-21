@@ -20,7 +20,8 @@ use open_shen_types::{AvatarId, Guid, SkillDepotId, UnixMillis};
 use tracing::warn;
 
 pub use depot::{DepotPlan, change_element, check_change_element_to};
-pub use fashion::CostumeId;
+pub use fashion::{CostumeId, CostumePlan, change_costume, check_change_costume, unlock_costume};
+pub(crate) use fashion::{owned_costumes, worn_costume};
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
@@ -28,7 +29,9 @@ pub use level::{
     check_upgrade, max_level, promote, take_promote_reward, upgrade, upgrade_in_order,
 };
 pub(crate) use obtain::gain_from_card;
-pub use obtain::{AddNotify, ObtainOutcome, constellation_item, duplicate_item, obtain};
+pub use obtain::{
+    AddNotify, ObtainOutcome, add_talent_material, constellation_item, duplicate_item, obtain,
+};
 pub use persist::AVATARS;
 pub use skill::{
     DepotState, ProudSkillId, SkillPlan, TalentId, TalentPlan, check_skill_upgrade,
@@ -136,11 +139,13 @@ pub fn choose_avatar(world: &World, player: Entity) -> Option<Guid> {
 pub(crate) fn register(registrar: &mut Registrar) {
     registrar.persist(AVATARS);
     registrar.on_player(PlayerPhase::Spawned, on_spawned);
+    registrar.on_player(PlayerPhase::Login, fashion::unlock_default_costumes);
     registrar.login_notify(BURST_RANK, notify_all);
     registrar.on_request(level::on_avatar_promote);
     registrar.on_request(level::on_avatar_promote_get_reward);
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
+    registrar.on_request(fashion::on_avatar_change_costume);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {

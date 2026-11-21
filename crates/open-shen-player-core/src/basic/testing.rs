@@ -10,9 +10,8 @@ use open_shen_resources::{
     AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, AvatarTalentRow, AvatarTraceEffectRow,
     AvatarWeaponSkinRow, ConstValueRow, ConstValues, CountRange, CurveInfo, DropEntry, DropRow,
     DropTables, EntityAbility, EquipAffixRow, ExpeditionOpenCond, ExpeditionOpenCondType,
-    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType,
-    FetterLevelRow, FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse,
-    ItemUseOp, ItemUseTarget,
+    ExpeditionRow, ExpeditionTimeReward, FetterCardRow, FetterCond, FetterCondType, FetterLevelRow,
+    FetterRow, FurnitureRow, InherentProudSkillOpen, ItemTables, ItemUse, ItemUseOp, ItemUseTarget,
     LevelLockRow, MaterialRow, MaterialType, MultiTable, OpenConfigTable, OpenStateCond,
     OpenStateCondType, OpenStateRow, OverflowTransformRow, PlayerLevelRow, ProfilePictureRow,
     ProfilePictureUnlockType, PropGrowCurve, ProudSkillRow, QualityType, ReliquaryAffixRow,
@@ -179,7 +178,7 @@ pub(crate) const CHAIR: ItemId = ItemId(900_201);
 pub(crate) const PROMOTE_REWARD: RewardId = RewardId(200_010);
 /// `OTHER_AVATAR`'s friendship level 10 reward: `NAME_CARD_ITEM`.
 pub(crate) const FETTER_REWARD: RewardId = RewardId(200_011);
-/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, all made up.
+/// `OTHER_AVATAR`'s default outfit, its costume and Aether's, owned from login; all made up.
 pub(crate) const OTHER_DEFAULT_COSTUME: CostumeId = CostumeId(990_300);
 pub(crate) const OTHER_COSTUME: CostumeId = CostumeId(990_301);
 pub(crate) const AETHER_COSTUME: CostumeId = CostumeId(990_302);
@@ -671,18 +670,23 @@ fn material_rows() -> Vec<MaterialRow> {
     ]
 }
 
-/// `OTHER_AVATAR`'s default outfit and costume, and Aether's costume.
+/// `OTHER_AVATAR`'s default outfit and costume, and Aether's costume owned from login.
 fn costume_rows() -> Vec<AvatarCostumeRow> {
     let costume = |id: CostumeId, character_id, item_id, is_default| AvatarCostumeRow {
         skin_id: id.0,
         character_id,
         item_id,
         is_default,
+        is_default_unlock: false,
+    };
+    let aether = AvatarCostumeRow {
+        is_default_unlock: true,
+        ..costume(AETHER_COSTUME, AETHER, ItemId(900_307), false)
     };
     vec![
         costume(OTHER_DEFAULT_COSTUME, OTHER_AVATAR, ItemId(0), true),
         costume(OTHER_COSTUME, OTHER_AVATAR, COSTUME_ITEM, false),
-        costume(AETHER_COSTUME, AETHER, ItemId(900_307), false),
+        aether,
     ]
 }
 
@@ -1304,7 +1308,12 @@ fn open_state_rows() -> Vec<OpenStateRow> {
             ],
         ),
         row(45, false, false, vec![]),
-        row(39, false, false, vec![cond(OpenStateCondType::PlayerLevel, 14)]),
+        row(
+            39,
+            false,
+            false,
+            vec![cond(OpenStateCondType::PlayerLevel, 14)],
+        ),
         row(54, true, false, vec![]),
         row(1404, false, false, vec![reputation]),
         row(

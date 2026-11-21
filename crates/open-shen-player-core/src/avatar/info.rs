@@ -115,6 +115,7 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
         wearing_flycloak_id: DEFAULT_FLYCLOAK,
         born_time: born_secs(core),
         pending_promote_reward_list: super::level::pending_promote_rewards(world, avatar),
+        costume_id: super::worn_costume(world, avatar),
         trace_effect_id: super::skin::worn_trace_effect(world, avatar),
         weapon_skin_id: super::skin::worn_weapon_skin(world, avatar),
         team_resonance_list: world
@@ -185,6 +186,7 @@ pub fn avatar_data_notify(world: &World, player: Entity) -> AvatarDataNotify {
         .collect();
     let mut notify = AvatarDataNotify {
         avatar_list,
+        owned_costume_list: super::owned_costumes(world, player),
         owned_flycloak_list: vec![DEFAULT_FLYCLOAK],
         owned_trails_list: super::skin::owned_trace_effects(world, player),
         ..Default::default()
@@ -227,6 +229,7 @@ pub(crate) fn write_scene_info(world: &mut World, avatar: Entity) {
         skill_level_map: info.skill_level_map,
         proud_skill_extra_level_map: info.proud_skill_extra_level_map,
         team_resonance_list: info.team_resonance_list,
+        costume_id: info.costume_id,
         trace_effect_id: info.trace_effect_id,
         weapon_skin_id: info.weapon_skin_id,
         wearing_flycloak_id: info.wearing_flycloak_id,

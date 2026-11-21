@@ -57,10 +57,13 @@ daily reset, registration time, guids, born data, the login burst and the save e
     "Join after approval".
 - `profile.rs`: `Profile`, `NameLimits`, `DefaultNameCard`, `ProfileError`, the name and
   signature checks, name cards, profile pictures (`unlock_pictures` by the 7.2 unlock type, the
-  `Login` repair of the default and owned avatars' pictures), the `PlayerCard` rebuild with the
-  default head image and its worn picture, and the profile handlers, among them the head image
-  (`SetPlayerHeadImageReq`: an unlocked `profile_picture_id`, else the 3.4 `avatar_id`) and the
-  special picture list (`GetProfilePictureDataReq`).
+  `Login` repair of the default, owned avatars' and owned costumes' pictures), the `PlayerCard`
+  rebuild with the default head image and its worn picture, `follow_costume` (a head image takes
+  its avatar's new costume), and the profile handlers, among them the head image
+  (`SetPlayerHeadImageReq`: an unlocked `profile_picture_id`, else the 3.4 `avatar_id` in its
+  worn costume) and the special picture list (`GetProfilePictureDataReq`).
+  - [ ] **In-game:** obtain a costume with a profile picture (Aether's 200501 item) by command and
+    open the profile picture page; its picture is listed and can be worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.
   - [ ] **In-game:** start the client fresh and log in with a fresh account; the name card page

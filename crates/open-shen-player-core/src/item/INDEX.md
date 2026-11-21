@@ -48,7 +48,8 @@ artifact entities, granting and paying, bag limits, the store notifies and the i
   `check_grant` refuses virtual furniture with `FAIL`. Artifacts are pieces under the artifact
   limits, as weapons under theirs. A `useOnGain` name card or profile picture item unlocks the
   card (with `UnlockNameCardNotify`) or the picture, a weapon skin item unlocks the skins its
-  param lists, and an avatar card runs 056's
+  param lists, a costume item its costume, a 7.2 talent material item adds its avatar's
+  constellation material per use, and an avatar card runs 056's
   `gain_from_card` with the grant's reason and counts as one use per line; each is reported
   obtained at the used count and never stored, the rest of the line logged and reported lost.
   - [ ] **In-game:** grant a name card item (210002) through a command; the unlock popup shows

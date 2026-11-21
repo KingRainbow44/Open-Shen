@@ -224,6 +224,26 @@ pub fn constellation_item(tables: &AvatarTables, avatar_id: AvatarId) -> Option<
     (item.0 != 0).then_some(item)
 }
 
+/// 7.2 `ITEM_USE_GAIN_AVATAR_TALENT_MATERIAL`, which 3.4 lacks: `count` of its constellation item.
+pub fn add_talent_material(
+    world: &mut World,
+    player: Entity,
+    avatar_id: AvatarId,
+    count: u32,
+    reason: ActionReasonType,
+) {
+    let data = world.resource::<GameData>().0.clone();
+    let Some(item) = constellation_item(data.avatar(), avatar_id) else {
+        warn!(
+            "avatar {} has no constellation item; {count} talent material lost",
+            avatar_id.0
+        );
+        return;
+    };
+    let line = ItemCount { item, count };
+    grant(world, player, &[line], reason.into());
+}
+
 /// A duplicate's transfer item, recovered from 7.2 data: the Stella Fortuna for a five-star at six.
 pub fn duplicate_item(pack: &ResourcePack, avatar_id: AvatarId, talents: u32) -> Option<ItemCount> {
     let tables = pack.avatar();

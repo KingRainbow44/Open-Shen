@@ -5,7 +5,7 @@ use open_shen_proto::game::{ActionReasonType, Retcode};
 use open_shen_resources::{
     ItemUseOp, MaterialRow, MaterialType, ResourcePack, SpecialFurnitureType,
 };
-use open_shen_types::{Guid, ItemCount, ItemId, ItemType};
+use open_shen_types::{AvatarId, Guid, ItemCount, ItemId, ItemType};
 use tracing::{debug, error, warn};
 
 use super::equipment::{EquipInit, ItemError, spawn_equipment};
@@ -623,8 +623,10 @@ fn use_on_gain(
 ) {
     let data = world.resource::<GameData>().0.clone();
     let row = data.item().materials.get(item);
+    let used = row.map_or(count, |row| use_count(row, count));
     let uses = row.map(|row| &row.item_use);
     for item_use in uses.into_iter().flatten() {
+        let first_param = item_use.use_param.first().and_then(|id| id.parse().ok());
         match item_use.use_op {
             ItemUseOp::GainNameCard => profile::unlock_name_card(world, player, item),
             ItemUseOp::UnlockProfilePicture => {
@@ -641,11 +643,23 @@ fn use_on_gain(
                 let skins = weapon_skins(item_use.use_param.first());
                 avatar::unlock_weapon_skins(world, player, &skins);
             }
+            ItemUseOp::GainCostume => match first_param {
+                Some(costume) => {
+                    avatar::unlock_costume(world, player, avatar::CostumeId(costume));
+                }
+                None => warn!("item {item} names no costume; nothing unlocked"),
+            },
+            ItemUseOp::GainAvatarTalentMaterial => match first_param {
+                Some(avatar_id) => {
+                    let avatar_id = AvatarId(avatar_id);
+                    avatar::add_talent_material(world, player, avatar_id, used, reason);
+                }
+                None => warn!("item {item} names no avatar; no talent material added"),
+            },
             _ => {}
         }
     }
 
-    let used = row.map_or(count, |row| use_count(row, count));
     if count > used {
         let lost = count - used;
         warn!("{lost} of item {item} lost: official `autoUseItem` stores the unused remainder");
@@ -835,9 +849,10 @@ mod tests {
     use crate::basic::props::{PlayerProp, level, prop, set_prop};
     use crate::basic::resin::ResinRules;
     use crate::basic::testing::{
-        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, DULL_BLADE, Harness, ITEM_PICTURE,
-        LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD, PICTURE_ITEM,
-        RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
+        AETHER, AQUILA_FAVONIA, CHAIR, CONSTELLATION, COSTUME_ITEM, DULL_BLADE, Harness,
+        ITEM_PICTURE, LEVEL_5_CARD, LUMINE, NAME_CARD_ITEM, ON_GAIN, ORE, OTHER_AVATAR, OTHER_CARD,
+        OTHER_COSTUME, PICTURE_ITEM, RELIC, SINGLE, SKIN_ITEM, SWORD_SKIN, TALENT_MATERIAL_ITEM,
+        UID, UNWEIGHTED_RELIC, VIRTUAL_CHAIR,
     };
     use crate::event::PlayerEventKind;
     use crate::intent::SendOverflowMail;
@@ -1668,6 +1683,31 @@ mod tests {
         let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
         let skins: Vec<_> = wardrobe.weapon_skins.iter().copied().collect();
         assert_eq!(skins, [SWORD_SKIN, crate::basic::testing::BOW_SKIN]);
+    }
+
+    #[test]
+    fn a_costume_item_unlocks_its_costume_on_gain_and_is_not_stored() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(COSTUME_ITEM, 1)]);
+
+        assert_eq!(obtained(&report), [(COSTUME_ITEM, 1)]);
+        assert_eq!(count(&harness.world, player, COSTUME_ITEM), 0);
+        let wardrobe = harness.world.get::<avatar::Wardrobe>(player).unwrap();
+        assert!(wardrobe.costumes.contains(&OTHER_COSTUME));
+    }
+
+    #[test]
+    fn a_talent_material_item_turns_into_its_avatar_s_constellation_material() {
+        let mut harness = Harness::spawned();
+        let player = harness.player;
+
+        let report = give(&mut harness, &[(TALENT_MATERIAL_ITEM, 3)]);
+
+        assert_eq!(obtained(&report)[0], (TALENT_MATERIAL_ITEM, 3));
+        assert_eq!(count(&harness.world, player, TALENT_MATERIAL_ITEM), 0);
+        assert_eq!(count(&harness.world, player, CONSTELLATION), 3);
     }
 
     fn give_card(harness: &mut Harness, card: ItemId) -> GrantReport {
