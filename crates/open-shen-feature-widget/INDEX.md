@@ -14,49 +14,55 @@ points, detector hints, collectors, background toggles and fireworks.
 - `proto/save.proto`: Save messages `WidgetCompBin`, `CooldownBin`, `AnchorPointBin`,
   `DetectorHintBin`, `VectorBin`, `FireworksCompBin` and its reform, scheme and param messages;
   pinned by `proto/schema.lock`.
-- `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full,
-  cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's `AnchorPointOpReq`
-  (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
+- `src/anchor.rs`: Portable waypoints: `anchor_config`, `check_place` (invalid scene, full of
+  unexpired anchors, cooldown), `place`, `expire` at login, `on_anchor_op` for the seam's
+  `AnchorPointOpReq` (teleport is `WidgetEffect::Transfer`), `AnchorPointDataNotify`.
   - [ ] **In-game:** once the seam runs `WidgetDoBagReq` and the portable waypoint's kind is
     recovered, place a portable waypoint, walk away and teleport to it from the map; the waypoint
-    gadget stands where placed and the teleport lands there.
+    gadget stands where the character stood and the teleport lands there.
 - `src/config.rs`: `WidgetConfig` from a `WidgetRow`, `CdGroupId`, `ConsumeMode`, `SlotTag`.
 - `src/cooldown.rs`: `Cooldowns` by cooldown group (official `checkWidgetGroupCoolDown`, 60 s and
   5 s defaults), `start_and_notify` (`WidgetCoolDownNotify`), `may_ignore` with
   `IGNORE_CD_NODE` (`testing.widget.ignore_cd`).
 - `src/fireworks.rs`: `Fireworks`, `reform`, `launch`, `FireworksReformDataNotify` and
-  `FireworksLaunchDataNotify`.
+  `FireworksLaunchDataNotify`, sent in the login burst at their own rank.
 - `src/handlers.rs`: `GetWidgetSlotReq`, `SetWidgetSlotReq`, `GetWidgetQuickSlotListReq`,
   `SetWidgetQuickSlotListReq`, `SetUpLunchBoxWidgetReq` (`check_lunch_box`), `WidgetReportReq`,
   `ChangeWidgetBackgroundActiveStateReq` (`change_background`), the login burst's
-  `AllWidgetDataNotify` then the fireworks notifies.
-  - [ ] **In-game:** once the game loads this plugin and the 7.2 protocol maps
-    `GetWidgetQuickSlotListRsp`, run `openstate all` on an account in the opening quests; the
-    gate trace shows each `GetWidgetQuickSlotListReq` answered and the burst stops short of the
-    rate limit.
+  `AllWidgetDataNotify`.
+  - [ ] **In-game:** once the 7.2 protocol maps `GetWidgetQuickSlotListRsp`, run `openstate all`
+    on an account in the opening quests; the gate trace shows each `GetWidgetQuickSlotListReq`
+    answered and the burst stops short of the rate limit.
   - [ ] **In-game:** once a background widget's kind is recovered, toggle it on; its effect
     appears on the active character and survives a character switch.
 - `src/kind.rs`: `WidgetKind`, `kind_of_type` (3.4 `ConfigWidgetToy*` and legacy `ConfigWidget*`
-  class names), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has no
-  kind), `unresolved`.
-- `src/lib.rs`: `PLUGIN` (`feature-widget`), the `WidgetSlotsChanged` event, the
-  `ApplyWidgetEffect` intent.
+  class names; legacy `AttachAvatar` is `AbilityGroupGenerator`, `AdeptiAbode` is
+  `GadgetCreator`), `kind_of` (recovered `$type` first, then the legacy name; a disagreement has
+  no kind), `unresolved`.
+- `src/lib.rs`: `PLUGIN` (`feature-widget`), the burst ranks `RANK_WIDGET` and `RANK_FIREWORKS`,
+  the `WidgetSlotsChanged` event, the `ApplyWidgetEffect` intent.
 - `src/persist.rs`: The `feature-widget/widget` and `feature-widget/fireworks` save parts.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/report.rs`: `report` (collector points, hint clears, weather wizard shield),
+- `src/report.rs`: `report` (owned widgets only; collector points for the slotted collector, hint
+  clears, weather wizard shield up to `shieldMax`),
   `on_gather_hint`, `on_gather_collected`, the detector, sky crystal and collector client data.
-  - [ ] **In-game (stage 2):** once the seam answers `FindGatherPoint`, use an ore detector near
+  - [ ] **In-game:** (stage 2) once the seam answers `FindGatherPoint`, use an ore detector near
     a one-off gather point; the hint circle appears, and collecting the point clears it.
-  - [ ] **In-game (stage 2):** with a wind-catcher style collector, collect points in the field;
-    the point count rises to its maximum.
+  - [ ] **In-game:** (stage 2) with a wind-catcher style collector in the quick-use slot, collect
+    points in the field; the point count rises to its maximum.
 - `src/slot.rs`: `WidgetSlots`, `check_usable` (official `commonCheckWidgetBeforeUse`), `set_slot`
-  (official `setSlot`: the config's tags pick the slots), `set_slot_req`, `slot_list`.
-  - [ ] **In-game:** once the game loads this plugin, equip a widget from the gadget bag into the
-    quick-use slot; the slot icon shows it after a relog.
+  (official `setSlot`: the config's tags pick the slots), `set_slot_req` (an ability group
+  generator's group follows the attach-avatar slot through `ApplyWidgetEffect`), `slot_list`.
+  - [ ] **In-game:** equip a widget from the gadget bag into the quick-use slot; the slot icon
+    shows it after a relog.
+  - [ ] **In-game:** once the seam runs `ApplyWidgetEffect`, equip a seelie into the
+    attach-avatar slot; it follows the active character, and unequipping it removes it.
 - `src/state.rs`: `WidgetState`, `AnchorPoint`, `DetectorHint`.
 - `src/testing.rs`: Test-only widget rows and `Harness` over a hand-built pack.
-- `src/use_plan.rs`: `check_quick_use`, `check_bag_use`, `effect_of`, `apply_use`,
-  `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`.
+- `src/use_plan.rs`: `check_quick_use`, `check_bag_use` (any widget row), `effect_of`,
+  `apply_use`, `on_detect_failed`, `WidgetUsePlan`, `WidgetEffect`, `UseParam`, `UseContext`
+  (scene, current avatar position and rotation, permissions); an anchor point is placed at the
+  avatar, without the group cooldown.
   - [ ] **In-game:** once the seam runs `QuickUseWidgetReq`, use a gadget with a cooldown twice
     in a row; the second use is refused and the cooldown ring counts down.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 widget and
