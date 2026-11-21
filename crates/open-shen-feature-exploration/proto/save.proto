@@ -38,3 +38,28 @@ message InvestigationBin {
   uint32 progress = 2;
   bool is_taken_reward = 3;
 }
+
+// The `feature-exploration/city` part, official `PlayerCityCompBin`.
+message CitiesCompBin {
+  repeated CityBin cities = 1;
+}
+
+message CityBin {
+  uint32 city_id = 1;
+  uint32 level = 2;
+  uint32 crystal_num = 3;
+}
+
+// The `feature-exploration/offering` part, official `PlayerOfferingCompBin`.
+message OfferingsCompBin {
+  repeated OfferingBin offerings = 1;
+}
+
+message OfferingBin {
+  uint32 offering_id = 1;
+  uint32 level = 2;
+  repeated uint32 taken_level_rewards = 3;
+  bool is_need_notify_new_max = 4;
+  uint32 last_version_max_level = 5;
+  bool is_first_interact = 6;
+}

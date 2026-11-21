@@ -1,0 +1,38 @@
+//! What this crate tells the rest of the server, and asks the world to do.
+
+use open_shen_ecs::prelude::*;
+use open_shen_types::{GroupId, SceneId, Uid};
+
+use crate::CityId;
+
+/// One per level reached, official `CityLevelupEvent`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CityLevelChanged {
+    pub uid: Uid,
+    pub city_id: CityId,
+    pub level: u32,
+}
+
+impl Event for CityLevelChanged {}
+
+/// Official `replaceAmberWindWithNewGadgetId` in the owner's scene; it reads `param1Vec` only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CityActionRequested {
+    pub uid: Uid,
+    pub city_id: CityId,
+    pub scene_id: SceneId,
+    pub old_gadget_id: u32,
+}
+
+impl Intent for CityActionRequested {}
+
+/// `EVENT_OFFERING_LEVELUP` for a loaded group, `param1` the offering and `param2` its level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotifyOfferingGroup {
+    pub uid: Uid,
+    pub group_id: GroupId,
+    pub offering_id: u32,
+    pub level: u32,
+}
+
+impl Intent for NotifyOfferingGroup {}

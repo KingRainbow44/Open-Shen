@@ -6,13 +6,18 @@ use open_shen_player_core::basic::open_state::OpenStateId;
 use tracing::warn;
 
 /// Official 3.4 values; Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
-const NAMES: [(&str, u32); 7] = [
+const NAMES: [(&str, u32); 12] = [
     ("OPEN_STATE_CITY_REPUATION_MENGDE", 800),
     ("OPEN_STATE_CITY_REPUATION_LIYUE", 801),
     ("OPEN_STATE_CITY_REPUATION_INAZUMA", 803),
     ("OPEN_ADVENTURE_MANUAL_CITY_MENGDE", 1101),
+    ("OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE", 1406),
     ("OPEN_STATE_HOME", 1500),
+    ("OPEN_STATE_ORAIONOKAMI", 2000),
+    ("OPEN_STATE_MICHIAE_CASKET", 2500),
+    ("OPEN_STATE_LUMEN_STONE", 2600),
     ("OPEN_STATE_CITY_REPUATION_SUMERU", 3000),
+    ("OPEN_STATE_VANASARA", 3001),
     ("OPEN_STATE_CITY_REPUATION_FONTAINE", 4000),
 ];
 

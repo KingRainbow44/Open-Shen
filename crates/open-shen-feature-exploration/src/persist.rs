@@ -1,17 +1,57 @@
-//! The save parts: area points on the world owner, reputation and the handbook on each player.
+//! The save parts: area points on the world owner, the rest on each player.
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_types::MainQuestId;
 
 use crate::CityId;
+use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
 use crate::investigation::{ChapterRecord, Investigations};
+use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
-    AreaBin, CityReputationBin, ExploreCompBin, InvestigationBin, InvestigationCompBin,
-    ReputationCompBin,
+    AreaBin, CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
+    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
+
+pub const CITY: PersistEntry = PersistEntry {
+    tag: "feature-exploration/city",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Cities>(cx),
+    save: |cx, out| {
+        let cities = cx.root().get::<Cities>().cloned().unwrap_or_default();
+        cities_to_bin(&cities).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = cities_from_bin(CitiesCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const OFFERING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/offering",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Offerings>(cx),
+    save: |cx, out| {
+        let offerings = cx.root().get::<Offerings>().cloned().unwrap_or_default();
+        offerings_to_bin(&offerings).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = offerings_from_bin(OfferingsCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
 
 /// The owner's big world areas, so a guest neither loads nor overwrites them.
 pub const EXPLORE: PersistEntry = PersistEntry {
@@ -71,6 +111,67 @@ pub const INVESTIGATION: PersistEntry = PersistEntry {
         Ok(())
     },
 };
+
+fn cities_to_bin(cities: &Cities) -> CitiesCompBin {
+    let cities = cities.0.iter().map(|(city, record)| CityBin {
+        city_id: city.0,
+        level: record.level,
+        crystal_num: record.crystals,
+        ..CityBin::default()
+    });
+
+    CitiesCompBin {
+        cities: cities.collect(),
+        ..CitiesCompBin::default()
+    }
+}
+
+fn cities_from_bin(bin: CitiesCompBin) -> Cities {
+    let cities = bin.cities.into_iter().map(|city| {
+        let record = CityRecord {
+            level: city.level.max(1),
+            crystals: city.crystal_num,
+        };
+        (CityId(city.city_id), record)
+    });
+
+    Cities(cities.collect())
+}
+
+fn offerings_to_bin(offerings: &Offerings) -> OfferingsCompBin {
+    let offerings = offerings
+        .0
+        .iter()
+        .map(|(&offering_id, record)| OfferingBin {
+            offering_id,
+            level: record.level,
+            taken_level_rewards: record.taken_level_rewards.iter().copied().collect(),
+            is_need_notify_new_max: record.new_max_level,
+            last_version_max_level: record.last_version_max_level,
+            is_first_interact: record.first_interact,
+            ..OfferingBin::default()
+        });
+
+    OfferingsCompBin {
+        offerings: offerings.collect(),
+        ..OfferingsCompBin::default()
+    }
+}
+
+fn offerings_from_bin(bin: OfferingsCompBin) -> Offerings {
+    let offerings = bin.offerings.into_iter().map(|offering| {
+        let record = OfferingRecord {
+            level: offering.level,
+            taken_level_rewards: offering.taken_level_rewards.into_iter().collect(),
+            new_max_level: offering.is_need_notify_new_max,
+            last_version_max_level: offering.last_version_max_level,
+            first_interact: offering.is_first_interact,
+        };
+        (offering.offering_id, record)
+    });
+
+    Offerings(offerings.collect())
+}
 
 fn explore_to_bin(explore: &AreaExplore) -> ExploreCompBin {
     let areas = explore.0.iter().map(|(&area_id, area)| AreaBin {
@@ -179,6 +280,40 @@ mod tests {
     }
 
     #[test]
+    fn cities_round_trip() {
+        let cities = Cities(BTreeMap::from([
+            (
+                CityId(1),
+                CityRecord {
+                    level: 4,
+                    crystals: 3,
+                },
+            ),
+            (CityId(2), CityRecord::default()),
+        ]));
+
+        let loaded = cities_from_bin(decode(cities_to_bin(&cities)));
+
+        assert_eq!(loaded, cities);
+    }
+
+    #[test]
+    fn offerings_round_trip() {
+        let tree = OfferingRecord {
+            level: 12,
+            taken_level_rewards: BTreeSet::from([1, 2, 5]),
+            new_max_level: true,
+            last_version_max_level: 30,
+            first_interact: true,
+        };
+        let offerings = Offerings(BTreeMap::from([(2, tree), (5, OfferingRecord::default())]));
+
+        let loaded = offerings_from_bin(decode(offerings_to_bin(&offerings)));
+
+        assert_eq!(loaded, offerings);
+    }
+
+    #[test]
     fn area_points_round_trip() {
         let explore = AreaExplore(BTreeMap::from([
             (
@@ -241,6 +376,8 @@ mod tests {
     #[test]
     fn only_area_points_belong_to_the_world_owner() {
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
+        assert_eq!(CITY.scope, PersistScope::Player);
+        assert_eq!(OFFERING.scope, PersistScope::Player);
         assert_eq!(REPUTATION.scope, PersistScope::Player);
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
     }

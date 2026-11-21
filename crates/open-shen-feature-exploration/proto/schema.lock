@@ -3,6 +3,12 @@ message AreaBin
   field 1 area_id uint32 implicit
   field 2 points uint32 implicit
   field 3 events uint32 implicit
+message CitiesCompBin
+  field 1 cities CityBin repeated
+message CityBin
+  field 1 city_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 crystal_num uint32 implicit
 message CityReputationBin
   field 1 city_id uint32 implicit
   field 2 level uint32 implicit
@@ -20,5 +26,14 @@ message InvestigationCompBin
   field 1 chapters InvestigationBin repeated
   field 2 finished_targets uint32 repeated
   field 3 rewarded_targets uint32 repeated
+message OfferingBin
+  field 1 offering_id uint32 implicit
+  field 2 level uint32 implicit
+  field 3 taken_level_rewards uint32 repeated
+  field 4 is_need_notify_new_max bool implicit
+  field 5 last_version_max_level uint32 implicit
+  field 6 is_first_interact bool implicit
+message OfferingsCompBin
+  field 1 offerings OfferingBin repeated
 message ReputationCompBin
   field 1 cities CityReputationBin repeated

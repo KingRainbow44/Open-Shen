@@ -9,8 +9,14 @@ use open_shen_player_core::basic::cond::{self, CondKey, CondKind, register_cond}
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
 use open_shen_player_core::item;
+use open_shen_player_core::item::ActionReason;
+use open_shen_player_core::scene_progress;
 use open_shen_player_watcher::{WatcherId, WatcherKind};
 use open_shen_proto::Packet;
+use open_shen_proto::game::{
+    ActionReasonType, LevelupCityReq, LevelupCityRsp, PlayerOfferingReq, PlayerOfferingRsp,
+    TakeOfferingLevelRewardReq, TakeOfferingLevelRewardRsp,
+};
 use open_shen_proto::game::{
     TakeCityReputationExploreRewardReq, TakeCityReputationExploreRewardRsp,
     TakeCityReputationLevelRewardReq, TakeCityReputationLevelRewardRsp,
@@ -18,16 +24,22 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AvatarTables, DropTables, EntranceCond, EntranceCondType, ExplorationTables,
-    ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
-    ItemTables, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
-    OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, RewardRow, Table,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
+    AvatarTables, CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, DropTables,
+    EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, RewardRow,
+    SceneTables, Table, TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction,
+    WorldAreaRow, WorldAreaType,
 };
-use open_shen_types::{ItemCount, ItemId, ItemType, MainQuestId, RewardId, Uid, UnixMillis};
+use open_shen_types::{
+    ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
+};
 
-use crate::{investigation, reputation};
+use crate::events::{CityActionRequested, CityLevelChanged, NotifyOfferingGroup};
+use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
 /// 2026-11-18 12:00 UTC.
@@ -74,6 +86,31 @@ pub(crate) const TARGET_2: u32 = 1002;
 pub(crate) const TARGET_DISUSED: u32 = 1003;
 /// In `CHAPTER_2`, which login leaves closed.
 pub(crate) const TARGET_LOCKED: u32 = 2001;
+/// In `CHAPTER_HOME`: the city at levels 2 and 3, as the handbook's statue targets.
+pub(crate) const TARGET_CITY_2: u32 = 4001;
+pub(crate) const TARGET_CITY_3: u32 = 4002;
+
+/// The city's statue scene; `AREA_1` and `AREA_2` are its level 1 areas.
+pub(crate) const CITY_SCENE: u32 = 3;
+pub(crate) const OCULUS: ItemId = ItemId(107001);
+pub(crate) const CITY_LEVEL_2_GEMS: u32 = 7;
+pub(crate) const LEVEL_2_STAMINA: u32 = 7;
+pub(crate) const CITY_FORCE: u32 = 1;
+pub(crate) const STATUE_GADGET: u32 = 70220012;
+const CITY_LEVEL_REWARD: RewardId = RewardId(8106);
+
+pub(crate) const FRUIT: ItemId = ItemId(107010);
+/// Levels 1 to 4, capped at 3 by its versions; level 2 notifies `OFFERING_GROUP`.
+pub(crate) const OFFERING_STEP: u32 = 1;
+/// Continuous, levels 0 to 3 at one fruit each, no version rows.
+pub(crate) const OFFERING_CONTINUOUS: u32 = 2;
+/// Level 1 pays its reward at once; open to a host in a coop world.
+pub(crate) const OFFERING_AUTO: u32 = 3;
+pub(crate) const OFFERING_GROUP: u32 = 133008191;
+pub(crate) const OFFERING_GEMS: u32 = 3;
+const OFFERING_REWARD: RewardId = RewardId(8107);
+/// `OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE`, `OPEN_STATE_ORAIONOKAMI`, `OPEN_STATE_LUMEN_STONE`.
+const OFFERING_OPEN_STATES: [u32; 3] = [1406, 2000, 2600];
 
 /// Locked behind `MONSTER_UNLOCK_QUEST`.
 pub(crate) const MONSTER_LOCKED: u32 = 1;
@@ -133,6 +170,144 @@ fn target(id: u32, investigation_id: u32) -> InvestigationTargetRow {
             params: ["", "", "", "", ""].map(Box::from),
         },
         ..InvestigationTargetRow::default()
+    }
+}
+
+fn city_target(id: u32, level: u32) -> InvestigationTargetRow {
+    let level = level.to_string();
+    InvestigationTargetRow {
+        id,
+        investigation_id: CHAPTER_HOME,
+        progress: 1,
+        reward_id: TARGET_REWARD,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::CityLevelUp),
+            params: ["1", &level, "", "", ""].map(Box::from),
+        },
+        ..InvestigationTargetRow::default()
+    }
+}
+
+fn city_level(level: u32, cost: u32, action_vec: Vec<CityLevelupAction>) -> CityLevelupRow {
+    let consume_item = CityLevelupCost {
+        item_id: OCULUS,
+        item_num: cost,
+    };
+    CityLevelupRow {
+        city_id: CITY,
+        level,
+        scene_id: SceneId(CITY_SCENE),
+        consume_item,
+        action_vec,
+        reward_id: CITY_LEVEL_REWARD,
+    }
+}
+
+fn city_action(kind: WorldAreaAction, param1: u32) -> CityLevelupAction {
+    CityLevelupAction {
+        kind,
+        param1_vec: vec![param1],
+        param2_vec: Vec::new(),
+    }
+}
+
+fn city_levels() -> Vec<CityLevelupRow> {
+    let stamina = city_action(WorldAreaAction::ImproveStamina, LEVEL_2_STAMINA);
+    let force = city_action(WorldAreaAction::UnlockForce, CITY_FORCE);
+    let statue = CityLevelupAction {
+        param2_vec: vec![70220011],
+        ..city_action(WorldAreaAction::ActivateItem, STATUE_GADGET)
+    };
+    vec![
+        city_level(1, 0, Vec::new()),
+        city_level(2, 1, vec![stamina.clone(), force, statue]),
+        city_level(3, 2, vec![stamina]),
+        city_level(4, 4, Vec::new()),
+    ]
+}
+
+fn offering_level(offering_id: u32, level: u32, cost: u32) -> OfferingLevelRow {
+    let consume = ItemCount {
+        item: FRUIT,
+        count: cost,
+    };
+    OfferingLevelRow {
+        offering_id,
+        level,
+        consume_item_config_vec: (cost > 0).then_some(consume).into_iter().collect(),
+        reward_id: OFFERING_REWARD,
+        ..OfferingLevelRow::default()
+    }
+}
+
+fn offering_open(offering_id: u32, open_state: &str) -> OfferingOpenStateRow {
+    OfferingOpenStateRow {
+        offering_id,
+        open_state: open_state.into(),
+        max_level_limit_type: OfferingMaxLevelLimit::Normal,
+        ..OfferingOpenStateRow::default()
+    }
+}
+
+fn offering_levels() -> Vec<OfferingLevelRow> {
+    let notify = OfferingAction {
+        action_type: OfferingActionType::NotifyGroup,
+        param: OFFERING_GROUP.to_string(),
+    };
+    let mut rows = vec![
+        offering_level(OFFERING_STEP, 1, 0),
+        OfferingLevelRow {
+            action_vec: vec![notify],
+            ..offering_level(OFFERING_STEP, 2, 2)
+        },
+        offering_level(OFFERING_STEP, 3, 2),
+        offering_level(OFFERING_STEP, 4, 2),
+        offering_level(OFFERING_AUTO, 0, 0),
+        OfferingLevelRow {
+            is_auto_take_reward: true,
+            ..offering_level(OFFERING_AUTO, 1, 1)
+        },
+    ];
+    rows.extend((0..=3).map(|level| offering_level(OFFERING_CONTINUOUS, level, 1)));
+    rows
+}
+
+fn offering_tables() -> (Vec<OfferingOpenStateRow>, Vec<OfferingVersionRow>) {
+    let open_states = vec![
+        offering_open(OFFERING_STEP, "OPEN_STATE_SNOW_MOUNTAIN_ELDER_TREE"),
+        OfferingOpenStateRow {
+            is_continuous_level_up: true,
+            ..offering_open(OFFERING_CONTINUOUS, "OPEN_STATE_ORAIONOKAMI")
+        },
+        OfferingOpenStateRow {
+            is_allow_host_in_mp_mode: true,
+            ..offering_open(OFFERING_AUTO, "OPEN_STATE_LUMEN_STONE")
+        },
+    ];
+    let version = |id, level_limit| OfferingVersionRow {
+        id,
+        offering_id: OFFERING_STEP,
+        level_limit,
+    };
+    (open_states, vec![version(1, 2), version(2, 3)])
+}
+
+fn scene_tables() -> SceneTables {
+    let city = CityRow {
+        city_id: CITY,
+        area_id_vec: vec![AREA_1, AREA_2],
+    };
+    let area = |id| WorldAreaRow {
+        id,
+        scene_id: SceneId(CITY_SCENE),
+        area_type: WorldAreaType::Level1,
+        area_id1: id,
+        area_id2: 0,
+    };
+    SceneTables {
+        cities: Table::from_rows("cities", vec![city]).unwrap(),
+        world_areas: Table::from_rows("world areas", vec![area(AREA_1), area(AREA_2)]).unwrap(),
+        ..SceneTables::default()
     }
 }
 
@@ -204,6 +379,8 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
             ..target(TARGET_DISUSED, CHAPTER_1)
         },
         target(TARGET_LOCKED, CHAPTER_2),
+        city_target(TARGET_CITY_2, 2),
+        city_target(TARGET_CITY_3, 3),
     ];
     let level_20 = MapMarkCreateCondition {
         condition_type: MapMarkConditionType::PlayerLevelAtLeast,
@@ -221,7 +398,13 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         },
     ];
 
+    let (offering_open_states, offering_versions) = offering_tables();
+
     ExplorationTables {
+        city_levelups: Table::from_rows("city levels", city_levels()).unwrap(),
+        offering_levels: Table::from_rows("offering levels", offering_levels()).unwrap(),
+        offering_open_states: Table::from_rows("offering opens", offering_open_states).unwrap(),
+        offering_versions: Table::from_rows("offering versions", offering_versions).unwrap(),
         explore_totals: Table::from_rows("totals", totals.to_vec()).unwrap(),
         reputation_cities: Table::from_rows("cities", vec![city]).unwrap(),
         reputation_levels: Table::from_rows(
@@ -250,28 +433,33 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         allow_client_open: true,
         ..OpenStateRow::default()
     };
-    let open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
+    let mut open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
+    open_states.extend(OFFERING_OPEN_STATES.map(closed));
     pack.set_avatar(AvatarTables {
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
     pack.set_weapon(WeaponTables::default());
-    let gem = MaterialRow {
-        id: GEM,
+    let material = |id| MaterialRow {
+        id,
         item_type: ItemType::Material,
         stack_limit: 99_999,
         ..MaterialRow::default()
     };
+    let materials = vec![material(OCULUS), material(FRUIT), material(GEM)];
     pack.set_item(ItemTables {
-        materials: Table::from_rows("materials", vec![gem]).unwrap(),
+        materials: Table::from_rows("materials", materials).unwrap(),
         ..ItemTables::default()
     });
+    pack.set_scene(scene_tables());
     let rewards = vec![
         reward(LEVEL_REWARD, &[(GEM, LEVEL_1_GEMS)]),
         reward(EXPLORE_REWARD, &[(CITY_EXP_ITEM, 150), (GEM, EXPLORE_GEMS)]),
         reward(QUEST_REWARD, &[(GEM, 30)]),
         reward(TARGET_REWARD, &[(GEM, TARGET_GEMS)]),
         reward(CHAPTER_REWARD, &[(GEM, CHAPTER_GEMS)]),
+        reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
+        reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
     ];
     pack.set_drops(DropTables {
         rewards: Table::from_rows("rewards", rewards).unwrap(),
@@ -291,6 +479,21 @@ fn quest_finished(world: &World, _: Entity, params: [u32; 2]) -> bool {
         .is_some_and(|quests| quests.0.contains(&params[0]))
 }
 
+/// Every event and intent of type `T` this test saw, in order.
+#[derive(Resource)]
+struct Recorded<T>(Vec<T>);
+
+fn record_event<T: Clone + Send + Sync + 'static>(world: &mut World, event: &T) {
+    record_intent(world, event.clone());
+}
+
+fn record_intent<T: Send + Sync + 'static>(world: &mut World, signal: T) {
+    match world.get_resource_mut::<Recorded<T>>() {
+        Some(mut recorded) => recorded.0.push(signal),
+        None => world.insert_resource(Recorded(vec![signal])),
+    }
+}
+
 const TEST_PLUGIN: Plugin = Plugin {
     name: "test-exploration-quests",
     api: 1,
@@ -300,6 +503,9 @@ const TEST_PLUGIN: Plugin = Plugin {
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
+        registrar.on_event(record_event::<CityLevelChanged>);
+        registrar.on_intent(record_intent::<CityActionRequested>);
+        registrar.on_intent(record_intent::<NotifyOfferingGroup>);
     },
 };
 
@@ -390,6 +596,89 @@ impl Harness {
             PlayerEventKind::LevelUp { old, new },
         );
         self.settle();
+    }
+
+    /// Runs the login hooks again over the live records, as a reconnect does.
+    pub fn relogin(&mut self) {
+        let player = self.player;
+        self.registry
+            .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+        self.sent();
+    }
+
+    pub fn give(&mut self, item: ItemId, count: u32) {
+        let line = ItemCount { item, count };
+        let reason = ActionReason::new(ActionReasonType::GM);
+        item::grant(&mut self.world, self.player, &[line], reason);
+        self.settle();
+        self.sent();
+    }
+
+    pub fn unlock_city_area(&mut self) {
+        let scene = SceneId(CITY_SCENE);
+        scene_progress::unlock_area(&mut self.world, self.player, scene, AREA_1);
+        self.settle();
+    }
+
+    pub fn force_unlocked(&self, force: u32) -> bool {
+        scene_progress::scene_points(&self.world, self.player, SceneId(CITY_SCENE))
+            .is_some_and(|points| points.forces.contains(&force))
+    }
+
+    pub fn levelup_city(&mut self, item_num: u32) -> LevelupCityRsp {
+        let req = LevelupCityReq {
+            scene_id: CITY_SCENE,
+            area_id: AREA_1,
+            item_num,
+            ..LevelupCityReq::default()
+        };
+        let rsp = self.call(city::on_levelup, req);
+        self.settle();
+        rsp
+    }
+
+    pub fn open_offerings(&mut self) {
+        for id in OFFERING_OPEN_STATES {
+            open_state::set(&mut self.world, self.player, OpenStateId(id), 1);
+        }
+        self.settle();
+    }
+
+    pub fn offer(&mut self, offering_id: u32) -> PlayerOfferingRsp {
+        let req = PlayerOfferingReq {
+            offering_id,
+            ..PlayerOfferingReq::default()
+        };
+        let rsp = self.call(offering::on_offering, req);
+        self.settle();
+        rsp
+    }
+
+    pub fn take_offering_reward(
+        &mut self,
+        offering_id: u32,
+        level: u32,
+    ) -> TakeOfferingLevelRewardRsp {
+        let req = TakeOfferingLevelRewardReq {
+            offering_id,
+            level,
+            ..TakeOfferingLevelRewardReq::default()
+        };
+        let rsp = self.call(offering::on_take_level_reward, req);
+        self.settle();
+        rsp
+    }
+
+    pub fn events_of<T: Clone + Send + Sync + 'static>(&self) -> Vec<T> {
+        self.world
+            .get_resource::<Recorded<T>>()
+            .map(|recorded| recorded.0.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn intents_of<T: Clone + Send + Sync + 'static>(&self) -> Vec<T> {
+        self.events_of()
     }
 
     pub fn cond_holds(&self, kind: CondKind, params: [u32; 2]) -> bool {
