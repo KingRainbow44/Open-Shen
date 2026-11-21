@@ -49,8 +49,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
 - `src/gcg/mod.rs`: `start`: loads `Area::Gcg` and the engine catalog, restores each partition's
   rooms, runs `gcg.shards` actors per partition and serves the `gcg.duel.*` subjects.
 - `src/gcg/room.rs`: `Room` around an engine `Duel`: `DuelId`, `VerifyCode`, `Seat`, `Link`,
-  init, operate (packs, then the operator's answer), ask, back, give up, disconnects, the AI seat
-  stand-in (the timeout default after the think time), heartbeats, settles and the operation log.
+  init, operate (packs, then the operator's answer), ask, back, `rejoin` (a seat away since a
+  restore), give up, disconnects, the AI seat stand-in (the timeout default after the think time),
+  heartbeats, settles and the operation log.
   - [ ] **In-game:** once the game executors and authored scripts exist, challenge a tavern NPC
     to a card duel; the table loads, the opening hand and dice appear, a played skill deals its
     damage, and the NPC takes its turns.
@@ -59,8 +60,9 @@ picked by config, the player-keyed ones partitioned by uid over several processe
     countdown; the duel ends as a loss, and the countdown matches the rule's
     `disconnectTimeOut`.
 - `src/gcg/service.rs`: `Shard`: rooms of one actor, duel id allocation (`DuelIds`, congruent to
-  the partition), pushes on `R.game.{id}.push.gcg`, coalesced snapshot writes, restore, settle
-  appends with their `OfflineOpNotify`, linger and drop.
+  the partition), the process-wide seated uids, pushes on `R.game.{id}.push.gcg`, coalesced
+  snapshot writes with a retry backoff, restore, settle appends (request id from the duel) with
+  their `OfflineOpNotify` and the snapshot's delete, linger and drop.
   - [ ] **In-game:** once the game executors exist, finish an NPC duel with a win; after
     returning to the tavern the win is recorded (challenge list, experience), and a second login
     shows it once.
@@ -68,6 +70,8 @@ picked by config, the player-keyed ones partitioned by uid over several processe
   logged operation the engine refuses fails it) and `failed_settles`.
   - [ ] **In-game:** once the game executors exist, mid-duel restart multi; the client
     reconnects through `back` and the duel continues from the same state.
+- `src/gcg/tests.rs`: Service tests of one partition on the in-process bus with a fake dbgate and
+  node, time paused: settles, push order, restarts, coalesced and retried snapshot writes.
 - `src/gcg/wire.rs`: Engine packs, views and operations as base `GCGMessagePackNotify`,
   `GCGDuel`, `GCGGameBriefData` and `GCGOperation`; an `OpTimer` stop carries only its controller.
   - [ ] **In-game:** once a duel runs, deal elemental damage; the client shows the element

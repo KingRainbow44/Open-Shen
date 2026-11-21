@@ -568,7 +568,8 @@ Room life:
    number, wrapping, skipping live ids), a random `VerifyCode`, a seed from `rand`. Reply
    `{ retcode, duel_id, verify_code, brief }` where `brief` is a `GamePayload` of
    `GCGGameBriefDataNotify` for the caller to forward. A uid already seated in a running room is
-   refused (`GCG_ALREADY_IN_DUEL`). A formed card game team creates its duel the same way, in the
+   refused (`GCG_ALREADY_IN_DUEL`); the check and the seating share one lock across the process's
+   shards, and a room the engine refuses frees its seats again. A formed card game team creates its duel the same way, in the
    partition of its first player, with `GCGGameBusinessType` `Match`, game
    `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and both units' decks, then pushes `MatchTeamFormed` with
    the duel's brief to each player's game, where 074's `duel::on_match_formed` takes it.
@@ -585,7 +586,8 @@ Room life:
    request }` where `request` is the client's `GCGOperationReq` as a `GamePayload`. A wrong
    verify code or a uid not seated is dropped at `debug!`. `Duel::apply` applies it; an accepted
    operation is appended to the room's operation log, and every resulting pack is rendered per
-   viewer by `wire.rs`.
+   viewer by `wire.rs`. An init or operation from a seat `Disconnected` since a restore is that
+   player back: the seat turns `Ready`, re-bound to the notify's `game` when it names one (agent).
 4. **Ask** and **back** (rpc): the snapshot for that viewer (`GCGAskDuelRsp` or
    `GCGBackToDuelRsp`), taken after every pack already pushed. `back` also re-binds the seat's
    game to the envelope sender, since a reconnect may land on another game server.
@@ -606,13 +608,17 @@ Room life:
 7. **Finish**: after the game-over pack, for each player seat append the `GcgSettle` offline op
    (074) through `offline::append` and push `OfflineOpNotify`, exactly as the official
    `sendGameSettle` uses `SendGCGOfflineOpReq`. The settle survives a game server crash and is
-   applied once. The room lingers 60 s so late `ask` or `back` calls get the final state, then is
-   dropped and its snapshot deleted.
+   applied once: its request id is the duel id and verify code, the same on every retry and
+   restart, and dbgate queues a request id once per uid. The snapshot is deleted as soon as the
+   settles are queued (once a write in flight lands), so a restart never replays a finished duel.
+   The room lingers 60 s so late `ask` or `back` calls get the final state, then is dropped.
 
 Snapshots (`gcg/snapshot.rs`). A running room is written to `multi_blob` as
 `BlobKind::GcgRoom` (owner the partition, key the duel id) after create and after every change of
-its operation list, by a child task per room: one write in flight, the next coalesced, so a burst
-of operations costs one write after it. The snapshot holds what replays the duel, not the engine's
+its operation list or a seat's `server_seq`, by a child task per room: one write in flight, the
+next coalesced, so a burst of operations costs one write after it. A failed write is tried again
+after a backoff doubling from 1 s to 60 s; a version conflict or an oversized room stops the
+room's writes, logged at `error!` (agent). The snapshot holds what replays the duel, not the engine's
 state:
 
 ```proto
@@ -937,11 +943,18 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [x] Open the card game pool with the duel creation.
 - [ ] Load the dungeon sub type and `MatchNewRuleExcelConfigData` in multi once its fields are
   confirmed on the 7.2 client.
-- [x] `gcg/wire.rs` against 076's first stage types, golden tests first.
-- [x] `gcg/room.rs` with 076's test catalog: lifecycle tests first, implement.
-- [x] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, then implement.
+- [x] `gcg/wire.rs` against 076's first stage types, with golden tests.
+- [ ] `gcg/wire.rs`: rerun the golden tests written with the code against `todo!()` stubs and
+  watch each fail.
+- [x] `gcg/room.rs` with 076's test catalog: lifecycle tests and implementation.
+- [ ] `gcg/room.rs`: rerun the lifecycle tests written with the code against `todo!()` stubs and
+  watch each fail.
+- [x] `gcg/snapshot.rs`: replay and golden tests against 076's test catalog, and implementation.
+- [ ] `gcg/snapshot.rs`: rerun the replay and golden tests written with the code against
+  `todo!()` stubs and watch each fail.
 - [x] `gcg/service.rs`: shard actors, duel id allocation per partition, coalesced snapshot writes,
-  restore at start, settle appends in a `JoinSet`, linger and drop.
+  restore at start, settle appends in a `JoinSet`, linger and drop; service tests in
+  `gcg/tests.rs` on the in-process bus.
 - [x] Add the co-op list and dungeon match in-game items to `src/open-shen-multi/INDEX.md`.
 - [x] Add the card game in-game items to `src/open-shen-multi/INDEX.md`.
 - [ ] Full gate from `rust.md`.
@@ -1065,3 +1078,16 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   The tests were written after their code in this sitting, none seen failing against a stub
   first. Not built: `gcg.duel.preview` (076 stage 5),
   the game executors (074), and the GCG match pool's `MatchNewRuleExcelConfigData` rules.
+- [11-21-2026] (09:19:05) Review fixes on `feat/feature-gcg`: a settled room's snapshot is
+  deleted once its settles are queued (a write in flight deletes on landing), so a restart no
+  longer replays it into a second settle; each settle's request id is its duel id and verify code;
+  a failed snapshot write retries after a backoff (1 s doubling to 60 s) and a version conflict
+  stops the room's writes; a write follows a `server_seq` change too; an init or operation from a
+  seat away since a restore marks it `Ready` (`GcgInitFinishNotify.game` and
+  `GcgOperateNotify.game` re-bind it, 0 keeps the seat's game); the seated check and seating share
+  one lock and a refused room frees its seats. The service tests named under Tests now exist in
+  `gcg/tests.rs` (a fake dbgate and node, time paused), with
+  `operation_with_a_wrong_verify_code_is_ignored`, a restart test for a settled duel, the write
+  backoff and the stale stop; they were seen failing against the code before these fixes, except
+  the ordering, coalescing, restore and verify code tests, which held there too. The room, wire
+  and snapshot tests of the first build were written with their code, so those tasks are split.
