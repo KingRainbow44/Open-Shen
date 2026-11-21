@@ -62,7 +62,7 @@ daily reset, registration time, guids, born data, the login burst and the save e
   its avatar's new costume), and the profile handlers, among them the head image
   (`SetPlayerHeadImageReq`: an unlocked `profile_picture_id`, else the 3.4 `avatar_id` in its
   worn costume) and the special picture list (`GetProfilePictureDataReq`).
-  - [ ] **In-game:** grant item 340023 (Aether's costume 200501, which has a profile picture) by
+  - [x] **In-game:** grant item 340023 (Aether's costume 200501, which has a profile picture) by
     command and open the profile picture page; its picture is listed and can be worn.
   - [ ] **In-game:** finish the born screen with a fresh account; the profile page and the paimon
     menu show the chosen traveler as the head image.

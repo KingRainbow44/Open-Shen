@@ -1771,3 +1771,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   `CostumeObtained`, `CostumeChanged`, `FetterLevelUp`, `ExpeditionStarted` and
   `ExpeditionFinished` are marked not emitted, and the missing variants joined the open file task.
   One doc comment and the docs change, no behaviour.
+- [11-20-2026] (23:20:00) In-game on 7.2: the friendship claim failed with `NOT_FOUND_CONFIG`
+  because the client's `AvatarFetterLevelRewardReq` carries no `fetter_level`. A claim naming no
+  level now takes the lowest reached card not yet rewarded (agent pick; 3.4 always names it).
+  Seen working: Kaeya at level 10 claimed, voice lines open, claimed after a relog; the costume
+  picture check on `basic/profile.rs` passed too. The name card list check stays open.

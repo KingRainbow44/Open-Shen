@@ -269,17 +269,36 @@ pub fn take_level_reward(
     (Some(reward_id), Retcode::SUCC)
 }
 
+/// The 7.2 client's claim names no level, so it takes the lowest reached card not yet rewarded.
+fn untaken_level(world: &World, player: Entity, guid: Guid) -> Option<u32> {
+    let avatar = by_guid(world, player, guid)?;
+    let avatar_id = world.get::<Avatar>(avatar)?.avatar_id;
+    let fetter = world.get::<AvatarFetter>(avatar)?;
+    let data = &world.resource::<GameData>().0;
+    data.avatar()
+        .fetter_cards
+        .get(avatar_id)
+        .iter()
+        .map(|card| card.fetter_level)
+        .filter(|level| *level <= fetter.level && !fetter.rewarded.contains(level))
+        .min()
+}
+
 pub(crate) fn on_avatar_fetter_level_reward(
     world: &mut World,
     ctx: &HandlerCtx,
     req: AvatarFetterLevelRewardReq,
 ) -> AvatarFetterLevelRewardRsp {
     let guid = Guid(req.avatar_guid);
-    let (reward_id, retcode) = take_level_reward(world, ctx.player, guid, req.fetter_level);
+    let fetter_level = match req.fetter_level {
+        0 => untaken_level(world, ctx.player, guid).unwrap_or(0),
+        level => level,
+    };
+    let (reward_id, retcode) = take_level_reward(world, ctx.player, guid, fetter_level);
     AvatarFetterLevelRewardRsp {
         retcode: retcode.0,
         avatar_guid: req.avatar_guid,
-        fetter_level: req.fetter_level,
+        fetter_level,
         reward_id: reward_id.map_or(0, |reward| reward.0),
         ..Default::default()
     }
@@ -499,6 +518,22 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::FETTER_REWARD_LEVEL_NOT_ENOUGH.0);
         assert_eq!((rsp.avatar_guid, rsp.fetter_level), (guid.0, 10));
         assert_eq!(rsp.reward_id, FETTER_REWARD.0);
+    }
+
+    #[test]
+    fn a_reward_request_without_a_level_takes_the_reached_card() {
+        let (mut harness, avatar, guid) = with_avatar();
+        harness.world.get_mut::<AvatarFetter>(avatar).unwrap().level = 10;
+        let ctx = harness.ctx();
+        let req = AvatarFetterLevelRewardReq {
+            avatar_guid: guid.0,
+            ..Default::default()
+        };
+
+        let rsp = on_avatar_fetter_level_reward(&mut harness.world, &ctx, req);
+
+        assert_eq!(rsp.retcode, Retcode::SUCC.0);
+        assert_eq!((rsp.fetter_level, rsp.reward_id), (10, FETTER_REWARD.0));
     }
 
     #[test]
