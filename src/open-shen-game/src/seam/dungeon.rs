@@ -70,6 +70,12 @@ fn player_enter_dungeon(
 /// A candidate team enters whole, then disbands without a notify, as official.
 fn enter_checked(world: &mut World, player: Entity, mut plan: EnterPlan) -> Result<(), Retcode> {
     dungeon_records::check_enter(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
+
+    let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
+    if uid != Some(world.resource::<WorldOwner>().uid) {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+
     let team =
         candidate::team_players(world, player, plan.dungeon_id).map_err(|code| Retcode(code.0))?;
     if let Some(players) = &team {
@@ -196,6 +202,7 @@ mod tests {
         Table, WeaponTables,
     };
     use open_shen_types::{ItemCount, ItemId, ItemType, RewardId, SceneId, UnixMillis};
+    use open_shen_world_dungeon::candidate::CandidateMember;
     use open_shen_world_dungeon::{DungeonDef, PlayerSettle, PlayerStats, SettleResult};
 
     use super::*;
@@ -302,6 +309,33 @@ mod tests {
 
         assert_eq!(count(&world, player(&world, OWNER), ORE), 3);
         assert_eq!(daily(&world, OWNER), Some(2));
+    }
+
+    #[test]
+    fn a_guest_entering_while_the_host_has_a_team_gets_mp_in_mp_mode() {
+        let mut world = world();
+        let owner = WorldOwner {
+            uid: OWNER,
+            kind: WorldKind::Big,
+        };
+        let leader = CandidateMember {
+            uid: OWNER,
+            avatars: Vec::new(),
+            state: MemberState::Ready,
+        };
+        let team = CandidateTeam {
+            dungeon_id: Some(DUNGEON),
+            members: vec![leader],
+            ..CandidateTeam::default()
+        };
+        world.insert_resource(owner);
+        world.insert_resource(team);
+        let guest = player(&world, GUEST);
+
+        let plan = plan_from(&world, guest, DUNGEON, PointId(0));
+        let refused = enter_checked(&mut world, guest, plan);
+
+        assert_eq!(refused, Err(Retcode::MP_IN_MP_MODE));
     }
 
     #[test]
