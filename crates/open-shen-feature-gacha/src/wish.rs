@@ -21,13 +21,19 @@ use crate::types::GachaItemType;
 
 const GACHA: ActionReasonType = ActionReasonType::GACHA;
 
+/// A refusal still carries the random, as official: the client echoes it in its next wish.
 pub(crate) fn on_do_gacha(world: &mut World, ctx: &HandlerCtx, req: DoGachaReq) -> DoGachaRsp {
-    do_gacha(world, ctx, &req).unwrap_or_else(|retcode| DoGachaRsp {
-        retcode: retcode.0,
-        gacha_times: req.gacha_times,
-        gacha_type: req.gacha_type,
-        gacha_schedule_id: req.gacha_schedule_id,
-        ..DoGachaRsp::default()
+    do_gacha(world, ctx, &req).unwrap_or_else(|retcode| {
+        let state = world.get::<GachaState>(ctx.player);
+        DoGachaRsp {
+            retcode: retcode.0,
+            new_gacha_random: state.map_or(0, |state| state.random),
+            daily_gacha_times: state.map_or(0, |state| state.daily.times),
+            gacha_times: req.gacha_times,
+            gacha_type: req.gacha_type,
+            gacha_schedule_id: req.gacha_schedule_id,
+            ..DoGachaRsp::default()
+        }
     })
 }
 
@@ -282,14 +288,22 @@ mod tests {
     use crate::testing::*;
 
     fn wish(harness: &mut Harness, times: u32) -> DoGachaRsp {
-        let ctx = harness.ctx();
+        pull(harness, SCHEDULE, 301, times)
+    }
+
+    fn pull(harness: &mut Harness, schedule: u32, gacha_type: u32, times: u32) -> DoGachaRsp {
         let req = DoGachaReq {
             gacha_times: times,
-            gacha_type: 301,
+            gacha_type,
             gacha_random: harness.random(),
-            gacha_schedule_id: SCHEDULE,
+            gacha_schedule_id: schedule,
             ..DoGachaReq::default()
         };
+        send(harness, req)
+    }
+
+    fn send(harness: &mut Harness, req: DoGachaReq) -> DoGachaRsp {
+        let ctx = harness.ctx();
         let rsp = on_do_gacha(&mut harness.world, &ctx, req);
         harness.settle();
         rsp
@@ -326,6 +340,26 @@ mod tests {
         assert_eq!(rsp.retcode, Retcode::GACHA_RANDOM_NOT_MATCH.0);
         assert_eq!(harness.count(FATE), 10);
         assert!(harness.appends().is_empty());
+    }
+
+    #[test]
+    fn a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it() {
+        let mut harness = Harness::new(CHARACTER);
+        harness.give(FATE, 1);
+
+        let refused = wish(&mut harness, 10);
+        let req = DoGachaReq {
+            gacha_times: 1,
+            gacha_type: 301,
+            gacha_random: refused.new_gacha_random,
+            gacha_schedule_id: SCHEDULE,
+            ..DoGachaReq::default()
+        };
+        let next = send(&mut harness, req);
+
+        assert_eq!(refused.retcode, Retcode::GACHA_COST_ITEM_NOT_ENOUGH.0);
+        assert_ne!(refused.new_gacha_random, 0);
+        assert_eq!(next.retcode, 0);
     }
 
     #[test]
