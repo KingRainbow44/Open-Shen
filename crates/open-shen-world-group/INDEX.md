@@ -51,7 +51,8 @@ and the save parts.
   `GroupViewers` counted through 040's `ViewHooks`, and `lua_member`, 045's
   `LuaCallHooks::group_member` (a member's group and config id from `FromGroup`).
 - `src/lib.rs`: Module list, re-exports and `PLUGIN` (`world-group`; its init installs
-  `LuaCallHooks::group_member`).
+  `LuaCallHooks::group_member` and, when world-ability's `Executors` exist, the
+  `ServerLuaTriggerEvent` executor).
 - `src/load.rs`: `GroupLoadConfig`, `GroupLoadHooks` (048's steps after the restore, after a
   suite pick that changes the saved suite and after the suites), `GroupReload`,
   `load_around_anchors`, validity, `load_group` (with official `cleanBin` when the suite pick
