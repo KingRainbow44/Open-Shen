@@ -82,7 +82,12 @@ pub(crate) fn refresh_rewards(world: &mut World, player: Entity) {
     let view = companions.clone();
     companions.pending.retain(|_, event| {
         let row = events.get(event.event_id);
-        row.is_some_and(|row| can_reward(&view, &snapshot, row))
+        let Some(row) = row.filter(|row| can_reward(&view, &snapshot, row)) else {
+            return false;
+        };
+        // Official rebuilds the map, so a moved or replaced suite carries its new guid.
+        event.guid = snapshot.suite_guid(row.suite_id).unwrap_or(0);
+        true
     });
     let rows = events
         .iter()
@@ -328,6 +333,29 @@ mod tests {
         let result = take_reward(&mut harness.world, harness.player, FIRST_EVENT);
 
         assert_eq!(result, Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn a_pending_event_follows_its_suite_to_a_new_guid() {
+        let mut harness = Harness::new();
+        arrange(&mut harness, vec![COMPANION], vec![SUITE]);
+        harness.sent();
+
+        let moved = ArrangementFacts {
+            module: HomeModuleId(FREE_MODULE),
+            scene: SceneId(2001),
+            deployed: vec![COMPANION],
+            suites: vec![(SUITE, SUITE_GUID + 1)],
+        };
+        snapshot::on_arrangement(&mut harness.world, harness.player, moved);
+
+        let pending = companions(&harness.world, harness.player).pending;
+        assert!(pending.values().all(|event| event.guid == SUITE_GUID + 1));
+        let [notify] = harness
+            .sent_of::<HomeAvatarRewardEventNotify>()
+            .try_into()
+            .unwrap();
+        assert_eq!(notify.reward_event.unwrap().guid, SUITE_GUID + 1);
     }
 
     #[test]
