@@ -13,7 +13,7 @@ use open_shen_world_scene::enter::{
     Arrival, Destination, EnterState, Entering, ScenePresence, TransferDest, TransferReason,
     jump_in_place,
 };
-use open_shen_world_scene::events::SceneEnterDone;
+use open_shen_world_scene::events::{SceneEnterDone, TransferFinished};
 use open_shen_world_scene::info::InfoHooks;
 use open_shen_world_scene::kind::SceneKind;
 use open_shen_world_scene::location::{PlayerLocation, SavedPresence};
@@ -31,7 +31,8 @@ pub(super) fn register(r: &mut Registrar) {
     r.init_world(|world, _| {
         world.resource_mut::<InfoHooks>().joined.push(entered);
     });
-    r.on_event(deliver_lines);
+    r.on_event(deliver_lines::<SceneEnterDone>);
+    r.on_event(deliver_lines::<TransferFinished>);
 }
 
 /// Official `setEnterAllowPlayerUid`, plus the arrivals `host_admits` let in.
@@ -83,12 +84,12 @@ pub(super) fn take_pre_entered(world: &mut World, guest: Uid) -> Option<String> 
         .and_then(|mut pre_entered| pre_entered.0.remove(&guest))
 }
 
-/// Enter lines owed as (guest, recipient), held while either is mid-entry.
+/// Enter lines owed as (guest, recipient), held while either is still entering.
 #[derive(Resource, Debug, Default)]
 struct OwedLines(BTreeSet<(Uid, Uid)>);
 
 /// The others' enter lines, sent once the guest's avatar is in their view.
-fn deliver_lines(world: &mut World, _: &SceneEnterDone) {
+fn deliver_lines<E>(world: &mut World, _: &E) {
     let Some(mut owed) = world.remove_resource::<OwedLines>() else {
         return;
     };
@@ -98,7 +99,8 @@ fn deliver_lines(world: &mut World, _: &SceneEnterDone) {
         let (Some(from), Some(player)) = (index.get(guest), index.get(to)) else {
             return false;
         };
-        if mid_entry(world, from) || mid_entry(world, player) {
+        // 7.2 drops the line's toast while the recipient's loading screen is up.
+        if mid_entry(world, from) || world.get::<Entering>(player).is_some() {
             return true;
         }
 
@@ -405,7 +407,7 @@ mod tests {
     use open_shen_proto::game::chat_info::Content;
     use open_shen_proto::game::{
         EnterSceneDoneReq, EnterSceneReadyReq, MpSettingType, PlayerApplyEnterMpReq,
-        PlayerChatNotify, SceneInitFinishReq,
+        PlayerChatNotify, PostEnterSceneReq, SceneInitFinishReq,
     };
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::tunnel::TunnelEvent;
@@ -787,7 +789,7 @@ mod tests {
     }
 
     #[test]
-    fn a_host_jumping_in_place_gets_the_enter_line_after_its_own_enter_done() {
+    fn a_host_jumping_in_place_gets_the_enter_line_after_its_own_post_enter() {
         let (registry, mut world, host) = host_world();
         let guest = arrive(&mut world, &registry, GUEST);
         entered(&mut world, guest);
@@ -797,6 +799,10 @@ mod tests {
         assert_eq!(lines(&testing::sent(&mut world)), []);
 
         world.get_mut::<Entering>(host).unwrap().state = EnterState::Done;
+        deliver_lines(&mut world, &done(HOST));
+        assert_eq!(lines(&testing::sent(&mut world)), []);
+
+        world.entity_mut(host).remove::<Entering>();
         deliver_lines(&mut world, &done(HOST));
 
         let line = hint(&world, GUEST, Hint::EnterWorld);
@@ -921,7 +927,13 @@ mod tests {
         coop.gate(7).send_packet(7, ready.into(), 3);
         coop.gate(7).send_packet(7, init.into(), 4);
         coop.gate(7).send_packet(7, done.into(), 5);
+        assert!(chat_hints(&mut coop).await.is_empty());
 
+        let post = PostEnterSceneReq {
+            enter_scene_token: jump,
+            ..PostEnterSceneReq::default()
+        };
+        coop.gate(7).send_packet(7, post.into(), 6);
         assert_eq!(chat_hints(&mut coop).await, [(7, 1)]);
         coop.shutdown().await;
     }
