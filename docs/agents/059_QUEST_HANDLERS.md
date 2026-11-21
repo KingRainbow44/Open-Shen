@@ -1765,5 +1765,5 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   plugin so the gate passes their quests. Catalog rows above updated. 7.2 data: no accept cond
   uses the three conds (the request quests have no accept rows), `CITY_LEVEL_EQUAL_GREATER`
   appears once in a talk begin cond of 800, `CITY_LEVEL_UP` finishes 46902 and 80013, and the 31
-  Aranara execs sit in 73090 to 73099; `quest-report` still blocks 469, 800 and 73090 on other
-  sub quests' missing accept rows.
+  Aranara execs sit in 73090 to 73099, 73234, 73269, 73283, 73284, 73288, 73324 and 73325;
+  `quest-report` still blocks 469, 800 and 73090 on other sub quests' missing accept rows.
