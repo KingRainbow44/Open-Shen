@@ -14,6 +14,12 @@ and the save parts.
 - `build.rs`: Compiles `proto/` into package `open_shen.world_group` with `InternalBuild`.
 - `proto/save.proto`: Save parts `GroupStateCompBin`, `SceneGroupsCompBin` and
   `ChallengeRecordsCompBin`; pinned by `proto/schema.lock`.
+- `src/ability.rs`: 045's `ServerLuaTriggerEvent` executor (official
+  `handleAbilityLuaTriggerEvent`): `EVENT_LUA_NOTIFY` with the action's `sourceName` on the
+  source's group (`FromGroup`, `OwnerFromGroup`, and `Gadget` types on a gadget with a
+  controller) or the listed groups (`SpecificGroup`); gallery, challenge and play types reach none.
+  - [ ] **In-game:** at group 133301278 (scene 3, near x -1067, z 3990) pick the worktop option
+    and charge the device; the server log shows the group's `ChargePhase01` `LUA_NOTIFY` trigger.
 - `src/api.rs`: `find_group`, `find_active_group` (official `getActiveGroup`),
   `find_or_load_group`, `member`, `spawn_by_config`,
   `refresh_all_monsters` (official `refreshAllMonsterInGroup`: full HP, the first dead suite

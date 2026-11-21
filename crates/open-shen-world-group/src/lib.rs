@@ -22,6 +22,7 @@ pub mod trigger;
 pub mod variable;
 pub mod vm;
 
+mod ability;
 mod packet;
 #[cfg(test)]
 mod testing;
@@ -114,6 +115,7 @@ fn init(world: &mut World, _: &WorldInit) {
     world.insert_resource(WeatherCells(Some(load::weather_cell)));
     world.init_resource::<LuaCallHooks>();
     world.resource_mut::<LuaCallHooks>().group_member = Some(group::lua_member);
+    ability::install(world);
     if !world.contains_resource::<ScriptInputs>() {
         warn!("no ScriptInputs were preset, group scripts never run in this world");
     }
