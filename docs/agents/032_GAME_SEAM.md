@@ -1184,7 +1184,13 @@ Unit tests in `src/open-shen-game/src/seam/`:
   `the_calendar_push_hands_each_schedule_kind_to_its_owner`.
 - `home.rs`: `home_basic_info_takes_level_and_exp_from_home_level`,
   `a_limited_shop_buy_past_the_buy_limit_is_refused_and_charges_nothing`,
-  `a_limited_shop_buy_reports_the_watcher_for_the_buyer`.
+  `a_limited_shop_buy_reports_the_watcher_for_the_buyer` (in `home_world.rs`, with
+  `an_arrangement_update_needs_the_owners_furniture_then_applies` on the 7.2 pack), and in
+  `home.rs` `a_fact_sent_while_the_home_is_unloaded_reaches_the_restored_home`,
+  `the_help_offline_op_applies_once`, `the_furniture_help_kind_is_three`; the named
+  `home_level_changed_reaches_the_owner_in_another_world` and
+  `add_home_exp_without_a_loaded_home_is_dropped` live there too, on the runtime's directory and
+  locator.
 - Integration, `tests/seam.rs`, with the real plugins and no client: asserting world state, not
   packets: `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
   `a_rejected_chest_interaction_charges_nothing`,
@@ -1329,8 +1335,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
 - [ ] Leaf rows (066, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`, each
   behind its feature, as those plans land: 071's match intents and member routes, 074's match
   glue (`check_can_match`, `on_match_formed`, `on_match_refused`), 068's ability cook row.
-- [ ] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
-  routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
+- [x] `home.rs`: tests, then `AddHomeExp`, the `HomeLevelChanged` and `HomeShopRefreshed`
+  routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075 (the handlers in
+  `home_world.rs`; `HomeLimitedShopInfoReq` has no base or 7.2 id, so it is not registered).
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
   counter, after 054.
 - [x] The calendar glue's 063 call: `apply_banner_windows` from the seam's world init, each
@@ -1847,4 +1854,13 @@ None.
   executor, `HomeSceneInitFinishReq` with `notify_after_init`, `HomeBasicInfoNotify`, the comfort
   notify on entry and the arrangement transaction all wait for 033's home hosting; the limited
   shop crossings and their tests are not built.
-
+- [11-21-2026] (13:48:33) Crossing 7 built on `feat/feature-home` (`seam/home_world.rs`):
+  `HomeUpdateArrangementInfoReq` as a transaction (052's `check_update`, which passes
+  `data.scene()` to `validate`, with the owner's furniture, avatars, suites and open state), the
+  module change, the sow transaction, `HomeSceneInitFinishReq` (the owner's reward events, then
+  052's `notify_after_init`), `HomeBasicInfoNotify` and `comfort::info_notify` on entering a home
+  scene and after a room change, and the merchant's goods list and buy (watcher
+  `HOME_LIMITED_SHOP_BUY` for a buy in another's home). 075's first realm, unlocks and friend
+  option for an unloaded home wait in `RuntimeEnv::home_pending` for `apply_pending` after 033's
+  restore; the stand-in `EnterHome` executor is gone. The `FurnitureMakeHelp` offline op handler
+  is registered with feature-home, and the cargo feature `feature-home` implies `world-home`.

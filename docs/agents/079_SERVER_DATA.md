@@ -75,6 +75,8 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
   are built on fixtures and take recovered scripts through `PatternScripts`, keyed by pattern id.
 - [11-21-2026] (04:27:22) The match punish daily recover entry counts force quits of a matched
   play, as official only bans those (071, `feat/feature-match`).
+- [11-21-2026] (13:48:33) The home reward event conditions and wood exchange limit entries
+  (075, `feat/feature-home`).
 
 ## Entries
 
@@ -1124,3 +1126,41 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown. Settled by finding whether the 7.2 client carries the
   `HomeworldGroup_*` json in its assets; if it does, it is client recovery for 052 instead.
 - **Recorded:** `[11-21-2026]` plan 052, `feat/world-home`.
+
+### Home reward event conditions
+
+- **Plans:** `075_FEATURE_HOME.md` (`open-shen-feature-home`, `companion.rs`).
+- **Missing:** `HomeWorldEventExcelConfigData`'s `condition_type1`, `condition_param1`,
+  `condition_type2` and `condition_param2`, which official `HomeAvatar::isEventCanReward` checks
+  before a companion's reward event may appear. Without them every reward event of a deployed
+  companion in its suite appears at once.
+- **Why server-side:** official reads them from its event config (hk4e-sources
+  `isEventCanReward`); neither the 7.2 client's table nor AstaPS-Resource carries the columns.
+- **Packets:**
+  - `HomeAvatarRewardEventNotify` (down, 748): placing a companion in a suite one of its events
+    names, at several friendship levels and trust ranks; which events enter `pending_list`.
+  - `AvatarFetterDataNotify` (down) and `HomeBasicInfoNotify` (down, 27499): the friendship level
+    and trust rank at the time of each recording.
+- **Derivation:** an event that appears only from some friendship level or trust rank gives that
+  condition and its parameter; one recording per event per threshold crossed.
+- **Recoverable:** partial (the condition kinds stay a guess until a threshold is seen).
+- **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
+
+### Home wood exchange limit
+
+- **Plans:** `075_FEATURE_HOME.md` (`open-shen-feature-home`, `wood.rs`).
+- **Missing:** `HomeWorldWoodExcelConfigData`'s `exchange_limit` and the refresh of the exchanged
+  count (official `PlayerHomeComp::refreshWoodExchangeData` with the time offset). Without them
+  the exchange has no limit.
+- **Why server-side:** official `onHomeExchangeWoodReq` reads `exchange_limit` from its wood
+  config; the 7.2 client's table and AstaPS-Resource carry only the wood id and `materialList`.
+- **Packets:**
+  - `GetHomeExchangeWoodInfoRsp` (down, 25452): opening the wood exchange, before and after an
+    exchange and across a day start; `next_refresh_time` per wood (the only 7.2 field).
+  - `HomeExchangeWoodRsp` (down, 5942): exchanging up to and past the limit; the retcode of the
+    refused one.
+- **Derivation:** the count at which the exchange is refused gives `exchange_limit` per wood;
+  `next_refresh_time` across a day start gives the refresh rule. One recording per wood.
+- **Recoverable:** partial (the 7.2 response lost the limit and count fields, so the limit comes
+  from the refusal point only).
+- **Recorded:** `[11-21-2026]` plan 075, `feat/feature-home`.
