@@ -31,7 +31,7 @@ pub struct TowerProgress {
     pub attempt: u32,
     /// Runtime only: this level's buff offers, rolled at its first entry.
     pub offers: Vec<TowerBuffId>,
-    /// Runtime only: official `cur_tower_buff_id`, kept through a retry of the level.
+    /// Runtime only: official `cur_tower_buff_id`, cleared on every entry, a retry included.
     pub level_buff: Option<TowerBuffId>,
 }
 
@@ -151,6 +151,7 @@ pub fn enter_level(
     attempts.0 += 1;
     run.attempt = attempts.0;
     run.state = RunState::InLevel;
+    run.level_buff = None;
     let enter = EnterTowerLevel {
         uid,
         attempt: run.attempt,
@@ -371,6 +372,24 @@ mod tests {
 
         assert_eq!(first.tower_buff_id_list, again.tower_buff_id_list);
         assert_eq!((first_entry.attempt, again_entry.attempt), (1, 2));
+    }
+
+    #[test]
+    fn a_retry_drops_the_pick_and_takes_a_new_one() {
+        let mut harness = Harness::new();
+        harness.choose_teams(FLOOR_1);
+        let player = harness.player;
+        enter_level(&mut harness.world, player, 0).unwrap();
+        select_buff(&mut harness.world, player, LEVEL_BUFF).unwrap();
+
+        let (_, retry) = enter_level(&mut harness.world, player, 0).unwrap();
+        let dropped = run(&harness).level_buff;
+        let picked = select_buff(&mut harness.world, player, FLOOR_BUFF);
+
+        assert_eq!(dropped, None);
+        assert!(!retry.buffs.contains(&LEVEL_BUFF));
+        assert_eq!(picked, Ok(()));
+        assert_eq!(run(&harness).level_buff, Some(FLOOR_BUFF));
     }
 
     #[test]
