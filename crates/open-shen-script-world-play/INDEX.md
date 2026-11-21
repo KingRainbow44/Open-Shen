@@ -14,8 +14,10 @@ bound into the core's `ScriptLib` through `open-shen-script`'s binding API.
   `SetGalleryRevivePoint`, `UpdatePlayerGalleryScore`, `GetGalleryUidList` and
   `GetGalleryTransaction`, each finding its gallery in the frame's scene.
   - [ ] **In-game:** start sub-quest 7221003 (quest 72210) by group 133217160 (scene 3, near
-    x -4739, z -3708); the timed challenge starts and gallery 9001's UI appears, and the
-    challenge's success or failure closes it through `StopGallery`.
+    x -4739, z -3708); the timed challenge starts, the log shows no "start gallery fails"
+    warning (`StartGallery(9001)` answered 0), and the challenge's success or failure stops
+    gallery 9001 with no "stop gallery fails" warning. Its distance marker stays unset until
+    `SetHandballGalleryBallPosAndRot` and a handball kind exist.
 - `src/lib.rs`: `PLUGIN` (`script-world-play`), the installer pushed into 046's `VmInstallers`
   after the core's.
 - `src/seal.rs`: `StartSealBattle` on a seal gadget of the frame's own group, the table read as

@@ -121,7 +121,7 @@ provider, `open-shen-world-group` (safe, as 022's `script-<provider>` needs `wor
 | `open-shen-script-world-play` | `open-shen-world-play` (051) | `gallery.rs`, `seal.rs` |
 | `open-shen-script-world-home` | `open-shen-world-home` (052) | `home.rs` |
 | `open-shen-script-player-quest` | `open-shen-player-quest` (058, 060) | `quest.rs`; `ActiveGadgetItemGiving` waits on 060's gadget givings |
-| `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs`; `owner.rs`: city, offering, aranara |
+| `open-shen-script-feature-exploration` | `open-shen-feature-exploration` (069) | `blossom.rs` (chest to come); `owner.rs`: city, offering, aranara; hunting clue calls to come |
 | `open-shen-script-feature-activity` | `open-shen-feature-activity` (062) | `activity.rs`: the framework's schedule and open state functions |
 | `open-shen-script-feature-widget` | `open-shen-feature-widget` (072) | `widget.rs`: `IsWidgetEquipped`, `SetWidgetClientDetectorCoolDown` |
 
@@ -1643,9 +1643,13 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
 
 - A stage table entry that is not an unsigned integer is -1, as official
   `getTableValueAsVector<unsigned int>`. `progress_type` goes through 051's `ScoreType::from_code`.
-- `UpdatePlayerGalleryScore` hands the kind every string key with an integer value as 051's
+- `UpdatePlayerGalleryScore` hands the kind every string key with a whole number value (an
+  integer, or a float with no fraction, as official `getTableValue<unsigned int>`) as 051's
   `ScoreUpdate`; other entries are skipped (agent: the kinds read the keys they know, official
   `getTableValue` per key). A kind without a score update, or a gallery not started, is -1.
+  Official also passes `context.uid` to the kind's `updatePlayerScore`; 051's `ScoreUpdate` has
+  no uid, an open 051 task for the first kind that reads it (the luminance stone reads `uid` from
+  the table).
 - `StartSealBattle`: the gadget is a member of the frame's own group (official
   `Group::findEntityByConfigId<Gadget>`), the starter the frame's `uid` (official
   `findOnlinePlayer(context.uid)`, so no uid is -1). Official `SealBattleBase::createBattle`:
@@ -1668,12 +1672,15 @@ the frame's scene (official `SceneGalleryComp::findGallery` on the context's sce
   `a_stage_table_with_a_non_integer_entry_is_minus_one`,
   `gallery_uid_list_and_transaction_read_the_running_gallery`,
   `set_gallery_revive_point_needs_a_point_of_the_loaded_group`,
-  `update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores`;
+  `update_player_gallery_score_reaches_the_kind_and_refuses_a_kind_without_scores`,
+  `update_player_gallery_score_takes_whole_floats_as_integers`;
   `start_seal_battle_starts_a_kill_monster_battle_on_the_own_groups_seal`,
   `start_seal_battle_reads_a_missing_battle_type_as_keep_alive`,
   `start_seal_battle_refuses_a_missing_field_a_non_seal_and_no_uid`.
 - In-game, on the files' entries in the crate's `INDEX.md`: the seal of group 133001106 (scene 3)
-  and gallery 9001 of group 133217160 (scene 3, quest 72210).
+  and gallery 9001 of group 133217160 (scene 3, quest 72210): its `StartGallery` and
+  `StopGallery` answer 0. Gallery 9001 is a handball target distance marker, which stays unset
+  until `SetHandballGalleryBallPosAndRot` and a handball kind exist.
 
 ### M8 exploration bindings (`open-shen-script-feature-exploration`, `blossom.rs`, `owner.rs`)
 
@@ -1720,10 +1727,16 @@ Owner records (`owner.rs`):
   never loaded, and 0 is no group (official passes the id on unchanged). The event goes to that
   group with `param1` the type, `param2` the number collected and `uid` the frame's uid, raised
   whether or not anything changed, as official.
-- Official logs an invalid collection type or state and carries on; so do these.
-- Catalogue: `GetHostCityLevel` and `GetOfferingLevel` move from `stub only` to this crate.
-- Tests (`blossom.rs` and `owner.rs`, through Lua on a world from the real plugins, a camp of
-  group 7 set on the owner's `Blossoms`):
+- Official logs an invalid collection type or state and carries on; so do these, with a
+  throttled `warn!` (a type is invalid here when no row has it, a state when past `FINISHED`).
+- Catalogue: `GetHostCityLevel` and `GetOfferingLevel` move from `stub only` to this crate, and
+  `GetHuntingMonsterExtraSuiteIndexVec` names it too, for the open hunting task below. The
+  `OrZero` getters (`GetBlossomScheduleStateByGroupId`, `GetBlossomRefreshTypeByGroupId`,
+  `GetOfferingLevel`, and `GetGalleryProgressScore` of the play crate) fall back to 0,
+  official's failure value, when their crate is not compiled in.
+- Tests (`blossom.rs` and `owner.rs`, through Lua on a world from the real plugins, the owner
+  entered into the scene and viewing group 7, a camp of group 7 set on the owner's `Blossoms`;
+  the schedule notify is asserted to reach the owner):
   `blossom_reads_answer_the_owners_camp_and_0_for_a_group_without_one`,
   `set_blossom_schedule_state_sets_the_camp_and_sends_the_schedule`,
   `add_blossom_schedule_progress_raises_progress_finish_at_the_total`,
@@ -2626,3 +2639,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   exploration crate for `GetHostCityLevel` and `GetOfferingLevel`. Agent picks: the score update
   table keeps string keys with integer values; energy charge seals reach 051's refusal. 062 is
   not on main, so no activity function is bound.
+- [11-21-2026] (11:57:37) Review fixes on `feat/script-world-play-exploration`: the four
+  `OrZero` getters' catalogue fallback is 0, as official; `GetHuntingMonsterExtraSuiteIndexVec`
+  names the exploration crate; `UpdatePlayerGalleryScore` takes whole floats; the Aranara calls
+  `warn!` (throttled) on an invalid type or state; the blossom schedule test enters the owner
+  into the scene and asserts the notify reaches it. The dropped `context.uid` of the score update
+  is an open 051 task; the gallery 9001 in-game check names only what is bound.

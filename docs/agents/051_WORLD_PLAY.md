@@ -650,6 +650,8 @@ In-game checks, on the entries in `crates/open-shen-world-play/INDEX.md`:
 - [x] Stage B kinds with 050 (milestone 7): `LUMINANCE_STONE_CHALLENGE`.
 - [ ] Stage B `MIST_TRIAL` and `EFFIGY_CHALLENGE_V2`, with 062's activity state and excels.
 - [ ] `multistage/mod.rs` base and `MultistageEnded` (milestone 7, for dungeon pass conditions).
+- [ ] `ScoreUpdate` carries the caller's uid, as official passes `context.uid` to the kind's
+  `updatePlayerScore`, once a kind reads it (the luminance stone reads `uid` from the table).
 
 - [x] `INDEX.md` with in-game items; full gate.
 
