@@ -21,6 +21,7 @@ feature-tower = ["dep:open-shen-feature-tower"]
 feature-widget = ["dep:open-shen-feature-widget"]
 script-player-quest = ["world-group", "player-quest", "dep:open-shen-script-player-quest"]
 script-world-ability = ["world-group", "world-ability", "dep:open-shen-script-world-ability"]
+script-world-dungeon = ["world-group", "world-dungeon", "dep:open-shen-script-world-dungeon"]
 script-world-gadget = ["world-group", "world-gadget", "dep:open-shen-script-world-gadget"]
 
 [dependencies]
@@ -47,6 +48,7 @@ open-shen-resources = { workspace = true }
 open-shen-script = { workspace = true }
 open-shen-script-player-quest = { workspace = true, optional = true }
 open-shen-script-world-ability = { workspace = true, optional = true }
+open-shen-script-world-dungeon = { workspace = true, optional = true }
 open-shen-script-world-gadget = { workspace = true, optional = true }
 open-shen-transport = { workspace = true }
 open-shen-types = { workspace = true }
