@@ -3,13 +3,16 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::PlayerQuitFromHomeNotify;
+use open_shen_proto::game::other_player_enter_home_notify::Reason;
 use open_shen_proto::game::player_quit_from_home_notify::QuitReason;
+use open_shen_proto::game::{OtherPlayerEnterHomeNotify, PlayerQuitFromHomeNotify};
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_scene::events::EnteredScene;
+use open_shen_world_scene::kind::SceneKind;
 
 use crate::edit::{EditMode, EditState};
 use crate::error::HomeError;
-use crate::events::HomeVisitorKicked;
+use crate::events::{HomeVisitorEntered, HomeVisitorKicked, HomeVisitorLeft};
 use crate::root::{HomeOwnerCard, home_root};
 use crate::scenes::LiveScenes;
 
@@ -144,6 +147,77 @@ pub fn on_owner_leave(world: &mut World, nickname: Option<String>) {
     }
 }
 
+/// On a visitor whose arrival the owner has been told about.
+#[derive(Component)]
+pub(crate) struct Announced;
+
+/// A visitor's first home scene, not each move between the exterior and the room.
+pub(crate) fn on_entered_scene(world: &mut World, entered: &EnteredScene) {
+    let home_scene = matches!(entered.kind, SceneKind::HomeWorld | SceneKind::HomeRoom);
+    let owner = world.resource::<WorldOwner>().uid;
+    if home_root(world).is_none() || !home_scene || entered.uid == owner {
+        return;
+    }
+    let Some(player) = world.resource::<PlayerIndex>().get(entered.uid) else {
+        return;
+    };
+    if world.get::<Announced>(player).is_some() {
+        return;
+    }
+
+    world.entity_mut(player).insert(Announced);
+    emit(
+        world,
+        HomeVisitorEntered {
+            owner,
+            uid: entered.uid,
+        },
+    );
+    tell_owner(world, player, Reason::ENTER);
+}
+
+/// `PlayerPhase::Leaving`: official `HomeWorld::playerLeave`.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    if home_root(world).is_none() {
+        return;
+    }
+    let owner = world.resource::<WorldOwner>().uid;
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    if uid == owner {
+        let nickname = world
+            .get::<PlayerCard>(player)
+            .map(|card| card.0.nickname.clone());
+        on_owner_leave(world, nickname);
+        return;
+    }
+    if world.get::<Announced>(player).is_none() {
+        return;
+    }
+
+    emit(world, HomeVisitorLeft { owner, uid });
+    tell_owner(world, player, Reason::LEAVE);
+}
+
+/// Official sends this to the owner wherever they are; from here only an owner present hears it.
+fn tell_owner(world: &mut World, player: Entity, reason: Reason) {
+    let owner = world.resource::<WorldOwner>().uid;
+    if world.resource::<PlayerIndex>().get(owner).is_none() {
+        return;
+    }
+    let nickname = world
+        .get::<PlayerCard>(player)
+        .map(|card| card.0.nickname.clone())
+        .unwrap_or_default();
+    let notify = OtherPlayerEnterHomeNotify {
+        nickname,
+        reason,
+        ..OtherPlayerEnterHomeNotify::default()
+    };
+    send(world, Recipient::Player(owner), notify);
+}
+
 fn home_gallery_running(world: &World) -> bool {
     let Some(live) = home_root(world).and_then(|root| world.get::<LiveScenes>(root)) else {
         return false;
@@ -162,8 +236,10 @@ fn quit_notify(reason: QuitReason) -> PlayerQuitFromHomeNotify {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_proto::game::OnlinePlayerInfo;
+
     use super::*;
-    use crate::testing::{GUEST, OWNER, world};
+    use crate::testing::{EXTERIOR, GUEST, OWNER, drain_events, world};
 
     fn uids(list: &[u32]) -> BTreeSet<Uid> {
         list.iter().map(|uid| Uid(*uid)).collect()
@@ -171,6 +247,26 @@ mod tests {
 
     fn enter(world: &mut World, uid: u32) {
         spawn_player(world, Uid(uid)).unwrap();
+    }
+
+    fn named(world: &mut World, uid: Uid, nickname: &str) -> Entity {
+        let player = spawn_player(world, uid).unwrap();
+        let card = OnlinePlayerInfo {
+            uid: uid.0,
+            nickname: nickname.to_owned(),
+            ..OnlinePlayerInfo::default()
+        };
+        world.entity_mut(player).insert(PlayerCard(card));
+        player
+    }
+
+    fn entered(uid: Uid, kind: SceneKind) -> EnteredScene {
+        EnteredScene {
+            uid,
+            scene_id: EXTERIOR,
+            kind,
+            owner_uid: OWNER,
+        }
     }
 
     #[test]
@@ -301,18 +397,70 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_leaving_ends_edit_mode_and_saves() {
+    fn the_owner_leaving_ends_edit_mode_and_refreshes_the_card() {
         let mut world = world();
-        enter(&mut world, 1);
+        let owner = named(&mut world, OWNER, "Traveler");
         let root = home_root(&world).unwrap();
         world.get_mut::<EditState>(root).unwrap().mode = EditMode::Editing;
 
-        on_owner_leave(&mut world, Some("Traveler".to_owned()));
+        on_leaving(&mut world, owner);
 
         assert_eq!(world.get::<EditState>(root).unwrap().mode, EditMode::Normal);
         assert_eq!(
             world.get::<HomeOwnerCard>(root).unwrap().nickname,
             "Traveler"
+        );
+        assert!(drain_events::<HomeVisitorLeft>(&mut world).is_empty());
+    }
+
+    #[test]
+    fn a_visitors_first_home_scene_is_announced_to_the_owner_once() {
+        let mut world = world();
+        named(&mut world, OWNER, "Traveler");
+        named(&mut world, GUEST, "Friend");
+
+        on_entered_scene(&mut world, &entered(GUEST, SceneKind::HomeWorld));
+        on_entered_scene(&mut world, &entered(GUEST, SceneKind::HomeRoom));
+        on_entered_scene(&mut world, &entered(OWNER, SceneKind::HomeWorld));
+
+        let sent = world.resource_mut::<Outbox>().take();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, Recipient::Player(OWNER));
+        let notify = OtherPlayerEnterHomeNotify::try_from(sent[0].packet.clone()).unwrap();
+        assert_eq!(
+            (notify.nickname.as_str(), notify.reason),
+            ("Friend", Reason::ENTER)
+        );
+        let events = drain_events::<HomeVisitorEntered>(&mut world);
+        assert_eq!(
+            events,
+            [HomeVisitorEntered {
+                owner: OWNER,
+                uid: GUEST
+            }]
+        );
+    }
+
+    #[test]
+    fn a_visitor_leaving_the_home_is_announced_to_the_owner() {
+        let mut world = world();
+        named(&mut world, OWNER, "Traveler");
+        let guest = named(&mut world, GUEST, "Friend");
+        on_entered_scene(&mut world, &entered(GUEST, SceneKind::HomeWorld));
+        world.resource_mut::<Outbox>().take();
+
+        on_leaving(&mut world, guest);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        let notify = OtherPlayerEnterHomeNotify::try_from(sent[0].packet.clone()).unwrap();
+        assert_eq!(notify.reason, Reason::LEAVE);
+        let events = drain_events::<HomeVisitorLeft>(&mut world);
+        assert_eq!(
+            events,
+            [HomeVisitorLeft {
+                owner: OWNER,
+                uid: GUEST
+            }]
         );
     }
 }
