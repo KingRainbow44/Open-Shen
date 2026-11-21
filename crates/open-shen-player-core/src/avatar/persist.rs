@@ -4,12 +4,12 @@ use open_shen_types::{AvatarId, Guid, QuestId, SkillDepotId, SkillId, UnixMillis
 use tracing::warn;
 
 use super::{
-    AvatarCore, AvatarDepots, AvatarFashion, ChooseAvatar, CostumeId, DepotState, ProudSkillId,
-    TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId, Wardrobe,
-    WeaponSkinId,
+    AvatarCore, AvatarDepots, AvatarFashion, AvatarFetter, ChooseAvatar, CostumeId, DepotState,
+    ProudSkillId, TakenPromoteRewards, TalentId, TraceEffectId, TrialAvatar, TrialGrant, TrialId,
+    Wardrobe, WeaponSkinId,
 };
 use crate::equip::EquipSlot;
-use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, TrialAvatarBin};
+use crate::proto::{AvatarBin, AvatarCompBin, DepotBin, FetterBin, TrialAvatarBin};
 
 pub const AVATARS: PersistEntry = PersistEntry {
     tag: "player-core/avatars",
@@ -30,6 +30,7 @@ fn changed(cx: &DirtyCx) -> bool {
         || changed_on_root::<ChooseAvatar>(cx)
         || changed_on_objects::<TrialAvatar>(cx)
         || changed_on_objects::<TakenPromoteRewards>(cx)
+        || changed_on_objects::<AvatarFetter>(cx)
 }
 
 fn save(cx: &SaveCx, out: &mut Vec<u8>) -> Result<(), PartError> {
@@ -108,6 +109,14 @@ fn load(cx: &mut LoadCx, bytes: &[u8]) -> Result<(), PartError> {
         };
         if fashion != AvatarFashion::default() {
             cx.world().entity_mut(entity).insert(fashion);
+        }
+        if let Some(fetter) = avatar.fetter {
+            let fetter = AvatarFetter {
+                level: fetter.level,
+                exp: fetter.exp,
+                rewarded: fetter.rewarded_levels.into_iter().collect(),
+            };
+            cx.world().entity_mut(entity).insert(fetter);
         }
         if !avatar.taken_promote_rewards.is_empty() {
             let taken = TakenPromoteRewards(avatar.taken_promote_rewards.into_iter().collect());
@@ -257,6 +266,12 @@ fn avatar_to_bin(cx: &SaveCx, guid: Guid, object: EntityRef) -> Option<AvatarBin
         weapon_skin_id: fashion
             .and_then(|fashion| fashion.weapon_skin)
             .map_or(0, |skin| skin.0),
+        fetter: object.get::<AvatarFetter>().map(|fetter| FetterBin {
+            level: fetter.level,
+            exp: fetter.exp,
+            rewarded_levels: fetter.rewarded.iter().copied().collect(),
+            ..Default::default()
+        }),
         taken_promote_rewards: object
             .get::<TakenPromoteRewards>()
             .map(|taken| taken.0.iter().copied().collect())

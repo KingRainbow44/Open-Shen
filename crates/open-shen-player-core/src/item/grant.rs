@@ -606,8 +606,14 @@ fn apply(
             });
         }
         AppliedVirtual::FetterExp => {
-            warn!("{count} fetter exp lost: nothing applies it yet");
-            report.lost.push(ItemCount { item, count });
+            avatar::fetter::add_team_exp(world, player, count);
+            report.obtained.push(ObtainedItem {
+                item_id: item,
+                count,
+                guid: None,
+                new: false,
+                by_overflow_transform: false,
+            });
         }
     }
 }
@@ -1237,12 +1243,30 @@ mod tests {
     }
 
     #[test]
-    fn fetter_exp_with_no_executor_yet_is_lost_not_stored() {
+    fn fetter_exp_goes_to_the_active_team_and_is_not_stored() {
         let mut harness = Harness::spawned();
-        let list = [(ItemId(105), 30)];
+        let player = harness.player;
+        set_born_data(&mut harness.world, player, AETHER, "Aether").unwrap();
+        let reason = ActionReasonType::ADD_AVATAR;
+        obtain(
+            &mut harness.world,
+            player,
+            OTHER_AVATAR,
+            reason,
+            AddNotify::Skip,
+        );
+        let other = by_id(&harness.world, player, OTHER_AVATAR).unwrap();
+        let guid = harness.world.get::<ObjectGuid>(other).unwrap().0;
+        crate::team::append_to_current(&mut harness.world, player, guid);
+
+        let list = [(ItemId(105), 1200)];
         let report = give(&mut harness, &list);
-        assert!(report.obtained.is_empty());
-        assert_eq!(report.lost, items(&list));
+
+        assert_eq!(obtained(&report), list);
+        assert!(report.lost.is_empty());
+        assert_eq!(count(&harness.world, player, ItemId(105)), 0);
+        let fetter = harness.world.get::<avatar::AvatarFetter>(other).unwrap();
+        assert_eq!((fetter.level, fetter.exp), (2, 200));
     }
 
     #[test]

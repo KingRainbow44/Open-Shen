@@ -22,6 +22,16 @@ the avatar save part and the avatar login notifies.
   - [ ] **In-game:** obtain a costume item (340000, Barbara's) by command, open Barbara's outfit
     page and wear it; the model changes in the menu and on the field, a co-op partner sees it,
     and it is still worn after a relog. Wear the default outfit again; the model changes back.
+- `fetter.rs`: Friendship: `AvatarFetter` (formal avatars, level 1 from obtain or `Spawned`),
+  `walk_exp` and `add_exp` (official `addExpNumber`, the exp dropped at the top level),
+  `add_team_exp` (the active team but the travelers, one `AvatarFetterDataNotify`), the
+  `AvatarInfo.fetter_info` entry list from the five fetter files (official
+  `checkRefreshFettersInVec` states and 1-based cond indices), `take_level_reward` with the
+  `AvatarFetterLevelRewardReq` handler (official `getFetterLevelReward`).
+  - [ ] **In-game:** give an avatar in the team friendship exp (item 105) by command up to level
+    10, open its friendship page and claim the reward; the level and voice lines update, the
+    name card is unlocked and shows in the name card list, and the reward shows as claimed after
+    a relog.
 - `force.rs`: `ForceParams` (`CONST_VALUE_AVATAR_COMBAT_FORCE_PARAM`'s nine ratios),
   `combat_force` (official `calcAvatarCombatForce` over every prop source, ability included),
   `comparison_factor` (official `calcCombatForceComparisonFactor`), the weight `trial.rs` compares.

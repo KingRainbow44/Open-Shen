@@ -9,7 +9,7 @@ use open_shen_types::{AvatarId, Guid, ItemCount, ItemId};
 use tracing::{error, warn};
 
 use super::level::raise_to_level;
-use super::{AvatarCore, AvatarDepots, Roster, avatar_info, by_id, info, props};
+use super::{AvatarCore, AvatarDepots, AvatarFetter, Roster, avatar_info, by_id, info, props};
 use crate::basic::guid::next_guid;
 use crate::basic::profile;
 use crate::event::{PlayerEventKind, emit_player};
@@ -94,6 +94,7 @@ fn obtain_by_card(
             born,
         },
         depots,
+        AvatarFetter::default(),
     ));
     // Official `addFormalAvatar` fails without its initial weapon.
     let Some(weapon) = grant_initial_weapon(world, player, row.initial_weapon) else {

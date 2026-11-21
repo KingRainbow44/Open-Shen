@@ -24,7 +24,7 @@ enum AvatarProp {
 
 /// The glider every avatar starts with; owned by every player.
 const DEFAULT_FLYCLOAK: u32 = 140_001;
-/// Friendship of a new avatar, until friendship exp exists.
+/// What an avatar without friendship, a trial one, shows.
 const FIRST_FETTER_LEVEL: u32 = 1;
 
 /// Set by the game seam, so player-core carries world-owned fields without naming world crates.
@@ -106,10 +106,10 @@ pub fn avatar_info(world: &World, avatar: Entity) -> Option<AvatarInfo> {
             .filter_map(|item| world.get::<ObjectGuid>(item))
             .map(|guid| guid.0.0)
             .collect(),
-        fetter_info: Some(AvatarFetterInfo {
+        fetter_info: super::fetter::fetter_info(world, avatar).or(Some(AvatarFetterInfo {
             exp_level: FIRST_FETTER_LEVEL,
             ..Default::default()
-        }),
+        })),
         avatar_type: avatar_type(world, avatar).0 as u32,
         trial_avatar_info: super::trial::trial_info(world, avatar),
         wearing_flycloak_id: DEFAULT_FLYCLOAK,

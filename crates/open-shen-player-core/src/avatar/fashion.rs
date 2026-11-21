@@ -39,6 +39,7 @@ pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> 
         };
         send(world, Recipient::Player(uid), notify);
     }
+
     true
 }
 
@@ -67,6 +68,7 @@ fn own_costume(world: &mut World, player: Entity, costume: CostumeId) -> bool {
 
     let by_costume = ProfilePictureUnlockType::ByCostume;
     profile::unlock_pictures(world, player, by_costume, costume.0);
+
     true
 }
 

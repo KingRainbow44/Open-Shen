@@ -2,6 +2,7 @@
 
 mod depot;
 mod fashion;
+pub mod fetter;
 pub mod force;
 mod info;
 mod level;
@@ -22,6 +23,7 @@ use tracing::warn;
 pub use depot::{DepotPlan, change_element, check_change_element_to};
 pub use fashion::{CostumeId, CostumePlan, change_costume, check_change_costume, unlock_costume};
 pub(crate) use fashion::{owned_costumes, worn_costume};
+pub use fetter::AvatarFetter;
 pub use info::{WorldAvatarView, avatar_data_notify, avatar_info, level_prop_pair, notify_all};
 pub(crate) use info::{scene_relic, scene_weapon, write_scene_info};
 pub use level::{
@@ -146,6 +148,7 @@ pub(crate) fn register(registrar: &mut Registrar) {
     registrar.on_request(skill::on_avatar_skill_upgrade);
     registrar.on_request(skill::on_unlock_avatar_talent);
     registrar.on_request(fashion::on_avatar_change_costume);
+    registrar.on_request(fetter::on_avatar_fetter_level_reward);
     registrar.on_request(skin::on_avatar_change_trace_effect);
     registrar.on_request(skin::on_avatar_change_weapon_skin);
     registrar.react(|schedule| {
@@ -170,6 +173,9 @@ fn on_spawned(world: &mut World, player: Entity) {
             continue;
         }
         roster.0.insert(avatar_id, avatar);
+        if world.get::<AvatarFetter>(avatar).is_none() {
+            world.entity_mut(avatar).insert(AvatarFetter::default());
+        }
         open_depots(world, avatar, data.avatar());
         props::rebuild_base(world, avatar);
         props::rebuild_equip(world, avatar);
