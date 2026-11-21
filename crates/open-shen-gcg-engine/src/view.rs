@@ -166,8 +166,9 @@ fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
 mod tests {
     use super::*;
     use crate::catalog::CardCatalog;
+    use crate::ops::Operation;
     use crate::output::ActionKind;
-    use crate::testing::{in_main, setup, started};
+    use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started};
 
     #[test]
     fn opponent_hand_cards_render_with_id_zero() {
@@ -241,6 +242,46 @@ mod tests {
         assert!(view.fields[1].dice.is_empty());
         assert_eq!(view.fields[1].dice_count, 8);
         assert_eq!(view.fields[0].dice.len(), 8);
+    }
+
+    #[test]
+    fn a_played_card_shows_its_id_to_the_opponent() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        give_omni(&mut duel, Controller::A, 8);
+        let support = duel.add_card(TestCatalog::SUPPORT, Controller::A, Zone::Hand);
+        duel.fields[0].hand.push(support);
+        let event = duel.field(Controller::A).hand[0];
+
+        let mut packs = Vec::new();
+        for card in [support, event] {
+            let play = Operation::PlayCard {
+                card,
+                dice: vec![0],
+                targets: Vec::new(),
+                replace: None,
+            };
+            packs.extend(duel.apply(&catalog, Controller::A, play, T0).unwrap());
+        }
+
+        let seen: Vec<CardSnapshot> = packs
+            .iter()
+            .flat_map(|pack| duel.render(pack, Controller::B).msgs)
+            .filter_map(|msg| match msg {
+                Msg::CardUpdate { card } => Some(card),
+                _ => None,
+            })
+            .collect();
+        let shown = |guid: CardGuid| seen.iter().find(|card| card.guid == guid).cloned();
+        assert_eq!(
+            shown(support).map(|card| card.id),
+            Some(TestCatalog::SUPPORT)
+        );
+        assert_eq!(shown(support).map(|card| card.zone), Some(Zone::Assist));
+        assert_eq!(
+            shown(event).map(|card| card.id),
+            Some(duel.cards[&event].id)
+        );
     }
 
     #[test]

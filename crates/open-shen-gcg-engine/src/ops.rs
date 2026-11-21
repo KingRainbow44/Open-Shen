@@ -467,6 +467,7 @@ impl Duel {
         }
     }
 
+    /// Ends with a `CardUpdate`: the opponent only ever saw the card as a back.
     fn place(&mut self, who: Controller, card: CardGuid, placement: Placement) {
         match placement {
             Placement::Event => {
@@ -510,6 +511,9 @@ impl Duel {
                 });
             }
         }
+
+        let card = self.snapshot(card);
+        self.emit(Msg::CardUpdate { card });
     }
 
     fn move_from_hand(&mut self, who: Controller, card: CardGuid, to: Zone) {
