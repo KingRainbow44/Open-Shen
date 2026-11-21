@@ -71,7 +71,7 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
     }
 
     let days = u64::from(row.days) * DAY_MS;
-    let card = match running {
+    let renewed = match running {
         Some(card) => Card {
             expire: UnixMillis(card.expire.0.saturating_add(days)),
             ..card
@@ -81,8 +81,13 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
             last_reward: UnixMillis(0),
         },
     };
-    state.cards.insert(config_id, card);
+    state.cards.insert(config_id, renewed);
     world.entity_mut(player).insert(state);
+    card_daily_reward(world, player);
+
+    let rewarded = world.get::<Recharge>(player);
+    let card = rewarded.and_then(|state| state.cards.get(&config_id).copied());
+    let card = card.unwrap_or(renewed);
     let notify = OrderFinishNotify {
         product_id: data
             .shop()
@@ -93,7 +98,6 @@ fn grant_card(world: &mut World, player: Entity, config_id: u32) -> Result<(), R
         ..OrderFinishNotify::default()
     };
     send_to(world, player, notify);
-    card_daily_reward(world, player);
     save(world, player);
     Ok(())
 }
@@ -246,6 +250,7 @@ pub(crate) fn card_products(world: &World, player: Entity) -> Vec<ShopCardProduc
 #[cfg(test)]
 mod tests {
     use open_shen_player_core::event::emit_player;
+    use open_shen_proto::Packet;
     use open_shen_proto::game::RechargeReq;
 
     use super::*;
@@ -298,9 +303,19 @@ mod tests {
 
         assert_eq!(harness.count(PRIMOGEM), 90);
         assert_eq!(card(&harness).expire, at("2026-12-18 12:00:00"));
-        let finish = harness.sent_of::<OrderFinishNotify>();
-        assert_eq!(finish[0].product_id, CARD_PRODUCT);
-        assert_eq!(finish[0].card_product_remain_days, 30);
+        let sent = harness.sent();
+        let reward = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::CardProductRewardNotify(_)));
+        let finish = sent
+            .iter()
+            .position(|packet| matches!(packet, Packet::OrderFinishNotify(_)));
+        assert!(reward.is_some() && reward < finish);
+        let Some(Packet::OrderFinishNotify(finish)) = finish.map(|at| &sent[at]) else {
+            panic!("an order finish notify expected");
+        };
+        assert_eq!(finish.product_id, CARD_PRODUCT);
+        assert_eq!(finish.card_product_remain_days, 29);
     }
 
     #[test]
