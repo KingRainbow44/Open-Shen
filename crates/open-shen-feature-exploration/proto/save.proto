@@ -119,3 +119,26 @@ message TribeBin {
   repeated uint32 taken_explore_rewards = 5;
   repeated uint32 taken_parent_quests = 6;
 }
+
+// The `feature-exploration/hunting` part, official `PlayerHuntingCompBin`; a chase is not saved.
+message HuntingCompBin {
+  repeated HuntingOfferBin offers = 1;
+  repeated HuntingPairBin week_finished = 2;
+  uint32 last_refresh_time = 3;
+  repeated uint32 week_refresh_ids = 4;
+  repeated uint32 week_monster_ids = 5;
+  bool is_new_hunting = 6;
+}
+
+message HuntingPairBin {
+  uint32 refresh_id = 1;
+  uint32 monster_config_id = 2;
+}
+
+// `difficulty` is the 3.4 code; `state` is the client's `HuntingOfferState`.
+message HuntingOfferBin {
+  HuntingPairBin pair = 1;
+  uint32 city_id = 2;
+  uint32 difficulty = 3;
+  uint32 state = 4;
+}

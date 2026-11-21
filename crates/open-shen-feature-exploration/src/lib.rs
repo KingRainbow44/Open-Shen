@@ -7,6 +7,7 @@ mod daily;
 pub mod events;
 pub mod explore;
 pub mod groups;
+pub mod hunting;
 pub mod investigation;
 pub mod offering;
 mod open_state;
@@ -34,7 +35,7 @@ const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CityId(pub u32);
 
 pub const PLUGIN: Plugin = Plugin {
@@ -53,6 +54,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::REPUTATION);
     r.persist(persist::INVESTIGATION);
     r.persist(persist::TRIBAL);
+    r.persist(persist::HUNTING);
     r.init_world(|world, _| {
         conds::register(world);
         tribal::warn_unresolved(world);
@@ -63,10 +65,13 @@ fn build(r: &mut Registrar) {
     r.on_player(PlayerPhase::Login, reputation::on_login);
     r.on_player(PlayerPhase::Login, investigation::on_login);
     r.on_player(PlayerPhase::Login, tribal::on_login);
+    r.on_player(PlayerPhase::Login, hunting::on_login);
+    r.on_player(PlayerPhase::Leaving, hunting::on_leaving);
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<PlayerEvent>(tribal::on_player_event);
     r.on_event::<PlayerEvent>(reputation::on_player_event);
+    r.on_event::<PlayerEvent>(hunting::on_player_event);
     r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
@@ -86,6 +91,10 @@ fn build(r: &mut Registrar) {
     r.on_request(reputation::on_take_parent_quest_reward);
     r.on_request(request::on_accept);
     r.on_request(request::on_cancel);
+    r.on_request(hunting::on_get_offer);
+    r.on_request(hunting::on_take_offer);
+    r.on_request(hunting::on_get_reward);
+    r.on_request(hunting::on_give_up);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);

@@ -47,6 +47,21 @@ message CityReputationRequestBin
   field 3 is_taken_reward bool implicit
 message ExploreCompBin
   field 1 areas AreaBin repeated
+message HuntingCompBin
+  field 1 offers HuntingOfferBin repeated
+  field 2 week_finished HuntingPairBin repeated
+  field 3 last_refresh_time uint32 implicit
+  field 4 week_refresh_ids uint32 repeated
+  field 5 week_monster_ids uint32 repeated
+  field 6 is_new_hunting bool implicit
+message HuntingOfferBin
+  field 1 pair HuntingPairBin implicit
+  field 2 city_id uint32 implicit
+  field 3 difficulty uint32 implicit
+  field 4 state uint32 implicit
+message HuntingPairBin
+  field 1 refresh_id uint32 implicit
+  field 2 monster_config_id uint32 implicit
 message InvestigationBin
   field 1 id uint32 implicit
   field 2 progress uint32 implicit

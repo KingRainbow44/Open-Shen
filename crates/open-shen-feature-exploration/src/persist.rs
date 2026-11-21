@@ -4,19 +4,21 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
+use open_shen_resources::HuntingDifficulty;
 use open_shen_types::{MainQuestId, QuestId};
 
 use crate::CityId;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
+use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
     CitiesCompBin, CityBin, CityReputationBin, CityReputationRequestBin, ExploreCompBin,
-    InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
-    TribeBin, TribesCompBin,
+    HuntingCompBin, HuntingOfferBin, HuntingPairBin, InvestigationBin, InvestigationCompBin,
+    OfferingBin, OfferingsCompBin, ReputationCompBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -153,6 +155,25 @@ pub const TRIBAL: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = tribes_from_bin(TribesCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const HUNTING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/hunting",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<Hunting>(cx),
+    save: |cx, out| {
+        let hunting = cx.root().get::<Hunting>().cloned().unwrap_or_default();
+        hunting_to_bin(&hunting).encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let loaded = hunting_from_bin(HuntingCompBin::decode(bytes)?);
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -448,6 +469,80 @@ fn tribes_from_bin(bin: TribesCompBin) -> Tribes {
     Tribes(tribes.collect())
 }
 
+fn pair_to_bin(pair: HuntingPair) -> HuntingPairBin {
+    HuntingPairBin {
+        refresh_id: pair.refresh_id,
+        monster_config_id: pair.monster,
+        ..HuntingPairBin::default()
+    }
+}
+
+fn pair_from_bin(bin: Option<HuntingPairBin>) -> HuntingPair {
+    let bin = bin.unwrap_or_default();
+    HuntingPair {
+        refresh_id: bin.refresh_id,
+        monster: bin.monster_config_id,
+    }
+}
+
+fn hunting_to_bin(hunting: &Hunting) -> HuntingCompBin {
+    let offers = hunting.offers.iter().map(|offer| HuntingOfferBin {
+        pair: Some(pair_to_bin(offer.pair)),
+        city_id: offer.city.0,
+        difficulty: offer.difficulty.code().unwrap_or(0),
+        state: match offer.state {
+            OfferState::Started => 1,
+            OfferState::Unstarted => 2,
+            OfferState::Succeeded => 3,
+        },
+        ..HuntingOfferBin::default()
+    });
+
+    HuntingCompBin {
+        offers: offers.collect(),
+        week_finished: hunting
+            .week_finished
+            .iter()
+            .copied()
+            .map(pair_to_bin)
+            .collect(),
+        last_refresh_time: hunting.last_refresh,
+        week_refresh_ids: hunting.week_refresh_ids.iter().copied().collect(),
+        week_monster_ids: hunting.week_monsters.iter().copied().collect(),
+        is_new_hunting: hunting.new_hunting,
+        ..HuntingCompBin::default()
+    }
+}
+
+fn hunting_from_bin(bin: HuntingCompBin) -> Hunting {
+    let offers = bin.offers.into_iter().map(|offer| HuntingOffer {
+        pair: pair_from_bin(offer.pair),
+        city: CityId(offer.city_id),
+        difficulty: HuntingDifficulty::ALL
+            .into_iter()
+            .find(|difficulty| difficulty.code() == Some(offer.difficulty))
+            .unwrap_or_default(),
+        state: match offer.state {
+            1 => OfferState::Started,
+            3 => OfferState::Succeeded,
+            _ => OfferState::Unstarted,
+        },
+    });
+
+    Hunting {
+        offers: offers.collect(),
+        week_finished: bin
+            .week_finished
+            .into_iter()
+            .map(|pair| pair_from_bin(Some(pair)))
+            .collect(),
+        last_refresh: bin.last_refresh_time,
+        week_refresh_ids: bin.week_refresh_ids.into_iter().collect(),
+        week_monsters: bin.week_monster_ids.into_iter().collect(),
+        new_hunting: bin.is_new_hunting,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
@@ -613,6 +708,32 @@ mod tests {
     }
 
     #[test]
+    fn bounties_round_trip() {
+        let pair = HuntingPair {
+            refresh_id: 78,
+            monster: 35012,
+        };
+        let offer = HuntingOffer {
+            pair,
+            city: CityId(5),
+            difficulty: HuntingDifficulty::Hard,
+            state: OfferState::Succeeded,
+        };
+        let hunting = Hunting {
+            offers: vec![offer],
+            week_finished: vec![pair],
+            last_refresh: 1_795_003_200,
+            week_refresh_ids: BTreeSet::from([78]),
+            week_monsters: BTreeSet::from([35012]),
+            new_hunting: true,
+        };
+
+        let loaded = hunting_from_bin(decode(hunting_to_bin(&hunting)));
+
+        assert_eq!(loaded, hunting);
+    }
+
+    #[test]
     fn only_blossoms_and_area_points_belong_to_the_world_owner() {
         assert_eq!(BLOSSOM.scope, PersistScope::WorldOwner);
         assert_eq!(EXPLORE.scope, PersistScope::WorldOwner);
@@ -621,5 +742,6 @@ mod tests {
         assert_eq!(REPUTATION.scope, PersistScope::Player);
         assert_eq!(INVESTIGATION.scope, PersistScope::Player);
         assert_eq!(TRIBAL.scope, PersistScope::Player);
+        assert_eq!(HUNTING.scope, PersistScope::Player);
     }
 }

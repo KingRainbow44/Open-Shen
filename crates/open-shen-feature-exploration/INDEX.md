@@ -32,6 +32,11 @@ list).
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
+- `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
+  offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds.
+  - [ ] **In-game:** take a bounty at a city's reputation board and walk into its region; the clue
+    marker appears, each clue reveals the next until the bounty target, defeating it completes
+    the bounty and its reward can be claimed once.
 - `src/investigation.rs`: `Investigations` (handbook chapters, targets, watchers),
   `monster_listing`, `PlayerInvestigationAllInfoNotify` (rank 2200), the take reward requests.
   - [x] **In-game:** open the handbook's Experience tab; the chapters and their targets show.
@@ -44,7 +49,7 @@ list).
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation`, `/investigation` and `/tribal`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal` and `/hunting`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
@@ -57,7 +62,7 @@ list).
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,
-  handbook, tribe and enemy pack, recording this crate's events and intents.
+  handbook, tribe, bounty and enemy pack, recording this crate's events and intents.
 - `src/tribal.rs`: `Tribes`, Natlan's recovered tribe reputation: `add_exp` (fed by tribe exp
   items), `finish_num`, the level, explore and parent quest claims and `TribalRules`.
 - `src/watchers.rs`: Leaf reports of `TRIGGER_CITY_LEVEL_UP`, `TRIGGER_OFFERING_LEVEL`,

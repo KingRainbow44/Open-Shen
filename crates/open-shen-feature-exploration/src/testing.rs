@@ -28,14 +28,16 @@ use open_shen_resources::{
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
     CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues,
     DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
-    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
-    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
-    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
-    OfferingVersionRow, OpenStateRow, QuestTables, ReputationCityRow, ReputationEntrance,
-    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
-    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, SceneTables, SubQuestRow,
-    Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
-    WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
+    HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow, HuntingPointType, HuntingRefreshRow,
+    HuntingRegionRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
+    ItemTables, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
+    OfferingAction, OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit,
+    OfferingOpenStateRow, OfferingVersionRow, OpenStateRow, QuestTables, ReputationCityRow,
+    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
+    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
+    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
+    WorldAreaType,
 };
 use open_shen_types::{
     DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
@@ -48,6 +50,7 @@ use crate::events::{
     OfferingLevelChanged,
 };
 use crate::groups::GroupRequest;
+use crate::hunting::HuntingReads;
 use crate::{city, investigation, offering, reputation};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -162,6 +165,14 @@ const REQUEST_REWARD: RewardId = RewardId(8109);
 pub(crate) fn request_quest(request_id: u32) -> QuestId {
     QuestId(request_id * 100 + 1)
 }
+
+/// The bounty region's center, where the test avatar walks in.
+pub(crate) const HUNT_CENTER: Vec3 = Vec3::new(100.0, 0.0, 100.0);
+/// The first lies ahead of the avatar toward the final group, the second behind it.
+pub(crate) const HUNT_CLUE_GROUPS: [GroupId; 2] = [GroupId(133002001), GroupId(133002002)];
+pub(crate) const HUNT_FINAL_GROUP: GroupId = GroupId(133002003);
+pub(crate) const HUNT_GEMS: u32 = 40;
+const HUNT_REWARD: RewardId = RewardId(8110);
 
 /// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
 pub(crate) const TRIBE: u32 = 1;
@@ -564,6 +575,81 @@ fn tribal_tables(tables: &mut ExplorationTables) {
     tables.tribe_quests = Table::from_rows("tribe quests", vec![quest]).unwrap();
 }
 
+/// One region of two monster clues and a final group; one clue before the final.
+fn hunting_tables(tables: &mut ExplorationTables) {
+    let difficulties = HuntingDifficulty::ALL;
+    let refreshes = (1..)
+        .zip(difficulties)
+        .map(|(id, difficulty)| HuntingRefreshRow {
+            id,
+            city_id: CITY,
+            region_id: 101,
+            difficulty,
+            finish_reward_id: HUNT_REWARD,
+        });
+    let monsters = (10001..)
+        .zip(difficulties)
+        .map(|(config_id, difficulty)| HuntingMonsterRow {
+            config_id,
+            city_list: vec![CITY],
+            difficulty,
+            limit_time: 600,
+            search_point_num: 1,
+            ..HuntingMonsterRow::default()
+        });
+    let region = HuntingRegionRow {
+        id: 101,
+        center_pos_list: vec![HUNT_CENTER.x, HUNT_CENTER.y, HUNT_CENTER.z],
+        center_radius: 100,
+        clue_group: HUNT_CLUE_GROUPS.to_vec(),
+        destination_group: vec![HUNT_FINAL_GROUP],
+        certain_final_monster_id: Vec::new(),
+    };
+    let group = |group_id, point_type| HuntingGroupRow {
+        group_id,
+        region_id: 101,
+        point_type,
+        ref_index: vec![1001],
+        ..HuntingGroupRow::default()
+    };
+    let groups = vec![
+        group(HUNT_CLUE_GROUPS[0], HuntingPointType::Monster),
+        group(HUNT_CLUE_GROUPS[1], HuntingPointType::Monster),
+        group(HUNT_FINAL_GROUP, HuntingPointType::Final),
+    ];
+    tables.hunting_refreshes = Table::from_rows("refreshes", refreshes.collect()).unwrap();
+    tables.hunting_monsters = Table::from_rows("monsters", monsters.collect()).unwrap();
+    tables.hunting_regions = Table::from_rows("regions", vec![region]).unwrap();
+    tables.hunting_groups = Table::from_rows("groups", groups).unwrap();
+}
+
+/// Where the test avatar stands; `None` until a test moves it.
+#[derive(Resource, Default)]
+struct TestAvatar(Option<Vec3>);
+
+fn hunting_reads() -> HuntingReads {
+    HuntingReads {
+        avatar_pos: |world, _| {
+            world
+                .get_resource::<TestAvatar>()
+                .and_then(|avatar| avatar.0)
+        },
+        group_pos: |_, group| {
+            let ahead = match group {
+                group if group == HUNT_CLUE_GROUPS[0] => 70.0,
+                group if group == HUNT_CLUE_GROUPS[1] => -70.0,
+                group if group == HUNT_FINAL_GROUP => 90.0,
+                _ => return None,
+            };
+            Some(Vec3::new(
+                HUNT_CENTER.x,
+                HUNT_CENTER.y,
+                HUNT_CENTER.z + ahead,
+            ))
+        },
+    }
+}
+
 fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     let totals = [(AREA_1, 100), (AREA_2, 25)].map(|(area_id, total_exp)| ExploreAreaTotalRow {
         area_id,
@@ -667,6 +753,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
     };
     blossom_tables(&mut tables);
     tribal_tables(&mut tables);
+    hunting_tables(&mut tables);
     tables
 }
 
@@ -700,9 +787,13 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
         value: ["2", "3", "", "", "", ""].map(String::from).to_vec(),
     };
+    let revise = ConstValueRow {
+        name: "CONST_VALUE_HUNTING_REVISE_LEVEL".into(),
+        value: ["0", "0", "0", "", "", ""].map(String::from).to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
-        const_values: ConstValues::from_rows("consts", vec![history]).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![history, revise]).unwrap(),
         ..ItemTables::default()
     });
     pack.set_quest(quest_tables());
@@ -715,6 +806,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(CHAPTER_REWARD, &[(GEM, CHAPTER_GEMS)]),
         reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
+        reward(HUNT_REWARD, &[(GEM, HUNT_GEMS)]),
         reward(REQUEST_REWARD, &[(CITY_EXP_ITEM, REQUEST_EXP)]),
         reward(
             TRIBE_EXPLORE_REWARD,
@@ -761,6 +853,7 @@ const TEST_PLUGIN: Plugin = Plugin {
         registrar.add(crate::PLUGIN);
         registrar.init_world(|world, _| {
             world.insert_resource(test_reads());
+            world.insert_resource(hunting_reads());
             register_cond(world, CondKind::QuestFinished, quest_finished);
             register_cond(world, CondKind::MainQuestFinished, quest_finished);
         });
@@ -909,6 +1002,10 @@ impl Harness {
         let rsp = self.call(city::on_levelup, req);
         self.settle();
         rsp
+    }
+
+    pub fn move_avatar(&mut self, at: Option<Vec3>) {
+        self.world.insert_resource(TestAvatar(at));
     }
 
     pub fn open_offerings(&mut self) {

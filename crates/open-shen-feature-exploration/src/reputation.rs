@@ -22,7 +22,7 @@ use open_shen_types::{ItemCount, ItemId, MainQuestId, QuestId, Retcode};
 
 use crate::request::{self, RequestSlot};
 use crate::reward::{self, RewardPlan};
-use crate::{CityId, conds, daily, explore, open_state as names, send_to};
+use crate::{CityId, conds, daily, explore, hunting, open_state as names, send_to};
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reputation(pub BTreeMap<CityId, CityReputation>);
@@ -225,11 +225,14 @@ fn city_parent_quests(tables: &ExplorationTables, city: CityId) -> Vec<MainQuest
         .collect()
 }
 
-/// Official `hasReward`, hunting aside: a reached level, quest or explore reward not taken.
+/// Official `hasReward`: a reached level, quest, explore or bounty reward not taken.
 fn has_reward(world: &World, player: Entity, city: CityId, record: &CityReputation) -> bool {
     let data = world.resource::<GameData>().0.clone();
     let tables = data.exploration();
     if (1..=record.level).any(|level| !record.level_rewards.contains(&level)) {
+        return true;
+    }
+    if hunting::has_reward(world, player, city) {
         return true;
     }
     let quests = city_parent_quests(tables, city);
@@ -261,7 +264,7 @@ fn next_refresh_secs(world: &World) -> u32 {
     u32::try_from(next.0 / 1000).unwrap_or(u32::MAX)
 }
 
-/// Official `CityReputation::toClient`; bounties are not built, so their list is empty.
+/// Official `CityReputation::toClient`.
 fn info(world: &mut World, player: Entity, city: CityId) -> Result<CityReputationInfo, Retcode> {
     check_open(world, player, city)?;
     let request_open = is_entrance_open(world, player, city, ReputationEntrance::Request);
@@ -312,6 +315,8 @@ fn info(world: &mut World, player: Entity, city: CityId) -> Result<CityReputatio
     }
     let hunt_info = CityReputationHuntInfo {
         is_open: hunter_open,
+        cur_week_finish_num: hunting::week_finished_num(world, player),
+        has_reward: hunting::has_reward(world, player, city),
         ..CityReputationHuntInfo::default()
     };
 
@@ -387,6 +392,7 @@ pub(crate) fn on_get_map_info(
         }
     }
     rsp.is_new_request = open_boards > 0 && new_boards == open_boards;
+    rsp.is_new_hunting = !rsp.unlock_hunting_city_list.is_empty() && hunting::is_new(world, player);
 
     rsp
 }
