@@ -166,7 +166,6 @@ message ItemStack {
   uint32 count = 2;
 }
 
-// 20 belongs to GrantProduct, not built yet; never reuse it.
 message RunOpRequest {
   string region = 1;
   uint32 target_uid = 2;   // 0: none
@@ -182,6 +181,7 @@ message RunOpRequest {
     OnlineCount online_count = 17;
     Announce announce = 18;
     SendMail send_mail = 19;
+    GrantProduct grant_product = 20;
     UnlockMap unlock_map = 21;
     Godmode godmode = 22;
     QuestReport quest_report = 23;
@@ -255,6 +255,16 @@ message Godmode {
 }
 
 message UnlockMap {}
+
+message GrantProduct {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    MCOIN = 1;
+    CARD = 2;
+  }
+  Kind kind = 1;
+  uint32 config_id = 2;
+}
 
 // main_id 0: every main quest
 message QuestReport {
