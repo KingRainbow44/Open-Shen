@@ -33,6 +33,9 @@ pub(crate) const STUCK: AchievementId = AchievementId(81_004);
 /// Both pay `CAPPED` up to its stack limit.
 pub(crate) const CAPPED_A: AchievementId = AchievementId(81_005);
 pub(crate) const CAPPED_B: AchievementId = AchievementId(81_006);
+/// A two-stage chain on `STAGE_ORE`: one finishes the first stage, three the second.
+pub(crate) const STAGE_ONE: AchievementId = AchievementId(81_007);
+pub(crate) const STAGE_TWO: AchievementId = AchievementId(81_008);
 
 /// `COLLECT`, `ONE_ORE` and the disused one.
 pub(crate) const GOAL: GoalId = GoalId(1);
@@ -40,9 +43,12 @@ pub(crate) const GOAL: GoalId = GoalId(1);
 pub(crate) const STUCK_GOAL: GoalId = GoalId(2);
 /// The capped pair, with no reward.
 pub(crate) const BARE_GOAL: GoalId = GoalId(3);
+/// The stage chain; it has no goal row.
+const STAGE_GOAL: GoalId = GoalId(4);
 
 pub(crate) const GEM: ItemId = ItemId(201);
 pub(crate) const CAPPED: ItemId = ItemId(9_001);
+pub(crate) const STAGE_ORE: ItemId = ItemId(104_012);
 /// Five gems.
 const ACHIEVEMENT_REWARD: RewardId = RewardId(800_001);
 /// Fifty gems.
@@ -70,6 +76,18 @@ fn achievement(
     }
 }
 
+fn stage(id: AchievementId, pre: Option<AchievementId>, progress: u32) -> AchievementRow {
+    let obtain = WatcherTriggerType::ObtainMaterialNum;
+    AchievementRow {
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(obtain),
+            params: [&*STAGE_ORE.0.to_string(), "", "", "", ""].map(Box::from),
+        },
+        pre_stage_achievement_id: pre.map_or(0, |pre| pre.0),
+        ..achievement(id, STAGE_GOAL, obtain, progress, ACHIEVEMENT_REWARD)
+    }
+}
+
 pub(crate) fn achievement_tables() -> AchievementTables {
     let obtain = WatcherTriggerType::ObtainMaterialNum;
     let rows = vec![
@@ -91,6 +109,8 @@ pub(crate) fn achievement_tables() -> AchievementTables {
         ),
         achievement(CAPPED_A, BARE_GOAL, obtain, 1, CAPPED_REWARD),
         achievement(CAPPED_B, BARE_GOAL, obtain, 1, CAPPED_REWARD),
+        stage(STAGE_ONE, None, 1),
+        stage(STAGE_TWO, Some(STAGE_ONE), 3),
     ];
     let goal = |id: GoalId, finish_reward_id| AchievementGoalRow {
         id: id.0,
@@ -125,6 +145,7 @@ fn test_pack() -> ResourcePack {
                 material(GEM, 99_999),
                 material(ORE, 9_999),
                 material(CAPPED, 10),
+                material(STAGE_ORE, 9_999),
             ],
         )
         .unwrap(),

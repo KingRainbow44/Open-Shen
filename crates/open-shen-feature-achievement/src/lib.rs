@@ -39,6 +39,7 @@ fn build(r: &mut Registrar) {
     r.add(open_shen_player_watcher::PLUGIN);
     r.persist(ACHIEVEMENTS);
     r.persist(CODEX);
+    r.init_world(achievement::watch::init);
     r.init_world(codex::index::init);
     r.on_player(PlayerPhase::Spawned, achievement::watch::on_spawned);
     r.on_player(PlayerPhase::Spawned, codex::record::backfill);

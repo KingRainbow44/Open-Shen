@@ -1,19 +1,93 @@
 //! Official `addWatcher`, `onWatcherProgressUpdate`, `finishAchievement` and the notifies.
 
+use std::collections::HashMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_watcher::{
     self as watcher, WatcherConfig, WatcherId, WatcherKind, WatcherProgressed,
 };
 use open_shen_proto::game::achievement::Status as ProtoStatus;
 use open_shen_proto::game::{Achievement, AchievementAllDataNotify, AchievementUpdateNotify};
-use open_shen_resources::AchievementRow;
-use tracing::debug;
+use open_shen_resources::{AchievementRow, Table};
+use tracing::{debug, warn};
 
 use super::state::{AchievementId, Achievements, Entry, Status};
 use crate::send_to;
 
 pub(crate) const fn watcher_id(id: AchievementId) -> WatcherId {
     WatcherId::new(WatcherKind::Achievement, id.0)
+}
+
+/// Official `achievement_to_watcher_map_`: a stage on its root's trigger shares the root's watcher.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct StageWatchers {
+    watcher_of: HashMap<AchievementId, AchievementId>,
+    /// Ascending; a root with no matching stage lists itself alone.
+    by_watcher: HashMap<AchievementId, Vec<AchievementId>>,
+}
+
+impl StageWatchers {
+    /// A stage whose trigger differs from its root's gets its own, also where official refuses it.
+    pub(crate) fn build(rows: &Table<AchievementRow>) -> Self {
+        let mut stages = Self::default();
+        for row in rows.iter() {
+            let id = AchievementId(row.id);
+            let watcher = match chain_root(rows, row) {
+                Some(root) if root.trigger_config == row.trigger_config => AchievementId(root.id),
+                Some(_) => id,
+                None => {
+                    warn!("achievement {id:?} has a broken stage chain; it keeps its own watcher");
+                    id
+                }
+            };
+            stages.watcher_of.insert(id, watcher);
+            stages.by_watcher.entry(watcher).or_default().push(id);
+        }
+        for ids in stages.by_watcher.values_mut() {
+            ids.sort_unstable();
+        }
+
+        stages
+    }
+
+    pub(crate) fn watcher(&self, id: AchievementId) -> AchievementId {
+        self.watcher_of.get(&id).copied().unwrap_or(id)
+    }
+
+    pub(crate) fn sharing(&self, watcher: AchievementId) -> &[AchievementId] {
+        self.by_watcher.get(&watcher).map_or(&[], Vec::as_slice)
+    }
+}
+
+/// The first stage up `preStageAchievementId`; `None` on a missing stage or a loop.
+fn chain_root<'a>(
+    rows: &'a Table<AchievementRow>,
+    row: &'a AchievementRow,
+) -> Option<&'a AchievementRow> {
+    let mut stage = row;
+    for _ in 0..rows.len() {
+        if stage.pre_stage_achievement_id == 0 {
+            return Some(stage);
+        }
+        stage = rows.get(stage.pre_stage_achievement_id)?;
+    }
+
+    None
+}
+
+pub(crate) fn init(world: &mut World, init: &WorldInit) {
+    world.insert_resource(StageWatchers::build(&init.data.achievement().achievements));
+}
+
+/// The watcher an achievement progresses on, its chain root's when they share one.
+fn shared_watcher(world: &World, id: AchievementId) -> WatcherId {
+    watcher_id(world.resource::<StageWatchers>().watcher(id))
+}
+
+/// The root's config on a shared watcher; `add` is idempotent, so each stage may add it.
+fn watcher_config(rows: &Table<AchievementRow>, watcher: AchievementId) -> Option<WatcherConfig> {
+    let row = rows.get(watcher.0)?;
+    Some(WatcherConfig::new(&row.trigger_config, row.progress))
 }
 
 /// Every unfinished, non-disused row gets its watcher; a move reloads them all dormant.
@@ -23,16 +97,20 @@ pub(crate) fn on_spawned(world: &mut World, player: Entity) {
         .get::<Achievements>(player)
         .cloned()
         .unwrap_or_default();
-    for row in data.achievement().achievements.iter() {
-        if row.is_disuse || state.entries.contains_key(&AchievementId(row.id)) {
+    let rows = &data.achievement().achievements;
+    for row in rows.iter() {
+        let id = AchievementId(row.id);
+        if row.is_disuse || state.entries.contains_key(&id) {
             continue;
         }
-        let config = WatcherConfig::new(&row.trigger_config, row.progress);
-        watcher::add(world, player, watcher_id(AchievementId(row.id)), &config);
+        let watcher = world.resource::<StageWatchers>().watcher(id);
+        if let Some(config) = watcher_config(rows, watcher) {
+            watcher::add(world, player, watcher_id(watcher), &config);
+        }
     }
 }
 
-/// Finishes at the target, then sends the achievement whatever moved it.
+/// Finishes each stage on the watcher at its target, then sends them all whatever moved them.
 pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     if event.watcher_id.kind != WatcherKind::Achievement {
         return;
@@ -40,20 +118,31 @@ pub(crate) fn on_progressed(world: &mut World, event: &WatcherProgressed) {
     let Some(player) = world.resource::<PlayerIndex>().get(event.uid) else {
         return;
     };
-    let id = AchievementId(event.watcher_id.id);
-    let data = world.resource::<GameData>().0.clone();
-    let Some(row) = data.achievement().achievements.get(id.0) else {
-        debug!("progress of achievement {id:?}, which this pack lacks, ignored");
+    let watcher = AchievementId(event.watcher_id.id);
+    let stages = world.resource::<StageWatchers>().sharing(watcher).to_vec();
+    if stages.is_empty() {
+        debug!("progress of achievement {watcher:?}, which this pack lacks, ignored");
         return;
-    };
-    let unfinished = world
-        .get::<Achievements>(player)
-        .is_none_or(|state| !state.entries.contains_key(&id));
-
-    if unfinished && event.cur >= row.progress {
-        finish(world, player, row);
     }
-    send_update(world, player, &[id]);
+
+    let data = world.resource::<GameData>().0.clone();
+    let mut updated = Vec::new();
+    for id in stages {
+        let Some(row) = data.achievement().achievements.get(id.0) else {
+            continue;
+        };
+        let unfinished = world
+            .get::<Achievements>(player)
+            .is_none_or(|state| !state.entries.contains_key(&id));
+        if unfinished && row.is_disuse {
+            continue;
+        }
+        if unfinished && event.cur >= row.progress {
+            finish(world, player, row);
+        }
+        updated.push(id);
+    }
+    send_update(world, player, &updated);
 }
 
 /// Official `finishAchievement` minus the notify, which its caller sends.
@@ -68,7 +157,8 @@ fn finish(world: &mut World, player: Entity, row: &AchievementRow) {
     state.entries.insert(AchievementId(row.id), entry);
 
     if row.is_delete_watcher_after_finish {
-        watcher::remove(world, player, watcher_id(AchievementId(row.id)));
+        let watcher = shared_watcher(world, AchievementId(row.id));
+        watcher::remove(world, player, watcher);
     }
 }
 
@@ -131,7 +221,8 @@ fn to_proto(
             (status, row.progress, entry.finished_at_secs)
         }
         None => {
-            let watcher = watcher::progress(world, player, watcher_id(AchievementId(row.id)));
+            let watcher = shared_watcher(world, AchievementId(row.id));
+            let watcher = watcher::progress(world, player, watcher);
             let cur = watcher.map_or(0, |progress| progress.cur);
             (ProtoStatus::UNFINISHED, cur, 0)
         }
@@ -154,7 +245,12 @@ mod tests {
 
     use super::*;
     use crate::codex::index::tests::ORE;
-    use crate::testing::{CAPPED_A, COLLECT, DISUSED, GOAL, Harness, NOW, ONE_ORE, STUCK};
+    use open_shen_resources::Table;
+
+    use crate::testing::{
+        CAPPED_A, COLLECT, DISUSED, GOAL, Harness, NOW, ONE_ORE, STAGE_ONE, STAGE_ORE, STAGE_TWO,
+        STUCK, achievement_tables,
+    };
 
     fn status(harness: &Harness, id: AchievementId) -> Option<Status> {
         harness
@@ -207,6 +303,58 @@ mod tests {
         let taken = harness.achievements().entries[&COLLECT];
         assert_eq!(taken.status, Status::RewardTaken);
         assert_eq!(taken.finished_at_secs, 1);
+    }
+
+    #[test]
+    fn a_stage_shares_its_chain_root_s_watcher_only_when_the_triggers_match() {
+        let tables = achievement_tables();
+        let collect = tables.achievements.get(COLLECT.0).unwrap();
+        let mut rows: Vec<AchievementRow> = tables.achievements.iter().cloned().collect();
+        rows.push(AchievementRow {
+            id: 81_009,
+            pre_stage_achievement_id: STAGE_TWO.0,
+            ..collect.clone()
+        });
+        rows.push(AchievementRow {
+            id: 81_010,
+            pre_stage_achievement_id: 99_999,
+            ..collect.clone()
+        });
+
+        let stages = StageWatchers::build(&Table::from_rows("achievements", rows).unwrap());
+
+        assert_eq!(stages.watcher(STAGE_TWO), STAGE_ONE);
+        assert_eq!(stages.watcher(STAGE_ONE), STAGE_ONE);
+        assert_eq!(stages.watcher(AchievementId(81_009)), AchievementId(81_009));
+        assert_eq!(stages.watcher(AchievementId(81_010)), AchievementId(81_010));
+        assert_eq!(stages.sharing(STAGE_ONE), [STAGE_ONE, STAGE_TWO]);
+        assert!(stages.sharing(STAGE_TWO).is_empty());
+    }
+
+    #[test]
+    fn a_stage_chain_progresses_on_its_root_s_watcher_and_finishes_stage_by_stage() {
+        let mut harness = Harness::new();
+        assert_eq!(harness.progress(STAGE_ONE).unwrap().total, 1);
+        assert!(harness.progress(STAGE_TWO).is_none());
+
+        harness.grant(STAGE_ORE, 1);
+        let first: Vec<AchievementUpdateNotify> = harness.sent_of();
+        harness.grant(STAGE_ORE, 2);
+
+        let lines: Vec<(u32, ProtoStatus, u32)> = first
+            .iter()
+            .flat_map(|notify| &notify.achievement_list)
+            .map(|item| (item.id, item.status, item.cur_progress))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (STAGE_ONE.0, ProtoStatus::FINISHED, 1),
+                (STAGE_TWO.0, ProtoStatus::UNFINISHED, 1)
+            ]
+        );
+        assert_eq!(status(&harness, STAGE_ONE), Some(Status::Finished));
+        assert_eq!(status(&harness, STAGE_TWO), Some(Status::Finished));
     }
 
     #[test]
@@ -285,7 +433,12 @@ mod tests {
         let all: Vec<AchievementAllDataNotify> = harness.sent_of();
         assert_eq!(all.len(), 1);
         let ids: Vec<u32> = all[0].achievement_list.iter().map(|item| item.id).collect();
-        assert_eq!(ids, [81_001, 81_002, 81_003, 81_004, 81_005, 81_006]);
+        assert_eq!(
+            ids,
+            [
+                81_001, 81_002, 81_003, 81_004, 81_005, 81_006, 81_007, 81_008
+            ]
+        );
         let taken = &all[0].achievement_list[1];
         assert_eq!(taken.status, ProtoStatus::REWARD_TAKEN);
         assert_eq!((taken.cur_progress, taken.total_progress), (1, 1));

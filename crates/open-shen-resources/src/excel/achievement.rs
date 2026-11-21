@@ -15,6 +15,8 @@ pub struct AchievementRow {
     pub finish_reward_id: RewardId,
     pub is_disuse: bool,
     pub is_delete_watcher_after_finish: bool,
+    /// The previous stage of a chain; 0 for a first stage or a lone achievement.
+    pub pre_stage_achievement_id: u32,
 }
 
 impl Row for AchievementRow {
@@ -181,7 +183,8 @@ mod tests {
     #[test]
     fn an_achievement_row_reads_its_watcher_and_flags() {
         let json = r#"{"finishRewardId": 800001, "goalId": 1, "id": 80001,
-            "isDeleteWatcherAfterFinish": true, "orderId": 1, "progress": 1,
+            "isDeleteWatcherAfterFinish": true, "orderId": 1, "preStageAchievementId": 80000,
+            "progress": 1,
             "triggerConfig": {"paramList": ["70510009", "", "", ""],
             "triggerType": "TRIGGER_GADGET_INTERACTABLE"}}"#;
 
@@ -195,6 +198,7 @@ mod tests {
         );
         assert!(row.is_delete_watcher_after_finish);
         assert!(!row.is_disuse);
+        assert_eq!(row.pre_stage_achievement_id, 80000);
     }
 
     #[test]
