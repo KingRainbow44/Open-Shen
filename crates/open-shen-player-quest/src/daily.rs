@@ -1370,6 +1370,7 @@ mod tests {
         let cx = CondCx {
             world: &harness.world,
             player,
+            quest: QUEST,
             main: MAIN,
         };
         let scene = i64::from(DAILY_SCENE);

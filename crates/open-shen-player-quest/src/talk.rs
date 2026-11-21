@@ -522,6 +522,7 @@ mod tests {
         let cx = CondCx {
             world: &harness.world,
             player: harness.player,
+            quest: QUEST,
             main: MAIN,
         };
         let waited = QuestCond {

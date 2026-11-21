@@ -121,6 +121,7 @@ pub(crate) fn check_accept(
     let cx = CondCx {
         world,
         player,
+        quest,
         main: row.main,
     };
     if eval_conds(&cx, accept.cond_comb, &accept.conds) {

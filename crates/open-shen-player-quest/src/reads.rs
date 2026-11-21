@@ -1,7 +1,7 @@
 //! World state the conds, content refreshes and talk handlers read, via seam-installed fns.
 
 use open_shen_ecs::prelude::*;
-use open_shen_types::{ConfigId, DungeonId, GroupId, SceneId, Uid, Vec3};
+use open_shen_types::{ConfigId, DungeonId, GroupId, QuestId, SceneId, Uid, Vec3};
 
 /// Reads answer "unknown" (the checks yes) until the seam installs the world's.
 #[derive(Resource, Clone, Copy)]
@@ -25,6 +25,12 @@ pub struct WorldReads {
     pub dummy_point: fn(&World, SceneId, &str) -> Option<Vec3>,
     /// Official `findScene`: the player stands in their own world; yes until installed.
     pub own_world: fn(&World, Uid) -> bool,
+    /// Official `findCity`'s level; `None` for a city the player has no record of.
+    pub city_level: fn(&World, Entity, u32) -> Option<u32>,
+    /// Official `isAcceptedByRequest`: the quest is on one of the player's accepted requests.
+    pub reputation_request: fn(&World, Entity, QuestId) -> bool,
+    /// Official `getCollectionState` by type and id; `None` for an invalid pair.
+    pub aranara_state: fn(&World, Entity, u32, u32) -> Option<u32>,
 }
 
 impl Default for WorldReads {
@@ -40,6 +46,9 @@ impl Default for WorldReads {
             cur_dungeon: |_, _| None,
             dummy_point: |_, _, _| None,
             own_world: |_, _| true,
+            city_level: |_, _, _| None,
+            reputation_request: |_, _, _| false,
+            aranara_state: |_, _, _, _| None,
         }
     }
 }

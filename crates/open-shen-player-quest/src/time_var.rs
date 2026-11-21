@@ -300,6 +300,7 @@ mod tests {
         let cx = CondCx {
             world: &harness.world,
             player: harness.player,
+            quest: QUEST,
             main: MAIN,
         };
         eval(&cx, cond)

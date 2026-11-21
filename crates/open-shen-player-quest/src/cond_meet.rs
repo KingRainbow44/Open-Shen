@@ -131,6 +131,7 @@ fn offered(world: &World, player: Entity, quest: QuestId) -> bool {
     let cx = CondCx {
         world,
         player,
+        quest,
         main: row.main,
     };
     holds(&cx, accept, false) != holds(&cx, accept, true)

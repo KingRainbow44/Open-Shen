@@ -91,6 +91,14 @@ pub enum QuestTrigger {
         group_id: GroupId,
         config_id: ConfigId,
     },
+    /// Official `CityLevelupEvent`, one per level a statue reached.
+    CityLevelUp {
+        city_id: u32,
+        last_level: u32,
+        level: u32,
+    },
+    /// Official `AranaraCollectionStateChangeEvent`; only accept checks hear it.
+    AranaraState,
 }
 
 /// Official scene types of `triggerEnterSceneEvent`, as seen by the entering player.
@@ -104,6 +112,13 @@ pub enum Entered {
 /// Queues the trigger's content update, after the accept checks official runs first.
 pub fn trigger(world: &mut World, player: Entity, trigger: QuestTrigger) {
     match trigger {
+        QuestTrigger::CityLevelUp { .. } => {
+            accept_by_cond(world, player, QuestCondType::CityLevelEqualGreater, None);
+        }
+        QuestTrigger::AranaraState => {
+            accept_by_cond(world, player, QuestCondType::AranaraCollectionStateEq, None);
+            return;
+        }
         QuestTrigger::LevelTag { .. } => {
             accept_by_cond(world, player, QuestCondType::SceneLevelTagEq, None);
         }
@@ -269,7 +284,10 @@ mod tests {
     use crate::handler::Handlers;
     use crate::reads::WorldReads;
     use crate::state::QuestState;
-    use crate::testing::{HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST, TAG_QUEST};
+    use crate::testing::{
+        ARANARA_QUEST, CITY_QUEST, HISTORY_QUEST, Harness, LUA_QUEST, MATERIAL, PRESENT_QUEST,
+        TAG_QUEST,
+    };
 
     fn with_built_conds() -> Harness {
         let mut harness = Harness::new();
@@ -299,6 +317,63 @@ mod tests {
         assert_eq!(
             state(&harness.world, harness.player, TAG_QUEST),
             QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn a_city_level_up_accepts_quests_waiting_on_it_then_moves_their_contents() {
+        let mut harness = with_built_conds();
+        harness.world.insert_resource(WorldReads {
+            city_level: |_, _, city| (city == 1).then_some(2),
+            ..WorldReads::default()
+        });
+        let up = |last_level, level| QuestTrigger::CityLevelUp {
+            city_id: 1,
+            last_level,
+            level,
+        };
+
+        trigger(&mut harness.world, harness.player, up(1, 2));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, CITY_QUEST),
+            QuestState::Unfinished
+        );
+
+        trigger(&mut harness.world, harness.player, up(2, 3));
+        harness.settle();
+        assert_eq!(
+            state(&harness.world, harness.player, CITY_QUEST),
+            QuestState::Finished
+        );
+    }
+
+    #[test]
+    fn an_aranara_state_change_accepts_quests_waiting_on_that_state() {
+        let mut harness = with_built_conds();
+
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::AranaraState,
+        );
+        harness.settle();
+        assert!(harness.book().quest(ARANARA_QUEST).is_none());
+
+        harness.world.insert_resource(WorldReads {
+            aranara_state: |_, _, kind, id| (kind, id).eq(&(1, 1)).then_some(2),
+            ..WorldReads::default()
+        });
+        trigger(
+            &mut harness.world,
+            harness.player,
+            QuestTrigger::AranaraState,
+        );
+        harness.settle();
+
+        assert_eq!(
+            state(&harness.world, harness.player, ARANARA_QUEST),
+            QuestState::Unfinished
         );
     }
 
