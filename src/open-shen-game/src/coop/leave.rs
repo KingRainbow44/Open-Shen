@@ -4,21 +4,25 @@ use open_shen_ecs::prelude::{
     Entity, HandlerCtx, PlayerIndex, Recipient, Registrar, Resource, WallClock, World, WorldKind,
     emit, send,
 };
+use open_shen_proto::game::player_pre_enter_mp_notify::State;
 use open_shen_proto::game::player_quit_from_mp_notify::QuitReason;
 use open_shen_proto::game::{
     BackMyWorldReq, BackMyWorldRsp, ClientReconnectNotify, ClientReconnectReason,
     PlayerQuitFromMpNotify, SceneKickPlayerNotify, SceneKickPlayerReq, SceneKickPlayerRsp,
 };
 use open_shen_types::{Retcode, Uid};
+use open_shen_world_gadget::rescale_monsters;
 use open_shen_world_scene::team::grow_field;
 use open_shen_world_scene::world::{WorldMode, WorldState, notify_mp_mode, set_mode};
 use tracing::debug;
 
+use super::admit::{pre_enter, take_pre_entered};
 use super::chat::{Hint, hint};
 use super::judge::{Back, QuitMp, can_back, can_kick, quit_mp};
 use super::{PlayerLeftWorld, Target, send_now};
 use crate::runtime::{WorldCx, WorldKey, defer};
 use crate::save::{LeaveReason, leave_world};
+use crate::seam::refresh_facts;
 
 pub(super) fn register(r: &mut Registrar) {
     r.on_request(on_back_my_world);
@@ -150,7 +154,7 @@ fn quit_now(world: &mut World, host: Uid) {
     send(world, host, reconnect);
 }
 
-/// After `uid` left `key`: a guest is `PlayerLeftWorld`, a chat line and fields grown back.
+/// After `uid` left `key`: a guest's leave line or unentered slot's timeout, fields grown back.
 pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
     if key.kind != WorldKind::Big {
         return;
@@ -164,17 +168,32 @@ pub(crate) fn left(world: &mut World, key: WorldKey, uid: Uid) {
         return;
     }
 
-    emit(
-        world,
-        PlayerLeftWorld {
-            host: key.owner,
-            uid,
-        },
-    );
-    if !world.resource::<PlayerIndex>().is_empty() {
-        let line = hint(world, uid, Hint::LeaveWorld);
-        send(world, Recipient::World { except: None }, line);
+    // Official `playerLeave` follows only a world enter; an unentered slot just times out.
+    let everyone = Recipient::World { except: None };
+    let occupied = !world.resource::<PlayerIndex>().is_empty();
+    match take_pre_entered(world, uid) {
+        Some(nickname) => {
+            refresh_facts(world);
+            rescale_monsters(world);
+            if occupied {
+                send(world, everyone, pre_enter(uid, nickname, State::TIMEOUT));
+            }
+        }
+        None => {
+            emit(
+                world,
+                PlayerLeftWorld {
+                    host: key.owner,
+                    uid,
+                },
+            );
+            if occupied {
+                let line = hint(world, uid, Hint::LeaveWorld);
+                send(world, everyone, line);
+            }
+        }
     }
+
     let mut players: Vec<(Uid, Entity)> = world.resource::<PlayerIndex>().iter().collect();
     players.sort_unstable();
     for (_, player) in players {
@@ -205,14 +224,18 @@ mod tests {
     use open_shen_proto::{MessageKind, Packet};
     use open_shen_transport::proto::transfer_target;
     use open_shen_transport::tunnel::{CloseReason, OutboundBatch};
-    use open_shen_world_scene::enter::TransferReason;
+    use open_shen_world_scene::enter::{ScenePresence, TransferReason};
     use open_shen_world_scene::kind::SceneKind;
+    use open_shen_world_scene::team::{CurrentAvatar, OnField, on_field};
     use open_shen_world_scene::world::{WorldMode, WorldState, set_mode};
 
-    use open_shen_ecs::prelude::WallClock;
+    use open_shen_ecs::prelude::{ActiveTeam, PlayerCard, WallClock, spawn_object};
+    use open_shen_player_core::team::facts::WorldFacts;
+    use open_shen_proto::game::PlayerPreEnterMpNotify;
     use open_shen_proto::game::player_apply_enter_mp_result_notify::Reason;
+    use open_shen_proto::game::player_pre_enter_mp_notify::State;
     use open_shen_proto::game::{EnterSceneReadyReq, PlayerLogoutReq, SceneInitFinishReq};
-    use open_shen_types::UnixMillis;
+    use open_shen_types::{EntityCategory, EntityId, Guid, UnixMillis};
 
     use std::sync::Arc;
 
@@ -282,6 +305,67 @@ mod tests {
         let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
         let expected = [GUEST, second].map(|uid| PlayerLeftWorld { host: HOST, uid });
         assert_eq!(left_world, expected);
+    }
+
+    fn players_seen_by_host(world: &World) -> u32 {
+        let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+        world.get::<WorldFacts>(host).unwrap().players
+    }
+
+    #[test]
+    fn a_guest_gone_before_its_world_enter_times_out_its_slot_and_raises_no_leave() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        let guest = world.resource::<PlayerIndex>().get(GUEST).unwrap();
+        world.get_mut::<PlayerCard>(guest).unwrap().0.nickname = "Guest".into();
+        crate::coop::arrived(&mut world, GUEST);
+        world.entity_mut(guest).remove::<ScenePresence>();
+        assert_eq!(players_seen_by_host(&world), 2);
+
+        let sent = leave(&mut world, &registry, GUEST);
+
+        let timeout = PlayerPreEnterMpNotify {
+            uid: GUEST.0,
+            nickname: "Guest".into(),
+            state: State::TIMEOUT,
+            ..PlayerPreEnterMpNotify::default()
+        };
+        let everyone = Recipient::World { except: None };
+        assert_eq!(sent, [(everyone, timeout.into())]);
+        let left_world = testing::emitted::<PlayerLeftWorld>(&mut world, &registry);
+        assert_eq!(left_world, []);
+        assert_eq!(players_seen_by_host(&world), 1);
+    }
+
+    /// `HOST` with a four-avatar team, only the first two on the field and the first current.
+    fn cut_host_field(world: &mut World) -> (Entity, Vec<Entity>) {
+        let host = world.resource::<PlayerIndex>().get(HOST).unwrap();
+        let team: Vec<Entity> = (1..=4)
+            .map(|seq| spawn_object(world, host, Guid::new(HOST, seq)).unwrap())
+            .collect();
+        for (slot, avatar) in (0..).zip(&team[..2]) {
+            let weapon_id = EntityId::new(EntityCategory::Weapon, u32::from(slot) + 1).unwrap();
+            world
+                .entity_mut(*avatar)
+                .insert(OnField { slot, weapon_id });
+        }
+        world.entity_mut(team[0]).insert(CurrentAvatar);
+        let active = ActiveTeam {
+            avatars: team.clone(),
+            current: team[0],
+        };
+        world.entity_mut(host).insert(active);
+        (host, team)
+    }
+
+    #[test]
+    fn a_field_cut_while_a_guest_was_on_its_way_grows_back_when_it_never_enters() {
+        let (registry, mut world) = host_and_guests(&[GUEST]);
+        crate::coop::arrived(&mut world, GUEST);
+        let (host, team) = cut_host_field(&mut world);
+
+        leave(&mut world, &registry, GUEST);
+
+        assert_eq!(on_field(&world, host), team);
     }
 
     #[test]

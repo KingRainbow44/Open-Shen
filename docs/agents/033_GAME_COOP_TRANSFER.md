@@ -73,8 +73,8 @@ guests (`050_WORLD_DUNGEON`).
   `R.game.{id}.mp.apply`, `R.game.{id}.mp.apply_result`, `R.game.{id}.home.enter`; the last one's
   message is renamed `HomeEnterReq` here so it cannot be confused with the client's
   `TryEnterHomeReq` (reconcile in 011).
-- `039_WORLD_SCENE_CORE`: `set_mode(world, WorldMode::{Single, Multi})`, called here when the
-  first guest arrives and after the last one leaves.
+- `039_WORLD_SCENE_CORE`: `set_mode(world, WorldMode::{Single, Multi})`, called here at the
+  first guest's world enter (`SceneInitFinishReq`) and after the last one leaves.
 - `041_WORLD_SCENE_ENTER`: `jump_in_place(world, host) -> Result<Option<EnterToken>, Retcode>`,
   the official `jumpInplace`: the player re-enters its current scene at its current position and
   rotation with reason `HostFromSingleToMp`; `Ok(None)` means it was skipped because the player
@@ -383,38 +383,63 @@ does: `host_takes_guests` fails the join (`JoinPlayerFailNotify`) when the host'
 unavailable (1204), the host is leaving the world or in a dungeon of a single-player world, and a host in a dungeon of a multiplayer world is
 joined in the big-world scene it left, at `SavedPresence.prev_*` (official `getMainWorldScene`).
 A guest counts as arrived (`coop::arrived`) before its session attaches, so a session that closed
-during the transfer login holds a joined guest. Everything after (`GuestBeginEnterSceneNotify` to the
+during the transfer login is held as a pre-entered guest, and the world stays single until it
+enters. Everything after (`GuestBeginEnterSceneNotify` to the
 host, `EnterScenePeerNotify`, `WorldPlayerInfoNotify`,
 `ScenePlayerInfoNotify`, `SceneTeamUpdateNotify`) is 041's enter sequence.
 
-On the host's world, every arrival does what the official `PlayerWorld::playerEnter` does, in its
-order. First `PlayerPreEnterMpNotify { uid, nickname, STATE_START }` (official
-`World::playerPreEnter`), `WorldPlayerInfoNotify` (official `World::notifyAllPlayerInfo`, the 041
-`on_join_world` send) and the world chat's enter line, `PlayerChatNotify { channel_id: 0,
-chat_info: { uid, time (seconds), system_hint: { type: 1 } } }` (official
-`World::notifyEnterWorldChatChannel`, `CHAT_ENTER_WORLD` on `CHANNEL_TEAM`). Then, when the world
-is not yet in multiplayer mode, 039's `set_mode(world, WorldMode::Multi)`, `WorldDataNotify` with
-prop 2 (`IS_IN_MP_MODE`) alone (official `PlayerWorld::setIsInMpMode` ->
+On the host's world, the guest is announced in official's two steps. At its arrival (official
+`Player::preEnterScene` -> `PlayerWorld::playerPreEnter`, which official runs at the guest's
+`EnterSceneReadyReq`), `coop::arrived` fills its slot, records it as pre-entered (official
+`slot_info_map_`) and sends the others `PlayerPreEnterMpNotify { uid, nickname, STATE_START }`.
+At its `SceneInitFinishReq` (official `Player::sceneInitFinish` -> `PlayerWorld::playerEnter`,
+before the scene join), the world-scene `InfoHooks::joined` hook `admit::entered` takes the
+pre-entered mark and does what official `playerEnter` does, in its order, to every world player:
+`WorldPlayerInfoNotify` (official `World::notifyAllPlayerInfo`) and the world chat's enter line,
+`PlayerChatNotify { channel_id: 0, chat_info: { uid, time (seconds), system_hint: { type: 1 } } }`
+(official `World::notifyEnterWorldChatChannel`, `CHAT_ENTER_WORLD` on `CHANNEL_TEAM`). The enter
+line deviates from official in time: only the guest's own copy goes out here. Each other player's
+copy is owed (`OwedLines`, one per guest and recipient) and sent on world-scene's `SceneEnterDone`
+or `TransferFinished` once the guest's entry is `Done` and the recipient has no `Entering` left:
+at the guest's `EnterSceneDoneReq`, where its avatar enters their view, and for a recipient still
+entering then (the host jumping in place on the first guest) at that recipient's own
+`PostEnterSceneReq`. Two 7.2 clients showed the host's in-place reload swallowing the "has
+joined" toast the line raises when it came with official's timing, and again when it came at the
+host's `EnterSceneDoneReq`, while its loading screen was still up; the human asked for the toast
+at the guest's avatar spawn. An owed line whose guest or recipient left the world is dropped. Then, when
+the world is not yet in multiplayer mode, 039's `set_mode(world, WorldMode::Multi)`,
+`WorldDataNotify` with prop 2 (`IS_IN_MP_MODE`) alone (official `PlayerWorld::setIsInMpMode` ->
 `World::notifyWorldPropData`), and 041's `jump_in_place(world, host)`, which re-enters the host
 into its current scene in place with reason `HostFromSingleToMp` unless the host is mid-entry
 (`jumpInplace` runs only in enter state none or post). `Ok(None)` is that skip and needs nothing
 more; an `Err` (the host has no scene) is logged at `warn!` and the join goes on. Last,
-`PlayerJoinedWorld { host, uid }` is raised.
+`PlayerJoinedWorld { host, uid }` is raised (official `WorldPlayerChangeEvent`). A guest without
+the mark (a relogin's re-entry, a later scene change) announces nothing.
 
 The host's jump is a same-scene entry, whose burst carries no world rows (041), as official: its
 `Scene::playerEnter` skips `notifySceneAndHostData` and `PlayerEnterSceneInfoNotify` for an
 in-place jump. So without the notifies above the 7.2 host's client never leaves single-player;
 nothing is resent in that burst, since official resends nothing there either.
 
-The arrival notifies go to every world player but the arriving guest (`Recipient::World {
-except }`; `None` for `SetWorldMpMode`, which has no guest): anything sent from `arrived` would
-reach the guest ahead of its `PlayerLoginRsp`, and its login burst carries the same facts. The
-guest's own copy of the chat line, which official also sends it, is deferred past that flush.
-Official sends the start at the guest's pre-enter, seconds before its world enter; ours admits
-and enters the guest in one login, so they go out together and official's `STATE_TIMEOUT` for a
-slot nobody took has no window to fire in. Official also creates the world chat's history queue,
-which nothing in it ever reads, and sends `ChatChannelDataNotify` only for the extra channels
-(hide-and-seek, boat) that are not built; neither is kept.
+The start goes to every world player but the arriving guest (`Recipient::World { except }`): it
+would reach the guest ahead of its `PlayerLoginRsp`. Everything sent at the world enter reaches
+the guest too, as official, since its session is attached by then; its login burst was built
+while the world was still single, and the enter's `WorldDataNotify` corrects it, as official's
+`notifyWorldAndOwnerData` then `setIsInMpMode` do. `SetWorldMpMode` sends its flag to everyone.
+A guest that leaves before its world enter (its hold ran out, or it was sent home) takes its
+mark: no `PlayerLeftWorld` and no leave line, since official `playerLeave` follows only a
+`playerEnter`. The others get `PlayerPreEnterMpNotify { uid, nickname, STATE_TIMEOUT }`, the
+nickname kept from the arrival, as official `PlayerWorld::onTimer` sends when it erases a slot
+whose player is not in the world. Official sends it only from that timer, 300 s after the
+pre-enter; ours goes out at the leave, which is earlier. The guest counted in `PlayerIndex` while
+on its way in, so the
+leave still refreshes the seam's facts and rescales monsters (what `PlayerLeftWorld`'s consumers
+do) and grows the fields back as below. `grow_field` skips a host whose world is still single,
+so a host field cut while the first guest was on its way in stays cut until the host's next scene
+entry (open question 4). Official's 300 s timer itself, for a guest still connected that never
+enters, is not built (Tasks). Official also creates the world chat's history queue, which nothing
+in it ever reads, and sends `ChatChannelDataNotify` only for the extra channels (hide-and-seek,
+boat) that are not built; neither is kept.
 
 A guest leaving gets 041's `WorldPlayerInfoNotify` and then `SceneTeamUpdateNotify` without the
 leaver to the rest from world-scene's `leave_world` (official `PlayerWorld::playerLeave`: the
@@ -495,9 +520,10 @@ pub fn pre_approve(world: &mut World, host: Uid, guests: &[Uid], until: UnixMill
   big world (else `warn!` and nothing, the official "not in my player world" log); when the world
   is single, 039's `set_mode(world, WorldMode::Multi)` then 041's `jump_in_place(world, host)`
   (`PlayerWorld::setIsInMpMode`, `PlayerSceneComp::jumpInplace`), its result handled as on a
-  first arrival (Joining), then the seam's `facts::refresh` so `WorldFacts.world_mp` follows the
-  new mode (no event carries it); a world already in multiplayer is left as it is. The first
-  matched guest's arrival then finds the world in multiplayer and does not jump the host again.
+  first guest's world enter (Joining), then the seam's `facts::refresh` so `WorldFacts.world_mp`
+  follows the new mode (no event carries it); a world already in multiplayer is left as it is.
+  The first matched guest's world enter (`SceneInitFinishReq`) then finds the world in
+  multiplayer and does not jump the host again.
   The matched host is not sent anywhere: the domain is entered through 050's candidate team, as
   for any co-op world.
 - `PreApproveGuests` comes once per agreed guest, with `until = now + 360 s` (the slot multi
@@ -971,15 +997,20 @@ Sent: `PlayerApplyEnterMpRsp`, `PlayerApplyEnterMpNotify` (from the payload),
 `SceneKickPlayerRsp`, `SceneKickPlayerNotify`, `BackMyWorldRsp`, `TryEnterHomeRsp`,
 `PlayerApplyEnterHomeNotify`, `PlayerApplyEnterHomeResultRsp`, `PlayerApplyEnterHomeResultNotify`,
 `PlayerQuitFromHomeNotify` (back to own world, kick), `WorldDataNotify` (the multiplayer flag
-on a mode switch), `PlayerPreEnterMpNotify` and `WorldPlayerInfoNotify` (each guest's arrival, to
-the players already there), `PlayerChatNotify` (the world chat's enter and leave lines, and
-each typed line), `PlayerChatRsp`, `PlayerChatCDNotify` (a sender's flood cooldown),
-`ClientReconnectNotify` (the host's quit from multiplayer); `JoinPlayerFailNotify` and
+on a mode switch), `PlayerPreEnterMpNotify` (`STATE_START` at each guest's arrival, to the
+players already there; `STATE_TIMEOUT` to everyone when a guest leaves before its world enter) and `WorldPlayerInfoNotify` (each guest's world enter, to everyone), `PlayerChatNotify`
+(the world chat's enter and leave lines, and each typed line), `PlayerChatRsp`,
+`PlayerChatCDNotify` (a sender's flood cooldown), `ClientReconnectNotify` (the host's quit from
+multiplayer); `JoinPlayerFailNotify` and
 `JoinHomeWorldFailNotify` through 031.
 
-Orderings: on the host, each arrival's `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify` and
-chat enter line come first, then the first guest's `WorldDataNotify` and the host's in-place
-re-entry; the host's quit from multiplayer sends `WorldDataNotify`, `PlayerQuitFromMpNotify` and
+Orderings: on the host, each arrival's `PlayerPreEnterMpNotify`; at the guest's
+`SceneInitFinishReq`, world-scene's `join_scene` places the guest's field and cuts the fields
+already in that scene (041's `resize_fields`, the cut avatars disappearing) before its `joined`
+hook announces the guest: `WorldPlayerInfoNotify` and the guest's own chat enter line, then the
+first guest's `WorldDataNotify` and the host's in-place re-entry; the others' enter line at the
+guest's `EnterSceneDoneReq`, or a recipient's own when it is mid-entry then; a guest gone before its world enter, its
+`PlayerPreEnterMpNotify` `STATE_TIMEOUT` before any field grows back; the host's quit from multiplayer sends `WorldDataNotify`, `PlayerQuitFromMpNotify` and
 `ClientReconnectNotify` before `BackMyWorldRsp`; a leave's `WorldPlayerInfoNotify` before its
 `SceneTeamUpdateNotify` and chat leave line; the guest gets `PlayerApplyEnterMpRsp` before any result notify; a
 friend's `TryEnterHomeRsp` after the home's verdict; on a refusal on the visitor's game,
@@ -1050,9 +1081,15 @@ Unit tests:
   `the_first_guest_switches_the_world_to_multi_and_jumps_the_host_in_place`,
   `the_host_is_not_jumped_while_entering_a_scene`,
   `the_last_guest_leaving_keeps_the_world_multi_and_posts_each_leave_line`,
-  `the_first_guest_is_announced_before_the_mode_switch_and_the_host_jump`,
-  `every_arrival_tells_the_others_who_is_entering_and_who_is_here`,
-  `the_guest_reads_its_own_enter_line_after_its_login_response`,
+  `the_first_arrival_leaves_the_world_single_until_the_guest_enters`,
+  `the_first_guest_entering_is_announced_before_the_mode_switch_and_the_host_jump`,
+  `an_arrival_tells_the_others_only_who_is_entering`,
+  `every_world_enter_tells_everyone_who_is_here_and_posts_the_enter_line`,
+  `a_world_enter_is_announced_once_and_only_after_an_arrival`,
+  `the_enter_line_waits_for_the_guests_scene_init_finish`,
+  `the_world_enter_raises_player_joined_world_and_the_arrival_does_not`,
+  `a_guest_gone_before_its_world_enter_times_out_its_slot_and_raises_no_leave`,
+  `a_field_cut_while_a_guest_was_on_its_way_grows_back_when_it_never_enters`,
   `set_world_mp_mode_tells_the_whole_world_the_mode`,
   `a_lone_host_going_single_is_told_then_sent_to_reconnect`,
   `a_host_with_guests_kicks_them_and_goes_single_once_the_last_has_left`,
@@ -1083,7 +1120,7 @@ Unit tests:
 In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 
 - [ ] **In-game:** with accounts A and B on one game server, A applies to join B from the co-op
-  menu; B sees the request and accepts; B's screen reloads in place as A arrives; A's loading
+  menu; B sees the request and accepts; B's screen reloads in place as A's loading ends; A's loading
   screen clears in B's world next to B, A's client accepts the second `PlayerLoginRsp`, and each
   sees the other's avatar move.
 - [ ] **In-game:** A applies to join B and B lets the request run out; note how long B's prompt
@@ -1116,8 +1153,9 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   into the domain until B opens the candidate team at the entrance.
 - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
   two minutes, and A logging in again within that time lands back in B's world.
-- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> has joined", B's
-  party list shows A, and B's co-op screen shows both players.
+- [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
+  your world" when B's reload finishes and "<A> has joined the world" only once A's avatar
+  appears in B's world; B's party list shows A.
 - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; the co-op chat on both clients
   shows A's join line.
 - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B's HUD co-op button shows the
@@ -1238,6 +1276,10 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
 - [x] Create `src/open-shen-game/src/coop/INDEX.md` with the in-game items; run the full gate.
 - [x] `world_chat.rs`: `PlayerChatReq` on the world chat channel with its retcodes and flood
   check; tests first.
+- [ ] `admit.rs`: official `PlayerWorld::onTimer`'s 300 s slot timer, `STATE_TIMEOUT` for a
+  guest still connected that never reaches its world enter, and for a guest that left before it
+  (sent at the leave today, official waits for the timer). Its slot is a `PlayerIndex` entry
+  here, so the timer must also send the guest home; a test first.
 - [x] `availability.rs`: prop `IS_MP_MODE_AVAILABLE` at login and on a flip, with the quest
   check in `mp_mode_available`; tests first.
 - [x] `mp_mode_available` returns official's retcode and `param_list`; the availability probe and
@@ -1257,14 +1299,22 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
    them with `CloseReason::ServerRelogin`, as node's displaced players are.
 3. What makes the 7.2 host's HUD co-op button show its 1P marker? Seen missing in-game while the
    party list and co-op screen were right; it cannot be settled from official 3.4. The host now
-   gets what official sends, in its order: `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify`, the
-   chat enter line, `WorldDataNotify { IS_IN_MP_MODE: 1 }`, the in-place `PlayerEnterSceneNotify`
+   gets what official sends, in its order: `PlayerPreEnterMpNotify`, `WorldPlayerInfoNotify`,
+   `WorldDataNotify { IS_IN_MP_MODE: 1 }`, the in-place `PlayerEnterSceneNotify`
    (reason 58, `ENTER_GOTO`), then a same-scene burst with `ScenePlayerInfoNotify` (both peers)
    and `SceneTeamUpdateNotify { is_in_mp: true }` with `avatar_info` and `scene_avatar_info`; the
-   peer id stays 1. Candidates if the marker is still missing: the order (before this change the
+   peer id stays 1. The chat enter line, official's after `WorldPlayerInfoNotify`, now reaches the
+   host after its re-entry (Joining). Candidates if the marker is still missing: the order (before this change the
    host read `WorldDataNotify` and its re-entry ahead of the player list), `ScenePlayerInfo.
    is_connected` (official never sets it, ours always does), or a 7.2-only packet 3.4 lacks.
    Recommended: rerun the `admit.rs` check first, then try clearing `is_connected` for the host.
+4. Should a host's field cut while the first guest was on its way in grow back when that guest
+   leaves before its world enter? The host's world is still single then, and world-scene's
+   `grow_field` deliberately grows only in multiplayer mode
+   (`a_field_stays_cut_mid_entry_or_outside_multiplayer_mode`), so it stays cut until the host's
+   next scene entry. Official never cuts it, since its player count leaves out a pre-entered
+   guest. Recommended: leave a pre-entered guest out of the count the field cuts use (041), which
+   removes the cut at its source. Alternative: let `grow_field` grow a single world's host too.
 
 ## Progress
 
@@ -1530,3 +1580,59 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   `a_home_world_counts_as_multiplayer_whatever_its_mode`; `PlayerChatReq` moved to the handled
   list; a keyboard emoji in text is refused (130), only the panel's sticker passes (new unticked
   check). The co-op chat check (line, sticker, reply on both clients) is seen working in game.
+- [11-20-2026] (20:42:46) Built on `fix/game-coop-joined-message-timing`: two 7.2 clients showed
+  the host "<guest> has joined the world" as soon as the host's in-place reload ended, well before
+  the guest finished entering. Official 3.4 announces a guest in two steps:
+  `Player::enterSceneReady` -> `preEnterScene` -> `PlayerWorld::playerPreEnter` sends
+  `PlayerPreEnterMpNotify` START, and `Player::sceneInitFinish` -> `PlayerWorld::playerEnter`
+  (before `playerEnterScene`) sends `WorldPlayerInfoNotify`, the chat enter line, then on the
+  first guest `setIsInMpMode` and the host's `jumpInplace`, then `WorldPlayerChangeEvent`.
+  Ours sent all of it at the guest's arrival. Now `coop::arrived` keeps only the slot and the
+  START, and the rest moved to the guest's `SceneInitFinishReq` through world-scene's
+  `InfoHooks::joined` (`admit::entered`, once per arrival through the new `PreEntered` mark),
+  sent to everyone with no deferred copy for the guest; `PlayerJoinedWorld` moved with it. A
+  guest gone before its world enter raises no `PlayerLeftWorld` and posts no leave line. Which of
+  `WorldPlayerInfoNotify` or the chat enter line the 7.2 client shows the message from was not
+  recovered statically; both moved, so either way it now waits for the guest. Agent picks: the
+  START stays at the arrival, one client round trip before official's `EnterSceneReadyReq`
+  (world-scene has no hook there); the hook runs after the guest's field avatars are placed, not
+  before its whole scene join; official's `STATE_TIMEOUT` for a slot nobody takes is not built.
+  `a_guest_whose_session_closes_before_attach_is_held_as_a_joined_guest` is now
+  `a_guest_whose_session_closes_before_attach_is_held_and_never_turns_the_world_multi`, since a
+  guest held before its world enter no longer turns the world multiplayer. Tests seen failing
+  first. The joined check on `admit.rs` is reworded for the new timing; the chat join line, the
+  1P marker, the full join on `apply.rs` and the party bar grow back are unticked, since the code
+  behind them changed. Not run.
+- [11-20-2026] (21:34:04) Review fixes on `fix/game-coop-joined-message-timing`, main merged in:
+  a guest gone before its world enter still refreshes the facts, rescales monsters and grows the
+  fields back (only `PlayerLeftWorld` and the leave line are skipped), and the others get official
+  `PlayerPreEnterMpNotify` `STATE_TIMEOUT` with the nickname `PreEntered` now keeps (struck from
+  the 20:42:46 not-built list); the enter line test asserts both the host's and the guest's
+  session. The Orderings state that the field cut of the guest's `join_scene` precedes the
+  announcement. Not built: official's 300 s slot timer (new task), and a single world's host field
+  cut while the first guest loads stays cut if it never enters (open question 4). Tests
+  `a_guest_gone_before_its_world_enter_times_out_its_slot_and_raises_no_leave` and
+  `a_field_cut_while_a_guest_was_on_its_way_grows_back_when_it_never_enters` seen failing first;
+  the strengthened enter line test passed at once (existing behaviour). Not run in-game.
+- [11-20-2026] (22:05:21) Fixes after an in-game run of `fix/game-coop-joined-message-timing`: on
+  a rejoin the host's "has joined" toast showed with the guest's avatar, but on a first join the
+  host's in-place reload swallowed it, since the chat enter line raises it. The others' enter line
+  now waits for the guest's `EnterSceneDoneReq` (world-scene's `SceneEnterDone`), and a recipient
+  mid-entry then, the jumping host, gets it at its own; the guest's copy stays at its
+  `SceneInitFinishReq`. A deviation from official's `playerEnter`, recorded under Joining.
+  `PlayerPreEnterMpNotify` `STATE_TIMEOUT` is now listed under Sent, and Joining states ours goes
+  out at the leave, not 300 s after the pre-enter. Agent picks: the TIMEOUT at the leave, earlier
+  than official's timer; an owed line whose guest or recipient left is dropped, so a guest gone
+  between its init finish and its enter done shows the others its leave line alone. Tests
+  `the_others_get_the_enter_line_once_at_the_guests_enter_done`,
+  `a_host_jumping_in_place_gets_the_enter_line_after_its_own_enter_done` and
+  `the_guest_gets_its_enter_line_at_init_finish_and_the_host_after_both_entries` seen failing
+  first. The joined and chat join checks on `admit.rs` stay unticked. Not run in-game.
+- [11-20-2026] (22:40:00) In-game run of `fix/game-coop-joined-message-timing` at 0cfb7892: on a
+  first join the host's toast was still lost, its enter line arriving at its `EnterSceneDoneReq`
+  under the loading screen. A recipient now waits for its `PostEnterSceneReq`
+  (`TransferFinished`); test `a_host_jumping_in_place_gets_the_enter_line_after_its_own_post_enter`
+  seen failing first. Rerun: B sees "<A> is trying to enter your world" as A starts loading, then
+  "<A> has entered the world" as B's reload clears with A's avatar in view; on a rejoin the toast
+  comes with A's avatar. The joined, chat join, apply join, leave screen and party grow-back
+  checks are ticked.

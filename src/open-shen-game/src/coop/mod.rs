@@ -84,7 +84,7 @@ impl Default for CoopTimes {
     }
 }
 
-/// On the host's world, at every guest's arrival.
+/// On the host's world, at every guest's world enter (its first `SceneInitFinishReq` there).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerJoinedWorld {
     pub host: Uid,
@@ -114,6 +114,7 @@ pub fn plugin() -> Plugin {
 fn build(r: &mut Registrar) {
     r.add(open_shen_world_scene::PLUGIN);
     r.add(open_shen_player_core::PLUGIN);
+    admit::register(r);
     apply::register(r);
     availability::register(r);
     leave::register(r);

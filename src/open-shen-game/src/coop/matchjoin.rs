@@ -43,7 +43,7 @@ pub fn set_world_mp_mode(world: &mut World, host: Uid) {
         return;
     }
     if state.mode == WorldMode::Single {
-        to_multi(world, host, None);
+        to_multi(world, host);
         crate::seam::refresh_facts(world);
     }
 }
@@ -58,7 +58,7 @@ mod tests {
     use open_shen_world_scene::world::{WorldMode, WorldState};
 
     use super::*;
-    use crate::coop::admit::{arrived, host_admits};
+    use crate::coop::admit::{arrived, entered, host_admits};
     use crate::coop::testing::{self, GUEST, HOST, NOW};
 
     const UNTIL: UnixMillis = UnixMillis(NOW.0 + 360_000);
@@ -164,8 +164,9 @@ mod tests {
         let (registry, mut world, host) = host_world();
         set_world_mp_mode(&mut world, HOST);
         world.entity_mut(host).remove::<Entering>();
-        testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
+        let guest = testing::player(&mut world, &registry, GUEST, SceneKind::BigWorld);
         arrived(&mut world, GUEST);
+        entered(&mut world, guest);
         assert_eq!(mode(&world), WorldMode::Multi);
         assert_eq!(testing::host_entering(&world), None);
     }
