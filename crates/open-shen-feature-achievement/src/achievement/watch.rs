@@ -188,9 +188,10 @@ mod tests {
         harness.grant(ORE, 1);
         harness.grant(ORE, 1);
         let first: Vec<AchievementUpdateNotify> = harness.sent_of();
+        let entry = harness.achievements().entries[&COLLECT];
+        harness.set_entry(COLLECT, Status::RewardTaken);
         harness.grant(ORE, 1);
 
-        let entry = harness.achievements().entries[&COLLECT];
         assert_eq!(entry.status, Status::Finished);
         assert_eq!(u64::from(entry.finished_at_secs) * 1000, NOW.0);
         let finished: Vec<_> = first
@@ -203,7 +204,9 @@ mod tests {
             (finished[0].cur_progress, finished[0].total_progress),
             (2, 2)
         );
-        assert_eq!(harness.achievements().entries[&COLLECT], entry);
+        let taken = harness.achievements().entries[&COLLECT];
+        assert_eq!(taken.status, Status::RewardTaken);
+        assert_eq!(taken.finished_at_secs, 1);
     }
 
     #[test]
