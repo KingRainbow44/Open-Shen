@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{HomeLimitedShopGoods, HomeLimitedShopInfoChangeNotify, ItemParam};
 use open_shen_resources::{HomeLeastShopRow, HomeLimitShopRow, HomeTables};
 use open_shen_types::{GadgetId, ItemId, Retcode, SceneId, Uid, UnixMillis};
 
@@ -199,13 +200,47 @@ pub fn check_buy(
     })
 }
 
-/// Adds `count` to the goods' bought count for every buyer of this home.
-pub fn apply_buy(world: &mut World, plan: &BuyPlan) {
+/// Official `buyGoods` tail: the bought count for every buyer, then the goods to everyone else.
+pub fn apply_buy(world: &mut World, uid: Uid, plan: &BuyPlan) {
     let Some(root) = home_root(world) else {
         return;
     };
-    if let Some(mut shop) = world.get_mut::<HomeLimitedShop>(root) {
-        *shop.goods.entry(plan.goods).or_default() += plan.count;
+    let Some(mut shop) = world.get_mut::<HomeLimitedShop>(root) else {
+        return;
+    };
+    let bought = shop.goods.entry(plan.goods).or_default();
+    *bought = bought.saturating_add(plan.count);
+    let bought = *bought;
+
+    let data = world.resource::<GameData>().0.clone();
+    let Some(row) = data.home().limit_shop.get(plan.goods) else {
+        return;
+    };
+    let notify = HomeLimitedShopInfoChangeNotify {
+        goods_list: vec![goods_info(row, bought)],
+        ..HomeLimitedShopInfoChangeNotify::default()
+    };
+    send(world, Recipient::World { except: Some(uid) }, notify);
+}
+
+/// Official `fillGoodsInfo`; `disable_type` is the buyer's shop state, not the home's.
+fn goods_info(row: &HomeLimitShopRow, bought: u32) -> HomeLimitedShopGoods {
+    let item = |item: ItemId, count| ItemParam {
+        item_id: item.0,
+        count,
+        ..ItemParam::default()
+    };
+    HomeLimitedShopGoods {
+        goods_item: Some(item(row.item_id, 1)),
+        cost_item_list: row
+            .cost_items
+            .iter()
+            .map(|cost| item(cost.item, cost.count))
+            .collect(),
+        bought_num: bought,
+        goods_id: row.goods_id,
+        buy_limit: row.buy_limit,
+        ..HomeLimitedShopGoods::default()
     }
 }
 
@@ -543,9 +578,9 @@ mod tests {
         let plan = check_buy(&world, OWNER, goods, 1, saturday, &|_| true).unwrap();
         assert_eq!(plan.cost, [(ItemId(204), 100)]);
         assert_eq!(plan.grant, [(ItemId(goods * 10), 1)]);
-        apply_buy(&mut world, &plan);
+        apply_buy(&mut world, OWNER, &plan);
         let plan = check_buy(&world, GUEST, goods, 1, saturday, &|_| true).unwrap();
-        apply_buy(&mut world, &plan);
+        apply_buy(&mut world, GUEST, &plan);
 
         assert_eq!(
             check_buy(&world, OWNER, goods, 1, saturday, &|_| true),
@@ -568,6 +603,33 @@ mod tests {
             check_buy(&world, OWNER, goods, u32::MAX, saturday, &|_| true),
             Err(Retcode::FAIL)
         );
+    }
+
+    #[test]
+    fn a_buy_notifies_the_other_players_of_the_goods() {
+        let mut world = shop_world();
+        let saturday = at(5 * DAY_MS + 5 * HOUR_MS);
+        check_refresh(&mut world, saturday);
+        let goods = *goods_of(&world).keys().find(|goods| **goods < 200).unwrap();
+        let plan = check_buy(&world, GUEST, goods, 1, saturday, &|_| true).unwrap();
+
+        apply_buy(&mut world, GUEST, &plan);
+
+        let sent = world.resource_mut::<Outbox>().take();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(
+            sent[0].to,
+            Recipient::World {
+                except: Some(GUEST)
+            }
+        );
+        let notify = HomeLimitedShopInfoChangeNotify::try_from(sent[0].packet.clone()).unwrap();
+        let listed = &notify.goods_list[0];
+        assert_eq!(
+            (listed.goods_id, listed.bought_num, listed.buy_limit),
+            (goods, 1, 2)
+        );
+        assert_eq!(listed.cost_item_list[0].count, 100);
     }
 
     #[test]
