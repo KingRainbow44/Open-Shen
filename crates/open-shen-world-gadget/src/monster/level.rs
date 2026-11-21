@@ -13,7 +13,7 @@ use super::Monster;
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DungeonWorldLevel(pub u32);
 
-/// On a scene entity: added to every group member's base level there (a tower level's monsters).
+/// On a scene entity: added to every group member's base level there (a dungeon's level revise).
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SceneReviseLevel(pub u32);
 
