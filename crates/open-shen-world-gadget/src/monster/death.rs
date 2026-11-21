@@ -234,7 +234,7 @@ mod tests {
 
     use super::*;
     use crate::monster::Summoned;
-    use crate::monster::hate::HateList;
+    use crate::monster::alert::MonsterAlert;
     use crate::testing::{GUEST, HILI, HILI_KILL_DROP, Harness, OWNER, WEAPON_HILI};
 
     const AT: Vec3 = Vec3::new(150.0, 0.0, 150.0);
@@ -506,14 +506,13 @@ mod tests {
     }
 
     #[test]
-    fn drop_owners_are_the_hate_list_in_the_scene_before_the_killer() {
+    fn drop_owners_are_the_engaged_players_in_the_scene_before_the_killer() {
         let (mut harness, _, monster) = loaded(HILI);
         harness.add_guest();
         let scene = harness.big_world();
-        harness.enter(GUEST, scene, AT);
-        let mut list = HateList::default();
-        list.0.insert(GUEST, 1.0);
-        harness.world.entity_mut(monster).insert(list);
+        let guest_avatar = harness.enter(GUEST, scene, AT);
+        let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+        harness.world.entity_mut(monster).insert(alert);
 
         kill_monster(&mut harness.world, monster, Some(OWNER));
         harness.settle();
@@ -618,10 +617,9 @@ mod tests {
         let (mut harness, _, monster) = loaded(HILI);
         harness.add_guest();
         let scene = harness.big_world();
-        harness.enter(GUEST, scene, AT);
-        let mut list = HateList::default();
-        list.0.insert(GUEST, 1.0);
-        harness.world.entity_mut(monster).insert(list);
+        let guest_avatar = harness.enter(GUEST, scene, AT);
+        let alert = MonsterAlert(BTreeSet::from([guest_avatar]));
+        harness.world.entity_mut(monster).insert(alert);
 
         kill_monster(&mut harness.world, monster, Some(OWNER));
         harness.settle();

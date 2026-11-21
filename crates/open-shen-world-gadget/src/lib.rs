@@ -57,7 +57,7 @@ pub use gadget::{
 pub use gear::{Gear, GearSet, GearTicked, GearValue, gear_value, set_gear_value};
 pub use monster::alert::MonsterAlert;
 pub use monster::death::{BossKilledByHate, MonsterDied, kill_monster};
-pub use monster::hate::{HateList, engaged_players};
+pub use monster::hate::engaged_players;
 pub use monster::hp_drop::{DroppedHpPercent, MonsterHpDropped};
 pub use monster::level::{DungeonWorldLevel, rescale_monsters};
 pub use monster::route::{MonsterRoute, set_monster_route};
@@ -104,7 +104,6 @@ fn build(r: &mut Registrar) {
     r.on_event(monster::alert::on_ai_sync_alerts);
     r.on_event(monster::alert::on_left_scene);
     r.on_event(monster::alert::on_scene_init_finished);
-    r.on_event(monster::hate::on_damaged);
     r.on_event(ability::on_creature_died);
     r.on_event(monster::death::on_creature_died);
     r.on_event(death::on_creature_died);

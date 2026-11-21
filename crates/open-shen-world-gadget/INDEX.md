@@ -268,12 +268,12 @@ monster weapons and the monster death pipeline.
     is still gone.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
-- `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
-  `engaged_players`, the hate list (a stand-in for official's uid alerts), the owners of the
+- `src/monster/hate.rs`: `engaged_players`, official `getEngagedPlayerOnScene`: the owners of the
   alerted entities and the players whose `LastDeath` names this monster, less players outside the
-  monster's scene.
-  - [ ] **In-game:** in co-op, the host dies to a hilichurl and revives in the same scene, then the
-    guest kills it without the host hitting it again; the host gets its drop too.
+  monster's scene. Damage alone engages nobody, as official never reads its hurt map there.
+  - [ ] **In-game:** in co-op, the host never hits a hilichurl, dies to it, and revives at a
+    waypoint in the same scene outside its camp's alert range; then the guest kills it. The host
+    still gets its drop.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.
