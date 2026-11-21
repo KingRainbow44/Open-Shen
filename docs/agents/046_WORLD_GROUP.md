@@ -1174,7 +1174,8 @@ pub fn unregister_dynamic_group(world: &mut World, uid: Uid, scene: SceneId, gro
   `create_pattern_group(world, scene, pattern_id, parent_quest) -> Result<GroupId, GroupError>`
   loads the group script the pattern id names (official `LuaConfigMgr::findPatternGroupInfoConfig`;
   none is `GroupError::NoPatternScript`) with `GroupOrigin::Pattern { pattern_id, parent_quest }`
-  under an id allocated at runtime from the scene's own counter (official `genPatternGroupId`): it
+  under an id allocated at runtime from the scene's own counter (official `genPatternGroupId`,
+  dropped with the scene): it
   increments from 1 to 9999, wraps to 1 and skips ids of live pattern groups of the scene; all
   9999 live is `GroupError::PatternIdsExhausted` (official logs and hands out a live id). Pattern
   groups live in `PatternGroupIndex`, not `GroupIndex`, and `find_group` looks there second. A
@@ -2319,3 +2320,6 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
   parent quest and pattern as official); `find_or_load_group` finds overlay groups; the game
   inserts `RefreshZone` and, with `world_spawns` on, `OverlayGroups`. Tests seen failing first.
   Not run in-game.
+- [11-20-2026] (22:15:12) Second review fixes on `feat/world-group-followups`: a despawned
+  scene's pattern id counter goes with its groups. Test
+  `a_despawned_scene_takes_its_pattern_id_counter_with_it`, seen failing first.

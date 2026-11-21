@@ -553,11 +553,13 @@ pub fn scene_npc_info(world: &World, npc: Entity) -> Option<SceneNpcInfo>;
   category `Npc`; no fight properties; a non-zero `spec.vision_type` becomes 040's
   `GroupVisionType` before placement, as for monsters. `SceneNpcInfo { npc_id, room_id,
   parent_quest_id, block_id }`.
-- A group created for a quest (pattern groups, or groups whose block entry names a parent quest)
-  spawns its NPCs with 040's `Visibility::Quest { quest: parent_quest, level }`. 040 shows them
-  only to players whose `ActiveParentQuests` (040's cached fact) holds the quest, and recomputes a
-  player's view when that fact changes, so a quest start shows its NPC in the same batch
-  (mechanism 6 of 001).
+- A group's NPCs carry no parent quest, a pattern group's included: official `Group::createNpc`
+  never sets `NpcParam.parent_quest_id`, and only an NPC outside any group joins the owner's quest
+  NPC map (`Npc::onAfterEnterScene`). A quest's own NPC comes from 059's create request.
+- 040's `Visibility::Quest { quest: parent_quest, level }` shows an NPC only to players whose
+  `ActiveParentQuests` (040's cached fact) holds the quest, recomputing a player's view when that
+  fact changes (mechanism 6 of 001). Official has no such sight filter; whether 059's quest NPCs
+  take it is open.
 - NPCs placed by the client's own scene data (not in any group) are not server entities; talks to
   them arrive as `NpcTalkReq` with the client's entity id and are 060's.
 - Talk hooks: this plan supplies `npc_at(world, entity_id) -> Option<(Entity, NpcId)>` and the
@@ -705,7 +707,8 @@ Unit tests:
   `an_env_animal_without_a_monster_gather_row_refuses_with_fail`,
   `an_env_animal_beyond_the_reject_distance_answers_distance_long`.
 - `equip_parts.rs`: `an_unknown_equip_part_does_nothing`.
-- `npc/scope.rs`: `a_quest_group_npc_spawns_with_quest_visibility`.
+- `npc/scope.rs`, if 059's quest NPCs take `Visibility::Quest`:
+  `a_quest_npc_spawns_with_quest_visibility`.
 
 In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget/INDEX.md`:
 
@@ -775,10 +778,8 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] `level.rs`: 050's `SpawnLevelOverride` and `LevelPolicy`.
 - [x] `monster/mod.rs`: spawn and scene info tests, then the builder registered with 048's.
 - [x] `npc/mod.rs`: group NPC spawn.
-- [ ] `npc/scope.rs` test, then quest groups spawning NPCs with `Visibility::Quest` (M5). In
-  official 3.4 only a pattern group carries a parent quest (block entries have none); 046's
-  pattern groups are built on fixtures (`GroupOrigin::Pattern { parent_quest, .. }`), so this
-  waits on their scripts and 059's `CreatePatternGroup`.
+- [ ] `npc/scope.rs` (M5): not for group NPCs, since official `Group::createNpc` leaves a pattern
+  group's NPCs at parent quest 0. Open: whether 059's quest-created NPCs take `Visibility::Quest`.
 - [x] `alert.rs`: handler tests, then `MonsterAlertChangeNotify` and the hate list.
 - [ ] Official's second alert path, `EntityAiSyncNotify.local_avatar_alerted_monster_list`, in
   043's forwarder (world-combat), and the killed-by-this-monster player in `engaged_players`.
@@ -1156,3 +1157,6 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   `Area::WorldSpawns`, builds `OverlayGroups` and inserts it into each world with `[game.world]
   world_spawns` on; 046's `find_or_load_group` finds overlay groups. Tests seen failing first.
   Not run in-game.
+- [11-20-2026] (22:15:12) Second review on `feat/world-group-followups`: `npc/scope.rs` is not
+  built for pattern groups, since official `Group::createNpc` gives a group NPC no parent quest;
+  the NPC section and its task now say so, and quest visibility for 059's quest NPCs stays open.

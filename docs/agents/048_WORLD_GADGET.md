@@ -2309,3 +2309,5 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   `LuaCallHooks::gadget_id` from `Gadget::gadget_id`, captured when a `ServerLuaCall` runs.
   Test `a_group_gadget_resolves_its_lua_call_group_and_gadget_id_through_the_hooks`, seen failing
   first.
+- [11-20-2026] (22:15:12) On `feat/world-group-followups`: the kept-suite saved parts test loads
+  plainly, as `a_load_that_keeps_the_saved_suite_keeps_the_saved_parts`.
