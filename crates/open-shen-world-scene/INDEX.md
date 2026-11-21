@@ -154,7 +154,8 @@ and its speed check, areas, weather, scene and level tags, game time and the two
     loading screen clears and the avatar stands where it was (a relogin replaces the entry).
 - `src/entity.rs`: Base components (`Transform`, `Motion`, `EntityKind` and others),
   `spawn_entities` and `despawn_entities` with their appear and disappear batches (an avatar
-  runs `InfoHooks::avatar_left` before it loses `InScene`), and their `_except` forms that leave
+  runs `InfoHooks::avatar_entered` once it gains `InScene`, before any appear, and
+  `InfoHooks::avatar_left` before it loses it), and their `_except` forms that leave
   one viewer's notify out.
 - `src/error.rs`: `SceneError` (tag and level tag refusals included) and its retcodes, pinned
   against the protocol's numbers.
@@ -168,8 +169,9 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   `AreaId`, `WeatherAreaId`, `SceneTagId`, `LevelTagId`.
   - [x] **In-game:** hurt an avatar and eat a Sweet Madame (its heal hangs off the scene entity);
     the HP bar rises and the server log has no "has no ability instance" line.
-- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar left, scene
-  `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume notify,
+- `src/info.rs`: `InfoHooks` (entity, avatar, team, mp level, spawned, avatar entered and left,
+  scene `despawning` and `joined` hooks), `build_entity_info`, `ShownLook` and the avatar costume
+  notify,
   `ShownResonances` and `sync_team_resonance` (the scene team resent when an on-field avatar's
   `team_resonance_list` changes).
   - [ ] **In-game:** in co-op, the host changes the on-field avatar's costume; the guest sees
