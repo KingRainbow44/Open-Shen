@@ -47,11 +47,14 @@ and info hooks, and the moderation callout.
   - [ ] **In-game:** with an account below a domain's level, open its entrance and press enter;
     the client shows the level limit and nothing loads.
 - `dungeon_entry.rs`: The `DungeonEntryInfoReq` handler (official `onDungeonEntryInfoReq`): a
-  third request within a second is `FREQUENT`, scene 0 is the main scene, world-dungeon's
-  `entry::dungeons_at` and `recommend` with player-core's `dungeon_records::entry_info`, both
-  from the world owner.
+  third request within a second is `FREQUENT`, scene 0 is the main scene, and these and a scene
+  not live carry no `point_id`; world-dungeon's `entry::dungeons_at` (daily domains by
+  player-core's `dungeon_records::week_day`) and `recommend` with player-core's
+  `dungeon_records::entry_info`, both from the world owner.
   - [ ] **In-game:** press F at a domain entrance (scene 3 point 42, Valley of Remembrance); the
     entry panel opens listing its difficulties, and the first one can be entered.
+  - [ ] **In-game:** press F at a daily domain entrance (scene 3 point 131) on a weekday; the
+    panel lists that day's four difficulties, and on a Sunday every series.
 - `equip.rs`: The `WearEquipReq`, `TakeoffEquipReq` and `AvatarUpgradeReq` handlers: official
   `isCurAvatarOnScene` (`AVATAR_NOT_ON_SCENE`) and `findFormalAvatar` (`CAN_NOT_FIND_AVATAR`),
   then player-core's `equip`, and `upgrade_in_order` (the 3.4 pair when its count is set, then

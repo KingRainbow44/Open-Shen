@@ -1,6 +1,7 @@
 //! The dungeon entry crossing: `DungeonEntryInfoReq`, official `onDungeonEntryInfoReq`.
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::DailyRules;
 use open_shen_player_core::dungeon_records::{self, WeeklyBossRules};
 use open_shen_proto::game::{DungeonEntryInfo, DungeonEntryInfoReq, DungeonEntryInfoRsp};
 use open_shen_types::{DungeonId, PointId, Retcode, SceneId, UnixMillis};
@@ -117,7 +118,9 @@ fn point_info(
     point_id: PointId,
 ) -> Option<PointInfo> {
     let data = &world.resource::<GameData>().0;
-    let dungeons = dungeons_at(data, scene_id, point_id)?;
+    let now = world.resource::<WallClock>().now();
+    let week_day = dungeon_records::week_day(now, *world.resource::<DailyRules>());
+    let dungeons = dungeons_at(data, scene_id, point_id, week_day)?;
     let level = world.get::<PlayerLevel>(owner).map_or(0, |level| level.0);
     let rules = WeeklyBossRules::from_pack(data);
 

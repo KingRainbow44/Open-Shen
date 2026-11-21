@@ -51,7 +51,8 @@ settle and its countdown.
   - [ ] **In-game:** clear a daily domain (talent books or weapon materials) and press challenge
     again on the result screen; a fresh run starts with the objective reset.
 - `src/entry.rs`: Official `getDungeonEntryPointInfo`'s point part: `dungeons_at` (an entrance's
-  `dungeonIds` with a row) and `recommend` (official `getLevelDungeonRecommendDungeonId`), for
+  `dungeonIds`, then each `dungeonRandomList` id's `DailyDungeonConfigData` dungeons of the
+  weekday, those with a row) and `recommend` (official `getLevelDungeonRecommendDungeonId`), for
   the game seam's `DungeonEntryInfoReq`.
 - `src/error.rs`: `DungeonError` and its retcodes.
 - `src/events.rs`: `DungeonStarted`, `DungeonLeft`, `DungeonStatueClaimed`.
@@ -103,4 +104,5 @@ settle and its countdown.
 - `src/testing.rs`: The test world: the real plugins, a big world and a dungeon scene, players
   entering through the handshake, a Lua probe on the settle event, a persistent dungeon variant,
   and snapshot and restore of a player.
-- `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 point 42).
+- `tests/pack.rs`: `entry` on the pack named by `OPEN_SHEN_TEST_PACK` (scene 3 points 42 and
+  131).
