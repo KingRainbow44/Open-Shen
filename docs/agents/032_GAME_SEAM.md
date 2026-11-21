@@ -1788,3 +1788,6 @@ None.
   the Serenitea Pot lists the domains as official does (the `FAIL` without a main scene is gone),
   and 050's walk lists every `isShowInAdvHandbook` entrance. A second in-game check on the seam
   index covers the home.
+- [11-21-2026] (07:11:03) 051 registered `world-play` in `stock_plugins` behind the game's
+  `world-play` feature (after world-dungeon) and in the facade's `all-logic`. No seam rows yet:
+  `GallerySettled` waits on 062, and `SealBattleEnded` on a `SEAL_BATTLE_RESULT` quest trigger.

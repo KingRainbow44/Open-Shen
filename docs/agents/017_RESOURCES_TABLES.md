@@ -1279,3 +1279,6 @@ In-game checks:
 - [11-21-2026] (05:37:33) For 050's `daily_entrances`: `DungeonEntryRow.is_show_in_adv_handbook`
   (`isShowInAdvHandbook`, 51 7.2 rows), official's handbook column, with a row test and the 7.2
   pack count.
+- [11-21-2026] (07:11:03) 051 added `GalleryRow` (`excel/gallery.rs`, `GalleryExcelConfigData`)
+  to `DungeonTables::galleries`, named fields only: the 7.2 pack's `isEnableMpPrepare` holds 3.4's
+  `isPermitInputInPrepare`, and the real mp prepare switch and `galleryMpType` stay scrambled.
