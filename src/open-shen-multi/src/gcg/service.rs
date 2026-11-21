@@ -946,7 +946,10 @@ mod tests {
         region.until(|db| db.appends.len() == 2).await;
 
         let db = region.db();
-        assert!(1000 - db.fail_saves >= SETTLE_TRIES, "appended before the cap");
+        assert!(
+            1000 - db.fail_saves >= SETTLE_TRIES,
+            "appended before the cap"
+        );
         assert!(
             db.settles
                 .iter()
