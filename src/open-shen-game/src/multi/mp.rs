@@ -215,7 +215,7 @@ pub(crate) fn on_leave(world: &mut World, uid: Uid, _reason: LeaveReason) {
     remove(world, uid);
 }
 
-/// Once per react pass: a change goes out at once, and a player no longer listable is removed.
+/// Once per react pass: a change goes out at once; an unlistable player not held is removed.
 fn publish_changed(world: &mut World) {
     let mut players = world.query_filtered::<Entity, With<PlayerUid>>();
     let players: Vec<Entity> = players.iter(world).collect();
@@ -226,6 +226,7 @@ fn publish_changed(world: &mut World) {
                 world.entity_mut(player).insert(Held);
             }
             Verdict::Hold => {}
+            Verdict::Unlist if world.get::<Held>(player).is_some() => {}
             Verdict::Unlist => unlist(world, player),
         }
     }
@@ -406,6 +407,23 @@ mod tests {
         publish_changed(&mut world);
         assert!(is_listed(&world, host));
         assert!(world.get::<Held>(host).is_none());
+    }
+
+    #[test]
+    fn a_held_listing_stays_up_when_an_earlier_check_fails_too() {
+        let registry = testing::registry();
+        let mut world = testing::world(&registry, HOST);
+        let host = testing::player(&mut world, &registry, HOST, SceneKind::BigWorld);
+        set_mp_setting(&mut world, HOST, MpSettingType::ENTER_AFTER_APPLY);
+        publish_changed(&mut world);
+        set_mp_setting(&mut world, HOST, MpSettingType::NO_ENTER);
+        publish_changed(&mut world);
+
+        close_co_op(&mut world);
+        publish_changed(&mut world);
+        assert_eq!(verdict(&world, host), Verdict::Unlist);
+        assert!(is_listed(&world, host));
+        assert!(world.get::<Held>(host).is_some());
     }
 
     #[test]
