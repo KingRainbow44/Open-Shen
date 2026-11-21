@@ -3,6 +3,7 @@
 pub mod audit;
 mod avatar;
 mod dungeon;
+mod dungeon_entry;
 mod equip;
 mod facts;
 #[cfg(feature = "feature-gacha")]
@@ -52,6 +53,7 @@ fn build(r: &mut Registrar) {
     item::register(r);
     if r.has(open_shen_world_dungeon::PLUGIN.name) {
         dungeon::register(r);
+        dungeon_entry::register(r);
     }
     if r.has(open_shen_world_gadget::PLUGIN.name) {
         interact::register(r);
@@ -127,6 +129,7 @@ mod tests {
         let stock = crate::GameBuilder::stock().assemble().unwrap().registry;
         for kind in [
             MessageKind::PlayerEnterDungeonReq,
+            MessageKind::DungeonEntryInfoReq,
             MessageKind::GadgetInteractReq,
         ] {
             assert!(core.handler(kind).is_none(), "{kind:?} without its plugin");
