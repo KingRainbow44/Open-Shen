@@ -312,8 +312,8 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
     }
 }
 
-/// Official `onGCGBackToDuelReq`; declining skips the give-up, which is not built.
-pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
+/// Official `onGCGBackToDuelReq`, always going back: 7.2 has no `is_back` number yet.
+pub fn on_back(world: &mut World, ctx: &HandlerCtx, _req: GCGBackToDuelReq) {
     let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
         debug!("{} asked to go back to no duel", ctx.uid);
         let rsp = GCGBackToDuelRsp {
@@ -323,11 +323,6 @@ pub fn on_back(world: &mut World, ctx: &HandlerCtx, req: GCGBackToDuelReq) {
         world.resource_mut::<Outbox>().respond(ctx, rsp);
         return;
     };
-    if !req.is_back {
-        let rsp = GCGBackToDuelRsp::default();
-        world.resource_mut::<Outbox>().respond(ctx, rsp);
-        return;
-    }
 
     let back = BackToDuel {
         uid: ctx.uid,
@@ -902,25 +897,15 @@ mod tests {
     }
 
     #[test]
-    fn declining_to_go_back_answers_empty_and_only_is_back_forwards() {
+    fn going_back_forwards_without_reading_is_back() {
         let mut harness = Harness::new();
         let player = harness.player;
         harness.world.entity_mut(player).insert(active(5));
-        let back = |is_back| GCGBackToDuelReq {
-            is_back,
-            ..GCGBackToDuelReq::default()
-        };
 
         let ctx = harness.ctx(3);
-        on_back(&mut harness.world, &ctx, back(false));
+        on_back(&mut harness.world, &ctx, GCGBackToDuelReq::default());
         harness.settle();
 
-        let answered = harness.sent_of::<GCGBackToDuelRsp>();
-        let retcodes: Vec<Retcode> = answered.iter().map(|rsp| Retcode(rsp.retcode)).collect();
-        assert_eq!(retcodes, [Retcode::SUCC]);
-        assert!(harness.captured().backs.is_empty());
-        on_back(&mut harness.world, &ctx, back(true));
-        harness.settle();
         assert!(harness.sent_of::<GCGBackToDuelRsp>().is_empty());
         let backs = std::mem::take(&mut harness.captured().backs);
         let forwarded: Vec<u32> = backs.iter().map(|back| back.duel_id).collect();
