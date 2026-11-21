@@ -458,11 +458,9 @@ are what the handler reads. Stage is when the driver exists. Ref: `G` Grasscutte
 Selection rule for M5 (agent): every type whose driver is built by the end of M5 (world crates of
 M1 to M4, player-core, this crate). By occurrence that is 44,226 of 47,438 content uses (93%) and
 22,856 of 26,151 exec uses (87%), and 2,979 of 4,507 main quests fully supported (058). The tasks
-of 060 add 3,633; dungeon contents at M7 3,762; leaf types at M8+ 3,879. The remaining 499 main
-quests use post-3.4 types and wait on their recovery (below); the types blocking the most main
-quests are `UNLOCK_MIRROR_AVATAR_TEAM` 172, `PRESENT_AT_SPECIFIC_SCENE` 129,
-`SET_MAP_LAYER_UNLOCK_STATE` 87, `SET_IS_GAME_TIME_LOCKED_V2` 58, `BATCH_SET_QUEST_VAR` 50,
-`UNLOCK_AVATAR_TEAM_V2` 44 and `EXIT_VEHICLE` 26, so they are recovered first.
+of 060 add 3,633; dungeon contents at M7 3,762; leaf types at M8+ 3,879. The mains blocked by
+an unsupported type wait on its recovery (below), the type blocking the most mains first, in the
+order measured next.
 
 Measured by `quest-report` over the 7.2 pack with this build's handlers (11-20-2026): 4,543 main
 quest rows, 102 startable, 4,441 blocked; mains blocked per reason: `NoAcceptData` 4,395,
@@ -490,7 +488,7 @@ exec `ACTIVE_DAMSELETTE_FREE_MOON_PHASE` 24, content `ACTIVITY_TRIGGER_FAILED` 2
 | `PLAYER_CHOOSE_MALE` | 0 | 28 | none | 054 born avatar | M5 | - |
 | `QUEST_GLOBAL_VAR_LESS` | 0 | 21 | key, value | global var | M5 | GA |
 | `OPEN_STATE_EQUAL` | 0 | 5 | open state, value | 054 `OpenStates` | M5 | GA |
-| `LUA_NOTIFY` | 0 | 3 | `param_str` key | the `LuaNotify` key being raised | M5 | GA |
+| `LUA_NOTIFY` | 0 | 3 | `param[0]` number | the raised key parsed as a number (`LuaNotifyParam`), 0 outside a notify | M5 | GA |
 | `SCENE_LEVEL_TAG_EQ` | 0 | 2 | level tag id | fact `level_tags` | M5 | - |
 | `AVATAR_CAN_CHANGE_ELEMENT` | 0 | 0 | element | 056 traveller element unlocks | M5 | - |
 | `AVATAR_ELEMENT_EQUAL` | 0 | 0 | element | 056 current avatar element | M5 | - |
@@ -1700,3 +1698,6 @@ In-game checks, on the handler files' entries in `crates/open-shen-player-quest/
   by key `42`. No in-game check: no 7.2 accept uses the cond and its 3 talk uses are checked by
   the client. `quest-report` over the 7.2 pack is unchanged by the cond (102 startable, 778
   blocked by an unsupported type); the catalog records the full counts.
+- [11-20-2026] (19:19:46) Review fixes on `feat/player-quest-watcher-tooling`: the `LUA_NOTIFY`
+  cond row reads the numeric `param[0]`, and the selection rule points to the measured blocking
+  order instead of the research counts.
