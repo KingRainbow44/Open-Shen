@@ -554,6 +554,8 @@ mod tests {
                     login_epoch: 99,
                     client_ip: vec![127, 0, 0, 1],
                     transfer: Some(target.clone()),
+                    client_version: "OSRELWin7.0.0".to_owned(),
+                    protocol_version: "v70".to_owned(),
                     ..TunnelSessionOpen::default()
                 },
                 trace: TraceId::new(0x0102_0304_0506_0708),
