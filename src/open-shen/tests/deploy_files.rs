@@ -3,6 +3,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use open_shen_admin::AdminConfig;
 use open_shen_bootstrap::ServerSection;
 use open_shen_game::GameSections;
 use open_shen_gate::GateConfig;
@@ -16,6 +17,7 @@ const SOLO_COMPOSE: &str = include_str!("../../docker-compose.yml");
 const COMPOSE_CONFIG: &str = include_str!("../../../resources/open-shen.compose.toml");
 const EXAMPLE_CONFIG: &str = include_str!("../../../resources/open-shen.example.toml");
 const CADDYFILE: &str = include_str!("../../../resources/Caddyfile");
+const DOCKERFILE: &str = include_str!("../../../resources/Dockerfile");
 const DOCKERIGNORE: &str = include_str!("../../../resources/Dockerfile.dockerignore");
 const NATS_CONF: &str = include_str!("../../../resources/nats.conf");
 const IMAGE_WORKFLOW: &str = include_str!("../../../.github/workflows/image.yml");
@@ -44,6 +46,7 @@ const GLOBAL_FILES: [(&str, &str); 2] = [
     ("resources/dev-compose.yml", DEV_COMPOSE),
     ("resources/deploy-compose.yml", DEPLOY_COMPOSE),
 ];
+const CLI_ENTRYPOINT: &str = "entrypoint: [\"open-shen-cli\"]";
 const REGIONAL_BINARIES: [&str; 5] = [
     "open-shen-node",
     "open-shen-dbgate",
@@ -65,11 +68,27 @@ fn listen_port(config: &str, section: &[&str]) -> u16 {
 
 /// The lines under the service whose `command` runs `binary`.
 fn service_running(compose: &str, binary: &str) -> String {
-    let command = format!("command: [\"{binary}\"]");
+    service_with(compose, &format!("command: [\"{binary}\"]"))
+}
+
+fn service_with(compose: &str, line: &str) -> String {
     services(compose)
         .into_iter()
-        .find(|block| block.lines().any(|line| line.trim() == command))
-        .unwrap_or_else(|| panic!("no service runs {binary}"))
+        .find(|block| block.lines().any(|own| own.trim() == line))
+        .unwrap_or_else(|| panic!("no service has {line}"))
+}
+
+/// `KEY: value` in a service block, quotes dropped.
+fn setting<'a>(service: &'a str, key: &str) -> Option<&'a str> {
+    let value = service
+        .lines()
+        .find_map(|line| line.trim().strip_prefix(key)?.strip_prefix(": "))?;
+    Some(value.trim_matches('"'))
+}
+
+/// The admin service's TLS folder, which 035 requires for its `0.0.0.0` listen.
+fn admin_tls_dir<'a>(name: &str, admin: &'a str) -> &'a str {
+    setting(admin, "OPEN_SHEN__ADMIN__TLS__DIR").unwrap_or_else(|| panic!("{name}: no TLS dir"))
 }
 
 /// Each service under `services:` as the lines below its name, read without a YAML parser.
@@ -194,6 +213,67 @@ fn compose_files_publish_the_default_gate_port() {
     for (name, compose) in with_a_gate {
         let publishes = published.iter().any(|form| compose.contains(form));
         assert!(publishes, "{name} does not publish {port}/udp");
+    }
+}
+
+#[test]
+fn compose_files_publish_the_default_admin_port() {
+    let port = AdminConfig::default().listen.port();
+    let published = [
+        format!("ports: [\"127.0.0.1:{port}:{port}\"]"),
+        format!("ports: [\"127.0.0.1:${{ADMIN_PORT:-{port}}}:{port}\"]"),
+    ];
+    let (listen, endpoint) = (format!("0.0.0.0:{port}"), format!("https://admin:{port}"));
+    for (name, compose) in REGION_FILES {
+        let admin = service_running(compose, "open-shen-admin");
+        let publishes = admin
+            .lines()
+            .any(|line| published.iter().any(|form| line.trim() == form));
+        assert!(publishes, "{name} does not publish {port} on loopback");
+        let listens = setting(&admin, "OPEN_SHEN__ADMIN__LISTEN");
+        assert_eq!(listens, Some(listen.as_str()), "{name}");
+
+        let cli = service_with(compose, CLI_ENTRYPOINT);
+        let dials = setting(&cli, "OPEN_SHEN_ADMIN_ENDPOINT");
+        assert_eq!(dials, Some(endpoint.as_str()), "{name}");
+    }
+}
+
+#[test]
+fn every_containerised_admin_sets_a_tls_dir() {
+    let owned: Vec<&str> = DOCKERFILE
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("&& chown open-shen "))
+        .flat_map(str::split_whitespace)
+        .collect();
+    for (name, compose) in REGION_FILES {
+        let admin = service_running(compose, "open-shen-admin");
+        let dir = admin_tls_dir(name, &admin);
+        let mount = format!("- admin-tls:{dir}");
+        let mounted = admin.lines().any(|line| line.trim() == mount);
+        assert!(mounted, "{name}: {dir} is not the admin-tls volume");
+        assert!(
+            owned.contains(&dir),
+            "{name}: the image does not give {dir} to its user"
+        );
+    }
+}
+
+#[test]
+fn admin_and_cli_share_the_admin_tls_volume() {
+    for (name, compose) in REGION_FILES {
+        let admin = service_running(compose, "open-shen-admin");
+        let dir = admin_tls_dir(name, &admin);
+        let cli = service_with(compose, CLI_ENTRYPOINT);
+        let mount = format!("volumes: [\"admin-tls:{dir}:ro\"]");
+        let mounted = cli.lines().any(|line| line.trim() == mount);
+        assert!(mounted, "{name}: cli does not mount admin-tls at {dir}");
+        let ca = format!("{dir}/cert.pem");
+        assert_eq!(
+            setting(&cli, "OPEN_SHEN_ADMIN_CA"),
+            Some(ca.as_str()),
+            "{name}"
+        );
     }
 }
 
