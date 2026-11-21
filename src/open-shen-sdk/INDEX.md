@@ -72,6 +72,11 @@ and the registration page.
 - `src/http/device.rs`: `POST /device-fp/api/getFp` (echo or 13 random hex) and `GET /_ts`.
 - `src/http/envelope.rs`: `Api<T>` (`retcode`, `message`, `data`), `ApiRetcode` and
   `PassportRetcode` with the `AccountError` mapping, the ban and throttle answer texts.
+- `src/http/gacha.rs`: `HistoryPage` and its `GET /gacha/record` router (authkey verify, then
+  that region's `R.dbgate.gacha.list`, 20 per page, newest first), `history_since`; not yet
+  merged into `http::router`.
+  - [ ] **In-game:** with more than 20 pulls on one banner, open the history from the wish menu;
+    it lists the newest 20 with their UTC times, and Next shows the older ones.
 - `src/http/geoip.rs`: `[sdk.geoip]` (`GeoIpConfig`), `GeoIp` (ip-api lookup, per-address cache
   that holds misses too, `X-Rl`/`X-Ttl` pause), `is_local`, `read_reply`.
   - [ ] **In-game:** log in from a public address with `sdk.geoip.enabled = true`; the debug log
@@ -123,6 +128,8 @@ and the registration page.
   these) and `run` (`start` plus `health()`, then `http::unknown` for every route's wrong methods).
 - `src/main.rs`: The binary entry point, bootstrap's `main` over `load_config` and `run`.
 - `src/settings.rs`: `SettingKey`, `Settings` over the `setting` table (JSON values, 16 KiB).
+- `static/gacha_record.html`: The wish history page, with `{{message}}`, `{{rows}}` and
+  `{{links}}` placeholders.
 - `static/register.html`: The registration form, with `{{message}}` and `{{turnstile_site_key}}`
   placeholders; Turnstile's widget is its only script.
 - `tests/accounts.rs`: `Accounts` on in-memory SQLite, the sweep, and the `0002` and `0007`

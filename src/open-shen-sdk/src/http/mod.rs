@@ -1,6 +1,7 @@
 pub mod announce;
 pub mod device;
 pub mod envelope;
+pub mod gacha;
 pub mod geoip;
 pub mod granter;
 pub mod headers;
