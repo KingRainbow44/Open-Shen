@@ -4,13 +4,14 @@ use open_shen_ecs::prelude::*;
 use open_shen_proto::game::GCGOperationReq;
 use open_shen_types::Uid;
 
-use crate::duel::DuelPlan;
+use crate::duel::{DuelPlan, DuelProfile};
 
 /// Calls `gcg.duel.create`; the reply comes back through `duel::on_created`.
 #[derive(Clone, Debug)]
 pub struct CreateDuel {
     pub uid: Uid,
     pub plan: DuelPlan,
+    pub player: DuelProfile,
 }
 
 /// Publishes `gcg.duel.init`.

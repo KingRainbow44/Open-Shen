@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use open_shen_ecs::prelude::*;
-use open_shen_proto::game::GCGGameBusinessType;
+use open_shen_proto::game::{GCGGameBusinessType, GCGStartChallengeReq};
 use open_shen_types::UnixMillis;
 
 /// A `GCGGameExcelConfigData` id; every level id is one too.
@@ -22,11 +22,15 @@ pub struct DeckSlot(pub u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct GcgCardId(pub u32);
 
-/// The duel-time deck multi receives.
+/// The duel-time deck multi receives; back, field and faces come from the valid current deck.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GcgDeck {
     pub characters: Vec<GcgCardId>,
     pub cards: Vec<GcgCardId>,
+    pub card_back: u32,
+    pub field: u32,
+    /// Each deck card's chosen face type, plain faces left out.
+    pub card_faces: BTreeMap<GcgCardId, u32>,
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -65,15 +69,6 @@ pub struct Deck {
     pub field: u32,
     pub created_at: UnixMillis,
     pub saved_at: UnixMillis,
-}
-
-impl Deck {
-    pub fn duel_deck(&self) -> GcgDeck {
-        GcgDeck {
-            characters: self.characters.clone(),
-            cards: self.cards.clone(),
-        }
-    }
 }
 
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -124,18 +119,18 @@ pub struct GcgActiveDuel {
 #[derive(Component, Debug)]
 pub struct GcgDuelLink {
     pub state: LinkState,
-    /// Answered once multi created the duel.
-    pub start_ctx: Option<HandlerCtx>,
+    /// Answered once multi created the duel, echoing the request.
+    pub start: Option<(HandlerCtx, GCGStartChallengeReq)>,
     /// Op seq to the request awaiting its answer, in send order.
     pub pending_ops: VecDeque<(u32, HandlerCtx)>,
     pub pending_ask: VecDeque<HandlerCtx>,
 }
 
 impl GcgDuelLink {
-    pub fn new(state: LinkState, start_ctx: Option<HandlerCtx>) -> Self {
+    pub fn new(state: LinkState, start: Option<(HandlerCtx, GCGStartChallengeReq)>) -> Self {
         Self {
             state,
-            start_ctx,
+            start,
             pending_ops: VecDeque::new(),
             pending_ask: VecDeque::new(),
         }

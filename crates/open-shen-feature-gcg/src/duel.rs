@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::profile::Profile;
 use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_proto::Packet;
@@ -68,6 +69,24 @@ pub struct DuelPlan {
     pub point_id: PointId,
 }
 
+/// What multi shows of the player on the duel table.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DuelProfile {
+    pub nickname: String,
+    pub head_avatar_id: u32,
+    pub head_costume_id: u32,
+}
+
+impl DuelProfile {
+    pub fn of(profile: &Profile) -> Self {
+        Self {
+            nickname: profile.nickname.clone(),
+            head_avatar_id: profile.head_image.avatar_id.0,
+            head_costume_id: profile.head_image.costume_id,
+        }
+    }
+}
+
 /// `None` for the activity kinds, which answer `FEATURE_CLOSED`.
 pub fn business_of(level_type: GCGLevelType) -> Option<BusinessType> {
     let business = match level_type {
@@ -130,6 +149,7 @@ pub fn on_start(world: &mut World, ctx: &HandlerCtx, req: GCGStartChallengeReq) 
     let player = world.entity(ctx.player);
     let sys = player.get::<GcgDeckSystem>().cloned().unwrap_or_default();
     let progress = player.get::<GcgProgress>().cloned().unwrap_or_default();
+    let profile = player.get::<Profile>().map(DuelProfile::of);
     let view = StartView {
         sys: &sys,
         progress: &progress,
@@ -145,9 +165,14 @@ pub fn on_start(world: &mut World, ctx: &HandlerCtx, req: GCGStartChallengeReq) 
 
     match planned {
         Ok(plan) => {
-            let link = GcgDuelLink::new(LinkState::Creating, Some(*ctx));
+            let link = GcgDuelLink::new(LinkState::Creating, Some((*ctx, req)));
             world.entity_mut(ctx.player).insert(link);
-            request(world, CreateDuel { uid: ctx.uid, plan });
+            let create = CreateDuel {
+                uid: ctx.uid,
+                plan,
+                player: profile.unwrap_or_default(),
+            };
+            request(world, create);
         }
         Err(error) => {
             debug!("{} cannot start level {}: {error}", ctx.uid, req.level_id);
@@ -186,16 +211,9 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
         );
         return;
     };
-    let start_ctx = world
+    let start_req = world
         .get::<GcgDuelLink>(player)
-        .and_then(|link| link.start_ctx);
-    let start_req = start_ctx.map(|ctx| {
-        let req = GCGStartChallengeReq {
-            level_id: created.plan.game_id.0,
-            ..GCGStartChallengeReq::default()
-        };
-        (ctx, req)
-    });
+        .and_then(|link| link.start.clone());
     if !created.retcode.is_success() {
         world.entity_mut(player).remove::<GcgDuelLink>();
         if let Some((ctx, req)) = start_req {
@@ -512,6 +530,7 @@ mod tests {
     use super::*;
     use crate::deck::tests::{limits, owner, tables};
     use crate::model::DeckSlot;
+    use crate::testing::{Harness, UID};
 
     fn ctx(seq: u32) -> HandlerCtx {
         HandlerCtx {
@@ -623,5 +642,190 @@ mod tests {
         let refused = plan_start(&view, world, GameId(1), &start_tables(), &limits());
 
         assert_eq!(refused, Err(StartError::InDuel));
+    }
+
+    #[test]
+    fn a_duel_kind_without_a_recovered_dungeon_loads_2162() {
+        let mut sys = owner();
+        let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
+        let deck = crate::model::Deck {
+            characters: ids(&[1, 2]),
+            cards: ids(&[101, 102, 103, 104]),
+            ..crate::model::Deck::default()
+        };
+        sys.decks.insert(DeckSlot(1), deck);
+        sys.current = Some(DeckSlot(1));
+        let view = StartView {
+            sys: &sys,
+            progress: &GcgProgress::default(),
+            in_duel: false,
+        };
+        let kinds = [
+            GCGLevelType::WORLD,
+            GCGLevelType::CHARACTER,
+            GCGLevelType::BOSS,
+            GCGLevelType::QUEST,
+        ];
+
+        for kind in kinds {
+            let plan = plan_start(&view, kind, GameId(1), &start_tables(), &limits()).unwrap();
+            assert_eq!((plan.dungeon_id, plan.point_id), (DUEL_DUNGEON, PointId(0)));
+        }
+    }
+
+    fn active(duel_id: u32) -> GcgActiveDuel {
+        GcgActiveDuel {
+            duel_id,
+            verify_code: 7,
+            business: BusinessType::WorldChallenge,
+            game_id: GameId(1),
+            custom_params: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_settle_for_another_duel_is_still_applied_once() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let link = GcgDuelLink::new(LinkState::Running, None);
+        harness.world.entity_mut(player).insert((active(5), link));
+        let old = Settle {
+            duel_id: 4,
+            business_type: 6,
+            game_id: GameId(1),
+            is_win: true,
+            ..Settle::default()
+        };
+
+        apply_settle(&mut harness.world, UID, &old);
+
+        assert_eq!(harness.sent_of::<GCGSettleNotify>().len(), 1);
+        assert_eq!(harness.world.get::<GcgActiveDuel>(player), Some(&active(5)));
+        assert!(harness.world.get::<GcgDuelLink>(player).is_some());
+        let current = Settle { duel_id: 5, ..old };
+        apply_settle(&mut harness.world, UID, &current);
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
+        assert!(harness.world.get::<GcgDuelLink>(player).is_none());
+    }
+
+    #[test]
+    fn an_unplayable_deck_reply_answers_the_start_with_its_retcode() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            config_id: 33,
+            ..GCGStartChallengeReq::default()
+        };
+        let link = GcgDuelLink::new(LinkState::Creating, Some((harness.ctx(9), req)));
+        harness.world.entity_mut(player).insert(link);
+        let plan = DuelPlan {
+            business: BusinessType::WorldChallenge,
+            game_id: GameId(1),
+            deck: GcgDeck::default(),
+            fixed_deck: false,
+            custom_params: Vec::new(),
+            dungeon_id: DUEL_DUNGEON,
+            point_id: PointId(0),
+        };
+        let refused = Created {
+            retcode: Retcode::GCG_CUR_DECK_INVALID,
+            duel_id: 0,
+            verify_code: 0,
+            brief: None,
+            plan,
+        };
+
+        on_created(&mut harness.world, UID, refused);
+
+        let answered = harness.sent_of::<GCGStartChallengeRsp>();
+        let echoed: Vec<_> = answered
+            .iter()
+            .map(|rsp| {
+                (
+                    Retcode(rsp.retcode),
+                    rsp.level_type,
+                    rsp.level_id,
+                    rsp.config_id,
+                )
+            })
+            .collect();
+        let expected = (Retcode::GCG_CUR_DECK_INVALID, GCGLevelType::WORLD, 1, 33);
+        assert_eq!(echoed, [expected]);
+        assert!(harness.world.get::<GcgDuelLink>(player).is_none());
+        assert!(harness.world.get::<GcgActiveDuel>(player).is_none());
+    }
+
+    #[test]
+    fn pushed_packets_go_out_in_order_before_the_answer_retires_its_op() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let mut link = GcgDuelLink::new(LinkState::Running, None);
+        link.pending_ops.push_back((3, harness.ctx(30)));
+        link.pending_ops.push_back((4, harness.ctx(40)));
+        harness.world.entity_mut(player).insert((active(5), link));
+        let beat = |server_seq| {
+            Packet::from(open_shen_proto::game::GCGHeartBeatNotify {
+                server_seq,
+                ..Default::default()
+            })
+        };
+        let answer = OpAnswer {
+            op_seq: 4,
+            retcode: Retcode::SUCC,
+        };
+
+        on_push(
+            &mut harness.world,
+            UID,
+            vec![beat(1), beat(2)],
+            Some(answer),
+        );
+
+        let seqs: Vec<u32> = harness
+            .sent_of::<open_shen_proto::game::GCGHeartBeatNotify>()
+            .iter()
+            .map(|beat| beat.server_seq)
+            .collect();
+        assert_eq!(seqs, [1, 2]);
+        let link = harness.world.get::<GcgDuelLink>(player).unwrap();
+        let left: Vec<u32> = link.pending_ops.iter().map(|(seq, _)| *seq).collect();
+        assert_eq!(left, [3]);
+    }
+
+    #[test]
+    fn a_started_duel_carries_the_profile_and_the_current_decks_cosmetics() {
+        let mut harness = Harness::new();
+        let player = harness.player;
+        let mut sys = owner();
+        let ids = |list: &[u32]| list.iter().copied().map(crate::model::GcgCardId).collect();
+        let deck = crate::model::Deck {
+            characters: ids(&[1, 2]),
+            cards: ids(&[101, 102, 103, 104]),
+            card_back: 7,
+            ..crate::model::Deck::default()
+        };
+        sys.decks.insert(DeckSlot(1), deck);
+        sys.current = Some(DeckSlot(1));
+        harness.world.entity_mut(player).insert(sys);
+        harness.world.get_mut::<Profile>(player).unwrap().nickname = "Traveler".into();
+        let req = GCGStartChallengeReq {
+            level_type: GCGLevelType::WORLD,
+            level_id: 1,
+            config_id: 33,
+            ..GCGStartChallengeReq::default()
+        };
+
+        let ctx = harness.ctx(9);
+        on_start(&mut harness.world, &ctx, req.clone());
+        harness.settle();
+
+        let creates = std::mem::take(&mut harness.captured().creates);
+        assert_eq!(creates.len(), 1);
+        assert_eq!(creates[0].player.nickname, "Traveler");
+        assert_eq!(creates[0].plan.deck.card_back, 7);
+        let link = harness.world.get::<GcgDuelLink>(player).unwrap();
+        assert_eq!(link.start.as_ref().map(|(_, start)| start), Some(&req));
     }
 }

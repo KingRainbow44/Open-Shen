@@ -167,6 +167,7 @@ impl InitDeck {
         Some(Self(GcgDeck {
             characters: list(slots.first())?,
             cards: list(slots.get(1))?,
+            ..GcgDeck::default()
         }))
     }
 }
@@ -231,9 +232,17 @@ pub fn duel_deck(
         let row = tables.decks.get(game.card_group_id);
         let row = row.ok_or(StartError::UnknownLevel(crate::model::GameId(game.id)))?;
         let ids = |list: &[u32]| list.iter().copied().map(GcgCardId).collect();
-        let deck = GcgDeck {
-            characters: ids(&row.character_list),
-            cards: ids(&row.card_list),
+        let (characters, cards) = (ids(&row.character_list), ids(&row.card_list));
+        let current = sys.current.and_then(|slot| sys.decks.get(&slot));
+        let deck = match current {
+            Some(current) if is_valid(current, tables, limits) => {
+                dressed(sys, current, characters, cards)
+            }
+            _ => GcgDeck {
+                characters,
+                cards,
+                ..GcgDeck::default()
+            },
         };
         return Ok(DuelDeck { deck, fixed: true });
     }
@@ -241,10 +250,34 @@ pub fn duel_deck(
     let current = sys.current.and_then(|slot| sys.decks.get(&slot));
     match current {
         Some(deck) if is_valid(deck, tables, limits) => Ok(DuelDeck {
-            deck: deck.duel_deck(),
+            deck: dressed(sys, deck, deck.characters.clone(), deck.cards.clone()),
             fixed: false,
         }),
         _ => Err(StartError::NoValidDeck),
+    }
+}
+
+/// Official `fillGCGDuelExtra`: the current deck's back and field, its cards' chosen faces.
+fn dressed(
+    sys: &GcgDeckSystem,
+    current: &Deck,
+    characters: Vec<GcgCardId>,
+    cards: Vec<GcgCardId>,
+) -> GcgDeck {
+    let mut card_faces = BTreeMap::new();
+    for card in current.characters.iter().chain(&current.cards) {
+        let face = sys.cards.get(card).map_or(0, |owned| owned.face);
+        if face != 0 {
+            card_faces.insert(*card, face);
+        }
+    }
+
+    GcgDeck {
+        characters,
+        cards,
+        card_back: current.card_back,
+        field: current.field,
+        card_faces,
     }
 }
 
@@ -857,5 +890,40 @@ pub(crate) mod tests {
         assert!(again.is_empty());
         let unlocked: Vec<u32> = sys.unlocked_slots.iter().map(|slot| slot.0).collect();
         assert_eq!(unlocked, [1, 2]);
+    }
+
+    #[test]
+    fn a_duel_deck_carries_the_current_decks_back_field_and_chosen_faces() {
+        let mut sys = owner();
+        let current = Deck {
+            card_back: 7,
+            field: 8,
+            ..deck(&[1, 2], &[101, 102, 103, 104])
+        };
+        sys.decks.insert(DeckSlot(1), current);
+        sys.current = Some(DeckSlot(1));
+        sys.cards.get_mut(&GcgCardId(2)).unwrap().face = 1;
+        sys.cards.get_mut(&GcgCardId(105)).unwrap().face = 1;
+        let open_game = GcgGameRow {
+            id: 6,
+            ..GcgGameRow::default()
+        };
+        let fixed_game = GcgGameRow {
+            id: 5,
+            card_group_id: 9,
+            ..GcgGameRow::default()
+        };
+
+        let built = duel_deck(&sys, &open_game, &tables(), &limits())
+            .unwrap()
+            .deck;
+        let fixed = duel_deck(&sys, &fixed_game, &tables(), &limits())
+            .unwrap()
+            .deck;
+
+        assert_eq!((built.card_back, built.field), (7, 8));
+        assert_eq!(built.card_faces, BTreeMap::from([(GcgCardId(2), 1)]));
+        assert_eq!((fixed.card_back, fixed.field), (7, 8));
+        assert_eq!(fixed.characters, ids(&[1]));
     }
 }
