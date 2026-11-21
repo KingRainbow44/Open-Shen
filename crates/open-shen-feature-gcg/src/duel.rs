@@ -271,6 +271,7 @@ pub fn on_ask(world: &mut World, ctx: &HandlerCtx, _: GCGAskDuelReq) {
     let ask = AskDuel {
         uid: ctx.uid,
         duel_id: active.duel_id,
+        verify_code: active.verify_code,
     };
     request(world, ask);
 }
@@ -291,19 +292,17 @@ pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
 
 /// Not registered: the base protocol gives `GCGBackToDuelReq` no command id.
 pub fn on_back(world: &mut World, ctx: &HandlerCtx, _: GCGBackToDuelReq) {
-    match world
-        .get::<GcgActiveDuel>(ctx.player)
-        .map(|duel| duel.duel_id)
-    {
-        Some(duel_id) => request(
-            world,
-            BackToDuel {
-                uid: ctx.uid,
-                duel_id,
-            },
-        ),
-        None => debug!("{} asked to go back to no duel", ctx.uid),
-    }
+    let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
+        debug!("{} asked to go back to no duel", ctx.uid);
+        return;
+    };
+
+    let back = BackToDuel {
+        uid: ctx.uid,
+        duel_id: active.duel_id,
+        verify_code: active.verify_code,
+    };
+    request(world, back);
 }
 
 /// A duel multi no longer holds is forgotten; otherwise the player returns to the table.

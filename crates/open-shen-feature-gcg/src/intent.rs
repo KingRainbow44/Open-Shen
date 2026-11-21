@@ -26,6 +26,7 @@ pub struct ForwardDuelInit {
 pub struct AskDuel {
     pub uid: Uid,
     pub duel_id: u32,
+    pub verify_code: u32,
 }
 
 /// Publishes `gcg.duel.operate` with the request as its payload.
@@ -41,6 +42,7 @@ pub struct ForwardDuelOperation {
 pub struct GiveUpDuel {
     pub uid: Uid,
     pub duel_id: u32,
+    pub verify_code: u32,
 }
 
 /// Calls `gcg.duel.back`; the reply comes back through `duel::on_back_reply`.
@@ -48,6 +50,7 @@ pub struct GiveUpDuel {
 pub struct BackToDuel {
     pub uid: Uid,
     pub duel_id: u32,
+    pub verify_code: u32,
 }
 
 /// Leaves the duel table dungeon the way a client quit does.
