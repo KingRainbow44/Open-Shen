@@ -56,13 +56,13 @@ In-game checks need an operator `activity` calendar entry, set through admin.
     activity 5357001 5357 2026-11-01T00:00:00Z 2027-01-01T00:00:00Z`; Events Overview lists
     Wavebinder. Close the menu, run `open-shen-cli activity calendar remove activity 5357001`,
     reopen Events Overview; Wavebinder is gone without relogging, and stays gone after a relog.
-  - [ ] **In-game:** run the same `set` command, see Wavebinder in Events Overview, log out to
-    the title screen from the in-game menu without closing the client (the server holds the
-    player for two minutes), run the same `remove` command within those two minutes, then log
-    back in; Events Overview does not list Wavebinder.
-  - [ ] **In-game:** as above, but wait more than two minutes after the `remove` before logging
-    back in, so the hold ends and the login loads the save; Events Overview does not list
-    Wavebinder.
+  - [ ] **In-game:** run the same `set` command, see Wavebinder in Events Overview, then close
+    the game window without logging out (the gate drops the session after 30 s and the server
+    holds the player for two minutes more); run the same `remove` command, relaunch and log in
+    within those two and a half minutes; Events Overview does not list Wavebinder.
+  - [ ] **In-game:** run the same `set` command, see Wavebinder, log out to the title screen from
+    the in-game menu (a logout saves and drops the player, no hold), run the same `remove`
+    command, then log back in; Events Overview does not list Wavebinder.
   - [ ] **In-game:** run the same `set` and `remove` commands with the player in the world, then
     the same `set` again; Events Overview lists Wavebinder again without relogging.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
