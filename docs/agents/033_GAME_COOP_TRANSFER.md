@@ -826,9 +826,11 @@ Tests: `search.rs` (`a_zero_target_uid_answers_uid_not_exist`,
 `the_owner_lists_its_guests_and_a_guest_is_unlisted_whatever_its_setting`,
 `a_changed_listing_replaces_the_last_one`,
 `no_enter_holds_the_last_listing_until_the_player_opens_again`,
+`a_held_listing_stays_up_when_an_earlier_check_fails_too`,
 `a_player_logging_in_with_no_enter_is_never_listed`,
 `a_full_world_unlists_its_host_unless_no_enter_holds_it_first`, `a_player_in_no_scene_is_unlisted`,
 `an_owner_leaving_for_another_world_is_unlisted`,
+`an_owner_leaving_for_its_own_home_stays_listed`,
 `co_op_unavailable_unlists_a_player_before_its_dungeon_counts`,
 `a_host_alone_in_a_dungeon_is_unlisted_until_it_leaves`, `a_dungeon_in_co_op_keeps_the_listing`,
 `a_player_without_co_op_unlocked_is_unlisted_until_it_unlocks`,
@@ -1311,3 +1313,5 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   nothing while enterable stays false. The guest card branch of `search.rs` is recorded as
   unreachable. Both new tests were seen failing first. `search.rs`'s ticked uid search check is
   unticked, since the listing behind it changed.
+- [11-20-2026] (19:42:52) Second review fixes on `feat/multi-coop-listing-match-tables`: the
+  Tests paragraph lists the two listing tests the first review fixes added.
