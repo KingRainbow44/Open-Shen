@@ -1900,3 +1900,7 @@ In-game checks, recorded in `src/open-shen-game/src/login/INDEX.md` and
   064's `PlayerRechargeDataNotify`.
 - [11-21-2026] (12:17:46) Rank 3700 (`RANK_HUNTING`, official `PlayerHuntingComp`) added for
   069's `HuntingOngoingNotify`; feature-exploration's burst rank test now pins it.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `on_session_open` takes
+  `TunnelSessionOpen.protocol_version` into the attempt, and `enter_world` and `rebind` insert it
+  on the player as 020's `ProtocolVersion`, so a relogin from another client replaces it. Test
+  `the_player_carries_its_sessions_protocol_version` (fresh login, then a rebind).

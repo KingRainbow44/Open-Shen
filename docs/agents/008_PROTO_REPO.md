@@ -191,11 +191,11 @@ versions. The 7.2 client mark is the peer field of the 7.2 client's own id alloc
 `category << 27 | peer << 21 | 0x100000 | sequence` (048), so v72 records 0x7E00000 (human: "PEER
 NON-ZERO via per-version any-bit mask in 003/008 (7.2: 0x7E00000), as official"). v65, v66 and
 v70 keep 0: no allocator of theirs is on record, and 7.1's puts the peer above a 21-bit index
-(`peer << 26 | category << 21`), where no index mask reaches. 048 checks the common
-`ENTITY_CLIENT_MARK`, not the sender's version mark, because the gate does not tell the game a
-session's protocol version; so while v72's mark is set, a v65, v66 or v70 client's own gadget ids
-are refused, and those versions need their allocator recovered (or the version carried to the
-game) before their client gadgets work.
+(`peer << 26 | category << 21`), where no index mask reaches. 048 checks the sender's own
+version mark, `client_entity_mark(name)` of the session's version name the gate carries in
+`TunnelSessionOpen.protocol_version` (013), so a v65, v66 or v70 client's gadget ids pass while
+v72's mark is set; it falls back to the common `ENTITY_CLIENT_MARK` for a session without a known
+name.
 
 ### Stable command ids and the base lock
 
@@ -249,7 +249,9 @@ share a world, because the gate re-encodes per receiver.
   not, because the game builds without version features and cannot know which versions its gates
   serve; the game puts it into `GameData` as 039's `EntityIdAlloc` `max_index`.
 - `ENTITY_CLIENT_MARK` (007) is the common client mark, an any-bit mask, for 048's check on a
-  client-chosen id. Every sender is held to it, zero-mark versions included.
+  client-chosen id from a sender whose version is unknown.
+- `client_entity_mark(name)` (007) is one manifest version's mark by name ("v72"), enabled or
+  not, `None` for a name the manifest lacks; 048 judges each sender by its own.
 
 ### Dispatch messages in the base role
 
@@ -371,6 +373,7 @@ All generated except `detect`; exact signatures are in 007_PROTOBUF_COMPILER.
 | `StandaloneRef` | `QueryCurrRegionHttpRsp`, for `Version::encode_standalone` |
 | `ENTITY_MAX_INDEX` | Largest index every manifest version can carry, for 039's allocator |
 | `ENTITY_CLIENT_MARK` | Index bits of which a client sets at least one on ids it allocates (048) |
+| `client_entity_mark` | One manifest version's client mark by name, for 048's per-sender check |
 | `client_codes`, `ClientCode` | Recovered client enum codes per manifest version (009; 062, 063) |
 | `Version` | One variant per enabled version; `decode`, `encode`, `kind`, `cmd_id`, `origin` |
 | `Version::from_client_version` | Dispatch `version` parameter (`OSRELWin7.2.0`) to a version |
@@ -1099,3 +1102,9 @@ In-game checks:
 - [11-20-2026] (13:44:26) 053's follow-up batch made no protocol change: `ShowTemplateReminderNotify`'s
   `is_revoke` and `is_need_cache` were already mapped by 009, and `StopReminderNotify` and
   `SetLimitOptimizationNotify` have no 7.2 command id (009), so neither joins v72.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: 007 emits
+  `client_entity_mark(version: &str) -> Option<u32>` in the base crate over every manifest version,
+  so the game, built without version features, judges a client id by the sender's mark. The rule
+  that every non-zero mark be equal stays (the common mark is still the fallback). Tests:
+  `every_manifest_version_has_its_client_mark_by_name` (golden: v65, v66, v70 0, v72 0x7E00000)
+  and the fixtures' `client_codes_are_listed_per_manifest_version`.

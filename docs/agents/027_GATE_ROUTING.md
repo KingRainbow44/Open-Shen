@@ -331,9 +331,10 @@ node's arbitration needs the uid to pick one.
    with game id 0 or a non-zero retcode is refused with `FAIL`, aborted at node with its epoch and
    counted as `malformed_grant`.
 5. Build one batch: `session_open(session, &TunnelSessionOpen { uid, account_id, login_epoch,
-   client_ip, transfer: None, client_version })`, `account_id` from `handle.account`, the
-   `AccountId` parsed in the token flow, `client_version` from `handle.client_version`, the text
-   of the ticket detection verified (empty without one, 031), then
+   client_ip, transfer: None, client_version, protocol_version })`, `account_id` from
+   `handle.account`, the `AccountId` parsed in the token flow, `client_version` from
+   `handle.client_version`, the text of the ticket detection verified (empty without one, 031),
+   `protocol_version` the `Version::name` of `handle.version` (048's per-sender mark), then
    `frames(session, [login, parked...])` in order, then `tunnel.send(batch)`, phase `Routed`. A
    failed `get` or `send` puts `set_game(None)` back.
 
@@ -1008,3 +1009,6 @@ In-game checks, recorded on `src/open-shen-gate/INDEX.md` under `routing/token.r
 - [11-19-2026] (00:09:10) 013's answered open question 2 moved the trace out of the body: step 5's
   batch is now `session_open(session, &open, self.context.trace)`, the session's `Context.trace`
   as the third argument of `OutboundBatch::session_open`, sent in the `TRACE_ID` header.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: every `TunnelSessionOpen` carries
+  `protocol_version`, the session's detected `Version::name`. Test
+  `session_open_carries_the_sessions_protocol_version`.

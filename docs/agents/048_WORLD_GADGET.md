@@ -71,8 +71,11 @@ gadgets owned by plays and activities (`051_WORLD_PLAY`, feature plans); home ga
   `ExecError`, `owner_killed`, `init_creature_abilities`, `AbilitySet`.
 - `049_WORLD_MONSTER_NPC` (same crate): `SpawnLevelOverride` on a scene.
 - `022_SERVER_FACADE`: the `[game.world.drop]` config section (`max_split_count`).
-- `003_TYPES`: `EntityId::is_client_allocated(mark)`, given `open_shen_proto::ENTITY_CLIENT_MARK`
-  (008), the common client mark of the manifest, an any-bit mask over the client's peer field.
+- `003_TYPES`: `EntityId::is_client_allocated(mark)`, given the sender's version mark,
+  `open_shen_proto::client_entity_mark(name)` (008), an any-bit mask over the client's peer field;
+  `ENTITY_CLIENT_MARK`, the common mark, when the sender's version is unknown.
+- `020_ECS_CORE`: `ProtocolVersion` on the player, the session's manifest version name, written by
+  031's login from 013's `TunnelSessionOpen.protocol_version`.
 
 ## Design
 
@@ -1108,13 +1111,15 @@ fn on_owner_died(world: &mut World, died: &CreatureDied);   // ByOwner gadgets
    create is dropped with the same `warn!`. 3.4 marks a client id with its peer above its 24-bit
    layout (`entity_id >> 29`). The 7.2 client gives its arrows its own category 20 (`0xA03xxxxx`,
    Open questions), which 039 reads as `CLIENT_ID_BIT` (bit 31) over `Gadget` 4, and counts the
-   index as taken under every category with or without that bit. When
-   `open_shen_proto::ENTITY_CLIENT_MARK` is non-zero, an id failing
-   `EntityId::is_client_allocated(ENTITY_CLIENT_MARK)` is dropped with the same `warn!`: official
-   requires a non-zero peer, and the 7.2 mask 0x7E00000 is the peer field (Open questions); with
-   a zero mask any free `Gadget` id is accepted. The mask is the common one, not the sender's
-   version mark (the game does not know a session's protocol version), so with v72's set a v65,
-   v66 or v70 client's gadget ids carry no mark bit and are refused (008).
+   index as taken under every category with or without that bit. The id is judged by the
+   sender's own allocator layout, as official judges by its own: the mark is
+   `open_shen_proto::client_entity_mark` of the sender's `ProtocolVersion` (the gate's
+   `Version::name`, carried in `TunnelSessionOpen.protocol_version`), or the common
+   `ENTITY_CLIENT_MARK` when the gate named none or a name this build's manifest lacks. A non-zero
+   mark drops an id failing `EntityId::is_client_allocated(mark)` with the same `warn!`: official
+   requires a non-zero peer, and the 7.2 mask 0x7E00000 is the peer field (Open questions); a zero
+   mark (v65, v66, v70: no allocator on record) accepts any free `Gadget` id. A 7.2-only build
+   judges every sender by 0x7E00000, as before.
 3. The owner is looked up among the living entities of the scene (`entity_by_id`; a die record
    has no entity to own it). `is_true_life_time_by_owner` sets `ByOwner`; a living owner of a
    `ByOwner` gadget gets `LocalGadgetOwner` (official `setIsLocalGadgetOwner`), and when a
@@ -1495,7 +1500,10 @@ Unit tests:
   `a_by_owner_gadgets_owner_leaving_the_scene_tells_the_scene_once`,
   `an_owner_of_only_until_destroyed_gadgets_leaves_silently`,
   `an_id_must_carry_the_client_mark_once_one_is_recovered`,
-  `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`. 039's entity tests add
+  `every_7_2_peer_id_carries_the_client_mark_and_no_server_id_does`,
+  `each_sender_version_has_its_own_client_mark`,
+  `a_peerless_id_is_judged_by_its_senders_version`,
+  `a_7_2_marked_id_is_accepted_from_either_version`. 039's entity tests add
   `a_7_2_client_id_spawns_under_the_id_the_client_gave` and
   `a_7_2_client_id_holds_its_index_under_every_category`.
 - `weapon.rs`: `changing_equipment_replaces_the_weapon_entity`,
@@ -2541,3 +2549,25 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
   B's world, and both saw the new sword; the `weapon.rs` switch check is ticked. The 7.2 client's
   catalyst and bow normal attacks name the avatar or the arrow, never the weapon entity, so the
   weapon attacker check stays open with nothing on this client to drive it.
+- [11-21-2026] (13:50:00) Design, per-sender client mark (human ruling 2026-11-21, "Do it now":
+  clients of different versions share a world, so version handling must be proper). Step 2 of
+  Client-created gadgets judges an id by the sender's own version mark:
+  - 013: `TunnelSessionOpen.protocol_version = 8`, the gate session's `Version::name` ("v72"),
+    empty while undetected; no tunnel version bump, an older game ignores the field and an older
+    gate leaves it empty.
+  - 008/007: the base crate emits `client_entity_mark(version: &str) -> Option<u32>` over every
+    manifest version by name, enabled or not, since game crates enable no versions; `None` for a
+    name the manifest lacks.
+  - 020: `ProtocolVersion(pub String)` seam component on the player; writer the game's login
+    (031: `enter_world` and `rebind`, so a relogin from another client replaces it), readers world.
+  - Here: `sender_mark(Option<&ProtocolVersion>) -> u32`, `client_entity_mark` of the name or
+    `ENTITY_CLIENT_MARK` when there is no name or the manifest lacks it, then the unchanged
+    `carries_client_mark(raw_id, mark)`.
+  - Unit tests: the per-version golden marks (v65, v66, v70 0; v72 0x7E00000; unknown and empty
+    names fall back to `ENTITY_CLIENT_MARK`), a peerless id accepted from a v70 sender and
+    refused from a v72 one, and a 7.2-marked id accepted from both. The reverse refusal (a 7.2 id
+    refused from a 7.0 sender) does not arise: v70's mark is 0 until its allocator is recovered,
+    and its 21-bit index cannot carry 7.2's peer bits anyway. 013's round trip, 008's golden
+    table, 027's session open and 031's login carry the version end to end.
+  - In-game: a 7.2 client's own skill gadget stays unrefused (two clients of different versions
+    are not available here).

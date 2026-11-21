@@ -699,3 +699,6 @@ None.
   `GOODS_BUY_NUM_ERROR`, `SHOP_NOT_OPEN`, `SHOP_CONTENT_NOT_MATCH`, `SHOP_BATCH_BUY_SHOP_LIMIT`,
   `SHOP_BATCH_BUY_COUNT_LIMIT`, `GOODS_PRECONDITION_NOT_SATISFIED`, `BATTLE_PASS_NO_SCHEDULE` and
   `BATTLE_PASS_LEVEL_OVERFLOW`.
+- [11-21-2026] (13:50:00) From 048's per-sender client mark: `is_client_allocated` is now given
+  the sender's version mark, `open_shen_proto::client_entity_mark(name)` (008), with
+  `ENTITY_CLIENT_MARK` only as the fallback for a sender whose version is unknown.
