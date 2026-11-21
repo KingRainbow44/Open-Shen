@@ -1857,14 +1857,19 @@ In-game checks, on the entries in `crates/open-shen-world-scene/INDEX.md`:
   `level_tag_data_carries_the_current_level_tags`.
 - [11-20-2026] (18:28:07) `fix/gate-combat-invoke-sequence`: co-op movement sync on 7.2. Static
   analysis of the 7.2 client: its scene handler turns each received `CombatInvocationsNotify`
-  entry into a combat or move sync task keyed by `PacketHead.client_sequence_id` and the entry's
-  index, orders a remote entity's tasks by that pair, and drops a task whose head seq is 0; the
-  notify's own field 4 is never read there. Fan-out notifies left the gate with head seq 0, so no
-  remote avatar ever moved. Design, in the gate's `Outbound` (026): a frame answering a request
-  echoes its seq as before; every other frame takes the session's next pushed seq, from 1, so
-  each receiver sees one increasing counter whatever game or fan-out group sent it. Test seen
-  failing on a `todo!()` stub first:
-  `pushed_frames_take_increasing_head_seqs_and_responses_echo_theirs`. The protocol names base
-  field 5000 `client_sequence_id` (v70's 1, now paired) and maps it to 4 on v72 from AstaPS and
-  the dump's uint32 there; nothing sets it, since the client reads the head. The co-op walk check
-  is the unticked item on `outbound.rs` in `src/open-shen-gate/INDEX.md`.
+  entry into a combat or move sync task keyed by a sequence and the entry's index, orders a remote
+  entity's tasks by that pair, and drops a task whose sequence is 0. Under its default flag the
+  client takes that sequence for `CombatInvocationsNotify` (5791) from body field 4
+  (`client_sequence_id`), and for the standalone `Evt*Notify` packets from
+  `PacketHead.client_sequence_id`. The gate sent both as 0, so no remote avatar ever moved.
+  Design, in the gate's `Outbound` (026): a frame answering a request echoes its seq as before;
+  every other frame takes the session's next pushed seq, from 1, as its head seq, and a pushed
+  `CombatInvocationsNotify` also gets that value as its body `client_sequence_id`, encoded with
+  the session version's own numbering and appended to the encoded body (the last value wins, so
+  fan-out keeps one shared encode). Tests seen failing on `todo!()` stubs first:
+  `pushed_frames_take_increasing_head_seqs_and_responses_echo_theirs`,
+  `a_pushed_combat_notify_carries_its_head_seq_in_the_body_too` and
+  `a_response_or_another_kind_keeps_its_body`. The protocol names base field 5000
+  `client_sequence_id` (v70's 1, now paired) and maps it to 4 on v72 from AstaPS and the dump's
+  uint32 there. A first in-game run with only the head stamped still showed no remote movement.
+  The co-op walk check is the unticked item on `outbound.rs` in `src/open-shen-gate/INDEX.md`.
