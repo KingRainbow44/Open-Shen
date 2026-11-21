@@ -91,6 +91,8 @@ fn draft(id: u32, exec: &str) -> DraftRow {
     DraftRow {
         id,
         exec: exec.to_owned(),
+        exec_sub_type: String::new(),
+        need_twice_confirm: true,
         param: id,
         scene_id: SceneId(3),
         min_player_count: 2,

@@ -162,9 +162,10 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   `BuffStackType`), `ShareCdRow` (`ShareCDExcelConfigData`: `CoolDown` list, `maxChargeNum`,
   `isUseRealTime` under its 7.2 key).
 - `excel/matching.rs`: `MatchRow` (`MatchExcelConfigData`: the general team's player counts by
-  their 3.4 names, the 7.2 scrambled keys as aliases, and `confirmTime`), `MpPlayMatchRow`
-  (`maxPlayers`), `MatchPunishRow` keyed by refusal count, and `DraftRow` with its
-  `DraftPosition`s (padding dropped).
+  their 3.4 names, the 7.2 scrambled keys as aliases, `confirmTime` and `matchSubType`),
+  `MpPlayMatchRow` (`maxPlayers`), `MatchPunishRow` keyed by force quit count, and `DraftRow`
+  with `execSubType`, the twice confirm flag under its guessed 7.2 key and its `DraftPosition`s
+  (padding dropped).
 - `excel/mod.rs`: `warn_unknown`, one warning per file and enum field holding `Unknown` values;
   `item_counts`, an `[{id, count}]` column without its padding.
 - `excel/monster.rs`: `MonsterRow` with `HpDrop` (padding dropped), `mp_prop_id` and

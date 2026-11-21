@@ -15,6 +15,8 @@ pub struct MatchRow {
     pub max_player_num: u32,
     #[serde(rename = "confirmTime")]
     pub confirm_secs: u32,
+    /// `MATCH_SUB_TYPE_HIDE` and the other activity names; empty or `_NONE` for none.
+    pub match_sub_type: String,
 }
 
 /// `MpPlayMatchExcelConfigData`: the mp play's player cap, every 7.2 row a past activity.
@@ -41,6 +43,11 @@ pub struct DraftRow {
     pub id: u32,
     /// `DRAFT_EXEC_GALLERY` and the other official names; 34 in 7.2.
     pub exec: String,
+    /// `DRAFT_EXEC_SUB_ISLAND_PARTY` on the autostart galleries, empty elsewhere.
+    pub exec_sub_type: String,
+    /// Scrambled in 7.2; read from `MMAEHAEJPDE`, true on galleries 1001-2004 only (unconfirmed).
+    #[serde(rename = "isNeedTwiceConfirm", alias = "MMAEHAEJPDE")]
+    pub need_twice_confirm: bool,
     pub param: u32,
     pub scene_id: SceneId,
     pub min_player_count: u32,
@@ -113,6 +120,7 @@ mod tests {
         assert_eq!(row.id, 103801);
         assert_eq!((row.min_player_num, row.max_player_num), (2, 4));
         assert_eq!(row.confirm_secs, 10);
+        assert_eq!(row.match_sub_type, "MATCH_SUB_TYPE_FOO");
     }
 
     #[test]
@@ -144,8 +152,9 @@ mod tests {
 
     #[test]
     fn a_draft_row_drops_its_padded_positions() {
-        let json = r#"{"KBNJFDEMDAD": true, "confirmCountDown": 20, "exec": "DRAFT_EXEC_GALLERY",
-            "id": 1001, "minPlayerCount": 2, "param": 1001, "sceneId": 3,
+        let json = r#"{"KBNJFDEMDAD": true, "MMAEHAEJPDE": true, "confirmCountDown": 20,
+            "exec": "DRAFT_EXEC_GALLERY", "id": 1001, "minPlayerCount": 2, "param": 1001,
+            "sceneId": 3,
             "transferConfig": [{"configId": 788171, "groupId": 133003788}, {}],
             "twiceConfirmCountDown": 15}"#;
 
@@ -162,5 +171,17 @@ mod tests {
             config_id: 788171,
         };
         assert_eq!(row.transfer_config, [position]);
+        assert!(row.need_twice_confirm);
+    }
+
+    #[test]
+    fn a_draft_row_reads_its_exec_sub_type_and_no_second_round_by_default() {
+        let json = r#"{"exec": "DRAFT_EXEC_AUTOSTART_GALLERY", "id": 5001,
+            "execSubType": "DRAFT_EXEC_SUB_ISLAND_PARTY"}"#;
+
+        let row: DraftRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!(row.exec_sub_type, "DRAFT_EXEC_SUB_ISLAND_PARTY");
+        assert!(!row.need_twice_confirm);
     }
 }
