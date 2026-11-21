@@ -601,10 +601,15 @@ pub enum ExpeditionState { Doing = 1, FinishWaitReward = 2, CallbackWaitReward =
   (count 1, as the official `ExpeditionComp` calls `DropUtils::dropItems`), checked with
   `check_loose` and granted with reason `EXPEDITION` (official); `ExpeditionFinished` is not
   emitted yet (an event outside this module). A roll error answers `FAIL` and keeps the reward
-  waiting. The response fills the 3.4 `item_list` and, since the 7.2 client maps only
-  `item_data_list`, one `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }`
-  for the collected avatar; `extra_item_list` stays empty until the extra output proud skills
-  are built. `AvatarExpeditionAllDataReq` answers the whole map.
+  waiting. With the 7.2 `is_claim_all` (official 3.4 has none), `reward_targets` picks every
+  formal avatar whose reward waits, in guid order, and each is taken in turn; a refusal keeps
+  that reward waiting, goes into `retcode_list` (7.2 field 5) and the rest are still taken. The
+  answer is `SUCC` when anything was taken, else the first refusal's retcode, or `FAIL` when
+  nothing waits (agent picks, as 068's claim-all). The response fills the 3.4 `item_list` and,
+  since the 7.2 client maps only `item_data_list`, one
+  `AvatarExpeditionItemData { item_list, basic_info { exp_id, hour_time } }` per avatar taken;
+  `extra_item_list` stays empty until the extra output proud skills are built.
+  `AvatarExpeditionAllDataReq` answers the whole map.
 
 ### Mirror avatars (`mirror.rs`)
 
@@ -884,7 +889,9 @@ Handled here: `AvatarPromoteReq`, `AvatarPromoteGetRewardReq`, `AvatarSkillUpgra
 `UnlockAvatarTalentReq`, `AvatarChangeElementTypeReq`, `AvatarChangeCostumeReq`,
 `AvatarWearFlycloakReq`, `AvatarFetterLevelRewardReq`, `AvatarExpeditionAllDataReq`,
 `AvatarExpeditionStartReq`, `AvatarExpeditionCallBackReq`, `AvatarExpeditionGetRewardReq`,
-`AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`.
+`AvatarChangeWeaponSkinReq`, `AvatarChangeTraceEffectReq`, `AvatarExtraLevelUpgradeReq`, and
+the 7.2 character screen's `GetAvatarRecommendationReq` and `GetReliquaryRecommendationReq`
+(answered empty).
 Handled by 032 with functions here: `WearEquipReq`, `TakeoffEquipReq`, `AvatarUpgradeReq`.
 
 Sent: `AvatarDataNotify`, `AvatarAddNotify`, `AvatarDelNotify`, `AddNoGachaAvatarCardNotify`,
@@ -1047,7 +1054,10 @@ Unit tests, in the file they cover:
 - `expedition.rs`: `an_expedition_finishes_after_its_hours_even_across_a_relog`,
   `calling_back_gives_no_reward`, `the_traveler_cannot_go_on_an_expedition`,
   `starting_past_the_slot_limit_is_refused`, `expedition_slots_are_five_from_rank_thirty_six`,
-  `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`.
+  `the_reward_answer_lists_the_items_in_both_the_3_4_and_the_7_2_list`,
+  `claim_all_picks_every_waiting_avatar_in_guid_order`,
+  `claim_all_takes_every_finished_expedition_in_one_answer`,
+  `claim_all_takes_the_rest_past_a_refused_expedition`.
 - `fashion.rs`: `the_default_unlock_costumes_are_owned_from_login_and_notified_once`,
   `a_login_with_every_default_costume_owned_leaves_the_wardrobe_unchanged`.
 - `equip/mod.rs`: `slots_carry_the_client_equip_type_numbers`,
@@ -1238,9 +1248,9 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
   use op in 055 and the 7.2 notify the client expects, none recovered or decided; until then the
   cond is false and those poses stay locked. Recommended: a `Wardrobe` pose set saved in
   `AvatarCompBin`, filled by the use op, with the notify recovered from the 7.2 client first.
-- The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` for the collected
-  avatar, shaped from the 7.2 field names; whether the client needs more in it (the 3.4
-  `start_time`, which v72 does not map) is the in-game check's job.
+- The 7.2 expedition reward answer carries one `AvatarExpeditionItemData` per avatar taken,
+  shaped from the 7.2 field names; whether the client needs more in each (the 3.4 `start_time`,
+  which v72 does not map) is the in-game check's job.
 
 ## Progress
 
@@ -1783,8 +1793,8 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     A pure `reward_targets(asked, claim_all, away) -> Vec<Guid>` picks the avatars: the asked one
     alone, or with the flag every formal avatar whose expedition waits for its reward (finished
     or called back), in guid order, ignoring the asked guid. `on_get_reward` takes each in turn
-    with `take_reward`; the first refusal stops the rest, answers its retcode when nothing was
-    taken and is otherwise dropped (agent pick). Claim-all with nothing waiting is `FAIL` (agent
+    with `take_reward`; a refusal goes into `retcode_list` and the rest are still taken, and the
+    answer carries the first refusal's retcode only when nothing was taken (agent pick, as 068). Claim-all with nothing waiting is `FAIL` (agent
     pick). The response holds one `item_data_list` entry per avatar taken and every item in
     `item_list`. Unit tests: `reward_targets`, and the handler taking two finished expeditions.
     In-game: the claim-all button collects every finished expedition.
@@ -1794,3 +1804,10 @@ In-game checks, recorded on each file in `crates/open-shen-player-core/src/avata
     recommendation list, the reliquary answer echoing the avatar id and element type the client
     caches it under. The recommendation lists stay out of base. Wiring only, no unit test;
     in-game: the character screen drops no frame as undecodable.
+- [11-21-2026] (15:30:48) Review fixes on `feat/player-avatar-7x-requests`: claim-all no longer
+  stops at a refusal. Each refused avatar keeps its reward and its retcode goes into
+  `AvatarExpeditionGetRewardRsp.retcode_list` (base 5000, was `unknown_01`; 7.2 field 5, 009);
+  the answer is `SUCC` when anything was taken. New test
+  `claim_all_takes_the_rest_past_a_refused_expedition`; the claim-all test checks `item_list`
+  against every `item_data_list` entry. The Expeditions, Packets and Tests sections now carry the
+  claim-all and recommendation design.

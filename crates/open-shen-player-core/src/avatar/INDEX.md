@@ -25,8 +25,9 @@ the avatar save part and the avatar login notifies.
   one ends with no reward), `take_reward` (one roll of the hours' drop, reason `EXPEDITION`),
   `reward_targets` (the asked avatar, or with the 7.2 `is_claim_all` every one waiting for its
   reward, in guid order), the four expedition handlers (the reward answer fills the 3.4
-  `item_list` and the 7.2 `item_data_list`, one entry per avatar taken) and the login burst
-  notify listing every formal avatar.
+  `item_list` and the 7.2 `item_data_list`, one entry per avatar taken; a refused avatar keeps
+  its reward and its retcode goes into `retcode_list`) and the login burst notify listing every
+  formal avatar.
   - [ ] **In-game:** reach rank 14 by command, open the expedition screen at a Mondstadt
     statue and send an avatar out for 4 hours; after them, a relog in between, the avatar shows
     as done, the reward is collected and the avatar is free again. Call back a second one early; it
