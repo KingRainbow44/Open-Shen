@@ -35,10 +35,11 @@ use crate::excel::dungeon::{
     DungeonSerialRow,
 };
 use crate::excel::exploration::{
+    BlossomCampRow, BlossomChestRow, BlossomOpenRow, BlossomRefreshRow, BlossomSectionOrderRow,
     CityLevelupRow, ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow,
     InvestigationTargetRow, OfferingLevelRow, OfferingOpenStateRow, OfferingVersionRow,
     ReputationCityRow, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow,
+    ReputationQuestRow, ReviseLevelGrowRow,
 };
 use crate::excel::gacha::{GachaBannerRow, GachaPoolRow, GachaProbRuleRow, GachaTokenDropRow};
 use crate::excel::gadget::{
@@ -178,6 +179,11 @@ const FETTER_EXCELS: [&str; 5] = [
     "ExcelBinOutput/PhotographPosenameExcelConfigData.json",
     "ExcelBinOutput/PhotographExpressionExcelConfigData.json",
 ];
+const BLOSSOM_CAMP_EXCEL: &str = "ExcelBinOutput/BlossomGroupsExcelConfigData.json";
+const BLOSSOM_CHEST_EXCEL: &str = "ExcelBinOutput/BlossomChestExcelConfigData.json";
+const BLOSSOM_OPEN_EXCEL: &str = "ExcelBinOutput/BlossomOpenExcelConfigData.json";
+const BLOSSOM_REFRESH_EXCEL: &str = "ExcelBinOutput/BlossomRefreshExcelConfigData.json";
+const BLOSSOM_SECTION_ORDER_EXCEL: &str = "ExcelBinOutput/BlossomSectionOrderExcelConfigData.json";
 const CITY_LEVELUP_EXCEL: &str = "ExcelBinOutput/CityLevelupConfigData.json";
 const EXPLORE_AREA_TOTAL_EXCEL: &str = "ExcelBinOutput/ExploreAreaTotalExpExcelConfigData.json";
 const OFFERING_LEVEL_EXCEL: &str = "ExcelBinOutput/OfferingLevelUpExcelConfigData.json";
@@ -188,6 +194,7 @@ const REPUTATION_LEVEL_EXCEL: &str = "ExcelBinOutput/ReputationLevelExcelConfigD
 const REPUTATION_EXPLORE_EXCEL: &str = "ExcelBinOutput/ReputationExploreExcelConfigData.json";
 const REPUTATION_QUEST_EXCEL: &str = "ExcelBinOutput/ReputationQuestExcelConfigData.json";
 const REPUTATION_ENTRANCE_EXCEL: &str = "ExcelBinOutput/ReputationEntranceExcelConfigData.json";
+const REVISE_LEVEL_GROW_EXCEL: &str = "ExcelBinOutput/ReviseLevelGrowExcelConfigData.json";
 const INVESTIGATION_EXCEL: &str = "ExcelBinOutput/InvestigationConfigData.json";
 const INVESTIGATION_TARGET_EXCEL: &str = "ExcelBinOutput/InvestigationTargetConfigData.json";
 const INVESTIGATION_MONSTER_EXCEL: &str = "ExcelBinOutput/InvestigationMonsterConfigData.json";
@@ -492,6 +499,13 @@ pub struct TowerTables {
 /// Statues, offerings, explore points, city reputation and the handbook (plan 069).
 #[derive(Debug, Default)]
 pub struct ExplorationTables {
+    pub blossom_camps: Table<BlossomCampRow>,
+    pub blossom_chests: Table<BlossomChestRow>,
+    /// Keyed by city id.
+    pub blossom_opens: Table<BlossomOpenRow>,
+    pub blossom_refreshes: Table<BlossomRefreshRow>,
+    pub blossom_section_orders: Table<BlossomSectionOrderRow>,
+    pub revise_level_grows: Table<ReviseLevelGrowRow>,
     /// Keyed by city and level.
     pub city_levelups: Table<CityLevelupRow>,
     pub explore_totals: Table<ExploreAreaTotalRow>,
@@ -1185,6 +1199,12 @@ impl ExplorationTables {
     pub(crate) fn load(pack: &PackDir) -> Result<Self, Vec<PackError>> {
         let mut load = AreaLoad::new(pack);
         let tables = Self {
+            blossom_camps: load.read_table(BLOSSOM_CAMP_EXCEL),
+            blossom_chests: load.read_table(BLOSSOM_CHEST_EXCEL),
+            blossom_opens: load.read_table(BLOSSOM_OPEN_EXCEL),
+            blossom_refreshes: load.read_table(BLOSSOM_REFRESH_EXCEL),
+            blossom_section_orders: load.read_table(BLOSSOM_SECTION_ORDER_EXCEL),
+            revise_level_grows: load.read_table(REVISE_LEVEL_GROW_EXCEL),
             city_levelups: load.read_table(CITY_LEVELUP_EXCEL),
             explore_totals: load.read_table(EXPLORE_AREA_TOTAL_EXCEL),
             reputation_cities: load.read_table(REPUTATION_CITY_EXCEL),
@@ -1204,6 +1224,12 @@ impl ExplorationTables {
 
     pub(crate) fn row_counts(&self) -> Vec<usize> {
         vec![
+            self.blossom_camps.len(),
+            self.blossom_chests.len(),
+            self.blossom_opens.len(),
+            self.blossom_refreshes.len(),
+            self.blossom_section_orders.len(),
+            self.revise_level_grows.len(),
             self.city_levelups.len(),
             self.explore_totals.len(),
             self.reputation_cities.len(),

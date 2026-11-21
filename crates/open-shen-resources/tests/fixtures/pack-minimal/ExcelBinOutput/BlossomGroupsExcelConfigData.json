@@ -1,0 +1,4 @@
+[
+  {"cityId": 1, "decorateGroupVec": [133001002], "finishProgress": 3, "id": 1001, "isInitialRefresh": true, "isSafe": true, "limitLevel": 1, "newGroupVec": [133001001], "nextCampIdVec": [1002], "refreshTypeVec": [1, 3], "sectionId": 1},
+  {"cityId": 1, "finishProgress": 3, "id": 1002, "limitLevel": 1, "newGroupVec": [133001003], "nextCampIdVec": [1001], "refreshTypeVec": [1, 3], "sectionId": 1}
+]

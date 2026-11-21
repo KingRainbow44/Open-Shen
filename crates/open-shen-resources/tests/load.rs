@@ -6,16 +6,16 @@ use std::time::Instant;
 
 use open_shen_resources::{
     AbilityState, ActionKind, ActionParams, AnimalCodexCountType, AnimalEntity, Area,
-    AvatarIdentityType, BuffStackType, CombatProperty, ConfigPredicate, CookFoodType, CountRange,
-    DropEntry, DungeonEntryRow, DynamicFloat, ExpeditionOpenCondType, GivingMethod, ItemUseOp,
-    ItemUseTarget, Lang, LimitHpDebtsParams, LocalId, LocalTime, LogicType, MaterialType,
-    MixinKind, MixinParams, NameKind, NameMatch, OfferingActionType, Op, OpenStateCondType,
-    OverlaySource, PackDir, PackError, PathHash, PlayMode, PredicateKind, PredicateParams,
-    QualityType, QuestCondType, QuestContentType, QuestExecType, QuestTables, RecipeType,
-    RefreshType, ResourcePack, ResourcesConfig, ScenePointKind, SceneRouteType, ServerBuffType,
-    Site, SpecialFurnitureType, SubfieldEntityType, TalentMixin, TalentType, Token, TypeName,
-    WatcherPredicateType, WatcherTriggerType, WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER,
-    key_hash,
+    AvatarIdentityType, BlossomRefreshType, BlossomRewardType, BuffStackType, CombatProperty,
+    ConfigPredicate, CookFoodType, CountRange, DropEntry, DungeonEntryRow, DynamicFloat,
+    ExpeditionOpenCondType, GivingMethod, ItemUseOp, ItemUseTarget, Lang, LimitHpDebtsParams,
+    LocalId, LocalTime, LogicType, MaterialType, MixinKind, MixinParams, NameKind, NameMatch,
+    OfferingActionType, Op, OpenStateCondType, OverlaySource, PackDir, PackError, PathHash,
+    PlayMode, PredicateKind, PredicateParams, QualityType, QuestCondType, QuestContentType,
+    QuestExecType, QuestTables, RecipeType, RefreshType, ResourcePack, ResourcesConfig,
+    ScenePointKind, SceneRouteType, ServerBuffType, Site, SpecialFurnitureType, SubfieldEntityType,
+    TalentMixin, TalentType, Token, TypeName, WatcherPredicateType, WatcherTriggerType,
+    WorldAreaAction, WorldAreaType, ZONE_AMBUSH_MONSTER, key_hash,
 };
 use open_shen_types::{
     AbilityHash, AvatarId, ChapterId, DropId, DungeonId, ElementType, EquipType, FightProp,
@@ -2871,4 +2871,25 @@ fn the_real_pack_exploration_rows_match_the_7_2_data() {
             .unwrap()
             .is_continuous_level_up
     );
+
+    let blossoms = (
+        tables.blossom_refreshes.len(),
+        tables.blossom_camps.len(),
+        tables.blossom_opens.len(),
+        tables.blossom_section_orders.len(),
+        tables.blossom_chests.len(),
+        tables.revise_level_grows.len(),
+    );
+    assert_eq!(blossoms, (55, 684, 7, 46, 6, 49));
+    let wealth = tables.blossom_refreshes.get(1).unwrap();
+    assert_eq!(wealth.refresh_type, BlossomRefreshType::Scoin);
+    assert_eq!(wealth.refresh_time, 4 * 3600);
+    assert_eq!(wealth.drop_vec.len(), 9);
+    let island = tables.blossom_refreshes.get(17).unwrap();
+    assert_eq!(island.reward_type, BlossomRewardType::ToBag);
+    let camp = tables.blossom_camps.get(101001001).unwrap();
+    assert_eq!(camp.new_group_vec, [GroupId(133001374)]);
+    assert_eq!(camp.refresh_type_vec, [1, 3]);
+    assert_eq!(tables.blossom_chests.get(1).unwrap().resin, 20);
+    assert_eq!(tables.revise_level_grows.get(1).unwrap().grade.len(), 10);
 }

@@ -1,11 +1,277 @@
 use open_shen_types::{
-    GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId, SceneId,
+    DropId, GroupId, ItemCount, ItemId, MainQuestId, MonsterId, QuestId, RewardId, SceneId,
 };
 use serde::{Deserialize, Deserializer};
 
 use super::item_counts;
 use super::watcher::TriggerConfig;
 use crate::table::Row;
+
+/// `BlossomRefreshExcelConfigData`: one kind of ley line blossom a city shows each day.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomRefreshRow {
+    pub id: u32,
+    pub city_id: u32,
+    pub refresh_type: BlossomRefreshType,
+    pub refresh_count: u32,
+    /// Seconds into the day of the official `refreshTime` string, `"04:00:00"` reading 14400.
+    #[serde(deserialize_with = "time_of_day")]
+    pub refresh_time: u32,
+    /// Padding dropped.
+    #[serde(deserialize_with = "blossom_conds")]
+    pub refresh_cond_vec: Vec<BlossomRefreshCond>,
+    /// A `ReviseLevelGrowExcelConfigData` id.
+    pub revise_level: u32,
+    pub blossom_chest_id: u32,
+    pub camp_update_need_count: u32,
+    /// 0 for no cap.
+    pub round_max_count: u32,
+    /// By world level, the last entry for any level past it.
+    pub drop_vec: Vec<BlossomDrop>,
+    pub reward_type: BlossomRewardType,
+}
+
+impl Row for BlossomRefreshRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// The 3.4 `BlossomRefreshType` names; `code` is the number `BlossomGroups` rows list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum BlossomRefreshType {
+    #[default]
+    #[serde(rename = "BLOSSOM_REFRESH_NONE")]
+    None,
+    #[serde(rename = "BLOSSOM_REFRESH_SCOIN")]
+    Scoin,
+    #[serde(rename = "BLOSSOM_REFRESH_WEAPON")]
+    Weapon,
+    #[serde(rename = "BLOSSOM_REFRESH_EXP")]
+    Exp,
+    #[serde(rename = "BLOSSOM_REFRESH_CRYSTAL")]
+    Crystal,
+    #[serde(rename = "BLOSSOM_REFRESH_INFUSED_CRYSTAL")]
+    InfusedCrystal,
+    #[serde(rename = "BLOSSOM_REFRESH_DRAGON_SPINE_A")]
+    DragonSpineA,
+    #[serde(rename = "BLOSSOM_REFRESH_DRAGON_SPINE_B")]
+    DragonSpineB,
+    #[serde(rename = "BLOSSOM_ISLAND_SENTRY_TOWER_A")]
+    IslandSentryTowerA,
+    #[serde(rename = "BLOSSOM_ISLAND_SENTRY_TOWER_B")]
+    IslandSentryTowerB,
+    #[serde(rename = "BLOSSOM_ISLAND_BOMB")]
+    IslandBomb,
+    #[serde(rename = "BLOSSOM_REFRESH_BLITZ_RUSH_A")]
+    BlitzRushA,
+    #[serde(rename = "BLOSSOM_REFRESH_BLITZ_RUSH_B")]
+    BlitzRushB,
+    #[serde(other)]
+    Unknown,
+}
+
+impl BlossomRefreshType {
+    /// `None` for a name 3.4 lacks, which no camp lists.
+    pub const fn code(self) -> Option<u32> {
+        let code = match self {
+            Self::None => 0,
+            Self::Scoin => 1,
+            Self::Weapon => 2,
+            Self::Exp => 3,
+            Self::Crystal => 4,
+            Self::InfusedCrystal => 5,
+            Self::DragonSpineA => 6,
+            Self::DragonSpineB => 7,
+            Self::IslandSentryTowerA => 8,
+            Self::IslandSentryTowerB => 9,
+            Self::IslandBomb => 10,
+            Self::BlitzRushA => 11,
+            Self::BlitzRushB => 12,
+            Self::Unknown => return None,
+        };
+        Some(code)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomRefreshCond {
+    #[serde(rename = "type")]
+    pub kind: BlossomRefreshCondType,
+    pub param: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum BlossomRefreshCondType {
+    #[default]
+    #[serde(rename = "BLOSSOM_REFRESH_COND_NONE")]
+    None,
+    #[serde(rename = "BLOSSOM_REFRESH_COND_PLAYER_LEVEL_EQUAL_GREATER")]
+    PlayerLevelEqualGreater,
+    #[serde(rename = "BLOSSOM_REFRESH_COND_PLAYER_LEVEL_LESS_THAN")]
+    PlayerLevelLessThan,
+    #[serde(rename = "BLOSSOM_REFRESH_COND_OPEN_STATE")]
+    OpenState,
+    #[serde(rename = "BLOSSOM_REFRESH_COND_QUEST_FINISH")]
+    QuestFinish,
+    /// Pairs of activity and cond ids.
+    #[serde(rename = "BLOSSOM_REFRESH_COND_ACTIVITY_COND")]
+    ActivityCond,
+    #[serde(rename = "BLOSSOM_REFRESH_COND_SCENE_TAG_ADDED")]
+    SceneTagAdded,
+    /// Not in 3.4; 7.2 sets it on every later city's daily blossoms.
+    #[serde(rename = "BLOSSOM_REFRESH_COND_UNLOCK_ANY_AREA_IN_CITY")]
+    UnlockAnyAreaInCity,
+    #[serde(other)]
+    Unknown,
+}
+
+fn blossom_conds<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<BlossomRefreshCond>, D::Error> {
+    let conds = Vec::<BlossomRefreshCond>::deserialize(deserializer)?;
+    Ok(conds
+        .into_iter()
+        .filter(|cond| cond.kind != BlossomRefreshCondType::None)
+        .collect())
+}
+
+/// Official `getTimeByTimeStr`: `"HH:MM:SS"` as seconds.
+fn time_of_day<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let mut parts = text.split(':').map(|part| part.trim().parse::<u32>());
+    let seconds = match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(Ok(hours)), Some(Ok(minutes)), Some(Ok(seconds)), None) => {
+            hours * 3600 + minutes * 60 + seconds
+        }
+        _ => {
+            let message = format!("time of day {text:?} is not HH:MM:SS");
+            return Err(serde::de::Error::custom(message));
+        }
+    };
+
+    Ok(seconds)
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomDrop {
+    pub drop_id: DropId,
+    pub preview_reward: RewardId,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum BlossomRewardType {
+    /// A chest the players open.
+    #[default]
+    #[serde(rename = "BLOSSOM_REWARD_TYPE_DEFAULT")]
+    Default,
+    /// Straight into the bag of each player near the camp.
+    #[serde(rename = "BLOSSOM_REWARD_TYPE_TO_BAG")]
+    ToBag,
+    #[serde(other)]
+    Unknown,
+}
+
+/// `BlossomGroupsExcelConfigData`: one camp, the groups that make it and where it moves next.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomCampRow {
+    pub id: u32,
+    pub city_id: u32,
+    pub section_id: u32,
+    /// `BlossomRefreshType::code` values.
+    pub refresh_type_vec: Vec<u32>,
+    pub new_group_vec: Vec<GroupId>,
+    pub decorate_group_vec: Vec<GroupId>,
+    pub next_camp_id_vec: Vec<u32>,
+    pub is_safe: bool,
+    pub is_initial_refresh: bool,
+    pub finish_progress: u32,
+    pub limit_level: u32,
+    pub delay_unload_sec: u32,
+}
+
+impl Row for BlossomCampRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `BlossomOpenExcelConfigData`: the player level a city's blossoms need; a city without a row
+/// has none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomOpenRow {
+    pub city_id: u32,
+    pub open_level: u32,
+}
+
+impl Row for BlossomOpenRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.city_id
+    }
+}
+
+/// `BlossomSectionOrderExcelConfigData`: the order a city's sections are walked in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct BlossomSectionOrderRow {
+    pub id: u32,
+    pub city_id: u32,
+    pub section_id: u32,
+    pub order: u32,
+}
+
+impl Row for BlossomSectionOrderRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `BlossomChestExcelConfigData`; 7.2 hides `resin` under an obfuscated key.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct BlossomChestRow {
+    pub id: u32,
+    /// Original Resin; absent on the free chests.
+    #[serde(rename = "FLMNDHDGGPC")]
+    pub resin: u32,
+}
+
+impl Row for BlossomChestRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+/// `ReviseLevelGrowExcelConfigData`: a level bonus by world level, the last for any past it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ReviseLevelGrowRow {
+    pub id: u32,
+    pub grade: Vec<u32>,
+}
+
+impl Row for ReviseLevelGrowRow {
+    type Key = u32;
+
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
 
 /// `CityLevelupConfigData`: what reaching `level` costs and pays; level 1 is the start.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -456,6 +722,56 @@ fn entrance_conds<'de, D: Deserializer<'de>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_blossom_refresh_row_reads_its_time_and_conds_without_padding() {
+        let row: BlossomRefreshRow = serde_json::from_str(
+            r#"{"blossomChestId": 1, "campUpdateNeedCount": 1, "cityId": 1,
+                "dropVec": [{"dropId": 207000400, "previewReward": 4101}],
+                "id": 1, "refreshCondVec": [{"param": [12],
+                "type": "BLOSSOM_REFRESH_COND_PLAYER_LEVEL_EQUAL_GREATER"}, {}, {}],
+                "refreshCount": 1, "refreshTime": "04:00:00",
+                "refreshType": "BLOSSOM_REFRESH_SCOIN", "reviseLevel": 3}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.refresh_time, 14_400);
+        assert_eq!(row.refresh_type.code(), Some(1));
+        assert_eq!(row.reward_type, BlossomRewardType::Default);
+        let level = BlossomRefreshCond {
+            kind: BlossomRefreshCondType::PlayerLevelEqualGreater,
+            param: vec![12],
+        };
+        assert_eq!(row.refresh_cond_vec, [level]);
+        assert_eq!(row.drop_vec[0].drop_id, DropId(207000400));
+        assert_eq!(row.drop_vec[0].preview_reward, RewardId(4101));
+    }
+
+    #[test]
+    fn a_refresh_time_that_is_not_a_time_of_day_fails_the_row() {
+        let row = serde_json::from_str::<BlossomRefreshRow>(r#"{"refreshTime": "04:00"}"#);
+
+        assert!(row.is_err());
+    }
+
+    #[test]
+    fn the_island_blossom_types_keep_their_3_4_codes() {
+        let read = |name: &str| serde_json::from_str::<BlossomRefreshType>(name).unwrap();
+
+        assert_eq!(read(r#""BLOSSOM_ISLAND_BOMB""#).code(), Some(10));
+        assert_eq!(read(r#""BLOSSOM_REFRESH_FROM_8_0""#).code(), None);
+    }
+
+    #[test]
+    fn a_blossom_chest_row_reads_resin_from_its_obfuscated_key() {
+        let row: BlossomChestRow = serde_json::from_str(
+            r#"{"FLMNDHDGGPC": 20, "KDINCOCNHKF": 70210109, "OGBBGBPONGK": 1, "id": 1,
+                "refreshType": "BLOSSOM_REFRESH_SCOIN"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(row.resin, 20);
+    }
 
     #[test]
     fn a_city_levelup_row_reads_its_7_2_keys_without_action_padding() {
