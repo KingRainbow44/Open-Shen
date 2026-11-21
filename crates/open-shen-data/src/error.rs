@@ -1,6 +1,11 @@
 use open_shen_types::{AccountId, Uid};
 
-#[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
+#[cfg(any(
+    feature = "sqlite",
+    feature = "postgres",
+    feature = "mysql",
+    feature = "mongodb"
+))]
 use crate::Backend;
 use crate::{BlobError, OfflineOpSeq};
 
@@ -12,9 +17,23 @@ pub enum DataError {
     #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
     #[error("migration: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
+    #[cfg(feature = "mongodb")]
+    #[error("mongodb: {0}")]
+    Mongo(#[from] mongodb::error::Error),
+    #[cfg(feature = "mongodb")]
+    #[error("the mongodb url names no database")]
+    MongoNoDatabase,
+    #[cfg(feature = "mongodb")]
+    #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
+    MongoStandalone,
     #[error("database url `{0}` has no supported scheme")]
     UnsupportedUrl(String),
-    #[cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
+    #[cfg(any(
+        feature = "sqlite",
+        feature = "postgres",
+        feature = "mysql",
+        feature = "mongodb"
+    ))]
     #[error("backend {0:?} is not compiled into this binary")]
     BackendDisabled(Backend),
     #[error("username `{0}` is taken")]

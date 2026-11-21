@@ -1,0 +1,1677 @@
+//! MongoDB backend: one collection per table, and a transaction wherever SQL needs one statement.
+
+use std::fmt::Display;
+use std::num::NonZeroU64;
+
+use mongodb::bson::spec::BinarySubtype;
+use mongodb::bson::{Binary, Bson, Document, doc};
+use mongodb::error::{Error as MongoError, ErrorKind, WriteFailure};
+use mongodb::options::{ClientOptions, IndexOptions, ReturnDocument};
+use mongodb::{Client, ClientSession, Collection, Cursor, Database, IndexModel};
+use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis};
+use tracing::warn;
+
+use crate::store::{
+    INSERT_ATTEMPTS, MAX_PENDING_OFFLINE_OPS, random_replay_request, read_u32, read_u64,
+    stored_bits, stored_millis, stored_u64, token_kind,
+};
+use crate::{
+    AccountRow, AuditFilter, AuditRow, Backend, BlockRecord, BlockWrite, DataError, DataVersion,
+    DatabaseConfig, DeadOfflineOpRow, GachaRecordRow, GachaRecordWrite, HomeRecord, HomeWrite,
+    MultiBlobKey, MultiBlobRecord, NewAccount, OfflineOpRequestId, OfflineOpRow, OfflineOpSeq,
+    PlayerRecord, PlayerSummary, PlayerWrite, SaveOutcome, SealedBlob, SettingRow, TokenKind,
+    TokenRow, UidRow,
+};
+
+const DUPLICATE_KEY: i32 = 11000;
+
+const ACCOUNT: &str = "account";
+const ACCOUNT_TOKEN: &str = "account_token";
+const ADMIN_AUDIT: &str = "admin_audit";
+const BLOCK: &str = "block";
+const COUNTER: &str = "counter";
+const GACHA_RECORD: &str = "gacha_record";
+const HOME: &str = "home";
+const MULTI_BLOB: &str = "multi_blob";
+const OFFLINE_OP: &str = "offline_op";
+const OFFLINE_OP_DEAD: &str = "offline_op_dead";
+const OFFLINE_OP_TRIMMED: &str = "offline_op_trimmed";
+const OFFLINE_OP_TRIMMED_REQUEST: &str = "offline_op_trimmed_request";
+const PLAYER: &str = "player";
+const PLAYER_UID: &str = "player_uid";
+const SETTING: &str = "setting";
+
+/// Steps run inside `and_run`: `Err` is the driver's to retry, `Ok(Err)` rolled back already.
+type Steps<T> = mongodb::error::Result<Result<T, DataError>>;
+
+pub struct MongoStore {
+    client: Client,
+    db: Database,
+}
+
+impl MongoStore {
+    pub(crate) async fn connect(config: &DatabaseConfig) -> Result<(Self, usize), DataError> {
+        let mut options = ClientOptions::parse(&config.url).await?;
+        options.max_pool_size = Some(config.pool_size(Backend::MongoDb));
+        options.server_selection_timeout = Some(config.acquire_timeout);
+        let name = options
+            .default_database
+            .clone()
+            .ok_or(DataError::MongoNoDatabase)?;
+        let client = Client::with_options(options)?;
+        let db = client.database(&name);
+
+        let hello = db.run_command(doc! { "hello": 1 }).await?;
+        let sharded = hello.get_str("msg").is_ok_and(|msg| msg == "isdbgrid");
+        if !hello.contains_key("setName") && !sharded {
+            return Err(DataError::MongoStandalone);
+        }
+
+        for (table, index) in indexes() {
+            db.collection::<Document>(table).create_index(index).await?;
+        }
+        Ok((Self { client, db }, 0))
+    }
+
+    pub async fn close(&self) {
+        self.client.clone().shutdown().await;
+    }
+
+    fn table(&self, name: &str) -> Collection<Document> {
+        self.db.collection(name)
+    }
+
+    async fn next_id(&self, table: &'static str) -> Result<i64, DataError> {
+        let counter = self
+            .table(COUNTER)
+            .find_one_and_update(doc! { "_id": table }, doc! { "$inc": { "seq": 1_i64 } })
+            .upsert(true)
+            .return_document(ReturnDocument::After)
+            .await?
+            .expect("an upsert returning the new document always has one");
+        Fields::new(&counter, COUNTER, table).int("seq")
+    }
+
+    pub async fn create_account(
+        &self,
+        new: &NewAccount,
+        now: UnixMillis,
+    ) -> Result<AccountRow, DataError> {
+        let id = self.next_id(ACCOUNT).await?;
+        let row = AccountRow {
+            id: AccountId(read_u32(COUNTER, ACCOUNT, "seq", id)?),
+            username: new.username.to_lowercase(),
+            email: new.email.as_deref().map(str::to_lowercase),
+            password_hash: new.password_hash.clone(),
+            permissions: new.permissions.clone(),
+            banned_until: None,
+            ban_reason: None,
+            deleted_at: None,
+            purge_after: None,
+            created_at: now,
+            updated_at: now,
+            password_changed_at: UnixMillis(0),
+            country: String::new(),
+        };
+
+        let mut account = account_fields(&row);
+        account.insert("_id", id);
+        account.insert("created_at", stored_millis(now));
+        account.insert("banned_until", Bson::Null);
+        account.insert("ban_reason", Bson::Null);
+        account.insert("deleted_at", Bson::Null);
+        account.insert("purge_after", Bson::Null);
+        match self.table(ACCOUNT).insert_one(account).await {
+            Ok(_) => Ok(row),
+            Err(error) if is_duplicate(&error) => {
+                Err(self.taken(None, row.username, row.email).await)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn account_by_id(&self, id: AccountId) -> Result<Option<AccountRow>, DataError> {
+        let found = self
+            .table(ACCOUNT)
+            .find_one(doc! { "_id": i64::from(id.0) })
+            .await?;
+        found.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn account_by_username(&self, name: &str) -> Result<Option<AccountRow>, DataError> {
+        let found = self
+            .table(ACCOUNT)
+            .find_one(doc! { "username": name.to_lowercase() })
+            .await?;
+        found.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn account_by_email(&self, email: &str) -> Result<Option<AccountRow>, DataError> {
+        let found = self
+            .table(ACCOUNT)
+            .find_one(doc! { "email": email.to_lowercase() })
+            .await?;
+        found.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn update_account(&self, row: &AccountRow, now: UnixMillis) -> Result<(), DataError> {
+        let mut lowered = row.clone();
+        lowered.username = row.username.to_lowercase();
+        lowered.email = row.email.as_deref().map(str::to_lowercase);
+        lowered.updated_at = now;
+
+        let filter = doc! { "_id": i64::from(row.id.0) };
+        let update = doc! { "$set": account_fields(&lowered) };
+        match self.table(ACCOUNT).update_one(filter, update).await {
+            Ok(_) => Ok(()),
+            Err(error) if is_duplicate(&error) => Err(self
+                .taken(Some(row.id), lowered.username, lowered.email)
+                .await),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    pub async fn set_account_permissions(
+        &self,
+        account: AccountId,
+        permissions: &PermissionSet,
+        now: UnixMillis,
+    ) -> Result<Option<AccountRow>, DataError> {
+        let set = doc! {
+            "permissions": permissions.to_db_string(),
+            "updated_at": stored_millis(now),
+        };
+        let updated = self
+            .table(ACCOUNT)
+            .find_one_and_update(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .return_document(ReturnDocument::After)
+            .await?;
+        updated.as_ref().map(account_row).transpose()
+    }
+
+    pub async fn set_account_country(
+        &self,
+        account: AccountId,
+        country: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let set = doc! { "country": country, "updated_at": stored_millis(now) };
+        let updated = self
+            .table(ACCOUNT)
+            .update_one(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .await?;
+        Ok(updated.matched_count > 0)
+    }
+
+    /// Which name a failed write hit; the duplicate key error names only the index.
+    async fn taken(
+        &self,
+        own: Option<AccountId>,
+        username: String,
+        email: Option<String>,
+    ) -> DataError {
+        // `names` also refuses a username that is another account's email.
+        for holder in [
+            self.account_by_username(&username).await,
+            self.account_by_email(&username).await,
+        ] {
+            match holder {
+                Ok(Some(holder)) if Some(holder.id) != own => {
+                    return DataError::UsernameTaken(username);
+                }
+                Ok(_) => {}
+                Err(error) => return error,
+            }
+        }
+        DataError::EmailTaken(email.unwrap_or_default())
+    }
+
+    pub async fn set_account_ban(
+        &self,
+        account: AccountId,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        let set = doc! {
+            "banned_until": until.map(stored_millis),
+            "ban_reason": until.map(|_| reason),
+        };
+        self.table(ACCOUNT)
+            .update_one(doc! { "_id": i64::from(account.0) }, doc! { "$set": set })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_account_deleted(
+        &self,
+        account: AccountId,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        let filter = doc! { "_id": i64::from(account.0), "deleted_at": Bson::Null };
+        let set = doc! {
+            "deleted_at": stored_millis(now),
+            "purge_after": stored_millis(purge_after),
+        };
+        self.table(ACCOUNT)
+            .update_one(filter, doc! { "$set": set })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn reactivate_account(&self, account: AccountId) -> Result<bool, DataError> {
+        let filter = doc! { "_id": i64::from(account.0), "deleted_at": { "$ne": Bson::Null } };
+        let set = doc! { "deleted_at": Bson::Null, "purge_after": Bson::Null };
+        let updated = self
+            .table(ACCOUNT)
+            .update_one(filter, doc! { "$set": set })
+            .await?;
+        Ok(updated.matched_count > 0)
+    }
+
+    pub async fn purge_due(&self, now: UnixMillis) -> Result<Vec<AccountId>, DataError> {
+        let due = doc! { "purge_after": { "$lte": stored_millis(now) } };
+        let ids = self.due_ids(ACCOUNT, due).await?;
+
+        let mut purged = Vec::with_capacity(ids.len());
+        for id in ids {
+            // Account first, so a reactivation since the find keeps its tokens; strays expire.
+            let filter = doc! { "_id": id, "purge_after": { "$lte": stored_millis(now) } };
+            let deleted = self.table(ACCOUNT).delete_one(filter).await?;
+            if deleted.deleted_count == 0 {
+                continue;
+            }
+            self.table(ACCOUNT_TOKEN)
+                .delete_many(doc! { "account_id": id })
+                .await?;
+            purged.push(AccountId(read_u32(ACCOUNT, id, "_id", id)?));
+        }
+        Ok(purged)
+    }
+
+    /// `_id`s matching `filter`, oldest `purge_after` first, ties by `_id`.
+    async fn due_ids(&self, table: &'static str, filter: Document) -> Result<Vec<i64>, DataError> {
+        let cursor = self
+            .table(table)
+            .find(filter)
+            .sort(doc! { "purge_after": 1, "_id": 1 })
+            .projection(doc! { "_id": 1 })
+            .await?;
+        let mut ids = Vec::new();
+        for found in collect(cursor).await? {
+            ids.push(Fields::new(&found, table, "due").int("_id")?);
+        }
+        Ok(ids)
+    }
+
+    pub async fn insert_token(&self, row: &TokenRow) -> Result<(), DataError> {
+        let token = doc! {
+            "_id": row.token_key.as_str(),
+            "account_id": i64::from(row.account_id.0),
+            "kind": i64::from(row.kind as u8),
+            "created_at": stored_millis(row.created_at),
+            "expires_at": stored_millis(row.expires_at),
+        };
+        self.table(ACCOUNT_TOKEN).insert_one(token).await?;
+        Ok(())
+    }
+
+    pub async fn token(&self, kind: TokenKind, key: &str) -> Result<Option<TokenRow>, DataError> {
+        let filter = doc! { "_id": key, "kind": i64::from(kind as u8) };
+        let Some(found) = self.table(ACCOUNT_TOKEN).find_one(filter).await? else {
+            return Ok(None);
+        };
+
+        let fields = Fields::new(&found, ACCOUNT_TOKEN, key);
+        let kind = fields.int("kind")?;
+        Ok(Some(TokenRow {
+            token_key: fields.text("_id")?,
+            account_id: AccountId(fields.u32("account_id")?),
+            kind: token_kind(kind).ok_or_else(|| fields.corrupt("kind", kind))?,
+            created_at: fields.millis("created_at")?,
+            expires_at: fields.millis("expires_at")?,
+        }))
+    }
+
+    pub async fn delete_tokens(
+        &self,
+        account: AccountId,
+        kind: TokenKind,
+    ) -> Result<u64, DataError> {
+        let filter = doc! { "account_id": i64::from(account.0), "kind": i64::from(kind as u8) };
+        let deleted = self.table(ACCOUNT_TOKEN).delete_many(filter).await?;
+        Ok(deleted.deleted_count)
+    }
+
+    pub async fn delete_expired_tokens(&self, now: UnixMillis) -> Result<u64, DataError> {
+        let filter = doc! { "expires_at": { "$lte": stored_millis(now) } };
+        let deleted = self.table(ACCOUNT_TOKEN).delete_many(filter).await?;
+        Ok(deleted.deleted_count)
+    }
+
+    /// Each matching account is its own guarded write, so a racing change keeps its value.
+    pub async fn replace_account_permissions(
+        &self,
+        from: &str,
+        to: &str,
+        now: UnixMillis,
+    ) -> Result<Vec<AccountRow>, DataError> {
+        let cursor = self
+            .table(ACCOUNT)
+            .find(doc! { "permissions": from })
+            .projection(doc! { "_id": 1 })
+            .await?;
+        let matching = collect(cursor).await?;
+
+        let mut changed = Vec::with_capacity(matching.len());
+        for found in &matching {
+            let id = Fields::new(found, ACCOUNT, "permissions").int("_id")?;
+            let set = doc! { "permissions": to, "updated_at": stored_millis(now) };
+            let updated = self
+                .table(ACCOUNT)
+                .find_one_and_update(
+                    doc! { "_id": id, "permissions": from },
+                    doc! { "$set": set },
+                )
+                .return_document(ReturnDocument::After)
+                .await?;
+            if let Some(updated) = updated {
+                changed.push(account_row(&updated)?);
+            }
+        }
+        Ok(changed)
+    }
+
+    pub async fn list_settings(&self, prefix: &str) -> Result<Vec<SettingRow>, DataError> {
+        let cursor = self
+            .table(SETTING)
+            .find(doc! {})
+            .sort(doc! { "_id": 1 })
+            .await?;
+
+        let mut settings = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, SETTING, "list");
+            let key = fields.text("_id")?;
+            if !key.starts_with(prefix) {
+                continue;
+            }
+            settings.push(SettingRow {
+                value: fields.text("value")?,
+                updated_at: fields.millis("updated_at")?,
+                updated_by: fields.text("updated_by")?,
+                key,
+            });
+        }
+        Ok(settings)
+    }
+
+    pub async fn put_setting(&self, row: &SettingRow) -> Result<(), DataError> {
+        let set = doc! {
+            "value": row.value.as_str(),
+            "updated_at": stored_millis(row.updated_at),
+            "updated_by": row.updated_by.as_str(),
+        };
+        self.table(SETTING)
+            .update_one(doc! { "_id": row.key.as_str() }, doc! { "$set": set })
+            .upsert(true)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DataError> {
+        let deleted = self.table(SETTING).delete_one(doc! { "_id": key }).await?;
+        Ok(deleted.deleted_count > 0)
+    }
+
+    pub async fn append_audit(&self, row: &AuditRow) -> Result<u64, DataError> {
+        let id = self.next_id(ADMIN_AUDIT).await?;
+        let audit = doc! {
+            "_id": id,
+            "at": stored_millis(row.at),
+            "caller": row.caller.as_str(),
+            "op": row.op.as_str(),
+            "region": row.region.as_str(),
+            "target_uid": row.target_uid.map(|uid| i64::from(uid.0)),
+            "outcome": row.outcome.as_str(),
+        };
+        self.table(ADMIN_AUDIT).insert_one(audit).await?;
+        read_u64(COUNTER, ADMIN_AUDIT, "seq", id)
+    }
+
+    pub async fn list_audit(&self, filter: &AuditFilter) -> Result<Vec<AuditRow>, DataError> {
+        let Some(limit) = page(filter.limit) else {
+            return Ok(Vec::new());
+        };
+        let mut at = Document::new();
+        if let Some(since) = filter.since {
+            at.insert("$gte", stored_millis(since));
+        }
+        if let Some(until) = filter.until {
+            at.insert("$lte", stored_millis(until));
+        }
+
+        let mut query = Document::new();
+        if !at.is_empty() {
+            query.insert("at", at);
+        }
+        if let Some(caller) = &filter.caller {
+            query.insert("caller", caller.as_str());
+        }
+        if let Some(uid) = filter.target_uid {
+            query.insert("target_uid", i64::from(uid.0));
+        }
+
+        let cursor = self
+            .table(ADMIN_AUDIT)
+            .find(query)
+            .sort(doc! { "at": -1, "_id": -1 })
+            .limit(limit)
+            .await?;
+        let mut audit = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, ADMIN_AUDIT, "list");
+            audit.push(AuditRow {
+                id: fields.u64("_id")?,
+                at: fields.millis("at")?,
+                caller: fields.text("caller")?,
+                op: fields.text("op")?,
+                region: fields.text("region")?,
+                target_uid: fields.opt_u32("target_uid")?.map(Uid),
+                outcome: fields.text("outcome")?,
+            });
+        }
+        Ok(audit)
+    }
+
+    pub async fn delete_audit_before(&self, at: UnixMillis) -> Result<u64, DataError> {
+        let filter = doc! { "at": { "$lt": stored_millis(at) } };
+        let deleted = self.table(ADMIN_AUDIT).delete_many(filter).await?;
+        Ok(deleted.deleted_count)
+    }
+
+    pub async fn uid_for_account(&self, account: AccountId) -> Result<Option<UidRow>, DataError> {
+        let found = self
+            .table(PLAYER_UID)
+            .find_one(doc! { "account_id": i64::from(account.0) })
+            .await?;
+        found
+            .map(|found| uid_row(&found, format!("for account {account}")))
+            .transpose()
+    }
+
+    pub async fn uid_row(&self, uid: Uid) -> Result<Option<UidRow>, DataError> {
+        let found = self
+            .table(PLAYER_UID)
+            .find_one(doc! { "_id": i64::from(uid.0) })
+            .await?;
+        found.map(|found| uid_row(&found, uid)).transpose()
+    }
+
+    pub async fn player_uid_exists(&self, uid: Uid) -> Result<bool, DataError> {
+        Ok(self.uid_created_at(uid).await?.is_some())
+    }
+
+    pub async fn uid_created_at(&self, uid: Uid) -> Result<Option<UnixMillis>, DataError> {
+        let found = self
+            .table(PLAYER_UID)
+            .find_one(doc! { "_id": i64::from(uid.0) })
+            .projection(doc! { "created_at": 1 })
+            .await?;
+        found
+            .map(|found| Fields::new(&found, PLAYER_UID, uid).millis("created_at"))
+            .transpose()
+    }
+
+    pub async fn allocate_uid(
+        &self,
+        account: AccountId,
+        first: Uid,
+        now: UnixMillis,
+    ) -> Result<Uid, DataError> {
+        let uids = self.table(PLAYER_UID);
+        for _ in 0..INSERT_ATTEMPTS {
+            if let Some(existing) = self.uid_for_account(account).await? {
+                return Ok(existing.uid);
+            }
+
+            // Uids below `first` are reserved, so they never seed the next one.
+            let top = uids
+                .find_one(doc! { "_id": { "$gte": i64::from(first.0) } })
+                .sort(doc! { "_id": -1 })
+                .projection(doc! { "_id": 1 })
+                .await?;
+            let next = match top {
+                Some(top) => Fields::new(&top, PLAYER_UID, "top").int("_id")? + 1,
+                None => i64::from(first.0),
+            };
+            let Ok(next) = u32::try_from(next) else {
+                return Err(DataError::UidRangeExhausted(first));
+            };
+
+            let row = doc! {
+                "_id": i64::from(next),
+                "account_id": i64::from(account.0),
+                "banned_until": Bson::Null,
+                "ban_reason": Bson::Null,
+                "deleted_at": Bson::Null,
+                "purge_after": Bson::Null,
+                "created_at": stored_millis(now),
+            };
+            match uids.insert_one(row).await {
+                Ok(_) => return Ok(Uid(next)),
+                // Either another dbgate took this uid, or gave this account one; recheck both.
+                Err(error) if is_duplicate(&error) => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(DataError::UidAllocationFailed(account))
+    }
+
+    pub async fn set_uid_ban(
+        &self,
+        uid: Uid,
+        until: Option<UnixMillis>,
+        reason: &str,
+    ) -> Result<(), DataError> {
+        let set = doc! {
+            "banned_until": until.map(stored_millis),
+            "ban_reason": until.map(|_| reason),
+        };
+        self.table(PLAYER_UID)
+            .update_one(doc! { "_id": i64::from(uid.0) }, doc! { "$set": set })
+            .await?;
+        Ok(())
+    }
+
+    pub async fn mark_player_deleted(
+        &self,
+        uid: Uid,
+        now: UnixMillis,
+        purge_after: UnixMillis,
+    ) -> Result<(), DataError> {
+        let filter = doc! { "_id": i64::from(uid.0), "deleted_at": Bson::Null };
+        let set = doc! {
+            "deleted_at": stored_millis(now),
+            "purge_after": stored_millis(purge_after),
+        };
+        self.table(PLAYER_UID)
+            .update_one(filter, doc! { "$set": set })
+            .await?;
+        Ok(())
+    }
+
+    /// A purged player keeps `deleted_at` but loses `purge_after`, so it can't come back.
+    pub async fn reactivate_player(&self, uid: Uid) -> Result<bool, DataError> {
+        let filter = doc! { "_id": i64::from(uid.0), "purge_after": { "$ne": Bson::Null } };
+        let set = doc! { "deleted_at": Bson::Null, "purge_after": Bson::Null };
+        let updated = self
+            .table(PLAYER_UID)
+            .update_one(filter, doc! { "$set": set })
+            .await?;
+        Ok(updated.matched_count > 0)
+    }
+
+    pub async fn purge_due_players(&self, now: UnixMillis) -> Result<Vec<Uid>, DataError> {
+        let due = doc! { "purge_after": { "$lte": stored_millis(now) } };
+        let uids = self.due_ids(PLAYER_UID, due).await?;
+
+        let mut purged = Vec::with_capacity(uids.len());
+        for uid in uids {
+            // Due rows come oldest first: one uid that always fails would block every later one.
+            match self.purge_player(uid, now).await {
+                Ok(true) => purged.push(Uid(read_u32(PLAYER_UID, uid, "_id", uid)?)),
+                Ok(false) => {}
+                Err(error) => warn!("purge of uid {uid} failed, retried next run: {error}"),
+            }
+        }
+        Ok(purged)
+    }
+
+    async fn purge_player(&self, uid: i64, now: UnixMillis) -> Result<bool, DataError> {
+        let mut session = self.client.start_session().await?;
+        let now = stored_millis(now);
+        session
+            .start_transaction()
+            .and_run((self, uid, now), |session, (store, uid, now)| {
+                Box::pin(store.purge_steps(session, *uid, *now))
+            })
+            .await?
+    }
+
+    /// A reactivate or another instance's purge that got there first rolls every delete back.
+    async fn purge_steps(&self, session: &mut ClientSession, uid: i64, now: i64) -> Steps<bool> {
+        let top = self
+            .table(OFFLINE_OP)
+            .find_one(doc! { "uid": uid })
+            .sort(doc! { "seq": -1 })
+            .session(&mut *session)
+            .await?;
+        if let Some(top) = top {
+            let top = match Fields::new(&top, OFFLINE_OP, uid).int("seq") {
+                Ok(top) => top,
+                Err(error) => return roll_back(session, Err(error)).await,
+            };
+            self.table(OFFLINE_OP_TRIMMED)
+                .update_one(doc! { "_id": uid }, doc! { "$max": { "seq": top } })
+                .upsert(true)
+                .session(&mut *session)
+                .await?;
+        }
+
+        let mark = self
+            .table(OFFLINE_OP_TRIMMED)
+            .find_one(doc! { "_id": uid })
+            .session(&mut *session)
+            .await?;
+        if let Some(mark) = mark {
+            let mark = match Fields::new(&mark, OFFLINE_OP_TRIMMED, uid).int("seq") {
+                Ok(mark) => mark,
+                Err(error) => return roll_back(session, Err(error)).await,
+            };
+            let live = doc! { "uid": uid, "seq": { "$lte": mark } };
+            self.table(OFFLINE_OP)
+                .delete_many(live)
+                .session(&mut *session)
+                .await?;
+        }
+
+        for table in [PLAYER, HOME] {
+            self.table(table)
+                .delete_many(doc! { "_id": uid })
+                .session(&mut *session)
+                .await?;
+        }
+        for table in [
+            BLOCK,
+            OFFLINE_OP_DEAD,
+            OFFLINE_OP_TRIMMED_REQUEST,
+            GACHA_RECORD,
+        ] {
+            self.table(table)
+                .delete_many(doc! { "uid": uid })
+                .session(&mut *session)
+                .await?;
+        }
+
+        let filter = doc! { "_id": uid, "purge_after": { "$lte": now } };
+        let finished = self
+            .table(PLAYER_UID)
+            .update_one(filter, doc! { "$set": { "purge_after": Bson::Null } })
+            .session(&mut *session)
+            .await?;
+        if finished.matched_count == 0 {
+            return roll_back(session, Ok(false)).await;
+        }
+        Ok(Ok(true))
+    }
+
+    pub async fn load_player(&self, uid: Uid) -> Result<Option<PlayerRecord>, DataError> {
+        let found = self
+            .table(PLAYER)
+            .find_one(doc! { "_id": i64::from(uid.0) })
+            .await?;
+        let Some(found) = found else {
+            return Ok(None);
+        };
+
+        let fields = Fields::new(&found, PLAYER, uid);
+        Ok(Some(PlayerRecord {
+            uid: Uid(fields.u32("_id")?),
+            data_version: DataVersion(fields.u32("data_version")?),
+            summary: PlayerSummary {
+                nickname: fields.text("nickname")?,
+                level: fields.u32("level")?,
+            },
+            blob: SealedBlob::from_stored(fields.bytes("blob")?),
+            updated_at: fields.millis("updated_at")?,
+        }))
+    }
+
+    pub async fn save_player(
+        &self,
+        write: &PlayerWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let fields = doc! {
+            "nickname": write.summary.nickname.as_str(),
+            "level": i64::from(write.summary.level),
+            "blob": binary(write.blob.as_bytes()),
+            "updated_at": stored_millis(now),
+        };
+        let key = doc! { "_id": i64::from(write.uid.0) };
+        self.save_versioned(PLAYER, key, write.data_version, fields, write.uid)
+            .await
+    }
+
+    /// The official update-or-insert: a duplicate key means a row exists the filter refused.
+    async fn save_versioned(
+        &self,
+        table: &'static str,
+        key: Document,
+        version: DataVersion,
+        mut fields: Document,
+        label: impl Display,
+    ) -> Result<SaveOutcome, DataError> {
+        let mut filter = key.clone();
+        filter.insert("data_version", doc! { "$lte": i64::from(version.0) });
+        fields.insert("data_version", i64::from(version.0));
+        let update = doc! { "$set": fields };
+
+        let mut lost = None;
+        for _ in 0..INSERT_ATTEMPTS {
+            let saved = self
+                .table(table)
+                .update_one(filter.clone(), update.clone())
+                .upsert(true)
+                .await;
+            match saved {
+                Ok(_) => return Ok(SaveOutcome::Written),
+                Err(error) if is_duplicate(&error) => lost = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+
+            let stored = self
+                .table(table)
+                .find_one(key.clone())
+                .projection(doc! { "data_version": 1 })
+                .await?;
+            if let Some(stored) = stored {
+                let stored = DataVersion(Fields::new(&stored, table, &label).u32("data_version")?);
+                if stored > version {
+                    return Ok(SaveOutcome::Stale { stored });
+                }
+            }
+        }
+        Err(lost.expect("the loop ran at least once").into())
+    }
+
+    pub async fn load_blocks(&self, uid: Uid) -> Result<Vec<BlockRecord>, DataError> {
+        let cursor = self
+            .table(BLOCK)
+            .find(doc! { "uid": i64::from(uid.0) })
+            .sort(doc! { "block_id": 1 })
+            .await?;
+        collect(cursor)
+            .await?
+            .iter()
+            .map(|found| block_record(found, uid))
+            .collect()
+    }
+
+    pub async fn load_blocks_after(
+        &self,
+        uid: Uid,
+        after: BlockId,
+        limit: u32,
+    ) -> Result<Vec<BlockRecord>, DataError> {
+        let Some(limit) = page(limit) else {
+            return Ok(Vec::new());
+        };
+        let filter = doc! { "uid": i64::from(uid.0), "block_id": { "$gt": i64::from(after.0) } };
+        let cursor = self
+            .table(BLOCK)
+            .find(filter)
+            .sort(doc! { "block_id": 1 })
+            .limit(limit)
+            .await?;
+        collect(cursor)
+            .await?
+            .iter()
+            .map(|found| block_record(found, uid))
+            .collect()
+    }
+
+    pub async fn save_blocks(
+        &self,
+        uid: Uid,
+        writes: &[BlockWrite],
+        now: UnixMillis,
+    ) -> Result<Vec<(BlockId, SaveOutcome)>, DataError> {
+        let mut outcomes = Vec::with_capacity(writes.len());
+        for write in writes {
+            let key = doc! { "uid": i64::from(uid.0), "block_id": i64::from(write.block_id.0) };
+            let fields = doc! {
+                "blob": binary(write.blob.as_bytes()),
+                "updated_at": stored_millis(now),
+            };
+            let outcome = self
+                .save_versioned(BLOCK, key, write.data_version, fields, uid)
+                .await?;
+            outcomes.push((write.block_id, outcome));
+        }
+        Ok(outcomes)
+    }
+
+    pub async fn delete_blocks(&self, uid: Uid, ids: &[BlockId]) -> Result<u64, DataError> {
+        let mut deleted = 0;
+        for id in ids {
+            let block = doc! { "uid": i64::from(uid.0), "block_id": i64::from(id.0) };
+            deleted += self.table(BLOCK).delete_one(block).await?.deleted_count;
+        }
+        Ok(deleted)
+    }
+
+    pub async fn load_home(&self, uid: Uid) -> Result<Option<HomeRecord>, DataError> {
+        let found = self
+            .table(HOME)
+            .find_one(doc! { "_id": i64::from(uid.0) })
+            .await?;
+        let Some(found) = found else {
+            return Ok(None);
+        };
+
+        let fields = Fields::new(&found, HOME, uid);
+        Ok(Some(HomeRecord {
+            uid: Uid(fields.u32("_id")?),
+            data_version: DataVersion(fields.u32("data_version")?),
+            blob: SealedBlob::from_stored(fields.bytes("blob")?),
+        }))
+    }
+
+    pub async fn save_home(
+        &self,
+        write: &HomeWrite,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let fields = doc! {
+            "blob": binary(write.blob.as_bytes()),
+            "updated_at": stored_millis(now),
+        };
+        let key = doc! { "_id": i64::from(write.uid.0) };
+        self.save_versioned(HOME, key, write.data_version, fields, write.uid)
+            .await
+    }
+
+    pub async fn load_multi_blob(
+        &self,
+        key: MultiBlobKey,
+    ) -> Result<Option<MultiBlobRecord>, DataError> {
+        let found = self.table(MULTI_BLOB).find_one(multi_blob_key(key)).await?;
+        found.as_ref().map(multi_blob_record).transpose()
+    }
+
+    pub async fn load_multi_blobs(
+        &self,
+        kind: u16,
+        owner: u32,
+        keys: &[u32],
+    ) -> Result<Vec<MultiBlobRecord>, DataError> {
+        let mut filter = doc! { "kind": i64::from(kind), "owner": i64::from(owner) };
+        if !keys.is_empty() {
+            let keys: Vec<i64> = keys.iter().copied().map(i64::from).collect();
+            filter.insert("key", doc! { "$in": keys });
+        }
+
+        let cursor = self
+            .table(MULTI_BLOB)
+            .find(filter)
+            .sort(doc! { "key": 1 })
+            .await?;
+        collect(cursor)
+            .await?
+            .iter()
+            .map(multi_blob_record)
+            .collect()
+    }
+
+    pub async fn save_multi_blob(
+        &self,
+        record: &MultiBlobRecord,
+        now: UnixMillis,
+    ) -> Result<SaveOutcome, DataError> {
+        let fields = doc! {
+            "blob": binary(&record.blob),
+            "updated_at": stored_millis(now),
+        };
+        let label = multi_blob_label(record.key);
+        let key = multi_blob_key(record.key);
+        self.save_versioned(MULTI_BLOB, key, record.data_version, fields, label)
+            .await
+    }
+
+    pub async fn delete_multi_blob(&self, key: MultiBlobKey) -> Result<bool, DataError> {
+        let deleted = self
+            .table(MULTI_BLOB)
+            .delete_one(multi_blob_key(key))
+            .await?;
+        Ok(deleted.deleted_count > 0)
+    }
+
+    pub async fn find_players_by_nickname(
+        &self,
+        nickname: &str,
+        limit: u32,
+    ) -> Result<Vec<(Uid, PlayerSummary)>, DataError> {
+        let Some(limit) = page(limit) else {
+            return Ok(Vec::new());
+        };
+        let cursor = self
+            .table(PLAYER)
+            .find(doc! { "nickname": nickname })
+            .sort(doc! { "_id": 1 })
+            .limit(limit)
+            .projection(doc! { "nickname": 1, "level": 1 })
+            .await?;
+
+        let mut players = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, PLAYER, nickname);
+            let summary = PlayerSummary {
+                nickname: fields.text("nickname")?,
+                level: fields.u32("level")?,
+            };
+            players.push((Uid(fields.u32("_id")?), summary));
+        }
+        Ok(players)
+    }
+
+    pub async fn append_offline_op(
+        &self,
+        uid: Uid,
+        request_id: Option<OfflineOpRequestId>,
+        kind: u32,
+        payload: &[u8],
+        now: UnixMillis,
+    ) -> Result<(OfflineOpSeq, bool), DataError> {
+        let request_bits = request_id.map(|id| stored_bits(id.0));
+        let op = doc! {
+            "uid": i64::from(uid.0),
+            "kind": i64::from(kind),
+            "payload": binary(payload),
+            "created_at": stored_millis(now),
+        };
+
+        let mut lost = None;
+        for _ in 0..INSERT_ATTEMPTS {
+            if let Some(seq) = self.queued_request(uid, request_bits).await? {
+                return Ok((seq, false));
+            }
+
+            let mut session = self.client.start_session().await?;
+            let appended = session
+                .start_transaction()
+                .and_run(
+                    (self, uid, request_bits, &op),
+                    |session, (store, uid, request_bits, op)| {
+                        Box::pin(store.append_steps(session, *uid, *request_bits, op))
+                    },
+                )
+                .await;
+            match appended {
+                Ok(Ok(Some(seq))) => {
+                    return Ok((OfflineOpSeq(read_u64(OFFLINE_OP, uid, "seq", seq)?), true));
+                }
+                Ok(Ok(None)) => return Err(DataError::OfflineQueueFull(uid)),
+                Ok(Err(error)) => return Err(error),
+                // A racer queued this request id; the next pass finds it.
+                Err(error) if is_duplicate(&error) => lost = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(lost.expect("the loop ran at least once").into())
+    }
+
+    /// Writes the trim mark document first, so a racing append or trim mark makes one retry.
+    async fn append_steps(
+        &self,
+        session: &mut ClientSession,
+        uid: Uid,
+        request_bits: Option<i64>,
+        op: &Document,
+    ) -> Steps<Option<i64>> {
+        let uid_key = i64::from(uid.0);
+        let claim = doc! { "$inc": { "appends": 1_i64 }, "$setOnInsert": { "seq": 0_i64 } };
+        self.table(OFFLINE_OP_TRIMMED)
+            .update_one(doc! { "_id": uid_key }, claim)
+            .upsert(true)
+            .session(&mut *session)
+            .await?;
+        let mark = self
+            .table(OFFLINE_OP_TRIMMED)
+            .find_one(doc! { "_id": uid_key })
+            .session(&mut *session)
+            .await?;
+        let top = self
+            .table(OFFLINE_OP)
+            .find_one(doc! { "uid": uid_key })
+            .sort(doc! { "seq": -1 })
+            .projection(doc! { "seq": 1 })
+            .session(&mut *session)
+            .await?;
+        let pending = self
+            .table(OFFLINE_OP)
+            .count_documents(doc! { "uid": uid_key })
+            .session(&mut *session)
+            .await?;
+
+        let issued = match issued_seq(uid, mark.as_ref(), top.as_ref()) {
+            Ok(issued) => issued,
+            Err(error) => return roll_back(session, Err(error)).await,
+        };
+        if pending >= MAX_PENDING_OFFLINE_OPS as u64 {
+            return roll_back(session, Ok(None)).await;
+        }
+
+        let mut op = op.clone();
+        op.insert("seq", issued + 1);
+        if let Some(request_bits) = request_bits {
+            op.insert("request_id", request_bits);
+        }
+        self.table(OFFLINE_OP)
+            .insert_one(op)
+            .session(&mut *session)
+            .await?;
+        Ok(Ok(Some(issued + 1)))
+    }
+
+    /// Live first: a trim copies the op out before deleting it, so one of the two holds it.
+    async fn queued_request(
+        &self,
+        uid: Uid,
+        request_bits: Option<i64>,
+    ) -> Result<Option<OfflineOpSeq>, DataError> {
+        let Some(request_bits) = request_bits else {
+            return Ok(None);
+        };
+        let filter = doc! { "uid": i64::from(uid.0), "request_id": request_bits };
+        for table in [OFFLINE_OP, OFFLINE_OP_TRIMMED_REQUEST] {
+            let found = self
+                .table(table)
+                .find_one(filter.clone())
+                .projection(doc! { "seq": 1 })
+                .await?;
+            if let Some(found) = found {
+                return Fields::new(&found, table, uid)
+                    .u64("seq")
+                    .map(|seq| Some(OfflineOpSeq(seq)));
+            }
+        }
+        Ok(None)
+    }
+
+    pub async fn offline_ops_after(
+        &self,
+        uid: Uid,
+        after: OfflineOpSeq,
+        limit: u32,
+    ) -> Result<Vec<OfflineOpRow>, DataError> {
+        let Some(limit) = page(limit) else {
+            return Ok(Vec::new());
+        };
+        let filter = doc! { "uid": i64::from(uid.0), "seq": { "$gt": stored_u64(after.0) } };
+        let cursor = self
+            .table(OFFLINE_OP)
+            .find(filter)
+            .sort(doc! { "seq": 1 })
+            .limit(limit)
+            .await?;
+        collect(cursor)
+            .await?
+            .iter()
+            .map(|found| offline_op_row(&Fields::new(found, OFFLINE_OP, uid)))
+            .collect()
+    }
+
+    pub async fn trim_offline_ops(
+        &self,
+        uid: Uid,
+        upto: OfflineOpSeq,
+        dead: &[(OfflineOpSeq, &str)],
+        now: UnixMillis,
+    ) -> Result<(u64, u64), DataError> {
+        let uid_key = i64::from(uid.0);
+        let issued = OfflineOpSeq(read_u64(
+            OFFLINE_OP,
+            uid,
+            "seq",
+            self.last_issued(uid).await?,
+        )?);
+        if upto > issued {
+            return Err(DataError::TrimPastIssued { uid, upto, issued });
+        }
+
+        let mut parked = 0;
+        for &(seq, reason) in dead {
+            parked += u64::from(self.park_live(uid, seq, reason, now).await?);
+        }
+
+        let mark = doc! { "$max": { "seq": stored_u64(upto.0) } };
+        self.table(OFFLINE_OP_TRIMMED)
+            .update_one(doc! { "_id": uid_key }, mark)
+            .upsert(true)
+            .await?;
+
+        // Kept before the delete, so a request id resent after its op ran stays a duplicate.
+        let requested = doc! {
+            "uid": uid_key,
+            "seq": { "$lte": stored_u64(upto.0) },
+            "request_id": { "$exists": true },
+        };
+        let cursor = self.table(OFFLINE_OP).find(requested).await?;
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, OFFLINE_OP, uid);
+            let kept = doc! {
+                "uid": uid_key,
+                "request_id": fields.int("request_id")?,
+                "seq": fields.int("seq")?,
+            };
+            insert_once(&self.table(OFFLINE_OP_TRIMMED_REQUEST), kept).await?;
+        }
+        // A parked op's request id is its replay request, which must queue again.
+        for &(seq, _) in dead {
+            let forget = doc! { "uid": uid_key, "seq": stored_u64(seq.0) };
+            self.table(OFFLINE_OP_TRIMMED_REQUEST)
+                .delete_many(forget)
+                .await?;
+        }
+
+        // Capped at the mark read here, so an op appended since keeps its seq and its row.
+        let mark = self
+            .table(OFFLINE_OP_TRIMMED)
+            .find_one(doc! { "_id": uid_key })
+            .await?;
+        let Some(mark) = mark else {
+            return Ok((0, parked));
+        };
+        let mark = Fields::new(&mark, OFFLINE_OP_TRIMMED, uid).int("seq")?;
+        let cap = mark.min(stored_u64(upto.0));
+        let removed = self
+            .table(OFFLINE_OP)
+            .delete_many(doc! { "uid": uid_key, "seq": { "$lte": cap } })
+            .await?;
+        Ok((removed.deleted_count, parked))
+    }
+
+    /// Issued seqs only grow, so a trim checked against this stays valid without a lock.
+    async fn last_issued(&self, uid: Uid) -> Result<i64, DataError> {
+        let uid_key = i64::from(uid.0);
+        let mark = self
+            .table(OFFLINE_OP_TRIMMED)
+            .find_one(doc! { "_id": uid_key })
+            .await?;
+        let top = self
+            .table(OFFLINE_OP)
+            .find_one(doc! { "uid": uid_key })
+            .sort(doc! { "seq": -1 })
+            .projection(doc! { "seq": 1 })
+            .await?;
+        issued_seq(uid, mark.as_ref(), top.as_ref())
+    }
+
+    /// Copies a live op into `offline_op_dead`; false when it is gone or parked already.
+    async fn park_live(
+        &self,
+        uid: Uid,
+        seq: OfflineOpSeq,
+        reason: &str,
+        now: UnixMillis,
+    ) -> Result<bool, DataError> {
+        let live = doc! { "uid": i64::from(uid.0), "seq": stored_u64(seq.0) };
+        let Some(found) = self.table(OFFLINE_OP).find_one(live).await? else {
+            return Ok(false);
+        };
+
+        let fields = Fields::new(&found, OFFLINE_OP, uid);
+        let replay = match fields.opt_int("request_id")? {
+            Some(request_bits) => request_bits,
+            None => stored_bits(random_replay_request()),
+        };
+        let op = offline_op_row(&fields)?;
+        let parked = dead_op(uid, &op, reason, replay, now);
+        insert_once(&self.table(OFFLINE_OP_DEAD), parked).await
+    }
+
+    pub async fn park_offline_op(&self, op: &DeadOfflineOpRow) -> Result<(), DataError> {
+        let replay = stored_bits(op.replay_request);
+        let parked = dead_op(op.uid, &op.op, &op.reason, replay, op.parked_at);
+        insert_once(&self.table(OFFLINE_OP_DEAD), parked).await?;
+        Ok(())
+    }
+
+    pub async fn dead_offline_ops(
+        &self,
+        uid: Option<Uid>,
+        after: (Uid, OfflineOpSeq),
+        limit: u32,
+    ) -> Result<Vec<DeadOfflineOpRow>, DataError> {
+        let Some(limit) = page(limit) else {
+            return Ok(Vec::new());
+        };
+        let (after_uid, after_seq) = (i64::from(after.0.0), stored_u64(after.1.0));
+        let mut filter = doc! {
+            "$or": [
+                { "uid": { "$gt": after_uid } },
+                { "uid": after_uid, "seq": { "$gt": after_seq } },
+            ],
+        };
+        if let Some(uid) = uid {
+            filter.insert("uid", i64::from(uid.0));
+        }
+
+        let cursor = self
+            .table(OFFLINE_OP_DEAD)
+            .find(filter)
+            .sort(doc! { "uid": 1, "seq": 1 })
+            .limit(limit)
+            .await?;
+        let mut dead = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, OFFLINE_OP_DEAD, "list");
+            let replay = fields.int("replay_request")? as u64;
+            dead.push(DeadOfflineOpRow {
+                uid: Uid(fields.u32("uid")?),
+                op: offline_op_row(&fields)?,
+                reason: fields.text("reason")?,
+                replay_request: NonZeroU64::new(replay)
+                    .ok_or_else(|| fields.corrupt("replay_request", 0))?,
+                parked_at: fields.millis("parked_at")?,
+            });
+        }
+        Ok(dead)
+    }
+
+    pub async fn delete_dead_offline_op(
+        &self,
+        uid: Uid,
+        seq: OfflineOpSeq,
+    ) -> Result<bool, DataError> {
+        let parked = doc! { "uid": i64::from(uid.0), "seq": stored_u64(seq.0) };
+        let deleted = self.table(OFFLINE_OP_DEAD).delete_one(parked).await?;
+        Ok(deleted.deleted_count > 0)
+    }
+
+    pub async fn append_gacha_records(
+        &self,
+        uid: Uid,
+        records: &[GachaRecordWrite],
+    ) -> Result<(), DataError> {
+        for record in records {
+            self.append_gacha_record(uid, record).await?;
+        }
+        Ok(())
+    }
+
+    async fn append_gacha_record(
+        &self,
+        uid: Uid,
+        record: &GachaRecordWrite,
+    ) -> Result<(), DataError> {
+        let wishes = self.table(GACHA_RECORD);
+        let history = doc! { "uid": i64::from(uid.0), "gacha_type": i64::from(record.gacha_type) };
+
+        let mut lost = None;
+        for _ in 0..INSERT_ATTEMPTS {
+            let top = wishes
+                .find_one(history.clone())
+                .sort(doc! { "seq": -1 })
+                .projection(doc! { "seq": 1 })
+                .await?;
+            let seq = match top {
+                Some(top) => Fields::new(&top, GACHA_RECORD, uid).int("seq")? + 1,
+                None => 1,
+            };
+
+            let mut wish = history.clone();
+            wish.insert("seq", seq);
+            wish.insert("schedule_id", i64::from(record.schedule_id));
+            wish.insert("item_id", i64::from(record.item_id.0));
+            wish.insert("at", stored_millis(record.at));
+            match wishes.insert_one(wish).await {
+                Ok(_) => return Ok(()),
+                Err(error) if is_duplicate(&error) => lost = Some(error),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(lost.expect("the loop ran at least once").into())
+    }
+
+    pub async fn gacha_records(
+        &self,
+        uid: Uid,
+        gacha_type: u32,
+        since: UnixMillis,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Vec<GachaRecordRow>, DataError> {
+        let Some(limit) = page(limit) else {
+            return Ok(Vec::new());
+        };
+        let filter = doc! {
+            "uid": i64::from(uid.0),
+            "gacha_type": i64::from(gacha_type),
+            "at": { "$gte": stored_millis(since) },
+        };
+        let cursor = self
+            .table(GACHA_RECORD)
+            .find(filter)
+            .sort(doc! { "at": -1, "seq": -1 })
+            .skip(u64::from(offset))
+            .limit(limit)
+            .await?;
+
+        let mut records = Vec::new();
+        for found in collect(cursor).await? {
+            let fields = Fields::new(&found, GACHA_RECORD, uid);
+            records.push(GachaRecordRow {
+                gacha_type: fields.u32("gacha_type")?,
+                seq: fields.u64("seq")?,
+                schedule_id: fields.u32("schedule_id")?,
+                item_id: ItemId(fields.u32("item_id")?),
+                at: fields.millis("at")?,
+            });
+        }
+        Ok(records)
+    }
+}
+
+/// Reads typed fields, turning anything that doesn't fit its Rust type into `Corrupt`.
+struct Fields<'d> {
+    found: &'d Document,
+    table: &'static str,
+    key: String,
+}
+
+impl<'d> Fields<'d> {
+    fn new(found: &'d Document, table: &'static str, key: impl Display) -> Self {
+        Self {
+            found,
+            table,
+            key: key.to_string(),
+        }
+    }
+
+    fn corrupt(&self, field: &'static str, detail: impl Display) -> DataError {
+        DataError::Corrupt {
+            table: self.table,
+            key: self.key.clone(),
+            column: field,
+            detail: detail.to_string(),
+        }
+    }
+
+    fn opt_int(&self, field: &'static str) -> Result<Option<i64>, DataError> {
+        match self.found.get(field) {
+            None | Some(Bson::Null) => Ok(None),
+            Some(Bson::Int64(value)) => Ok(Some(*value)),
+            Some(Bson::Int32(value)) => Ok(Some(i64::from(*value))),
+            Some(other) => Err(self.corrupt(field, other)),
+        }
+    }
+
+    fn int(&self, field: &'static str) -> Result<i64, DataError> {
+        self.opt_int(field)?
+            .ok_or_else(|| self.corrupt(field, "no value"))
+    }
+
+    fn u32(&self, field: &'static str) -> Result<u32, DataError> {
+        let value = self.int(field)?;
+        u32::try_from(value).map_err(|_| self.corrupt(field, value))
+    }
+
+    fn opt_u32(&self, field: &'static str) -> Result<Option<u32>, DataError> {
+        self.opt_int(field)?
+            .map(|value| u32::try_from(value).map_err(|_| self.corrupt(field, value)))
+            .transpose()
+    }
+
+    fn u64(&self, field: &'static str) -> Result<u64, DataError> {
+        let value = self.int(field)?;
+        u64::try_from(value).map_err(|_| self.corrupt(field, value))
+    }
+
+    fn millis(&self, field: &'static str) -> Result<UnixMillis, DataError> {
+        self.u64(field).map(UnixMillis)
+    }
+
+    fn opt_millis(&self, field: &'static str) -> Result<Option<UnixMillis>, DataError> {
+        self.opt_int(field)?
+            .map(|value| {
+                u64::try_from(value)
+                    .map(UnixMillis)
+                    .map_err(|_| self.corrupt(field, value))
+            })
+            .transpose()
+    }
+
+    fn opt_text(&self, field: &'static str) -> Result<Option<String>, DataError> {
+        match self.found.get(field) {
+            None | Some(Bson::Null) => Ok(None),
+            Some(Bson::String(value)) => Ok(Some(value.clone())),
+            Some(other) => Err(self.corrupt(field, other)),
+        }
+    }
+
+    fn text(&self, field: &'static str) -> Result<String, DataError> {
+        self.opt_text(field)?
+            .ok_or_else(|| self.corrupt(field, "no value"))
+    }
+
+    fn bytes(&self, field: &'static str) -> Result<Vec<u8>, DataError> {
+        match self.found.get(field) {
+            Some(Bson::Binary(binary)) => Ok(binary.bytes.clone()),
+            Some(other) => Err(self.corrupt(field, other)),
+            None => Err(self.corrupt(field, "no value")),
+        }
+    }
+}
+
+fn indexes() -> [(&'static str, IndexModel); 15] {
+    let request = IndexOptions::builder()
+        .unique(true)
+        .partial_filter_expression(doc! { "request_id": { "$exists": true } })
+        .build();
+    let request = IndexModel::builder()
+        .keys(doc! { "uid": 1, "request_id": 1 })
+        .options(request)
+        .build();
+    [
+        (ACCOUNT, index(doc! { "names": 1 }, true)),
+        (ACCOUNT, index(doc! { "username": 1 }, false)),
+        (ACCOUNT, index(doc! { "email": 1 }, false)),
+        (
+            ACCOUNT_TOKEN,
+            index(doc! { "account_id": 1, "kind": 1 }, false),
+        ),
+        (ADMIN_AUDIT, index(doc! { "at": 1 }, false)),
+        (PLAYER_UID, index(doc! { "account_id": 1 }, true)),
+        (PLAYER, index(doc! { "nickname": 1 }, false)),
+        (BLOCK, index(doc! { "uid": 1, "block_id": 1 }, true)),
+        (
+            MULTI_BLOB,
+            index(doc! { "kind": 1, "owner": 1, "key": 1 }, true),
+        ),
+        (OFFLINE_OP, index(doc! { "uid": 1, "seq": 1 }, true)),
+        (OFFLINE_OP, request),
+        (OFFLINE_OP_DEAD, index(doc! { "uid": 1, "seq": 1 }, true)),
+        (
+            OFFLINE_OP_TRIMMED_REQUEST,
+            index(doc! { "uid": 1, "request_id": 1 }, true),
+        ),
+        (
+            GACHA_RECORD,
+            index(doc! { "uid": 1, "gacha_type": 1, "seq": 1 }, true),
+        ),
+        (
+            GACHA_RECORD,
+            index(doc! { "uid": 1, "gacha_type": 1, "at": 1 }, false),
+        ),
+    ]
+}
+
+fn index(keys: Document, unique: bool) -> IndexModel {
+    let options = IndexOptions::builder().unique(unique).build();
+    IndexModel::builder().keys(keys).options(options).build()
+}
+
+/// `None` for a zero limit, which MongoDB would read as no limit at all.
+fn page(limit: u32) -> Option<i64> {
+    (limit > 0).then(|| i64::from(limit))
+}
+
+async fn collect(mut cursor: Cursor<Document>) -> Result<Vec<Document>, DataError> {
+    let mut found = Vec::new();
+    while cursor.advance().await? {
+        found.push(cursor.deserialize_current()?);
+    }
+    Ok(found)
+}
+
+/// Inserts unless a row with the same unique key exists; true when this call wrote it.
+async fn insert_once(table: &Collection<Document>, row: Document) -> Result<bool, DataError> {
+    match table.insert_one(row).await {
+        Ok(_) => Ok(true),
+        Err(error) if is_duplicate(&error) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// `and_run` skips the commit of a transaction its steps aborted.
+async fn roll_back<T>(session: &mut ClientSession, outcome: Result<T, DataError>) -> Steps<T> {
+    session.abort_transaction().await?;
+    Ok(outcome)
+}
+
+fn is_duplicate(error: &MongoError) -> bool {
+    match error.kind.as_ref() {
+        ErrorKind::Write(WriteFailure::WriteError(write)) => write.code == DUPLICATE_KEY,
+        ErrorKind::Command(command) => command.code == DUPLICATE_KEY,
+        _ => false,
+    }
+}
+
+fn binary(bytes: &[u8]) -> Binary {
+    Binary {
+        subtype: BinarySubtype::Generic,
+        bytes: bytes.to_vec(),
+    }
+}
+
+/// The larger of the trim mark and the live top seq, the pair SQL's append reads.
+fn issued_seq(uid: Uid, mark: Option<&Document>, top: Option<&Document>) -> Result<i64, DataError> {
+    let mark = match mark {
+        Some(mark) => Fields::new(mark, OFFLINE_OP_TRIMMED, uid).int("seq")?,
+        None => 0,
+    };
+    let top = match top {
+        Some(top) => Fields::new(top, OFFLINE_OP, uid).int("seq")?,
+        None => 0,
+    };
+    Ok(mark.max(top))
+}
+
+/// Every column `update_account` writes, plus `names`, the key of 023's one-account rule.
+fn account_fields(row: &AccountRow) -> Document {
+    let mut names = vec![row.username.clone()];
+    if let Some(email) = row.email.as_ref().filter(|email| **email != row.username) {
+        names.push(email.clone());
+    }
+    doc! {
+        "username": row.username.as_str(),
+        "email": row.email.as_deref(),
+        "password_hash": row.password_hash.as_str(),
+        "permissions": row.permissions.to_db_string(),
+        "password_changed_at": stored_millis(row.password_changed_at),
+        "country": row.country.as_str(),
+        "updated_at": stored_millis(row.updated_at),
+        "names": names,
+    }
+}
+
+fn account_row(found: &Document) -> Result<AccountRow, DataError> {
+    let id = Fields::new(found, ACCOUNT, "?").int("_id")?;
+    let fields = Fields::new(found, ACCOUNT, id);
+    let permissions = fields.text("permissions")?;
+    Ok(AccountRow {
+        id: AccountId(fields.u32("_id")?),
+        username: fields.text("username")?,
+        email: fields.opt_text("email")?,
+        password_hash: fields.text("password_hash")?,
+        permissions: PermissionSet::parse(&permissions)
+            .map_err(|error| fields.corrupt("permissions", error))?,
+        banned_until: fields.opt_millis("banned_until")?,
+        ban_reason: fields.opt_text("ban_reason")?,
+        deleted_at: fields.opt_millis("deleted_at")?,
+        purge_after: fields.opt_millis("purge_after")?,
+        created_at: fields.millis("created_at")?,
+        updated_at: fields.millis("updated_at")?,
+        password_changed_at: fields.millis("password_changed_at")?,
+        country: fields.text("country")?,
+    })
+}
+
+fn uid_row(found: &Document, key: impl Display) -> Result<UidRow, DataError> {
+    let fields = Fields::new(found, PLAYER_UID, key);
+    Ok(UidRow {
+        uid: Uid(fields.u32("_id")?),
+        account_id: AccountId(fields.u32("account_id")?),
+        banned_until: fields.opt_millis("banned_until")?,
+        ban_reason: fields.opt_text("ban_reason")?,
+        deleted_at: fields.opt_millis("deleted_at")?,
+        purge_after: fields.opt_millis("purge_after")?,
+    })
+}
+
+fn block_record(found: &Document, uid: Uid) -> Result<BlockRecord, DataError> {
+    let fields = Fields::new(found, BLOCK, uid);
+    Ok(BlockRecord {
+        block_id: BlockId(fields.u32("block_id")?),
+        data_version: DataVersion(fields.u32("data_version")?),
+        blob: SealedBlob::from_stored(fields.bytes("blob")?),
+    })
+}
+
+fn multi_blob_key(key: MultiBlobKey) -> Document {
+    doc! {
+        "kind": i64::from(key.kind),
+        "owner": i64::from(key.owner),
+        "key": i64::from(key.key),
+    }
+}
+
+fn multi_blob_label(key: MultiBlobKey) -> String {
+    format!("{}/{}/{}", key.kind, key.owner, key.key)
+}
+
+fn multi_blob_record(found: &Document) -> Result<MultiBlobRecord, DataError> {
+    let fields = Fields::new(found, MULTI_BLOB, "?");
+    let (kind, owner, key) = (
+        fields.int("kind")?,
+        fields.int("owner")?,
+        fields.int("key")?,
+    );
+    let fields = Fields::new(found, MULTI_BLOB, format!("{kind}/{owner}/{key}"));
+    let key = MultiBlobKey {
+        kind: u16::try_from(kind).map_err(|_| fields.corrupt("kind", kind))?,
+        owner: fields.u32("owner")?,
+        key: fields.u32("key")?,
+    };
+
+    Ok(MultiBlobRecord {
+        key,
+        data_version: DataVersion(fields.u32("data_version")?),
+        blob: fields.bytes("blob")?,
+    })
+}
+
+fn offline_op_row(fields: &Fields<'_>) -> Result<OfflineOpRow, DataError> {
+    Ok(OfflineOpRow {
+        seq: OfflineOpSeq(fields.u64("seq")?),
+        kind: fields.u32("kind")?,
+        payload: fields.bytes("payload")?,
+        created_at: fields.millis("created_at")?,
+    })
+}
+
+fn dead_op(uid: Uid, op: &OfflineOpRow, reason: &str, replay: i64, now: UnixMillis) -> Document {
+    doc! {
+        "uid": i64::from(uid.0),
+        "seq": stored_u64(op.seq.0),
+        "kind": i64::from(op.kind),
+        "payload": binary(&op.payload),
+        "reason": reason,
+        "replay_request": replay,
+        "created_at": stored_millis(op.created_at),
+        "parked_at": stored_millis(now),
+    }
+}

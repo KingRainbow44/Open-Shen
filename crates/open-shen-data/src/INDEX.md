@@ -1,7 +1,7 @@
 # Index of `src/`
 
-Sources of `open-shen-data`: `Store`, its three sqlx backends, row models, `DataError` and the
-`SealedBlob` frame.
+Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB backend, row models,
+`DataError` and the `SealedBlob` frame.
 
 ## Notes
 
@@ -12,8 +12,11 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends, row models, `Data
 - `blob.rs`: `SealedBlob` frame (`OSSV` header, zstd with checksum), `BlobKind` size limits,
   `BlobError`; compiled without the backend features for game and multi.
 - `config.rs`: `DatabaseConfig`, `Backend::from_url`, pool size and the in-memory SQLite rule.
-- `error.rs`: `DataError`; `Sql`, `Migrate` and `BackendDisabled` only with a backend feature.
+- `error.rs`: `DataError`; `Sql` and `Migrate` with an sqlx backend, `Mongo`, `MongoNoDatabase`
+  and `MongoStandalone` with `mongodb`, `BackendDisabled` with any backend.
 - `lib.rs`: Re-exports only.
+- `mongo.rs`: `MongoStore`: a collection per table, the index set made on connect, the offline op
+  append and the player purge in transactions, the standalone server refusal.
 - `mysql.rs`: `MySqlStore` and its own statements: update-then-insert saves, the trim mark row
   lock in the offline op append, deadlock retries, the MySQL migrator and its named lock.
 - `postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
@@ -30,5 +33,6 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends, row models, `Data
     restart every server, log in again; the avatar spawns where it logged out.
   - [ ] **In-game:** repeat the check above with dbgate on Postgres; same result.
   - [ ] **In-game:** repeat the first check with dbgate on MySQL; same result.
+  - [ ] **In-game:** repeat the first check with dbgate on a MongoDB replica set; same result.
   - [ ] **In-game:** log in on account A, note the uid in the bottom-right corner, log out, log in
     on account B, then on A again; A shows its original uid and B a different one.

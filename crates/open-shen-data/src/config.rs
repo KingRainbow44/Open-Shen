@@ -10,7 +10,7 @@ const SERVER_POOL: u32 = 16;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DatabaseConfig {
-    /// `sqlite://data/region-dev.db`, `postgres://` or `mysql://user:pass@host/db`.
+    /// `sqlite://data/region-dev.db`, `postgres://`, `mysql://` or `mongodb://user:pass@host/db`.
     pub url: String,
     /// `None` is 4 for SQLite and 16 for a server; an in-memory SQLite URL always gets 1.
     pub max_connections: Option<u32>,
@@ -43,7 +43,7 @@ impl DatabaseConfig {
         }
         self.max_connections.unwrap_or(match backend {
             Backend::Sqlite => SQLITE_POOL,
-            Backend::Postgres | Backend::MySql => SERVER_POOL,
+            Backend::Postgres | Backend::MySql | Backend::MongoDb => SERVER_POOL,
         })
     }
 }
@@ -53,15 +53,18 @@ pub enum Backend {
     Sqlite,
     Postgres,
     MySql,
+    MongoDb,
 }
 
 impl Backend {
-    /// Scheme decides the backend: `sqlite:`, `postgres:`, `postgresql:` or `mysql:`.
+    /// Scheme decides the backend: `sqlite:`, `postgres:`, `postgresql:`, `mysql:`, `mongodb:` or
+    /// `mongodb+srv:`.
     pub fn from_url(url: &str) -> Result<Self, DataError> {
         match url.split_once(':').map(|(scheme, _)| scheme) {
             Some("sqlite") => Ok(Self::Sqlite),
             Some("postgres" | "postgresql") => Ok(Self::Postgres),
             Some("mysql") => Ok(Self::MySql),
+            Some("mongodb" | "mongodb+srv") => Ok(Self::MongoDb),
             _ => Err(DataError::UnsupportedUrl(url.to_owned())),
         }
     }
@@ -93,17 +96,21 @@ mod tests {
     }
 
     #[test]
-    fn a_mysql_url_scheme_selects_mysql() {
+    fn mysql_and_mongodb_url_schemes_select_their_backend() {
         assert_eq!(
             Backend::from_url("mysql://u:p@localhost/db").unwrap(),
             Backend::MySql
         );
+        for url in ["mongodb://localhost/db", "mongodb+srv://cluster.example/db"] {
+            assert_eq!(Backend::from_url(url).unwrap(), Backend::MongoDb, "{url}");
+        }
     }
 
     #[test]
     fn a_url_without_a_supported_scheme_is_rejected_with_the_url_named() {
         for url in [
             "mariadb://localhost/db",
+            "mongo://localhost/db",
             "data/region.db",
             "",
             "sqlitex://a.db",
@@ -145,7 +152,13 @@ mod tests {
             ..postgres
         };
         assert_eq!(sized.pool_size(Backend::Postgres), 3);
-        assert_eq!(DatabaseConfig::default().pool_size(Backend::MySql), 16);
+        for backend in [Backend::MySql, Backend::MongoDb] {
+            assert_eq!(
+                DatabaseConfig::default().pool_size(backend),
+                16,
+                "{backend:?}"
+            );
+        }
     }
 
     #[test]

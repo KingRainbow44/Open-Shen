@@ -6,6 +6,8 @@ use metrics::{counter, histogram};
 use open_shen_types::{AccountId, BlockId, PermissionSet, Uid, UnixMillis};
 use tracing::{debug, info, warn};
 
+#[cfg(feature = "mongodb")]
+use crate::mongo::MongoStore;
 #[cfg(feature = "mysql")]
 use crate::mysql::MySqlStore;
 #[cfg(feature = "postgres")]
@@ -26,6 +28,8 @@ pub enum Store {
     Postgres(PgStore),
     #[cfg(feature = "mysql")]
     MySql(MySqlStore),
+    #[cfg(feature = "mongodb")]
+    MongoDb(MongoStore),
 }
 
 /// Times the call into `db_operation_seconds` and counts its errors in `db_errors_total`.
@@ -39,6 +43,8 @@ macro_rules! forward {
                 Store::Postgres(store) => store.$operation($($arg),*).await,
                 #[cfg(feature = "mysql")]
                 Store::MySql(store) => store.$operation($($arg),*).await,
+                #[cfg(feature = "mongodb")]
+                Store::MongoDb(store) => store.$operation($($arg),*).await,
             }
         })
         .await
@@ -62,6 +68,8 @@ impl Store {
             Self::Postgres(_) => Backend::Postgres,
             #[cfg(feature = "mysql")]
             Self::MySql(_) => Backend::MySql,
+            #[cfg(feature = "mongodb")]
+            Self::MongoDb(_) => Backend::MongoDb,
         }
     }
 
@@ -73,6 +81,8 @@ impl Store {
             Self::Postgres(store) => store.close().await,
             #[cfg(feature = "mysql")]
             Self::MySql(store) => store.close().await,
+            #[cfg(feature = "mongodb")]
+            Self::MongoDb(store) => store.close().await,
         }
     }
 
@@ -448,6 +458,11 @@ async fn open(backend: Backend, config: &DatabaseConfig) -> Result<(Store, usize
         Backend::MySql => {
             let (store, applied) = MySqlStore::connect(config).await?;
             Ok((Store::MySql(store), applied))
+        }
+        #[cfg(feature = "mongodb")]
+        Backend::MongoDb => {
+            let (store, applied) = MongoStore::connect(config).await?;
+            Ok((Store::MongoDb(store), applied))
         }
         // Reachable only in a build with a backend feature off.
         #[allow(unreachable_patterns)]

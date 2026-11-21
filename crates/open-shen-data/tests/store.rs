@@ -19,6 +19,11 @@ use open_shen_types::{AccountId, BlockId, ItemId, PermissionSet, Uid, UnixMillis
 const POSTGRES_URL_VAR: &str = "OPEN_SHEN_TEST_POSTGRES_URL";
 #[cfg(feature = "mysql")]
 const MYSQL_URL_VAR: &str = "OPEN_SHEN_TEST_MYSQL_URL";
+/// A replica set or mongos URL without a database path, such as `mongodb://host/?replicaSet=rs0`.
+#[cfg(feature = "mongodb")]
+const MONGODB_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_URL";
+#[cfg(feature = "mongodb")]
+const MONGODB_STANDALONE_URL_VAR: &str = "OPEN_SHEN_TEST_MONGODB_STANDALONE_URL";
 const FIRST_UID: Uid = Uid(100_000_000);
 
 static NEXT_DATABASE: AtomicU32 = AtomicU32::new(0);
@@ -42,6 +47,8 @@ enum Cleanup {
         admin_url: String,
         database: String,
     },
+    #[cfg(feature = "mongodb")]
+    MongoDb,
 }
 
 #[cfg(feature = "postgres")]
@@ -86,7 +93,18 @@ async fn on_test_database(admin_url: &str, database: &str, statement: &'static s
     sqlx::raw_sql(statement).execute(&mut admin).await.unwrap();
 }
 
-#[cfg(any(feature = "postgres", feature = "mysql"))]
+/// Puts `database` into a URL that names none, keeping its query string.
+#[cfg(feature = "mongodb")]
+fn mongodb_url(base: &str, database: &str) -> String {
+    let (address, query) = base.split_once('?').unwrap_or((base, ""));
+    let address = address.trim_end_matches('/');
+    match query {
+        "" => format!("{address}/{database}"),
+        query => format!("{address}/{database}?{query}"),
+    }
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "mongodb"))]
 fn test_database_name() -> String {
     format!(
         "open_shen_test_{}_{}",
@@ -153,6 +171,16 @@ impl TestDb {
         })
     }
 
+    #[cfg(feature = "mongodb")]
+    async fn mongodb() -> Option<Self> {
+        let base = std::env::var(MONGODB_URL_VAR).ok()?;
+        Some(Self {
+            url: mongodb_url(&base, &test_database_name()),
+            backend: Backend::MongoDb,
+            cleanup: Cleanup::MongoDb,
+        })
+    }
+
     async fn store(&self) -> Store {
         Store::connect(&config(&self.url)).await.unwrap()
     }
@@ -173,7 +201,7 @@ impl TestDb {
                 let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
                 sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap()
             }
-            // Reachable only in a build with a backend feature off.
+            // MongoDB, or a backend this build leaves out.
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
@@ -195,7 +223,7 @@ impl TestDb {
                 let pool = sqlx::MySqlPool::connect(&self.url).await.unwrap();
                 sqlx::raw_sql(sql).execute(&pool).await.unwrap();
             }
-            // Reachable only in a build with a backend feature off.
+            // MongoDB, or a backend this build leaves out.
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
@@ -236,7 +264,7 @@ impl TestDb {
                     .await
                     .unwrap();
             }
-            // Reachable only in a build with a backend feature off.
+            // MongoDB, or a backend this build leaves out.
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
@@ -280,7 +308,7 @@ impl TestDb {
                 sqlx::raw_sql(seed).execute(&pool).await.unwrap();
                 pool.close().await;
             }
-            // Reachable only in a build with a backend feature off.
+            // MongoDB, or a backend this build leaves out.
             #[allow(unreachable_patterns)]
             _ => unreachable!("{:?} runs no sql tests in this build", self.backend),
         }
@@ -292,6 +320,7 @@ impl TestDb {
             Backend::Sqlite => "sqlite",
             Backend::Postgres => "postgres",
             Backend::MySql => "mysql",
+            Backend::MongoDb => unreachable!("mongodb has no migration files"),
         };
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("migrations")
@@ -318,6 +347,11 @@ impl TestDb {
                 database,
             } => {
                 on_test_database(&admin_url, &database, DROP_DATABASE_MYSQL).await;
+            }
+            #[cfg(feature = "mongodb")]
+            Cleanup::MongoDb => {
+                let client = ::mongodb::Client::with_uri_str(&self.url).await.unwrap();
+                client.default_database().unwrap().drop().await.unwrap();
             }
         }
     }
@@ -371,6 +405,12 @@ macro_rules! suite {
             instantiate!(super::TestDb::mysql, super::MYSQL_URL_VAR =>
                 $($memory,)* $($file,)* $($sql,)* $($server),*);
         }
+
+        #[cfg(feature = "mongodb")]
+        mod mongodb {
+            instantiate!(super::TestDb::mongodb, super::MONGODB_URL_VAR =>
+                $($memory,)* $($file),*);
+        }
     };
 }
 
@@ -423,6 +463,7 @@ suite!(
         renaming_an_account_onto_another_accounts_email_is_refused,
         purging_an_account_frees_its_names,
         block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit,
+        a_zero_limit_returns_no_rows,
         uid_created_at_and_exists_read_the_player_uid_row,
         uid_row_reads_the_ban_and_delete_columns_by_uid,
         an_append_with_a_queued_request_id_returns_the_original_seq,
@@ -1868,6 +1909,7 @@ async fn on_backend(
         Backend::Sqlite => sqlite,
         Backend::Postgres => postgres,
         Backend::MySql => mysql,
+        Backend::MongoDb => unreachable!("mongodb runs no sql tests"),
     };
     db.run(sql).await;
 }
@@ -2186,6 +2228,58 @@ async fn gacha_records_before_since_are_kept_but_not_listed(db: &TestDb) {
         .await
         .unwrap();
     assert_eq!(all.len(), 2);
+}
+
+/// MongoDB reads a zero limit as no limit at all.
+async fn a_zero_limit_returns_no_rows(db: &TestDb) {
+    let store = db.store().await;
+    let uid = store
+        .allocate_uid(AccountId(1), FIRST_UID, UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .save_player(&player(uid, 1, "paimon", "x"), UnixMillis(1))
+        .await
+        .unwrap();
+    store
+        .save_blocks(uid, &[block(1, 1, "b")], UnixMillis(1))
+        .await
+        .unwrap();
+    append_ops(&store, uid, 2).await;
+    store
+        .park_offline_op(&dead(uid, 9, "parked"))
+        .await
+        .unwrap();
+    store
+        .append_gacha_records(uid, &[wish(301, 1, 1)])
+        .await
+        .unwrap();
+    store.append_audit(&audit(1, "admin", None)).await.unwrap();
+
+    let blocks = store.load_blocks_after(uid, BlockId(0), 0).await.unwrap();
+    assert!(blocks.is_empty());
+    let ops = store
+        .offline_ops_after(uid, OfflineOpSeq(0), 0)
+        .await
+        .unwrap();
+    assert!(ops.is_empty());
+    let parked = store
+        .dead_offline_ops(None, (Uid(0), OfflineOpSeq(0)), 0)
+        .await
+        .unwrap();
+    assert!(parked.is_empty());
+    let wishes = store
+        .gacha_records(uid, 301, UnixMillis(0), 0, 0)
+        .await
+        .unwrap();
+    assert!(wishes.is_empty());
+    let players = store.find_players_by_nickname("paimon", 0).await.unwrap();
+    assert!(players.is_empty());
+    let filter = AuditFilter {
+        limit: 0,
+        ..AuditFilter::default()
+    };
+    assert!(store.list_audit(&filter).await.unwrap().is_empty());
 }
 
 async fn block_pages_after_a_cursor_are_ascending_and_capped_at_the_limit(db: &TestDb) {
@@ -2661,6 +2755,39 @@ fn a_stale_save_is_counted_in_db_saves_total() {
     };
     assert_eq!(counter("stale"), Some(1));
     assert_eq!(counter("written"), Some(1));
+}
+
+#[cfg(feature = "mongodb")]
+#[tokio::test]
+async fn a_mongodb_url_without_a_database_is_refused() {
+    let refused = Store::connect(&config("mongodb://127.0.0.1:1/?directConnection=true")).await;
+    assert!(
+        matches!(refused, Err(DataError::MongoNoDatabase)),
+        "{:?}",
+        refused.err()
+    );
+}
+
+#[cfg(feature = "mongodb")]
+#[tokio::test]
+async fn a_standalone_mongodb_server_is_refused() {
+    use std::io::Write as _;
+
+    let Ok(base) = std::env::var(MONGODB_STANDALONE_URL_VAR) else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "skipped, not run: a_standalone_mongodb_server_is_refused ({} is not set)",
+            MONGODB_STANDALONE_URL_VAR
+        );
+        return;
+    };
+    let url = mongodb_url(&base, "open_shen_test_standalone");
+    let refused = Store::connect(&config(&url)).await;
+    assert!(
+        matches!(refused, Err(DataError::MongoStandalone)),
+        "{:?}",
+        refused.err()
+    );
 }
 
 #[test]
