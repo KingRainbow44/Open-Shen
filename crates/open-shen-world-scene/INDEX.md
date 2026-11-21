@@ -79,6 +79,12 @@ and its speed check, areas, weather, scene and level tags, game time and the two
   given peer, for script calls, kept while that player is in the scene until it first sees it).
   - [ ] **In-game:** in co-op, approach a hilichurl camp with the guest first, then walk the
     host in and the guest away; the monsters keep fighting without freezing or snapping back.
+- `src/avatar_route.rs`: `PointArrayMove`, `move_avatar_by_point_array` (official
+  `internalMoveAvatarByPointArray`: a lead point facing each array point, the script speed over
+  each point's velocity, `AvatarFollowRouteNotify` to the avatar's viewers at the scene time).
+  - [ ] **In-game:** reach a quest step whose script calls `MoveAvatarByPointArray`; the avatar
+    travels along the path facing its way with its effect and ends at the last point, and a
+    co-op partner sees the same movement.
 - `src/config.rs`: `WorldSceneConfig` and `SpeedCheckConfig`, the `[game.world]` switches.
 - `src/cutscene.rs`: `play_cut_scene` (`CutSceneBeginNotify`), `CutSceneWait` on the scene with
   its timer, the `CutSceneFinishNotify` handler, `player_left` from `leave_scene`,

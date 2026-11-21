@@ -12,9 +12,10 @@ use open_shen_proto::game::{
 };
 use open_shen_resources::{
     AreaPolygon, CityRow, ConstValueRow, ConstValues, ItemTables, LevelTagGroup, LevelTagGroupsRow,
-    LevelTagRow, ResourcePack, ScenePoint, ScenePointKind, ScenePoints, SceneRow, SceneTables,
-    SceneTagCond, SceneTagRow, Table, TransPointType, WeatherAreaShape, WeatherAreaShapes,
-    WeatherRow, WorldAreaRow, WorldAreaShapes, WorldAreaType,
+    LevelTagRow, PlatformPoint, PointArray, ResourcePack, ScenePoint, ScenePointArrays,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, SceneTagCond, SceneTagRow, Table,
+    TransPointType, WeatherAreaShape, WeatherAreaShapes, WeatherRow, WorldAreaRow, WorldAreaShapes,
+    WorldAreaType,
 };
 use open_shen_types::{
     AvatarId, ClientSeq, EntityCategory, GadgetId, GroupId, Guid, PointId, Retcode, SceneId,
@@ -50,6 +51,7 @@ use crate::weather::{MeshCell, WeatherCells};
 
 pub(crate) const OWNER: Uid = Uid(1);
 pub(crate) const DUNGEON: SceneId = SceneId(1001);
+pub(crate) const ROUTE_ARRAY: u32 = 7;
 pub(crate) const PERSISTENT_DUNGEON: SceneId = SceneId(1002);
 pub(crate) const ROOM: SceneId = SceneId(2001);
 pub(crate) const HOME: SceneId = SceneId(2002);
@@ -352,8 +354,13 @@ fn pack() -> ResourcePack {
     let rainy_areas = WeatherAreaShapes {
         areas: [(RAINY.0 + 100, rainy_shape)].into(),
     };
+    let mut point_arrays = ScenePointArrays::default();
+    point_arrays
+        .insert("scene3_point_array.json", SceneId(3), vec![route_array()])
+        .unwrap();
     pack.set_scene(SceneTables {
         scenes: Table::from_rows("SceneExcelConfigData.json", scenes).unwrap(),
+        point_arrays,
         points: [(SceneId(3), points), (DUNGEON, dungeon_points)].into(),
         world_areas: Table::from_rows("WorldAreaConfigData.json", areas).unwrap(),
         cities: Table::from_rows("CityConfigData.json", cities).unwrap(),
@@ -389,6 +396,26 @@ fn pack() -> ResourcePack {
         ..ItemTables::default()
     });
     pack
+}
+
+/// Point 1 at z 10 moving at 3, point 2 at x 10, z 10 taking 2 s.
+fn route_array() -> PointArray {
+    let point = |point_id, position, velocity, time| PlatformPoint {
+        point_id,
+        position,
+        velocity,
+        time,
+        arrive_range: 0.5,
+        ..PlatformPoint::default()
+    };
+    PointArray {
+        point_array_id: ROUTE_ARRAY,
+        platform_point_list: vec![
+            point(1, Vec3::new(0.0, 0.0, 10.0), 3.0, 0.0),
+            point(2, Vec3::new(10.0, 0.0, 10.0), 0.0, 2.0),
+        ],
+        ..PointArray::default()
+    }
 }
 
 /// The 20 m square holding a position, standing in for a scene script's Normal mesh.
