@@ -38,6 +38,15 @@ pub fn spawn_live(world: &mut World) -> Result<(), SceneError> {
     Ok(())
 }
 
+pub(crate) fn respawn_live(world: &mut World) {
+    let Some(module) = current_module(world) else {
+        return;
+    };
+    for scene in module.live_scenes() {
+        crate::spawn::respawn(world, scene);
+    }
+}
+
 pub fn live_scene(world: &World, scene_id: SceneId) -> Option<Entity> {
     let live = world.get::<LiveScenes>(home_root(world)?)?;
     let module = current_module(world)?;

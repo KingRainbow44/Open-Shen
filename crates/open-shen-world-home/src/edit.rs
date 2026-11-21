@@ -10,6 +10,7 @@ use open_shen_types::{Retcode, Uid, UnixMillis};
 use crate::arrangement::SceneArrangement;
 use crate::module::current_module;
 use crate::root::home_root;
+use crate::scenes::respawn_live;
 use crate::validate::{ArrangementFacts, validate};
 use crate::visitors::{HomeAction, require, visitors};
 
@@ -64,6 +65,7 @@ pub fn change_edit_mode(world: &mut World, uid: Uid, enter: bool) -> Result<(), 
         set_mode(world, root, EditMode::Entering, now);
     } else {
         set_mode(world, root, EditMode::Normal, now);
+        // Leaving edit mode brings back what entering hid: companions, animals and spirits.
         respawn_live(world);
     }
     let notify = HomePreChangeEditModeNotify {
@@ -133,16 +135,6 @@ fn set_mode(world: &mut World, root: Entity, mode: EditMode, now: UnixMillis) {
     if let Some(mut state) = world.get_mut::<EditState>(root) {
         state.mode = mode;
         state.last_change = Some(now);
-    }
-}
-
-/// Leaving edit mode brings back what entering hid: companions, animals and spirits.
-fn respawn_live(world: &mut World) {
-    let Some(module) = current_module(world) else {
-        return;
-    };
-    for scene in module.live_scenes() {
-        crate::spawn::respawn(world, scene);
     }
 }
 
