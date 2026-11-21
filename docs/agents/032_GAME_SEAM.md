@@ -1337,7 +1337,7 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   player's spawn and the `activity.changed` push (036's Game side).
 - [x] The calendar glue's 064 call: `apply_battle_pass_windows` with the `BattlePassSeason`
   entries (`seam/shop.rs`, `multi/calendar.rs`).
-- [ ] The calendar glue's 062 call, after that plan is built.
+- [x] The calendar glue's 062 call, after that plan is built.
 - [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
@@ -1833,3 +1833,8 @@ None.
   only), the blossoms' `BlossomReads` at world init, and the city levels in `GetSceneAreaRsp`.
   `quest::group_scene` is shared with the exploration seam. Not built: the `CityActionRequested`
   executor and the blossom `ScriptLib` calls, chest and guest entry notify (069's Tasks).
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: the calendar glue's 062 call is built. `seam/activity.rs`
+  fetches the calendar at world init and on spawn when neither gacha's nor shop's glue does, and
+  `multi/calendar.rs` hands the `Activity` entries to `apply_calendar`. The `activity.rs` routes
+  and executors (`on_play_settled`, the fact writers, `StartGallery`, `SetActivityCondState`)
+  stay open.

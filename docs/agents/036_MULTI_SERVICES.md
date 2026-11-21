@@ -1671,8 +1671,7 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
 - [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
 - [x] The glue's `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`,
   beside the banners in `multi/calendar.rs`'s `split`.
-- [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar`; it waits on 062's
-  crate, which is not built.
+- [x] The glue's `Activity` split into 062's `feature_activity::apply_calendar`.
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1953,3 +1952,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   removed `ScheduleKind`.
 - [11-21-2026] (07:06:18) On `feat/feature-shop`: the glue's `BattlePassSeason` split is built
   into 064's `apply_battle_pass_windows`; only the `Activity` split stays open.
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: the glue's `Activity` split (kind 1) is built in
+  `multi/calendar.rs`, with `activity_entries_go_to_the_activity_crate` and
+  `the_activity_kind_matches_multi_s_calendar_kind`.

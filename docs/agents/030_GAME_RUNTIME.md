@@ -979,6 +979,8 @@ In-game checks, recorded in `src/open-shen-game/src/runtime/INDEX.md`, on `task.
   `[game.login_save]`, `[game.console]` and `[game.mail]` come with 031, 034 and 065.
 - [ ] `preset.rs`: tests, then `ProcessResources` and `WorldPreset`. With the first logic plan
   whose resource it inserts (046, 052, 059, 062 or a `[game.*]` owner).
+  - [x] 062's `ActivityKinds` in every world, with
+    `every_new_world_holds_the_builder_activity_kinds`.
 - [x] `lib.rs`: `GameServer`, `GameError`, `run` (pack load, `TunnelIdentity::generate` and
   `TunnelListener::start`) and the accept loop; `main.rs` through the bootstrap.
 - [x] `lib.rs`: the script preload and the preset in `run`, with `preset.rs`.
@@ -1163,3 +1165,7 @@ dropped and kicks only its receivers instead of losing the tunnel, counted in
 - [11-21-2026] (03:58:52) The game's `script-world-dungeon` feature registers
   `open_shen_script_world_dungeon::PLUGIN` after `script-world-gadget` in `stock_plugins`, and
   `the_stock_registry_registers_the_seam_last` lists it under the same feature.
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: `WorldPreset::with_activity_kinds` takes the builder's
+  `ActivityKinds` from `GameServer` and `insert` clones the one map into every world, beside
+  `QuestExecFailures`. `ProcessResources` is still not built, as both of its members now sit on
+  `WorldPreset` directly (agent pick); the task stays open for the lead to drop or build it.

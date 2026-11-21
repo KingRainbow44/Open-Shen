@@ -535,8 +535,8 @@ All `on_request`, so notifies precede the response (020).
   `detail` from the kind. Unknown ids are skipped.
 - `ActivityTakeWatcherRewardReq`, `ActivityTakeScoreRewardReq`, `ActivityTakeAllScoreRewardReq`:
   above.
-- `ActivityPlayOpenAnimNotify` is sent on the first `GetActivityInfoReq` that includes a record
-  with `OpenAnim::Pending`, which then becomes `Played` (agent; verify `playOpenAnim`).
+- `ActivityPlayOpenAnimNotify` comes from the client once it has played the opening animation;
+  an `Open` record goes from `OpenAnim::Pending` to `Played` (official `playOpenAnim`).
 - `ActivityBannerClearReq { activity_id }`: `Open` record, banner `Shown` to `Cleared`; already
   cleared is `ACTIVITY_BANNER_ALREADY_CLEARED`.
 - `ActivitySelectAvatarCardReq { activity_id, reward_id }`: stores the choice on an `Open`
@@ -614,12 +614,12 @@ other `*Req` of `cmd_activity.proto` with no designed handler, for example `SeaL
 `SalesmanDeliverItemReq`, `StartEffigyChallengeReq`, `FlightActivityRestartReq`.
 
 Sent: `ActivityScheduleInfoNotify`, `ActivityInfoNotify`, `ActivityUpdateWatcherNotify`,
-`ActivityCondStateChangeNotify`, `ActivityPlayOpenAnimNotify`, the matching responses.
+`ActivityCondStateChangeNotify`, the matching responses.
 
 Orderings: a watcher claim sends the item notifies, then `ActivityUpdateWatcherNotify`, then any
 `ActivityCondStateChangeNotify`, then the response. A calendar change sends
 `ActivityScheduleInfoNotify` before the `ActivityInfoNotify` of each activity it opened or
-settled. `ActivityPlayOpenAnimNotify` precedes `GetActivityInfoRsp`.
+settled.
 
 ## Data
 
@@ -840,17 +840,20 @@ entry, set through admin):
 - [ ] Recover the 7.2 codes of the post-3.4 cond types `eval_item` answers
   (`REGISTER_DAYS_LESS_EQUAL`) the same way; write them in `v72/client_codes.toml`, family
   `"activity_cond_type"` (009).
-- [ ] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
+- [x] 017 rows: `NewActivityRow`, `ActivityCondRow`, `ActivityCondItem`, `ActivityWatcherRow`,
   `ScoreRewardRow`, `NewActivityType` (codes from the 3.4 file) in `Area::Activity`.
-- [ ] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.
-- [ ] `calendar.rs`: tests with `todo!()` bodies, then `normalise`, `ActivityCalendar`, timer.
-- [ ] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
-- [ ] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks.
-- [ ] `watcher.rs` and `score.rs`: tests, then claims.
-- [ ] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
+- [x] Crate skeleton, `ids.rs`, `record.rs`, `save.proto` with the golden and round-trip tests.
+- [x] `calendar.rs`: tests with `todo!()` bodies, then `normalise`, `ActivityCalendar`, timer.
+- [x] `cond.rs`: tests, then `eval_item`, `eval_group`, `update_conds`.
+- [x] `lifecycle.rs`: tests, then `refresh`, `open_activity`, `settle_activity`, hooks.
+- [x] `watcher.rs` and `score.rs`: tests, then claims.
+- [x] `kind.rs` with `ActivityKinds` and `kind_of`; `play.rs`, `info.rs`, `handlers.rs`, `op.rs`,
   `set_cond_state`, login burst hook.
-- [ ] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
-- [ ] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
+  - [ ] The handlers whose request has no command id in the 7.2 base schema:
+    `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
+    `GetOpActivityInfoReq`; they wait on those ids.
+- [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
+- [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 
 ## Open questions
 
@@ -860,3 +863,21 @@ None.
 
 - [11-19-2026] (21:59:49) Server-side-only data this plan meets is recorded in 079 entries
   `079#activity-schedules-and-conditions`, `079#sign-in-bonus-and-op-activity-schedules`.
+- [11-21-2026] (08:42:22) On `feat/feature-activity`: the crate, its 017 rows and the game glue
+  are built and the tasks above are ticked; the agent picks, as no answers come:
+  - Official `playOpenAnim` makes `ActivityPlayOpenAnimNotify` a client notify, so the Packets
+    section now says so and the server never sends it.
+  - The 7.2 cond `param` key is read through a serde alias of its scrambled name, the house
+    pattern, so the 018 name map entry is not needed.
+  - `ActivityIndex` lives in `index.rs` and the events in `event.rs`; `taken_watchers` holds
+    `u32`; `CondActive` is this crate's, as player-quest has no `SetActivityCondState`; the
+    calendar revision is an `Option` and its timer is owned by an empty entity per world;
+    `lifecycle::refresh` takes a `Sends` choice of what to send.
+  - The stubs are the 57 `cmd_activity.proto` pairs with command ids on both sides and no
+    handler; the examples above have no command id in the 7.2 base schema, so they and the other
+    requests without one get no answer at all.
+  - Lent avatars are removed with `mirror::remove_kind` at settle and drop; player-core has no
+    team override pop yet.
+  - The 7.2 pack holds 183 activities of post-3.4 types; `kind_of` runs them on the base, but
+    a calendar entry for one is dropped as having no client code until the codes task above
+    lands.
