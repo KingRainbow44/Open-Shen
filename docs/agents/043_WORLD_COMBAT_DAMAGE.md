@@ -1474,3 +1474,8 @@ None.
   is not stored (`a_non_finite_skill_anchor_is_not_stored`); both seen failing first. The element
   test's out-of-scene case is now a monster without `InScene`, so only the scene guard stops it.
   `SceneMonsterInfo.attack_target_id` is left to world-gadget.
+- [11-21-2026] (01:05:00) Fix from an in-game report: grass a co-op player set on fire burned
+  only for that player, since `MassiveEntityElementOpBatchNotify` had no handler. `forward.rs`
+  now sends it to the whole scene as official `onMassiveEntityElementOpBatchNotify`, dropped when
+  its durability or a shape vector is not finite. Official stamps a per-scene `op_idx` first; the
+  7.2 mapping has no field for it, so the notify goes out as the client sent it.

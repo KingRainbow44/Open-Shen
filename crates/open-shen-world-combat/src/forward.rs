@@ -8,7 +8,8 @@ use open_shen_proto::game::{
     EvtAvatarSitDownNotify, EvtAvatarStandUpNotify, EvtAvatarUpdateFocusNotify,
     EvtBulletDeactiveNotify, EvtBulletHitNotify, EvtBulletMoveNotify, EvtDoSkillSuccNotify,
     EvtEntityRenderersChangedNotify, EvtEntityStartDieEndNotify, EvtFaceToDirNotify,
-    EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify, ForwardType, Vector,
+    EvtFaceToEntityNotify, EvtRushMoveNotify, EvtSetAttackTargetNotify, ForwardType,
+    MassiveEntityElementOpBatchNotify, Vector, massive_entity_element_op_batch_notify::CheckShape,
 };
 use open_shen_types::{EntityCategory, EntityId, PeerId, SkillId};
 use open_shen_world_scene::enter::ScenePresence;
@@ -56,6 +57,7 @@ pub(crate) fn register(r: &mut Registrar) {
     r.on_notify(on_forwarded::<EvtFaceToDirNotify>);
     r.on_notify(on_forwarded::<EvtFaceToEntityNotify>);
     r.on_notify(on_forwarded::<EvtRushMoveNotify>);
+    r.on_notify(on_massive_element_op);
     r.on_notify(on_set_attack_target);
 }
 
@@ -152,6 +154,39 @@ fn on_entity_ai_sync(world: &mut World, ctx: &HandlerCtx, msg: EntityAiSyncNotif
 
     if !others.is_empty() {
         send(world, Recipient::Players(others), msg);
+    }
+}
+
+/// Official `onMassiveEntityElementOpBatchNotify`: grass and foliage element hits, to everyone.
+fn on_massive_element_op(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    msg: MassiveEntityElementOpBatchNotify,
+) {
+    if !msg.attack_element_durability.is_finite()
+        || !msg.check_shape.as_ref().is_none_or(shape_is_finite)
+    {
+        debug!("element op from {} is not finite, dropped", ctx.uid);
+        return;
+    }
+
+    on_to_whole_scene(world, ctx, msg);
+}
+
+/// Official `Vector3::isValid` on each vector, and the sphere radius.
+fn shape_is_finite(shape: &CheckShape) -> bool {
+    let finite = |vector: &Option<Vector>| vector.as_ref().is_none_or(is_finite);
+    match shape {
+        CheckShape::ShapeSphere(sphere) => finite(&sphere.center) && sphere.radius.is_finite(),
+        CheckShape::ShapeBox(shape) => [
+            &shape.center,
+            &shape.axis0,
+            &shape.axis1,
+            &shape.axis2,
+            &shape.extents,
+        ]
+        .into_iter()
+        .all(finite),
     }
 }
 
@@ -391,7 +426,7 @@ impl Forwarded for AnimatorForceSetAirMoveNotify {
 
 #[cfg(test)]
 mod tests {
-    use open_shen_proto::game::EvtSetAttackTargetInfo;
+    use open_shen_proto::game::{EvtSetAttackTargetInfo, ShapeBox, ShapeSphere};
     use open_shen_types::FightProp;
     use open_shen_world_scene::peer::{Peers, assign_peer};
     use open_shen_world_scene::world::{WorldMode, WorldState};
@@ -607,6 +642,36 @@ mod tests {
         assert_eq!(sat, vec![(everyone.clone(), sit)]);
         let stood = scene.sent::<EvtAvatarStandUpNotify>();
         assert_eq!(stood, vec![(everyone, stand)]);
+    }
+
+    #[test]
+    fn a_massive_element_op_reaches_the_whole_scene_unless_a_shape_is_not_finite() {
+        let (mut scene, ctx) = setup();
+        let burn = MassiveEntityElementOpBatchNotify {
+            attack_element_durability: 50.0,
+            check_shape: Some(CheckShape::ShapeBox(ShapeBox {
+                center: Some(Vector {
+                    x: 1.0,
+                    ..Vector::default()
+                }),
+                ..ShapeBox::default()
+            })),
+            ..MassiveEntityElementOpBatchNotify::default()
+        };
+        let broken = MassiveEntityElementOpBatchNotify {
+            check_shape: Some(CheckShape::ShapeSphere(ShapeSphere {
+                radius: f32::NAN,
+                ..ShapeSphere::default()
+            })),
+            ..burn.clone()
+        };
+
+        on_massive_element_op(&mut scene.world, &ctx, burn.clone());
+        on_massive_element_op(&mut scene.world, &ctx, broken);
+
+        let everyone = Recipient::Players(vec![OWNER, GUEST]);
+        let sent = scene.sent::<MassiveEntityElementOpBatchNotify>();
+        assert_eq!(sent, vec![(everyone, burn)]);
     }
 
     #[test]
