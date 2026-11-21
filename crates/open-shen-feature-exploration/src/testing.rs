@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
+use open_shen_player_core::avatar::{self, AddNotify, AvatarDepots, ProudSkillId};
 use open_shen_player_core::basic::cond::{self, CondKey, CondKind, register_cond};
 use open_shen_player_core::basic::open_state::{self, OpenStateId};
 use open_shen_player_core::event::{PlayerEventKind, emit_player};
@@ -24,26 +25,26 @@ use open_shen_proto::game::{
     TakeInvestigationTargetRewardReq,
 };
 use open_shen_resources::{
-    AranaraCollectionRow, AranaraCollectionType, AvatarTables, BlossomCampRow, BlossomChestRow,
-    BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType, BlossomRefreshRow,
-    BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction, CityLevelupCost, CityLevelupRow,
-    CityRow, ConstValueRow, ConstValues, DropTables, EntranceCond, EntranceCondType,
-    ExplorationTables, ExploreAreaTotalRow, HuntingDifficulty, HuntingGroupRow, HuntingMonsterRow,
-    HuntingPointType, HuntingRefreshRow, HuntingRegionRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, QuestTables, RefreshPolicyRow, RefreshType, ReputationCityRow,
-    ReputationEntrance, ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow,
-    ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow,
-    RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType, RoutineTypeRow,
-    SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
-    TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponTables, WorldAreaAction,
-    WorldAreaRow, WorldAreaType,
+    AranaraCollectionRow, AranaraCollectionType, AvatarRow, AvatarTables, BlossomCampRow,
+    BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond, BlossomRefreshCondType,
+    BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow, CityLevelupAction,
+    CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues, DropTables, EntranceCond,
+    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, HuntingDifficulty, HuntingGroupRow,
+    HuntingMonsterRow, HuntingPointType, HuntingRefreshRow, HuntingRegionRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, ProudSkillRow, QuestTables, RefreshPolicyRow, RefreshType,
+    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
+    ReputationLevelRow, ReputationQuestRow, ReputationRequestRow, ResourcePack, ReviseLevelGrowRow,
+    RewardRow, RoutineDetailRow, RoutineFinishContent, RoutineFinishType, RoutineType,
+    RoutineTypeRow, SceneTables, SubQuestRow, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow,
+    TribeRow, TriggerConfig, TypeName, WatcherTables, WatcherTriggerType, WeaponRow, WeaponTables,
+    WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
-    UnixMillis, Vec3,
+    AvatarId, DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId,
+    SceneId, Uid, UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -73,6 +74,13 @@ pub(crate) const HOME_OPEN_STATE: u32 = 1500;
 const MANUAL_OPEN_STATE: u32 = 1101;
 
 pub(crate) const GEM: ItemId = ItemId(9001);
+
+/// Fishing talents in `CITY`: one extra always, two extra always, five extra never.
+pub(crate) const FISH_TALENT: u32 = 501;
+pub(crate) const FISH_TALENT_TWO: u32 = 502;
+pub(crate) const FISH_TALENT_NEVER: u32 = 503;
+const FISHER: AvatarId = AvatarId(10000021);
+const FISHER_WEAPON: ItemId = ItemId(11101);
 /// Sorts before `GEM`, so a reward lists it first.
 pub(crate) const CITY_EXP_ITEM: ItemId = ItemId(315);
 pub(crate) const LEVEL_1_GEMS: u32 = 10;
@@ -698,6 +706,22 @@ fn hunting_tables(tables: &mut ExplorationTables) {
     tables.hunting_groups = Table::from_rows("groups", groups).unwrap();
 }
 
+/// Params as the 7.2 rows: city ids, chance per 10000, extra count.
+fn fishing_talents() -> Vec<ProudSkillRow> {
+    let talent = |proud_skill_id, params: [&str; 3]| ProudSkillRow {
+        proud_skill_id,
+        life_effect_type: "PROUD_EFFECT_FISHING_EXTRA_OUTPUT".into(),
+        life_effect_params: params.map(String::from).to_vec(),
+        ..ProudSkillRow::default()
+    };
+    let city = CITY.to_string();
+    vec![
+        talent(FISH_TALENT, [&city, "10000", "1"]),
+        talent(FISH_TALENT_TWO, [&format!("{city},3"), "10000", "2"]),
+        talent(FISH_TALENT_NEVER, [&city, "0", "5"]),
+    ]
+}
+
 /// Where the test avatar stands; `None` until a test moves it.
 #[derive(Resource, Default)]
 struct TestAvatar(Option<Vec3>);
@@ -848,11 +872,25 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
     };
     let mut open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
     open_states.extend(OFFERING_OPEN_STATES.map(closed));
+    let fisher = AvatarRow {
+        id: FISHER,
+        initial_weapon: FISHER_WEAPON,
+        ..AvatarRow::default()
+    };
     pack.set_avatar(AvatarTables {
+        avatars: Table::from_rows("avatars", vec![fisher]).unwrap(),
+        proud_skills: Table::from_rows("proud skills", fishing_talents()).unwrap(),
         open_states: Table::from_rows("open states", open_states).unwrap(),
         ..AvatarTables::default()
     });
-    pack.set_weapon(WeaponTables::default());
+    let weapon = WeaponRow {
+        id: FISHER_WEAPON,
+        ..WeaponRow::default()
+    };
+    pack.set_weapon(WeaponTables {
+        weapons: Table::from_rows("weapons", vec![weapon]).unwrap(),
+        ..WeaponTables::default()
+    });
     let material = |id| MaterialRow {
         id,
         item_type: ItemType::Material,
@@ -1054,6 +1092,27 @@ impl Harness {
         let player = self.player;
         self.registry
             .run_player_hooks(&mut self.world, PlayerPhase::Login, player);
+        self.settle();
+        self.sent();
+    }
+
+    /// Obtains `FISHER` with the given proud skills.
+    pub fn obtain_fisher(&mut self, skills: &[u32]) {
+        let reason = ActionReasonType::GM;
+        avatar::obtain(
+            &mut self.world,
+            self.player,
+            FISHER,
+            reason,
+            AddNotify::Skip,
+        );
+        let fisher = avatar::by_id(&self.world, self.player, FISHER).unwrap();
+        let mut depots = self.world.get_mut::<AvatarDepots>(fisher).unwrap();
+        let current = depots.current;
+        let state = depots.depots.entry(current).or_default();
+        state
+            .inherent_proud
+            .extend(skills.iter().copied().map(ProudSkillId));
         self.settle();
         self.sent();
     }
