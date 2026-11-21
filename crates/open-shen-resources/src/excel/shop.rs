@@ -371,6 +371,9 @@ pub struct BattlePassScheduleRow {
     pub mail_config_id: u32,
     /// Days after the season begin that the reminder mail goes out.
     pub mail_day_count: u32,
+    /// Daily, cycle and cross mission points a cycle may add; 7.2's two scrambled keys agree.
+    #[serde(alias = "KJCEFNKLGBO")]
+    pub cycle_point_upper_limit: u32,
 }
 
 impl Row for BattlePassScheduleRow {
@@ -695,6 +698,16 @@ mod tests {
             row.paid_reward_id_list,
             [RewardId(1004150), RewardId(1010050)]
         );
+    }
+
+    #[test]
+    fn a_7_2_battle_pass_schedule_reads_its_scrambled_cycle_point_cap() {
+        let json = r#"{"KJCEFNKLGBO": 10000, "KMGNKDNHNOM": 10000, "id": 7200,
+            "cycleList": [7, 7], "mailConfigId": 14, "mailDayCount": 39}"#;
+
+        let row: BattlePassScheduleRow = serde_json::from_str(json).unwrap();
+
+        assert_eq!((row.id, row.cycle_point_upper_limit), (7200, 10000));
     }
 
     #[test]
