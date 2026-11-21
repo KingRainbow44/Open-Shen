@@ -984,6 +984,9 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
 - [ ] `values.rs` and `key.rs`: tests, then implementation (with 045's `DynamicFloat`).
 - [ ] Resources: `AbilityState`, `AbilityKey`, `key_hash` in `binout/ability.rs`, and
   `ConfigEntity` in `binout/entity.rs` with a fixture per config kind.
+- [ ] Resources: `ConfigEntity` (`binout/entity.rs`) reads `entityTags.initTags` from
+  `ConfigGadget` and `ConfigMonster`, test-first on an inline config, for 048 and 049 to insert
+  into 045's `EntityTags` at spawn without a notify.
 - [x] Resources: `Stacking` is not read. The official 3.4 gameserver reads no modifier `stacking`
   (only `PileValue`'s stack method), and the client owns stacking (11-20-2026 17:43:52 entry).
 - [ ] `grant.rs` tests on `GrantedAbilities` and `GrantedTalents`, then `sync_granted_abilities`.
@@ -1410,3 +1413,5 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   `Refresh`.
 - [11-20-2026] (18:33:55) `Stacking` is out of the `ConfigModifier` design, matching
   the 17:43:52 entry (`feat/world-ability-actions-rest` review fix).
+- [11-20-2026] (19:29:00) Open task: `ConfigEntity` reads `entityTags.initTags`, the field 048's
+  and 049's spawn tasks insert into `EntityTags` (`feat/world-ability-actions-rest` review fix).
