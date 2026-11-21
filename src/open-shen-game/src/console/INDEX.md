@@ -29,10 +29,13 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     one.
   - [x] **In-game:** with `command.*` and `-command.give.others`, send the server contact
     `give 202 1 @<second uid>`; the reply says no permission, and `give 202 1` to yourself works.
-- `combat.rs`: Custom `killall` (`kill_monsters`: the scene's or one group's monsters but
-  partners, through world-combat's `kill` and the death pipeline) and `energy` (field team full).
-  - [ ] **In-game:** type `spawn monster 21010101 3 @<uid>` on stdin, then `killall @<uid>`; the
-    reply says `killed 3 monsters` and the three hilichurls fall and fade out.
+- `combat.rs`: Custom `killall` (`KillScope`, `kill_monsters`: the monsters in the player's view,
+  or in a dungeon, with `all` or a group id the scene's or that group's, partners spared, through
+  world-combat's `kill`, or world-gadget's `kill_monster` for one without HP) and `energy` (field
+  team full).
+  - [ ] **In-game:** type `killall @<uid>` on stdin once to clear what is in sight, then
+    `spawn monster 21010101 3 @<uid>`, then `killall @<uid>` again without moving; the reply says
+    `killed 3 monsters` and the three hilichurls fall and fade out.
   - [ ] **In-game:** type `tp 1564 255 -1636 3 @<uid>`, pick the worktop option on the seal of
     group 133001106, and type `killall 133001275 @<uid>` as each wave appears; every kill raises
     the seal's count, it reaches 10 of 10 and the seal opens.
