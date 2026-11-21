@@ -8,10 +8,10 @@ use open_shen_types::{ConfigId, Uid};
 use open_shen_world_group::consts::RegionShape;
 use open_shen_world_group::group::MemberKind;
 use open_shen_world_group::member;
-use open_shen_world_group::region::{ScriptRegion, dummy_region};
+use open_shen_world_group::region::{ScriptRegion, dummy_region, hold_eye_point};
 use open_shen_world_scene::aoi::{
     EyePointSpec, EyeRegion, EyeStream, GroupVisionTypes, add_group_vision_types, clear_eye_point,
-    del_group_vision_types, set_eye_point, set_group_vision_types,
+    del_group_vision_types, set_group_vision_types,
 };
 use open_shen_world_scene::entity::Transform;
 use open_shen_world_scene::ids::InScene;
@@ -96,9 +96,7 @@ fn eye_point_impl(
     let region = own_region(cx, small)?;
     let group = cx.group()?;
     let big_region = ConfigId(big);
-    if dummy_region(cx.world, group, big_region).is_none() {
-        return Err(no_region(cx, big));
-    }
+    let big_shape = dummy_region(cx.world, group, big_region).ok_or_else(|| no_region(cx, big))?;
     let player = frame_player(cx)?;
 
     let spec = EyePointSpec {
@@ -107,7 +105,7 @@ fn eye_point_impl(
         stream,
         fix_lod_level,
     };
-    let set = set_eye_point(cx.world, player, spec);
+    let set = hold_eye_point(cx.world, player, spec, big_shape);
     if let Err(error) = &set {
         debug!("eye point of region {small} not set: {error}");
     }
