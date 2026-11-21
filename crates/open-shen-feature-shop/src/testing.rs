@@ -6,16 +6,21 @@ use open_shen_ecs::prelude::*;
 use open_shen_ecs::world::WorldInit;
 use open_shen_player_core::basic::props::PlayerProp;
 use open_shen_player_core::basic::set_prop;
+use open_shen_player_core::intent::SendMail;
 use open_shen_player_core::item::{self, ActionReason};
+use open_shen_player_watcher::report;
 use open_shen_proto::Packet;
 use open_shen_proto::game::{ActionReasonType, ShopGoods};
 use open_shen_resources::{
-    AvatarTables, ConstValueRow, ConstValues, ItemTables, LocalTime, MaterialRow, MultiTable,
-    OpenStateRow, ResourcePack, ShopGoodsRow, ShopRefreshType, ShopRotateRow, ShopRow, ShopTables,
-    ShopmallEntranceRow, Table, WeaponTables,
+    AvatarTables, BattlePassLevelRow, BattlePassMissionRefresh, BattlePassMissionRow,
+    BattlePassRewardRow, BattlePassScheduleRow, ConstValueRow, ConstValues, DropTables, ItemTables,
+    LocalTime, MaterialRow, MultiTable, OpenStateRow, ResourcePack, RewardRow, ShopGoodsRow,
+    ShopRefreshType, ShopRotateRow, ShopRow, ShopTables, ShopmallEntranceRow, Table, TriggerConfig,
+    TypeName, WatcherTriggerType, WeaponTables,
 };
-use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, Uid, UnixMillis};
+use open_shen_types::{ClientSeq, ItemCount, ItemId, ItemType, RewardId, Uid, UnixMillis};
 
+use crate::battle_pass::{BattlePass, RawSeasonEntry, apply_battle_pass_windows};
 use crate::shop::{GoodsRecord, ShopRecords};
 
 pub(crate) const UID: Uid = Uid(10001);
@@ -48,6 +53,25 @@ pub(crate) const CITY_GOODS: u32 = 100_005;
 pub(crate) const CARD_A: u32 = 200_001;
 pub(crate) const CARD_B: u32 = 200_002;
 const ROTATE_ID: u32 = 77;
+
+pub(crate) const SCHEDULE: u32 = 7200;
+pub(crate) const OLD_SCHEDULE: u32 = 7100;
+pub(crate) const MAIL_CONFIG: u32 = 14;
+/// Levels 0 to 3, 1000 points each.
+pub(crate) const MAX_LEVEL: u32 = 3;
+pub(crate) const LEVEL_COST: u32 = 150;
+pub(crate) const DAILY_MISSION: u32 = 1001;
+/// 1500 points, one level and a half.
+pub(crate) const SCHEDULE_MISSION: u32 = 1002;
+pub(crate) const OLD_MISSION: u32 = 1003;
+pub(crate) const CROSS_MISSION: u32 = 1004;
+pub(crate) const CYCLE_MISSION: u32 = 1005;
+pub(crate) const DISUSED_MISSION: u32 = 1006;
+/// Level 1: 10 gems free, one limited item paid. Level 2: 5 gems free.
+pub(crate) const FREE_REWARD: RewardId = RewardId(50001);
+pub(crate) const PAID_REWARD: RewardId = RewardId(50002);
+pub(crate) const LEVEL_2_REWARD: RewardId = RewardId(50003);
+pub(crate) const SEASON: u32 = 41;
 
 pub(crate) fn at(text: &str) -> UnixMillis {
     LocalTime::parse(text).unwrap().at_offset(0)
@@ -148,7 +172,94 @@ pub(crate) fn shop_tables() -> ShopTables {
         goods: Table::from_rows("goods", goods_rows).unwrap(),
         mall_entrances: Table::from_rows("entrances", entrances.to_vec()).unwrap(),
         rotates: MultiTable::from_rows("rotates", rotates),
+        ..battle_pass_tables()
+    }
+}
+
+fn mission(
+    id: u32,
+    refresh_type: BattlePassMissionRefresh,
+    schedule_id: u32,
+) -> BattlePassMissionRow {
+    BattlePassMissionRow {
+        id,
+        add_point: 500,
+        progress: 1,
+        trigger_config: TriggerConfig {
+            trigger: TypeName::Known(WatcherTriggerType::GachaNum),
+            params: Default::default(),
+        },
+        refresh_type,
+        schedule_id,
+        ..BattlePassMissionRow::default()
+    }
+}
+
+fn battle_pass_tables() -> ShopTables {
+    let schedule = |id| BattlePassScheduleRow {
+        id,
+        buy_level_cost_coin_num: LEVEL_COST,
+        cycle_list: vec![7, 7, 7],
+        level_reward_index_id: 1,
+        mail_config_id: MAIL_CONFIG,
+        mail_day_count: 3,
+    };
+    let levels = (0..=MAX_LEVEL).map(|level| BattlePassLevelRow {
+        level,
+        level_up_need_point: 1000,
+    });
+    use BattlePassMissionRefresh::{Cycle, CycleCrossSchedule, Daily, Schedule};
+    let missions = vec![
+        mission(DAILY_MISSION, Daily, 0),
+        BattlePassMissionRow {
+            add_point: 1500,
+            ..mission(SCHEDULE_MISSION, Schedule, SCHEDULE)
+        },
+        mission(OLD_MISSION, Schedule, OLD_SCHEDULE),
+        mission(CROSS_MISSION, CycleCrossSchedule, 0),
+        mission(CYCLE_MISSION, Cycle, SCHEDULE),
+        BattlePassMissionRow {
+            is_disuse: true,
+            ..mission(DISUSED_MISSION, Schedule, SCHEDULE)
+        },
+    ];
+    let reward = |level, free: &[RewardId], paid: &[RewardId]| BattlePassRewardRow {
+        index_id: 1,
+        level,
+        free_reward_id_list: free.to_vec(),
+        paid_reward_id_list: paid.to_vec(),
+    };
+    let rewards = vec![
+        reward(1, &[FREE_REWARD], &[PAID_REWARD]),
+        reward(2, &[LEVEL_2_REWARD], &[]),
+    ];
+
+    ShopTables {
+        battle_pass_schedules: Table::from_rows(
+            "schedules",
+            vec![schedule(SCHEDULE), schedule(OLD_SCHEDULE)],
+        )
+        .unwrap(),
+        battle_pass_levels: Table::from_rows("levels", levels.collect()).unwrap(),
+        battle_pass_missions: Table::from_rows("missions", missions).unwrap(),
+        battle_pass_rewards: MultiTable::from_rows("rewards", rewards),
         ..ShopTables::default()
+    }
+}
+
+fn drop_tables() -> DropTables {
+    let row = |reward_id, item, count| RewardRow {
+        reward_id,
+        reward_item_list: vec![ItemCount { item, count }],
+    };
+    let rows = vec![
+        row(FREE_REWARD, GEM, 10),
+        row(PAID_REWARD, LIMITED_ITEM, 1),
+        row(LEVEL_2_REWARD, GEM, 5),
+    ];
+    DropTables {
+        rewards: Table::from_rows("rewards", rows).unwrap(),
+        ..DropTables::default()
     }
 }
 
@@ -183,8 +294,22 @@ pub(crate) fn test_pack(closed: &[u32]) -> ResourcePack {
     pack.set_item(item_tables());
     pack.set_weapon(WeaponTables::default());
     pack.set_shop(shop_tables());
+    pack.set_drops(drop_tables());
     pack
 }
+
+/// Catches the battle pass mails, which the mail feature would otherwise send.
+#[derive(Resource, Default)]
+pub(crate) struct Mails(pub Vec<SendMail>);
+
+const MAIL_CATCHER: Plugin = Plugin {
+    name: "test-mail-catcher",
+    api: 1,
+    build: |r| {
+        r.init_world(|world, _| world.insert_resource(Mails::default()));
+        r.on_intent::<SendMail>(|world, mail| world.resource_mut::<Mails>().0.push(mail));
+    },
+};
 
 pub(crate) struct Harness {
     registry: Arc<Registry>,
@@ -198,6 +323,7 @@ impl Harness {
     pub(crate) fn new() -> Self {
         let mut registrar = Registrar::new();
         registrar.add(crate::PLUGIN);
+        registrar.add(MAIL_CATCHER);
         let registry = Arc::new(registrar.finish().unwrap());
         let init = WorldInit {
             owner: UID,
@@ -306,5 +432,46 @@ impl Harness {
             .into_iter()
             .filter_map(|packet| M::try_from(packet).ok())
             .collect()
+    }
+
+    /// Runs `id` from Monday 2026-11-16 04:00 for six weeks.
+    pub(crate) fn open_season(&mut self, id: u32, schedule_id: u32) {
+        let entry = RawSeasonEntry {
+            id,
+            ref_id: schedule_id,
+            begin: at("2026-11-16 04:00:00"),
+            end: at("2026-12-28 04:00:00"),
+            conditions: Vec::new(),
+            payload: Vec::new(),
+        };
+        apply_battle_pass_windows(&mut self.world, u64::from(id), [entry]);
+        self.settle();
+    }
+
+    pub(crate) fn pass(&self) -> BattlePass {
+        self.world
+            .get::<BattlePass>(self.player)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn pass_mut(&mut self) -> Mut<'_, BattlePass> {
+        self.world.get_mut::<BattlePass>(self.player).unwrap()
+    }
+
+    /// Moves every mission on the test trigger by one.
+    pub(crate) fn progress_missions(&mut self) {
+        report(
+            &mut self.world,
+            self.player,
+            WatcherTriggerType::GachaNum,
+            0,
+            1,
+        );
+        self.settle();
+    }
+
+    pub(crate) fn mails(&self) -> &[SendMail] {
+        &self.world.resource::<Mails>().0
     }
 }

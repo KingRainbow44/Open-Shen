@@ -174,6 +174,32 @@ impl Local {
     }
 }
 
+/// Official `isSameDay`, days turning at the reset hour.
+pub(crate) fn same_day(a: UnixMillis, b: UnixMillis, rules: DailyRules) -> bool {
+    Local::of(a, rules).day == Local::of(b, rules).day
+}
+
+/// Official `getWeekTime`: the reset that opens the Monday of `at`'s week.
+pub(crate) fn week_start(at: UnixMillis, rules: DailyRules) -> UnixMillis {
+    let local = Local::of(at, rules);
+    day_start(local.day - i64::from(local.week_day() - 1), rules)
+}
+
+/// Official `getCycleBeginTime`: back to the Monday of `at`'s week, keeping the time of day.
+pub(crate) fn back_to_monday(at: UnixMillis, rules: DailyRules) -> UnixMillis {
+    let days = u64::from(Local::of(at, rules).week_day() - 1);
+    UnixMillis(at.0.saturating_sub(days * DAY_MS as u64))
+}
+
+/// Official `getStrByTime`: `YYYY-MM-DD HH:MM:SS` on the region's wall clock.
+pub(crate) fn wall_clock_text(at: UnixMillis, rules: DailyRules) -> String {
+    let local = at.0 as i64 + offset_ms(rules);
+    let (year, month, day) = civil_from_days(local.div_euclid(DAY_MS));
+    let secs = local.rem_euclid(DAY_MS) / 1000;
+    let (hour, minute, second) = (secs / 3600, secs / 60 % 60, secs % 60);
+    format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02}")
+}
+
 /// Official `getDailyStartTime`: the reset instant that opens local day `day`.
 fn day_start(day: i64, rules: DailyRules) -> UnixMillis {
     let at = day * DAY_MS + reset_ms(rules) - offset_ms(rules);
@@ -378,5 +404,39 @@ mod tests {
 
         let next = next_refresh(RefreshCycle::Daily(1), begin, saturday, east);
         assert_eq!(next, Some(at("2026-11-21 20:00:00")));
+    }
+
+    #[test]
+    fn days_and_weeks_turn_at_the_reset_hour() {
+        let saturday = at("2026-11-21 12:00:00");
+
+        assert!(same_day(
+            at("2026-11-21 04:00:00"),
+            at("2026-11-22 03:59:59"),
+            utc()
+        ));
+        assert!(!same_day(
+            at("2026-11-21 03:59:59"),
+            at("2026-11-21 04:00:00"),
+            utc()
+        ));
+        assert_eq!(week_start(saturday, utc()), at("2026-11-16 04:00:00"));
+        assert_eq!(
+            week_start(at("2026-11-16 03:00:00"), utc()),
+            at("2026-11-09 04:00:00")
+        );
+        assert_eq!(back_to_monday(saturday, utc()), at("2026-11-16 12:00:00"));
+    }
+
+    #[test]
+    fn the_wall_clock_text_is_on_the_region_offset() {
+        let east = DailyRules {
+            reset_hour: 4,
+            utc_offset_minutes: 480,
+        };
+
+        let text = wall_clock_text(at("2026-11-21 20:05:09"), east);
+
+        assert_eq!(text, "2026-11-22 04:05:09");
     }
 }

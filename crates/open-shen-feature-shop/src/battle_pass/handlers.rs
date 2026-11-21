@@ -1,0 +1,674 @@
+//! The battle pass requests and notifies.
+
+use std::collections::BTreeMap;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::daily::DailyRules;
+use open_shen_player_core::intent::RequestSave;
+use open_shen_player_core::item::{self, ActionReason, Cost, Currency, check_cost, check_grant};
+use open_shen_player_watcher::{self as watcher, WatcherId, WatcherKind};
+use open_shen_proto::game::battle_pass_mission::MissionStatus as ProtoMissionStatus;
+use open_shen_proto::game::{
+    ActionReasonType, BattlePassAllDataNotify, BattlePassBuySuccNotify,
+    BattlePassCurScheduleUpdateNotify, BattlePassCycle, BattlePassMission,
+    BattlePassMissionDelNotify, BattlePassMissionUpdateNotify, BattlePassRewardTag,
+    BattlePassRewardTakeOption, BattlePassSchedule, BattlePassUnlockStatus,
+    GetBattlePassProductReq, GetBattlePassProductRsp, ItemParam, SetBattlePassViewedReq,
+    SetBattlePassViewedRsp, TakeBattlePassMissionPointReq, TakeBattlePassMissionPointRsp,
+    TakeBattlePassRewardReq, TakeBattlePassRewardRsp,
+};
+use open_shen_resources::{BattlePassMissionRefresh, BattlePassMissionRow, reward};
+use open_shen_types::{ItemCount, Retcode, RewardId, UnixMillis};
+
+use super::points::add_points;
+use super::schedule::{BattlePassWindows, Season, cycle_at};
+use super::{BattlePass, MissionStatus, RewardTag, Track, refresh_code};
+use crate::send_to;
+
+/// Rank 3000 of the login burst: the running season, if any, and every live mission.
+pub(crate) fn notify_all(world: &mut World, player: Entity) {
+    let mission_list = mission_protos(world, player, None);
+    let cur_schedule = schedule_proto(world, player);
+    let notify = BattlePassAllDataNotify {
+        have_cur_schedule: cur_schedule.is_some(),
+        cur_schedule,
+        mission_list,
+        ..BattlePassAllDataNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+pub(crate) fn send_cur_schedule(world: &mut World, player: Entity) {
+    let cur_schedule = schedule_proto(world, player);
+    let notify = BattlePassCurScheduleUpdateNotify {
+        have_cur_schedule: cur_schedule.is_some(),
+        cur_schedule,
+        ..BattlePassCurScheduleUpdateNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// Nothing when `ids` is empty.
+pub(crate) fn send_missions(world: &mut World, player: Entity, ids: &[u32]) {
+    if ids.is_empty() {
+        return;
+    }
+    let mission_list = mission_protos(world, player, Some(ids));
+    let notify = BattlePassMissionUpdateNotify {
+        mission_list,
+        ..BattlePassMissionUpdateNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+pub(crate) fn send_mission_del(world: &mut World, player: Entity, ids: &[u32]) {
+    if ids.is_empty() {
+        return;
+    }
+    let notify = BattlePassMissionDelNotify {
+        del_mission_id_list: ids.to_vec(),
+        ..BattlePassMissionDelNotify::default()
+    };
+    send_to(world, player, notify);
+}
+
+/// The player's season and its row, when one runs.
+pub(crate) fn current(world: &World, player: Entity) -> Option<(BattlePass, Season)> {
+    let pass = world.get::<BattlePass>(player)?.clone();
+    let now = world.resource::<WallClock>().now();
+    let (season_id, season) = world.resource::<BattlePassWindows>().current(now)?;
+
+    (pass.season_id == Some(season_id)).then_some((pass, season))
+}
+
+/// Official `BattlePassSchedule::toClient`; the product ids stay empty, their play types unknown.
+fn schedule_proto(world: &World, player: Entity) -> Option<BattlePassSchedule> {
+    let (pass, season) = current(world, player)?;
+    let data = world.resource::<GameData>().0.clone();
+    let row = data.shop().battle_pass_schedules.get(season.schedule_id)?;
+    let now = world.resource::<WallClock>().now();
+    let rules = *world.resource::<DailyRules>();
+    let cycle = cycle_at(season, &row.cycle_list, now, rules);
+    let reward_taken_list = pass.taken.iter().map(|tag| tag_proto(*tag)).collect();
+
+    Some(BattlePassSchedule {
+        schedule_id: season.schedule_id,
+        level: pass.level,
+        point: pass.point,
+        unlock_status: unlock_status(pass.track),
+        reward_taken_list,
+        is_viewed: pass.viewed,
+        cur_cycle_points: pass.cycle_points,
+        begin_time: secs(season.begin),
+        end_time: secs(season.end),
+        cur_cycle: Some(BattlePassCycle {
+            cycle_idx: cycle.idx,
+            begin_time: secs(cycle.begin),
+            end_time: secs(cycle.end),
+            ..BattlePassCycle::default()
+        }),
+        ..BattlePassSchedule::default()
+    })
+}
+
+/// Official `fillMissionProto` for `ids`, or every mission whose row is in use.
+fn mission_protos(world: &World, player: Entity, ids: Option<&[u32]>) -> Vec<BattlePassMission> {
+    let Some(pass) = world.get::<BattlePass>(player) else {
+        return Vec::new();
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let rows = &data.shop().battle_pass_missions;
+    let wanted = |id: &u32| ids.is_none_or(|ids| ids.contains(id));
+    let live = pass.missions.iter().filter(|(id, _)| wanted(id));
+
+    let with_rows = live.filter_map(|(&id, &status)| Some((rows.get(id)?, status)));
+    with_rows
+        .filter(|(row, _)| ids.is_some() || !row.is_disuse)
+        .map(|(row, status)| mission_proto(world, player, row, status))
+        .collect()
+}
+
+fn mission_proto(
+    world: &World,
+    player: Entity,
+    row: &BattlePassMissionRow,
+    status: MissionStatus,
+) -> BattlePassMission {
+    let id = WatcherId::new(WatcherKind::BattlePass, row.id);
+    let cur_progress = match watcher::progress(world, player, id) {
+        Some(progress) => progress.cur,
+        None if status == MissionStatus::Unfinished => 0,
+        None => row.progress,
+    };
+    let mission_status = match status {
+        MissionStatus::Unfinished => ProtoMissionStatus::UNFINISHED,
+        MissionStatus::Finished => ProtoMissionStatus::FINISHED,
+        MissionStatus::PointTaken => ProtoMissionStatus::POINT_TAKEN,
+    };
+
+    BattlePassMission {
+        mission_id: row.id,
+        cur_progress,
+        total_progress: row.progress,
+        reward_battle_pass_point: row.add_point,
+        mission_type: refresh_code(row.refresh_type),
+        mission_status,
+        ..BattlePassMission::default()
+    }
+}
+
+fn unlock_status(track: Track) -> BattlePassUnlockStatus {
+    match track {
+        Track::Free => BattlePassUnlockStatus::FREE,
+        Track::Paid => BattlePassUnlockStatus::PAID,
+    }
+}
+
+fn tag_proto(tag: RewardTag) -> BattlePassRewardTag {
+    BattlePassRewardTag {
+        level: tag.level,
+        reward_id: tag.reward_id.0,
+        unlock_status: unlock_status(tag.track),
+        ..BattlePassRewardTag::default()
+    }
+}
+
+fn secs(at: UnixMillis) -> u32 {
+    u32::try_from(at.0 / 1000).unwrap_or(u32::MAX)
+}
+
+fn save(world: &mut World, player: Entity) {
+    if let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) {
+        request(world, RequestSave { uid });
+    }
+}
+
+/// Official `takeMissionPoint`: finished missions only; none taken answers `FAIL`.
+pub(crate) fn on_take_mission_point(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeBattlePassMissionPointReq,
+) -> TakeBattlePassMissionPointRsp {
+    let player = ctx.player;
+    let taken = take_mission_points(world, player, &req.mission_id_list);
+    if taken.is_empty() {
+        return TakeBattlePassMissionPointRsp {
+            retcode: Retcode::FAIL.0,
+            ..TakeBattlePassMissionPointRsp::default()
+        };
+    }
+
+    send_missions(world, player, &taken);
+    send_cur_schedule(world, player);
+    save(world, player);
+    TakeBattlePassMissionPointRsp {
+        mission_id_list: taken,
+        ..TakeBattlePassMissionPointRsp::default()
+    }
+}
+
+/// The ids whose points were added; daily and cycle ones count to the cycle points uncapped.
+fn take_mission_points(world: &mut World, player: Entity, ids: &[u32]) -> Vec<u32> {
+    let Some((mut pass, _)) = current(world, player) else {
+        return Vec::new();
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.shop();
+    let need = |level| {
+        tables
+            .battle_pass_levels
+            .get(level)
+            .map(|row| row.level_up_need_point)
+    };
+
+    let mut taken = Vec::new();
+    for &id in ids {
+        let finished = pass.missions.get(&id) == Some(&MissionStatus::Finished);
+        let Some(row) = tables
+            .battle_pass_missions
+            .get(id)
+            .filter(|row| finished && !row.is_disuse)
+        else {
+            continue;
+        };
+        if row.refresh_type != BattlePassMissionRefresh::Schedule {
+            pass.cycle_points = pass.cycle_points.saturating_add(row.add_point);
+        }
+        (pass.level, pass.point) = add_points(pass.level, pass.point, row.add_point, need);
+        pass.missions.insert(id, MissionStatus::PointTaken);
+        taken.push(id);
+    }
+    world.entity_mut(player).insert(pass);
+    taken
+}
+
+/// Official `onTakeBattlePassRewardReq`: each option on its own; any taken answers success.
+pub(crate) fn on_take_reward(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: TakeBattlePassRewardReq,
+) -> TakeBattlePassRewardRsp {
+    let player = ctx.player;
+    let mut rsp = TakeBattlePassRewardRsp::default();
+    let mut retcode = Retcode::FAIL;
+    let mut granted: BTreeMap<u32, u32> = BTreeMap::new();
+    for option in req.take_option_list {
+        let (tag, items) = match check_reward(world, player, &option) {
+            Ok(checked) => checked,
+            Err(code) => {
+                retcode = code;
+                continue;
+            }
+        };
+        let reason = match tag.track {
+            Track::Free => ActionReasonType::BATTLE_PASS_LEVEL_REWARD,
+            Track::Paid => ActionReasonType::BATTLE_PASS_PAID_REWARD,
+        };
+        item::grant(world, player, &items, ActionReason::new(reason));
+        if let Some(mut pass) = world.get_mut::<BattlePass>(player) {
+            pass.taken.insert(tag);
+        }
+        for line in items {
+            *granted.entry(line.item.0).or_default() += line.count;
+        }
+        rsp.take_option_list.push(option);
+    }
+    if rsp.take_option_list.is_empty() {
+        rsp.retcode = retcode.0;
+        return rsp;
+    }
+
+    rsp.item_list = granted
+        .into_iter()
+        .map(|(item_id, count)| ItemParam {
+            item_id,
+            count,
+            ..ItemParam::default()
+        })
+        .collect();
+    send_cur_schedule(world, player);
+    save(world, player);
+    rsp
+}
+
+/// Official `checkCanTakeBattlePassReward`; every refusal is `FAIL` but a full bag's own code.
+fn check_reward(
+    world: &mut World,
+    player: Entity,
+    option: &BattlePassRewardTakeOption,
+) -> Result<(RewardTag, Vec<ItemCount>), Retcode> {
+    let (pass, season) = current(world, player).ok_or(Retcode::FAIL)?;
+    let proto = option.tag.clone().unwrap_or_default();
+    let track = u32::try_from(proto.unlock_status.0)
+        .ok()
+        .and_then(Track::of);
+    let tag = RewardTag {
+        level: proto.level,
+        track: track.ok_or(Retcode::FAIL)?,
+        reward_id: RewardId(proto.reward_id),
+    };
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.shop();
+    let index = tables
+        .battle_pass_schedules
+        .get(season.schedule_id)
+        .ok_or(Retcode::FAIL)?
+        .level_reward_index_id;
+    let rows = tables.battle_pass_rewards.get(tag.level).iter();
+    let mut lists = rows
+        .filter(|row| row.index_id == index)
+        .map(|row| match tag.track {
+            Track::Free => &row.free_reward_id_list,
+            Track::Paid => &row.paid_reward_id_list,
+        });
+    let listed = lists.any(|list| list.contains(&tag.reward_id));
+    let open = pass.track >= tag.track && pass.level >= tag.level;
+    if !listed || !open || pass.taken.contains(&tag) {
+        return Err(Retcode::FAIL);
+    }
+
+    let items = reward::items(&data, tag.reward_id).map_err(|_| Retcode::FAIL)?;
+    let reason = ActionReason::new(ActionReasonType::BATTLE_PASS_LEVEL_REWARD);
+    check_grant(world, player, &items, reason).map_err(|code| Retcode(code.0))?;
+    Ok((tag, items))
+}
+
+pub(crate) fn on_set_viewed(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: SetBattlePassViewedReq,
+) -> SetBattlePassViewedRsp {
+    let running =
+        current(world, ctx.player).filter(|(pass, _)| pass.schedule_id == Some(req.schedule_id));
+    let retcode = match running {
+        Some(_) => {
+            if let Some(mut pass) = world.get_mut::<BattlePass>(ctx.player) {
+                pass.viewed = true;
+            }
+            save(world, ctx.player);
+            0
+        }
+        None => Retcode::FAIL.0,
+    };
+
+    SetBattlePassViewedRsp {
+        schedule_id: req.schedule_id,
+        retcode,
+        ..SetBattlePassViewedRsp::default()
+    }
+}
+
+/// The schedule id only: no product play type code is recovered, so the product id is empty.
+pub(crate) fn on_get_product(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: GetBattlePassProductReq,
+) -> GetBattlePassProductRsp {
+    let mut rsp = GetBattlePassProductRsp {
+        battle_pass_product_play_type: req.battle_pass_product_play_type,
+        ..GetBattlePassProductRsp::default()
+    };
+    match current(world, ctx.player) {
+        Some((_, season)) => rsp.cur_schedule_id = season.schedule_id,
+        None => rsp.retcode = Retcode::BATTLE_PASS_NO_SCHEDULE.0,
+    }
+    rsp
+}
+
+/// Official `tryBuyBattlePassLevel`; no client version maps `BuyBattlePassLevelReq` to a command.
+pub fn buy_levels(world: &mut World, player: Entity, levels: u32) -> Result<(), Retcode> {
+    let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.shop();
+    let row = tables
+        .battle_pass_schedules
+        .get(season.schedule_id)
+        .ok_or(Retcode::FAIL)?;
+    let max_level = tables
+        .battle_pass_levels
+        .iter()
+        .map(|row| row.level)
+        .max()
+        .unwrap_or(0);
+    let target = pass
+        .level
+        .checked_add(levels)
+        .filter(|_| levels > 0)
+        .ok_or(Retcode::FAIL)?;
+    if target > max_level {
+        return Err(Retcode::BATTLE_PASS_LEVEL_OVERFLOW);
+    }
+
+    let price = row
+        .buy_level_cost_coin_num
+        .checked_mul(levels)
+        .ok_or(Retcode::FAIL)?;
+    let line = ItemCount {
+        item: Currency::Primogem.item_id(),
+        count: price,
+    };
+    let reason = ActionReasonType::BUY_BATTLE_PASS_LEVEL;
+    let cost =
+        check_cost(world, player, &Cost(vec![line]), reason).map_err(|code| Retcode(code.0))?;
+    item::pay(world, cost);
+    pass.level = target;
+    world.entity_mut(player).insert(pass);
+    send_cur_schedule(world, player);
+    save(world, player);
+    Ok(())
+}
+
+/// Official `unlockPaidBattlePass`, for the admin product grant.
+pub fn unlock_paid(world: &mut World, player: Entity) -> Result<(), Retcode> {
+    let (mut pass, season) = current(world, player).ok_or(Retcode::BATTLE_PASS_NO_SCHEDULE)?;
+    if pass.track != Track::Free {
+        return Err(Retcode::FAIL);
+    }
+
+    pass.track = Track::Paid;
+    world.entity_mut(player).insert(pass);
+    let notify = BattlePassBuySuccNotify {
+        schedule_id: season.schedule_id,
+        ..BattlePassBuySuccNotify::default()
+    };
+    send_to(world, player, notify);
+    send_cur_schedule(world, player);
+    save(world, player);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    fn option(level: u32, track: Track, reward_id: RewardId) -> BattlePassRewardTakeOption {
+        BattlePassRewardTakeOption {
+            tag: Some(tag_proto(RewardTag {
+                level,
+                track,
+                reward_id,
+            })),
+            ..BattlePassRewardTakeOption::default()
+        }
+    }
+
+    fn take(
+        harness: &mut Harness,
+        options: Vec<BattlePassRewardTakeOption>,
+    ) -> TakeBattlePassRewardRsp {
+        let ctx = harness.ctx();
+        let req = TakeBattlePassRewardReq {
+            take_option_list: options,
+            ..TakeBattlePassRewardReq::default()
+        };
+        on_take_reward(&mut harness.world, &ctx, req)
+    }
+
+    fn take_points(harness: &mut Harness, ids: &[u32]) -> TakeBattlePassMissionPointRsp {
+        let ctx = harness.ctx();
+        let req = TakeBattlePassMissionPointReq {
+            mission_id_list: ids.to_vec(),
+            ..TakeBattlePassMissionPointReq::default()
+        };
+        let rsp = on_take_mission_point(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn at_level(level: u32) -> Harness {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.pass_mut().level = level;
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn finished_missions_give_their_points_once() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.sent();
+
+        let rsp = take_points(&mut harness, &[SCHEDULE_MISSION, DAILY_MISSION]);
+        let again = take_points(&mut harness, &[SCHEDULE_MISSION]);
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(again.retcode, Retcode::FAIL.0);
+        let pass = harness.pass();
+        assert_eq!((pass.level, pass.point), (2, 0));
+        assert_eq!(pass.missions[&SCHEDULE_MISSION], MissionStatus::PointTaken);
+        assert_eq!(pass.cycle_points, 500);
+    }
+
+    #[test]
+    fn an_unfinished_mission_gives_no_points() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+
+        let rsp = take_points(&mut harness, &[SCHEDULE_MISSION]);
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.pass().point, 0);
+    }
+
+    #[test]
+    fn a_mission_point_claim_notifies_the_missions_then_the_schedule() {
+        let mut harness = Harness::new();
+        harness.open_season(SEASON, SCHEDULE);
+        harness.progress_missions();
+        harness.sent();
+
+        take_points(&mut harness, &[SCHEDULE_MISSION]);
+
+        let missions = harness.sent_of::<BattlePassMissionUpdateNotify>();
+        assert_eq!(missions[0].mission_list[0].mission_id, SCHEDULE_MISSION);
+        take_points(&mut harness, &[DAILY_MISSION]);
+        let schedules = harness.sent_of::<BattlePassCurScheduleUpdateNotify>();
+        assert_eq!(schedules[0].cur_schedule.as_ref().unwrap().level, 2);
+    }
+
+    #[test]
+    fn a_free_reward_is_taken_once() {
+        let mut harness = at_level(1);
+
+        let first = take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+        let again = take(&mut harness, vec![option(1, Track::Free, FREE_REWARD)]);
+
+        assert_eq!(first.retcode, 0);
+        assert_eq!(first.take_option_list.len(), 1);
+        assert_eq!(harness.count(GEM), 10);
+        assert_eq!(again.retcode, Retcode::FAIL.0);
+    }
+
+    #[test]
+    fn a_paid_reward_needs_the_paid_track() {
+        let mut harness = at_level(1);
+
+        let free = take(&mut harness, vec![option(1, Track::Paid, PAID_REWARD)]);
+        harness.pass_mut().track = Track::Paid;
+        let paid = take(&mut harness, vec![option(1, Track::Paid, PAID_REWARD)]);
+
+        assert_eq!(free.retcode, Retcode::FAIL.0);
+        assert_eq!(paid.retcode, 0);
+        assert_eq!(harness.count(LIMITED_ITEM), 1);
+    }
+
+    #[test]
+    fn a_reward_above_the_current_level_or_off_its_row_is_refused() {
+        let mut harness = at_level(1);
+
+        let high = take(&mut harness, vec![option(2, Track::Free, LEVEL_2_REWARD)]);
+        let wrong = take(&mut harness, vec![option(1, Track::Free, LEVEL_2_REWARD)]);
+
+        assert_eq!(high.retcode, Retcode::FAIL.0);
+        assert_eq!(wrong.retcode, Retcode::FAIL.0);
+        assert_eq!(harness.count(GEM), 0);
+    }
+
+    #[test]
+    fn a_bad_option_does_not_stop_the_good_ones() {
+        let mut harness = at_level(1);
+
+        let rsp = take(
+            &mut harness,
+            vec![
+                option(2, Track::Free, LEVEL_2_REWARD),
+                option(1, Track::Free, FREE_REWARD),
+            ],
+        );
+
+        assert_eq!(rsp.retcode, 0);
+        assert_eq!(rsp.take_option_list.len(), 1);
+        assert_eq!(rsp.item_list.len(), 1);
+    }
+
+    #[test]
+    fn buying_levels_costs_primogems_per_level() {
+        let mut harness = at_level(1);
+        harness.give(Currency::Primogem.item_id(), 2 * LEVEL_COST);
+        let player = harness.player;
+
+        buy_levels(&mut harness.world, player, 2).unwrap();
+
+        assert_eq!(harness.pass().level, 3);
+        assert_eq!(harness.count(Currency::Primogem.item_id()), 0);
+    }
+
+    #[test]
+    fn buying_past_the_last_level_or_without_a_season_is_refused() {
+        let mut harness = at_level(MAX_LEVEL - 1);
+        harness.give(Currency::Primogem.item_id(), 10 * LEVEL_COST);
+        let player = harness.player;
+
+        let overflow = buy_levels(&mut harness.world, player, 2);
+        let mut idle = Harness::new();
+        let idle_player = idle.player;
+        let none = buy_levels(&mut idle.world, idle_player, 1);
+
+        assert_eq!(overflow, Err(Retcode::BATTLE_PASS_LEVEL_OVERFLOW));
+        assert_eq!(none, Err(Retcode::BATTLE_PASS_NO_SCHEDULE));
+        assert_eq!(harness.count(Currency::Primogem.item_id()), 10 * LEVEL_COST);
+    }
+
+    #[test]
+    fn unlocking_the_paid_track_notifies_the_purchase() {
+        let mut harness = at_level(0);
+        let player = harness.player;
+
+        unlock_paid(&mut harness.world, player).unwrap();
+        harness.settle();
+
+        assert_eq!(harness.pass().track, Track::Paid);
+        assert_eq!(harness.sent_of::<BattlePassBuySuccNotify>().len(), 1);
+        assert_eq!(unlock_paid(&mut harness.world, player), Err(Retcode::FAIL));
+    }
+
+    #[test]
+    fn the_viewed_flag_is_set_for_the_running_schedule_only() {
+        let mut harness = at_level(0);
+        let ctx = harness.ctx();
+        let viewed = |schedule_id| SetBattlePassViewedReq {
+            schedule_id,
+            ..SetBattlePassViewedReq::default()
+        };
+
+        let wrong = on_set_viewed(&mut harness.world, &ctx, viewed(OLD_SCHEDULE));
+        let right = on_set_viewed(&mut harness.world, &ctx, viewed(SCHEDULE));
+
+        assert_eq!(wrong.retcode, Retcode::FAIL.0);
+        assert_eq!((right.retcode, right.schedule_id), (0, SCHEDULE));
+        assert!(harness.pass().viewed);
+    }
+
+    #[test]
+    fn the_product_request_names_the_running_schedule() {
+        let mut idle = Harness::new();
+        let ctx = idle.ctx();
+
+        let none = on_get_product(&mut idle.world, &ctx, GetBattlePassProductReq::default());
+        let mut harness = at_level(0);
+        let some = on_get_product(&mut harness.world, &ctx, GetBattlePassProductReq::default());
+
+        assert_eq!(none.retcode, Retcode::BATTLE_PASS_NO_SCHEDULE.0);
+        assert_eq!((some.retcode, some.cur_schedule_id), (0, SCHEDULE));
+    }
+
+    #[test]
+    fn the_login_notify_carries_the_season_and_its_missions() {
+        let mut harness = at_level(1);
+        let player = harness.player;
+
+        notify_all(&mut harness.world, player);
+
+        let [notify] = &harness.sent_of::<BattlePassAllDataNotify>()[..] else {
+            panic!("one notify expected");
+        };
+        assert!(notify.have_cur_schedule);
+        let schedule = notify.cur_schedule.as_ref().unwrap();
+        assert_eq!((schedule.schedule_id, schedule.level), (SCHEDULE, 1));
+        assert_eq!(schedule.cur_cycle.as_ref().unwrap().cycle_idx, 1);
+        assert_eq!(notify.mission_list.len(), 4);
+    }
+}
