@@ -440,3 +440,30 @@ pub(crate) fn sample() -> SceneArrangement {
         block_places: vec![Pose::default()],
     }
 }
+
+/// Delivers the pending signals and returns the `E` events among them; the rest are dropped.
+pub(crate) fn drain_events<E: Event + Clone>(world: &mut World) -> Vec<E> {
+    #[derive(Resource)]
+    struct Seen<E: Send + Sync + 'static>(Vec<E>);
+
+    fn record<E: Event + Clone>(world: &mut World, event: &E) {
+        world.resource_mut::<Seen<E>>().0.push(event.clone());
+    }
+
+    let mut registrar = Registrar::new();
+    registrar.add(Plugin {
+        name: "test-events",
+        api: PLUGIN_API,
+        build: |r| r.on_event(record::<E>),
+    });
+    let registry = registrar.finish().unwrap();
+    world.insert_resource(Seen::<E>(Vec::new()));
+    let mut react = Schedule::default();
+    settle(
+        world,
+        registry.routes(),
+        &mut react,
+        SettleLimits::default(),
+    );
+    world.remove_resource::<Seen<E>>().unwrap().0
+}

@@ -8,11 +8,13 @@ use open_shen_resources::{HomeLevelRow, Table};
 use open_shen_types::Uid;
 use tracing::{debug, warn};
 
+use crate::comfort::module_comfort;
 use crate::edit::EditState;
-use crate::events::HomeLevelChanged;
+use crate::events::{HomeComfortChanged, HomeLevelChanged, ModuleComfort};
 use crate::frames::HomePictureFrames;
 use crate::module::HomeModules;
 use crate::plant::HomeFields;
+use crate::scenes::respawn_live;
 use crate::shop::HomeLimitedShop;
 
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,18 +135,14 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
     let tables = data.home();
     let before = world.get::<HomeLevel>(root).copied().unwrap_or_default();
     let after = level_up(&tables.levels, tables.max_level(), before, exp);
-    world.entity_mut(root).insert(after);
+    let change = LevelChange { before, after };
+    if after == before {
+        return Some(change);
+    }
 
+    world.entity_mut(root).insert(after);
     if after.level != before.level {
-        let outdoor = tables
-            .levels
-            .get(after.level)
-            .map_or(0, |row| row.outdoor_unlock_block_count);
-        if let Some(mut modules) = world.get_mut::<HomeModules>(root) {
-            for module in modules.modules.values_mut() {
-                module.unlock_blocks(outdoor);
-            }
-        }
+        on_level_change(world, root, change);
     }
     let owner = owner_of_root(world);
     emit(
@@ -155,7 +153,46 @@ pub fn add_home_exp(world: &mut World, exp: u64, reason: HomeExpReason) -> Optio
             exp: after.exp,
         },
     );
-    Some(LevelChange { before, after })
+
+    Some(change)
+}
+
+/// Official `onHomeLevelChange`: blocks unlock, comfort is recounted and the spirit changes.
+fn on_level_change(world: &mut World, root: Entity, change: LevelChange) {
+    let data = world.resource::<GameData>().0.clone();
+    let tables = data.home();
+    let outdoor = tables
+        .levels
+        .get(change.after.level)
+        .map_or(0, |row| row.outdoor_unlock_block_count);
+    let Some(mut modules) = world.get_mut::<HomeModules>(root) else {
+        return;
+    };
+
+    let mut moved = Vec::new();
+    for module in modules.modules.values_mut() {
+        let before = module_comfort(tables, module, change.before.level).total;
+        module.unlock_blocks(outdoor);
+        let after = module_comfort(tables, module, change.after.level).total;
+        if after != before {
+            moved.push(ModuleComfort {
+                module_id: module.module_id,
+                comfort: after,
+            });
+        }
+    }
+
+    if !moved.is_empty() {
+        let owner = owner_of_root(world);
+        emit(
+            world,
+            HomeComfortChanged {
+                owner,
+                modules: moved,
+            },
+        );
+    }
+    respawn_live(world);
 }
 
 /// Loads the home aggregate into this world's root; an empty envelope is a first visit.
@@ -182,7 +219,7 @@ pub(crate) fn owner_of_root(world: &World) -> Uid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{tables, world};
+    use crate::testing::{CHAIR, EXTERIOR, drain_events, piece, tables, world};
 
     fn level(level: u32, exp: u64) -> HomeLevel {
         HomeLevel { level, exp }
@@ -217,6 +254,42 @@ mod tests {
             add_home_exp(&mut world, 100, HomeExpReason::FurnitureMake),
             None
         );
+    }
+
+    #[test]
+    fn exp_that_changes_nothing_emits_no_level_event() {
+        let mut world = world();
+        add_home_exp(&mut world, 900, HomeExpReason::Gm);
+        drain_events::<HomeLevelChanged>(&mut world);
+
+        add_home_exp(&mut world, 100, HomeExpReason::Gm);
+
+        assert!(drain_events::<HomeLevelChanged>(&mut world).is_empty());
+    }
+
+    #[test]
+    fn a_level_up_reports_each_module_whose_comfort_moved() {
+        let mut world = world();
+        crate::module::choose_first_module(&mut world, 1).unwrap();
+        let root = home_root(&world).unwrap();
+        let mut modules = world.get_mut::<HomeModules>(root).unwrap();
+        let exterior = modules
+            .modules
+            .get_mut(&1)
+            .unwrap()
+            .scenes
+            .get_mut(&EXTERIOR)
+            .unwrap();
+        exterior.blocks.get_mut(&1).unwrap().deployed = vec![piece(CHAIR, 50); 5];
+
+        add_home_exp(&mut world, 300, HomeExpReason::Gm);
+
+        let changed = drain_events::<HomeComfortChanged>(&mut world);
+        let comfort = ModuleComfort {
+            module_id: 1,
+            comfort: 1_000 + 10 + 20 + 50 + 60,
+        };
+        assert_eq!(changed[0].modules, [comfort]);
     }
 
     #[test]
