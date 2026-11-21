@@ -1421,3 +1421,5 @@ In-game checks, on the entries in `crates/open-shen-world-ability/INDEX.md`:
   not attack. The init and change handlers now drop notifies for the sender's own entities while
   its entry is still `Notified`, where official has those avatars out of the scene
   (`removals_sent_while_a_reload_begins_leave_the_avatar_whole`, seen failing first).
+- [11-21-2026] (06:55:00) In-game: after a guest joined and the host reloaded, the host's Kaeya
+  and Traveler normal attacked and cast their skills on hits; the `init.rs` check is ticked.
