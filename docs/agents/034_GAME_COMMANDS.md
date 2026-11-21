@@ -292,8 +292,8 @@ alias.
 `energy` fills every avatar of the target's scene team to its max energy through 042's
 `add_energy` under `PropChangeReason::GM`. Official GM `ENERGY INFINITE ON` loops
 `foreachMyAvatarInSceneTeam` but its lambda fills `context->avatar`, the current avatar only;
-filling every field avatar is an agent pick from the request. Not built: the infinite flag that keeps it full, and official
-`ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
+filling every field avatar is an agent pick from the request. Not built: the infinite flag that
+keeps it full, and official `ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
 Potion activity, not to avatar energy.
 
 ```rust
