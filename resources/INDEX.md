@@ -41,9 +41,15 @@ Files the servers and their deployments read at run time: config, keys, compose 
 - `deploy.env.example`: The variables `deploy-compose.yml` reads; copied to `deploy.env`, which
   git ignores.
 - `dev-compose.yml`: The dev stack: node hosting the hub on a Unix socket in the `hub` volume,
-  sdk, dispatch, dbgate, game (tunnel on that volume too), gate, multi and the Caddy proxy on
+  sdk, dispatch, dbgate, game (tunnel on that volume too), gate, multi, admin on
+  `127.0.0.1:22400` (token `ops` from `ADMIN_TOKEN`, a local default; certificate in the
+  `admin-tls` volume), the `tools`-profile `cli` and the Caddy proxy on
   8080; SQLite in the `data` volume, `OPEN_SHEN_PACK` (absolute path to the folder holding `pack.toml`,
   mounted in game and multi) required, `PUBLIC_IP` the gate's advertised IP (a host name goes in `advertise_domain`).
+  - [ ] **In-game:** with `OPEN_SHEN_PACK` exported, the dev stack up and healthy, pipe a password
+    into `docker compose -f resources/dev-compose.yml run --rm -T cli account create tester`,
+    then log in with it; the avatar spawns, which proves the CLI reached admin over TLS with the
+    generated certificate.
   - [ ] **In-game:** from the repository root, `export OPEN_SHEN_PACK=$PWD/pack/7.2`, then
     `docker compose -f resources/dev-compose.yml up --build`, wait until every service is healthy
     in `docker compose -f resources/dev-compose.yml ps`, point the patched client at
@@ -74,8 +80,14 @@ Files the servers and their deployments read at run time: config, keys, compose 
   SQLite under `data/`.
 - `region-compose.yml`: One region of the deployment, one Compose project per region, named
   `open-shen-<region>` after `REGION`: its Postgres `db` on the project's own network, node,
-  dbgate, `game-1` (TLS tunnel advertised as `<region>-game-1`), `gate-1` on `GATE_1_PORT` and
-  multi (game and multi mount `OPEN_SHEN_PACK`), joined to `open-shen`'s NATS.
+  dbgate, `game-1` (TLS tunnel advertised as `<region>-game-1`), `gate-1` on `GATE_1_PORT`,
+  multi (game and multi mount `OPEN_SHEN_PACK`) and admin on `127.0.0.1:${ADMIN_PORT}` (token
+  `ops` from the required `ADMIN_TOKEN`, certificate in the `admin-tls` volume), joined to
+  `open-shen`'s NATS; the `tools`-profile `cli` stays on the project's own network.
+  - [ ] **In-game:** with the global stack and region `eu` up, pipe a password into `docker
+    compose -p open-shen-eu -f resources/region-compose.yml --env-file resources/eu.env run --rm
+    -T cli account create admin --permissions '*'`, log in with it and send the Server contact
+    `give 202 1000`; the Mora count rises by 1000.
   - [ ] **In-game:** with the global stack and one region up, start a second region project with
     its own env file and add it to `REGIONS` and `DISPATCH_REGIONS`; the client's region list
     shows both, and a login to each reaches a gate of that region (gate logs).
