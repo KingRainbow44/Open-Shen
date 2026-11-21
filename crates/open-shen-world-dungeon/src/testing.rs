@@ -14,17 +14,20 @@ use open_shen_proto::game::{
     SceneInitFinishRsp,
 };
 use open_shen_resources::{
-    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, ConstValueRow, ConstValues,
-    DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables, GadgetTables,
-    ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint, ScenePointKind,
-    ScenePoints, SceneRow, SceneTables, Table as ResourceTable, WeaponTables,
+    AbilityTables, AvatarSkillDepotRow, AvatarSkillRow, AvatarTables, BuffRow, ConstValueRow,
+    ConstValues, DropTables, DungeonPassCond, DungeonPassRow, DungeonRow, DungeonTables,
+    GadgetTables, ItemTables, MonsterRow, MonsterTables, NpcTables, ResourcePack, ScenePoint,
+    ScenePointKind, ScenePoints, SceneRow, SceneTables, ServerBuffType, Table as ResourceTable,
+    WeaponTables,
 };
 use open_shen_types::{
     AvatarId, DropId, DungeonId, ElementType, FightProp, GadgetId, GroupId, Guid, ItemId,
     LifeState, MonsterId, PointId, QuestId, SceneId, SceneType, SkillDepotId, SkillId, Uid,
     UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::{DieInfo, FightProps, HpGuards, Life, refresh, set_life_state};
+use open_shen_world_combat::{
+    BuffId, DieInfo, FightProps, HpGuards, Life, refresh, set_life_state,
+};
 use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
@@ -63,6 +66,9 @@ pub(crate) const REVISED: DungeonId = DungeonId(14);
 /// `SECOND_SCENE`'s group: one `SLIME` at script level 1, config id 1.
 pub(crate) const MONSTER_GROUP_ID: GroupId = GroupId(8);
 pub(crate) const SLIME: MonsterId = MonsterId(20010101);
+/// Team buffs that never run out, as 7.2's tower blessings.
+pub(crate) const BLESSING: BuffId = BuffId(9_001);
+pub(crate) const FEAST: BuffId = BuffId(9_002);
 /// Scene 3's dungeon entrance, its `tranPos` at (100, 0, 50) facing 90.
 pub(crate) const ENTRANCE: PointId = PointId(10);
 pub(crate) const ENTRANCE_TRAN_POS: Vec3 = Vec3::new(100.0, 0.0, 50.0);
@@ -363,8 +369,16 @@ fn pack(dungeon_subtype: &str) -> ResourcePack {
     pack.set_ability(AbilityTables::default());
     pack.set_avatar(avatar_tables());
     pack.set_weapon(WeaponTables::default());
+    let team_buff = |id: BuffId| BuffRow {
+        server_buff_id: id.0,
+        server_buff_type: ServerBuffType::Team,
+        time_s: -1.0,
+        ..BuffRow::default()
+    };
+    let buffs = vec![team_buff(BLESSING), team_buff(FEAST)];
     pack.set_item(ItemTables {
         const_values: const_values(),
+        buffs: ResourceTable::from_rows("ServerBuffExcelConfigData.json", buffs).unwrap(),
         ..ItemTables::default()
     });
     pack.set_scene(scene_tables(dungeon_subtype));
@@ -553,17 +567,19 @@ impl Harness {
         player
     }
 
-    /// A fire and an ice avatar at full HP, the fire one current.
+    /// A fire and an ice avatar at full HP, the fire one current, and the game clock buffs read.
     fn give_team(&mut self, uid: Uid) {
         let player = self.player(uid);
         let avatars: Vec<Entity> = [(1, FIRE_DEPOT), (2, ICE_DEPOT)]
             .into_iter()
             .map(|(n, depot)| self.avatar(uid, n, depot))
             .collect();
-        self.world.entity_mut(player).insert(ActiveTeam {
+        let team = ActiveTeam {
             current: avatars[0],
             avatars,
-        });
+        };
+        let clock = PausableClock::new(0, START);
+        self.world.entity_mut(player).insert((team, clock));
     }
 
     fn avatar(&mut self, uid: Uid, n: u32, depot: SkillDepotId) -> Entity {

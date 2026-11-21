@@ -101,13 +101,16 @@ settle and its countdown.
     resin is spent and the reward list shows double.
 - `src/testing.rs`: The test world: the real plugins, a big world, a dungeon scene and a second
   one with a slime group (a tower level and a revised daily domain), players entering through the handshake, a Lua probe on the settle event, a
-  persistent dungeon variant, and snapshot and restore of a player.
+  persistent dungeon variant, two never-ending team buffs, and snapshot and restore of a player.
 - `src/tower.rs`: Official `PlayerTowerComp`'s world half: `TowerLevelPlan`, `enter_level` (the
   next level or a retry keeps the spire `ReturnPoint`, the old level settles as a cancel, the
-  scene takes world-gadget's `SceneReviseLevel`; a refusal emits `TowerEnterFailed`), `StarCond`
-  and the pure `star_met`, `TowerRun` on the level's scene (team buffs and a forced
+  team buffs are cleared, the scene takes world-gadget's `SceneReviseLevel`; a refusal, or an
+  entry during a transfer, emits `TowerEnterFailed` with the level still live, and a retry refused
+  after its scene was reset cancels the old level), `StarCond` and the pure `star_met`, `TowerRun`
+  on the level's scene (team buffs cleared and put on again and a forced
   `TowerLevelStarCondNotify` on each arrival, a 1 s check that notifies on change, challenge left
-  times frozen at finish), `surrender` (a cancel), `add_buff` and `outcome` (stars at settle).
+  times frozen at finish, every buff cleared at settle), `surrender` (a cancel), `add_buff` (kept
+  for the arrival when picked on the way) and `outcome` (stars at settle).
   - [ ] **In-game:** enter a Spiral Abyss chamber; the star conditions panel shows all three
     stars lit, the monsters show the chamber's level, and the blessing is on the team.
   - [ ] **In-game:** let a chamber's timer run under the first star's time; that star greys out
@@ -115,3 +118,5 @@ settle and its countdown.
   - [ ] **In-game:** clear a chamber and continue to the next; the next chamber loads, and
     leaving it returns to the spire, not to the cleared chamber.
   - [ ] **In-game:** surrender in a chamber; the run ends and the player returns to the spire.
+  - [ ] **In-game:** pick a blessing in a chamber, then leave the Abyss; the blessing is gone
+    from the party.
