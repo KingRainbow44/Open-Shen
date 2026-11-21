@@ -645,7 +645,7 @@ impl GcgLimits {
     }
 }
 
-/// The card game's tables, loaded on their own so only a duel host pays for them.
+/// The card game's tables, `Area::Gcg`.
 #[derive(Debug, Default)]
 pub struct GcgTables {
     pub characters: Table<GcgCharRow>,
@@ -716,6 +716,34 @@ impl GcgTables {
         } else {
             Err(load.errors)
         }
+    }
+
+    pub(crate) fn row_counts(&self) -> Vec<usize> {
+        vec![
+            self.characters.len(),
+            self.cards.len(),
+            self.skills.len(),
+            self.decks.len(),
+            self.rules.len(),
+            self.reactions.len(),
+            self.games.len(),
+            self.costs.len(),
+            self.card_faces.len(),
+            self.card_backs.len(),
+            self.fields.len(),
+            self.deck_storages.len(),
+            self.game_rewards.len(),
+            self.challenges.len(),
+            self.world_levels.len(),
+            self.boss_levels.len(),
+            self.character_levels.len(),
+            self.quest_levels.len(),
+            self.other_levels.len(),
+            self.levels.len(),
+            self.proficiency_rewards.len(),
+            self.matches.len(),
+            self.scripts.len(),
+        ]
     }
 
     /// Every level id the level family tables name, each of which must be a game id.

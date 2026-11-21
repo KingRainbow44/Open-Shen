@@ -2,5 +2,9 @@
   { "name": "CONST_VALUE_GAME_TIME_PER_DAY", "value": ["24", "", "", "", "", ""] },
   { "name": "CONST_VALUE_MOVE_SPEED_CHECK_PARAM", "value": ["1000", "40", "40", "40", "40", "40"] },
   { "name": "CONST_VALUE_MAIL_MAX_NUM", "value": ["5", "5", "", "", "", ""] },
-  { "name": "CONST_VALUE_SOCIAL_CONFIG", "value": ["4", "3", "2", "", "", ""] }
+  { "name": "CONST_VALUE_SOCIAL_CONFIG", "value": ["4", "3", "2", "", "", ""] },
+  { "name": "CONST_VALUE_GCG_DECK_LIMIT_SIZE", "value": ["30", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_GCG_CHAR_LIMIT_SIZE", "value": ["3", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_GCG_CARD_LIMIT", "value": ["2", "", "", "", "", ""] },
+  { "name": "CONST_VALUE_GCG_ROUND_LIMIT", "value": ["15", "", "", "", "", ""] }
 ]
