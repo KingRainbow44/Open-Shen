@@ -2,7 +2,7 @@
 
 use open_shen_ecs::prelude::*;
 use open_shen_resources::{ActionParams, ConfigAction, LuaCallType};
-use open_shen_types::{AbilityHash, EntityId, Uid};
+use open_shen_types::{AbilityHash, EntityId, GadgetId, Uid};
 use open_shen_world_combat::{KillHooks, original_player};
 use open_shen_world_scene::entity::ConfigRef;
 use tracing::debug;
@@ -41,10 +41,19 @@ impl Intent for AbilityLuaCall {}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LuaCallSrc {
     pub entity_id: EntityId,
-    /// Official `Entity::getGroup` with the entity's config id in it; group entities only.
+    /// Official `Entity::getGroup` with the entity's config id in it; group members only.
     pub config: Option<ConfigRef>,
+    /// The key official `Gadget::getScript` finds the controller by; gadgets only.
+    pub gadget_id: Option<GadgetId>,
     /// Official `getAncestryOwnerPlayer`, the uid `CurGalleryControlGroup` passes instead.
     pub owner_uid: Option<Uid>,
+}
+
+/// Installed by world-group and world-gadget, whose components this crate can't read.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct LuaCallHooks {
+    pub group_member: Option<fn(&World, Entity) -> Option<ConfigRef>>,
+    pub gadget_id: Option<fn(&World, Entity) -> Option<GadgetId>>,
 }
 
 pub(super) fn server_lua_call(
@@ -122,10 +131,15 @@ fn lua_src(world: &World, call_type: LuaCallType, src: Entity) -> Option<LuaCall
         _ => src,
     };
     let (_, entity_id) = scene_and_id(world, src)?;
+    let hooks = world
+        .get_resource::<LuaCallHooks>()
+        .copied()
+        .unwrap_or_default();
 
     Some(LuaCallSrc {
         entity_id: EntityId::from_raw(entity_id),
-        config: world.get::<ConfigRef>(src).copied(),
+        config: hooks.group_member.and_then(|member| member(world, src)),
+        gadget_id: hooks.gadget_id.and_then(|gadget_id| gadget_id(world, src)),
         owner_uid: original_player(world, src),
     })
 }
@@ -233,6 +247,7 @@ mod tests {
         let src = LuaCallSrc {
             entity_id: entity_id(&stage, monster),
             config: None,
+            gadget_id: None,
             owner_uid: None,
         };
         let expected = AbilityLuaCall {
@@ -251,15 +266,40 @@ mod tests {
         assert_eq!(calls, [expected]);
     }
 
+    #[derive(Component)]
+    struct TestMember(ConfigRef, GadgetId);
+
+    #[derive(Component)]
+    struct TestOwner(Entity);
+
+    fn test_member(world: &World, entity: Entity) -> Option<ConfigRef> {
+        world.get::<TestMember>(entity).map(|member| member.0)
+    }
+
+    fn test_gadget_id(world: &World, entity: Entity) -> Option<GadgetId> {
+        world.get::<TestMember>(entity).map(|member| member.1)
+    }
+
+    fn test_owner(world: &World, entity: Entity) -> Option<Entity> {
+        world.get::<TestOwner>(entity).map(|owner| owner.0)
+    }
+
     #[test]
-    fn server_lua_call_resolves_a_group_src_and_its_owner_player() {
+    fn server_lua_call_resolves_a_group_src_through_the_installed_hooks() {
         let mut stage = Stage::new(&[]);
         let monster = stage.monster;
         let config = ConfigRef {
             group: open_shen_types::GroupId(133_001),
             config: open_shen_types::ConfigId(42),
         };
-        stage.harness.world.entity_mut(monster).insert(config);
+        let world = &mut stage.harness.world;
+        world.insert_resource(LuaCallHooks {
+            group_member: Some(test_member),
+            gadget_id: Some(test_gadget_id),
+        });
+        world
+            .entity_mut(monster)
+            .insert(TestMember(config, GadgetId(70_210_101)));
         let ctx = ExecCtx {
             target: monster,
             ..ctx(&mut stage)
@@ -276,10 +316,44 @@ mod tests {
         let src = LuaCallSrc {
             entity_id: entity_id(&stage, monster),
             config: Some(config),
+            gadget_id: Some(GadgetId(70_210_101)),
             owner_uid: None,
         };
         assert_eq!(call.src, Some(src));
         assert_eq!(call.source_id, entity_id(&stage, stage.avatar));
+    }
+
+    #[test]
+    fn server_lua_call_under_an_owner_type_resolves_the_gadget_owner() {
+        let mut stage = Stage::new(&[]);
+        let (avatar, monster) = (stage.avatar, stage.monster);
+        let world = &mut stage.harness.world;
+        world.insert_resource(KillHooks {
+            gadget_owner: Some(test_owner),
+            ..KillHooks::default()
+        });
+        world.entity_mut(monster).insert(TestOwner(avatar));
+        let ctx = ExecCtx {
+            target: monster,
+            ..ctx(&mut stage)
+        };
+        let action = call(LuaCallParams {
+            is_target: true,
+            lua_call_type: LuaCallType::OwnerGadget,
+            ..params(1)
+        });
+
+        let call = lua_call(&stage.harness.world, &ctx, &action)
+            .unwrap()
+            .unwrap();
+
+        let src = LuaCallSrc {
+            entity_id: entity_id(&stage, avatar),
+            config: None,
+            gadget_id: None,
+            owner_uid: Some(OWNER),
+        };
+        assert_eq!(call.src, Some(src));
     }
 
     #[test]

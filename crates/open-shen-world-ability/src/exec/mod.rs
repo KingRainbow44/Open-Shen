@@ -165,6 +165,7 @@ pub(crate) fn init(world: &mut World) {
         .expect("one executor per ability action kind");
     world.insert_resource(executors);
     world.init_resource::<UnimplementedStats>();
+    world.init_resource::<lua::LuaCallHooks>();
     world.insert_resource(HpDebtHooks::COMBAT);
     damage::install(world);
 
