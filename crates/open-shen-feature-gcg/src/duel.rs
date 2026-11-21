@@ -7,9 +7,10 @@ use open_shen_player_core::intent::EnterDungeon;
 use open_shen_player_core::item::{ActionReason, grant};
 use open_shen_proto::Packet;
 use open_shen_proto::game::{
-    ActionReasonType, GCGDSCardProficiencyNotify, GCGEndReason, GCGGameBriefData,
-    GCGGameBriefDataNotify, GCGLevelType, GCGOperationReq, GCGSettleNotify, GCGSettleOption,
-    GCGSettleOptionReq, GCGSettleOptionRsp, GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
+    ActionReasonType, GCGAskDuelReq, GCGBackToDuelReq, GCGDSCardProficiencyNotify, GCGEndReason,
+    GCGGameBriefData, GCGGameBriefDataNotify, GCGInitFinishReq, GCGInitFinishRsp, GCGLevelType,
+    GCGOperationReq, GCGSettleNotify, GCGSettleOption, GCGSettleOptionReq, GCGSettleOptionRsp,
+    GCGStartChallengeReq, GCGStartChallengeRsp, ItemParam,
 };
 use open_shen_resources::{GcgTables, reward};
 use open_shen_types::{DungeonId, PointId, Retcode, Uid};
@@ -17,7 +18,9 @@ use tracing::debug;
 
 use crate::challenge::{self, Settle};
 use crate::deck::{self, DeckLimits};
-use crate::intent::{CreateDuel, ForwardDuelOperation, LeaveDungeon};
+use crate::intent::{
+    AskDuel, BackToDuel, CreateDuel, ForwardDuelInit, ForwardDuelOperation, LeaveDungeon,
+};
 use crate::model::{
     BusinessType, GameId, GcgActiveDuel, GcgChallenges, GcgDeck, GcgDeckSystem, GcgDuelLink,
     GcgProgress, GcgTavern, LinkState,
@@ -227,6 +230,102 @@ pub fn on_created(world: &mut World, uid: Uid, created: Created) {
         uid,
         dungeon_id: created.plan.dungeon_id,
         point_id: created.plan.point_id,
+    };
+    request(world, enter);
+}
+
+/// Not registered: the base protocol gives `GCGInitFinishReq` no command id.
+pub fn on_init_finish(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    _: GCGInitFinishReq,
+) -> GCGInitFinishRsp {
+    let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
+        return GCGInitFinishRsp {
+            retcode: Retcode::GCG_GAME_NOT_RUNNING.0,
+            ..GCGInitFinishRsp::default()
+        };
+    };
+    if let Some(mut link) = world.get_mut::<GcgDuelLink>(ctx.player) {
+        link.state = LinkState::Running;
+    }
+    let init = ForwardDuelInit {
+        uid: ctx.uid,
+        duel_id: active.duel_id,
+        verify_code: active.verify_code,
+    };
+    request(world, init);
+    GCGInitFinishRsp::default()
+}
+
+/// Not registered: the base protocol gives `GCGAskDuelReq` no command id.
+pub fn on_ask(world: &mut World, ctx: &HandlerCtx, _: GCGAskDuelReq) {
+    let Some(active) = world.get::<GcgActiveDuel>(ctx.player).cloned() else {
+        debug!("{} asked for a duel outside one", ctx.uid);
+        return;
+    };
+    let mut entity = world.entity_mut(ctx.player);
+    let link = entity.entry::<GcgDuelLink>();
+    let mut link = link.or_insert_with(|| GcgDuelLink::new(LinkState::Running, None));
+    link.get_mut().pending_ask.push_back(*ctx);
+    let ask = AskDuel {
+        uid: ctx.uid,
+        duel_id: active.duel_id,
+    };
+    request(world, ask);
+}
+
+/// Multi's `GCGAskDuelRsp` answers the oldest queued ask.
+pub fn on_ask_reply(world: &mut World, uid: Uid, packet: Packet) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    let asked = world
+        .get_mut::<GcgDuelLink>(player)
+        .and_then(|mut link| link.pending_ask.pop_front());
+    match asked {
+        Some(ctx) => world.resource_mut::<Outbox>().respond_packet(&ctx, packet),
+        None => debug!("dropped an ask reply for {uid}, nothing asked"),
+    }
+}
+
+/// Not registered: the base protocol gives `GCGBackToDuelReq` no command id.
+pub fn on_back(world: &mut World, ctx: &HandlerCtx, _: GCGBackToDuelReq) {
+    match world
+        .get::<GcgActiveDuel>(ctx.player)
+        .map(|duel| duel.duel_id)
+    {
+        Some(duel_id) => request(
+            world,
+            BackToDuel {
+                uid: ctx.uid,
+                duel_id,
+            },
+        ),
+        None => debug!("{} asked to go back to no duel", ctx.uid),
+    }
+}
+
+/// A duel multi no longer holds is forgotten; otherwise the player returns to the table.
+pub fn on_back_reply(world: &mut World, uid: Uid, retcode: Retcode) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        return;
+    };
+    if retcode == Retcode::GCG_BACK_DUEL_NO_GAME {
+        world
+            .entity_mut(player)
+            .remove::<(GcgActiveDuel, GcgDuelLink)>();
+        return;
+    }
+    if !retcode.is_success() {
+        return;
+    }
+    let link = GcgDuelLink::new(LinkState::Running, None);
+    world.entity_mut(player).insert(link);
+    let enter = EnterDungeon {
+        uid,
+        dungeon_id: DUEL_DUNGEON,
+        point_id: PointId(0),
     };
     request(world, enter);
 }

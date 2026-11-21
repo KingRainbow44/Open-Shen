@@ -24,9 +24,9 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
   - [ ] **In-game:** finish the card game's opening quest; the deck builder opens with the initial
     deck of three characters and 30 cards, marked valid.
   - [ ] **In-game:** edit a deck, save it, relog; the deck and its name are as saved.
-- `src/duel.rs`: `StartError`, `DuelPlan`, `plan_start`, `on_start` (not registered: no base
-  command id), `on_created`, `GCGOperationReq` forwarding, `on_push`, `apply_settle`,
-  `GCGSettleOptionReq` (exit only).
+- `src/duel.rs`: `StartError`, `DuelPlan`, `plan_start`, `on_created`, `GCGOperationReq`
+  forwarding, `on_push`, `apply_settle`, `GCGSettleOptionReq` (exit only); start, init finish,
+  ask and back handlers built but not registered (no base command id), with their reply calls.
   - [ ] **In-game:** once the game executors and the start request's command id exist, start a
     world NPC duel; the start screen shows both players, the duel table loads, and a win shows the
     settle screen with the challenge rewards in the bag afterwards.
