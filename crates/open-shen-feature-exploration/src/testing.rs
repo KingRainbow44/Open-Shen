@@ -21,9 +21,9 @@ use open_shen_resources::{
     AvatarTables, DropTables, EntranceCond, EntranceCondType, ExplorationTables,
     ExploreAreaTotalRow, InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow,
     ItemTables, MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow,
-    ReputationCityRow, ReputationEntrance, ReputationEntranceRow, ReputationExploreRow,
-    ReputationLevelRow, ReputationQuestRow, ResourcePack, RewardRow, Table, TriggerConfig,
-    TypeName, WatcherTriggerType, WeaponTables,
+    OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
+    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, RewardRow, Table,
+    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables,
 };
 use open_shen_types::{ItemCount, ItemId, ItemType, MainQuestId, RewardId, Uid, UnixMillis};
 
@@ -40,6 +40,8 @@ const AREA_2: u32 = 2;
 /// Mondstadt's official id, which the city row names.
 const CITY_OPEN_STATE: u32 = 800;
 pub(crate) const HOME_OPEN_STATE: u32 = 1500;
+/// `OPEN_ADVENTURE_MANUAL_CITY_MENGDE`; as its 7.2 row, open by default and never stored.
+const MANUAL_OPEN_STATE: u32 = 1101;
 
 pub(crate) const GEM: ItemId = ItemId(9001);
 /// Sorts before `GEM`, so a reward lists it first.
@@ -238,7 +240,21 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
 
 fn test_pack(entrances_closed: bool) -> ResourcePack {
     let mut pack = ResourcePack::for_tests("7.2.0");
-    pack.set_avatar(AvatarTables::default());
+    let closed = |id| OpenStateRow {
+        id,
+        ..OpenStateRow::default()
+    };
+    let manual = OpenStateRow {
+        id: MANUAL_OPEN_STATE,
+        default_state: true,
+        allow_client_open: true,
+        ..OpenStateRow::default()
+    };
+    let open_states = vec![closed(CITY_OPEN_STATE), manual, closed(HOME_OPEN_STATE)];
+    pack.set_avatar(AvatarTables {
+        open_states: Table::from_rows("open states", open_states).unwrap(),
+        ..AvatarTables::default()
+    });
     pack.set_weapon(WeaponTables::default());
     let gem = MaterialRow {
         id: GEM,

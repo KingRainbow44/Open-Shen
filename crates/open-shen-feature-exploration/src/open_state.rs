@@ -1,7 +1,8 @@
 //! The official `OpenStateType` names this crate's rows carry; 7.2's open state table has ids only.
 
 use open_shen_ecs::prelude::*;
-use open_shen_player_core::basic::open_state::{OpenStateId, OpenStates};
+use open_shen_player_core::basic::is_open as is_state_open;
+use open_shen_player_core::basic::open_state::OpenStateId;
 use tracing::warn;
 
 /// Official 3.4 values; Sumeru's and Fontaine's match the 7.2 rows that open on their city quests.
@@ -15,7 +16,7 @@ const NAMES: [(&str, u32); 7] = [
     ("OPEN_STATE_CITY_REPUATION_FONTAINE", 4000),
 ];
 
-/// True for no state at all, an empty or `OPEN_STATE_NONE` name.
+/// True for no state at all, an empty or `OPEN_STATE_NONE` name, and a `defaultState` row.
 pub(crate) fn is_open(world: &World, player: Entity, name: &str) -> bool {
     if name.is_empty() || name == "OPEN_STATE_NONE" {
         return true;
@@ -25,9 +26,7 @@ pub(crate) fn is_open(world: &World, player: Entity, name: &str) -> bool {
         return false;
     };
 
-    world
-        .get::<OpenStates>(player)
-        .is_some_and(|states| states.is_open(id))
+    is_state_open(world, player, id)
 }
 
 pub(crate) fn by_name(name: &str) -> Option<OpenStateId> {
@@ -40,6 +39,7 @@ pub(crate) fn by_name(name: &str) -> Option<OpenStateId> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::Harness;
 
     #[test]
     fn city_reputation_names_resolve_to_their_ids() {
@@ -56,12 +56,23 @@ mod tests {
 
     #[test]
     fn no_state_is_open_and_an_unknown_one_is_closed() {
-        let mut world = World::new();
-        let player = world.spawn(OpenStates::default()).id();
+        let harness = Harness::new();
+        let is_open = |name| is_open(&harness.world, harness.player, name);
 
-        assert!(is_open(&world, player, ""));
-        assert!(is_open(&world, player, "OPEN_STATE_NONE"));
-        assert!(!is_open(&world, player, "OPEN_STATE_FROM_8_0"));
-        assert!(!is_open(&world, player, "OPEN_STATE_HOME"));
+        assert!(is_open(""));
+        assert!(is_open("OPEN_STATE_NONE"));
+        assert!(!is_open("OPEN_STATE_FROM_8_0"));
+        assert!(!is_open("OPEN_STATE_HOME"));
+    }
+
+    #[test]
+    fn a_default_state_row_reads_open_with_no_stored_value() {
+        let harness = Harness::new();
+
+        assert!(is_open(
+            &harness.world,
+            harness.player,
+            "OPEN_ADVENTURE_MANUAL_CITY_MENGDE"
+        ));
     }
 }
