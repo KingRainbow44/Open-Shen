@@ -167,14 +167,20 @@ impl Cond {
             }
             CondKind::InTime => (CondState::Meet, Body::InTime(window(at(0)?))),
             CondKind::AllTime => (CondState::None, Body::AllTime(window(at(0)?))),
-            CondKind::KillCount => {
+            CondKind::KillCount | CondKind::UnnaturalCount => {
                 let (group, limit) = (at(0)?, at(1)?);
                 let body = Body::KillCount {
                     group,
                     limit,
                     count: 0,
                 };
-                (CondState::None, body)
+                // Official `ChallengeCondUnnaturalCount`: a `KillCount` that `setMeet`s at init.
+                let state = if spec.kind == CondKind::UnnaturalCount {
+                    CondState::MeetFinished
+                } else {
+                    CondState::None
+                };
+                (state, body)
             }
             CondKind::TimeInc => {
                 let (group, seconds) = (at(0)?, at(1)?);
@@ -848,6 +854,32 @@ mod tests {
             kills.on_monster_die(5, 1, 133, NOW),
             [Effect::Notify(1), Effect::Met]
         );
+    }
+
+    #[test]
+    fn unnatural_count_starts_met_and_counts_its_group_to_its_limit() {
+        let mut deaths = cond(CondKind::UnnaturalCount, &[133, 2]);
+        assert_eq!(deaths.state, CondState::MeetFinished);
+        assert!(deaths.is_meet() && deaths.is_finished());
+        assert_eq!(deaths.notify_value(), Some(0));
+        assert!(deaths.on_monster_die(134, 1, 133, NOW).is_empty());
+        assert_eq!(deaths.on_monster_die(133, 1, 133, NOW), [Effect::Notify(1)]);
+        assert_eq!(
+            deaths.on_monster_die(133, 2, 133, NOW),
+            [Effect::Notify(2), Effect::Met]
+        );
+        assert_eq!(deaths.progress(NOW), 2);
+        let short = CondSpec {
+            kind: CondKind::UnnaturalCount,
+            param_index: 1,
+            params: vec![133],
+        };
+        let cx = InitCx {
+            now_ms: NOW,
+            is_child: false,
+            guarded_hp: None,
+        };
+        assert!(Cond::new(&short, cx).is_none());
     }
 
     #[test]
