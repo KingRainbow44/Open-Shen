@@ -608,19 +608,27 @@ Unit tests:
 
 In-game checks (need 037, 033 and 050):
 
-- [ ] **In-game:** at a domain entrance choose co-op matching; the matching banner with an
-  estimate shows. Cancel; the banner disappears.
-- [ ] **In-game:** two accounts match the same domain; the single player sees the confirm
-  prompt and accepts; the guest loads into the host's world, the host opens the domain team at
-  the entrance and both enter together.
-- [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
-  banner keeps matching.
-- [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
-  still matching; the matching banner disappears and the team prompt shows.
-- [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
-  the co-op setting shows "enter freely" while matching and "enter after apply" after cancelling.
-  Start card game matching; the setting does not change.
-- [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
+  `StartMatch` and `CancelMatch` (none of them exists yet): at a domain entrance choose co-op
+  matching; the matching banner with an estimate shows. Cancel; the banner disappears.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
+  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): two accounts
+  match the same domain; the single player sees the confirm prompt and accepts; the guest loads
+  into the host's world, the host opens the domain team at the entrance and both enter together.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
+  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): as the
+  guest, decline the confirm prompt; the prompt closes and the host's banner keeps matching.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
+  `StartMatch` and `CancelMatch` (none of them exists yet): a host with one guest in the world
+  invites the guest to the domain team while still matching; the matching banner disappears and the
+  team prompt shows.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game executes
+  `StartMatch` and `CancelMatch` (none of them exists yet): start co-op matching for a domain with
+  the world set to "enter after apply"; the co-op setting shows "enter freely" while matching and
+  "enter after apply" after cancelling. Start card game matching; the setting does not change.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
+  ids and the game executes `StartMatch` and `ConfirmMatch` and 074's `check_can_match` (none of
+  them exists yet): two accounts with valid decks start card game matching; both see the confirm
   prompt, both accept, and both load into one duel table.
 - [ ] **In-game:** as host with a guest in the world, start a draft-based event at its NPC; the
   guest gets the invite, both confirm twice, and the result shows (a failure notice while the

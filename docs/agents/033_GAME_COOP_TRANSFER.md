@@ -1158,9 +1158,11 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   client shows the owner-offline prompt and A stays in A's world.
 - [ ] **In-game:** with A visiting B's home and B in it, B logs out; A stays in B's home and can
   walk around it, then leaves normally to A's own world.
-- [ ] **In-game:** B starts a domain match from the co-op matching screen and A is matched in; B's
-  screen reloads in place when the match succeeds, A arrives in B's world, and neither is sent
-  into the domain until B opens the candidate team at the entrance.
+- [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get cmd
+  ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): B starts a
+  domain match from the co-op matching screen and A is matched in; B's screen reloads in place when
+  the match succeeds, A arrives in B's world, and neither is sent into the domain until B opens the
+  candidate team at the entrance.
 - [ ] **In-game:** with A in B's world, A's client is killed; B still sees A's avatar for about
   two minutes, and A logging in again within that time lands back in B's world.
 - [ ] **In-game:** with two 7.2 clients, host B accepts guest A; B sees "<A> is trying to join
@@ -1177,7 +1179,7 @@ In-game checks, recorded in `src/open-shen-game/src/coop/INDEX.md`:
   the search page.
 - [ ] **In-game:** with A in B's world, B presses "Return to Single-Player"; A is sent home with
   the host-left message, then B reconnects into single-player as above.
-- [ ] **In-game:** after A has left B's world, B logs out and in again at once; B's co-op screen
+- [ ] **In-game:** after A has left B's world, B logs out and straight back in; B's co-op screen
   shows the search page, not the co-op player list.
 - [ ] **In-game:** with two 7.2 clients, A in B's world returns home; B's party bar grows back to
   B's preset members.
