@@ -136,6 +136,7 @@ src/open-shen-game/src/console/
   stdin.rs      run_stdin
   serve.rs      R.game.{id}.admin.command, R.game.{id}.admin.run, R.game.server.announce
   exec.rs       exec: AdminOp on a player entity, dispatch to owning crates
+  combat.rs     the custom killall and energy commands
   commands.rs   the stock CommandSpec list and their parsers
 ```
 
@@ -234,6 +235,8 @@ pub enum CommandError {
 | `quest` | `q` | `quest accept\|finish <quest_id> [--force]` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
+| `killall` | `kill_all_monster` | `killall [group_id]` | `command.killall` | Online | custom | 043, 049 |
+| `energy` | | `energy` | `command.energy` | Online | custom | 042 |
 | `kick` | | `kick` | `command.kick` | Online | `Kick` | node (035) |
 | `list` | `online` | `list` | `command.list` | None | `OnlineCount` | node (035) |
 | `announce` | | `announce <seconds> <text...>` | `command.announce` | None | `Announce` | every game |
@@ -270,6 +273,28 @@ stored state, as official GM `OPENSTATE all`. `relog` sends the target a
 `ClientReconnectNotify` with reason `NONE`, official GM `RECONNECT`; the client drops to the
 login screen and logs back in by itself. Named `relog` as requested, with official's
 `reconnect` as an alias (agent).
+
+`killall [group_id]` is official GM `GROUP KILL_ALL_MONSTER all|<group_id>`
+(`Group::setAllMonsterKilledByGm`): every live monster of the target's scene, or only those of
+`group_id`, goes to zero HP through 043's `kill` under `SUB_GM`, so each dies through the normal
+path (life state, 049's death pipeline with drops, group records, `ANY_MONSTER_DIE`, 047's
+challenge and 051's seal battle counts). It answers `killed <n> monsters`. Official has no radius,
+so neither does this. Agent picks, from official `KILL MONSTER ALL`: `MONSTER_PARTNER` monsters
+are spared, a monster outside any group (a `spawn`) dies too, and the killer is the target's
+current avatar, so the kill and its drops are the player's. Named `killall` as requested, with
+the official name as its alias.
+
+`energy` fills every avatar of the target's scene team to its max energy through 042's
+`add_energy` under `PropChangeReason::GM`: the fill official GM `ENERGY INFINITE ON` runs on
+`foreachMyAvatarInSceneTeam`. Not built: the infinite flag that keeps it full, and official
+`ENERGY <elem_type> <delta>` on the current avatar. Official `ADD_ENERGY` belongs to the Muqadas
+Potion activity, not to avatar energy.
+
+```rust
+/// `killall`'s kill, public for the group test; returns how many died.
+pub fn kill_monsters(world: &mut World, scene: Entity, group: Option<GroupId>,
+    killer: Option<Entity>) -> usize;
+```
 
 Other plans' permission nodes, checked by their own code and listed by `help` under
 "other nodes": `testing.widget.ignore_cd` (072, the widget cooldown bypass).
