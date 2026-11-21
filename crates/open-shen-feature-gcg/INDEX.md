@@ -37,19 +37,22 @@ Invokation level and exp, level challenges and the settle, the duel link to mult
 - `src/duel.rs`: `StartError`, `DuelPlan`, `DuelProfile`, `plan_start`, `on_created` (echoes the
   start request), `GCGOperationReq` forwarding, `on_push`, `apply_settle` (notifies and ends only
   the matching duel); the start, init finish, ask, back and settle option (exit only) handlers.
-  An ask or back with no duel is refused at once and a declined back answered empty; a forwarded
-  ask is answered by multi's reply, a forwarded back by none yet (`on_back_reply` sets state).
+  An ask or back with no duel is refused at once; every other back is forwarded, since 7.2's
+  `is_back` is unmapped. A forwarded ask is answered by multi's reply, a forwarded back by none
+  yet (`on_back_reply` sets state).
   - [ ] **In-game:** once the game executors and a `GCGStartChallengeByCheckRewardReq` (834)
-    handler exist, start a world NPC duel; the start screen shows both players, the duel table
+    handler exist and `GCGSettleNotify` has a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
     loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
-  - [ ] **In-game:** once the plugin is in the game binary and the game executors exist, leave a
-    running duel by relogging, then decline the prompt to go back; the client closes the prompt
-    and stays in the world.
+  - [ ] **In-game:** once the plugin is in the game binary, the game executors exist and
+    `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by relogging, then decline
+    the prompt to go back; the client closes the prompt and stays in the world, and a new duel
+    can be started.
   - [ ] **In-game:** once a `GCGStartChallengeByCheckRewardReq` handler exists, start one duel of
     each kind (world, character, boss); each loads dungeon 2162 at point 0 with the right table
     art.
-  - [ ] **In-game:** once the game executors exist, after a win pick exit on the settle screen;
-    the player leaves the duel table.
+  - [ ] **In-game:** once the game executors exist and `GCGSettleNotify` and
+    `GCGSettleOptionReq.option` have 7.2 numbers, after a win pick exit on the settle screen; the
+    player leaves the duel table.
 - `src/intent.rs`: `CreateDuel` (with the `DuelProfile`), `ForwardDuelInit`, `AskDuel`,
   `ForwardDuelOperation`, `GiveUpDuel`, `BackToDuel` (each with the verify code, executed by the
   game against multi) and `LeaveDungeon`.

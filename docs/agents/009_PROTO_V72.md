@@ -58,7 +58,8 @@ later milestones (each feature plan lists the commands it needs and fills them w
    `extra.proto`. It is correlated onto base by marker-stripped name exactly like v70 (008).
    The single-file export beside them is not an input (human): a cmd id only it holds stays
    unmapped and listed until it is recovered from the client (input 7), as `ChangeAvatarReq`'s
-   4204 was.
+   4204 was. The same holds for field numbers: ids and field numbers only the single-file export
+   holds are verified from the client before use (human, 11-21-2026).
 2. Ported `base/proto/`: curated names and shapes. Some 7.2 commands are missing.
 3. Ported `v70/proto/`: 7.0 numbers and cmd ids, and 27 masks. Numbers and cmd ids reshuffle every
    version, so only names and masks carry over.
@@ -1159,7 +1160,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `[sdk] pack_path` to `[resources] path`. Whether the dump-only field numbers may stay waits on
   the human (Inputs 1).
 - [11-21-2026] (12:26:53) `fix/proto-v72-gcg-home-ids`, from static analysis of the 7.2 client and
-  the 7.2 obfuscated dump; each mapping's evidence is in `overrides.json`, each with a golden test
+  the single-file export; each mapping's evidence is in `overrides.json`, each with a golden test
   seen failing first. Card game (074), confirmed: `GCGAskDuelRsp` 27205 and
   `GCGSettleOptionReq`/`Rsp` 27669 and 25780; likely: `GCGSettleNotify` 2722, `GCGAskDuelReq` 21866
   (28302 and 23793 are the other branches of its sender, picked by a flag not recovered),
@@ -1185,8 +1186,7 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   unmapped again with all their fields: no per-topic file of the dump holds either, only the
   single-file export, which is not an input (Inputs 1), and no client evidence was recorded for
   them. `GCGGameBriefData`'s `game_id` 7, `business_type` 9 and `platform_type` 14 come from the
-  single-file export too; they stay mapped, marked so in `overrides.json`, pending the same human
-  answer as the other dump-only field numbers. From the per-topic dump: `GCGDSChangeCardFaceRsp`
+  single-file export too; unmapped since by the human ruling now in Inputs 1 (13:30:42 entry). From the per-topic dump: `GCGDSChangeCardFaceRsp`
   625 `card_id` 12 (the one obfuscated name `GCGDSCardNumChangeNotify` and
   `GCGDSCardProficiencyNotify` share, base's `card_id` in both) and `face_type` 13 (by
   elimination), and `GCGDSChangeDeckNameRsp` 24095 `is_only_check` 5 (the class's only bool, the
@@ -1194,3 +1194,17 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   `GCGStartChallengeReq` check now expects `GCGStartChallengeByCheckRewardReq` (834, `level_type`
   8, `level_id` 9, `config_id` 13) first; base gives 834 no command, so it stays unmapped. Gap
   summary: 1267 of 1761 base commands have a 7.2 cmd id; 1136 base fields absent.
+- [11-21-2026] (13:30:42) Second review fixes on `fix/proto-v72-gcg-home-ids`, applying the
+  Inputs 1 ruling. No disassembly session was free, so nothing new was recovered from the client.
+  Unmapped: `GCGGameBriefData`'s `game_id` 7, `business_type` 9 and `platform_type` 14; the
+  replies `GCGDSChangeCardBackRsp` 22760, `GCGDSChangeFieldRsp` 4848 and
+  `GCGGrowthLevelTakeRewardRsp` 25925 and the notifies `GCGDSCardBackUnlockNotify` 8953 and
+  `GCGDSFieldUnlockNotify` 8809, all with their fields (no client handler or sender, only the
+  export's shared field names); and the fields `GCGAskDuelRsp.retcode` 6, `GCGInitFinishRsp.retcode`
+  10, `GCGBackToDuelReq.is_back` 10, `GCGBackToDuelRsp.retcode` 1, `GCGSettleOptionReq.option` 2,
+  `GCGSettleOptionRsp` `option` 9 and `retcode` 14, and `GCGGameBriefDataNotify` `gcg_brief_data`
+  15 and `is_new_game` 6, whose numbers only the export gave. Those commands keep their cmd ids
+  and go out empty. The other field numbers on this branch's commands are the export's too, under
+  a cmd id with a client handler or sender; their `overrides.json` entries now say so, and whether
+  they may stay is a question to the human. Golden tests adjusted, seen failing first. Gap
+  summary: 1262 of 1761 base commands have a 7.2 cmd id; 1142 base fields absent.

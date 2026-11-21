@@ -401,11 +401,13 @@ the give-up end reason and the settle follows as in step 9. Not built: the inten
 call site pushes it yet (the leave-dungeon hook is 032's).
 
 Relog mid-duel: `GcgActiveDuel` is saved, so on `PlayerPhase::Login` the burst includes
-`GCGGameBriefDataNotify { is_new_game: false }`. The client's `GCGBackToDuelReq` is answered as
-official `onGCGBackToDuelReq`: with no active duel, `GCG_BACK_DUEL_NO_GAME` (12130) at once; with
-`is_back` false, an empty `GCGBackToDuelRsp` (official also gives the duel up there, which waits
-on the `GiveUpDuel` call sites); otherwise it pushes `BackToDuel` and multi re-binds the seat
-(037). Multi's `GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt
+`GCGGameBriefDataNotify { is_new_game: false }`; on 7.2 the brief carries no game fields until
+they are recovered (009), so the notify goes out empty. The client's `GCGBackToDuelReq` is
+answered as official `onGCGBackToDuelReq`: with no active duel, `GCG_BACK_DUEL_NO_GAME` (12130)
+at once (no 7.2 retcode number yet); otherwise it pushes `BackToDuel` and multi re-binds the seat
+(037). Official answers `is_back` false with an empty reply and gives the duel up; not built,
+since 7.2's `is_back` number is not recovered, so every back is forwarded. Once it is, a decline
+also removes `GcgActiveDuel` and `GcgDuelLink`, or every later start fails with `InDuel`. Multi's `GCG_BACK_DUEL_NO_GAME` clears `GcgActiveDuel`; otherwise the link is rebuilt
 `Running` and `EnterDungeon` is pushed again (agent). Not built: official's 12129 inside the duel
 dungeon, and any `GCGBackToDuelRsp` after a forward, since multi's reply only updates the state.
 
@@ -508,7 +510,7 @@ Handled (`on_request` unless noted, so the response follows its notifies):
 | `GCGStartChallengeByCheckRewardReq` (not built, no base command; 7.2 834) | `GCGStartChallengeByCheckRewardRsp`; guide, break and quest levels start here |
 | `GCGStartChallengeReq`, `GCGTCInviteReq` (`on_notify`) | answered after multi, step 4 |
 | `GCGInitFinishReq` | `GCGInitFinishRsp` |
-| `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal or a declined back at once |
+| `GCGAskDuelReq`, `GCGBackToDuelReq` (`on_notify`) | multi's `GCGAskDuelRsp`, `GCGBackToDuelRsp`; a refusal at once |
 | `GCGOperationReq` (`on_notify`) | multi's packs, then multi's `GCGOperationRsp` |
 | `GCGSkillPreviewAskReq` (`on_notify`) | `GCGSkillPreviewAskRsp`; preview notify (076 stage 5) |
 | `GCGSettleOptionReq`, `GCGClientSettleReq` | matching `Rsp` |
@@ -619,7 +621,7 @@ Unit tests:
 - `face_types_follow_the_7_2_client_gold_1_and_platinum_2`
 - `asking_for_a_duel_outside_one_answers_fail`
 - `going_back_to_no_duel_answers_no_game`
-- `declining_to_go_back_answers_empty_and_only_is_back_forwards`
+- `going_back_forwards_without_reading_is_back`
 
 In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 
@@ -628,9 +630,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] **In-game:** edit a deck, save it, relog; the deck, its name, card back and field are as
   saved.
 - [ ] **In-game:** buy a card in the card shop; its count in the collection rises at once.
-- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` is handled, start a world NPC duel;
-  the start screen shows both players, the duel table loads, and a win shows the settle screen
-  with the challenge rewards in the bag afterwards.
+- [ ] **In-game:** once `GCGStartChallengeByCheckRewardReq` is handled and `GCGSettleNotify` has
+  a 7.2 command id, start a world NPC duel; the start screen shows both players, the duel table
+  loads, and a win shows the settle screen with the challenge rewards in the bag afterwards.
 - [ ] **In-game:** in the deck builder give a deck another card back and field, make another deck
   current and delete a third, then relog; every change is kept and the deleted deck's slot is
   empty.
@@ -640,8 +642,9 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   the chosen face, also after a relog.
 - [ ] **In-game:** use a platinum card face item, then relog; the collection lists the platinum
   face as unlocked for its card.
-- [ ] **In-game:** leave a running duel by relogging, then decline the prompt to go back; the
-  client closes the prompt and stays in the world.
+- [ ] **In-game:** once `GCGBackToDuelReq.is_back` has a 7.2 number, leave a running duel by
+  relogging, then decline the prompt to go back; the client closes the prompt and stays in the
+  world, and a new duel can be started.
 - [ ] **In-game:** after a win, open the challenge list; the level's challenges show as done and
   stay done after a relog.
 - [ ] **In-game:** in co-op in the tavern, invite the guest to a duel; the guest gets the prompt
@@ -792,3 +795,13 @@ None.
   `is_back` (three tests, seen failing first). `GCGStartChallengeByCheckRewardReq` (834) is the
   client's first start request and is not built, so NPC duels cannot start from a 7.2 client yet.
   Still not sent: `GCGOperationRsp`, and `GCGBackToDuelRsp` after a forwarded back.
+- [11-21-2026] (13:30:42) Second review fixes on `fix/proto-v72-gcg-home-ids`, after the human
+  ruling that ids and field numbers only the single-file export holds are verified from the
+  client first (009 Inputs 1). Unmapped on 7.2, so dropped there: `GCGDSChangeCardBackRsp`,
+  `GCGDSChangeFieldRsp`, `GCGGrowthLevelTakeRewardRsp`, `GCGDSCardBackUnlockNotify` and
+  `GCGDSFieldUnlockNotify`. Sent with no fields on 7.2: `GCGAskDuelRsp`, `GCGInitFinishRsp`,
+  `GCGBackToDuelRsp`, `GCGSettleOptionRsp` and `GCGGameBriefDataNotify`; `GCGBackToDuelReq` and
+  `GCGSettleOptionReq` arrive with no fields, so every settle option reads as none and is refused.
+  `on_back` no longer reads `is_back` and forwards every back with a duel (test seen failing
+  first); the decline, with its give-up and the removal of `GcgActiveDuel` and `GcgDuelLink`,
+  waits on the number. The settle and decline checks now name these prerequisites.
