@@ -991,12 +991,9 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   monsters, gadgets, items, transmit points and quest vars), and where point names resolve to
   positions (official `rewriteQuestScript` does it at load). Default until answered: `scripts.rs`
   and the game crate's startup reader are not built, and rollback keeps no rewind vars or position.
-- The 7.2 tribal chapter list (Progress 11-21): who adds its two messages to the protocol, after
-  their cmd ids are checked against the 7.2 client, and which rule sends `NOT_OPEN`, `LOCK` and
-  `UNLOCK`. Default until answered: not built. Once a sender exists, its `INDEX.md` entry carries
-  this check: `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`,
-  `quest finish 1500502`, `quest finish 1500503`, relog, open Quests, Story Quests, Tribal
-  Chronicles; chapter 2055 is listed and shows as finished.
+- The 7.2 tribal chapter list: which rule sends `NOT_OPEN` and `LOCK`, and what `start_time`
+  holds (079#tribal-chapter-states). The cmd ids and the `UNLOCK` (begun) and `FINISH` (ended)
+  rule are settled (Progress 11-21, 18:04:10); `tribal.rs` sends the list and carries the check.
 
 ## Progress
 
@@ -1315,3 +1312,5 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
     their rules are known (079#tribal-chapter-states).
   - Tests, seen failing first (the no-row case passes unbuilt): `tribal.rs`'s four, against a
     made-up chapter 9005 with row 1. The in-game check is on `tribal.rs`'s index entry.
+- [11-21-2026] (18:30:00) The tribal chapter Open question now keeps only `NOT_OPEN`, `LOCK` and
+  `start_time`; the `chapter.rs` check points at `tribal.rs`, which carries the Tribal Chronicles check.

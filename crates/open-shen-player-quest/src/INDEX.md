@@ -23,7 +23,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
   - [ ] **In-game:** blocked: no 7.2 screen that shows `ChapterStateNotify` is confirmed from the
-    client yet (Tribal Chronicles reads the tribal chapter list instead, 058 Open questions); once
+    client yet (Tribal Chronicles reads the tribal chapter list instead, see `tribal.rs`); once
     one is, `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest
     finish 1500502`, `quest finish 1500503`, relog and open it; chapter 2055 shows as ended.
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
