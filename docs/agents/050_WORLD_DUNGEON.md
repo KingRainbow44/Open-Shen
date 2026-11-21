@@ -910,6 +910,9 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   exists.
 - [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [ ] `INDEX.md` with the in-game items; full gate.
+- [ ] `settle.rs`: settle a `Created` instance too (official settles any unsettled instance), so a
+  script `CauseDungeonSuccess` or `CauseDungeonFail` before the first arrival takes effect; 053's
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled` flips with it.
 
 ## Open questions
 
@@ -1019,3 +1022,5 @@ None.
   plot-in-MP before `MP_IN_MP_MODE` for a guest; the game calls `on_disconnect` on every
   disconnect, so a zero reconnect grace still sends the disconnect reasons; a three-player test
   covers the normal member leave.
+- [11-21-2026] (03:58:52) Open task from 053's dungeon binding review: `settle` should accept a
+  `Created` instance, as official does for a script settle before the first arrival.

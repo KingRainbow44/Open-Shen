@@ -1579,6 +1579,9 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
 
 - An instance already settled answers 0 and changes nothing: official logs "dungeon is already
   finished" and still returns 0, and 050's `settle` ignores a second call past `Running`.
+- A call while the instance is still `Created` (before the first arrival) answers 0 and settles
+  nothing, since 050's `settle` takes only `Running`; official settles from any unsettled state
+  (agent, an open 050 task).
 - `GetDungeonId` is `Reference` (AstaPS only, never called by the 7.1-era scripts); its 0 outside
   a dungeon is AstaPS's (agent).
 - Not bound, each waiting on its provider (the "Unbuilt names by milestone" rows):
@@ -1606,10 +1609,13 @@ adds the core's and `open_shen_world_dungeon::PLUGIN`, and `init_world` pushes i
   `cause_dungeon_success_settles_a_running_instance_once` (a second call and a later fail answer
   0 and leave `Settled(Success)`, one `DungeonSettled`),
   `cause_dungeon_fail_settles_a_running_instance_as_a_script_fail`,
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`,
   `get_dungeon_id_reads_the_scenes_instance_and_0_elsewhere`.
+- The facade feature `script-world-dungeon` (022, in `all-scripts`) turns on the game's feature of
+  the same name, which registers this `PLUGIN` after `script-world-gadget` in `stock_plugins`
+  (030).
 - In-game, on `dungeon.rs`'s entry in the crate's `INDEX.md`: dungeon 1336's success on its boss
-  kill (group 220368001) and dungeon 1111's fail (group 220035005). Both wait on 022 and 030:
-  the facade feature `script-world-dungeon` and the game registering this `PLUGIN`.
+  kill (group 220368001) and dungeon 1111's fail (group 220035005).
 
 ### Staging
 
@@ -1774,7 +1780,7 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
   also prints the called names that are `Unrecovered` or not in the catalogue.
 - `open-shen-script-player-quest` `quest.rs`: `add_quest_progress_notifies_only_the_scene_owner`,
   `add_quest_progress_with_an_empty_key_returns_minus_one`.
-- `open-shen-script-world-dungeon` `dungeon.rs`: the four tests under "M7 dungeon bindings".
+- `open-shen-script-world-dungeon` `dungeon.rs`: the five tests under "M7 dungeon bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
@@ -1908,12 +1914,19 @@ unless a binding crate is named; they exercise 046 and 048 too):
 - [x] `open-shen-script-world-dungeon` skeleton (`PLUGIN`, its installer, `crates/INDEX.md`, the
   workspace dependency) and the M7 `CauseDungeonSuccess`, `CauseDungeonFail` and `GetDungeonId`,
   as designed under "M7 dungeon bindings"; tests first.
-- [ ] The `script-world-dungeon` facade feature in `all-scripts` (022) and the game registering
-  `open_shen_script_world_dungeon::PLUGIN` after world-dungeon's (030); until then 022's
-  `every_script_binding_crate_has_a_feature_needing_world_group_and_its_provider` fails and no
-  dungeon binding runs in the game.
-- [ ] The other M7 dungeon names, each once its provider lands (the M7 rows of "Unbuilt names by
-  milestone").
+- [x] The `script-world-dungeon` facade feature in `all-scripts` (022) and the game registering
+  `open_shen_script_world_dungeon::PLUGIN` after `script-world-gadget`'s (030).
+- [ ] `ActivateDungeonCheckPoint`, once 050 has a public scene-keyed activation of a way or slip
+  revive point with the way point notify.
+- [ ] `GetDungeonTransaction`, once 050 keeps official `DungeonScene::transaction_` on the
+  instance.
+- [ ] `GetDungeonTeamPlayerNum`, once 050 keeps the entry team uid set apart from
+  `DungeonScene.players`.
+- [ ] `EnterPersistentDungeon`, once 050's `EnterPlan` carries an arrival position and the seam
+  runs the player-side entry checks (032).
+- [ ] `GetOpeningDungeonListByRosterId`, once a crate holds the player-side dungeon roster read.
+- [ ] `TowerCountTimeStatus` and `TowerMirrorTeamSetUp`, once 050's tower runtime (`tower.rs`,
+  `TowerRun`) is built.
 - [x] Copy 040's eye-prop guard with the eye point bindings.
 - [x] `CreateGather`, `CreateMonsterByConfigIdByPosByBornType` (and `ByPos` through it, all
   monster creates as script spawns), `ResetGadgetStateByConfigId` on 048's `reset_state`,
@@ -2463,3 +2476,9 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `EnterPersistentDungeon`, `GetOpeningDungeonListByRosterId` and both tower calls stay stubs,
   each waiting on its provider (new M7 rows). The facade feature and the game's registration are
   outside this branch, so 022's binding crate feature test fails until they land.
+- [11-21-2026] (03:58:52) Review fixes on `feat/script-world-dungeon`: the facade feature
+  `script-world-dungeon` and the game's registration after `script-world-gadget` land here, so
+  022's binding crate feature test passes. A new test,
+  `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`, pins a call on a `Created`
+  instance answering 0 unsettled (agent; 050 gains the open task to settle `Created`). The
+  unbuilt M7 names are one open task each, naming the 050 change they wait on.
