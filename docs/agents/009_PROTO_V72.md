@@ -1122,3 +1122,30 @@ In-game checks, recorded in Open-Shen-Protocol's `v72/INDEX.md` on the `proto/` 
   matches of the 6.7 handlers of `PlayerApplyEnterMpResultNotify` and
   `PlayerMatchAgreedResultNotify`; 5538 stays the dump's `Rsp`. Golden test seen failing first.
   The hangout check is split into one item per request.
+- [11-21-2026] (09:15:00) `fix/proto-v72-recovered-ids`, from static analysis of the 7.2 client,
+  the 7.2 obfuscated dump and AstaPS; each mapping's evidence is in `overrides.json`, each with a
+  golden test seen failing first:
+  - `ShopGoods`: `buy_limit` 11, `single_limit` 1983 and `disable_type` 8 from the client's
+    sold-out check and buy count cap; `pre_goods_id_list` 14 is likely (a goods method walks it as
+    goods ids). Not recovered: `mcoin` and `scoin` (9 and 10, order unknown), `secondary_sheet_id`
+    and `discount_id` (among 263, 695, 1411, 1473 and 1739); the bool at 441, which makes the
+    client read bought as the limit, has no base field.
+  - `UgcNotify` is 27319, `is_ugc_feature_closed` at 8; the dump's `UgcNotify` label on 23209 is
+    wrong. `is_ugc_publish_ban`, `is_ugc_publish_feature_closed` and
+    `is_ugc_link_button_feature_closed` are among its bools 2, 6, 9, 12, 14 and 15, not recovered.
+  - Requests: `TakeInvestigationRewardReq` 9056 (`id` 3), `TakeInvestigationTargetRewardReq` 29063
+    (`quest_id` 15), `GetCityReputationInfoReq` 26100 (`city_id` 4), `GetCityHuntingOfferReq`
+    26957 (`city_id` 10), `InterruptGalleryReq` 29535 (`gallery_id` 13), `GetAllSceneGalleryInfoReq`
+    346, `GetBlossomBriefInfoListReq` 27168 (`city_id_list` 9), `OpenBlossomCircleCampGuideNotify`
+    26611 (`circle_camp_id_list` 4, `refresh_id` 14), `OfferingInteractReq` 8367 (`offering_id`
+    2), `PlayerOfferingReq` 148 (`offering_id` 3), `GetUgcReq` 24446 (all six fields, AstaPS's
+    numbers) and `SaveUgcRsp` 8131 (`ugc_guid` 11, `retcode` 6, `ugc_type` 12, `is_new_ugc` 8,
+    the last likely).
+  - Corrections: `UgcMusicBriefInfo.ugc_guid` is 5 and `import_from_ugc_guid` 8 (the dump swaps
+    their labels); `GetUgcRsp.ugc_guid` is 8, which the dump labels `import_from_ugc_guid`.
+  - Base gaps, base left unedited: `LanV5CardBriefInfo` 5 is `ugc_guid`, which base lacks, so v72
+    still maps `import_from_ugc_guid` there; `SaveUgcRsp`'s brief infos (music 15, card 13) and
+    its rename enum at 4; `InterruptGalleryReq`'s bool at 9.
+  - Regenerating also reorders fields of `cmd_dungeon`, `cmd_fight` and `cmd_item` with no number
+    change; left out of the commits. Gap summary: 1238 of 1738 base commands have a 7.2 cmd id;
+    1137 base fields absent.

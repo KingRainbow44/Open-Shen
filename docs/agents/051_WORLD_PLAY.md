@@ -514,7 +514,7 @@ player's current scene.
 ## Packets
 
 Handled: `InterruptGalleryReq`, `GetAllSceneGalleryInfoReq` (the running galleries of the
-player's scene that hold the player), both on base messages since 7.2 has no ids for them.
+player's scene that hold the player); 7.2 sends them on 29535 and 346 (009).
 `BackRebornGalleryReq` has no command id; `MultistagePlayFinishStageReq` and the kinds' own
 requests come with their tasks.
 
@@ -676,3 +676,6 @@ None.
   quit-mp stop recorded as not built.
 - [11-21-2026] (08:31:02) Orchestrator fixes after review round 2: `start_home` refuses a
   non-home kind, a missing row answers `FAIL`, and the seal despawn order is recorded.
+- [11-21-2026] (09:15:00) The 7.2 numbering now maps `InterruptGalleryReq` (29535, `gallery_id`
+  at 13) and `GetAllSceneGalleryInfoReq` (346), so both handlers answer a 7.2 client (009); the
+  request's bool at 9 has no base field.

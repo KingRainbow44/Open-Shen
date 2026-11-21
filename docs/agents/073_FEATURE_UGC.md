@@ -91,11 +91,11 @@ its response need one. Today that is `GetUgcReq`, `SaveUgcReq`, `UgcDungeonOpSta
 `UgcDungeonOpStarredRoomReq`, `UgcDungeonCandidateTeamCreateReq` and
 `UgcPlayerBuyItemInShopReq`, so the crate answers those six. Every other request in the table
 (all of `cmd_custom_dungeon.proto`, so no `custom.rs` yet) waits on task 4: a base `command`
-for it and its response. Of the six, the 7.2 numbering only maps `SaveUgcReq`, and not its
-response, so none answers a 7.2 client yet. The 7.2 numbering maps no `UgcNotify` field either,
-so the 7.2 client gets an empty notify and reads every flag false: publishing and share links
-stay open, and the `is_ugc_feature_closed` fallback reaches it only once those field numbers are
-recovered from the 7.2 client (protocol repository, v72 overrides).
+for it and its response. Of the six, the 7.2 numbering maps `GetUgcReq` (24446) and `SaveUgcReq`
+with both responses (`GetUgcRsp` 4052, `SaveUgcRsp` 8131), so those two answer a 7.2 client; the
+other four do not yet. Of `UgcNotify` (27319) it maps only `is_ugc_feature_closed` (8), so the
+7.2 client reads publishing and share links as open until those flags are recovered from the 7.2
+client (protocol repository, v72 overrides); the `is_ugc_feature_closed` fallback reaches it.
 
 | Request | Echoed |
 |---|---|
@@ -161,7 +161,7 @@ In-game checks, recorded on `src/lib.rs` in the crate's `INDEX.md`:
   message, never hangs; note in this plan which requests the client sent (server log at `debug!`).
   A menu that hangs switches the login `UgcNotify` to `is_ugc_feature_closed: true`; repeat the
   check and see the entry hidden. Runnable once the 7.2 numbering maps the editor's requests and
-  responses; the fallback also waits on `UgcNotify`'s 7.2 field numbers.
+  responses.
 
 ## References
 
@@ -207,3 +207,7 @@ None.
 - [11-21-2026] (08:06:33) Review fixes: noted that the 7.2 numbering maps no `UgcNotify`
   field, said what each in-game check waits on, worded the `RANK_UGC` slot as 031 counts it (63rd
   component), and brought "Depends on" and "Packets" in line with the six answered requests.
+- [11-21-2026] (09:15:00) The 7.2 numbering now maps `GetUgcReq` 24446, `SaveUgcRsp` 8131 and
+  `GetUgcRsp.ugc_guid` 8, and `UgcNotify` moved to 27319 with `is_ugc_feature_closed` at 8 (009);
+  its other three flags, `SaveUgcRsp`'s brief infos and `LanV5CardBriefInfo.ugc_guid` (5, which
+  base lacks) are still unmapped.
