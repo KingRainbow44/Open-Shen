@@ -99,7 +99,7 @@ pub fn kill_monsters(
     killed
 }
 
-/// The fill official GM `ENERGY INFINITE ON` runs, without keeping it full.
+/// Official `ENERGY INFINITE ON`'s fill, given to the whole field team and not kept full.
 pub(super) fn energy(
     world: &mut World,
     player: Entity,
