@@ -118,7 +118,10 @@ pub fn stock() -> Vec<CommandSpec> {
             summary: "which main quests the gate blocks, with this game's failed execs",
             node: Some("command.questreport"),
             target: TargetRule::None,
-            kind: SpecKind::Local(quest_report_line),
+            kind: SpecKind::Local {
+                check: check_report_args,
+                exec: quest_report_line,
+            },
         },
         CommandSpec {
             name: "heal",
@@ -437,8 +440,7 @@ struct ReportArgs {
 }
 
 /// `--live` is required: the offline report is the game binary's `quest-report` subcommand.
-fn report_args(args: &[String]) -> Result<ReportArgs, ArgError> {
-    let mut reader = ArgReader::new(args);
+fn report_args(reader: &mut ArgReader<'_>) -> Result<ReportArgs, ArgError> {
     let (live, json, main) = (
         reader.flag("live"),
         reader.flag("json"),
@@ -452,14 +454,20 @@ fn report_args(args: &[String]) -> Result<ReportArgs, ArgError> {
         true => Some(MainQuestId(reader.u32("main_id")?)),
         false => None,
     };
-    reader.finish()?;
 
     Ok(ReportArgs { json, main })
 }
 
+fn check_report_args(reader: &mut ArgReader<'_>) -> Result<(), ArgError> {
+    report_args(reader).map(drop)
+}
+
+/// `run_line` already ran `check_report_args` on these words.
 fn quest_report_line(env: &RuntimeEnv, args: &[String]) -> Result<Vec<String>, String> {
-    let args = report_args(args).map_err(|error| error.to_string())?;
-    quest_report(env, args.json, args.main)
+    let mut reader = ArgReader::new(args);
+    let parsed = report_args(&mut reader).and_then(|parsed| reader.finish().map(|()| parsed));
+    let parsed = parsed.map_err(|error| error.to_string())?;
+    quest_report(env, parsed.json, parsed.main)
 }
 
 /// This process's view: each game counts its own failed execs.
@@ -869,7 +877,9 @@ mod tests {
     fn quest_report_without_live_is_refused() {
         let args = |words: &[&str]| {
             let words: Vec<String> = words.iter().map(|&word| word.to_owned()).collect();
-            report_args(&words)
+            let mut reader = ArgReader::new(&words);
+            let parsed = report_args(&mut reader)?;
+            reader.finish().map(|()| parsed)
         };
         let shown = |json, main: Option<u32>| {
             Ok(ReportArgs {

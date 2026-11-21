@@ -55,7 +55,7 @@ pub enum SpecKind {
     /// A builder command: args travel raw as `AdminOp::Custom` and run on the target's world.
     Custom(CustomExec),
     /// Runs on the game process that read the line, with no target: quest-report.
-    Local(LocalExec),
+    Local { check: LocalCheck, exec: LocalExec },
     /// Answered by the frontend itself.
     Builtin(Builtin),
     /// An account call the frontend makes through the router, the caller's own set as `held`.
@@ -65,6 +65,9 @@ pub enum SpecKind {
 pub type OpParser = fn(&mut ArgReader<'_>, &Names<'_>) -> Result<AdminOp, ArgError>;
 
 pub type CustomExec = fn(&mut World, Entity, &[String]) -> Result<Vec<String>, String>;
+
+/// Runs in `run_line`, so a bad line answers with its usage and leaves no audit row.
+pub type LocalCheck = fn(&mut ArgReader<'_>) -> Result<(), ArgError>;
 
 pub type LocalExec = fn(&RuntimeEnv, &[String]) -> Result<Vec<String>, String>;
 

@@ -9,8 +9,8 @@ use open_shen_types::{PermissionNode, PermissionSet, Uid};
 use super::args::{ArgError, ArgReader, Names, tokenize};
 use super::remote::RemoteCommands;
 use super::{
-    AccountCall, AccountParser, Builtin, CommandRegistry, CommandSpec, LocalExec, OpParser,
-    SpecKind, TargetRule, registry,
+    AccountCall, Builtin, CommandRegistry, CommandSpec, LocalExec, OpParser, SpecKind, TargetRule,
+    registry,
 };
 
 pub struct LineInput<'a> {
@@ -112,20 +112,23 @@ pub fn run_line(registry: &CommandRegistry, input: LineInput<'_>) -> LineResult 
         },
         Found::Local(CommandSpec {
             name,
-            kind: SpecKind::Local(exec),
+            kind: SpecKind::Local { check, exec },
             ..
         }) => {
-            return LineResult::Local {
-                command: name,
-                exec: *exec,
-                args: line.args,
+            return match read_all(&line.args, *check) {
+                Ok(()) => LineResult::Local {
+                    command: name,
+                    exec: *exec,
+                    args: line.args,
+                },
+                Err(error) => invalid(error, usage),
             };
         }
         Found::Local(CommandSpec {
             kind: SpecKind::Account(parser),
             ..
         }) => {
-            return match account(*parser, &line.args) {
+            return match read_all(&line.args, *parser) {
                 Ok(call) => LineResult::Account(call),
                 Err(error) => invalid(error, usage),
             };
@@ -276,11 +279,14 @@ fn parse(parser: OpParser, args: &[String], names: &Names<'_>) -> Result<AdminOp
     Ok(op)
 }
 
-fn account(parser: AccountParser, args: &[String]) -> Result<AccountCall, ArgError> {
+fn read_all<T>(
+    args: &[String],
+    read: impl FnOnce(&mut ArgReader<'_>) -> Result<T, ArgError>,
+) -> Result<T, ArgError> {
     let mut reader = ArgReader::new(args);
-    let call = parser(&mut reader)?;
+    let value = read(&mut reader)?;
     reader.finish()?;
-    Ok(call)
+    Ok(value)
 }
 
 /// The canonical name, never the typed token: node and the target game match names only.
@@ -628,6 +634,23 @@ mod tests {
         };
         assert_eq!(command, "quest-report");
         assert_eq!(args, ["--live", "--json"]);
+    }
+
+    #[test]
+    fn a_local_command_with_bad_arguments_answers_its_usage_before_it_runs() {
+        let usage = Some("quest-report --live [--json] [--main <id>]");
+        for (line, error) in [
+            ("quest-report", "missing --live"),
+            ("quest-report --live --main", "missing main_id"),
+            ("quest-report --live --verbose", "unexpected --verbose"),
+        ] {
+            let error = error.to_owned();
+            assert_eq!(
+                as_console(line),
+                LineResult::Invalid { error, usage },
+                "{line}"
+            );
+        }
     }
 
     #[test]
