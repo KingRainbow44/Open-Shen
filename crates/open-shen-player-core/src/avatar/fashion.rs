@@ -43,7 +43,7 @@ pub fn unlock_costume(world: &mut World, player: Entity, costume: CostumeId) -> 
     true
 }
 
-/// Official `tryAddDefaultUnlockCostume` on every login, each new one through `addCostume`.
+/// Official `tryAddDefaultUnlockCostume`; fresh logins drop the notify, the burst lists them.
 pub(super) fn unlock_default_costumes(world: &mut World, player: Entity) {
     let data = world.resource::<GameData>().0.clone();
     for row in data.avatar().costumes.iter() {
