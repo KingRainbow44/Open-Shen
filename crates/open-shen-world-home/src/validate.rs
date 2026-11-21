@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use open_shen_resources::HomeTables;
-use open_shen_types::{AvatarId, ItemId, Retcode, SceneId};
+use open_shen_resources::{HomeTables, SceneTables};
+use open_shen_types::{AvatarId, ItemId, Retcode, SceneId, SceneType};
 
 use crate::arrangement::{BlockArrangement, Furniture, SceneArrangement};
 use crate::error::ArrangementError;
@@ -13,6 +13,8 @@ const DOOR: &str = "Door";
 const STAIR: &str = "Stair";
 /// Official `checkFurnitureItemCount` never asks the bag for these special furniture types.
 const NOT_OWNED: [&str; 3] = ["NPC", "FurnitureSuite", "Paimon"];
+/// Official `checkArrangeLimit` refuses these special furniture types outright.
+const NOT_ARRANGED: [&str; 2] = ["Fish", "CustomNodeFurnitrue"];
 
 /// What the owner's player side knows, passed in by the seam's transaction.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -29,6 +31,7 @@ pub struct ArrangementFacts {
 
 pub fn validate(
     tables: &HomeTables,
+    scenes: &SceneTables,
     module: &ModuleState,
     current: &SceneArrangement,
     proposed: &SceneArrangement,
@@ -38,13 +41,13 @@ pub fn validate(
     check_blocks(current, proposed)?;
     check_persistent(tables, current, proposed)?;
     check_doors(tables, proposed)?;
-    check_main_house(module, proposed)?;
+    check_main_house(tables, scenes, module, proposed)?;
     check_ids(tables, proposed)?;
     check_guids(tables, proposed)?;
     check_counts(tables, module, current, proposed, facts)?;
     check_suites(proposed, facts)?;
     check_npcs(tables, module, proposed, facts)?;
-    check_animals(tables, proposed)?;
+    check_placed(tables, proposed)?;
     check_load(tables, proposed)
 }
 
@@ -55,18 +58,30 @@ pub fn furniture_needed(
     current: &SceneArrangement,
     proposed: &SceneArrangement,
 ) -> BTreeMap<ItemId, u32> {
+    let mut counts = live_counts(module, current, proposed);
+    counts.retain(|id, _| !is_special(tables, *id, &NOT_OWNED));
+    counts
+}
+
+/// Every piece of the unlocked blocks of `proposed` and of the module's other live scene.
+fn live_counts(
+    module: &ModuleState,
+    current: &SceneArrangement,
+    proposed: &SceneArrangement,
+) -> BTreeMap<ItemId, u32> {
     let mut counts = BTreeMap::new();
     count_unlocked_pieces(proposed, current, &mut counts);
     if let Some(other) = other_live_scene(module, proposed.scene_id) {
         count_unlocked_pieces(other, other, &mut counts);
     }
-    counts.retain(|id, _| {
-        tables
-            .furniture
-            .get(*id)
-            .is_none_or(|row| !NOT_OWNED.contains(&row.special_furniture_type.as_str()))
-    });
     counts
+}
+
+fn is_special(tables: &HomeTables, id: ItemId, types: &[&str]) -> bool {
+    tables
+        .furniture
+        .get(id)
+        .is_some_and(|row| types.contains(&row.special_furniture_type.as_str()))
 }
 
 /// Official `getBlockLoadCost`: `cost + discountCost * (n - 1)` per furniture id of the block.
@@ -178,16 +193,29 @@ fn check_doors(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), A
     }
 }
 
-/// The exterior needs a main house and a room may not have one (official -1).
+/// The exterior needs a main house that opens a home room; a room may not have one (official -1).
 fn check_main_house(
+    tables: &HomeTables,
+    scenes: &SceneTables,
     module: &ModuleState,
     proposed: &SceneArrangement,
 ) -> Result<(), ArrangementError> {
     match (proposed.scene_id == module.exterior, proposed.main_house) {
         (true, None) => Err(ArrangementError::scene(Retcode::HOME_SAVE_NO_MAIN_HOUSE)),
+        (true, Some(house)) if !opens_home_room(tables, scenes, house.furniture_id) => {
+            Err(ArrangementError::scene(Retcode::FAIL))
+        }
         (false, Some(_)) => Err(ArrangementError::scene(Retcode::FAIL)),
         _ => Ok(()),
     }
+}
+
+fn opens_home_room(tables: &HomeTables, scenes: &SceneTables, house: ItemId) -> bool {
+    tables
+        .furniture
+        .get(house)
+        .and_then(|row| scenes.scenes.get(row.room_scene_id))
+        .is_some_and(|room| room.scene_type == SceneType::HomeRoom)
 }
 
 fn check_ids(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
@@ -283,16 +311,29 @@ fn check_counts(
         }
     }
 
-    let enough = furniture_needed(tables, module, current, proposed)
-        .iter()
-        .all(|(id, count)| facts.owned_furniture.get(id).copied().unwrap_or(0) >= *count);
-    if enough {
-        Ok(())
-    } else {
-        Err(ArrangementError::scene(
-            Retcode::HOME_FURNITURE_COUNT_NOT_ENOUGH,
-        ))
+    // Official runs `checkArrangeLimit` then `checkFurnitureItemCount` id by id.
+    for (id, count) in live_counts(module, current, proposed) {
+        if is_special(tables, id, &NOT_ARRANGED) {
+            return Err(ArrangementError::scene(
+                Retcode::HOME_FURNITURE_CANNOT_ARRANGE,
+            ));
+        }
+
+        let limit = tables.furniture.get(id).map_or(0, |row| row.arrange_limit);
+        if limit != 0 && count > limit {
+            return Err(ArrangementError::scene(
+                Retcode::HOME_FURNITURE_ARRANGE_LIMIT,
+            ));
+        }
+
+        let owned = facts.owned_furniture.get(&id).copied().unwrap_or(0);
+        if !is_special(tables, id, &NOT_OWNED) && owned < count {
+            return Err(ArrangementError::scene(
+                Retcode::HOME_FURNITURE_COUNT_NOT_ENOUGH,
+            ));
+        }
     }
+    Ok(())
 }
 
 fn check_suites(
@@ -360,22 +401,37 @@ fn check_npcs(
     Ok(())
 }
 
-/// Official: each animal has a row, and its block deploys one piece of its furniture per animal.
-fn check_animals(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
+/// Official, block by block: each animal and companion has a row and a piece of its own.
+fn check_placed(tables: &HomeTables, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
     for (id, block) in &proposed.blocks {
+        let mut pieces: BTreeMap<ItemId, usize> = BTreeMap::new();
+        for piece in block.persistent.iter().chain(&block.deployed) {
+            *pieces.entry(piece.furniture_id).or_default() += 1;
+        }
+        let pieces_of = |furniture| pieces.get(&furniture).copied().unwrap_or(0);
+
         let mut animals: BTreeMap<ItemId, usize> = BTreeMap::new();
         for animal in &block.animals {
             *animals.entry(animal.furniture_id).or_default() += 1;
         }
         for (furniture, count) in animals {
-            let deployed = block
-                .deployed
-                .iter()
-                .filter(|piece| piece.furniture_id == furniture)
-                .count();
-            if tables.animals.get(furniture).is_none() || deployed != count {
+            if tables.animals.get(furniture).is_none() || pieces_of(furniture) != count {
                 return Err(ArrangementError::block(
                     Retcode::HOME_INVALID_ARRANGE_ANIMAL_PARAM,
+                    *id,
+                ));
+            }
+        }
+
+        let mut avatars: BTreeMap<AvatarId, usize> = BTreeMap::new();
+        for npc in &block.npcs {
+            *avatars.entry(npc.avatar_id).or_default() += 1;
+        }
+        for (avatar, count) in avatars {
+            let furniture = tables.npcs.get(avatar).map(|row| row.furniture_id);
+            if furniture.is_none_or(|furniture| pieces_of(furniture) != count) {
+                return Err(ArrangementError::block(
+                    Retcode::HOME_INVALID_ARRANGE_NPC_PARAM,
                     *id,
                 ));
             }
@@ -405,12 +461,14 @@ mod tests {
     use super::*;
     use crate::arrangement::{Furniture, PlacedAnimal, PlacedField, PlacedNpc, Pose};
     use crate::testing::{
-        CAT, CHAIR, COMPANION, COMPANION_FURNITURE, DOOR, EXTERIOR, FIELD, FLOOR, MAIN_HOUSE,
-        OTHER_ROOM, ROOM, SECOND_COMPANION, STAIR, TABLE, WALL, piece, tables,
+        CAT, CHAIR, COMPANION, COMPANION_FURNITURE, CUSTOM_NODE, DOOR, EXTERIOR, FIELD, FISH,
+        FLOOR, MAIN_HOUSE, OTHER_HOUSE, OTHER_ROOM, ROOM, SECOND_COMPANION, STAIR, TABLE, WALL,
+        piece, scene_tables, tables,
     };
 
     struct Case {
         tables: HomeTables,
+        scenes: SceneTables,
         module: ModuleState,
         facts: ArrangementFacts,
     }
@@ -442,6 +500,7 @@ mod tests {
             };
             Self {
                 tables,
+                scenes: scene_tables(),
                 module,
                 facts,
             }
@@ -453,7 +512,14 @@ mod tests {
 
         fn check(&self, proposed: &SceneArrangement) -> Result<(), ArrangementError> {
             let current = &self.module.scenes[&proposed.scene_id];
-            validate(&self.tables, &self.module, current, proposed, &self.facts)
+            validate(
+                &self.tables,
+                &self.scenes,
+                &self.module,
+                current,
+                proposed,
+                &self.facts,
+            )
         }
 
         fn code(&self, proposed: &SceneArrangement) -> Retcode {
@@ -501,7 +567,14 @@ mod tests {
         let mut proposed = case.scene(EXTERIOR);
         proposed.scene_id = SceneId(2202);
 
-        let result = validate(&case.tables, &case.module, current, &proposed, &case.facts);
+        let result = validate(
+            &case.tables,
+            &case.scenes,
+            &case.module,
+            current,
+            &proposed,
+            &case.facts,
+        );
 
         assert_eq!(result.unwrap_err().code, Retcode::HOME_CLIENT_PARAM_INVALID);
     }
@@ -595,6 +668,29 @@ mod tests {
         proposed.main_house = Some(piece(MAIN_HOUSE, 60));
 
         assert_eq!(case.code(&proposed), Retcode::FAIL);
+    }
+
+    #[test]
+    fn a_main_house_that_opens_no_home_room_is_refused() {
+        let mut case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        deploy(&mut proposed, 1, vec![piece(TABLE, 50)]);
+        proposed.main_house = Some(piece(TABLE, 50));
+
+        assert_eq!(case.code(&proposed), Retcode::FAIL);
+        case.scenes = SceneTables::default();
+        assert_eq!(case.code(&case.scene(EXTERIOR)), Retcode::FAIL);
+    }
+
+    #[test]
+    fn another_house_piece_may_become_the_main_house() {
+        let mut case = Case::new();
+        case.facts.owned_furniture.insert(OTHER_HOUSE, 1);
+        let mut proposed = case.scene(EXTERIOR);
+        deploy(&mut proposed, 1, vec![piece(OTHER_HOUSE, 50)]);
+        proposed.main_house = Some(piece(OTHER_HOUSE, 50));
+
+        assert_eq!(case.check(&proposed), Ok(()));
     }
 
     #[test]
@@ -748,6 +844,45 @@ mod tests {
     }
 
     #[test]
+    fn more_copies_than_the_arrange_limit_across_the_live_scenes_are_refused() {
+        let mut case = Case::new();
+        case.facts.owned_furniture.insert(CHAIR, 3);
+        let room = case.module.scenes.get_mut(&ROOM).unwrap();
+        deploy(room, 1, vec![piece(CHAIR, 40)]);
+        let mut proposed = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut proposed, vec![piece(CHAIR, 50)]);
+
+        assert_eq!(case.check(&proposed), Ok(()));
+        deploy_beside_the_house(&mut proposed, vec![piece(CHAIR, 51)]);
+        assert_eq!(case.code(&proposed), Retcode::HOME_FURNITURE_ARRANGE_LIMIT);
+    }
+
+    #[test]
+    fn the_arrange_limit_is_checked_before_ownership() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        let chairs = (50..53).map(|guid| piece(CHAIR, guid)).collect();
+        deploy_beside_the_house(&mut proposed, chairs);
+
+        assert_eq!(case.code(&proposed), Retcode::HOME_FURNITURE_ARRANGE_LIMIT);
+    }
+
+    #[test]
+    fn fish_and_custom_node_pieces_cannot_be_arranged() {
+        let mut case = Case::new();
+        case.facts
+            .owned_furniture
+            .extend([(FISH, 1), (CUSTOM_NODE, 1)]);
+        let mut fish = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut fish, vec![piece(FISH, 50)]);
+        let mut node = case.scene(EXTERIOR);
+        deploy_beside_the_house(&mut node, vec![piece(CUSTOM_NODE, 50)]);
+
+        assert_eq!(case.code(&fish), Retcode::HOME_FURNITURE_CANNOT_ARRANGE);
+        assert_eq!(case.code(&node), Retcode::HOME_FURNITURE_CANNOT_ARRANGE);
+    }
+
+    #[test]
     fn a_locked_suite_is_refused() {
         let mut case = Case::new();
         case.facts.unlocked_suites.clear();
@@ -810,9 +945,28 @@ mod tests {
         room.blocks.get_mut(&1).unwrap().npcs = vec![npc(SECOND_COMPANION)];
         let mut proposed = case.scene(EXTERIOR);
         proposed.blocks.get_mut(&1).unwrap().npcs = vec![npc(COMPANION)];
+        deploy_beside_the_house(&mut proposed, vec![piece(COMPANION_FURNITURE, 50)]);
 
         assert_eq!(case.code(&proposed), Retcode::FAIL);
         case.facts.home_level = 2;
+        assert_eq!(case.check(&proposed), Ok(()));
+    }
+
+    #[test]
+    fn a_companion_needs_its_furniture_in_its_own_block() {
+        let case = Case::new();
+        let mut proposed = case.scene(EXTERIOR);
+        proposed.blocks.get_mut(&1).unwrap().npcs = vec![npc(COMPANION)];
+        let missing = proposed.clone();
+        let mut elsewhere = proposed.clone();
+        deploy(&mut elsewhere, 2, vec![piece(COMPANION_FURNITURE, 50)]);
+        deploy_beside_the_house(&mut proposed, vec![piece(COMPANION_FURNITURE, 50)]);
+
+        assert_eq!(case.code(&missing), Retcode::HOME_INVALID_ARRANGE_NPC_PARAM);
+        assert_eq!(
+            case.code(&elsewhere),
+            Retcode::HOME_INVALID_ARRANGE_NPC_PARAM
+        );
         assert_eq!(case.check(&proposed), Ok(()));
     }
 

@@ -113,7 +113,8 @@ pub fn check_update(
         .scenes
         .get(&proposed.scene_id)
         .ok_or(Retcode::HOME_CLIENT_PARAM_INVALID)?;
-    validate(data.home(), module, current, proposed, facts).map_err(|error| error.code)
+    validate(data.home(), data.scene(), module, current, proposed, facts)
+        .map_err(|error| error.code)
 }
 
 /// Leaves edit mode without a request, as the owner leaving does.
@@ -150,12 +151,16 @@ fn within(since: Option<UnixMillis>, now: UnixMillis, cooldown: Duration) -> boo
 mod tests {
     use super::*;
     use crate::module::choose_first_module;
-    use crate::testing::{EXTERIOR, GUEST, OWNER, const_values, world};
+    use crate::testing::{EXTERIOR, GUEST, OWNER, const_values, pack, scene_tables, world};
 
+    /// Scene rows only after the module is chosen, so `world()` still spawns no scene.
     fn edit_world() -> World {
         let mut world = world();
         choose_first_module(&mut world, 1).unwrap();
         spawn_player(&mut world, OWNER).unwrap();
+        let mut pack = pack();
+        pack.set_scene(scene_tables());
+        world.insert_resource(GameData(std::sync::Arc::new(pack)));
         world
     }
 

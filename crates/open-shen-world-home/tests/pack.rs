@@ -10,7 +10,7 @@ fn real_pack() -> Option<ResourcePack> {
         return None;
     };
     let config = ResourcesConfig { path: path.into() };
-    Some(ResourcePack::load(&config, &[Area::Home]).unwrap())
+    Some(ResourcePack::load(&config, &[Area::Home, Area::Scene]).unwrap())
 }
 
 #[test]
@@ -39,6 +39,10 @@ fn the_home_tables_match_the_7_2_data() {
     assert_eq!(home.default_saves.len(), 14);
     let frame = home.furniture.get(ItemId(364501)).unwrap();
     assert_eq!(frame.special_furniture_type, "CoopPictureFrame");
+    let house = home.furniture.get(ItemId(375101)).unwrap();
+    assert_eq!(house.room_scene_id, SceneId(2201));
+    let limited = home.furniture.iter().filter(|row| row.arrange_limit > 0);
+    assert_eq!(limited.count(), 60);
 }
 
 #[test]
@@ -66,7 +70,7 @@ fn every_default_arrangement_passes_validation() {
             ..ArrangementFacts::default()
         };
         for scene in module.scenes.values() {
-            let result = validate(home, module, scene, scene, &facts);
+            let result = validate(home, data.scene(), module, scene, scene, &facts);
             let at = (module.module_id, scene.scene_id);
             assert_eq!(result, Ok(()), "{at:?}");
         }

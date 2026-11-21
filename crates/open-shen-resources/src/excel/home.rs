@@ -101,6 +101,11 @@ pub struct HomeFurnitureRow {
     pub surface_type: String,
     /// `"CoopPictureFrame"`, `"FarmField"` and the rest; empty on most rows.
     pub special_furniture_type: String,
+    /// The interior a main house piece opens; 0 on every other row.
+    #[serde(rename = "roomSceneID")]
+    pub room_scene_id: SceneId,
+    /// Copies the module's two live scenes may hold; 0 is no limit.
+    pub arrange_limit: u32,
 }
 
 impl Row for HomeFurnitureRow {
@@ -465,6 +470,19 @@ mod tests {
         assert_eq!(rows[0].djinn_gadget_id, GadgetId(77015001));
         assert_eq!(rows[0].outdoor_unlock_block_count, 1);
         assert_eq!((rows[1].level, rows[1].exp), (10, 0));
+    }
+
+    #[test]
+    fn a_furniture_row_reads_its_room_scene_and_arrange_limit() {
+        let rows: Vec<HomeFurnitureRow> = serde_json::from_str(
+            r#"[{"id": 375101, "roomSceneID": 2201, "specialFurnitureType": "Apartment"},
+                {"arrangeLimit": 1, "id": 360904}]"#,
+        )
+        .unwrap();
+
+        assert_eq!(rows[0].room_scene_id, SceneId(2201));
+        assert_eq!(rows[0].arrange_limit, 0);
+        assert_eq!(rows[1].arrange_limit, 1);
     }
 
     #[test]

@@ -29,15 +29,20 @@ pub(crate) const EXTERIOR: SceneId = SceneId(2001);
 pub(crate) const ROOM: SceneId = SceneId(2201);
 pub(crate) const OTHER_ROOM: SceneId = SceneId(2202);
 pub(crate) const SECOND_EXTERIOR: SceneId = SceneId(2002);
+/// Opens `ROOM`.
 pub(crate) const MAIN_HOUSE: ItemId = ItemId(3750102);
+/// Opens `OTHER_ROOM`.
+pub(crate) const OTHER_HOUSE: ItemId = ItemId(375103);
 pub(crate) const FLOOR: ItemId = ItemId(360102);
 pub(crate) const WALL: ItemId = ItemId(360202);
 pub(crate) const DOOR: ItemId = ItemId(364302);
 pub(crate) const STAIR: ItemId = ItemId(364402);
 /// Comfort 100, cost 500, discount cost 300.
 pub(crate) const TABLE: ItemId = ItemId(370101);
-/// Comfort 200, cost 400, discount cost 400.
+/// Comfort 200, cost 400, discount cost 400, arrange limit 2.
 pub(crate) const CHAIR: ItemId = ItemId(370102);
+pub(crate) const FISH: ItemId = ItemId(371101);
+pub(crate) const CUSTOM_NODE: ItemId = ItemId(371201);
 pub(crate) const CAT: ItemId = ItemId(369101);
 pub(crate) const FIELD: ItemId = ItemId(372501);
 pub(crate) const FRAME: ItemId = ItemId(373001);
@@ -90,7 +95,7 @@ fn furniture_row(
         cost,
         discount_cost: discount,
         surface_type: surface.to_owned(),
-        special_furniture_type: String::new(),
+        ..HomeFurnitureRow::default()
     }
 }
 
@@ -223,8 +228,26 @@ pub(crate) fn tables() -> HomeTables {
                 furniture_row(DOOR, 50, 0, 0, "Door"),
                 furniture_row(STAIR, 60, 0, 0, "Stair"),
                 furniture_row(TABLE, 100, 500, 300, ""),
-                furniture_row(CHAIR, 200, 400, 400, ""),
-                furniture_row(MAIN_HOUSE, 0, 0, 0, "Apartment"),
+                HomeFurnitureRow {
+                    arrange_limit: 2,
+                    ..furniture_row(CHAIR, 200, 400, 400, "")
+                },
+                HomeFurnitureRow {
+                    room_scene_id: ROOM,
+                    ..furniture_row(MAIN_HOUSE, 0, 0, 0, "Apartment")
+                },
+                HomeFurnitureRow {
+                    room_scene_id: OTHER_ROOM,
+                    ..furniture_row(OTHER_HOUSE, 0, 0, 0, "Apartment")
+                },
+                HomeFurnitureRow {
+                    special_furniture_type: "Fish".to_owned(),
+                    ..furniture_row(FISH, 0, 0, 0, "")
+                },
+                HomeFurnitureRow {
+                    special_furniture_type: "CustomNodeFurnitrue".to_owned(),
+                    ..furniture_row(CUSTOM_NODE, 0, 0, 0, "")
+                },
                 furniture_row(CAT, 30, 0, 0, "Animal"),
                 furniture_row(FIELD, 0, 0, 0, ""),
                 furniture_row(ItemId(376102), 5, 0, 0, ""),
@@ -328,7 +351,7 @@ pub(crate) fn const_values() -> ConstValues {
     .unwrap()
 }
 
-fn scene_tables() -> SceneTables {
+pub(crate) fn scene_tables() -> SceneTables {
     let scene = |id, scene_type| SceneRow {
         id,
         scene_type,
