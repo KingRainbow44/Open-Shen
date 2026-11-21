@@ -184,7 +184,7 @@ pub enum Msg {
         faces: Vec<DieFace>,
         count: u32,
     },
-    /// The rerolled indices, then every face after the sort; `faces` is emptied for the opponent.
+    /// The rerolled indices, then every face after the sort; both are emptied for the opponent.
     DiceReroll {
         controller: Controller,
         selected: Vec<u32>,
@@ -195,6 +195,7 @@ pub enum Msg {
         selected: Vec<u32>,
         reason: Reason,
     },
+    /// `before` and `after` are emptied for the opponent.
     AddDice {
         controller: Controller,
         before: Vec<DieFace>,

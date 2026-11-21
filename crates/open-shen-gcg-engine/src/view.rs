@@ -101,7 +101,7 @@ impl Duel {
         }
     }
 
-    /// The same pack as `viewer` may see it: the opponent's hidden cards and rolled faces go.
+    /// The same pack as `viewer` may see it: the opponent's hidden cards and dice faces go.
     pub fn render(&self, pack: &Pack, viewer: Controller) -> Pack {
         let msgs = pack
             .msgs
@@ -133,14 +133,18 @@ fn render_msg(msg: Msg, viewer: Controller) -> Msg {
             faces: Vec::new(),
             count,
         },
-        Msg::DiceReroll {
+        Msg::DiceReroll { controller, .. } if controller != viewer => Msg::DiceReroll {
             controller,
-            selected,
-            ..
-        } if controller != viewer => Msg::DiceReroll {
-            controller,
-            selected,
+            selected: Vec::new(),
             faces: Vec::new(),
+        },
+        Msg::AddDice {
+            controller, reason, ..
+        } if controller != viewer => Msg::AddDice {
+            controller,
+            before: Vec::new(),
+            after: Vec::new(),
+            reason,
         },
         other => other,
     }
@@ -166,6 +170,7 @@ fn redact(card: CardSnapshot, viewer: Controller) -> CardSnapshot {
 mod tests {
     use super::*;
     use crate::catalog::CardCatalog;
+    use crate::dice::{Dice, Element};
     use crate::ops::Operation;
     use crate::output::ActionKind;
     use crate::testing::{T0, TestCatalog, give_omni, in_main, setup, started};
@@ -281,6 +286,67 @@ mod tests {
         assert_eq!(
             shown(event).map(|card| card.id),
             Some(duel.cards[&event].id)
+        );
+    }
+
+    #[test]
+    fn the_opponent_sees_neither_tuned_faces_nor_rerolled_indices() {
+        let catalog = CardCatalog::for_tests().build();
+        let mut duel = started(&catalog, setup(), 1);
+        for controller in Controller::ALL {
+            let op = Operation::Redraw { cards: Vec::new() };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        for controller in Controller::ALL {
+            let character = duel.field(controller).characters[0];
+            let op = Operation::SelectOnStage {
+                character,
+                dice: Vec::new(),
+            };
+            duel.apply(&catalog, controller, op, T0).unwrap();
+        }
+        let reroll = Operation::Reroll { dice: vec![0, 1] };
+        let rerolled = duel.apply(&catalog, Controller::A, reroll, T0).unwrap();
+        duel.apply(
+            &catalog,
+            Controller::B,
+            Operation::Reroll { dice: Vec::new() },
+            T0,
+        )
+        .unwrap();
+        duel.fields[0].dice = Dice::new(vec![DieFace::Of(Element::Geo); 3]);
+        let card = duel.field(Controller::A).hand[0];
+        let tuned = duel
+            .apply(
+                &catalog,
+                Controller::A,
+                Operation::Tune { card, die: 1 },
+                T0,
+            )
+            .unwrap();
+
+        let seen_by = |packs: &[Pack], viewer| -> Vec<Msg> {
+            packs
+                .iter()
+                .flat_map(|pack| duel.render(pack, viewer).msgs)
+                .filter(|msg| matches!(msg, Msg::AddDice { .. } | Msg::DiceReroll { .. }))
+                .collect()
+        };
+        let opponent = [
+            seen_by(&rerolled, Controller::B),
+            seen_by(&tuned, Controller::B),
+        ];
+        assert!(matches!(
+            &opponent[0][..],
+            [Msg::DiceReroll { selected, faces, .. }] if selected.is_empty() && faces.is_empty()
+        ));
+        assert!(matches!(
+            &opponent[1][..],
+            [Msg::AddDice { before, after, .. }] if before.is_empty() && after.is_empty()
+        ));
+        let own = seen_by(&tuned, Controller::A);
+        assert!(
+            matches!(&own[..], [Msg::AddDice { before, after, .. }] if before.len() == 3 && after.len() == 3)
         );
     }
 
