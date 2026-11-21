@@ -184,7 +184,6 @@ fn succ_notify(target: MatchTarget, deadline: UnixMillis) -> PlayerMatchSuccNoti
 /// The guest agreed and its host took it: 033 checks the guest, then answers and moves it.
 fn leave_for_host(world: &mut World, player: Entity, uid: Uid, target: MatchTarget, host: Uid) {
     match_state::finish_matched(world, player, target);
-
     let join = JoinHostWorld {
         uid,
         host,
