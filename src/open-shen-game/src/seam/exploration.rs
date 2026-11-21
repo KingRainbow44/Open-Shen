@@ -32,15 +32,30 @@ pub(super) fn register(r: &mut Registrar) {
 }
 
 fn chest_opened(world: &mut World, event: &ChestOpened) {
-    add_explore_points(world, event.uid, event.group_id, event.config_id);
+    let source = ExploreSource::Chest;
+    add_explore_points(world, event.uid, event.group_id, event.config_id, source);
 }
 
 fn gathered(world: &mut World, event: &Gathered) {
-    add_explore_points(world, event.uid, event.group_id, event.config_id);
+    let source = ExploreSource::Gather;
+    add_explore_points(world, event.uid, event.group_id, event.config_id, source);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExploreSource {
+    /// Official `ChestComp` skips pattern groups; `GatherComp` does not.
+    Chest,
+    Gather,
 }
 
 /// Official `Scene::tryAddExplorePointOnChestOpen` and `onGather`: the owner's own big world only.
-fn add_explore_points(world: &mut World, uid: Uid, group_id: GroupId, config_id: ConfigId) {
+fn add_explore_points(
+    world: &mut World,
+    uid: Uid,
+    group_id: GroupId,
+    config_id: ConfigId,
+    source: ExploreSource,
+) {
     if uid != world.resource::<WorldOwner>().uid {
         return;
     }
@@ -55,7 +70,10 @@ fn add_explore_points(world: &mut World, uid: Uid, group_id: GroupId, config_id:
     else {
         return;
     };
-    if group.scene_kind != SceneKind::BigWorld || group.origin.is_pattern() {
+    if group.scene_kind != SceneKind::BigWorld {
+        return;
+    }
+    if source == ExploreSource::Chest && group.origin.is_pattern() {
         return;
     }
 
@@ -425,6 +443,7 @@ suites = {
         react: Schedule,
         owner: Entity,
         guest: Entity,
+        camp: Entity,
     }
 
     impl Harness {
@@ -479,7 +498,7 @@ suites = {
             let guest = restore(GUEST, WorldRole::Guest);
             let scene =
                 get_or_spawn_scene_of_kind(&mut world, BIG_WORLD, SceneKind::BigWorld).unwrap();
-            load_group(&mut world, scene, CAMP, GroupOrigin::Block).unwrap();
+            let camp = load_group(&mut world, scene, CAMP, GroupOrigin::Block).unwrap();
 
             let mut harness = Self {
                 world,
@@ -487,6 +506,7 @@ suites = {
                 react: parts.react,
                 owner,
                 guest,
+                camp,
             };
             harness.settle();
             harness
@@ -501,6 +521,14 @@ suites = {
             );
         }
 
+        fn make_camp_a_pattern_group(&mut self) {
+            let mut group = self.world.get_mut::<Group>(self.camp).unwrap();
+            group.origin = GroupOrigin::Pattern {
+                pattern_id: 1,
+                parent_quest: 0,
+            };
+        }
+
         fn open_chest(&mut self, uid: Uid) {
             let opened = ChestOpened {
                 uid,
@@ -509,6 +537,18 @@ suites = {
                 config_id: CHEST_CONFIG,
             };
             chest_opened(&mut self.world, &opened);
+        }
+
+        fn gather(&mut self, uid: Uid) {
+            let event = Gathered {
+                uid,
+                gadget: Entity::PLACEHOLDER,
+                gadget_id: CHEST,
+                group_id: CAMP,
+                config_id: CHEST_CONFIG,
+                item: open_shen_types::ItemId(0),
+            };
+            gathered(&mut self.world, &event);
         }
 
         fn owner_points(&self) -> Option<u32> {
@@ -528,6 +568,18 @@ suites = {
         );
 
         harness.open_chest(OWNER);
+        assert_eq!(harness.owner_points(), Some(CHEST_EXP));
+    }
+
+    #[test]
+    fn a_pattern_group_adds_points_for_a_gather_but_not_for_a_chest() {
+        let mut harness = Harness::new();
+        harness.make_camp_a_pattern_group();
+
+        harness.open_chest(OWNER);
+        assert_eq!(harness.owner_points(), None);
+
+        harness.gather(OWNER);
         assert_eq!(harness.owner_points(), Some(CHEST_EXP));
     }
 
