@@ -174,7 +174,7 @@ fn on_avatar_died(world: &mut World, gallery: Entity, uid: Uid) {
         return;
     };
     if all_dead(world, player) {
-        stop(world, gallery, StopReason::AvatarDie);
+        stop(world, gallery, StopReason::AvatarDie, false);
     }
 }
 
@@ -247,6 +247,36 @@ mod tests {
             panic!("{:?}", settled[0].result.detail);
         };
         assert_eq!(detail.reason.0, StopReason::TimeUp.code() as i32);
+    }
+
+    #[test]
+    fn a_team_wipe_stops_it_as_avatar_die_without_the_interrupt_flag() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        start(&mut harness.world, scene, LUMINANCE).unwrap();
+        harness.settle();
+        harness.sequence();
+
+        harness.wipe_team(OWNER);
+
+        assert!(find(&harness.world, scene, LUMINANCE).is_none());
+        assert_eq!(harness.sequence(), ["9 71 19001 0"]);
+        let settled = harness.events::<GallerySettled>();
+        assert_eq!(settled[0].result.reason, StopReason::AvatarDie);
+    }
+
+    #[test]
+    fn a_team_wipe_during_the_prepare_stops_it_too() {
+        let mut harness = Harness::new();
+        harness.load_control_group();
+        let scene = harness.scene();
+        start(&mut harness.world, scene, PREPARED_LUMINANCE).unwrap();
+        harness.settle();
+
+        harness.wipe_team(OWNER);
+
+        assert!(find(&harness.world, scene, PREPARED_LUMINANCE).is_none());
     }
 
     #[test]

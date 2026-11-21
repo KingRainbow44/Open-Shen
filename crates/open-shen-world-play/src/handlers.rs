@@ -47,7 +47,7 @@ fn interrupt(world: &mut World, player: Entity, id: GalleryId) -> Result<(), Ret
         return Err(Retcode::GALLERY_INTERRUPT_ONLY_ON_SINGLE_MODE);
     }
 
-    stop(world, gallery, StopReason::ClientInterrupt);
+    stop(world, gallery, StopReason::ClientInterrupt, false);
 
     Ok(())
 }

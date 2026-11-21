@@ -1,4 +1,4 @@
-//! Official `findGalleryRebornPosRot`: a started gallery's revive point as the scene's reborn point.
+//! Official `findGalleryRebornPosRot`: a running gallery's revive point as the scene's reborn point.
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::{ConfigId, GroupId, Vec3};
@@ -6,7 +6,7 @@ use open_shen_world_group::find_group;
 use open_shen_world_group::group::Group;
 use open_shen_world_scene::enter::{ReviveOverride, ReviveSlot};
 
-use crate::gallery::{Gallery, GalleryStage, SceneGalleries};
+use crate::gallery::{Gallery, SceneGalleries};
 
 /// A `points` entry of the group's script; only a loaded group's script is at hand.
 pub(super) fn point(
@@ -24,7 +24,7 @@ pub(super) fn point(
     Some((point.pos, point.rot))
 }
 
-/// The first started gallery by id with a point that resolves wins, as official's map order.
+/// The first running gallery by id with a point that resolves wins, as official's map order.
 pub(super) fn refresh(world: &mut World, scene: Entity) {
     let Some(galleries) = world.get::<SceneGalleries>(scene) else {
         return;
@@ -33,7 +33,7 @@ pub(super) fn refresh(world: &mut World, scene: Entity) {
         .0
         .values()
         .filter_map(|gallery| world.get::<Gallery>(*gallery))
-        .filter(|held| matches!(held.stage, GalleryStage::Started { .. }))
+        .filter(|held| held.stage.is_running())
         .filter_map(|held| held.revive_point)
         .find_map(|(group, config)| point(world, scene, group, config));
 

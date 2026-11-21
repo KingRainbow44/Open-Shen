@@ -18,10 +18,10 @@ use open_shen_resources::{
     Table as ResourceTable, WeaponTables,
 };
 use open_shen_types::{
-    AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, SceneId, SceneType, Uid, UnixMillis,
-    Vec2, Vec3,
+    AvatarId, ConfigId, FightProp, GadgetId, GroupId, Guid, LifeState, PlayerDieType, SceneId,
+    SceneType, Uid, UnixMillis, Vec2, Vec3,
 };
-use open_shen_world_combat::{FightProps, HpGuards, Life, refresh};
+use open_shen_world_combat::{AvatarDied, FightProps, HpGuards, Life, refresh};
 use open_shen_world_group::group::GroupOrigin;
 use open_shen_world_group::load::{GroupLoadConfig, load_group};
 use open_shen_world_group::scripts::{MemberLevels, load_scene_scripts};
@@ -48,12 +48,14 @@ pub(crate) const SEAL_CONFIG: ConfigId = ConfigId(91);
 pub(crate) const SEAL_POS: Vec3 = Vec3::new(10.0, 0.0, 10.0);
 /// Scene 3, 60 s, client-interruptible, group 9's point 901 as its revive point.
 pub(crate) const TIMED: GalleryId = GalleryId(1001);
-/// Scene 3, a ten second single prepare, no duration, not interruptible.
+/// Scene 3, a ten second single prepare, no duration, not interruptible, `TIMED`'s revive point.
 pub(crate) const PREPARED: GalleryId = GalleryId(1002);
 /// Scene 5 only.
 pub(crate) const ELSEWHERE: GalleryId = GalleryId(1003);
 /// Scene 3, a luminance stone challenge scoring ids 7 and 8 at 100 and 500, mud at 300.
 pub(crate) const LUMINANCE: GalleryId = GalleryId(19001);
+/// `LUMINANCE` with a ten second single prepare.
+pub(crate) const PREPARED_LUMINANCE: GalleryId = GalleryId(19002);
 const SEAL_GADGET: GadgetId = GadgetId(70_210_001);
 const START: UnixMillis = UnixMillis(1_700_000_000_000);
 
@@ -172,6 +174,17 @@ fn galleries() -> Vec<GalleryRow> {
         control_group_id: CONTROL_GROUP,
         ..GalleryRow::default()
     };
+    let luminance = |id| GalleryRow {
+        can_interrupt_by_client: true,
+        duration_secs: 150,
+        param: vec![
+            "7:100,9:100".to_owned(),
+            "8:500".to_owned(),
+            "300".to_owned(),
+            String::new(),
+        ],
+        ..row(id, "GALLERY_TYPE_LUMINANCE_STONE_CHALLENGE", BIG_WORLD)
+    };
     vec![
         GalleryRow {
             can_interrupt_by_client: true,
@@ -183,24 +196,17 @@ fn galleries() -> Vec<GalleryRow> {
         GalleryRow {
             is_enable_single_prepare: true,
             single_prepare_secs: 10,
+            revive_point_group_id: CONTROL_GROUP,
+            revive_point_config_id: ConfigId(901),
             ..row(PREPARED, "GALLERY_TYPE_PHOTO", BIG_WORLD)
         },
         row(ELSEWHERE, "GALLERY_TYPE_GENERAL", OTHER_SCENE),
         GalleryRow {
-            can_interrupt_by_client: true,
-            duration_secs: 150,
-            param: vec![
-                "7:100,9:100".to_owned(),
-                "8:500".to_owned(),
-                "300".to_owned(),
-                String::new(),
-            ],
-            ..row(
-                LUMINANCE,
-                "GALLERY_TYPE_LUMINANCE_STONE_CHALLENGE",
-                BIG_WORLD,
-            )
+            is_enable_single_prepare: true,
+            single_prepare_secs: 10,
+            ..luminance(PREPARED_LUMINANCE)
         },
+        luminance(LUMINANCE),
     ]
 }
 
@@ -460,6 +466,22 @@ impl Harness {
         let packet = handler(&mut self.world, &ctx, req.into());
         self.settle();
         P::try_from(packet).unwrap_or_else(|_| panic!("the response is not the one asked for"))
+    }
+
+    /// Kills `uid`'s one avatar and emits its `AvatarDied` in scene 3.
+    pub fn wipe_team(&mut self, uid: Uid) {
+        let player = self.player(uid);
+        let avatar = self.world.get::<ActiveTeam>(player).unwrap().current;
+        self.world.get_mut::<Life>(avatar).unwrap().state = LifeState::Dead;
+        let died = AvatarDied {
+            uid,
+            avatar: Guid::new(uid, 1),
+            die_type: PlayerDieType::None,
+            scene: self.scene(),
+            killer: None,
+        };
+        emit(&mut self.world, died);
+        self.settle();
     }
 
     pub fn load_control_group(&mut self) -> Entity {

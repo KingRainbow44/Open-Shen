@@ -72,6 +72,7 @@ impl GalleryStage {
 /// Base `GalleryStopReason`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopReason {
+    None,
     TimeUp,
     ClientInterrupt,
     LuaSuccess,
@@ -92,6 +93,7 @@ pub enum StopReason {
 impl StopReason {
     pub const fn code(self) -> u32 {
         match self {
+            Self::None => 0,
             Self::TimeUp => 1,
             Self::ClientInterrupt => 2,
             Self::LuaSuccess => 3,
@@ -110,9 +112,10 @@ impl StopReason {
         }
     }
 
-    /// Lua `StopGalleryByReason`; 0 and unknown codes are refused, as official.
+    /// Lua `StopGalleryByReason`; a code outside the proto enum is refused, as official.
     pub const fn from_code(code: u32) -> Option<Self> {
         let reason = match code {
+            0 => Self::None,
             1 => Self::TimeUp,
             2 => Self::ClientInterrupt,
             3 => Self::LuaSuccess,
@@ -131,14 +134,6 @@ impl StopReason {
             _ => return None,
         };
         Some(reason)
-    }
-
-    /// `EVENT_GALLERY_STOP`'s `param2`, as official's callers pass it.
-    pub const fn is_interrupt(self) -> bool {
-        !matches!(
-            self,
-            Self::TimeUp | Self::ClientInterrupt | Self::LuaSuccess
-        )
     }
 }
 
@@ -189,7 +184,7 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
         return Err(refused(Retcode::FAIL));
     }
     if find(world, scene, id).is_some() {
-        return Err(refused(Retcode::GALLERY_REPEAT_START));
+        return Err(refused(Retcode::FAIL));
     }
     let players = players_in_scene(world, scene);
     if players
@@ -199,7 +194,7 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
         return Err(refused(Retcode::FAIL));
     }
     if row.scene_id != root.id {
-        return Err(refused(Retcode::GALLERY_SCENE_NOT_MEET));
+        return Err(refused(Retcode::FAIL));
     }
 
     let kind = GalleryKind::from_name(&row.gallery_type);
@@ -248,8 +243,8 @@ pub fn start(world: &mut World, scene: Entity, id: GalleryId) -> Result<Entity, 
     Ok(gallery)
 }
 
-/// Idempotent: a gallery already stopping or gone is left alone.
-pub fn stop(world: &mut World, gallery: Entity, reason: StopReason) {
+/// Idempotent; `interrupt` is `EVENT_GALLERY_STOP`'s `param2`, picked per caller as official.
+pub fn stop(world: &mut World, gallery: Entity, reason: StopReason, interrupt: bool) {
     let Some(mut held) = world.get_mut::<Gallery>(gallery) else {
         return;
     };
@@ -270,7 +265,7 @@ pub fn stop(world: &mut World, gallery: Entity, reason: StopReason) {
     }
     let evt = ScriptEvent {
         param1: id.0.into(),
-        param2: i64::from(reason.is_interrupt()),
+        param2: i64::from(interrupt),
         param3: reason.code().into(),
         param_str1: transaction_of(world, gallery),
         ..ScriptEvent::default()
@@ -543,6 +538,8 @@ fn pre_start(world: &mut World, gallery: Entity, secs: u32) {
         Recipient::Players(recipients(world, gallery)),
         notify,
     );
+
+    revive::refresh(world, scene);
 }
 
 fn on_prepared(world: &mut World, fired: Fired) {
@@ -609,7 +606,7 @@ fn on_time_up(world: &mut World, fired: Fired) {
     let gallery = Entity::from_bits(fired.payload);
     if let Some(mut held) = world.get_mut::<Gallery>(gallery) {
         held.timer = None;
-        stop(world, gallery, StopReason::TimeUp);
+        stop(world, gallery, StopReason::TimeUp, false);
     }
 }
 
@@ -769,20 +766,17 @@ pub(crate) fn on_left_scene(world: &mut World, event: &LeftScene) {
         raise_on_control_group(world, gallery, EventType::GalleryPlayerLeaveScene, evt);
         let owner = world.get::<Gallery>(gallery).map(|held| held.owner);
         if owner == Some(event.uid) && dest_id != event.scene_id.0 && !in_dungeon {
-            stop(world, gallery, StopReason::OwnerLeaveScene);
+            stop(world, gallery, StopReason::OwnerLeaveScene, true);
         }
     }
 }
 
-/// Official `onAvatarDie` reaches started galleries only; the base does nothing with it.
+/// Official `onAvatarDie`, a prepare included; the base does nothing with it.
 pub(crate) fn on_avatar_died(world: &mut World, event: &AvatarDied) {
     for gallery in running_with(world, event.scene, event.uid) {
         let Some(held) = world.get::<Gallery>(gallery) else {
             continue;
         };
-        if !matches!(held.stage, GalleryStage::Started { .. }) {
-            continue;
-        }
         if let Some(on_avatar_died) =
             kinds::def_of(world, held.kind).and_then(|def| def.on_avatar_died)
         {
@@ -860,7 +854,7 @@ mod tests {
 
         let again = start(&mut harness.world, scene, TIMED).unwrap_err();
 
-        assert_eq!(again.retcode(), Retcode::GALLERY_REPEAT_START);
+        assert_eq!(again.retcode(), Retcode::FAIL);
     }
 
     #[test]
@@ -881,7 +875,7 @@ mod tests {
 
         let refused = start(&mut harness.world, scene, ELSEWHERE).unwrap_err();
 
-        assert_eq!(refused.retcode(), Retcode::GALLERY_SCENE_NOT_MEET);
+        assert_eq!(refused.retcode(), Retcode::FAIL);
         assert!(find(&harness.world, scene, ELSEWHERE).is_none());
     }
 
@@ -935,8 +929,8 @@ mod tests {
         let mut harness = Harness::new();
         let gallery = started(&mut harness, TIMED);
 
-        stop(&mut harness.world, gallery, StopReason::LuaFail);
-        stop(&mut harness.world, gallery, StopReason::LuaFail);
+        stop(&mut harness.world, gallery, StopReason::LuaFail, true);
+        stop(&mut harness.world, gallery, StopReason::LuaFail, true);
         harness.settle();
 
         assert_eq!(harness.sent::<GalleryStopNotify>().len(), 1);
@@ -945,15 +939,22 @@ mod tests {
     }
 
     #[test]
-    fn a_lua_fail_is_an_interrupt_on_the_stop_event() {
+    fn the_stop_event_carries_the_callers_interrupt_flag_whatever_the_reason() {
         let mut harness = Harness::new();
         let gallery = started(&mut harness, TIMED);
         harness.sequence();
 
-        stop(&mut harness.world, gallery, StopReason::LuaFail);
+        stop(&mut harness.world, gallery, StopReason::TimeUp, true);
         harness.settle();
 
         assert_eq!(harness.sequence(), ["9 71 1001 1"]);
+    }
+
+    #[test]
+    fn reason_zero_is_none_and_codes_past_the_enum_are_refused() {
+        assert_eq!(StopReason::from_code(0), Some(StopReason::None));
+        assert_eq!(StopReason::None.code(), 0);
+        assert_eq!(StopReason::from_code(16), None);
     }
 
     #[test]
@@ -962,7 +963,7 @@ mod tests {
         harness.add_guest();
         let gallery = started(&mut harness, TIMED);
 
-        stop(&mut harness.world, gallery, StopReason::LuaSuccess);
+        stop(&mut harness.world, gallery, StopReason::LuaSuccess, false);
         harness.settle();
 
         let settled = harness.events::<GallerySettled>();
@@ -1030,11 +1031,23 @@ mod tests {
     }
 
     #[test]
+    fn a_preparing_gallery_already_sets_its_revive_point() {
+        let mut harness = Harness::new();
+
+        let gallery = started(&mut harness, PREPARED);
+
+        let stage = harness.world.get::<Gallery>(gallery).unwrap().stage;
+        assert!(matches!(stage, GalleryStage::PreStart { .. }));
+        let scene = harness.scene();
+        assert!(harness.world.get::<ReviveOverride>(scene).is_some());
+    }
+
+    #[test]
     fn stop_removes_the_revive_override() {
         let mut harness = Harness::new();
         let gallery = started(&mut harness, TIMED);
 
-        stop(&mut harness.world, gallery, StopReason::LuaSuccess);
+        stop(&mut harness.world, gallery, StopReason::LuaSuccess, false);
 
         assert!(
             harness
