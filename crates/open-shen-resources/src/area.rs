@@ -47,8 +47,9 @@ use crate::excel::player::{
 };
 use crate::excel::reward::RewardRow;
 use crate::excel::scene::{
-    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, SceneRow, SceneTagRow,
-    TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    HexenzirkelTopicRow, LevelTagGroupsRow, LevelTagRow, MapAreaRow, RefreshPolicyRow, SceneRow,
+    SceneTagRow, TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType,
+    WorldLevelRow,
 };
 use crate::excel::tower::{
     TowerBuffRow, TowerFloorRow, TowerLevelRow, TowerRewardRow, TowerScheduleRow,
@@ -177,6 +178,7 @@ const MAP_AREA_EXCEL: &str = "ExcelBinOutput/MapAreaConfigData.json";
 const WORLD_LEVEL_EXCEL: &str = "ExcelBinOutput/WorldLevelExcelConfigData.json";
 const TEAM_RESONANCE_EXCEL: &str = "ExcelBinOutput/TeamResonanceExcelConfigData.json";
 const HEXENZIRKEL_TOPIC_EXCEL: &str = "ExcelBinOutput/HexenzirkelTopicExcelConfigData.json";
+const REFRESH_POLICY_EXCEL: &str = "ExcelBinOutput/RefreshPolicyExcelConfigData.json";
 const TRIGGER_EXCEL: &str = "ExcelBinOutput/TriggerExcelConfigData.json";
 const MONSTER_EXCEL: &str = "ExcelBinOutput/MonsterExcelConfigData.json";
 const MONSTER_CURVE_EXCEL: &str = "ExcelBinOutput/MonsterCurveExcelConfigData.json";
@@ -410,6 +412,8 @@ pub struct SceneTables {
     pub team_resonances: Table<TeamResonanceRow>,
     /// Keyed by the member's avatar id.
     pub hexenzirkel_topics: Table<HexenzirkelTopicRow>,
+    /// Keyed by a block entry's `refresh_id`.
+    pub refresh_policies: Table<RefreshPolicyRow>,
 }
 
 /// Collects every error of one area so a single start lists them all.
@@ -1019,6 +1023,7 @@ impl SceneTables {
         let world_levels = load.read_table(WORLD_LEVEL_EXCEL);
         let team_resonances = load.read_table(TEAM_RESONANCE_EXCEL);
         let hexenzirkel_topics = load.read_table(HEXENZIRKEL_TOPIC_EXCEL);
+        let refresh_policies = load.read_table(REFRESH_POLICY_EXCEL);
         let vision_rows = read_rows(pack, VISION_OVERLAY, Presence::Optional)
             .and_then(|rows| VisionRows::from_rows(VISION_OVERLAY, rows))
             .unwrap_or_else(|error| {
@@ -1073,6 +1078,7 @@ impl SceneTables {
             environment_zones,
             team_resonances,
             hexenzirkel_topics,
+            refresh_policies,
         })
     }
 
@@ -1112,6 +1118,7 @@ impl SceneTables {
             zones,
             self.team_resonances.len(),
             self.hexenzirkel_topics.len(),
+            self.refresh_policies.len(),
         ]
     }
 }

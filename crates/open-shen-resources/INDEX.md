@@ -16,7 +16,7 @@ reads with file-level errors, `Table` lookups and `ResourcePack`.
   buff, share cooldown, gadget, gather, interact, material, reliquary, reliquary main prop, affix, level, set and power
   up, equip affix, avatar level, trace effect, weapon skin, trial avatar, trial template, trial reliquary,
   weapon level and furniture tables, the monster, env animal
-  gather, npc, dungeon, dungeon pass, general match, mp play match and world level tables, two map area rows, two scene trigger rows, scene 3's points, level 1 area polygon,
+  gather, npc, dungeon, dungeon pass, general match, mp play match and world level tables, two map area rows, two scene trigger rows, two refresh policy rows, scene 3's points, level 1 area polygon,
   weather areas and one ambush environment zone, a level tag series,
   `Index/PathHash.json` with the two binout files it names, `Index/Names/EN.json`, a two-row
   `Server/VisionLevel.json`, one row each in `Server/DropTable.json`, `Server/DropSubTable.json`,

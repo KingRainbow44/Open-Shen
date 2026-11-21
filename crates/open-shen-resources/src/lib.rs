@@ -124,8 +124,8 @@ pub use excel::rand_task::{RandTaskRewardRow, RandTaskRow, RandTaskTables};
 pub use excel::reward::RewardRow;
 pub use excel::scene::{
     HexenzirkelTopicRow, LevelTagGroup, LevelTagGroupsRow, LevelTagRow, MapAreaRow, MapAreaState,
-    SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond, TeamResonanceRow, TriggerRow,
-    WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
+    RefreshPolicyRow, RefreshType, SceneRow, SceneTagCond, SceneTagRow, TeamResonanceCond,
+    TeamResonanceRow, TriggerRow, WeatherRow, WorldAreaRow, WorldAreaType, WorldLevelRow,
 };
 pub use excel::talk::{TalkExec, TalkExecType, TalkRow, TalkTables};
 pub use excel::tower::{

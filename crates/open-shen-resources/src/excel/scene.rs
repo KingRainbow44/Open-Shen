@@ -239,6 +239,88 @@ pub struct WorldLevelRow {
     pub monster_level: u32,
 }
 
+/// `RefreshPolicyExcelConfigData`: when a group with this `refresh_id` picks its suite again.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RefreshPolicyRow {
+    pub id: u32,
+    #[serde(rename = "type")]
+    pub refresh_type: RefreshType,
+    /// `"14400;360000"`, sorted as official `rewriteConfig`; seconds, or days for `DayBeginInterval`.
+    #[serde(deserialize_with = "time_points")]
+    pub time: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum RefreshType {
+    #[default]
+    #[serde(skip)]
+    None,
+    #[serde(rename = "REFRESH_INTERVAL")]
+    Interval,
+    #[serde(rename = "REFRESH_DAILY")]
+    Daily,
+    #[serde(rename = "REFRESH_WEEKlY")]
+    Weekly,
+    #[serde(rename = "REFRESH_DAYBEGIN_INTERVAL")]
+    DayBeginInterval,
+    /// 7.2's `REFRESH_DAY_FOUR_INTERVAL` among them, which 3.4 never refreshes.
+    #[serde(other)]
+    Unknown,
+}
+
+const DAY_SECS: i64 = 86_400;
+const WEEK_SECS: i64 = 604_800;
+/// The epoch was a Thursday; official `getWeekTime` shifts by three days so weeks start Monday.
+const MONDAY_SHIFT_SECS: i64 = 259_200;
+
+impl RefreshPolicyRow {
+    /// Official `getNextRefreshTimeAndRefreshInterval`, unix seconds; None never comes.
+    pub fn next_refresh(&self, last_secs: i64, utc_offset_minutes: i16) -> Option<i64> {
+        let first = i64::from(*self.time.first()?);
+        let offset = i64::from(utc_offset_minutes) * 60;
+        let day_begin = last_secs - (offset + last_secs).rem_euclid(DAY_SECS);
+        let week_begin = last_secs - (offset + last_secs + MONDAY_SHIFT_SECS).rem_euclid(WEEK_SECS);
+
+        match self.refresh_type {
+            RefreshType::Interval => Some(last_secs + first),
+            RefreshType::Daily => Some(next_point(&self.time, last_secs, day_begin, DAY_SECS)),
+            RefreshType::Weekly => Some(next_point(&self.time, last_secs, week_begin, WEEK_SECS)),
+            RefreshType::DayBeginInterval => Some(day_begin + DAY_SECS * first),
+            RefreshType::None | RefreshType::Unknown => None,
+        }
+    }
+}
+
+/// The first point past `last` in the period from `begin`, else the next period's first.
+fn next_point(points: &[u32], last: i64, begin: i64, period: i64) -> i64 {
+    let into = last - begin;
+    match points
+        .iter()
+        .map(|point| i64::from(*point))
+        .find(|point| *point > into)
+    {
+        Some(point) => begin + point,
+        None => begin + period + i64::from(points[0]),
+    }
+}
+
+/// An empty string is no point; anything else not a number fails the load, as official.
+fn time_points<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<u32>, D::Error> {
+    let text = String::deserialize(deserializer)?;
+    let mut points = Vec::new();
+    for point in text.split(';').filter(|point| !point.is_empty()) {
+        let parsed = point
+            .trim()
+            .parse()
+            .map_err(|error| serde::de::Error::custom(format!("time {text:?}: {error}")))?;
+        points.push(parsed);
+    }
+    points.sort_unstable();
+
+    Ok(points)
+}
+
 impl Row for SceneRow {
     type Key = SceneId;
     fn key(&self) -> SceneId {
@@ -296,6 +378,13 @@ impl Row for LevelTagGroupsRow {
 }
 
 impl Row for TriggerRow {
+    type Key = u32;
+    fn key(&self) -> u32 {
+        self.id
+    }
+}
+
+impl Row for RefreshPolicyRow {
     type Key = u32;
     fn key(&self) -> u32 {
         self.id
@@ -464,5 +553,80 @@ mod tests {
         assert_eq!(row(r#"{"maxHeightStr": ""}"#).unwrap().max_height, None);
         let error = row(r#"{"maxHeightStr": "high"}"#).unwrap_err();
         assert!(error.to_string().contains("high"), "{error}");
+    }
+
+    fn policy(json: &str) -> RefreshPolicyRow {
+        serde_json::from_str(json).unwrap()
+    }
+
+    /// 2023-11-14 22:13:20 UTC, a Tuesday.
+    const LAST: i64 = 1_700_000_000;
+    const MIDNIGHT_UTC: i64 = 1_699_920_000;
+    const MONDAY_UTC: i64 = 1_699_833_600;
+
+    #[test]
+    fn refresh_policy_rows_read_their_time_points_sorted() {
+        let weekly = policy(r#"{"id": 800001, "time": "360000;14400", "type": "REFRESH_WEEKlY"}"#);
+        let blank = policy(r#"{"id": 999999, "time": ""}"#);
+        let four = policy(r#"{"id": 990110, "time": "1", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
+
+        assert_eq!(weekly.refresh_type, RefreshType::Weekly);
+        assert_eq!(weekly.time, [14400, 360000]);
+        assert_eq!(blank.refresh_type, RefreshType::None);
+        assert!(blank.time.is_empty());
+        assert_eq!(four.refresh_type, RefreshType::Unknown);
+        let error = serde_json::from_str::<RefreshPolicyRow>(r#"{"time": "soon"}"#).unwrap_err();
+        assert!(error.to_string().contains("soon"), "{error}");
+    }
+
+    #[test]
+    fn an_interval_policy_refreshes_its_period_after_the_last_refresh() {
+        let row = policy(r#"{"id": 1001, "time": "43200", "type": "REFRESH_INTERVAL"}"#);
+        assert_eq!(row.next_refresh(LAST, 480), Some(LAST + 43_200));
+    }
+
+    #[test]
+    fn a_daily_policy_refreshes_at_the_next_time_point_of_the_local_day() {
+        let row = policy(r#"{"id": 1002, "time": "14400", "type": "REFRESH_DAILY"}"#);
+        let early = policy(r#"{"id": 1, "time": "14400;86000", "type": "REFRESH_DAILY"}"#);
+
+        assert_eq!(
+            row.next_refresh(LAST, 0),
+            Some(MIDNIGHT_UTC + DAY_SECS + 14_400)
+        );
+        assert_eq!(early.next_refresh(LAST, 0), Some(MIDNIGHT_UTC + 86_000));
+        assert_eq!(
+            row.next_refresh(LAST, 480),
+            Some(MIDNIGHT_UTC + DAY_SECS - 28_800 + 14_400 + DAY_SECS)
+        );
+    }
+
+    #[test]
+    fn a_weekly_policy_counts_its_points_from_monday() {
+        let row = policy(r#"{"id": 800001, "time": "14400;360000", "type": "REFRESH_WEEKlY"}"#);
+        let after = policy(r#"{"id": 2, "time": "14400", "type": "REFRESH_WEEKlY"}"#);
+
+        assert_eq!(row.next_refresh(LAST, 0), Some(MONDAY_UTC + 360_000));
+        assert_eq!(
+            after.next_refresh(LAST, 0),
+            Some(MONDAY_UTC + WEEK_SECS + 14_400)
+        );
+    }
+
+    #[test]
+    fn a_day_begin_interval_counts_whole_days_from_local_midnight() {
+        let row = policy(r#"{"id": 800002, "time": "3", "type": "REFRESH_DAYBEGIN_INTERVAL"}"#);
+        assert_eq!(row.next_refresh(LAST, 0), Some(MIDNIGHT_UTC + 3 * DAY_SECS));
+    }
+
+    #[test]
+    fn a_policy_without_a_known_type_or_points_never_refreshes() {
+        let blank = policy(r#"{"id": 999999, "time": ""}"#);
+        let empty = policy(r#"{"id": 3, "time": "", "type": "REFRESH_INTERVAL"}"#);
+        let four = policy(r#"{"id": 990110, "time": "1", "type": "REFRESH_DAY_FOUR_INTERVAL"}"#);
+
+        assert_eq!(blank.next_refresh(LAST, 0), None);
+        assert_eq!(empty.next_refresh(LAST, 0), None);
+        assert_eq!(four.next_refresh(LAST, 0), None);
     }
 }

@@ -175,7 +175,8 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   avatar id,
   `SceneTagRow` with `isSkipLoading` and `SceneTagCond`, `LevelTagRow`, `LevelTagGroupsRow` and
   `LevelTagGroup` (7.2's obfuscated keys through serde aliases), `TriggerRow`, `WeatherRow` keyed by `areaID` (with
-  `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level.
+  `maxHeightStr` as `max_height`), `WorldLevelRow` keyed by world level, `RefreshPolicyRow`
+  and `RefreshType` with `next_refresh` (official `getNextRefreshTimeAndRefreshInterval`).
 - `excel/talk.rs`: `TalkRow` (owning main quest, finish execs without padding), `TalkExec`,
   `TalkExecType` (3.4's names and the 7.2 ones the data uses) and `TalkTables` with `talks_of`.
 - `excel/tower.rs`: `LocalTime` (zone-less excel times, `at_offset`), `TowerScheduleRow` with its
