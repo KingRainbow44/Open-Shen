@@ -65,10 +65,12 @@ fn holds(row: &TeamResonanceRow, counts: &HashMap<ElementType, u32>) -> bool {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct TeamResonances(pub Vec<u32>);
 
+type ElementOrPromoteChanged = Or<(Changed<AvatarDepots>, Changed<AvatarCore>)>;
+
 /// Run condition: `FieldAvatars` changed, or a field avatar's element or promote level did.
 pub(crate) fn field_changed(
     field: Option<Res<FieldAvatars>>,
-    avatars: Query<(), Or<(Changed<AvatarDepots>, Changed<AvatarCore>)>>,
+    avatars: Query<(), ElementOrPromoteChanged>,
 ) -> bool {
     field.is_some_and(|field| {
         field.is_changed() || field.0.iter().any(|avatar| avatars.contains(*avatar))
