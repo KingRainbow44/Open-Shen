@@ -17,6 +17,9 @@ mod revive;
 mod routes;
 mod scene;
 mod team;
+// No caller yet: the equip, item and interact handlers move onto it in a later change.
+#[cfg_attr(not(test), expect(dead_code))]
+mod txn;
 mod watcher;
 
 use open_shen_ecs::prelude::{Plugin, Registrar};
