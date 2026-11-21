@@ -768,6 +768,36 @@ mod tests {
     }
 
     #[test]
+    fn a_status_hit_raises_deal_damage_and_reaction_for_the_character_it_is_on() {
+        let hitting = r#""triggers": [{"point": "EndPhase", "then": [{"type": "Damage",
+            "element": {"Of": "Pyro"}, "amount": 1, "target": "OpponentActive"}]}]"#;
+        let listening = r#""triggers": [
+            {"point": "DealDamage", "then": [{"type": "ChangeCardVar", "token": 100,
+                "op": "Add", "value": 1}]},
+            {"point": "Reaction", "then": [{"type": "ChangeCardVar", "token": 101,
+                "op": "Add", "value": 1}]}]"#;
+        let catalog = with_card(
+            with_card(CardCatalog::for_tests(), CARD, GcgCardType::State, hitting),
+            OTHER,
+            GcgCardType::State,
+            listening,
+        )
+        .build();
+        let mut duel = in_main(&catalog, [0, 0]);
+        create(&mut duel, &catalog, Controller::A, CARD, ON_CHARACTER);
+        let listener = create(&mut duel, &catalog, Controller::A, OTHER, ON_CHARACTER);
+        let b = duel.active(Controller::B).unwrap();
+        let aura = &mut duel.character_mut(b).unwrap().aura;
+        aura.apply(Element::Cryo, catalog.reactions(), &[101]);
+
+        pass_round(&catalog, &mut duel);
+
+        let reactions = duel.cards[&listener].tokens.get(&TokenKey(101)).copied();
+        assert_eq!(count(&duel, listener), 2);
+        assert_eq!(reactions, Some(1));
+    }
+
+    #[test]
     fn character_defeated_fires_before_the_win_check_so_a_revive_saves_the_side() {
         let body = r#""triggers": [{"point": "CharacterDefeated", "then": [{"type": "Revive",
             "hp": 1, "target": "EventCharacter"}]}]"#;

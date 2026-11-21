@@ -118,8 +118,9 @@ impl Duel {
             ..Event::at(point, side)
         };
         let source = self.owner(damage.source);
+        let actor = self.own_character(damage.source).or(Some(damage.source));
         actions.push(Action::Fire(Event {
-            character: Some(damage.source),
+            character: actor,
             ..event(TriggerPoint::DealDamage, source)
         }));
         actions.push(Action::Fire(Event {
@@ -128,7 +129,7 @@ impl Duel {
         }));
         if let Some(reaction) = reaction {
             actions.push(Action::Fire(Event {
-                character: Some(damage.source),
+                character: actor,
                 skill: Some(reaction.skill),
                 ..Event::at(TriggerPoint::Reaction, source)
             }));
