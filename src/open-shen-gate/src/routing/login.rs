@@ -360,6 +360,7 @@ mod tests {
     use std::net::SocketAddr;
     use std::sync::{Arc, Mutex};
 
+    use open_shen_kcp::Conv;
     use open_shen_proto::game::PlayerLoginRsp;
     use open_shen_proto::{MessageKind, Version};
     use open_shen_transport::catalogue::node;
@@ -369,6 +370,7 @@ mod tests {
         Delivery, InProcessBus, Incoming, QueueGroup, ServiceKind, Subscription,
     };
     use open_shen_types::{Retcode, UnixMillis};
+    use tokio::sync::mpsc;
     use tokio::task::JoinHandle;
 
     use super::*;
@@ -379,6 +381,7 @@ mod tests {
         next_event,
     };
     use crate::session::{DriverCmd, SessionInput};
+    use crate::table::SessionTable;
 
     const EPOCH: u64 = 77;
 
@@ -553,6 +556,23 @@ mod tests {
             panic!("expected Opened");
         };
         assert_eq!(open.protocol_version, Version::V72.name());
+    }
+
+    #[test]
+    fn session_open_leaves_an_undetected_protocol_version_empty() {
+        let table = Arc::new(SessionTable::default());
+        let (inbox, _receiver) = mpsc::channel(1);
+        let peer = SocketAddr::from(([127, 0, 0, 1], 5000));
+        let handle = table.insert(Conv::new(5).unwrap(), peer, inbox);
+        handle.uid.set(Uid(UID)).unwrap();
+
+        let grant = Grant {
+            game: GAME,
+            epoch: EPOCH,
+        };
+        let open = session_open(&handle, grant, None);
+
+        assert!(open.protocol_version.is_empty());
     }
 
     #[tokio::test]
