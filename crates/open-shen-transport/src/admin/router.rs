@@ -1364,9 +1364,10 @@ impl AdminRouter {
             .ask(node::PLAYER_HOLD.to(scope), &request, "node")
             .await?;
 
-        match Retcode(rsp.retcode).is_success() {
-            true => Ok(()),
-            false => Err(AdminError::Unavailable("node".to_owned())),
+        match Retcode(rsp.retcode) {
+            retcode if retcode.is_success() => Ok(()),
+            Retcode::ANOTHER_LOGIN => Err(must_be_offline()),
+            _ => Err(AdminError::Unavailable("node".to_owned())),
         }
     }
 
@@ -3825,6 +3826,16 @@ mod tests {
 
     /// A stored player holding `blocks`, whose import answers `result`.
     async fn stored(bus: &InProcessBus, blocks: Vec<BlockData>, result: SaveResult) -> Stored {
+        stored_held(bus, blocks, result, Retcode::SUCC).await
+    }
+
+    /// Like `stored`, with node answering the hold with `hold`.
+    async fn stored_held(
+        bus: &InProcessBus,
+        blocks: Vec<BlockData>,
+        result: SaveResult,
+        hold: Retcode,
+    ) -> Stored {
         let dbgate = || broker(bus, ServiceKind::Dbgate, 1);
         let pages = move |request: &LoadBlocksReq| LoadBlocksRsp {
             blocks: blocks
@@ -3871,12 +3882,11 @@ mod tests {
         )
         .await;
         let node = broker(bus, ServiceKind::Node, 1);
-        let holds = fake(
-            node,
-            |node| node.route(&node::PLAYER_HOLD),
-            |_| HoldLoginsRsp::default(),
-        )
-        .await;
+        let held = move |_: &HoldLoginsReq| HoldLoginsRsp {
+            retcode: hold.0,
+            ..HoldLoginsRsp::default()
+        };
+        let holds = fake(node, |node| node.route(&node::PLAYER_HOLD), held).await;
 
         Stored {
             holds,
@@ -3971,6 +3981,23 @@ mod tests {
 
     #[tokio::test]
     async fn import_of_an_online_player_is_refused() {
+        let bus = InProcessBus::new();
+        let held = Retcode::ANOTHER_LOGIN;
+        let mut stored = stored_held(&bus, Vec::new(), SaveResult::WRITTEN, held).await;
+        let _audits = answered_audits(&bus).await;
+
+        let imported = router(&bus)
+            .import_player(&token(), None, UID, exported(UID, [1]), 4)
+            .await;
+
+        let online = AdminError::BadArgument("player must be offline".to_owned());
+        assert_eq!(imported, Err(online));
+        assert_eq!(stored.holds.recv().await.unwrap().hold_ms, 30_000);
+        assert!(stored.imports.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_player_located_online_despite_the_hold_is_refused() {
         for presence in [PlayerPresence::ONLINE, PlayerPresence::SAVE_WAIT] {
             let bus = InProcessBus::new();
             let mut stored = stored(&bus, Vec::new(), SaveResult::WRITTEN).await;
@@ -3989,14 +4016,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refused_hold_is_node_unavailable() {
+    async fn a_hold_refused_for_anything_but_another_login_is_node_unavailable() {
         let bus = InProcessBus::new();
-        let answer = |_: &HoldLoginsReq| HoldLoginsRsp {
-            retcode: Retcode::ANOTHER_LOGIN.0,
-            ..HoldLoginsRsp::default()
-        };
-        let holder = broker(&bus, ServiceKind::Node, 1);
-        let _holds = fake(holder, |node| node.route(&node::PLAYER_HOLD), answer).await;
+        let mut stored = stored_held(&bus, Vec::new(), SaveResult::WRITTEN, Retcode::FAIL).await;
         let _audits = answered_audits(&bus).await;
 
         let imported = router(&bus)
@@ -4004,6 +4026,7 @@ mod tests {
             .await;
 
         assert_eq!(imported, Err(AdminError::Unavailable("node".to_owned())));
+        assert!(stored.imports.try_recv().is_err());
     }
 
     #[tokio::test]
