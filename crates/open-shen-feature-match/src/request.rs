@@ -1,0 +1,799 @@
+//! Starting, cancelling and confirming a match, the intents to multi and multi's replies.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_player_core::basic::is_open;
+use open_shen_player_core::basic::open_state::OpenStateId;
+use open_shen_player_core::dungeon_records::DungeonRecords;
+use open_shen_proto::game::{
+    MatchReason, MatchType, MpSettingType, OnlinePlayerInfo, PlayerCancelMatchReq,
+    PlayerCancelMatchRsp, PlayerConfirmMatchReq, PlayerConfirmMatchRsp, PlayerStartMatchReq,
+    PlayerStartMatchRsp, ProfilePicture,
+};
+use open_shen_types::{DungeonId, Retcode, Uid};
+use tracing::debug;
+
+use crate::facts::MatchFacts;
+use crate::match_state::{
+    self, MatchReply, MatchState, MatchTarget, PendingReply, RemoveReason, secs,
+};
+use crate::punish::{self, MatchPunish};
+use crate::{MAX_WORLD_PLAYERS, join};
+
+/// Official `OPEN_STATE_MULTIPLAYER`, the open state `checkMatchAvailability` reads.
+const OPEN_STATE_MULTIPLAYER: OpenStateId = OpenStateId(49);
+
+/// The game executes it with `R.multi.match.unit.add` and answers with `on_match_reply`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartMatch {
+    pub uid: Uid,
+    pub target: MatchTarget,
+    /// Host first.
+    pub players: Vec<MatchPlayer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CancelMatch {
+    pub uid: Uid,
+    pub reason: RemoveReason,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConfirmMatch {
+    pub uid: Uid,
+    pub reply: MatchReply,
+}
+
+/// The host's world membership, for the unit multi keeps (official `MatchPlayerJoinNotify`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReportMatchMember {
+    pub host: Uid,
+    pub uid: Uid,
+    pub joined: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SyncMatchUnit {
+    pub uid: Uid,
+    pub players: Vec<MatchPlayer>,
+}
+
+impl Intent for StartMatch {}
+impl Intent for CancelMatch {}
+impl Intent for ConfirmMatch {}
+impl Intent for ReportMatchMember {}
+impl Intent for SyncMatchUnit {}
+
+/// Profile fields from `PlayerCard`, enough to rebuild an `OnlinePlayerInfo` for the prompts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MatchPlayer {
+    pub uid: Uid,
+    pub nickname: String,
+    pub level: u32,
+    pub world_level: u32,
+    pub name_card_id: u32,
+    pub signature: String,
+    pub head_avatar_id: u32,
+    pub head_costume_id: u32,
+    /// Filled by the game's executor from the social blacklist; empty here.
+    pub blacklist: Vec<Uid>,
+}
+
+impl MatchPlayer {
+    fn of(world: &World, player: Entity, uid: Uid) -> Self {
+        let Some(PlayerCard(card)) = world.get::<PlayerCard>(player) else {
+            return Self {
+                uid,
+                level: world.get::<PlayerLevel>(player).map_or(0, |level| level.0),
+                world_level: world.get::<WorldLevel>(player).map_or(0, |level| level.0),
+                ..Self::default()
+            };
+        };
+        let picture = card.profile_picture.clone().unwrap_or_default();
+
+        Self {
+            uid,
+            nickname: card.nickname.clone(),
+            level: card.player_level,
+            world_level: card.world_level,
+            name_card_id: card.name_card_id,
+            signature: card.signature.clone(),
+            head_avatar_id: picture.avatar_id,
+            head_costume_id: picture.costume_id,
+            blacklist: Vec::new(),
+        }
+    }
+
+    pub fn to_online(&self) -> OnlinePlayerInfo {
+        let picture = ProfilePicture {
+            avatar_id: self.head_avatar_id,
+            costume_id: self.head_costume_id,
+            ..ProfilePicture::default()
+        };
+        OnlinePlayerInfo {
+            uid: self.uid.0,
+            nickname: self.nickname.clone(),
+            player_level: self.level,
+            world_level: self.world_level,
+            name_card_id: self.name_card_id,
+            signature: self.signature.clone(),
+            profile_picture: Some(picture),
+            ..OnlinePlayerInfo::default()
+        }
+    }
+}
+
+/// `uids` that are players of this world, as `MatchPlayer`s, in order.
+pub(crate) fn match_players(world: &World, uids: &[Uid]) -> Vec<MatchPlayer> {
+    let index = world.resource::<PlayerIndex>();
+    uids.iter()
+        .filter_map(|&uid| Some(MatchPlayer::of(world, index.get(uid)?, uid)))
+        .collect()
+}
+
+/// Multi's answer to a call this crate's intents made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MultiReply {
+    Started {
+        estimate: Duration,
+    },
+    /// The start; a broker timeout arrives as `FAIL`.
+    Failed(Retcode),
+    /// `MATCH_NOT_IN_MATCH` when multi held no unit, so no removal push follows.
+    Cancelled(Result<(), Retcode>),
+    Confirmed(Result<(), Retcode>),
+    /// Any error ends the match: multi restarted or dropped the unit.
+    Synced(Result<(), Retcode>),
+}
+
+/// Official `onPlayerStartMatchReq` and `checkMatchAvailability`, in their order.
+pub fn check_start(
+    world: &World,
+    player: Entity,
+    req: &PlayerStartMatchReq,
+) -> Result<MatchTarget, Retcode> {
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
+    if !facts.hosts(uid) || facts.in_dungeon {
+        return Err(Retcode::MATCH_INCORRECT_SCENE);
+    }
+    let idle = world
+        .get::<MatchState>(player)
+        .is_none_or(MatchState::is_idle);
+    if !idle {
+        return Err(Retcode::MATCH_ALREADY_IN_MATCH);
+    }
+    if !is_open(world, player, OPEN_STATE_MULTIPLAYER) {
+        return Err(Retcode::MP_OPEN_STATE_FAIL);
+    }
+    if facts.world_members.len() >= MAX_WORLD_PLAYERS {
+        return Err(Retcode::MP_WORLD_IS_FULL);
+    }
+
+    match req.match_type {
+        MatchType::DUNGEON => {
+            let dungeon = DungeonId(req.dungeon_id);
+            check_dungeon(world, player, dungeon)?;
+            Ok(MatchTarget::Dungeon(dungeon))
+        }
+        MatchType::GENERAL => {
+            check_general(world, player, facts, req.match_id)?;
+            let param = req.match_param_list.first().copied().unwrap_or(0);
+            Ok(MatchTarget::General {
+                match_id: req.match_id,
+                param,
+            })
+        }
+        MatchType::GCG => Ok(MatchTarget::Gcg {
+            match_id: req.match_id,
+        }),
+        MatchType::MECHANICUS => Err(Retcode::MP_MATCH_PLAY_NOT_OPEN),
+        _ => Err(Retcode::FAIL),
+    }
+}
+
+/// Official `PlayerDungeonComp::isCanMulEnter`, the row's `limitLevel` and the activity types.
+fn check_dungeon(world: &World, player: Entity, dungeon: DungeonId) -> Result<(), Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let row = data.dungeon().dungeons.get(dungeon).ok_or(Retcode::FAIL)?;
+    let passed = || {
+        world
+            .get::<DungeonRecords>(player)
+            .is_some_and(|records| records.passed.contains(&dungeon))
+    };
+    let multi = match row.involve_type.as_str() {
+        "INVOLVE_ONLY_MULTIPLE" | "INVOLVE_SINGLE_MULTIPLE" => true,
+        "INVOLVE_DYNAMIC_MULTIPLE" => passed(),
+        _ => false,
+    };
+    if !multi {
+        return Err(Retcode::FAIL);
+    }
+    let level = world.get::<PlayerLevel>(player).map_or(0, |level| level.0);
+    if level < row.limit_level {
+        return Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT);
+    }
+
+    match row.dungeon_type.as_str() {
+        "DUNGEON_WIND_FIELD" => Err(Retcode::FAIL),
+        "DUNGEON_FLEUR_FAIR" | "DUNGEON_BLITZ_RUSH" | "DUNGEON_SUMMER_V2" | "DUNGEON_CHESS" => {
+            Err(Retcode::ACTIVITY_CLOSE)
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Official `checkGeneralMatch` without the activity checks, which are stub-only.
+fn check_general(
+    world: &World,
+    player: Entity,
+    facts: &MatchFacts,
+    match_id: u32,
+) -> Result<(), Retcode> {
+    let data = &world.resource::<GameData>().0;
+    let row = data
+        .dungeon()
+        .matches
+        .get(match_id)
+        .ok_or(Retcode::MP_MATCH_PLAY_NOT_OPEN)?;
+    let now = world.resource::<WallClock>().now();
+    let banned = world
+        .get::<MatchPunish>(player)
+        .and_then(|punishes| punish::ban_end(punishes, match_id, now));
+    if banned.is_some() {
+        return Err(Retcode::MP_MATCH_IN_PUNISH);
+    }
+    let players = facts.world_members.len();
+    if players > 1 {
+        return Err(Retcode::MP_IN_MP_MODE);
+    }
+    if players > row.max_player_num as usize {
+        return Err(Retcode::MP_MATCH_FULL);
+    }
+    Ok(())
+}
+
+/// Answered once multi replies (`on_match_reply`), or at once on a local refusal.
+pub(crate) fn on_start(world: &mut World, ctx: &HandlerCtx, req: PlayerStartMatchReq) {
+    let target = match check_start(world, ctx.player, &req) {
+        Ok(target) => target,
+        Err(retcode) => {
+            let punish_end_time = punish_end(world, ctx.player, &req, retcode);
+            let rsp = PlayerStartMatchRsp {
+                retcode: retcode.0,
+                punish_end_time,
+                match_type: req.match_type,
+                dungeon_id: req.dungeon_id,
+                mp_play_id: req.mp_play_id,
+                mechanicus_difficult_level: req.mechanicus_difficult_level,
+                match_id: req.match_id,
+                ..PlayerStartMatchRsp::default()
+            };
+            world.resource_mut::<Outbox>().respond(ctx, rsp);
+            return;
+        }
+    };
+
+    begin(world, ctx, target);
+}
+
+fn punish_end(world: &World, player: Entity, req: &PlayerStartMatchReq, retcode: Retcode) -> u32 {
+    if retcode != Retcode::MP_MATCH_IN_PUNISH {
+        return 0;
+    }
+    let now = world.resource::<WallClock>().now();
+    world
+        .get::<MatchPunish>(player)
+        .and_then(|punishes| punish::ban_end(punishes, req.match_id, now))
+        .map_or(0, secs)
+}
+
+/// Official `startMatch`: every type but a card game opens the world to matched guests.
+fn begin(world: &mut World, ctx: &HandlerCtx, target: MatchTarget) {
+    let reply = PendingReply {
+        client_seq: ctx.client_seq,
+    };
+    world
+        .entity_mut(ctx.player)
+        .insert(MatchState::Starting { target, reply });
+
+    let uids = match target {
+        MatchTarget::Gcg { .. } => vec![ctx.uid],
+        _ => {
+            match_state::set_enter_setting(world, ctx.player, MpSettingType::ENTER_FREELY);
+            world
+                .get::<MatchFacts>(ctx.player)
+                .map_or_else(|| vec![ctx.uid], |facts| facts.world_members.clone())
+        }
+    };
+    let players = match_players(world, &uids);
+    request(
+        world,
+        StartMatch {
+            uid: ctx.uid,
+            target,
+            players,
+        },
+    );
+}
+
+fn start_rsp(target: MatchTarget, retcode: Retcode) -> PlayerStartMatchRsp {
+    let mut rsp = PlayerStartMatchRsp {
+        retcode: retcode.0,
+        match_type: target.match_type(),
+        match_id: target.match_id(),
+        ..PlayerStartMatchRsp::default()
+    };
+    match target {
+        MatchTarget::Dungeon(dungeon) => rsp.dungeon_id = dungeon.0,
+        MatchTarget::MpPlay(id) => rsp.mp_play_id = id,
+        MatchTarget::General { .. } | MatchTarget::Gcg { .. } => {}
+    }
+    rsp
+}
+
+/// Official `onPlayerCancelMatchReq`: answered at once, the stop follows multi's removal push.
+pub(crate) fn on_cancel(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerCancelMatchReq,
+) -> PlayerCancelMatchRsp {
+    let retcode = match check_in_match(world, ctx, req.match_type) {
+        Ok(_) => {
+            let cancel = CancelMatch {
+                uid: ctx.uid,
+                reason: RemoveReason::Cancelled,
+            };
+            request(world, cancel);
+            Retcode::SUCC
+        }
+        Err(retcode) => retcode,
+    };
+
+    PlayerCancelMatchRsp {
+        retcode: retcode.0,
+        match_type: req.match_type,
+        ..PlayerCancelMatchRsp::default()
+    }
+}
+
+/// Official `onPlayerConfirmMatchReq`: answered at once, multi's verdict arrives as an event.
+pub(crate) fn on_confirm(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: PlayerConfirmMatchReq,
+) -> PlayerConfirmMatchRsp {
+    let reply = MatchReply::from_agree(req.is_agreed);
+    let checked = check_in_match(world, ctx, req.match_type);
+    if checked.is_ok() {
+        if let Some(MatchState::Confirming(confirming)) =
+            world.get_mut::<MatchState>(ctx.player).as_deref_mut()
+        {
+            confirming.reply = Some(reply);
+        }
+        request(
+            world,
+            ConfirmMatch {
+                uid: ctx.uid,
+                reply,
+            },
+        );
+    }
+
+    PlayerConfirmMatchRsp {
+        retcode: checked.err().unwrap_or(Retcode::SUCC).0,
+        match_type: req.match_type,
+        match_id: checked.map_or(0, MatchTarget::match_id),
+        is_agreed: req.is_agreed,
+        ..PlayerConfirmMatchRsp::default()
+    }
+}
+
+/// The checks cancel and confirm share: in the own world, in a match of `match_type`.
+fn check_in_match(
+    world: &World,
+    ctx: &HandlerCtx,
+    match_type: MatchType,
+) -> Result<MatchTarget, Retcode> {
+    let in_own_world = world
+        .get::<MatchFacts>(ctx.player)
+        .is_some_and(|facts| facts.hosts(ctx.uid));
+    if !in_own_world {
+        return Err(Retcode::FAIL);
+    }
+    let target = world
+        .get::<MatchState>(ctx.player)
+        .and_then(MatchState::target)
+        .ok_or(Retcode::MATCH_NOT_IN_MATCH)?;
+    if target.match_type() != match_type {
+        return Err(Retcode::FAIL);
+    }
+    Ok(target)
+}
+
+/// Re-entry from the game with multi's answer to a call for `uid`.
+pub fn on_match_reply(world: &mut World, uid: Uid, reply: MultiReply) {
+    let Some(player) = world.resource::<PlayerIndex>().get(uid) else {
+        debug!("match reply {reply:?} for {uid}, who is not in this world");
+        return;
+    };
+    let state = world.get::<MatchState>(player).cloned().unwrap_or_default();
+
+    match (state, reply) {
+        (MatchState::Starting { target, reply }, MultiReply::Started { estimate }) => {
+            let begin = world.resource::<WallClock>().now();
+            let queued = MatchState::Queued {
+                target,
+                begin,
+                estimate,
+            };
+            world.entity_mut(player).insert(queued);
+            answer_start(world, player, uid, reply, start_rsp(target, Retcode::SUCC));
+            match_state::broadcast_info(world, player);
+            join::start_sync(world, player);
+        }
+        (MatchState::Starting { target, reply }, MultiReply::Failed(retcode)) => {
+            world.entity_mut(player).insert(MatchState::Idle);
+            answer_start(world, player, uid, reply, start_rsp(target, retcode));
+            if !matches!(target, MatchTarget::Gcg { .. }) {
+                match_state::set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
+            }
+        }
+        (state, MultiReply::Cancelled(Err(retcode))) if !state.is_idle() => {
+            debug!("{uid}'s cancel found no unit in multi ({retcode:?}), stopped here");
+            match_state::stop(world, player, RemoveReason::Cancelled.match_reason());
+        }
+        (state, MultiReply::Synced(Err(retcode))) if !state.is_idle() => {
+            debug!("{uid}'s unit is gone from multi ({retcode:?})");
+            match_state::stop(world, player, MatchReason::SYSTEM_ERROR);
+        }
+        (state, reply) => debug!("match reply {reply:?} for {uid} in {state:?}, nothing to do"),
+    }
+}
+
+fn answer_start(
+    world: &mut World,
+    player: Entity,
+    uid: Uid,
+    reply: PendingReply,
+    rsp: PlayerStartMatchRsp,
+) {
+    let ctx = HandlerCtx {
+        uid,
+        player,
+        client_seq: reply.client_seq,
+        sent_ms: None,
+    };
+    world.resource_mut::<Outbox>().respond(&ctx, rsp);
+}
+
+/// Official `onLogout`: a match still running is cancelled and the world closed to strangers.
+pub(crate) fn on_leaving(world: &mut World, player: Entity) {
+    let Some(uid) = world.get::<PlayerUid>(player).map(|uid| uid.0) else {
+        return;
+    };
+    let idle = world
+        .get::<MatchState>(player)
+        .is_none_or(MatchState::is_idle);
+    if idle {
+        return;
+    }
+
+    join::stop_sync(world, player);
+    world.entity_mut(player).insert(MatchState::Idle);
+    request(
+        world,
+        CancelMatch {
+            uid,
+            reason: RemoveReason::Logout,
+        },
+    );
+    match_state::set_enter_setting(world, player, MpSettingType::ENTER_AFTER_APPLY);
+}
+
+#[cfg(test)]
+mod tests {
+    use open_shen_proto::game::{PlayerMatchInfoNotify, PlayerMatchStopNotify, PlayerPropNotify};
+
+    use super::*;
+    use crate::testing::*;
+
+    fn start_req(match_type: MatchType) -> PlayerStartMatchReq {
+        PlayerStartMatchReq {
+            match_type,
+            dungeon_id: DUNGEON.0,
+            match_id: GENERAL,
+            ..PlayerStartMatchReq::default()
+        }
+    }
+
+    fn start(harness: &mut Harness, match_type: MatchType) -> Vec<StartMatch> {
+        let ctx = harness.ctx(harness.host, HOST);
+        on_start(&mut harness.world, &ctx, start_req(match_type));
+        harness.settle();
+        harness.captured().starts
+    }
+
+    fn refused(harness: &mut Harness, match_type: MatchType) -> PlayerStartMatchRsp {
+        assert!(start(harness, match_type).is_empty());
+        let [rsp] = <[_; 1]>::try_from(harness.sent_of::<PlayerStartMatchRsp>()).unwrap();
+        rsp
+    }
+
+    #[test]
+    fn a_dungeon_start_sends_every_world_member_host_first() {
+        let mut harness = Harness::host_with_guest();
+
+        let starts = start(&mut harness, MatchType::DUNGEON);
+
+        assert_eq!(starts.len(), 1);
+        assert_eq!(starts[0].target, MatchTarget::Dungeon(DUNGEON));
+        let uids: Vec<_> = starts[0].players.iter().map(|player| player.uid).collect();
+        assert_eq!(uids, [HOST, GUEST]);
+        assert_eq!(starts[0].players[0].nickname, "host");
+        assert!(matches!(harness.state(), MatchState::Starting { .. }));
+        assert!(harness.sent_of::<PlayerStartMatchRsp>().is_empty());
+    }
+
+    #[test]
+    fn a_guest_in_another_world_cannot_start_a_match() {
+        let mut harness = Harness::host_with_guest();
+        let ctx = harness.ctx(harness.guest, GUEST);
+
+        on_start(&mut harness.world, &ctx, start_req(MatchType::DUNGEON));
+        harness.settle();
+
+        let rsp = harness.sent_of::<PlayerStartMatchRsp>();
+        assert_eq!(rsp[0].retcode, Retcode::MATCH_INCORRECT_SCENE.0);
+        assert!(harness.captured().starts.is_empty());
+    }
+
+    #[test]
+    fn a_player_in_a_dungeon_cannot_start_a_match() {
+        let mut harness = Harness::alone();
+        harness.facts_mut(harness.host).in_dungeon = true;
+
+        let rsp = refused(&mut harness, MatchType::DUNGEON);
+
+        assert_eq!(rsp.retcode, Retcode::MATCH_INCORRECT_SCENE.0);
+    }
+
+    #[test]
+    fn a_closed_multiplayer_open_state_refuses_the_start() {
+        let mut harness = Harness::alone();
+        harness.close_multiplayer();
+
+        let rsp = refused(&mut harness, MatchType::DUNGEON);
+
+        assert_eq!(rsp.retcode, Retcode::MP_OPEN_STATE_FAIL.0);
+    }
+
+    #[test]
+    fn a_dungeon_without_multiplayer_or_above_the_level_is_refused() {
+        let mut harness = Harness::alone();
+        let mut req = start_req(MatchType::DUNGEON);
+
+        req.dungeon_id = SINGLE_DUNGEON.0;
+        let single = check_start(&harness.world, harness.host, &req);
+        req.dungeon_id = HIGH_DUNGEON.0;
+        let high = check_start(&harness.world, harness.host, &req);
+        req.dungeon_id = CHESS_DUNGEON.0;
+        let chess = check_start(&harness.world, harness.host, &req);
+
+        assert_eq!(single, Err(Retcode::FAIL));
+        assert_eq!(high, Err(Retcode::DUNGEON_ENTER_LEVEL_LIMIT));
+        assert_eq!(chess, Err(Retcode::ACTIVITY_CLOSE));
+        harness.pass_dungeon(DYNAMIC_DUNGEON);
+        req.dungeon_id = DYNAMIC_DUNGEON.0;
+        assert!(check_start(&harness.world, harness.host, &req).is_ok());
+    }
+
+    #[test]
+    fn a_mechanicus_match_is_not_open() {
+        let mut harness = Harness::alone();
+
+        let rsp = refused(&mut harness, MatchType::MECHANICUS);
+
+        assert_eq!(rsp.retcode, Retcode::MP_MATCH_PLAY_NOT_OPEN.0);
+    }
+
+    #[test]
+    fn a_general_match_needs_its_row_and_a_single_player_world() {
+        let mut harness = Harness::host_with_guest();
+        let mut req = start_req(MatchType::GENERAL);
+
+        let crowded = check_start(&harness.world, harness.host, &req);
+        req.match_id = 999;
+        harness.facts_mut(harness.host).world_members = vec![HOST];
+        let unknown = check_start(&harness.world, harness.host, &req);
+
+        assert_eq!(crowded, Err(Retcode::MP_IN_MP_MODE));
+        assert_eq!(unknown, Err(Retcode::MP_MATCH_PLAY_NOT_OPEN));
+    }
+
+    #[test]
+    fn a_card_game_start_is_a_one_player_unit() {
+        let mut harness = Harness::host_with_guest();
+
+        let starts = start(&mut harness, MatchType::GCG);
+
+        assert_eq!(starts[0].target, MatchTarget::Gcg { match_id: GENERAL });
+        let uids: Vec<_> = starts[0].players.iter().map(|player| player.uid).collect();
+        assert_eq!(uids, [HOST]);
+    }
+
+    #[test]
+    fn a_dungeon_start_sets_enter_freely_and_a_card_game_start_leaves_the_setting() {
+        let mut dungeon = Harness::alone();
+        let mut card_game = Harness::alone();
+
+        start(&mut dungeon, MatchType::DUNGEON);
+        start(&mut card_game, MatchType::GCG);
+
+        assert_eq!(dungeon.enter_setting(), MpSettingType::ENTER_FREELY);
+        assert_eq!(card_game.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
+    }
+
+    #[test]
+    fn a_banned_player_is_told_the_ban_end() {
+        let mut harness = Harness::alone();
+        harness.ban(GENERAL, 600);
+
+        let rsp = refused(&mut harness, MatchType::GENERAL);
+
+        assert_eq!(rsp.retcode, Retcode::MP_MATCH_IN_PUNISH.0);
+        assert_eq!(rsp.punish_end_time, (NOW.0 / 1000) as u32 + 600);
+    }
+
+    #[test]
+    fn starting_twice_is_refused_as_already_in_match() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued(DUNGEON));
+
+        let rsp = refused(&mut harness, MatchType::DUNGEON);
+
+        assert_eq!(rsp.retcode, Retcode::MATCH_ALREADY_IN_MATCH.0);
+    }
+
+    #[test]
+    fn a_multi_reply_moves_starting_to_queued_and_answers_the_request() {
+        let mut harness = Harness::host_with_guest();
+        start(&mut harness, MatchType::DUNGEON);
+        let estimate = Duration::from_secs(90);
+
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+
+        let state = harness.state();
+        assert!(matches!(state, MatchState::Queued { estimate: e, .. } if e == estimate));
+        let sent: Vec<_> = harness
+            .sent()
+            .into_iter()
+            .filter(|packet| PlayerPropNotify::try_from(packet.clone()).is_err())
+            .collect();
+        let rsp = PlayerStartMatchRsp::try_from(sent[0].clone()).unwrap();
+        assert_eq!((rsp.retcode, rsp.dungeon_id), (0, DUNGEON.0));
+        let info = PlayerMatchInfoNotify::try_from(sent[1].clone()).unwrap();
+        assert_eq!(
+            (info.dungeon_id, info.estimate_match_cost_time),
+            (DUNGEON.0, 90)
+        );
+        assert_eq!(info.match_begin_time, (NOW.0 / 1000) as u32);
+    }
+
+    #[test]
+    fn a_failed_start_returns_to_idle_with_the_retcode() {
+        let mut harness = Harness::alone();
+        start(&mut harness, MatchType::DUNGEON);
+
+        on_match_reply(
+            &mut harness.world,
+            HOST,
+            MultiReply::Failed(Retcode::MP_MATCH_FULL),
+        );
+        harness.settle();
+
+        assert_eq!(harness.state(), MatchState::Idle);
+        let rsp = harness.sent_of::<PlayerStartMatchRsp>();
+        assert_eq!(rsp[0].retcode, Retcode::MP_MATCH_FULL.0);
+        assert_eq!(harness.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
+    }
+
+    #[test]
+    fn cancelling_while_idle_answers_without_calling_multi() {
+        let mut harness = Harness::alone();
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = PlayerCancelMatchReq {
+            match_type: MatchType::DUNGEON,
+            ..PlayerCancelMatchReq::default()
+        };
+
+        let rsp = on_cancel(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::MATCH_NOT_IN_MATCH.0);
+        assert!(harness.captured().cancels.is_empty());
+    }
+
+    #[test]
+    fn a_cancel_calls_multi_and_a_cancel_multi_did_not_know_stops_at_once() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued(DUNGEON));
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = PlayerCancelMatchReq {
+            match_type: MatchType::DUNGEON,
+            ..PlayerCancelMatchReq::default()
+        };
+
+        let rsp = on_cancel(&mut harness.world, &ctx, req);
+        harness.settle();
+        assert_eq!(rsp.retcode, 0);
+        let cancels = harness.captured().cancels;
+        assert_eq!(cancels[0].reason, RemoveReason::Cancelled);
+        assert!(matches!(harness.state(), MatchState::Queued { .. }));
+        let lost = Err(Retcode::MATCH_NOT_IN_MATCH);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Cancelled(lost));
+        harness.settle();
+
+        assert_eq!(harness.state(), MatchState::Idle);
+        let stops = harness.sent_of::<PlayerMatchStopNotify>();
+        assert_eq!(stops[0].reason, MatchReason::PLAYER_CANCEL);
+    }
+
+    #[test]
+    fn a_confirm_of_another_match_type_is_refused() {
+        let mut harness = Harness::alone();
+        harness.set_state(queued(DUNGEON));
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = PlayerConfirmMatchReq {
+            match_type: MatchType::GENERAL,
+            is_agreed: true,
+            ..PlayerConfirmMatchReq::default()
+        };
+
+        let rsp = on_confirm(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!(rsp.retcode, Retcode::FAIL.0);
+        assert!(harness.captured().confirms.is_empty());
+    }
+
+    #[test]
+    fn a_confirm_is_relayed_and_kept_on_the_prompt() {
+        let mut harness = Harness::alone();
+        harness.set_state(offered(DUNGEON, GUEST));
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = PlayerConfirmMatchReq {
+            match_type: MatchType::DUNGEON,
+            is_agreed: true,
+            ..PlayerConfirmMatchReq::default()
+        };
+
+        let rsp = on_confirm(&mut harness.world, &ctx, req);
+        harness.settle();
+
+        assert_eq!((rsp.retcode, rsp.is_agreed), (0, true));
+        assert_eq!(harness.captured().confirms[0].reply, MatchReply::Agree);
+        let MatchState::Confirming(confirming) = harness.state() else {
+            panic!("still confirming");
+        };
+        assert_eq!(confirming.reply, Some(MatchReply::Agree));
+    }
+
+    #[test]
+    fn every_match_end_sets_enter_after_apply() {
+        let mut harness = Harness::alone();
+        start(&mut harness, MatchType::DUNGEON);
+        let estimate = Duration::from_secs(1);
+        on_match_reply(&mut harness.world, HOST, MultiReply::Started { estimate });
+        harness.settle();
+        assert_eq!(harness.enter_setting(), MpSettingType::ENTER_FREELY);
+
+        on_leaving(&mut harness.world, harness.host);
+        harness.settle();
+
+        assert_eq!(harness.enter_setting(), MpSettingType::ENTER_AFTER_APPLY);
+        assert_eq!(harness.captured().cancels[0].reason, RemoveReason::Logout);
+    }
+}

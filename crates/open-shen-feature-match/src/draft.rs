@@ -1,0 +1,472 @@
+//! Drafts: the host invites everyone in its world, both rounds agree, the exec runs.
+
+use std::time::Duration;
+
+use open_shen_ecs::prelude::*;
+use open_shen_proto::game::{
+    DraftGuestReplyInviteNotify, DraftGuestReplyTwiceConfirmNotify, DraftInviteResultNotify,
+    DraftOwnerInviteNotify, DraftOwnerStartInviteReq, DraftOwnerStartInviteRsp,
+    DraftOwnerTwiceConfirmNotify, DraftTwiceConfirmResultNotify,
+};
+use open_shen_resources::{DraftPosition, DraftRow};
+use open_shen_types::{Retcode, Uid, UnixMillis};
+
+use crate::facts::MatchFacts;
+use crate::invite::{self, ActiveInvite, InviteFlow, InviteOutcome, Stage};
+use crate::match_state::{MatchReply, secs};
+
+/// The `exec` column as far as this server acts on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DraftExec {
+    Gallery,
+    AutostartGallery,
+    /// Every other 7.2 value starts an activity minigame, which are stub-only.
+    Activity,
+}
+
+impl DraftExec {
+    pub fn of(exec: &str) -> Self {
+        match exec {
+            "DRAFT_EXEC_GALLERY" => Self::Gallery,
+            "DRAFT_EXEC_AUTOSTART_GALLERY" => Self::AutostartGallery,
+            _ => Self::Activity,
+        }
+    }
+}
+
+/// Both rounds agreed: the seam moves `players` to `positions` and starts the gallery in 051.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunDraftExec {
+    pub host: Uid,
+    pub draft_id: u32,
+    pub exec: DraftExec,
+    pub param: u32,
+    /// The host first.
+    pub players: Vec<Uid>,
+    pub positions: Vec<DraftPosition>,
+}
+
+impl Intent for RunDraftExec {}
+
+/// A refusal and the guest it names, as `DraftOwnerStartInviteRsp.wrong_uid`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StartRefusal {
+    pub retcode: Retcode,
+    pub wrong_uid: Option<Uid>,
+}
+
+impl From<Retcode> for StartRefusal {
+    fn from(retcode: Retcode) -> Self {
+        Self {
+            retcode,
+            wrong_uid: None,
+        }
+    }
+}
+
+/// Official `startDraftProgress`, `checkDraftExec`, `checkOwnerDraftStart` and the guest checks.
+pub fn check_owner_start(
+    world: &World,
+    player: Entity,
+    draft_id: u32,
+) -> Result<Vec<Uid>, StartRefusal> {
+    if world.get::<ActiveInvite>(player).is_some() {
+        return Err(Retcode::DRAFT_HAS_ACTIVE_DRAFT.into());
+    }
+    let row = row(world, draft_id).ok_or(Retcode::FAIL)?;
+    if DraftExec::of(&row.exec) == DraftExec::Activity {
+        return Err(Retcode::ACTIVITY_CLOSE.into());
+    }
+    let uid = world.get::<PlayerUid>(player).ok_or(Retcode::FAIL)?.0;
+    let facts = world.get::<MatchFacts>(player).ok_or(Retcode::FAIL)?;
+    if !facts.hosts(uid) {
+        return Err(Retcode::DRAFT_NOT_IN_MY_WORLD.into());
+    }
+    if facts.world_members.len() < row.min_player_count as usize {
+        return Err(Retcode::DRAFT_PLAYER_NOT_ENOUGH.into());
+    }
+    if facts.in_dungeon {
+        return Err(Retcode::DRAFT_INCORRECT_SCENE.into());
+    }
+
+    let guests: Vec<Uid> = facts.guests().collect();
+    let index = world.resource::<PlayerIndex>();
+    for &guest in &guests {
+        let in_dungeon = index
+            .get(guest)
+            .and_then(|guest| world.get::<MatchFacts>(guest))
+            .is_none_or(|facts| facts.in_dungeon);
+        if in_dungeon {
+            return Err(StartRefusal {
+                retcode: Retcode::DRAFT_GUEST_NOT_IN_DRAFT_SCENE,
+                wrong_uid: Some(guest),
+            });
+        }
+    }
+    Ok(guests)
+}
+
+pub(crate) fn on_owner_start(
+    world: &mut World,
+    ctx: &HandlerCtx,
+    req: DraftOwnerStartInviteReq,
+) -> DraftOwnerStartInviteRsp {
+    let draft_id = req.draft_id;
+    let rsp = |refusal: StartRefusal| DraftOwnerStartInviteRsp {
+        draft_id,
+        retcode: refusal.retcode.0,
+        wrong_uid: refusal.wrong_uid.map_or(0, |uid| uid.0),
+        ..DraftOwnerStartInviteRsp::default()
+    };
+    let guests = match check_owner_start(world, ctx.player, draft_id) {
+        Ok(guests) => guests,
+        Err(refusal) => return rsp(refusal),
+    };
+
+    start(world, ctx.player, ctx.uid, draft_id, guests);
+    rsp(Retcode::SUCC.into())
+}
+
+fn start(world: &mut World, owner: Entity, uid: Uid, draft_id: u32, guests: Vec<Uid>) {
+    let Some(confirm_secs) = row(world, draft_id).map(|row| row.confirm_secs) else {
+        return;
+    };
+    let deadline = deadline_in(world, confirm_secs);
+    let invite = ActiveInvite {
+        id: draft_id,
+        stage: Stage::Invite,
+        flow: InviteFlow::new(uid, guests, deadline),
+    };
+    let outcome = invite.flow.outcome();
+    invite::start(world, owner, invite);
+
+    let notify = DraftOwnerInviteNotify {
+        draft_id,
+        invite_deadline_time: secs(deadline),
+        ..DraftOwnerInviteNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    invite::settle(world, owner, outcome);
+}
+
+fn deadline_in(world: &World, secs: u32) -> UnixMillis {
+    let now = world.resource::<WallClock>().now();
+    now.saturating_add(Duration::from_secs(u64::from(secs)))
+}
+
+/// A guest's answer to either round; registered once the protocol maps both requests.
+pub fn guest_reply(
+    world: &mut World,
+    guest: Entity,
+    draft_id: u32,
+    stage: Stage,
+    reply: MatchReply,
+) -> Retcode {
+    let Some(uid) = world.get::<PlayerUid>(guest).map(|uid| uid.0) else {
+        return Retcode::FAIL;
+    };
+    let host = world
+        .get::<MatchFacts>(guest)
+        .and_then(|facts| facts.world_host);
+    let Some(owner) = invite::owner_of(world, host) else {
+        return Retcode::FAIL;
+    };
+    let now = world.resource::<WallClock>().now();
+    let mut invite = world
+        .get_mut::<ActiveInvite>(owner)
+        .expect("owner_of found the invite");
+    if invite.id != draft_id || invite.stage != stage {
+        return Retcode::FAIL;
+    }
+    if now > invite.flow.deadline {
+        return match stage {
+            Stage::Invite => Retcode::DRAFT_INVITE_OVER_TIME,
+            Stage::TwiceConfirm => Retcode::DRAFT_TWICE_CONFIRM_OVER_TIMER,
+        };
+    }
+    let outcome = match invite.flow.reply(uid, reply) {
+        Ok(outcome) => outcome,
+        Err(retcode) => return retcode,
+    };
+
+    let to = Recipient::World { except: None };
+    let is_agree = reply.is_agree();
+    match stage {
+        Stage::Invite => {
+            let notify = DraftGuestReplyInviteNotify {
+                guest_uid: uid.0,
+                is_agree,
+                draft_id,
+                ..DraftGuestReplyInviteNotify::default()
+            };
+            send(world, to, notify);
+        }
+        Stage::TwiceConfirm => {
+            let notify = DraftGuestReplyTwiceConfirmNotify {
+                guest_uid: uid.0,
+                draft_id,
+                is_agree,
+                ..DraftGuestReplyTwiceConfirmNotify::default()
+            };
+            send(world, to, notify);
+        }
+    }
+    invite::settle(world, owner, outcome);
+    Retcode::SUCC
+}
+
+/// Both rounds report once every guest answered or the deadline passed.
+pub(crate) fn on_outcome(world: &mut World, owner: Entity, outcome: InviteOutcome) {
+    let Some(invite) = invite::finish(world, owner) else {
+        return;
+    };
+    let draft_id = invite.id;
+    let is_all_agree = outcome == InviteOutcome::AllAgreed;
+    let to = Recipient::World { except: None };
+
+    match invite.stage {
+        Stage::Invite => {
+            let result = DraftInviteResultNotify {
+                is_all_agree,
+                draft_id,
+                ..DraftInviteResultNotify::default()
+            };
+            send(world, to.clone(), result);
+            if is_all_agree {
+                twice_confirm(world, owner, draft_id, invite.flow);
+            }
+        }
+        Stage::TwiceConfirm => {
+            let result = DraftTwiceConfirmResultNotify {
+                draft_id,
+                is_all_agree,
+                ..DraftTwiceConfirmResultNotify::default()
+            };
+            send(world, to, result);
+            if is_all_agree {
+                run_exec(world, draft_id, invite.flow);
+            }
+        }
+    }
+}
+
+/// Official `startTwiceConfirmProgress`: the same guests, asked again.
+fn twice_confirm(world: &mut World, owner: Entity, draft_id: u32, flow: InviteFlow) {
+    let Some(twice_secs) = row(world, draft_id).map(|row| row.twice_confirm_secs) else {
+        return;
+    };
+    let deadline = deadline_in(world, twice_secs);
+    let invite = ActiveInvite {
+        id: draft_id,
+        stage: Stage::TwiceConfirm,
+        flow: InviteFlow::new(flow.owner, flow.guests.into_keys(), deadline),
+    };
+    let outcome = invite.flow.outcome();
+    invite::start(world, owner, invite);
+
+    let notify = DraftOwnerTwiceConfirmNotify {
+        twice_confirm_deadline_time: secs(deadline),
+        draft_id,
+        ..DraftOwnerTwiceConfirmNotify::default()
+    };
+    send(world, Recipient::World { except: None }, notify);
+    invite::settle(world, owner, outcome);
+}
+
+fn run_exec(world: &mut World, draft_id: u32, flow: InviteFlow) {
+    let Some(row) = row(world, draft_id) else {
+        return;
+    };
+    let players = std::iter::once(flow.owner).chain(flow.guests.into_keys());
+    let exec = RunDraftExec {
+        host: flow.owner,
+        draft_id,
+        exec: DraftExec::of(&row.exec),
+        param: row.param,
+        players: players.collect(),
+        positions: row.transfer_config.clone(),
+    };
+    request(world, exec);
+}
+
+fn row(world: &World, draft_id: u32) -> Option<&DraftRow> {
+    world
+        .resource::<GameData>()
+        .0
+        .dungeon()
+        .drafts
+        .get(draft_id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::*;
+
+    fn start_draft(harness: &mut Harness, draft_id: u32) -> DraftOwnerStartInviteRsp {
+        let ctx = harness.ctx(harness.host, HOST);
+        let req = DraftOwnerStartInviteReq {
+            draft_id,
+            ..DraftOwnerStartInviteReq::default()
+        };
+        let rsp = on_owner_start(&mut harness.world, &ctx, req);
+        harness.settle();
+        rsp
+    }
+
+    fn reply(harness: &mut Harness, stage: Stage, reply: MatchReply) -> Retcode {
+        let guest = harness.guest;
+        let retcode = guest_reply(&mut harness.world, guest, GALLERY_DRAFT, stage, reply);
+        harness.settle();
+        retcode
+    }
+
+    #[test]
+    fn a_draft_below_min_players_is_refused() {
+        let mut harness = Harness::alone();
+
+        let rsp = start_draft(&mut harness, GALLERY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::DRAFT_PLAYER_NOT_ENOUGH.0);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn an_activity_exec_is_refused_as_closed() {
+        let mut harness = Harness::host_with_guest();
+
+        let rsp = start_draft(&mut harness, ACTIVITY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::ACTIVITY_CLOSE.0);
+    }
+
+    #[test]
+    fn a_guest_in_a_dungeon_is_named_in_the_refusal() {
+        let mut harness = Harness::host_with_guest();
+        harness.facts_mut(harness.guest).in_dungeon = true;
+
+        let rsp = start_draft(&mut harness, GALLERY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::DRAFT_GUEST_NOT_IN_DRAFT_SCENE.0);
+        assert_eq!(rsp.wrong_uid, GUEST.0);
+    }
+
+    #[test]
+    fn a_second_draft_while_one_runs_is_refused() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+
+        let rsp = start_draft(&mut harness, GALLERY_DRAFT);
+
+        assert_eq!(rsp.retcode, Retcode::DRAFT_HAS_ACTIVE_DRAFT.0);
+    }
+
+    #[test]
+    fn two_agreed_rounds_push_one_draft_exec() {
+        let mut harness = Harness::host_with_guest();
+        let rsp = start_draft(&mut harness, GALLERY_DRAFT);
+        assert_eq!(rsp.retcode, 0);
+        let invite = harness.sent_of::<DraftOwnerInviteNotify>();
+        assert_eq!(invite[0].invite_deadline_time, (NOW.0 / 1000) as u32 + 20);
+
+        assert_eq!(
+            reply(&mut harness, Stage::Invite, MatchReply::Agree),
+            Retcode::SUCC
+        );
+        let sent = harness.sent();
+        assert!(DraftGuestReplyInviteNotify::try_from(sent[0].clone()).is_ok());
+        let result = DraftInviteResultNotify::try_from(sent[1].clone()).unwrap();
+        assert!(result.is_all_agree);
+        let twice = DraftOwnerTwiceConfirmNotify::try_from(sent[2].clone()).unwrap();
+        assert_eq!(
+            twice.twice_confirm_deadline_time,
+            (NOW.0 / 1000) as u32 + 15
+        );
+        assert!(harness.captured().drafts.is_empty());
+        assert_eq!(
+            reply(&mut harness, Stage::TwiceConfirm, MatchReply::Agree),
+            Retcode::SUCC
+        );
+
+        let results = harness.sent_of::<DraftTwiceConfirmResultNotify>();
+        assert!(results[0].is_all_agree);
+        let exec = RunDraftExec {
+            host: HOST,
+            draft_id: GALLERY_DRAFT,
+            exec: DraftExec::Gallery,
+            param: 1001,
+            players: vec![HOST, GUEST],
+            positions: vec![DraftPosition {
+                group_id: open_shen_types::GroupId(133003788),
+                config_id: 788171,
+            }],
+        };
+        assert_eq!(harness.captured().drafts, [exec]);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_refused_invite_ends_the_draft_unagreed() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+        harness.sent();
+
+        reply(&mut harness, Stage::Invite, MatchReply::Refuse);
+
+        let results = harness.sent_of::<DraftInviteResultNotify>();
+        assert!(!results[0].is_all_agree);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_reply_past_the_deadline_or_in_the_wrong_round_is_refused() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+
+        let early = reply(&mut harness, Stage::TwiceConfirm, MatchReply::Agree);
+        harness.set_now(UnixMillis(NOW.0 + 20_001));
+        let late = reply(&mut harness, Stage::Invite, MatchReply::Agree);
+
+        assert_eq!(early, Retcode::FAIL);
+        assert_eq!(late, Retcode::DRAFT_INVITE_OVER_TIME);
+    }
+
+    #[test]
+    fn the_invite_deadline_ends_the_draft_unagreed() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+        harness.sent();
+
+        harness.advance(Duration::from_secs(20));
+
+        let results = harness.sent_of::<DraftInviteResultNotify>();
+        assert!(!results[0].is_all_agree);
+        assert!(harness.world.get::<ActiveInvite>(harness.host).is_none());
+    }
+
+    #[test]
+    fn a_guest_leaving_refuses_its_invite() {
+        let mut harness = Harness::host_with_guest();
+        start_draft(&mut harness, GALLERY_DRAFT);
+        harness.sent();
+
+        crate::match_state::on_member_left(&mut harness.world, HOST, GUEST);
+        harness.settle();
+
+        let results = harness.sent_of::<DraftInviteResultNotify>();
+        assert!(!results[0].is_all_agree);
+    }
+
+    #[test]
+    fn only_the_gallery_execs_are_run_here() {
+        assert_eq!(DraftExec::of("DRAFT_EXEC_GALLERY"), DraftExec::Gallery);
+        assert_eq!(
+            DraftExec::of("DRAFT_EXEC_AUTOSTART_GALLERY"),
+            DraftExec::AutostartGallery
+        );
+        assert_eq!(
+            DraftExec::of("DRAFT_EXEC_BRICK_BREAKER"),
+            DraftExec::Activity
+        );
+    }
+}

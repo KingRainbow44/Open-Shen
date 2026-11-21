@@ -1,0 +1,17 @@
+# open_shen.feature_match; regenerate with OPEN_SHEN_BLESS_LOCK=1 cargo test
+message MatchCompBin
+  field 1 punishes PunishBin repeated
+  field 2 last_punish_refresh_ms uint64 implicit
+  field 3 mp_plays PlayRecordBin repeated
+  field 4 scene_plays PlayRecordBin repeated
+message PlayRecordBin
+  field 1 id uint32 implicit
+  field 2 entry_id uint32 implicit
+  field 3 play_type uint32 implicit
+  field 4 closed bool implicit
+  field 5 phase uint32 implicit
+  field 6 reward_remaining_uids uint32 repeated
+message PunishBin
+  field 1 match_id uint32 implicit
+  field 2 times uint32 implicit
+  field 3 end_ms uint64 implicit
