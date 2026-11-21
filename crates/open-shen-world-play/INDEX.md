@@ -49,8 +49,9 @@ battles on seal gadgets.
   `EVENT_SEAL_BATTLE_END`, and the losses on leaving, a lone team's death, a missing avatar on
   the scene-owned tick, or the gadget despawning (at once, `SealWatch`).
   - [ ] **In-game:** at scene 3 group 133001106 (near x 1592, z -1615) pick the seal's worktop
-    option; the progress ring appears around the seal, a kill of the group's monsters inside it
-    counts, and the seal opens on completion.
+    option; the progress ring appears around the seal at its 18 m radius with a 0 of 10 count
+    and a timer counting down from 100 seconds, a kill of the group's monsters inside it counts,
+    and the seal opens on completion.
   - [ ] **In-game:** start the 133001106 seal battle, then have the group remove the seal
     mid-battle; the seal's progress UI clears on the client.
 - `src/team.rs`: `all_dead`, every field avatar of a player dead.
