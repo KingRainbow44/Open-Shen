@@ -221,13 +221,19 @@ monster weapons and the monster death pipeline.
   `KillHooks` and `LuaCallHooks` gadget hooks) and the `MemberBuilders` dispatch by kind, `is_alive` (monsters live until killed, gadgets while `Life` is alive).
 - `src/monster/alert.rs`: `MonsterAlert`, the alerted avatars, and `on_alert_change`, official
   `onMonsterAlertChangeNotify`: only the monster's authority client changes the set, and an add to
-  an empty set raises `MONSTER_BATTLE` to the group; `AlertMonsters`, the player's alert set
+  an empty set raises `MONSTER_BATTLE` to the group; `on_ai_sync_alerts`, official
+  `onEntityAiSyncNotify` from world-combat's `AiSyncAlerts`: the sender's player joins each listed
+  monster's set with no authority check and leaves the monsters missing since its last list;
+  `AlertMonsters`, the player's alert set
   (official `alert_monster_set_`, cleared on leaving or re-entering the scene and as a monster
   despawns), read by `player_in_alert` for world-combat's `StaminaHooks`.
   - [ ] **In-game:** walk into a camp whose script watches `EVENT_MONSTER_BATTLE` (the server log
     shows the trigger); it fires once as the hilichurls notice the avatar.
   - [ ] **In-game:** in co-op, the guest stands where the hilichurls notice them but never hits;
     the host kills the hilichurl and the guest gets its drops too.
+  - [ ] **In-game:** in co-op, the guest walks into a camp the host's client controls until the
+    hilichurls notice the guest, then walks away until they calm; while noticed the guest's sprint
+    counts as in combat, and once calm it no longer does.
 - `src/monster/death.rs`: `kill_monster` (official `killSuiteEntity`: a monster with HP goes to
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
@@ -260,8 +266,11 @@ monster weapons and the monster death pipeline.
   - [ ] **In-game:** in co-op, catch a lizard while the second player watches it; it vanishes for
     the second player too and leaves nothing standing where it was.
 - `src/monster/hate.rs`: `HateList` (damage per player, from world-combat's `CreatureDamaged`) and
-  `engaged_players`, the hate list (a stand-in for official's uid alerts) and the owners of the
-  alerted avatars, less players outside the monster's scene.
+  `engaged_players`, the hate list (a stand-in for official's uid alerts), the owners of the
+  alerted entities and the players whose `LastDeath` names this monster, less players outside the
+  monster's scene.
+  - [ ] **In-game:** in co-op, the host dies to a hilichurl and revives in the same scene, then the
+    guest kills it without the host hitting it again; the host gets its drop too.
 - `src/monster/hp_drop.rs`: Official `Monster::dropChangeHp`: `DroppedHpPercent` and, on
   world-combat's `HpRatioChanged`, `MonsterHpDropped` for each excel `hpDrops` threshold crossed
   for the first time, owned like `MonsterDied`'s drops with no killer; saved by `persist.rs`.

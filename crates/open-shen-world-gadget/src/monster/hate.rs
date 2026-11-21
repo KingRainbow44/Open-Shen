@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use open_shen_ecs::prelude::*;
 use open_shen_types::Uid;
-use open_shen_world_combat::CreatureDamaged;
+use open_shen_world_combat::{CreatureDamaged, LastDeath};
 use open_shen_world_scene::enter::ScenePresence;
 use open_shen_world_scene::ids::InScene;
 
@@ -28,7 +28,7 @@ pub(crate) fn on_damaged(world: &mut World, damaged: &CreatureDamaged) {
     *list.0.entry(uid).or_default() += damaged.amount;
 }
 
-/// Official `getEngagedPlayerOnScene` reads the alert set; the hate list stands in for its uids.
+/// Official `getEngagedPlayerOnScene`: the alert set and the players it killed last; hate too.
 pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
     let hated = world
         .get::<HateList>(monster)
@@ -39,11 +39,27 @@ pub fn engaged_players(world: &World, monster: Entity) -> Vec<Uid> {
         .into_iter()
         .flat_map(|alert| alert.0.iter())
         .filter_map(|avatar| owner_of(world, *avatar).map(|(_, uid)| uid));
-    let engaged: BTreeSet<Uid> = hated.chain(alerted).collect();
+    let mut engaged: BTreeSet<Uid> = hated.chain(alerted).collect();
+    engaged.extend(killed_by(world, monster));
+
     engaged
         .into_iter()
         .filter(|uid| in_monster_scene(world, monster, *uid))
         .collect()
+}
+
+/// Official `isKilledByEntity`; `LastDeath.murderer` is one owner hop, not the top owner.
+fn killed_by(world: &World, monster: Entity) -> Vec<Uid> {
+    let index = world.resource::<PlayerIndex>();
+    let mut killed = Vec::new();
+    for (uid, player) in index.iter() {
+        let last = world.get::<LastDeath>(player);
+        if last.is_some_and(|last| last.murderer == Some(monster)) {
+            killed.push(uid);
+        }
+    }
+
+    killed
 }
 
 pub(crate) fn in_monster_scene(world: &World, monster: Entity, uid: Uid) -> bool {
@@ -112,6 +128,27 @@ mod tests {
         hurt(&mut harness.world, monster, Some(GUEST), 1.0);
 
         assert_eq!(engaged_players(&harness.world, monster), [OWNER]);
+    }
+
+    #[test]
+    fn engaged_players_include_a_player_this_monster_killed_last() {
+        let (mut harness, scene, monster) = camp();
+        harness.add_guest();
+        harness.enter(GUEST, scene, AT);
+        let guest = harness.player(GUEST);
+        let other = harness.world.spawn_empty().id();
+
+        harness.world.entity_mut(guest).insert(LastDeath {
+            murderer: Some(other),
+            ..LastDeath::default()
+        });
+        assert!(engaged_players(&harness.world, monster).is_empty());
+
+        harness.world.entity_mut(guest).insert(LastDeath {
+            murderer: Some(monster),
+            ..LastDeath::default()
+        });
+        assert_eq!(engaged_players(&harness.world, monster), [GUEST]);
     }
 
     #[test]
