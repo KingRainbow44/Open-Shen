@@ -7,10 +7,10 @@ use tracing::warn;
 use crate::error::QuestError;
 use crate::gate::{Gate, Startability, startability_with};
 use crate::handler::Handlers;
-use crate::lifecycle::check_accept;
-use crate::ops::{AcceptSource, QuestOp, push};
+use crate::lifecycle::{accept_by_cond, check_accept, children_of};
+use crate::ops::{AcceptSource, QuestOp, RemoveKind, Tell, push, push_all};
 use crate::state::{ParentQuestState, QuestBook, QuestState};
-use crate::{plugins, tables};
+use crate::{notify, plugins, tables};
 
 /// Checks now, then queues the accept, which checks again when it runs.
 pub fn accept(
@@ -81,6 +81,42 @@ pub fn cancel_parent(world: &mut World, player: Entity, main: MainQuestId) -> Re
         return Err(Retcode::QUEST_NOT_EXIST);
     }
     push(world, player, QuestOp::CancelParent { main });
+    Ok(())
+}
+
+/// Official GM `QUEST CLEAR FATHER`: steps and parent dropped, accepts rerun; never mid-drain.
+pub fn clear_parent(world: &mut World, player: Entity, main: MainQuestId) -> Result<(), Retcode> {
+    if tables(world).quest().mains.get(main).is_none() {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    }
+    let Some(book) = world.get::<QuestBook>(player) else {
+        return Err(Retcode::QUEST_NOT_EXIST);
+    };
+    let removes: Vec<QuestOp> = children_of(book, main)
+        .into_iter()
+        .map(|(quest, _)| QuestOp::Remove {
+            quest,
+            tell: Tell::Client,
+            kind: RemoveKind::ParentEnded,
+        })
+        .collect();
+    push_all(world, player, removes);
+
+    // Official `clearChildQuestState`: a finished parent tells the client its children are gone.
+    let told = world.get_mut::<QuestBook>(player).and_then(|mut book| {
+        let parent = book.parents.get_mut(&main)?;
+        let told = !parent.children.is_empty();
+        parent.children.clear();
+        Some(told)
+    });
+    if told == Some(true) {
+        notify::send_parent_update(world, player, main);
+    }
+    if told.is_some() {
+        push(world, player, QuestOp::RemoveParent { main });
+    }
+
+    accept_by_cond(world, player);
     Ok(())
 }
 

@@ -9,7 +9,7 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 ---
 
 - `api.rs`: `accept`, `force_accept` with `Gate`, `force_finish`, `force_fail`, `cancel_parent`,
-  `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
+  `clear_parent` (official GM `QUEST CLEAR FATHER`), `rollback_parent`, `check_state`, `state`, `parent_state`, `is_quest_finished`, and the
   player-core evaluators for `QuestFinished` and `MainQuestFinished`.
 - `bargain.rs`: Bargains after official `Bargain`, runtime only: `Bargains`, `start` (expected price
   and mood drawn from the row, `BargainStartNotify`), `stop`, pure `offer` (official `offerPrice`),
@@ -260,7 +260,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   its finish execs) and fail with
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
-  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step,
+  them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step
+  (a live target removed and accepted again, begin exec or not, or only its progress reset when
+  its accept would be refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
@@ -278,6 +280,9 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in the quest log unstarted; reach the rank and, with no relog, the quest starts.
   - [ ] **In-game:** fail a quest step that fails its parent; the quest leaves the quest log at
     once, and after a relog it can be accepted again.
+  - [ ] **In-game:** in Act I's 357, enter the domain, then relog in the middle of the fight; the
+    player spawns outside, 357 stays in the quest log and the domain entry at the Mondstadt
+    fountain shows again.
 - `notify.rs`: `quest_proto`, `parent_proto` (with its time vars), the `Refreshing` marker that silences every quest
   notify during the `Login` refresh, the list update, delete, finished parent update and cancel
   finished parent notifies, and `notify_all`, the quest login burst (`FinishedParentQuestNotify`,
@@ -352,7 +357,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     in scene 3 near x 1748, z 474, facing west.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
-  step accepted by the Lua notify key `42`, a city level and an Aranara step, a stand-in
+  step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
+  with a step whose fail exec rolls back to it, a stand-in
   feature-exploration plugin for the gate, the world intents it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the

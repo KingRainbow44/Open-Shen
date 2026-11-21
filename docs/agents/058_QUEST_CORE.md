@@ -303,9 +303,12 @@ Rollback (`internalRollbackParentQuest`, exec `ROLLBACK_QUEST` and login): refus
 has other players and the main quest is single mode, and when the target is not `isRewind`. Live
 children are removed (`QuestDelNotify`) from the highest `order` down until the target is reached,
 so every live child goes when the target was never accepted. A live target that is not `Unstarted`
-is then removed and accepted again through the normal accept checks, or, when it has no
-`beginExec`, only has its counters zeroed in place (official `resetProgress`; its
-`QuestProgressUpdateNotify` has no 7.2 fail list, so a `QuestListUpdateNotify` carries both).
+is then removed and accepted again through the normal accept checks, begin exec or not (a
+deviation: official does this only for a target with a `beginExec`; see the 11-21 Progress
+entries). When those checks would refuse it (no accept row, conds not met, a gate-blocked main),
+it stays and only has its counters zeroed in place, with a warn naming it (official
+`resetProgress`; its `QuestProgressUpdateNotify` has no 7.2 fail list, so a
+`QuestListUpdateNotify` carries both).
 Quest vars return to the rewind snapshot in `QuestScripts` when one exists, and when the share
 config names a rewind position the player is moved there with `TransferPlayer { reason: Quest }`
 (official `movePosAfterRollbackQuest`). A rollback's removals push no post quests.
@@ -1214,3 +1217,49 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   feature-exploration, `CondCx` carries the accepting quest, and `QuestTrigger` gains
   `CityLevelUp` and `AranaraState`. The `QuestFacts` fields `city_levels`, `reputation_requests`
   and `aranara_states` stay unbuilt with the rest of the struct.
+- [11-21-2026] (16:46:05) Design on `fix/player-quest-rollback-target` (human report: a relog
+  inside Act I's 357 domain left the quest stuck). 35722 fails on `ENTER_MY_WORLD` and rolls
+  back to 35721, which was `Finished` and has no begin exec, so only its counters reset: 35721
+  stayed `Finished`, 35722 was gone, 357 left the quest log and the domain entry never showed.
+  Official `internalRollbackParentQuest` takes the same branch but logs it as `[QUEST] unexpected
+  branch, error!!!` and calls `Quest::resetProgress`, which only zeroes both progress lists and
+  sends `QuestProgressUpdateNotify`; the state stays (hk4e-sources `quest.cpp`).
+  `PlayerCoopComp::onRollbackResetProgress` only moves the coop map, which 7.2 has no graphs
+  for. That official's data gave rewind targets begin execs is only an inference from the
+  `unexpected branch` log: begin execs are server-only, the pack's fan-seeded accept rows carry
+  them for 15 of the 1,996 `ROLLBACK_QUEST` targets, and AstaPS-Resource's
+  `BinOutput/Quest/357.json` gives 35721 an accept cond (35606 finished) and no begin exec. By
+  that evidence official resets 35721 in place too and leaves 35722 to `tryAcceptQuestByCond`.
+  - Deviation, kept pending the in-game relog check: a live target that is not `Unstarted` is
+    removed and accepted again whether or not it has a begin exec, as official's begin exec
+    branch does. This also makes 306 to 308's rollbacks to 30602, 30702 and
+    30802 (no begin exec either) take their trial avatars back, as 059's trial notes assumed.
+  - The broken save heals on its next login: 35722's accept cond (35721 `Finished`) holds, the
+    login accepts it, entering the world fails it, and the rollback now re-accepts 35721.
+  - GM repair: `api::clear_parent(world, player, MainQuestId) -> Result<(), Retcode>`, official
+    GM `QUEST CLEAR FATHER` (`forceClearParentQuestByGM`): every live step of the main removed
+    with `QuestDelNotify` (post quests run, as official's remove type 3), the parent removed with
+    its child record, then `tryAcceptQuestByCond(QUEST_COND_NONE)` (the login's
+    `accept_by_cond`, now `pub(crate)`).
+  - Tests (`lifecycle.rs`): `rollback_to_a_step_with_no_begin_exec_resets_its_progress_in_place`
+    becomes `rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again` (`QUEST` finished,
+    `NEXT` live, the rollback op pushed directly) and
+    `clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again`. The in-game check is a
+    relog inside 357's domain.
+- [11-21-2026] (17:22:19) Review fixes on `fix/player-quest-rollback-reaccept` (the branch
+  above, rebuilt without a stray trailer):
+  - A rollback target the accept checks would refuse (no accept row: 458 of the 1,996 targets,
+    only a GM accept makes them live; conds not met; a gate-blocked main) keeps the official `resetProgress`
+    in place with a warn, so it never leaves the book. `check_accept_again` is `check_accept`
+    without the already-live refusal; `reset_progress` is back.
+  - `clear_parent` refuses `QUEST_NOT_EXIST` only for a main with no row, as official; with no
+    parent it still removes live steps and reruns the accepts. A parent with recorded child
+    states sends `FinishedParentQuestUpdateNotify` with them cleared before it goes (official
+    `clearChildQuestState(is_notify)`).
+  - Tests, seen failing first:
+    `a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset`,
+    `clearing_a_main_needs_only_its_row_not_a_live_parent`,
+    `clearing_a_finished_parent_tells_the_client_its_child_states_are_gone`. Added in 357's
+    shape on a new fixture main (921: a rewind entrance with no begin exec, a step whose fail
+    exec rolls back to it): `a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again`,
+    driven by a `Fail`, passing as built.

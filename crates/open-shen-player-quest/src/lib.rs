@@ -46,8 +46,8 @@ use open_shen_player_core::event::{PlayerEvent, PlayerEventKind};
 use open_shen_resources::ResourcePack;
 
 pub use api::{
-    accept, cancel_parent, check_state, force_accept, force_fail, force_finish, is_quest_finished,
-    parent_state, rollback_parent, state,
+    accept, cancel_parent, check_state, clear_parent, force_accept, force_fail, force_finish,
+    is_quest_finished, parent_state, rollback_parent, state,
 };
 pub use error::QuestError;
 pub use exec::QuestExecFailures;

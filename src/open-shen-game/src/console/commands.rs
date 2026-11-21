@@ -109,8 +109,8 @@ pub fn stock() -> Vec<CommandSpec> {
         CommandSpec {
             name: "quest",
             aliases: &["q"],
-            usage: "quest accept|finish <quest_id> [--force]",
-            summary: "accept or finish a quest; --force accepts past the quest gate",
+            usage: "quest accept|finish <quest_id> [--force] | quest clear <main_id>",
+            summary: "accept or finish a quest, or restart a main; --force accepts past the gate",
             node: Some("command.quest"),
             target: TargetRule::Online,
             kind: SpecKind::Op(quest),
@@ -407,16 +407,20 @@ fn godmode(args: &mut ArgReader<'_>, _: &Names<'_>) -> Result<AdminOp, ArgError>
     })))
 }
 
-/// `--force` skips the startability gate, so it means nothing to `finish`.
+/// `--force` skips the startability gate, so it means nothing to `finish` or `clear`.
 fn quest(args: &mut ArgReader<'_>, names: &Names<'_>) -> Result<AdminOp, ArgError> {
     let force = args.flag("force");
-    let action = match args.word("accept or finish")? {
+    let action = match args.word("accept, finish or clear")? {
         "accept" => QuestAction::ACCEPT,
-        "finish" if force => return Err(ArgError::TrailingArgs("--force".to_owned())),
+        "finish" | "clear" if force => return Err(ArgError::TrailingArgs("--force".to_owned())),
         "finish" => QuestAction::FINISH,
+        "clear" => QuestAction::CLEAR,
         other => return Err(ArgError::UnknownChoice(other.to_owned())),
     };
-    let quest_id = args.quest(action, names)?;
+    let quest_id = match action {
+        QuestAction::CLEAR => args.id("main_id", NameKind::Quest, names)?,
+        _ => args.quest(action, names)?,
+    };
 
     Ok(op(admin_op::Op::Quest(QuestOp {
         action,
@@ -851,7 +855,17 @@ mod tests {
             parse(quest, "abandon 35104"),
             Err(ArgError::UnknownChoice("abandon".to_owned()))
         );
-        assert_eq!(parse(quest, ""), Err(ArgError::Missing("accept or finish")));
+        assert_eq!(
+            parse(quest, "clear 357"),
+            Ok(quest_op(QuestAction::CLEAR, 357, false))
+        );
+        assert_eq!(
+            parse(quest, "clear 357 --force"),
+            Err(ArgError::TrailingArgs("--force".to_owned()))
+        );
+        assert_eq!(parse(quest, "clear"), Err(ArgError::Missing("main_id")));
+        let missing = ArgError::Missing("accept, finish or clear");
+        assert_eq!(parse(quest, ""), Err(missing));
         assert_eq!(parse(quest, "accept"), Err(ArgError::Missing("quest_id")));
     }
 

@@ -80,7 +80,8 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
   through world-combat's `change_avatar_stamina` on the current avatar (`change_stamina` without
   one) and temporary stamina as given. `godmode` inserts or removes
   world-combat's `GmInvincible` on the player. `quest` is player-quest's `force_accept` (gate
-  skipped with `--force`) or `force_finish`, refused for a step that is not running. `heal` revives and refills every field avatar of
+  skipped with `--force`) or `force_finish`, refused for a step that is not running, or for
+  `quest clear <main_id>` `clear_parent` (official GM `QUEST CLEAR FATHER`). `heal` revives and refills every field avatar of
   the player through world-combat's `revive` and `heal` under `AddGm`. `unlockmap` is
   player-core's `unlock_all` on every scene of the scene table, then `open_all` on the map areas.
   `recharge` is feature-shop's `grant_product` (feature `feature-shop`), its refusal the retcode.
@@ -96,6 +97,9 @@ names, the shared line path, the executor, the admin subjects, the stdin and cha
     on stdin; the reply says `accepted quest 35501` and the quest log shows 355 started.
   - [x] **In-game:** with a sub quest running, type `quest finish <its id> @<uid>` on stdin; the
     reply says it finished and the quest log moves on to the next step.
+  - [ ] **In-game:** with Act I's 357 stuck (35721 finished, 35722 gone, 357 missing from the
+    quest log), type `quest clear 357 @<uid>` on stdin; the reply says `cleared main quest 357`,
+    357 is back in the quest log and the domain entry at the Mondstadt fountain shows.
   - [x] **In-game:** type `godmode on @<uid>` on stdin and stand in a hilichurl camp; the HP bar
     does not drop. `godmode off @<uid>`; the next hit lowers it.
   - [x] **In-game:** type `prop player_level 60 @<uid>` on stdin; the Adventure Rank shows 60.

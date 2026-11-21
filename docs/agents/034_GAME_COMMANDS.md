@@ -232,7 +232,7 @@ pub enum CommandError {
 | `prop` | `setprop` | `prop <prop_name> <value>` | `command.setprop` | Online | `SetProp` | 054 |
 | `unlockmap` | | `unlockmap` | `command.unlockmap` | Online | `UnlockMap` | 057 |
 | `godmode` | `god` | `godmode on\|off` | `command.godmode` | Online | `Godmode` | 042 |
-| `quest` | `q` | `quest accept\|finish <quest_id> [--force]` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
+| `quest` | `q` | `quest accept\|finish <quest_id> [--force] \| quest clear <main_id>` | `command.quest`; `--force` also `command.quest.force` | Online | `Quest` | 058 |
 | `quest-report` | `questreport` | `quest-report --live [--json] [--main <id>]` | `command.questreport` | None | local | this game (058) |
 | `heal` | `h` | `heal` | `command.heal` | Online | `Heal` | 042 |
 | `killall` | `kill_all_monster` | `killall [all\|group_id]` | `command.killall` | Online | custom | 043, 049 |
@@ -1218,3 +1218,20 @@ None.
   `todo!()` stubs, `killall_runs_the_pipeline_for_monsters_spawned_without_hp` without the
   fallback. The first `killall` in-game check reworded to clear the view first; still unticked,
   not run.
+- [11-21-2026] (16:46:05) Design on `fix/player-quest-rollback-target`: `quest clear <main_id>`,
+  official GM `QUEST CLEAR FATHER <parent_quest_id>`, for a save a broken rollback left stuck
+  (058 Progress has the cause). Official `procQuest` has `ACCEPT`, `FINISH`, `FINISH FATHER`,
+  `FAIL`, `FAIL FATHER`, `CANCEL FATHER`, `CLEAR`, `CLEAR FATHER`, `RANDOM`, `SET_GLOBAL`,
+  `SET_TIMEVAR`, `STATE`, `BLOCK` and `UNLOCK`; no rollback and no single-step removal, so
+  `CLEAR FATHER` is the official repair. 035's `QuestAction` gains `QUEST_ACTION_CLEAR = 3`,
+  whose `QuestOp.quest_id` is the main quest id; the main is a decimal id or a main quest title
+  (`ArgReader::id` with `NameKind::Quest`); `--force` is refused as for `finish`. `exec` runs
+  058's `clear_parent` and answers `cleared main quest <id>`; a main with no row is refused.
+  The missing action word now reads `accept, finish or clear`. Test (`commands.rs`):
+  `quest_parses_accept_and_finish_with_force_for_accept_only` gains the clear forms. The admin
+  HTTP API and the CLI keep accept and finish only.
+- [11-21-2026] (17:22:19) Review fix on `fix/player-quest-rollback-reaccept`: `quest clear`
+  refuses only a main with no row, answering `main quest <id> does not exist`, as official
+  `forceClearParentQuestByGM`; a main with no live parent is cleared (live steps removed, the
+  accepts rerun). Repair for the stuck 357 save: `quest clear 357 @<uid>`, then
+  `quest accept 35721 @<uid>` only if 35721 did not come back.

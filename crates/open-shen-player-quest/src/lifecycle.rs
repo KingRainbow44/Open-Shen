@@ -83,6 +83,20 @@ pub(crate) fn check_accept(
     if book.quest(quest).is_some() {
         return Err(QuestError::Exists(quest));
     }
+    check_accept_again(world, player, quest, source, gate)
+}
+
+/// `check_accept` for a quest that may still be live, as a rollback target about to be removed.
+fn check_accept_again(
+    world: &World,
+    player: Entity,
+    quest: QuestId,
+    source: AcceptSource,
+    gate: Gate,
+) -> Result<(), QuestError> {
+    let book = world
+        .get::<QuestBook>(player)
+        .ok_or(QuestError::NotLive(quest))?;
     let data = tables(world);
     let row = data
         .quest()
@@ -540,7 +554,7 @@ fn drop_parent(
     Ok(())
 }
 
-fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, QuestState)> {
+pub(crate) fn children_of(book: &QuestBook, main: MainQuestId) -> Vec<(QuestId, QuestState)> {
     book.quests()
         .filter(|quest| quest.main == main)
         .map(|quest| (quest.id, quest.state))
@@ -590,15 +604,12 @@ fn rollback_parent(
     });
     push_all(world, player, removes);
 
-    let Some(state) = target.filter(|&state| state != QuestState::Unstarted) else {
+    if target.is_none_or(|state| state == QuestState::Unstarted) {
         return Ok(());
-    };
-    let begin_exec = row
-        .accept
-        .as_ref()
-        .map_or(&[][..], |accept| &accept.begin_exec);
-    if begin_exec.is_empty() {
-        warn!("rollback target {to} has no begin exec; only its progress resets ({state:?})");
+    }
+    // Official re-accepts only targets with a begin exec; we do whenever its accept would pass.
+    if let Err(error) = check_accept_again(world, player, to, AcceptSource::Exec, Gate::Honour) {
+        warn!("rollback target {to} cannot be accepted again ({error}); only its progress resets");
         reset_progress(world, player, to);
         return Ok(());
     }
@@ -741,7 +752,7 @@ pub(crate) fn start_all(world: &mut World, player: Entity) {
 }
 
 /// Official `tryAcceptQuestByCond(QUEST_COND_NONE)`: every check runs before any accept.
-fn accept_by_cond(world: &mut World, player: Entity) {
+pub(crate) fn accept_by_cond(world: &mut World, player: Entity) {
     let Some(book) = world.get::<QuestBook>(player) else {
         return;
     };
@@ -824,14 +835,15 @@ mod tests {
     use open_shen_player_core::item;
     use open_shen_proto::MessageKind;
     use open_shen_proto::game as wire;
-    use open_shen_types::ItemCount;
+    use open_shen_types::{ItemCount, Retcode};
 
     use super::*;
     use crate::testing::{
         AFTER_FAIL, BLOCKED_QUEST, CHAPTER, ENTRANCE, GAIN_QUEST, HIGH_CHAPTER, HIGH_LEVEL,
         HIGH_QUEST, Harness, MAIN, MAIN_PICTURE, MATERIAL, MIDDLE, NEXT, PARALLEL, QUEST,
-        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, SINGLE, SINGLE_QUEST, STEP, TestHandlers,
-        UID, WATCH_REWIND, WATCH_SINGLE, kinds, of,
+        REPEAT_MAIN, REWIND, REWIND_MAIN, REWIND_NEXT, ROLLBACK_ENTRANCE, ROLLBACK_FIGHT,
+        ROLLBACK_MAIN, ROLLBACK_VAR, SINGLE, SINGLE_QUEST, STEP, TestHandlers, UID, WATCH_REWIND,
+        WATCH_SINGLE, kinds, of,
     };
 
     fn accept_op(quest: QuestId, source: AcceptSource) -> QuestOp {
@@ -1320,12 +1332,10 @@ mod tests {
     }
 
     #[test]
-    fn rollback_to_a_step_with_no_begin_exec_resets_its_progress_in_place() {
+    fn rollback_to_a_finished_step_with_no_begin_exec_accepts_it_again() {
         let mut harness = Harness::with_live_quest();
         harness.push(QuestOp::Finish { quest: QUEST });
-        let player = harness.player;
-        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
-        book.quests.get_mut(&QUEST).unwrap().finish_progress = vec![1];
+        assert!(harness.book().quest(NEXT).is_some());
         harness.sent();
         harness.clear_events();
 
@@ -1339,12 +1349,136 @@ mod tests {
         let quest = book.quest(QUEST).unwrap();
         assert_eq!(
             (quest.state, &quest.finish_progress[..]),
+            (QuestState::Unfinished, &[0][..])
+        );
+        assert_eq!(deleted(&harness.sent()), [NEXT.0, QUEST.0]);
+        assert_eq!(
+            harness.quest_states(),
+            [
+                (QUEST, QuestState::Unstarted),
+                (QUEST, QuestState::Unfinished)
+            ]
+        );
+    }
+
+    /// `ROLLBACK_ENTRANCE` finished with progress 1 and `ROLLBACK_FIGHT` running, real handlers.
+    fn rollback_harness() -> Harness {
+        let mut harness = Harness::new();
+        harness.world.insert_resource(Handlers {
+            conds: crate::cond::CONDS,
+            contents: crate::content::CONTENTS,
+            execs: crate::exec::EXECS,
+        });
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.insert(ROLLBACK_VAR, 1);
+
+        harness.push(accept_op(ROLLBACK_ENTRANCE, AcceptSource::Cond));
+        harness.push(QuestOp::Finish {
+            quest: ROLLBACK_ENTRANCE,
+        });
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.quests
+            .get_mut(&ROLLBACK_ENTRANCE)
+            .unwrap()
+            .finish_progress = vec![1];
+        assert!(harness.book().quest(ROLLBACK_FIGHT).is_some());
+
+        harness.sent();
+        harness
+    }
+
+    #[test]
+    fn a_step_failing_into_a_rollback_accepts_its_rewind_entrance_again() {
+        let mut harness = rollback_harness();
+
+        harness.push(QuestOp::Fail {
+            quest: ROLLBACK_FIGHT,
+        });
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(entrance.state, QuestState::Unfinished);
+        assert!(book.parent(ROLLBACK_MAIN).is_some());
+        let sent = harness.sent();
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0, ROLLBACK_ENTRANCE.0]);
+    }
+
+    #[test]
+    fn a_rollback_target_its_conds_refuse_again_stays_with_its_progress_reset() {
+        let mut harness = rollback_harness();
+        let player = harness.player;
+        let mut book = harness.world.get_mut::<QuestBook>(player).unwrap();
+        book.global_vars.remove(&ROLLBACK_VAR);
+
+        harness.push(QuestOp::Fail {
+            quest: ROLLBACK_FIGHT,
+        });
+
+        let book = harness.book();
+        assert!(book.quest(ROLLBACK_FIGHT).is_none());
+        let entrance = book.quest(ROLLBACK_ENTRANCE).unwrap();
+        assert_eq!(
+            (entrance.state, &entrance.finish_progress[..]),
             (QuestState::Finished, &[0][..])
         );
         let sent = harness.sent();
-        assert_eq!(deleted(&sent), [NEXT.0]);
-        assert_eq!(updates(&sent), [(QUEST.0, 3)]);
-        assert!(harness.quest_states().is_empty());
+        assert_eq!(deleted(&sent), [ROLLBACK_FIGHT.0]);
+        assert_eq!(updates(&sent).last(), Some(&(ROLLBACK_ENTRANCE.0, 3)));
+    }
+
+    #[test]
+    fn clearing_a_parent_removes_its_steps_and_accepts_its_entrance_again() {
+        let mut harness = Harness::with_live_quest();
+        harness.push(QuestOp::Finish { quest: QUEST });
+        harness.sent();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        crate::api::clear_parent(world, player, MAIN).unwrap();
+        harness.settle();
+
+        let book = harness.book();
+        assert!(book.quest(NEXT).is_none());
+        assert_eq!(book.quest(QUEST).unwrap().state, QuestState::Unfinished);
+        let mut gone = deleted(&harness.sent());
+        gone.sort_unstable();
+        assert_eq!(gone, [QUEST.0, NEXT.0]);
+    }
+
+    #[test]
+    fn clearing_a_main_needs_only_its_row_not_a_live_parent() {
+        let mut harness = Harness::new();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        let idle = crate::api::clear_parent(world, player, SINGLE);
+        let missing = crate::api::clear_parent(world, player, MainQuestId(999));
+
+        assert_eq!(idle, Ok(()));
+        assert_eq!(missing, Err(Retcode::QUEST_NOT_EXIST));
+    }
+
+    #[test]
+    fn clearing_a_finished_parent_tells_the_client_its_child_states_are_gone() {
+        let mut harness = Harness::with_finished_parent();
+        let (world, player) = (&mut harness.world, harness.player);
+
+        crate::api::clear_parent(world, player, MAIN).unwrap();
+        harness.settle();
+
+        assert_eq!(
+            harness.book().quest(QUEST).unwrap().state,
+            QuestState::Unfinished
+        );
+        let sent = harness.sent();
+        assert_eq!(
+            kinds(&sent)[0],
+            MessageKind::FinishedParentQuestUpdateNotify
+        );
+        let parents: Vec<wire::FinishedParentQuestUpdateNotify> = of(&sent);
+        let parent = &parents[0].parent_quest_list[0];
+        assert_eq!(parent.parent_quest_id, MAIN.0);
+        assert!(parent.child_quest_list.is_empty());
     }
 
     #[test]
