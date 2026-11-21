@@ -14,6 +14,7 @@ world-dungeon = ["world-gadget"]
 world-play = ["world-dungeon", "dep:open-shen-world-play"]
 player-quest = []
 feature-achievement = ["dep:open-shen-feature-achievement"]
+feature-activity = ["dep:open-shen-feature-activity"]
 feature-craft = ["dep:open-shen-feature-craft"]
 feature-exploration = ["dep:open-shen-feature-exploration"]
 feature-gacha = ["dep:open-shen-feature-gacha"]
@@ -37,6 +38,7 @@ open-shen-common = { workspace = true }
 open-shen-data = { workspace = true }
 open-shen-ecs = { workspace = true }
 open-shen-feature-achievement = { workspace = true, optional = true }
+open-shen-feature-activity = { workspace = true, optional = true }
 open-shen-feature-craft = { workspace = true, optional = true }
 open-shen-feature-exploration = { workspace = true, optional = true }
 open-shen-feature-gacha = { workspace = true, optional = true }
