@@ -55,16 +55,14 @@ pub fn set(world: &mut World, player: Entity, id: OpenStateId, value: u32) {
     emit_changed(world, player, changed);
 }
 
-/// Official GM `OPEN_STATE all`: stored silently, then one `OpenStateUpdateNotify` of all stored.
+/// Official GM `OPENSTATE all`: stored silently, then always one `OpenStateUpdateNotify` of all.
 pub fn set_many(
     world: &mut World,
     player: Entity,
     states: impl IntoIterator<Item = (OpenStateId, u32)>,
 ) {
     let changed = store(world, player, states);
-    if changed.is_empty() {
-        return;
-    }
+
     let uid = world.get::<PlayerUid>(player).map(|uid| uid.0);
     if let (Some(uid), Some(states)) = (uid, world.get::<OpenStates>(player)) {
         let open_state_map = states.iter().map(|(id, value)| (id.0, value)).collect();
@@ -404,7 +402,17 @@ mod tests {
 
         set_many(&mut harness.world, player, states);
         harness.settle();
-        assert!(harness.sent().is_empty());
+        let kinds: Vec<_> = harness.sent().iter().map(|packet| packet.kind()).collect();
+        assert_eq!(
+            kinds,
+            [MessageKind::OpenStateUpdateNotify],
+            "a repeat still resyncs"
+        );
+        assert_eq!(
+            harness.events().len(),
+            logged + 2,
+            "a repeat changes nothing"
+        );
     }
 
     #[test]
