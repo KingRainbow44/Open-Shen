@@ -1,5 +1,7 @@
 //! Official `takeAchievementReward` and `takeAchievementGoalReward`: each id granted on its own.
 
+use std::collections::BTreeMap;
+
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::item::{self, ActionReason};
 use open_shen_proto::game::{
@@ -59,7 +61,7 @@ pub(crate) fn on_take_reward(
 
     let Err(retcode) = result else {
         return TakeAchievementRewardRsp {
-            item_list: merged(&granted),
+            item_list: merged(&data, &granted),
             id_list: claimed.iter().map(|id| id.0).collect(),
             ..Default::default()
         };
@@ -116,7 +118,7 @@ pub(crate) fn on_take_goal_reward(
 
     let Err(retcode) = result else {
         return TakeAchievementGoalRewardRsp {
-            item_list: merged(&granted),
+            item_list: merged(&data, &granted),
             id_list: claimed.iter().map(|goal| goal.0).collect(),
             ..Default::default()
         };
@@ -147,19 +149,27 @@ fn reward_items(data: &ResourcePack, reward_id: RewardId) -> Option<Vec<ItemCoun
         .ok()
 }
 
-/// Official `getMergedItemParamVec`: equal ids summed, first seen first.
-fn merged(items: &[ItemCount]) -> Vec<ItemParam> {
-    let mut params: Vec<ItemParam> = Vec::new();
+/// Official `getMergedItemParamVec`: other items as given, then materials summed by ascending id.
+fn merged(data: &ResourcePack, items: &[ItemCount]) -> Vec<ItemParam> {
+    let param = |item_id, count| ItemParam {
+        item_id,
+        count,
+        ..Default::default()
+    };
+    let mut params = Vec::new();
+    let mut materials: BTreeMap<u32, u32> = BTreeMap::new();
     for line in items {
-        match params.iter_mut().find(|param| param.item_id == line.item.0) {
-            Some(param) => param.count = param.count.saturating_add(line.count),
-            None => params.push(ItemParam {
-                item_id: line.item.0,
-                count: line.count,
-                ..Default::default()
-            }),
+        if data.item().materials.contains(line.item) {
+            let count = materials.entry(line.item.0).or_default();
+            *count = count.saturating_add(line.count);
+        } else {
+            params.push(param(line.item.0, line.count));
         }
     }
+    for (item, count) in materials {
+        params.push(param(item, count));
+    }
+
     params
 }
 
@@ -170,6 +180,7 @@ mod tests {
     use open_shen_proto::game::Retcode;
 
     use super::*;
+    use crate::codex::index::tests::{ORE, SWORD};
     use crate::testing::{
         BARE_GOAL, CAPPED, CAPPED_A, CAPPED_B, COLLECT, DISUSED, GEM, GOAL, Harness, ONE_ORE,
         STUCK, STUCK_GOAL, achievement_tables,
@@ -203,6 +214,28 @@ mod tests {
             state.entries.insert(id, entry);
         }
         state
+    }
+
+    #[test]
+    fn merged_items_keep_non_materials_in_order_then_sum_materials_by_id() {
+        let harness = Harness::new();
+        let data = harness.world.resource::<GameData>().0.clone();
+        let line = |item, count| ItemCount { item, count };
+        let items = [
+            line(ORE, 1),
+            line(SWORD, 1),
+            line(GEM, 5),
+            line(ORE, 2),
+            line(SWORD, 1),
+        ];
+
+        let params = merged(&data, &items);
+
+        let lines: Vec<(u32, u32)> = params
+            .iter()
+            .map(|param| (param.item_id, param.count))
+            .collect();
+        assert_eq!(lines, [(SWORD.0, 1), (SWORD.0, 1), (GEM.0, 5), (ORE.0, 3)]);
     }
 
     #[test]
