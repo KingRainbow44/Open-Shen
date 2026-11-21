@@ -93,8 +93,8 @@ built, off), `044_WORLD_ABILITY_RUNTIME`, `045_WORLD_ABILITY_ACTIONS` (stage 1, 
 recompute built alongside combat behind a switch that is off by default),
 `047_WORLD_GROUP_CHALLENGE` (the rest after M2: the conditions fed by 042, 043 and 044, which are
 `Survive`, `DownLess`, `BeatenLess`, `DieLess`, `FrozenLess`, `GuardHp` and the damage, reaction
-and shield counters, the subscription to 043's events, and `teamAbilityGroupList`), plus monster drops and hate list tracking in `049`, which credits
-every player on the hate list (`067` reads it later).
+and shield counters, the subscription to 043's events, and `teamAbilityGroupList`), plus monster drops and engaged player tracking in `049`, which credits
+every alerted player, each player whose last death it caused and the killer (`067` reads it later).
 
 Exit: monsters take damage and die, skills and bursts work with energy, avatars die and revive,
 drops land, an open-world challenge can be won and lost.

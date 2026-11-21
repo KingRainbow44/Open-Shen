@@ -53,9 +53,10 @@ itself (`061_WATCHER`); the world events and the seam routes that call into the 
   Entity, WatcherTriggerType, param, delta)` with `TRIGGER_UNLOCK_SCENERY_CODEX`,
   `TRIGGER_UNLOCK_SPECIFIC_ANIMAL_CODEX`; event `PushTipsChanged { uid, push_tips_id, state:
   PushTipsState }`.
-- 049_WORLD_MONSTER_NPC (through 032): the hate list and its kill event
+- 049_WORLD_MONSTER_NPC (through 032): the kill event
   `BossKilledByHate { monster_id, group_id, uids: Vec<Uid> }`, `uids` being 049's
-  `engaged_players` (hate list plus owners of alerted avatars, still in the scene). The official
+  `engaged_players` (owners of alerted avatars and the players whose last death it caused) and
+  the killer, still in the scene. The official
   `Monster::onDie` raises its `MonsterBeKilledByHateListEvent` for every monster death except a
   `Disappear` kill, so this plan asks 049 to raise the event on every such death, not only for
   bosses.

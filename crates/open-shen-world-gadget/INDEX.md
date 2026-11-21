@@ -23,14 +23,18 @@ monster weapons and the monster death pipeline.
   source or target, `AbilityGadget` filling `SceneGadgetInfo.ability_gadget`),
   `CreateMovingPlatform` (an `Ability` platform at the source, with `AbilityGadget` too),
   `KillServerGadget` (the target's `SubCreature` gadgets of one id) and
-  `ServerCreateGadgetOnKillMixin`'s kill hook. Created gadgets are `Viewer`, first held by their
-  owner's authority peer (`force_authority`), so they move on when that peer leaves. Its
+  `ServerCreateGadgetOnKillMixin`'s kill hook. Every created gadget is `Viewer`; `CreateGadget`
+  and `CreateMovingPlatform` ones are first held by their owner's authority peer
+  (`force_authority`) and move on when that peer leaves. Its
   `on_creature_died`, subscribed before the death handlers, kills alive-by-owner sub creatures and
   runs world-ability's `owner_killed`. `spawn_at_avatar` (`ITEM_USE_MAKE_GADGET`) has no caller.
   - [ ] **In-game:** cast Albedo's elemental skill; the Solar Isotoma platform appears for both
     co-op players and lifts the avatar standing on it. Cast it again; the first one vanishes.
   - [ ] **In-game:** defeat a Cryo Abyss Mage; its on-kill gadget (44000606) appears where it
     died, for a co-op partner too.
+  - [ ] **In-game:** in co-op, the guest stands nearer a monster that casts a `byServer`
+    `CreateGadget` while the host is closer to where the gadget lands; the gadget acts for the
+    guest's client. When the guest leaves, it keeps acting on the host's client.
 - `src/chest.rs`: `Chest` (with the script's `autopick` as `auto_pick`), `ChestKind`,
   `ChestOpened`, the chest check (boss and blossom chests refuse), the `Finish` reward (the script's nonzero `chest_drop_id` once, else the `drop_tag`
   row of 017's `ChestDrops` at the script level, else `FAIL`) and open in official `ChestComp`
@@ -141,8 +145,8 @@ monster weapons and the monster death pipeline.
   `TriggerThrowEquipPart` and `TriggerCreateGadgetToEquipPart` (official `Monster`'s weapon gadget
   map, here `Monster.weapons`): a part is a weapon's `EquipPart`, else its gadget config's
   `equipment.attachTo`; a dropped or thrown weapon leaves the monster's info but stays in the
-  scene, and a created one (hidden, `Viewer` as the spawned weapons) joins with
-  `TriggerCreateGadgetToEquipPartNotify` to the viewers.
+  scene, and a created one (hidden, `Viewer`, first held by the monster's authority peer) joins
+  with `TriggerCreateGadgetToEquipPartNotify` to the viewers.
   - [ ] **In-game:** break a shield Mitachurl's shield until it drops, then have a co-op guest
     join and walk up; the guest sees the Mitachurl without its shield.
   - [ ] **In-game:** fight a Cryo Hilichurl until it raises its ice spear (gadget 42101019 on
@@ -242,7 +246,7 @@ monster weapons and the monster death pipeline.
   zero through world-combat's `kill` with `SubScript`, a one-off recorded dead at once; one without
   runs the pipeline), the official
   `Monster::onDie` order (the challenge kill counts before the despawn), `MonsterDied` (script
-  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players, else the
+  `drop` and `drop_tag`, monster level, excel `kill_drop`, drop owners: engaged players and the
   killer, else the world owner), `BossKilledByHate` (engaged players and the killer, skipped on a
   `Disappear` kill-self), summons alive by their owner killed with `SubSummon`, and
   `on_creature_died`, world-combat's `CreatureDied` subscriber; its `kill_self_type` is

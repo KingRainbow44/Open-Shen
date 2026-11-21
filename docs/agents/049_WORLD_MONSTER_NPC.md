@@ -390,8 +390,9 @@ Triggered by 043's `CreatureDied` for a `Monster` (HP to zero, kill-self, fall),
 2. Clear `MonsterAlert` (nothing to do here: the set leaves with the entity in step 8, and
    step 3 reads it first, as official backs it up before `clearAlertAvatar`). Its `on_discard`
    hook clears the players' `AlertMonsters` then; nothing reads them in between.
-3. Drop owners: `engaged_players`, or the killer alone when the list is empty, or the world owner
-   when there is no killer (agent). Emit `MonsterDied` (below): quest, watcher and the drop route
+3. Drop owners: `engaged_players` and the killer while in the scene, or the killer alone when
+   neither is there, or the world owner when there is no killer (agent; official
+   `getDropSurroundPlayers` takes the players within an unrecovered range). Emit `MonsterDied` (below): quest, watcher and the drop route
    (official sends the kill events, then `Monster::dropDie`). The seam route rolls the script
    drop, official `findDropIdCountByFallbackDropIdOrDropTag`: `drop_id` once, else the
    `drop_tag` row of 018's `Server/MonsterDropTag` at the monster's level (`dropId`, rolled
@@ -524,7 +525,8 @@ that has its script never reads the overlay. The switch is read once at world cr
 and `TriggerCreateGadgetToEquipPart` (S2), official `Monster`'s weapon gadget map: a weapon's part
 is its `EquipPart`, else its gadget config's `equipment.attachTo` (017). Drop and throw take the
 part's weapon out of `Monster.weapons` and leave its entity in the scene; create spawns a hidden
-weapon entity on a part not yet held, `Viewer` as `spawn_monster`'s weapons, and sends
+weapon entity on a part not yet held, `Viewer` and forced to the monster's authority peer (official
+`addWeaponGadget` sets the weapon's `authority_peer_id_` to the monster's), and sends
 `TriggerCreateGadgetToEquipPartNotify` to the monster's viewers. An unknown part logs and does
 nothing. Like the spawned weapons, a created one gets no props or HP, where official
 `WeaponGadget::init` gives both (048's open weapon props task).
@@ -800,6 +802,9 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
 - [ ] M8: the scene env animal spawner (`SceneEnvAnimalComp`), once the pack has 7.2 zones.
 - [x] `equip_parts.rs` (S2 of 045): the three executors with their test.
 - [ ] Monster and equip part weapons get their props and HP at spawn (048's weapon props task).
+- [ ] Weapons follow their monster's authority: `spawn_monster`'s weapons start on the monster's
+  peer as created ones do, and every weapon moves with the monster (official
+  `Monster::onAuthorityChangedToPeerID`). Today a spawned weapon is held by the host.
 - [ ] Tell 059 that the kill event is `MonsterDied`.
 - [x] 046's `SpawnSource::ScriptMonster`: script spawns raise `ANY_MONSTER_LIVE` with `param2`
   1 (tides too) and carry their born type; test first.
@@ -1221,3 +1226,12 @@ In-game checks, on the monster and npc entries in `crates/open-shen-world-gadget
   seen failing first). The `hate.rs` in-game check now needs the host to revive outside the camp's
   alert range without hitting it, so only the killed-by path can credit the drop. Open task: weapon
   props and HP at spawn (048).
+- [11-20-2026] (22:41:11) Second review fixes on `feat/world-gadget-monster-gaps`: a created
+  equip part weapon is forced to the monster's authority peer after its spawn, as official
+  `addWeaponGadget`; the 22:26:41 "`Viewer` like the spawned ones" held it by the host, since a
+  hidden entity has no viewers (test renamed
+  `a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving`, now asserting
+  the guest holds it before leaving, seen failing first). Drop owners add the killer in the scene
+  to the engaged players, which the hate list did before it went
+  (`drop_owners_are_the_engaged_players_and_the_killer_in_the_scene`, seen failing first). New open
+  task: weapons following the monster's authority.
