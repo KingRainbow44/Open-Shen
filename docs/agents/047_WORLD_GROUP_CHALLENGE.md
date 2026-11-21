@@ -616,8 +616,10 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     of range; the guest's banner goes while the host's challenge keeps counting.
   - [ ] **In-game:** in co-op, the host starts a challenge, then the guest walks into the group;
     the guest's banner appears with the current kill count and time, and goes again on leaving.
-  - [ ] **In-game:** fight the lone monster of group 133003926 (scene 3, near x 2615, z -426),
-    which starts its challenge; killing it shows the success banner, not the fail banner.
+  - [ ] **In-game:** at scene 3 x -3822, z -3096 (`tp -3822 335 -3096 3`), run
+    `quest accept 7215906 --force` and `quest finish 7215906`, which refresh group 133213151 to
+    suite 2 with its lone Kairagi: Dancing Thunder; attacking it starts challenge 180 (one kill
+    in 120 s), and killing it shows the success banner, not the fail banner.
   - [ ] **In-game:** start a challenge that guards a gadget's HP (`CHALLENGE_GUARD_HP`) and let
     the monsters hit it below the limit; the challenge fails.
   - [ ] **In-game:** start a `CHALLENGE_MONSTER_DAMAGE_COUNT` challenge and hit the group's
@@ -634,7 +636,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
     240021019's `CHALLENGE_SURVIVE`; one avatar down keeps it running, a full wipe fails it.
   - [ ] **In-game:** group 133001576 at difficulty 2 (father index 506 (challenge 110151), its
     `CHALLENGE_DIE_LESS_IN_TIME` child 110154 (index 110254)): the first death raises the
-    counter to 1, the second fails the child. Blocked until `EVENT_SELECT_DIFFICULTY` is raised.
+    counter to 1, the second fails the child. Blocked: groups 133001575 and 133001576 are
+    `dynamic_load` with nothing in 7.2 registering them, and the server does not raise
+    `EVENT_SELECT_DIFFICULTY`.
   - [ ] **In-game:** group 133004441 with suite 1 added by hand, option on gadget 441004 starts
     `CHALLENGE_KILL_COUNT_FROZEN_LESS`; each freeze raises the counter, the third fails it.
     Blocked until a suite can be added (no command adds one).

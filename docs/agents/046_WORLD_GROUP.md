@@ -1700,9 +1700,9 @@ In-game checks, on the entries in `crates/open-shen-world-group/INDEX.md`:
     loading twice.
   - [ ] **In-game:** teleport to a waypoint next to a camp; the camp's monsters are there when the
     loading screen clears.
-  - [ ] **In-game:** approach a Natlan group holding a `VISION_LEVEL_HALF_REMOTE` gadget (for
-    example gadget 73017005); with the default `half_remote_level` it appears as you approach,
-    and the server log shows the half-remote fallback warning once.
+  - [ ] **In-game:** approach Natlan group 133705086 (scene 3, `tp 7820 191 7979 3`), whose
+    gadget 73172047 is a `VISION_LEVEL_HALF_REMOTE` row; with the default `half_remote_level` it
+    appears as you approach, and the server log holds exactly one half-remote fallback warning.
   - [ ] **In-game:** fail a domain and retry it at once; in the retry its monsters spawn and its
     gadgets react to the player as on the first try.
 - `suite.rs`:
