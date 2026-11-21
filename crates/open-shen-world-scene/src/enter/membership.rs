@@ -26,7 +26,9 @@ use crate::scene::{
 };
 use crate::team::entities::{ensure_mp_level, spawn_team_entity, team_entity};
 use crate::team::notify::scene_team_update;
-use crate::team::{CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, world_host};
+use crate::team::{
+    CurrentAvatar, OnField, allowed_avatars, field_avatars, on_field, resize_fields, world_host,
+};
 use crate::weather::{enter_weather, leave_weather};
 use crate::world::{SceneLocation, owned_world_mut};
 
@@ -50,6 +52,7 @@ pub(crate) fn join_scene(world: &mut World, player: Entity) -> Result<Entity, Sc
         SameScene::No => spawn_scene_team(world, player, scene, &dest)?,
         SameScene::Yes => place_field_avatars(world, player, scene, &dest)?,
     }
+    resize_fields(world, scene);
     let before = world.get::<PlayerLocation>(player).copied();
     world
         .entity_mut(player)
