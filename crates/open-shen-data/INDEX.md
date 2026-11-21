@@ -14,4 +14,5 @@ backend, embedded schema migrations, row models, and the sealed blob frame every
 - `src/`: The crate source, indexed in `src/INDEX.md`.
 - `tests/store.rs`: One `Store` suite instantiated for SQLite (in memory or a temp file), and for
   Postgres, MySQL and MongoDB when `OPEN_SHEN_TEST_POSTGRES_URL`, `OPEN_SHEN_TEST_MYSQL_URL` and
-  `OPEN_SHEN_TEST_MONGODB_URL` are set; the `db_saves_total` and ledger tests.
+  `OPEN_SHEN_TEST_MONGODB_URL` are set; the `db_saves_total` and ledger tests, and the
+  standalone MongoDB refusal when `OPEN_SHEN_TEST_MONGODB_STANDALONE_URL` is set.

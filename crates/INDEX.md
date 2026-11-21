@@ -16,8 +16,8 @@ in `src/`.
 - `open-shen-common/`: The `open_shen.common` internal protobuf package and its conversions to
   `open-shen-types`.
 - `open-shen-crypto/`: Region and session XOR pads, Ec2b, RSA key loading and signing, Argon2id.
-- `open-shen-data/`: Storage for sdk and dbgate: SQLite and Postgres on sqlx, schema migrations,
-  row models, the sealed blob frame.
+- `open-shen-data/`: Storage for sdk and dbgate: SQLite, Postgres and MySQL on sqlx, MongoDB,
+  schema migrations, row models, the sealed blob frame.
 - `open-shen-ecs/`: The `bevy_ecs` foundation: allowed subset, ids, outbox, signals, clocks,
   timers, RNG, seam components, plugin contract, persistence and player moves.
 - `open-shen-feature-craft/`: Crafting: cooking, the cooking pot's compound queues, forging with

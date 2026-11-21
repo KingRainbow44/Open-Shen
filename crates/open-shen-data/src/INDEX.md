@@ -12,11 +12,13 @@ Sources of `open-shen-data`: `Store`, its three sqlx backends and its MongoDB ba
 - `blob.rs`: `SealedBlob` frame (`OSSV` header, zstd with checksum), `BlobKind` size limits,
   `BlobError`; compiled without the backend features for game and multi.
 - `config.rs`: `DatabaseConfig`, `Backend::from_url`, pool size and the in-memory SQLite rule.
-- `error.rs`: `DataError`; `Sql` and `Migrate` with an sqlx backend, `Mongo`, `MongoNoDatabase`
-  and `MongoStandalone` with `mongodb`, `BackendDisabled` with any backend.
+- `error.rs`: `DataError`; `Sql` and `Migrate` with an sqlx backend, `MySqlMigrationLock` with
+  `mysql`, `Mongo`, `MongoNoDatabase`, `MongoStandalone`, `MongoSchemaTooNew` and
+  `MongoBlobTooLarge` with `mongodb`, `BackendDisabled` with any backend.
 - `lib.rs`: Re-exports only.
-- `mongo.rs`: `MongoStore`: a collection per table, the index set made on connect, the offline op
-  append and the player purge in transactions, the standalone server refusal.
+- `mongo.rs`: `MongoStore`: a collection per table, the schema version stamp and the index set
+  made on connect, the offline op append and the player purge in transactions, the standalone
+  server refusal, the blob size check.
 - `mysql.rs`: `MySqlStore` and its own statements: update-then-insert saves, the trim mark row
   lock in the offline op append, deadlock retries, the MySQL migrator and its named lock.
 - `postgres.rs`: `PgStore` connect options and the embedded Postgres migrator.
