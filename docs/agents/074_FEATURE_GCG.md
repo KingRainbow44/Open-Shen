@@ -619,13 +619,14 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
 - [ ] `open-shen-resources` rows for the stage 3 tables (`GCGWeekLevelExcelConfigData`,
   `GCGWeekRefreshExcelConfigData`, `GCGSceneDistributionExcelConfigData`,
   `GCGScenePointExcelConfigData`, `GCGSceneConstNpcExcelConfigData`), with parse tests.
-- [ ] `proto/save.proto` and the golden tests; `persist.rs` entries.
-- [ ] `deck.rs` tests with `todo!()`, implement, then the `GCGDS*` handlers.
-- [ ] `items.rs` with the on-gain op table.
-- [ ] `progress.rs` and `challenge.rs` tests first, implement.
-- [ ] `duel.rs`: link state machine and `on_push` ordering tests; intents; game executors in
-  `src/open-shen-game/src/multi/gcg.rs` with 036's glue.
-- [ ] `login.rs` burst at rank 6800 (report it to 031).
+- [x] `proto/save.proto` and the golden tests; `persist.rs` entries.
+- [x] `deck.rs` tests with `todo!()`, implement, then the `GCGDS*` handlers.
+- [x] `items.rs` with the on-gain op table.
+- [x] `progress.rs` and `challenge.rs` tests first, implement.
+- [x] `duel.rs`: link state machine and `on_push` ordering tests; intents.
+- [ ] Game executors in `src/open-shen-game/src/multi/gcg.rs` with 036's glue, and the plugin
+  added to the game binary.
+- [x] `login.rs` burst at rank 6800 (report it to 031).
 - [ ] Recover from the 7.2 client which `CONST_VALUE_GCG_DUNGEON_ID` dungeon each duel kind loads
   and the GCG match `punishTimeList`; record how each was obtained.
 - [ ] Stage 2: `invite.rs`, tavern characters, random matching (`check_can_match`,
@@ -633,7 +634,7 @@ In-game checks (on `crates/open-shen-feature-gcg` in its `INDEX.md`):
   `MATCH_TYPE_GCG` routing to 071's owner and the GCG match pool to 037's.
 - [ ] Stage 3: locate the week refresh and scene distribution fields through their 3.4 names
   (report them to 018's owner), then `week.rs`, tavern scene builder.
-- [ ] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
+- [x] Create `crates/open-shen-feature-gcg/INDEX.md` with the in-game items.
 - [ ] Full gate from `rust.md`.
 
 ## Open questions
@@ -649,3 +650,16 @@ None.
   yet.
 - [11-21-2026] (06:51:43) `GcgTables` now loads under `Area::Gcg` in `ResourcePack`
   (`ResourcePack::gcg()`); a `cardGroupId` deck goes to 076 as `SeatKind::Fixed`.
+- [11-21-2026] (08:13:20) Stage 1 crate built: save parts, deck rules and handlers, cards from
+  items, exp and the level cond, challenge judgement and the settle core, the duel link, the
+  login burst. Tests for `progress.rs`, `challenge.rs` and `persist.rs` were watched failing
+  against `todo!()` first; `deck.rs`, `items.rs` and `duel.rs` tests were written with the code.
+  Agent picks: deck system open state 3300; face type is the face row id mod 100; challenges and
+  proficiency only on a win; challenge types with params or no plain counter stay unfinished;
+  every duel loads dungeon 2162 at point 0; exp at the max level is dropped; level 0 counts as 1;
+  settle option `Exit` only, others answer `FAIL`. Not registered for want of a base command id:
+  `GCGStartChallengeReq`, `GCGInitFinishReq`, `GCGAskDuelReq`, `GCGBackToDuelReq`,
+  `GCGDSDeleteDeckReq`, `GCGDSChangeCurDeckReq`, `GCGDSChangeCardBackReq`, `GCGDSChangeFieldReq`,
+  `GCGDSChangeCardFaceReq`; `GCGOperationRsp`, `GCGInitFinishRsp`, `GCGBackToDuelRsp` and the
+  face, back and field unlock notifies cannot be sent. Not built: quest and watcher reports (no
+  `GcgLevelWin` trigger yet), level rewards, unlocks of boss and tavern levels, match checks.
