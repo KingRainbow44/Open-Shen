@@ -28,8 +28,10 @@ use crate::{
 static MIGRATOR: Migrator = sqlx::migrate!("migrations/mysql");
 
 // MariaDB reads sqlx's own `GET_LOCK(name, -1)` as invalid and locks nothing.
-const MIGRATION_LOCK: &str = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', DATABASE()), 600)";
-const MIGRATION_UNLOCK: &str = "SELECT RELEASE_LOCK(CONCAT('open_shen_migrate.', DATABASE()))";
+// Hashed, since MySQL refuses a lock name over 64 characters and a database name may be 64.
+const MIGRATION_LOCK: &str = "SELECT GET_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())), 600)";
+const MIGRATION_UNLOCK: &str =
+    "SELECT RELEASE_LOCK(CONCAT('open_shen_migrate.', SHA1(DATABASE())))";
 
 /// MySQL's deadlock SQLSTATE; InnoDB picks a loser when two `INSERT ... SELECT`s race.
 const DEADLOCK: &str = "40001";
@@ -265,9 +267,14 @@ impl MySqlStore {
             .await?;
 
         let mut connection = pool.acquire().await?;
-        sqlx::query(MIGRATION_LOCK)
-            .execute(&mut *connection)
+        let locked = sqlx::query_scalar::<_, Option<i64>>(MIGRATION_LOCK)
+            .fetch_one(&mut *connection)
             .await?;
+        // 0 after the 600 s wait, NULL on an error: migrating anyway races another dbgate.
+        if locked != Some(1) {
+            return Err(DataError::MySqlMigrationLock(locked));
+        }
+
         let applied = migrate(&MIGRATOR, &mut *connection).await?;
         sqlx::query(MIGRATION_UNLOCK)
             .execute(&mut *connection)

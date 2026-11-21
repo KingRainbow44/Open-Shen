@@ -156,10 +156,14 @@ impl TestDb {
 
     #[cfg(feature = "mysql")]
     async fn mysql() -> Option<Self> {
+        Self::mysql_named(test_database_name()).await
+    }
+
+    #[cfg(feature = "mysql")]
+    async fn mysql_named(database: String) -> Option<Self> {
         use sqlx::ConnectOptions;
 
         let admin_url = std::env::var(MYSQL_URL_VAR).ok()?;
-        let database = test_database_name();
         on_test_database(&admin_url, &database, CREATE_DATABASE_MYSQL).await;
         let options: sqlx::mysql::MySqlConnectOptions = admin_url.parse().unwrap();
         let url = options.database(&database).to_url_lossy().to_string();
@@ -3062,6 +3066,24 @@ async fn a_standalone_mongodb_server_is_refused() {
         "{:?}",
         refused.err()
     );
+}
+
+/// The longest name MySQL allows; its migration lock name must still fit in 64 characters.
+#[cfg(feature = "mysql")]
+#[tokio::test]
+async fn a_mysql_database_with_a_64_character_name_migrates() {
+    use std::io::Write as _;
+
+    let Some(db) = TestDb::mysql_named(format!("{:_<64}", test_database_name())).await else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "skipped, not run: a_mysql_database_with_a_64_character_name_migrates ({} is not set)",
+            MYSQL_URL_VAR
+        );
+        return;
+    };
+    db.store().await.close().await;
+    db.cleanup().await;
 }
 
 #[test]

@@ -26,6 +26,9 @@ pub enum DataError {
     #[cfg(feature = "mongodb")]
     #[error("mongodb is a standalone server; the store needs a replica set or mongos")]
     MongoStandalone,
+    #[cfg(feature = "mysql")]
+    #[error("the mysql migration lock was not granted (GET_LOCK returned {0:?})")]
+    MySqlMigrationLock(Option<i64>),
     #[error("database url `{0}` has no supported scheme")]
     UnsupportedUrl(String),
     #[cfg(any(
