@@ -1902,6 +1902,10 @@ Unit tests (a test world with stub providers and a real `Vm` from 019):
 - `open-shen-script-player-quest` `quest.rs`: `add_quest_progress_notifies_only_the_scene_owner`,
   `add_quest_progress_with_an_empty_key_returns_minus_one`.
 - `open-shen-script-world-dungeon` `dungeon.rs`: the five tests under "M7 dungeon bindings".
+- `open-shen-script-world-play` `gallery.rs` and `seal.rs`: the twelve tests under "M8 play
+  bindings".
+- `open-shen-script-feature-exploration` `blossom.rs` and `owner.rs`: the ten tests under "M8
+  exploration bindings".
 - Per binding: one test where the binding has logic of its own (argument tables with optional
   fields); pure delegations get none (testing.md).
 
@@ -1937,6 +1941,10 @@ unless a binding crate is named; they exercise 046 and 048 too):
     220368001; its `CauseDungeonSuccess` brings up the result screen.
   - [ ] **In-game:** in plot dungeon 1111 (scene 20035), reach group 220035005's second suite;
     five seconds after gadget 5001 appears its `CauseDungeonFail` brings up the fail screen.
+- `open-shen-script-world-play` `gallery.rs` and `seal.rs`, `open-shen-script-feature-exploration`
+  `blossom.rs` and `owner.rs`: one check per family on the crates' `INDEX.md` entries (gallery
+  9001 of group 133217160, the seal of group 133001106, the blossom of group 133001375, the
+  Aranara mailbox of group 133301087, the offering gadget of group 133008191).
 
 ## References
 
@@ -2024,9 +2032,15 @@ unless a binding crate is named; they exercise 046 and 048 too):
   on 040 at M6; the `AbilityLuaCall` executor with 044, its `Gadget` and `OwnerGadget` calls
   through `call_gadget` on the captured `LuaCallSrc::gadget_id`, with a test where the source
   gadget is despawned before the intent settles.
-- [ ] Stage 6: `open-shen-script-world-play`, `-world-home`, `-feature-exploration`,
-  `-feature-widget` and the framework functions in `-feature-activity`; other activity functions
-  stay stubs.
+- [ ] Stage 6: `open-shen-script-world-home`, `-feature-widget` and the framework functions in
+  `-feature-activity`; other activity functions stay stubs.
+- [x] Stage 6: `open-shen-script-world-play` and `open-shen-script-feature-exploration`, as
+  designed under "M8 play bindings" and "M8 exploration bindings", with their facade and game
+  features; the core exports `refresh_group`; tests first.
+- [ ] `SetPlayerStartGallery`, once 051's start takes a uid set; `AttachGalleryAbilityGroup`,
+  `DelGalleryAbilityGroup` and the team variants, once 044's `attach_ability_group` exists;
+  `CreateBlossomChestByGroupId`, once 069 builds the chest gadget; `RefreshHuntingClueGroup` and
+  `GetHuntingMonsterExtraSuiteIndexVec`, once 069 builds its `ScriptLib` clue spawning.
 - [x] Bind the recovered post-3.4 names `CreateGroupVariable` and `GetConfigIdByEntityId` with
   `Origin::Recovered`.
 - [x] Bind the recovered `GetTeamUidByEntityId` with `Origin::Recovered` (catalogue M6).
@@ -2603,3 +2617,12 @@ unless a binding crate is named; they exercise 046 and 048 too):
   `cause_dungeon_success_and_fail_leave_a_created_instance_unsettled`, pins a call on a `Created`
   instance answering 0 unsettled (agent; 050 gains the open task to settle `Created`). The
   unbuilt M7 names are one open task each, naming the 050 change they wait on.
+- [11-21-2026] (10:51:39) `open-shen-script-world-play` (`gallery.rs`, `seal.rs`) and
+  `open-shen-script-feature-exploration` (`blossom.rs`, `owner.rs`) built with their facade
+  and game features, as designed under "M8 play bindings" and "M8 exploration bindings", each
+  function checked against official 3.4 `script_lib.cpp` (and `PlayerBlossomComp`,
+  `PlayerAranaraCollectionComp`, `SealBattleBase::createBattle` for what they leave to the
+  world). The core exports `refresh_group` for `RefreshBlossomGroup`; the catalogue names the
+  exploration crate for `GetHostCityLevel` and `GetOfferingLevel`. Agent picks: the score update
+  table keeps string keys with integer values; energy charge seals reach 051's refusal. 062 is
+  not on main, so no activity function is bound.

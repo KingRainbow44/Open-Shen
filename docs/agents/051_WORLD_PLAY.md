@@ -679,3 +679,7 @@ None.
 - [11-21-2026] (09:15:00) The 7.2 numbering now maps `InterruptGalleryReq` (29535, `gallery_id`
   at 13) and `GetAllSceneGalleryInfoReq` (346), so both handlers answer a 7.2 client (009); the
   request's bool at 9 has no base field.
+- [11-21-2026] (10:51:39) 053's `open-shen-script-world-play` binds the gallery start, stops,
+  progress, revive point, score update, uid list and transaction calls and `StartSealBattle`,
+  each read against official `script_lib.cpp`. `SetPlayerStartGallery` (a start for a given uid
+  set) and the gallery ability group calls stay stubs until this crate and 044 provide them.

@@ -1433,3 +1433,5 @@ Logging output and signal handling get no unit tests (`testing.md`). In-game che
   includes (014's review fix).
 - [11-21-2026] (03:58:52) `script-world-dungeon` joins `all-scripts` with its optional
   `open-shen-script-world-dungeon` dependency (053's binding crate).
+- [11-21-2026] (10:51:39) `script-world-play` and `script-feature-exploration` join `all-scripts`
+  with their optional binding crate dependencies (053).

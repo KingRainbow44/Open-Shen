@@ -872,7 +872,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   `QUEST_CONTENT_CITY_LEVEL_UP` over `city::level`, a `WorldReads` entry for it, and a seam route
   from `CityLevelChanged` running the cond's accept re-check and the content update (official
   `onLevelup`), for 7.2's 46902 and 80013.
-- [ ] `ScriptLib` `GetHostCityLevel` and `GetOfferingLevel` (catalogue stubs today) over
+- [x] `ScriptLib` `GetHostCityLevel` and `GetOfferingLevel` (catalogue stubs today) over
   `city::level` and `offering::level` (the script binding's owner).
 - [ ] The `CityActionRequested` executor (official `replaceAmberWindWithNewGadgetId`:
   each loaded gadget of the old id is removed and created again from its config).
@@ -923,7 +923,7 @@ In-game checks, recorded in the crate's `INDEX.md`:
   Aranara entries carry the collection type: 059's `SetAranaraCollection` gains
   `collection_type` (exec param 0; all 31 7.2 `QUEST_EXEC_MODIFY_ARANARA_COLLECTION_STATE` uses
   pass type, id and state), and the cond reads type, id and state, as official `checkCond`.
-- [ ] `ScriptLib` `GetAranaraCollectableCountByTypeAndState` and
+- [x] `ScriptLib` `GetAranaraCollectableCountByTypeAndState` and
   `RecieveAllAranaraCollectionByType` (catalogue stubs today) over `aranara::count` and
   `aranara::receive_all` on the scene owner (the script binding's owner).
 - [ ] The 7.2 cmd ids of `AcceptCityReputationRequestReq`, `CancelCityReputationRequestReq`,
@@ -1061,3 +1061,8 @@ None.
   plan, open question 1's recommended option. Stale text on requests, events, the seam routes,
   region search, group link and the in-game prerequisites now matches the build, and the Aranara
   type gap in 059 and the script bindings are Tasks.
+- [11-21-2026] (10:51:39) 053's `open-shen-script-feature-exploration` binds the city and
+  offering levels, the Aranara count and receive-all, and the blossom schedule calls with
+  `RefreshBlossomGroup` (the world side's schedule notify and `EVENT_BLOSSOM_PROGRESS_FINISH`
+  included). The blossom world-side task stays open for the chest gadget and the rest it lists;
+  `CreateBlossomChestByGroupId` and the two hunting clue calls stay stubs until 069 builds them.
