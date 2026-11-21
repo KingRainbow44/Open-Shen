@@ -479,3 +479,14 @@ None.
   the event, so a restore re-adding a finished root's watcher no longer resends it as finished
   (dormant-restore test, relog in-game check); the merged notify and this rule are marked agent
   picks; the seam report task is ticked.
+- [11-21-2026] (17:00:37) Tutorial rewards, from a tester report that reading tutorials paid nothing. The 7.2
+  client reads tutorials only through `ViewCodexReq` (type `PUSHTIPS`) and
+  `SetCodexPushtipsReadReq`, now mapped at 594; it never sent `GetPushTipsRewardReq` or
+  `PushTipsReadFinishReq`. `ViewCodexReq` now runs official `tryReadPushTipsAndTakeReward`:
+  each newly viewed tutorial's push tip (`CodexIndex::push_tip`, `PushTipsCodex.pushTipId`) is
+  read through 061's `read_finish` and listed in `push_tips_read_list` when that succeeds, then
+  all of them go to 061's `take_reward` together and are listed in `push_tips_reward_list`
+  when it succeeds, so one already finished tip refuses the batch, as official. The 7.2 reply's
+  two unnamed lists (12 and 3) are these two; the client only compares them, and which is which
+  is not recovered, so both stay unmapped and the client sees them equal (empty). Every 7.2
+  tutorial row with a reward pays 300001.
