@@ -102,9 +102,8 @@ Where this list and the sketches below disagree, this list is what the code does
   challenge system and is not built. `SetChallengeEventMark` stores the mark; the
   `LuaMarkedChallengeEvent` it raises feeds activities and is not built.
 - Not built, as they need inputs or plans not on main: the reaction, freeze, crystal, shield
-  and swirl types (043), `ElementTrial` (refused by official too), the effigy and
-  character amusement exception on the last viewer leaving (050's `SceneDungeonType`), and team
-  ability groups (`teamAbilityGroupList`).
+  and swirl types (043), `ElementTrial` (refused by official too), and team ability groups
+  (`teamAbilityGroupList`).
 
 ### Module layout
 
@@ -765,3 +764,7 @@ In-game checks, on the entries in `crates/open-shen-world-group/src/challenge/IN
 - [11-20-2026] (11:36:24) `isSuccessWhenNotSettled`, human answer "verify via 7.2 client, then
   build": not settled by static recovery, so nothing built; the open question records what was
   found and why the timed-out-child-succeeds pick is not supported.
+- [11-21-2026] (00:36:08) `SceneDungeonType` built in `challenge/mod.rs`, inserted by 050's
+  `enter`: when the last viewer of a group in a `DUNGEON_EFFIGY` or `DUNGEON_CHAR_AMUSEMENT`
+  dungeon looks away, the challenge stays unless that player is transferring to another scene
+  (official `ChallengeComp::onGroupExitPlayerView`).

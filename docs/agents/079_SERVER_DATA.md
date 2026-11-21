@@ -1019,3 +1019,20 @@ another agent's entry except to add a dated line under it. Keep it to what a rec
 - **Recoverable:** unknown; settled first by checking the 7.2 client for a second series table
   or a series field on `LevelTagExcelConfigData`. If none, full from recordings.
 - **Recorded:** `[11-20-2026]` plan 039, `feat/script-level-tag-and-reminders`.
+
+### Dungeon first pass rewards
+
+- **Plans:** `057_PLAYER_TEAM_PROGRESS.md` (`open-shen-player-core`, `dungeon_records`).
+- **Missing:** the `RewardExcelConfigData` rows behind `DungeonExcelConfigData`'s
+  `firstPassRewardPreviewID`: 36 dungeons name one in 7.2 and none of the ids has a reward row.
+  `dungeon_records::settle` records the first pass and grants nothing for them, with a warning.
+- **Why server-side:** reward rows are server excel; the 7.2 pack's preview rows carry no id key,
+  so the client's preview list cannot be matched to a dungeon.
+- **Packets:** `ItemAddHintNotify` (down, 5662) and `StoreItemChangeNotify` (down, 7608) with
+  reason `ACTION_REASON_DUNGEON_FIRST_PASS`, sent when a player clears one of the 36 dungeons
+  alone for the first time; `DungeonSettleNotify` (down, 26907) marks the run.
+- **Derivation:** the items and counts of the first-pass hint become the reward row's
+  `rewardItemList`, keyed by the settled `dungeon_id`'s `firstPassRewardPreviewID`. One fresh
+  account clear per dungeon.
+- **Recoverable:** full from recordings, if a fresh account reaches each dungeon.
+- **Recorded:** `[11-21-2026]` plan 057, `feat/world-dungeon-core`.

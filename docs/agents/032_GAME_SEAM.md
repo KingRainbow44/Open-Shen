@@ -1257,12 +1257,19 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
     `a_rejected_item_use_leaves_inventory_and_hp_unchanged`,
     `a_rejected_chest_interaction_charges_nothing` and
     `a_chest_with_a_full_store_is_refused_by_check_loose_before_paying`.
-  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` and
-    `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` wait for
-    the boss chest and statue paths; `a_settled_dungeon_grants_rewards_once_per_player` for the
-    dungeon settle rewards (`dungeon.rs` grants none yet).
-- [ ] `quest.rs` after 058 and 059; `dungeon.rs` and `dungeon_entry.rs` after 050 and 070;
-  `activity.rs` after 051 and 062.
+  - [x] `interact.rs` statue path (050's official `StatueComp`) with unit tests:
+    `a_statue_claim_pays_its_cost_then_grants_the_roll_once`,
+    `a_statue_claim_into_a_full_bag_charges_nothing`, `a_statue_start_op_only_checks`.
+  - [x] `a_settled_dungeon_grants_rewards_once_per_player`, a unit test in `dungeon.rs` on fixture
+    reward rows (no 7.2 first pass reward has a reward row), with
+    `a_co_op_dungeon_counts_every_player_but_grants_no_first_pass`.
+  - [ ] `an_open_world_weekly_boss_chest_charges_the_weekly_boss_cost` waits for 048's boss chest.
+    `a_weekly_boss_statue_is_priced_with_weekly_boss_cost_and_checked_before_paying` is dropped:
+    official prices only boss chests with the weekly discount, never a statue.
+- [x] `dungeon.rs` after 050 and 057: player-core's `check_enter` before world-dungeon's `enter`,
+  and `dungeon_records::settle` per player before `DungeonSettleNotify`.
+- [ ] `quest.rs` after 058 and 059; `dungeon_entry.rs` once `DungeonEntryInfoReq` has a 7.2 id,
+  and after 070; `activity.rs` after 051 and 062.
 - [ ] Ask 046 for `SuiteRef::RandomOf(Vec<u32>)` before the `RefreshGroupSuite` executor.
 - [ ] Leaf rows (066, 067, 068, 069, 070, 071, 072, 074, 075) in `routes.rs` and `intents.rs`,
   each behind its feature, as those plans land: 071's match intents and member routes, 074's
@@ -1682,3 +1689,8 @@ None.
   guid and an unknown one and sees neither land; the exactly-one test also covers mail's,
   social's and the seam's own intents and asserts `DelServerBuff` still unexecuted. The
   `del_avatar_buff` owner is 043 and the secs precedent 045's action, not 042 and 044.
+- [11-21-2026] (00:46:17) `interact.rs` claims reward statues through 050's `statue` (cost check, the roll, a
+  bag check, then pay and grant under `DUNGEON_STATUE_DROP`); `dungeon.rs` runs player-core's
+  level check and 050's candidate team checks before `enter`, settles each player's dungeon
+  records before `DungeonSettleNotify`, and sends `DungeonCandidateTeamInfoNotify` on
+  `CandidateTeamChanged`. `DungeonEntryInfoReq` has no 7.2 id, so `dungeon_entry.rs` waits.

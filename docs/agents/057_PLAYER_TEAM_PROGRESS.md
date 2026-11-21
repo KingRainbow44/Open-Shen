@@ -693,7 +693,9 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
 ## Tasks
 
 - [x] 017 rows for resonance (with the Hexenzirkel topics and `isAllowMapMarkPoint`).
-- [ ] 017 rows for map area, dungeon, dungeon entry and the constants above.
+- [x] 017 rows for dungeon (`dayEnterCount`, `enterCostItems`, `firstPassRewardPreviewID`) and
+  dungeon entry.
+- [ ] 017 rows for map area and the constants above.
 - [x] `team/facts.rs`: `WorldFacts` and `FieldAvatars` are built; hand 032 the fact writer
   contract for both.
 - [ ] `team/presets.rs`: tests, then presets, `init_first_team`, rename and backups; at M4 the
@@ -707,8 +709,10 @@ In-game checks, recorded in `src/team/INDEX.md`, `src/scene_progress/INDEX.md`,
   scene lock.
 - [x] `scene_progress/`: `AllMarkPointNotify` on every scene entry, login and same-scene
   teleports included (official `playerEnterScene`; the seam's `scene.rs` on `SceneInitFinished`).
-- [ ] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
-  `is_weekly_boss_chest`, and `entry_info`; hand 050 and 048 the predicate.
+- [x] `dungeon_records/`: tests, then records, `settle`, weekly boss with `WeeklyBossRules` and
+  `is_weekly_boss_chest`; the predicate and `weekly_boss_cost` are public for 048.
+- [ ] `dungeon_records/`: `entry_info` once `DungeonEntryInfoReq` has a 7.2 id; 048 calls the
+  weekly boss predicate and cost once its boss chest is built.
 - [ ] Persist entries with golden tests; record the in-game items; run the full gate.
 
 ## Open questions
@@ -1055,3 +1059,13 @@ None.
     because the 7.2 message is trimmed.
   - Marks: `AllMarkPointNotify` follows `SceneInitFinished`, so same-scene teleports get it too,
     as official `sceneInitFinish` runs `playerEnterScene` on every `SceneInitFinishReq`.
+- [11-21-2026] (00:46:17) `dungeon_records/` built after official 3.4 over the plan: `settle` counts a daily
+  success only, grants the first pass outside co-op only (`RunMode`), and enforces neither
+  `dayEnterCount` nor `enterCostItems` (3.4 reads neither); `check_enter` is the level limit.
+  `WeeklyBossRules::from_pack` builds on demand (the pack cannot say whether the dungeon area is
+  loaded), and `weekly_boss_cost` takes the resin count and returns `WeeklyBossCost`. No 7.2
+  first pass reward has a reward row
+  ([079#dungeon-first-pass-rewards](079_SERVER_DATA.md#dungeon-first-pass-rewards)).
+  `on_statue_claimed` is not built: official counts a weekly discount in `BossChestComp`, never
+  on a statue claim, so 048's boss chest calls `count_weekly_discount`. `can_multi_enter`, the
+  `passCond` conds and `entry_info` are not built.

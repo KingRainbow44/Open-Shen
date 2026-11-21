@@ -870,17 +870,22 @@ In-game checks, on the entries in `crates/open-shen-world-dungeon/INDEX.md`:
   tests.
 - [x] `settle.rs` with ordering tests, `DungeonSettled`; seam route stub in 032.
 - [x] `revive.rs`, `points.rs` and their handlers.
-- [ ] `statue.rs` plan and apply; wire into 048's interact plan and 032's transaction.
-- [ ] `persistent.rs` entries and round-trip tests.
+- [x] `statue.rs` plan and apply (official `StatueComp`); 032's `interact.rs` takes the statue
+  path ahead of 048's interact plan.
+- [x] `persistent.rs` entries and round-trip tests.
 - [ ] `tower.rs` star logic tests, then `enter_level` (after 070 defines its plan source).
 - [ ] Tell 070 about `surrender`, `TowerEnterFailed`, `SettleResult.tower` and
   `PlayerStats.fight`, and 032 about the
   statue check on `GadgetType::RewardStatue` and the `EnterTowerLevel` mapping.
-- [ ] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
-  wire the leader's entry check into `check_enter` and the member-leave hooks to `LeftScene`,
-  world leave, disconnect and 043's `AvatarDied` for the current avatar; tell 032 the
-  `CandidateTeamStarted` route to 071's `match_state::on_team_started`.
-- [ ] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
+- [x] `candidate.rs`: `slot_count` and flow tests, then `CandidateTeam` and its eight handlers;
+  the leader's entry check (`team_players`, called by 032's `dungeon.rs`) and the member-leave
+  hooks on `LeftScene` of a world scene (world leave and disconnect leave it too) and 043's
+  `AvatarDied` for the current avatar.
+- [ ] `candidate.rs`: the chosen avatars as each member's dungeon team (041 has no team override),
+  the move to the entrance on accept (world-scene has no `DUNGEON_INVITE_ACCEPT` transfer
+  reason), the activity and gallery checks; 032 routes `CandidateTeamStarted` to 071 once 071
+  exists.
+- [x] `enter.rs`: insert 047's `SceneDungeonType` once 047 defines it.
 - [ ] `INDEX.md` with the in-game items; full gate.
 
 ## Open questions
@@ -963,3 +968,16 @@ None.
   joined, not the plan. 046 now lists `reset_instance_groups`. Tests
   `a_player_who_gave_up_and_came_back_gets_the_die_prompt_again` and
   `a_run_only_one_player_joined_is_single_player`, each seen failing first.
+- [11-21-2026] (00:46:17) Slice B in part: `statue.rs` follows official `StatueComp` over the plan: the claim
+  needs the statue gadget's state 401 (`GADGET_STATUE_NOT_ACTIVE`), not `Settled(Success)`;
+  claims sit on the gadget (`StatueClaims`); condensed resin pays one
+  `CONST_VALUE_CONDENSE_RESINRE_PLACE_RESIN_COUNT` item for two rolls, only where the cost is
+  exactly 20 original resin (`INVALID_REPLACE_RESIN_COUNT`); the weekly boss discount never
+  prices a statue (only official `BossChestComp`, 048 M3). `persistent.rs` as planned, its
+  despawning hook ahead of world-group's, which drops a dungeon's groups unsaved. `enter`
+  inserts `SceneDungeonType`. `candidate.rs` follows official `DungeonCandidateTeam`: a
+  resource, not a root component; member state is official's idle, changing or ready; an
+  invite's error is the last refused invitee's, `invalid_player_uids` stays empty (official fills
+  it only for an activity dungeon); the entry checks run level, dungeon, leader, ready, repeat
+  avatar. Six of the eight requests have no 7.2 cmd id (invite, reply, kick, leave, change avatar,
+  set changing avatar): built on base messages, unreachable from the 7.2 client until recovered.
