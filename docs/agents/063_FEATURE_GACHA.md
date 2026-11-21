@@ -78,8 +78,9 @@ with primogems, which the client does through the shop (`064_FEATURE_SHOP`).
 - 007_PROTOBUF_COMPILER, 009_PROTO_V72: `open_shen_proto::client_codes(version) -> &'static
   [ClientCode]` and `ClientCode { family, name, code }`, read with `"v72"` and family
   `"gacha_type"` for the chronicled wish code.
-- 061_WATCHER: `player_watcher::report(&mut World, Entity, WatcherTriggerType, param: u32,
-  delta: u32)` with `WatcherTriggerType::GachaNum` (`TRIGGER_GACHA_NUM`).
+- 061_WATCHER: `player_watcher::report_with(&mut World, Entity, WatcherTriggerType, &T,
+  matcher)` with `WatcherTriggerType::GachaNum` (`TRIGGER_GACHA_NUM`, a `Leaf` entry) and a
+  matcher adding the pull count whatever the watcher's params, as official `GachaNumWatcher`.
 
 Crate dependencies: `open-shen-player-core`, `open-shen-player-quest`, `open-shen-player-watcher`,
 `open-shen-common`, `open-shen-ecs`, `open-shen-resources`, `open-shen-proto`, `bevy_ecs`,
@@ -535,12 +536,13 @@ crate's own `proto/schema.lock` (one lock per package, 010).
 ## Events and intents
 
 Pushed: `AppendGachaRecords` (this crate; the game calls dbgate), `IssueAuthkey` (this crate; the
-game calls sdk and comes back through `on_authkey_issued`), `RequestSave` (031). Watcher
-report `GachaNum` through 061's API. Consumed: `PlayerPhase::Spawned` and 054's `DailyRefresh`
-(daily count reset). Called by the game: `apply_banner_windows` (036 glue, with the calendar's
-`GachaBanner` entries from `activity.global.get`, at world creation and on every
-`ActivityChangedNotify`). No events
-published: nothing below this crate may react to a wish, and no other leaf depends on it.
+game calls sdk and comes back through `on_authkey_issued`), `RequestSave` (031). Watcher report
+`GachaNum` through 061's API: every pull counts, params unread (official
+`GachaNumWatcher::tryUpdateProgressImpl` adds `gacha_times`). Consumed: `PlayerPhase::Spawned` and
+054's `DailyRefresh` (daily count reset). Called by the game: `apply_banner_windows` (036 glue, with
+the calendar's `GachaBanner` entries from `activity.global.get`, at world creation and on every
+`ActivityChangedNotify`). No events published: nothing below this crate may react to a wish, and no
+other leaf depends on it.
 
 ## Packets
 
@@ -654,6 +656,7 @@ Unit tests (`roll.rs` uses scripted `below` sequences and hand-built tables, the
   `a_four_star_duplicate_at_six_constellations_gives_only_token_items`,
   `a_radiance_pull_sets_make_win_50_50`,
   `a_wish_pushes_one_append_intent_with_items_in_pull_order`,
+  `a_wish_moves_every_gacha_num_watcher_by_its_pulls_whatever_its_param`,
   `a_refused_wish_answers_the_stored_random_and_the_next_wish_may_echo_it`,
   `a_single_pull_on_the_beginner_banner_is_refused`,
   `alternating_character_event_and_wish_2_pulls_keep_the_shared_schedule`,
@@ -726,8 +729,9 @@ In-game checks, on `crates/open-shen-feature-gacha/INDEX.md` (need seeded overla
 - [x] Create `crates/open-shen-feature-gacha/INDEX.md` with the in-game items; full gate.
 - [x] Game wiring: `feature-gacha` Cargo feature and `PLUGIN` in the stock plugins, the
   `AppendGachaRecords` and `IssueAuthkey` executors in the game's seam.
-- [ ] Calendar glue (036): call `apply_banner_windows` with the calendar's `GachaBanner` entries
-  at world creation and on every `ActivityChangedNotify`; until then no banner opens in a game.
+- [x] Calendar glue (036): call `apply_banner_windows` with the calendar's `GachaBanner` entries
+  at world creation and on every `ActivityChangedNotify`.
+- [x] 061's `TRIGGER_GACHA_NUM` leaf entry, so the wish's `GachaNum` report moves watchers.
 - [ ] Chronicled wish: read `open_shen_proto::client_codes("v72")` family `gacha_type` into a
   `GachaType` variant once 009 records it, then accept its banners.
 
@@ -766,3 +770,12 @@ None.
   its prob rule never draws is dropped at load; 079 says how to number guarantee rule ids. The
   executor checks for `AppendGachaRecords` and `IssueAuthkey` in the game's seam test wait for
   the merge of main.
+- [11-21-2026] (02:28:59) The calendar glue is built in the game (036's Game side, "Calendar glue"):
+  each new world fetches the calendar and `activity.changed` refetches it for every world of a
+  player here, so an operator `GachaBanner` entry opens its banner without a restart. 061's table
+  now has `TRIGGER_GACHA_NUM` as a `Leaf`, and the wish reports through `report_with` with a matcher
+  that adds every pull and reads no param, as official (the 7.2 rows, all battle pass missions,
+  carry empty params, so the earlier `report` matched the same rows). The sdk history page needed
+  nothing here: 024 already merged `HistoryPage` with `gacha_history_days`. Still open: the
+  chronicled wish and the `chanceByStreak` seeding. In-game checks for the glue are on
+  `src/open-shen-game/INDEX.md`'s `src/multi/` entry, unticked.

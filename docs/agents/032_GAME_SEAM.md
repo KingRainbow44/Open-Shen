@@ -1272,7 +1272,9 @@ In-game checks, recorded on each file in `src/open-shen-game/src/seam/INDEX.md`:
   routes, `HomeBasicInfoNotify` and the limited shop handlers, after 052 and 075.
 - [x] `SubmitAudit` executor and the `BornAudit` send over `RuntimeEnv::http`, with their failure
   counter, after 054.
-- [ ] The calendar glue calls after 036, 062, 063 and 064.
+- [x] The calendar glue's 063 call: `apply_banner_windows` from the seam's world init and the
+  `activity.changed` push (036's Game side).
+- [ ] The calendar glue's 062 and 064 calls, after those plans are built.
 - [x] Create `src/open-shen-game/src/seam/INDEX.md` with the in-game items; run the full gate.
 
 ## Open questions
@@ -1682,3 +1684,8 @@ None.
   guid and an unknown one and sees neither land; the exactly-one test also covers mail's,
   social's and the seam's own intents and asserts `DelServerBuff` still unexecuted. The
   `del_avatar_buff` owner is 043 and the secs precedent 045's action, not 042 and 044.
+- [11-21-2026] (02:28:59) The calendar glue's `GachaBanner` part is built in `multi/calendar.rs`
+  (036's Game side): the seam's `gacha.rs` registers its world init behind `feature-gacha`, and
+  `push.rs` takes `activity.changed`. With one kind split, the kind is a constant pinned to multi's
+  `CalendarKind` rather than `ScheduleKind`, and the split test is 036's
+  `the_game_glue_hands_each_calendar_kind_to_its_owner`; the 062 and 064 calls stay open.

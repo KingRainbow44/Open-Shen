@@ -1350,6 +1350,17 @@ impl ServerCalls {
   match and chat checks, asker uids; briefs are fetched per request, never cached); 062
   `ActivityCalendar`, 063's `BannerWindows` and 064's `BattlePassWindows` (one copy per world of
   their kind's entries at the latest revision, filled by the calls above).
+- Calendar glue (agent, as built): `multi/calendar.rs`, behind `feature-gacha` while 063 is the
+  only built owner. A new world (the seam's world init, through its `ServerCalls`) fetches
+  `activity.global.get` on partition 0 as its owner's context and applies the reply to itself;
+  `activity.changed` (`push.rs`) fetches once per game process and applies the reply in each
+  world of a player here. The kind code is a constant pinned by a test to multi's
+  `CalendarKind`, not 032's `ScheduleKind` enum, since only one kind is split. Each world's
+  `apply_banner_windows` drops an older revision, so a late reply never rolls it back. A failed
+  fetch is a `warn!` and the world keeps what it had (a new world opens no banner) until the next
+  change. A world with no player here (asleep before its idle unload) is skipped by the push and
+  keeps its older banners if a player returns before the next change: reaching it needs the
+  runtime to list every world.
 - Offline queue: the glue's part of 015's runner forwards each `SendMail` handoff to
   `mail.send` and resumes the run on the reply (above).
 - A request handler that waits on multi registers with `on_notify`, keeps the `HandlerCtx`, and
@@ -1651,13 +1662,14 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   blacklist cap from the 7.2 client; make the table the default source once mapped (human answer:
   slots 0, 1 and 2).
 - [x] `offline.rs`: `append` and the add handler.
-- [ ] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds and the
-  `ActivitySchedule` pack entries; the glue's split by kind into 062's, 063's and 064's raw
-  entries. Built: the calendar kinds, operator entries, `activity.global.get`, `.calendar.set`
-  and `.calendar.remove`; left: the pack entries (no `Server/ActivitySchedule` table, no pack in
-  multi) and the glue (its targets, `feature_activity::apply_calendar`,
-  `feature_gacha::apply_banner_windows` and `feature_shop::apply_battle_pass_windows`, wait on
-  062, 063 and 064, which are not built).
+- [x] `activity/calendar.rs` tests, then `activity/service.rs` with the calendar kinds, operator
+  entries, `activity.global.get`, `.calendar.set` and `.calendar.remove`.
+- [x] The glue's `GachaBanner` split into 063's raw entries, `feature_gacha::apply_banner_windows`
+  at world creation and on `activity.changed` (`src/open-shen-game/src/multi/calendar.rs`).
+- [ ] The `ActivitySchedule` pack entries (no `Server/ActivitySchedule` table, no pack in multi).
+- [ ] The glue's `Activity` split into 062's `feature_activity::apply_calendar` and its
+  `BattlePassSeason` split into 064's `feature_shop::apply_battle_pass_windows`, beside the
+  banners in `multi/calendar.rs`'s `split`; both wait on their crates, which are not built.
 - [ ] `metrics.rs` on the bootstrap registry.
 - [ ] `blueprint/index.rs` tests, then `blueprint/service.rs`; the game executor of 075's
   `BlueprintCall` in the multi glue (032 lists it).
@@ -1918,3 +1930,11 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   also gives 037's `MatchSizes` the `MatchExcelConfigData` and `MpPlayMatchExcelConfigData` rows
   (`DungeonTables::{matches, mp_play_matches}`), so the mp play and general pools open; the
   match sizes paragraph above says so.
+- [11-21-2026] (02:28:59) Calendar glue, `GachaBanner` part:
+  `src/open-shen-game/src/multi/calendar.rs` splits `activity.global.get` by kind and hands the
+  `GachaBanner` entries to `feature_gacha::apply_banner_windows` in each new world and, on
+  `activity.changed`, in each world of a player here (Game side, "Calendar glue").
+  `the_game_glue_hands_each_calendar_kind_to_its_owner` is a unit test of the split, not a service
+  test. Left open: the `Activity` and `BattlePassSeason` splits (062 and 064 are not built) and the
+  pack entries. In-game checks are recorded unticked on `src/open-shen-game/INDEX.md`'s `src/multi/`
+  entry.
