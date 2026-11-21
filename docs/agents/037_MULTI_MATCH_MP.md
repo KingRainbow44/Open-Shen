@@ -561,7 +561,9 @@ Room life:
    custom_params, players }` with one or two `GcgPlayerData { uid, nickname, head_avatar_id,
    head_costume_id, characters, cards, card_faces, card_back_id, field_id }`. One player: the
    other seat is AI with the deck `GCGGameExcelConfigData.enemyCardGroupId` names. Two players:
-   both seats are players (PvP invite). The engine validates both decks (076 `SetupError`).
+   both seats are players (PvP invite). The engine validates both decks (076 `SetupError`): a
+   table deck (the AI's, or the game row's `cardGroupId` deck a player is given) goes in as 076's
+   `SeatKind::Fixed`, a player's own deck as `SeatKind::Built`.
    Allocate a `DuelId` (a counter in steps of the partition count, starting at the partition's
    number, wrapping, skipping live ids), a random `VerifyCode`, a seed from `rand`. Reply
    `{ retcode, duel_id, verify_code, brief }` where `brief` is a `GamePayload` of
@@ -571,10 +573,12 @@ Room life:
    `CONST_VALUE_GCG_DEFAULT_PVP_GAME_ID` and both units' decks, then pushes `MatchTeamFormed` with
    the duel's brief to each player's game, where 074's `duel::on_match_formed` takes it.
    Every create fills 076's `DuelSetup.timers` from `[multi.gcg.operation_timers]` (default
-   none, so no operation timer runs until the rule row's timer fields are named, 076).
+   none, so no operation timer runs; 076 locates the rule row's timer keys by value but
+   `turnTime` stays ambiguous, so they are not read).
 2. **Init** (`gcg.duel.init`, topic): each player's client finishes loading; when every player
    seat is `Ready`, `Duel::start` runs and the first packs go out. Not ready within the rule's
-   `initTimeOut` (`GCGRuleExcelConfigData`, read by `GCGGameMode::init`; the obfuscated 7.2 field
+   `initTimeOut` (076's `RuleConfig::init_timeout_ms`; official `GCGPhaseStart` arms it for the
+   start confirm, which this wait stands for; read by `GCGGameMode::init`; the obfuscated 7.2 field
    `NHAGNPBLKNA`, matched by value, 100 s for rule 1): the duel ends with
    `EndReason::InitTimeout`.
 3. **Operate** (`gcg.duel.operate`, topic): `GcgOperateNotify { duel_id, verify_code, uid,
@@ -724,13 +728,14 @@ reconnect_window_ms = 180000    # only for a rule row without disconnectTimeOut
 ai_think_ms = 1000              # the rule's think time is not located in 7.2 (018)
 heartbeat_ms = 10000
 linger_ms = 60000
-# [multi.gcg.operation_timers]  # none by default; 076's PhaseTimers fields, in ms
+# [multi.gcg.operation_timers]  # none by default; 076's PhaseTimers: turn_ms, start_bonus_ms,
+#                               # roll_bonus_ms, round_bonus_ms
 ```
 
 They deserialize into `MatchConfig` and `GcgConfig` (`serde(default, deny_unknown_fields)`), the
 `r#match` and `gcg` fields of 036's `MultiConfig`; `GcgConfig::operation_timers` is an
 `Option<PhaseTimers>` copied into every `DuelSetup.timers`. The init timeout has no key: it is always the
-rule's `initTimeOut`.
+rule's `initTimeOut`, which 076 carries as `RuleConfig::init_timeout_ms` (no engine wait uses it).
 
 ## Persistence
 
@@ -1021,3 +1026,6 @@ In-game checks (on `src/open-shen-multi` in its `INDEX.md`):
   play and team pool text now matches the code (4 without a row, general teams from the row's min
   to its max, `confirmTime` as it stands, a missing dungeon row keeping `MatchUnitBase`'s 4), and
   `src/open-shen-multi/INDEX.md` carries a general match 103801 check for a min below the max.
+- [11-21-2026] (06:51:43) 076's review fixes change this plan's contract: `PhaseTimers` is the
+  official `turn_ms` plus the start, roll and round bonus pools (the config keys above), the
+  init timeout is `RuleConfig::init_timeout_ms`, and a table deck seat is `SeatKind::Fixed`.

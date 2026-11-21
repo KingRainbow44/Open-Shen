@@ -241,6 +241,8 @@ entry exists its consumer runs on its configured fallback.
 | `DungeonChallengeConfigData` | none by the 3.4 name | `isSettleWhenAllRelatedPlayerExitSightAsChild` | to locate through the 3.4 name; reads false until then | 047 |
 | `GCGRuleExcelConfigData` | `NHAGNPBLKNA`, `EGFNJPBJFGM` | `initTimeOut`, `disconnectTimeOut` | added, located by value: 7.2 rule 1 matches AstaPS-Resource's rule 1 (100, `disconnectTimeOut` 120) | 037, 074 |
 | `GCGRuleExcelConfigData` | not found by value | the monster think time | to locate: the 3.4 names are five `ai_*_think_time` lists, and no 7.2 rule row carries a matching list; 037's 1 s config stands in | 037 |
+| `GCGRuleExcelConfigData` | `GGMHGAOOLCH`, `AGHKEPGNNDE`, `NMIOMMNKBEF` | `handCardLimit`, `firstDrawNum`, `secondDrawNum` | located by value against AstaPS-Resource's rules 1 to 3 (10, 5, 5; the only key at 10 on rules 2 and 3); the two draw counts are 5 on every row, so their order is to confirm on the 7.2 client before a row tells them apart; not yet in the map, 017 reads them through aliases meanwhile | 076 |
+| `GCGRuleExcelConfigData` | `FENBFAOFJHF`, `EEHLFDDJNBH`, `CNPONNEIBDM`; `PNKOHBGIJPM` or `PPHOAOPGFGF` | `startBonusTime`, `rollBonusTime`, `roundTime`; `turnTime` | candidates by value on rule 1 (45, 40, 60); `turnTime` is one of the two keys at 25, the other `clientProgressBarTailScaleTime`, to confirm on the 7.2 client; not read, 037's operation timer config stands in | 076, 037 |
 | `MatchNewRuleExcelConfigData` | `IOIILDAEIBE`; `AGHPDAGFGBD`, `LLMLEMBBHAE`; `BCMOHBGGMOD` | `isEnable`; `playerLevelBoundary`, `timeBoundary`; `dungeonSubType` | candidates by type and value (the one bool; 55 or 50 beside `minLevel`, and 5; the `DUNGEON_SUB_*` string), to confirm | 037 |
 | `MatchExcelConfigData` | `JNFFFEJOJCH`, `KPJOLGGKMLH` | `maxPlayerNum`, `minPlayerNum` | candidates by value (`JNFFFEJOJCH` is never below `KPJOLGGKMLH`; rows 103801 to 103803 read 4 and 2), to confirm on the 7.2 client: AstaPS-Resource maps the two the other way, which gives a max below the min; 017 reads them through aliases meanwhile; the general match 103801 check on `src/matching/service.rs` in `src/open-shen-multi/INDEX.md` confirms it | 037 |
 | `ConstValueExcelConfigData` `CONST_VALUE_SOCIAL_CONFIG` | positional `value` slots | friend cap, request cap, blacklist cap | slot meanings to recover from the 7.2 client; no rename, recorded in `names/SOURCES.md` | 036 |
@@ -1073,3 +1075,6 @@ In-game check, recorded in Open Shen on the `load.rs` entry of
 - [11-21-2026] (04:10:00) On `feat/game-dungeon-entry-info`: the entries table lists
   `DailyDungeonConfigData` `CHGDPBMNDEF` as `saturday`, located by shape (050 has the evidence).
   The name map itself is unchanged; 017 reads the key through an alias meanwhile.
+- [11-21-2026] (06:51:43) On `feat/gcg-engine`: the entries table lists the card game rule's hand
+  sizes (located by value, read through 017 aliases) and its timer keys (candidates by value,
+  `turnTime` ambiguous). The name map itself is unchanged.

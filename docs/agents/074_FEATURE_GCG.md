@@ -221,6 +221,10 @@ pub fn duel_deck(sys: &GcgDeckSystem, game: &GcgGameRow, tables: &GcgTables)
     -> Result<GcgDeck, StartError>;
 ```
 
+A `cardGroupId` deck goes to 076 as `SeatKind::Fixed`, since the built-deck limits would refuse
+seven of them in 7.2 (game 5's deck has one character, the four games from 30101 to 30105 two,
+and those four, 26 and 61231 hold 0 to 14 cards); the current deck goes as `SeatKind::Built`.
+
 A deck may be saved incomplete (the client allows it) and is stored with `is_valid` false; only a
 valid deck can start a duel. Limits come from `CONST_VALUE_GCG_DECK_LIMIT_SIZE` (30),
 `CONST_VALUE_GCG_CHAR_LIMIT_SIZE` (3), `CONST_VALUE_GCG_CARD_LIMIT` (2),
@@ -643,3 +647,5 @@ None.
 - [11-21-2026] (05:15:12) `GcgTables` rows for this plan landed in `excel/gcg.rs`; the stage 3
   tables are split into their own open task. `GcgTables::load` is not wired into `ResourcePack`
   yet.
+- [11-21-2026] (06:51:43) `GcgTables` now loads under `Area::Gcg` in `ResourcePack`
+  (`ResourcePack::gcg()`); a `cardGroupId` deck goes to 076 as `SeatKind::Fixed`.
