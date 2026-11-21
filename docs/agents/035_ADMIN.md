@@ -218,8 +218,10 @@ message TeleportOp { uint32 scene_id = 1; float x = 2; float y = 3; float z = 4;
 enum SpawnKind { SPAWN_KIND_NONE = 0; SPAWN_KIND_MONSTER = 1; SPAWN_KIND_GADGET = 2; }
 message SpawnOp { SpawnKind kind = 1; uint32 id = 2; uint32 count = 3; uint32 level = 4; }
 message SetPropOp { string prop = 1; int64 value = 2; }
-enum QuestAction { QUEST_ACTION_NONE = 0; QUEST_ACTION_ACCEPT = 1; QUEST_ACTION_FINISH = 2; }
-// force: accept past the startability gate (058's Gate::Skip)
+enum QuestAction {
+  QUEST_ACTION_NONE = 0; QUEST_ACTION_ACCEPT = 1; QUEST_ACTION_FINISH = 2; QUEST_ACTION_CLEAR = 3;
+}
+// force: accept past the startability gate (058's Gate::Skip); clear: quest_id is a main id
 message QuestOp { QuestAction action = 1; uint32 quest_id = 2; bool force = 3; }
 // main_id 0: every main quest
 message QuestReportOp { bool json = 1; uint32 main_id = 2; }
@@ -1424,3 +1426,7 @@ In-game checks, recorded in `src/open-shen-admin/INDEX.md` and `src/open-shen-cl
   `ConfigError::Invalid` on `listen`, so the lone admin exits 2 there instead of 1; `run` keeps
   its own check. Test added: `a_non_loopback_listen_without_tls_fails_the_config`, seen failing
   first.
+- [11-21-2026] (17:22:19) `QuestAction` gains `QUEST_ACTION_CLEAR = 3` (034's `quest clear`,
+  official GM `QUEST CLEAR FATHER`, on `fix/player-quest-rollback-reaccept`): `QuestOp.quest_id`
+  holds the main quest id and `force` is refused. The HTTP v1 API and the CLI do not expose it
+  yet.

@@ -260,7 +260,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   post quests and the chapter end, remove (its scene range dropped), parent finish with the
   child states recorded and its profile pictures unlocked (`unlock_finished_pictures` repairs
   them at `Login`), parent fail and cancel that drop the parent, rollback of a rewind step
-  (a live target removed and accepted again, begin exec or not),
+  (a live target removed and accepted again, begin exec or not, or only its progress reset when
+  its accept would be refused),
   `settle` (official `checkAndUpdateState`), every state change as a content event, and the
   `Login` refresh that refreshes contents, clears the last dungeon settles, accepts entrances and children whose conds hold, and
   `start_all` (official `tryStartAllQuest`, at login and on every level-up).
@@ -350,7 +351,8 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
     plays and the avatar stands in scene 3 near x 1748, z 474, turned as the point says.
 - `testing.rs`: Test-only `Harness` over a hand-built quest pack with test cond and exec handlers
   and the built content table, two trial avatar rows and a step whose begin exec grants one, a
-  step accepted by the Lua notify key `42`, a city level and an Aranara step, a stand-in
+  step accepted by the Lua notify key `42`, a city level and an Aranara step, a rewind entrance
+  with a step whose fail exec rolls back to it, a stand-in
   feature-exploration plugin for the gate, the world intents it logs, and `run_exec`.
 - `time_var.rs`: Quest time vars after official `ParentQuest`: `INIT_TIME_VAR` (keys 0 to 9,
   now in seconds), `CLEAR_TIME_VAR` (another parent's too), `QuestUpdateQuestTimeVarNotify`, the
