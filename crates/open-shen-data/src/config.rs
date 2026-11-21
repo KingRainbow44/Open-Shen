@@ -57,8 +57,7 @@ pub enum Backend {
 }
 
 impl Backend {
-    /// Scheme decides the backend: `sqlite:`, `postgres:`, `postgresql:`, `mysql:`, `mongodb:` or
-    /// `mongodb+srv:`.
+    /// The URL scheme picks the backend; an unknown one is `UnsupportedUrl`.
     pub fn from_url(url: &str) -> Result<Self, DataError> {
         match url.split_once(':').map(|(scheme, _)| scheme) {
             Some("sqlite") => Ok(Self::Sqlite),
