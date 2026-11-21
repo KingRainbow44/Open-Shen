@@ -13,6 +13,7 @@ mod open_state;
 mod persist;
 pub mod proto;
 pub mod reputation;
+pub mod request;
 mod reward;
 #[cfg(test)]
 mod testing;
@@ -21,6 +22,7 @@ mod watchers;
 
 use open_shen_ecs::prelude::*;
 use open_shen_player_core::event::PlayerEvent;
+use open_shen_player_quest::event::ParentQuestStateChanged;
 use open_shen_player_watcher::WatcherProgressed;
 use open_shen_proto::Command;
 
@@ -64,6 +66,8 @@ fn build(r: &mut Registrar) {
     r.on_event::<PlayerEvent>(investigation::on_player_event);
     r.on_event::<PlayerEvent>(blossom::on_player_event);
     r.on_event::<PlayerEvent>(tribal::on_player_event);
+    r.on_event::<PlayerEvent>(reputation::on_player_event);
+    r.on_event::<ParentQuestStateChanged>(request::on_parent_quest_state_changed);
     r.on_event::<WatcherProgressed>(investigation::on_watcher_progressed);
     r.on_event::<CityLevelChanged>(investigation::on_city_level_changed);
     r.on_event::<CityLevelChanged>(watchers::on_city_level_changed);
@@ -80,6 +84,8 @@ fn build(r: &mut Registrar) {
     r.on_request(reputation::on_take_level_reward);
     r.on_request(reputation::on_take_explore_reward);
     r.on_request(reputation::on_take_parent_quest_reward);
+    r.on_request(request::on_accept);
+    r.on_request(request::on_cancel);
     r.on_request(investigation::on_take_reward);
     r.on_request(investigation::on_take_target_reward);
     r.on_notify(blossom::on_open_guide);

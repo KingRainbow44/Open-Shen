@@ -50,6 +50,10 @@ list).
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and
   `CityReputationDataNotify` (rank 3900).
   - [ ] **In-game:** open a city's reputation page; its level and exp show.
+- `src/request.rs`: The city reputation request board: the weekly draw (`try_refresh`), the
+  accept and cancel requests, the parent quest finish feed and `is_accepted_by_request`.
+  - [ ] **In-game:** in a city whose request board is open, open the board; this week's requests
+    show, one can be accepted, and finishing its quest pays the request's reward once.
 - `src/reward.rs`: `check`, `pay` and the unchecked `grant`: a reward's city and tribe exp lines
   go to their `add_exp`, the rest through player-core's grant.
 - `src/testing.rs`: Test-only `Harness` over a hand-built city, statue, blossom, offering,

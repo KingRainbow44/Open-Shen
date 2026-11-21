@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
-use open_shen_types::MainQuestId;
+use open_shen_types::{MainQuestId, QuestId};
 
 use crate::CityId;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
@@ -14,11 +14,12 @@ use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AreaBin, BlossomCampBin, BlossomInitialSectionBin, BlossomRefreshBin, BlossomsCompBin,
-    CitiesCompBin, CityBin, CityReputationBin, ExploreCompBin, InvestigationBin,
-    InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin, TribeBin,
-    TribesCompBin,
+    CitiesCompBin, CityBin, CityReputationBin, CityReputationRequestBin, ExploreCompBin,
+    InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
+    TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
+use crate::request::RequestSlot;
 use crate::tribal::{TribeId, TribeReputation, Tribes};
 
 /// The owner's camps, so a guest neither loads nor overwrites them.
@@ -330,6 +331,19 @@ fn reputation_to_bin(reputation: &Reputation) -> ReputationCompBin {
         taken_level_rewards: record.level_rewards.iter().copied().collect(),
         taken_parent_quests: record.parent_quest_rewards.iter().map(|id| id.0).collect(),
         taken_explore_rewards: record.explore_rewards.iter().copied().collect(),
+        requests: record
+            .requests
+            .iter()
+            .map(|(&request_id, slot)| CityReputationRequestBin {
+                request_id,
+                quest_id: slot.quest.0,
+                is_taken_reward: slot.reward_taken,
+                ..CityReputationRequestBin::default()
+            })
+            .collect(),
+        history_requests: record.history.iter().copied().collect(),
+        last_request_refresh_time: record.last_request_refresh,
+        is_new_request: record.new_request,
         ..CityReputationBin::default()
     });
 
@@ -342,12 +356,23 @@ fn reputation_to_bin(reputation: &Reputation) -> ReputationCompBin {
 fn reputation_from_bin(bin: ReputationCompBin) -> Reputation {
     let cities = bin.cities.into_iter().map(|city| {
         let parent_quests = city.taken_parent_quests.into_iter().map(MainQuestId);
+        let requests = city.requests.into_iter().map(|request| {
+            let slot = RequestSlot {
+                quest: QuestId(request.quest_id),
+                reward_taken: request.is_taken_reward,
+            };
+            (request.request_id, slot)
+        });
         let record = CityReputation {
             level: city.level.max(1),
             exp: city.exp,
             level_rewards: city.taken_level_rewards.into_iter().collect(),
             parent_quest_rewards: parent_quests.collect(),
             explore_rewards: city.taken_explore_rewards.into_iter().collect(),
+            requests: requests.collect(),
+            history: city.history_requests.into_iter().collect(),
+            last_request_refresh: city.last_request_refresh_time,
+            new_request: city.is_new_request,
         };
         (CityId(city.city_id), record)
     });
@@ -526,12 +551,20 @@ mod tests {
 
     #[test]
     fn city_reputation_round_trips() {
+        let accepted = RequestSlot {
+            quest: QuestId(7070101),
+            reward_taken: true,
+        };
         let record = CityReputation {
             level: 4,
             exp: 120,
             level_rewards: BTreeSet::from([1, 2]),
             parent_quest_rewards: BTreeSet::from([MainQuestId(391)]),
             explore_rewards: BTreeSet::from([101]),
+            requests: BTreeMap::from([(1001, accepted), (1002, RequestSlot::default())]),
+            history: [1003, 1001].into(),
+            last_request_refresh: 1_795_003_200,
+            new_request: true,
         };
         let reputation = Reputation(BTreeMap::from([
             (CityId(1), record),

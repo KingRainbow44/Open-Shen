@@ -37,6 +37,14 @@ message CityReputationBin
   field 4 taken_level_rewards uint32 repeated
   field 5 taken_parent_quests uint32 repeated
   field 6 taken_explore_rewards uint32 repeated
+  field 7 requests CityReputationRequestBin repeated
+  field 8 history_requests uint32 repeated
+  field 9 last_request_refresh_time uint32 implicit
+  field 10 is_new_request bool implicit
+message CityReputationRequestBin
+  field 1 request_id uint32 implicit
+  field 2 quest_id uint32 implicit
+  field 3 is_taken_reward bool implicit
 message ExploreCompBin
   field 1 areas AreaBin repeated
 message InvestigationBin

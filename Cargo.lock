@@ -2959,6 +2959,7 @@ dependencies = [
  "bevy_ecs",
  "open-shen-ecs",
  "open-shen-player-core",
+ "open-shen-player-quest",
  "open-shen-player-watcher",
  "open-shen-proto",
  "open-shen-protobuf",

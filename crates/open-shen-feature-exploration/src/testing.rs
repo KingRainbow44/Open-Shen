@@ -26,20 +26,20 @@ use open_shen_proto::game::{
 use open_shen_resources::{
     AvatarTables, BlossomCampRow, BlossomChestRow, BlossomDrop, BlossomOpenRow, BlossomRefreshCond,
     BlossomRefreshCondType, BlossomRefreshRow, BlossomRefreshType, BlossomSectionOrderRow,
-    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, DropTables, EntranceCond,
-    EntranceCondType, ExplorationTables, ExploreAreaTotalRow, InvestigationMonsterRow,
-    InvestigationRow, InvestigationTargetRow, ItemTables, MapMarkConditionType,
-    MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction, OfferingActionType,
-    OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow, OfferingVersionRow,
-    OpenStateRow, ReputationCityRow, ReputationEntrance, ReputationEntranceRow,
-    ReputationExploreRow, ReputationLevelRow, ReputationQuestRow, ResourcePack, ReviseLevelGrowRow,
-    RewardRow, SceneTables, Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow,
-    TriggerConfig, TypeName, WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow,
-    WorldAreaType,
+    CityLevelupAction, CityLevelupCost, CityLevelupRow, CityRow, ConstValueRow, ConstValues,
+    DropTables, EntranceCond, EntranceCondType, ExplorationTables, ExploreAreaTotalRow,
+    InvestigationMonsterRow, InvestigationRow, InvestigationTargetRow, ItemTables,
+    MapMarkConditionType, MapMarkCreateCondition, MapMarkCreateType, MaterialRow, OfferingAction,
+    OfferingActionType, OfferingLevelRow, OfferingMaxLevelLimit, OfferingOpenStateRow,
+    OfferingVersionRow, OpenStateRow, QuestTables, ReputationCityRow, ReputationEntrance,
+    ReputationEntranceRow, ReputationExploreRow, ReputationLevelRow, ReputationQuestRow,
+    ReputationRequestRow, ResourcePack, ReviseLevelGrowRow, RewardRow, SceneTables, SubQuestRow,
+    Table, TribeExploreRow, TribeLevelRow, TribeQuestRow, TribeRow, TriggerConfig, TypeName,
+    WatcherTriggerType, WeaponTables, WorldAreaAction, WorldAreaRow, WorldAreaType,
 };
 use open_shen_types::{
-    DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, RewardId, SceneId, Uid, UnixMillis,
-    Vec3,
+    DropId, GroupId, ItemCount, ItemId, ItemType, MainQuestId, QuestId, RewardId, SceneId, Uid,
+    UnixMillis, Vec3,
 };
 
 use crate::blossom::BlossomReads;
@@ -147,6 +147,22 @@ pub(crate) const BLOSSOM_REVISE_LEVEL: u32 = 5;
 /// Where the test reads place every group, in `CITY_SCENE`.
 pub(crate) const BLOSSOM_POS: Vec3 = Vec3::new(1.0, 2.0, 3.0);
 
+/// Group 1's board: one request of each npc is drawn, two at a time.
+pub(crate) const NPC_1_REQUESTS: [u32; 2] = [11, 12];
+pub(crate) const NPC_2_REQUESTS: [u32; 2] = [21, 22];
+/// Its quest has no row in the pack.
+pub(crate) const REQUEST_NO_QUEST: u32 = 31;
+/// Level 4's group holds only this one.
+pub(crate) const GROUP_2_REQUEST: u32 = 41;
+/// City exp every request pays.
+pub(crate) const REQUEST_EXP: u32 = 50;
+const REQUEST_REWARD: RewardId = RewardId(8109);
+
+/// A request's quest; its main quest takes the request's own id.
+pub(crate) fn request_quest(request_id: u32) -> QuestId {
+    QuestId(request_id * 100 + 1)
+}
+
 /// Its open state resolves to no id; its one area is `AREA_2`, and it tops out at level 2.
 pub(crate) const TRIBE: u32 = 1;
 /// Opens with `HOME_OPEN_STATE`, which the test player never has.
@@ -173,14 +189,52 @@ fn reward(reward_id: RewardId, lines: &[(ItemId, u32)]) -> RewardRow {
     }
 }
 
+/// Levels 1 to 3 draw two requests from group 1, level 4 from group 2; one may be accepted.
 fn level(level: u32, next_level_exp: u32) -> ReputationLevelRow {
     ReputationLevelRow {
         city_id: CITY,
         level,
         next_level_exp,
         reward_id: LEVEL_REWARD,
-        ..ReputationLevelRow::default()
+        request_group_id: if level < 4 { 1 } else { 2 },
+        request_num: 2,
+        request_accept_num: 1,
     }
+}
+
+fn requests() -> Vec<ReputationRequestRow> {
+    let request = |request_id, group_id, npc_id| ReputationRequestRow {
+        request_id,
+        group_id,
+        npc_id,
+        quest_id: request_quest(request_id),
+        reward_id: REQUEST_REWARD,
+        weight: 10,
+    };
+    let mut rows: Vec<_> = NPC_1_REQUESTS
+        .iter()
+        .map(|&id| request(id, 1, 1))
+        .chain(NPC_2_REQUESTS.iter().map(|&id| request(id, 1, 2)))
+        .collect();
+    rows.push(request(REQUEST_NO_QUEST, 1, 3));
+    rows.push(request(GROUP_2_REQUEST, 2, 4));
+    rows
+}
+
+fn quest_tables() -> QuestTables {
+    let sub = |request_id: u32| SubQuestRow {
+        id: request_quest(request_id),
+        main: MainQuestId(request_id),
+        ..SubQuestRow::default()
+    };
+    let ids = NPC_1_REQUESTS.into_iter().chain(NPC_2_REQUESTS);
+    let subs = ids.chain([GROUP_2_REQUEST]).map(sub).collect();
+    QuestTables::new(
+        Table::default(),
+        Table::from_rows("subs", subs).unwrap(),
+        Table::default(),
+        Table::default(),
+    )
 }
 
 fn entrance(
@@ -604,6 +658,7 @@ fn exploration_tables(entrances_closed: bool) -> ExplorationTables {
         .unwrap(),
         reputation_explores: Table::from_rows("explores", vec![explore]).unwrap(),
         reputation_quests: Table::from_rows("quests", vec![quest]).unwrap(),
+        reputation_requests: Table::from_rows("requests", requests()).unwrap(),
         reputation_entrances: Table::from_rows("entrances", entrances).unwrap(),
         investigations: Table::from_rows("investigations", chapters).unwrap(),
         investigation_targets: Table::from_rows("targets", targets).unwrap(),
@@ -641,10 +696,16 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         ..MaterialRow::default()
     };
     let materials = vec![material(OCULUS), material(FRUIT), material(GEM)];
+    let history = ConstValueRow {
+        name: "CONST_VALUE_CITY_REPUTATION_PARAM".into(),
+        value: ["2", "3", "", "", "", ""].map(String::from).to_vec(),
+    };
     pack.set_item(ItemTables {
         materials: Table::from_rows("materials", materials).unwrap(),
+        const_values: ConstValues::from_rows("consts", vec![history]).unwrap(),
         ..ItemTables::default()
     });
+    pack.set_quest(quest_tables());
     pack.set_scene(scene_tables());
     let rewards = vec![
         reward(LEVEL_REWARD, &[(GEM, LEVEL_1_GEMS)]),
@@ -654,6 +715,7 @@ fn test_pack(entrances_closed: bool) -> ResourcePack {
         reward(CHAPTER_REWARD, &[(GEM, CHAPTER_GEMS)]),
         reward(CITY_LEVEL_REWARD, &[(GEM, CITY_LEVEL_2_GEMS)]),
         reward(OFFERING_REWARD, &[(GEM, OFFERING_GEMS)]),
+        reward(REQUEST_REWARD, &[(CITY_EXP_ITEM, REQUEST_EXP)]),
         reward(
             TRIBE_EXPLORE_REWARD,
             &[(TRIBE_EXP_ITEM, 50), (GEM, EXPLORE_GEMS)],

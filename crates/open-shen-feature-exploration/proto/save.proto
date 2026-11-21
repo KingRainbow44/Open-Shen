@@ -24,6 +24,18 @@ message CityReputationBin {
   repeated uint32 taken_level_rewards = 4;
   repeated uint32 taken_parent_quests = 5;
   repeated uint32 taken_explore_rewards = 6;
+  repeated CityReputationRequestBin requests = 7;
+  // Oldest first.
+  repeated uint32 history_requests = 8;
+  uint32 last_request_refresh_time = 9;
+  bool is_new_request = 10;
+}
+
+// A quest id of 0 is a request not accepted.
+message CityReputationRequestBin {
+  uint32 request_id = 1;
+  uint32 quest_id = 2;
+  bool is_taken_reward = 3;
 }
 
 // The `feature-exploration/investigation` part: open chapters and target claims.
