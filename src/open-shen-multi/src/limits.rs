@@ -28,8 +28,8 @@ pub(crate) struct Limits {
     pub(crate) match_sizes: MatchSizes,
 }
 
-/// A general team's confirm time when its row has none.
-const GENERAL_CONFIRM_FALLBACK: Duration = Duration::from_secs(60);
+/// Official `MatchUnitBase`'s cap, kept when `initMaxPlayers` finds no row.
+const DEFAULT_MAX_PLAYERS: u8 = 4;
 
 /// The match pools' sizes, each official `initMaxPlayers` read from the pack.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -75,12 +75,17 @@ impl MatchSizes {
 
     /// Official `DungeonMatchUnit::initMaxPlayers`: 2 for a `DUNGEON_CHESS` dungeon, else 4.
     pub(crate) fn dungeon(&self, dungeon: DungeonId) -> u8 {
-        if self.chess.contains(&dungeon) { 2 } else { 4 }
+        if self.chess.contains(&dungeon) {
+            2
+        } else {
+            DEFAULT_MAX_PLAYERS
+        }
     }
 
-    /// Official `MpPlayMatchUnit::initMaxPlayers`; `None` without a row.
-    pub(crate) fn mp_play(&self, id: u32) -> Option<u8> {
-        self.mp_plays.get(&id).copied()
+    /// Official `MpPlayMatchUnit::initMaxPlayers`, 4 without a row.
+    pub(crate) fn mp_play(&self, id: u32) -> u8 {
+        let cap = self.mp_plays.get(&id).copied();
+        cap.unwrap_or(DEFAULT_MAX_PLAYERS)
     }
 
     /// `None` without a `MatchExcelConfigData` row, where official fails the team.
@@ -91,15 +96,11 @@ impl MatchSizes {
 
 impl GeneralTeam {
     fn read(row: &MatchRow) -> Self {
-        let confirm = match row.confirm_secs {
-            0 => GENERAL_CONFIRM_FALLBACK,
-            seconds => Duration::from_secs(u64::from(seconds)),
-        };
         let max_players = players(row.max_player_num);
         Self {
             min_players: players(row.min_player_num).max(1).min(max_players),
             max_players,
-            confirm,
+            confirm: Duration::from_secs(u64::from(row.confirm_secs)),
         }
     }
 }
@@ -282,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn match_rows_size_the_mp_play_and_general_pools_and_a_missing_row_closes_them() {
+    fn match_rows_size_the_mp_play_and_general_pools_and_only_a_general_needs_its_row() {
         let general = MatchRow {
             id: 103801,
             min_player_num: 2,
@@ -295,8 +296,7 @@ mod tests {
         };
         let sizes = MatchSizes::read(&match_tables(vec![general], vec![mp_play]));
 
-        assert_eq!(sizes.mp_play(1), Some(3));
-        assert_eq!(sizes.mp_play(2), None);
+        assert_eq!((sizes.mp_play(1), sizes.mp_play(2)), (3, 4));
         let team = GeneralTeam {
             min_players: 2,
             max_players: 4,
@@ -321,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn a_general_row_without_a_confirm_time_confirms_within_a_minute() {
+    fn a_general_row_without_a_confirm_time_confirms_at_once_as_official() {
         let general = MatchRow {
             id: 7,
             max_player_num: 2,
@@ -330,7 +330,7 @@ mod tests {
         let sizes = MatchSizes::read(&match_tables(vec![general], Vec::new()));
 
         let confirm = sizes.general(7).map(|team| team.confirm);
-        assert_eq!(confirm, Some(Duration::from_secs(60)));
+        assert_eq!(confirm, Some(Duration::ZERO));
     }
 
     #[test]
@@ -354,7 +354,7 @@ mod tests {
             .iter()
             .find(|row| row.dungeon_type == "DUNGEON_CHESS");
         assert_eq!(limits.match_sizes.dungeon(chess.unwrap().id), 2);
-        assert_eq!(limits.match_sizes.mp_play(1), Some(4));
+        assert_eq!(limits.match_sizes.mp_play(1), 4);
         let general = GeneralTeam {
             min_players: 2,
             max_players: 4,

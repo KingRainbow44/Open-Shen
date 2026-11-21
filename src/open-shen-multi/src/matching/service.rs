@@ -265,7 +265,7 @@ impl MatchService {
             .find(|&uid| self.pools.values().any(|pool| pool.holds(uid)))
     }
 
-    /// `None` keeps the kind closed: an mp play or general id without a row, any card game.
+    /// `None` keeps the kind closed: a general id without a row, any card game.
     fn rules(&self, kind: MatchKind) -> Option<PoolRules> {
         let config = &self.config;
         let gcg_confirm = Duration::from_millis(config.gcg_team_confirm_ms);
@@ -275,7 +275,7 @@ impl MatchService {
                 (max, max, gcg_confirm)
             }
             MatchKind::MpPlay(id) => {
-                let max = self.match_sizes.mp_play(id)?;
+                let max = self.match_sizes.mp_play(id);
                 (max, max, gcg_confirm)
             }
             MatchKind::General(id) => {
@@ -379,7 +379,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn mp_play_and_general_pools_open_on_their_rows_and_the_card_game_stays_closed() {
+    async fn mp_play_and_general_pools_open_and_the_card_game_stays_closed() {
         let general = MatchRow {
             id: 103801,
             min_player_num: 2,
@@ -402,10 +402,9 @@ mod tests {
         let team = service.rules(MatchKind::General(103801)).unwrap();
         assert_eq!((team.min_players, team.max_players), (2, 4));
         assert_eq!(team.team_confirm, Duration::from_secs(10));
-        let mp_play = service.rules(MatchKind::MpPlay(1)).unwrap();
-        assert_eq!(mp_play.max_players, 3);
+        let mp_play = |id| service.rules(MatchKind::MpPlay(id)).unwrap().max_players;
+        assert_eq!((mp_play(1), mp_play(2)), (3, 4));
         assert!(service.rules(MatchKind::General(1)).is_none());
-        assert!(service.rules(MatchKind::MpPlay(2)).is_none());
         assert!(service.rules(MatchKind::Gcg(1)).is_none());
     }
 
