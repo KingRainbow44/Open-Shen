@@ -2571,3 +2571,12 @@ In-game checks, on the entries in `crates/open-shen-world-gadget/INDEX.md`:
     table, 027's session open and 031's login carry the version end to end.
   - In-game: a 7.2 client's own skill gadget stays unrefused (two clients of different versions
     are not available here).
+- [11-21-2026] (14:11:26) Per-sender client mark built as the 13:50:00 design on
+  `feat/transport-session-version`. Seen failing first: `every_manifest_version_has_its_client_mark_by_name`
+  on a `todo!()` emit, `session_open_carries_the_sessions_protocol_version` (empty name),
+  `the_player_carries_its_sessions_protocol_version` (no component),
+  `each_sender_version_has_its_own_client_mark` on a `todo!()` stub and
+  `a_peerless_id_is_judged_by_its_senders_version` on its v70 sender. Passed from the start, as
+  intended: `a_7_2_marked_id_is_accepted_from_either_version`. The protocol repository's test
+  sits on its own branch, `feat/proto-client-entity-mark`. In-game check for a 7.2 client's own
+  skill gadget and arrow added to the crate's `INDEX.md`, unticked, not run.
