@@ -188,9 +188,9 @@ authorities read.
     guest's monsters play their idle and attack abilities in sync with the host's.
   - [ ] **In-game:** put up a shield (Zhongli or Noelle skill), then teleport to a waypoint in a
     domain; after loading the avatar has no shield, takes damage and its skills still work.
-- `src/instance.rs`: `Abilities` (instances by id, `InitState`), `AbilityInstance` (client and
-  server override maps), `Origin`, `add_ability`, `remove_ability` (with its modifiers on any
-  entity), `find_by_hash`.
+- `src/instance.rs`: `Abilities` (instances by id, the server-owned `Embryo` list client meta
+  never touches, `InitState`), `AbilityInstance` (client and server override maps), `Origin`,
+  `add_ability`, `remove_ability` (with its modifiers on any entity), `find_by_hash`.
 - `src/invoke.rs`: `AbilityInvocationsNotify` and `AbilityInvocationFixedNotify` handlers: a
   notify of more than 49 entries is dropped whole, every entry is forwarded by its
   `forward_type` to official's `notify_players` (nobody for a non-authority sender without
@@ -211,8 +211,8 @@ authorities read.
   properties and `duration` evaluated on the parent instance; an applied one with a
   `server_buff_uid` marks that buff added through world-combat's `record_modifier_added`), lose
   HP, special float argument, override params, global values, add and remove ability (the
-  client's echo of an embryo keeps the embryo, its server map and its control block entry),
-  modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
+  client's echo of a held embryo is ignored, an add of another ability at an embryo id is
+  refused), modifier apply entity and durability (one with both named floats 0, as every 7.2 one is, keeps
   the stored durability), pose parameter, element reaction (world-combat's `record_reaction`).
   - [ ] **In-game:** eat an ATK-boosting dish, then teleport to a waypoint; after loading the
     attributes page shows the dish's ATK bonus once and the buff icon is still there.
@@ -240,7 +240,7 @@ authorities read.
   - [ ] **In-game:** fight a boss into a phase change that holds it at an HP line (an invincible
     or limbo phase) and keep hitting it there; after a relog the HP bar is still at the line,
     and the next phase does not end on the first hit.
-- `src/sync.rs`: `ability_control_block` (embryos), `ability_sync_state` (with
+- `src/sync.rs`: `ability_control_block` (the embryo list), `ability_sync_state` (with
   `mixin_recover_infos`), `send_ability_change`,
   `PoseParameters` (replayed in `name_id` order in `pose_para_list`), and the entity, avatar enter,
   team avatar, team enter and mp level enter info hooks.
