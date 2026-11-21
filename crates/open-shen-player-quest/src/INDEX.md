@@ -22,8 +22,11 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
 - `chapter.rs`: `set_state` (official `setChapterStateByParentQuestId`, a backward move warns),
   `chapter_of`, `begun_by_main`, `begun_by_quest`, `can_start_parent` (the chapter's level gate),
   `notify_unsent` (begun chapters only) and `ChapterStateNotify`, sent once per state.
-  - [ ] **In-game:** log in with an account that finished a whole chapter, open the quest log;
-    the chapter card shows the chapter as done.
+  - [ ] **In-game:** blocked until the server sends the tribal chapter list (7.2 cmd 27792, 058
+    Progress 11-21), which the Tribal Chronicles page reads instead of `ChapterStateNotify`; then
+    `prop player_level 28`, `quest accept 1500501 --force`, `quest finish 1500501`, `quest finish
+    1500502`, `quest finish 1500503`, relog, open Quests, Story Quests, Tribal Chronicles;
+    chapter 2055 is listed and shows as finished.
 - `cond.rs`: `CondHandler`, `CondCx` (with the accepting quest), the official 3.4 `CONDS` table, `cond_handler`, `eval_conds`
   (an unknown or unsupported cond is false), the `LUA_NOTIFY` cond and its runtime
   `LuaNotifyParam` (the raised key as a number, 0 while none is raised).
@@ -293,8 +296,10 @@ Sources of `open-shen-player-quest`. Quest state changes only inside an op drain
   `QuestListNotify`, `QuestGlobalVarNotify`, unsent chapters).
   - [ ] **In-game:** with the first Archon quest accepted, open the quest log; it lists the quest
     with its current step, and still does after a relog.
-  - [ ] **In-game:** finish a short quest, relog and open the quest log; it sits under the
-    completed tab.
+  - [ ] **In-game:** blocked: the 7.2 quest log has no completed tab and no 7.2 screen that lists
+    finished world quests is confirmed from the client yet; once one is, `quest accept 1000501
+    --force`, `quest finish 1000501`, `quest finish 1000502`, relog and open it; "Old Friends and
+    New Knowledge" (main 10005) shows as completed.
 - `ops.rs`: `QuestOp` (`Update` queues a content event), `AcceptSource`, `Tell`, `RemoveKind`,
   `QuestOps`, `push` and `push_all` (the trial cleanup once the outermost drain ends, official
   `afterQuestOpProcessed`), `guarded`, `is_queued`, the official `QuestOperator` queue and guard

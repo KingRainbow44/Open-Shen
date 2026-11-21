@@ -1227,3 +1227,20 @@ In-game checks, recorded on the files in `crates/open-shen-player-quest/src/INDE
   (`lifecycle.rs`), `a_step_of_a_forced_main_is_offered` (`cond_meet.rs`),
   `a_forced_main_s_next_step_accepts_on_its_own` (`tests/pack.rs`, 1000501 to 1000502); a blocked
   main with no parent stays refused.
+- [11-21-2026] (17:35:39) Finished quests in the 7.2 quest UI (not this plan's owner), from
+  client static evidence: Story Quests, Tribal Chronicles lists the 18
+  `TribalQuestChapterExcelConfigData` rows by a per-chapter state the server pushes, not by
+  `ChapterStateNotify` or the quest codex. 7.2 cmd 27792 carries `repeated` info at field 1, cmd
+  20150 one info at field 8; the info is `state` at field 14 (`TRIBAL_CHAPTER_NONE`, `NOT_OPEN`,
+  `LOCK`, `UNLOCK`, `FINISH`, 0 to 4), the tribal chapter row id at field 2 (the client looks the
+  row up by it) and a `uint32` at field 9 (Starlight-Protocol 7.0 names its counterpart
+  `start_time`; unverified for 7.2). Every field number above is checked in the client's
+  parsers; the two cmd ids are not yet checked against the client. The all-data handler replaces
+  the client's whole list. This server sends neither, so the page stays empty even
+  after chapter 2055's `ChapterStateNotify` END, its finished parent and quest codex 10880001
+  (`TRIBAL`). Not built: it needs both messages in the protocol submodule, the tribal chapter
+  rows in resources, and a rule for `NOT_OPEN`, `LOCK` and `UNLOCK` that no reachable source
+  states (official 3.4 predates the feature); `FINISH` once the row's chapter ended is the only
+  safe one. The quest book page that once held finished chapters still exists in the 7.2 client,
+  but which screen reaches it, and what fills it, is not confirmed, so the "completed tab" and
+  "chapter card" checks in `src/INDEX.md` now say blocked instead of naming a screen.
