@@ -10,7 +10,8 @@ and info hooks, and the moderation callout.
 ---
 
 - `achievement.rs`: With feature-achievement, world-gadget's `BossKilledByHate` to the codex
-  `record` (`CodexInput::MonsterKilled`) for each uid on it.
+  `record` (`CodexInput::MonsterKilled`) for each uid on it, and `SceneryViewed` to
+  `CodexInput::ViewpointUnlocked` for the viewer.
   - [ ] **In-game:** defeat an Invoker Archdeacon (monster 22100101) for the first time; the
     Archive's living beings page unlocks its entry with a kill count of 1.
 - `activity.rs`: With feature-activity, the calendar fetch in each new world and on each spawn,
