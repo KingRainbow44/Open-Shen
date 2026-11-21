@@ -8,16 +8,15 @@ use open_shen_player_core::{avatar, basic};
 use open_shen_player_quest::api::is_quest_finished;
 use open_shen_player_watcher::{Step, WatcherConfig, report_with};
 use open_shen_proto::game::{
-    ActionReasonType, HomeBasicInfoNotify, HomeChangeModuleReq, HomeChangeModuleRsp,
-    HomeLimitedShop, HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp,
-    HomeLimitedShopGoodsListReq, HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp,
-    HomeSceneInitFinishReq, HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq,
-    HomeUpdateArrangementInfoRsp, Retcode,
+    ActionReasonType, HomeChangeModuleReq, HomeChangeModuleRsp, HomeLimitedShop,
+    HomeLimitedShopBuyGoodsReq, HomeLimitedShopBuyGoodsRsp, HomeLimitedShopGoodsListReq,
+    HomeLimitedShopGoodsListRsp, HomePlantSeedReq, HomePlantSeedRsp, HomeSceneInitFinishReq,
+    HomeSceneInitFinishRsp, HomeUpdateArrangementInfoReq, HomeUpdateArrangementInfoRsp, Retcode,
 };
 use open_shen_resources::WatcherTriggerType;
 use open_shen_types::{ItemCount, ItemId, QuestId, SceneId, Uid};
 use open_shen_world_home::arrangement::{self, SceneArrangement};
-use open_shen_world_home::edit::{EditState, check_update};
+use open_shen_world_home::edit::check_update;
 use open_shen_world_home::module::{change_module, choose_first_module, current_module};
 use open_shen_world_home::root::{HomeLevel, HomeOwnerCard, HomeUnlocks};
 use open_shen_world_home::shop::{self, BuyPlan};
@@ -324,11 +323,13 @@ mod tests {
     use open_shen_ecs::world::WorldInit;
     use open_shen_feature_home::unlock::{HomeModuleId, HomeUnlock};
     use open_shen_player_watcher::{WatcherId, WatcherKind, add, progress};
+    use open_shen_proto::game::HomeBasicInfoNotify;
     use open_shen_resources::{
         Area, ConstValueRow, ConstValues, HomeLimitShopRow, HomeTables, ItemTables, MaterialRow,
         PackDir, ResourcePack, ResourcesConfig, Table, TypeName,
     };
     use open_shen_types::{ItemType, UnixMillis};
+    use open_shen_world_home::edit::EditState;
     use open_shen_world_home::shop::HomeLimitedShop;
     use open_shen_world_scene::kind::SceneKind;
 
