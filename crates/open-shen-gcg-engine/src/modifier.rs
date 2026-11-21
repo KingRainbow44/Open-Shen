@@ -428,6 +428,75 @@ mod tests {
     }
 
     #[test]
+    fn a_standby_characters_status_changes_neither_the_active_damage_nor_its_cost() {
+        let catalog = holding(
+            GcgCardType::State,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 2},
+                {"type": "AttachPhysicDamageToElement", "element": "Pyro"},
+                {"type": "SkillUseCostRevise", "delta": -1}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let b = duel.active(Controller::B).unwrap();
+        give_omni(&mut duel, Controller::A, 8);
+        let standby = Place::Status {
+            on: Target::Standby,
+        };
+        create(&mut duel, &catalog, Controller::A, CARD, standby);
+
+        let normal = Operation::Attack {
+            skill: SkillId(11011),
+            dice: vec![0, 1, 2],
+        };
+        duel.apply(&catalog, Controller::A, normal, T0).unwrap();
+
+        assert_eq!(hp(&duel, b), 8);
+        assert!(duel.character(b).unwrap().aura.is_empty());
+    }
+
+    #[test]
+    fn a_combat_status_does_not_cover_a_standby_target() {
+        let catalog = holding(
+            GcgCardType::OnStage,
+            r#""modifiers": [{"type": "BeingHitDamageRevise", "delta": -1}]"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let standby = duel.field(Controller::A).characters[1];
+        create(&mut duel, &catalog, Controller::A, CARD, COMBAT);
+
+        hit_from_b(&mut duel, &catalog, Target::OpponentStandby, 3);
+
+        assert_eq!(hp(&duel, standby), 7);
+    }
+
+    #[test]
+    fn a_summons_damage_revise_adds_to_its_own_damage_only_and_spends_a_usage() {
+        let catalog = holding(
+            GcgCardType::Summon,
+            r#""modifiers": [{"type": "DamageRevise", "delta": 1}], "usage": {"count": 2}"#,
+        );
+        let mut duel = in_main(&catalog, [0, 0]);
+        let (a, b) = (
+            duel.active(Controller::A).unwrap(),
+            duel.active(Controller::B).unwrap(),
+        );
+        let summon = Place::Summon { side: Side::Own };
+        let summon = create(&mut duel, &catalog, Controller::A, CARD, summon);
+        let physical = || Effect::Damage {
+            element: DamageElement::Physical,
+            amount: Value::Const(1),
+            target: Target::OpponentActive,
+        };
+
+        run(&mut duel, &catalog, summon, physical());
+        let after_summon = hp(&duel, b);
+        run(&mut duel, &catalog, a, physical());
+
+        assert_eq!(after_summon, 8);
+        assert_eq!(hp(&duel, b), 7);
+        assert_eq!(duel.cards[&summon].tokens[&TokenKey::LIFE], 1);
+    }
+
+    #[test]
     fn attach_physic_damage_to_element_turns_its_characters_physical_damage() {
         let catalog = holding(
             GcgCardType::State,
