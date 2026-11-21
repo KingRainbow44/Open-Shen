@@ -13,7 +13,7 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
 - `area.rs`: `Area` with `reads_path_hashes`, and the per-area tables (`AvatarTables` with
   `trial_template` (official `findTrialAvatarTemplateConfig`) and the five friendship entry files
   merged into `fetters` as official, `WeaponTables`, `ItemTables`, `SceneTables` with `trigger_id` (official `findSceneTriggerId`) and `level_tag_series` (official `getLevelTagSeriesId`) and `level_tag_subgroup` (official `getLevelTagSeriesGroupPair`),
-  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial and the general and mp play match, match punish and draft rows), `DropTables` (with the reward rows), `CraftTables`,
+  `GadgetTables`, `MonsterTables`, `NpcTables`, `DungeonTables` (with the daily domain, serial and the general and mp play match, match punish, draft and gallery rows), `DropTables` (with the reward rows), `CraftTables`,
   `WatcherTables`, `AchievementTables` (achievements, goals, the codex tables), `TowerTables` with the checked schedule override, `GachaTables` (optional
   overlays), `ExplorationTables` for `Area::Exploration`, `WorldSpawnTables` for
   `Area::WorldSpawns`, which `ALL` leaves out) with their loaders, which collect every error of the area;
@@ -154,6 +154,9 @@ The crate's modules. Everything is blocking file I/O; async callers use `spawn_b
   keyed by `pointType` (point location), `GadgetInteractRow` with `InteractAction` and
   `InteractCond`, padding dropped, `GadgetPropRow` (base hp, attack, defense and their curves) and
   `GadgetCurveRow` by level with `GadgetCurveInfo`.
+- `excel/gallery.rs`: `GalleryRow` (`GalleryExcelConfigData`: type name, scene, control group,
+  client interrupt, duration, single prepare, revive point, `param`); named fields only, as 7.2's
+  `isEnableMpPrepare` holds 3.4's `isPermitInputInPrepare`.
 - `excel/giving.rs`: `GivingRow` (`GivingMethod`, `GivingType`, exact items without padding,
   groups, the scrambled `isReset`), `GivingGroupRow`, and `GivingTables` holding both.
 - `excel/inference.rs`: `InferencePageRow`, `InferenceWordRow` (with its `InferenceAction`s and

@@ -11,6 +11,7 @@ pub(crate) mod exploration;
 pub(crate) mod feature_tag;
 pub(crate) mod gacha;
 pub(crate) mod gadget;
+pub(crate) mod gallery;
 pub(crate) mod giving;
 pub(crate) mod inference;
 pub(crate) mod item;
