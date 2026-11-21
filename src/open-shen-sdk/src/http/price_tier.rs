@@ -114,7 +114,16 @@ mod tests {
             eprintln!("skipped: OPEN_SHEN_TEST_PACK is unset");
             return;
         };
-        let tiers = load_tiers(pack.into()).unwrap();
+        let config = ResourcesConfig { path: pack.into() };
+        let shop_pack = ResourcePack::load(&config, &[Area::Shop]).unwrap();
+        let shop = shop_pack.shop();
+        let mcoin = shop.mcoin_products.iter().map(|row| &row.price_tier);
+        let card = shop.card_products.iter().map(|row| &row.price_tier);
+        for tier_id in mcoin.chain(card) {
+            assert!(tier_cents(tier_id).is_some(), "{tier_id} has no price");
+        }
+
+        let tiers = load_tiers(config.path).unwrap();
         let ids: Vec<_> = tiers
             .as_array()
             .unwrap()
