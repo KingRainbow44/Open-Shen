@@ -324,7 +324,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetHideAndSeekPlayIndex" Play PLAY Official M8 MinusOne;
     "GetHideAndSeekPlayerSkillList" Play PLAY Official M8 EmptyTable;
     "GetHideAndSeekPreyUidList" Play PLAY Official M8 EmptyTable;
-    "GetHostCityLevel" Activity STUB Official M8 MinusOne;
+    "GetHostCityLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetHostQuestState" Quest QUEST Official M5 MinusOne;
     "GetHuntingMonsterExtraSuiteIndexVec" Activity STUB Official M8 EmptyTable;
     "GetIrodoriChessBuildingPoints" Play PLAY Official M8 MinusOne;
@@ -342,7 +342,7 @@ pub const CATALOGUE: &[CatalogueEntry] = catalogue! {
     "GetMonsterID" Monster GADGET Reference M8 MinusOne;
     "GetMonsterIdByEntityId" Entity GADGET Official M2 MinusOne;
     "GetNpcConfigId" Gadget GADGET Official M2 MinusOne;
-    "GetOfferingLevel" Activity STUB Official M8 MinusOne;
+    "GetOfferingLevel" Activity EXPLORATION Official M8 MinusOne;
     "GetOpeningDungeonListByRosterId" Dungeon DUNGEON Official M7 EmptyTable;
     "GetPlatformArrayInfoByPointId" Gadget GADGET Official M2 Nil;
     "GetPlatformPointArray" Gadget GADGET Official M2 EmptyTable;
