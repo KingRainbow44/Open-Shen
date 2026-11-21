@@ -6,7 +6,7 @@ use open_shen_resources::{ActionParams, ConfigAction};
 use open_shen_types::EntityCategory;
 use open_shen_world_ability::{ExecCtx, ExecError};
 use open_shen_world_scene::aoi::{Visibility, viewers_of};
-use open_shen_world_scene::authority::AuthorityRule;
+use open_shen_world_scene::authority::{Authority, AuthorityRule, force_authority};
 use open_shen_world_scene::entity::{SpawnId, SpawnSpec, Transform, spawn_entities};
 use open_shen_world_scene::ids::InScene;
 use tracing::debug;
@@ -114,6 +114,11 @@ pub(crate) fn create_gadget_to_equip_part(
         );
         return Ok(());
     }
+
+    // Official `setAuthorityPeerId` to the monster's holder, kept until that peer leaves.
+    if let Some(holder) = world.get::<Authority>(monster).copied() {
+        force_authority(world, weapon, holder.0);
+    }
     if let Some(mut held) = world.get_mut::<Monster>(monster) {
         held.weapons.push(weapon);
     }
@@ -180,7 +185,6 @@ mod tests {
     };
     use open_shen_types::{AvatarId, EntityId, GadgetId, Vec3};
     use open_shen_world_ability::InstancedAbilityId;
-    use open_shen_world_scene::authority::{Authority, force_authority};
     use open_shen_world_scene::enter::leave_world;
     use open_shen_world_scene::peer::peer_of;
 
@@ -364,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn a_created_equip_weapon_keeps_an_authority_after_the_monsters_holder_leaves() {
+    fn a_created_equip_weapon_starts_on_the_monsters_holder_and_outlives_its_leaving() {
         let mut camp = camp();
         let monster = camp.monster;
         camp.harness.add_guest();
@@ -381,6 +385,9 @@ mod tests {
         );
         camp.run(create_gadget_to_equip_part, monster, &spear);
         let added = camp.weapons()[1];
+        camp.harness.tick();
+        let held = camp.harness.world.get::<Authority>(added).copied();
+        assert_eq!(held, Some(Authority(guest_peer)));
 
         let guest = camp.harness.player(GUEST);
         let world = &mut camp.harness.world;
