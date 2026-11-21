@@ -26,13 +26,18 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/events.rs`: `MatchEvent` and `on_match_event`: multi's pushes into state, the confirm
   prompts, the general and card game confirm and dismiss notifies, a formed team's play started
   by its first member.
-  - [ ] **In-game:** two accounts match the same domain; the single player sees the confirm
-    prompt and accepts; the guest loads into the host's world, the host opens the domain team at
-    the entrance and both enter together.
-  - [ ] **In-game:** as the guest, decline the confirm prompt; the prompt closes and the host's
-    banner keeps matching.
-  - [ ] **In-game:** two accounts with valid decks start card game matching; both see the confirm
-    prompt, both accept, and both load into one duel table.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
+    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): two
+    accounts match the same domain; the single player sees the confirm prompt and accepts; the
+    guest loads into the host's world, the host opens the domain team at the entrance and both
+    enter together.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
+    cmd ids and the game executes `StartMatch` and `ConfirmMatch` (none of them exists yet): as the
+    guest, decline the confirm prompt; the prompt closes and the host's banner keeps matching.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` and `PlayerConfirmMatchReq` get
+    cmd ids and the game executes `StartMatch` and `ConfirmMatch` and 074's `check_can_match` (none
+    of them exists yet): two accounts with valid decks start card game matching; both see the
+    confirm prompt, both accept, and both load into one duel table.
 - `src/facts.rs`: `MatchFacts`, the world facts the checks read; written by the seam only.
 - `src/invite.rs`: `InviteFlow`, `InviteOutcome`, `ActiveInvite`, `Stage`, the deadline timer and
   a leaving guest's refusal, whatever it answered.
@@ -42,8 +47,10 @@ pushes, general match bans, drafts and the mp play and scene play records.
 - `src/lib.rs`: `PLUGIN` (`feature-match`), `MAX_WORLD_PLAYERS`, the logout cancel.
 - `src/match_state.rs`: `MatchState`, `MatchTarget`, `MatchReply`, `RemoveReason`, the info and
   stop notifies, the co-op setting, `on_member_joined`, `on_member_left`, `on_team_started`.
-  - [ ] **In-game:** a host with one guest in the world invites the guest to the domain team while
-    still matching; the matching banner disappears and the team prompt shows.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game
+    executes `StartMatch` and `CancelMatch` (none of them exists yet): a host with one guest in the
+    world invites the guest to the domain team while still matching; the matching banner disappears
+    and the team prompt shows.
 - `src/persist.rs`: The `feature-match/match` save part: bans and play records.
 - `src/play.rs`: `PlayRecords`, `PlayRecord`, `PlayKind`, `on_play_opened`, `on_play_closed`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
@@ -54,12 +61,14 @@ pushes, general match bans, drafts and the mp play and scene play records.
   `PlayerCancelMatchReq`, `PlayerConfirmMatchReq`, the intents `StartMatch`, `CancelMatch`,
   `ConfirmMatch`, `ReportMatchMember`, `SyncMatchUnit`, `MatchPlayer`, `MultiReply` and
   `on_match_reply`.
-  - [ ] **In-game:** once the protocol maps the 7.2 `PlayerStartMatchReq`, at a domain entrance
-    choose co-op matching; the matching banner with an estimate shows. Cancel; the banner
-    disappears.
-  - [ ] **In-game:** start co-op matching for a domain with the world set to "enter after apply";
-    the co-op setting shows "enter freely" while matching and "enter after apply" after
-    cancelling. Start card game matching; the setting does not change.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game
+    executes `StartMatch` and `CancelMatch` (none of them exists yet): at a domain entrance choose
+    co-op matching; the matching banner with an estimate shows. Cancel; the banner disappears.
+  - [ ] **In-game:** blocked until the 7.2 `PlayerStartMatchReq` gets a cmd id and the game
+    executes `StartMatch` and `CancelMatch` (none of them exists yet): start co-op matching for a
+    domain with the world set to "enter after apply"; the co-op setting shows "enter freely" while
+    matching and "enter after apply" after cancelling. Start card game matching; the setting does
+    not change.
 - `src/testing.rs`: Test-only `Harness` over a hand-built pack, with every intent captured.
 - `tests/pack.rs`: Skipped unless `OPEN_SHEN_TEST_PACK` names a pack: the 7.2 punish rows and the
   148 drafts, 11 of them galleries.
