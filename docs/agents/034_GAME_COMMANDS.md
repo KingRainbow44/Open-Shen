@@ -212,6 +212,10 @@ pub enum CommandError {
     BadNode(&'static str),
     #[error("custom command {0} needs a target")]
     CustomNeedsTarget(&'static str),
+    #[error("command {0} needs a permission node")]
+    MissingNode(&'static str),
+    #[error("local or account command {0} runs without a target")]
+    NoTargetAllowed(&'static str),
 }
 ```
 
