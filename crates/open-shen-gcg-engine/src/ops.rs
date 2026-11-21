@@ -694,12 +694,12 @@ fn consumed(used: Vec<CardGuid>) -> Vec<Action> {
 
 #[cfg(test)]
 mod tests {
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::dice::{Dice, Element};
     use crate::ids::TokenKey;
     use crate::phase::Phase;
-    use open_shen_resources::GcgCardType;
-
     use crate::script::{Place, Side};
     use crate::testing::{T0, TestCatalog, create, give_omni, in_main, msgs, with_card};
 

@@ -290,6 +290,8 @@ impl Duel {
 mod tests {
     use std::collections::BTreeSet;
 
+    use open_shen_resources::GcgCardType;
+
     use super::*;
     use crate::catalog::SkillTag;
     use crate::damage::DamageElement;
@@ -297,8 +299,6 @@ mod tests {
     use crate::error::OpError;
     use crate::ops::Operation;
     use crate::phase::{Awaiting, Phase};
-    use open_shen_resources::GcgCardType;
-
     use crate::script::{Place, Target};
     use crate::testing::{T0, create, give_omni, in_main, msgs, set_hp, with_card};
 
