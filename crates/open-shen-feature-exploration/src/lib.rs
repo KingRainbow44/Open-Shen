@@ -7,6 +7,7 @@ mod conds;
 mod daily;
 pub mod events;
 pub mod explore;
+pub mod fishing;
 pub mod groups;
 pub mod hunting;
 pub mod investigation;
@@ -35,6 +36,7 @@ const RANK_INVESTIGATION: LoginRank = LoginRank(2200);
 const RANK_BLOSSOM: LoginRank = LoginRank(2900);
 const RANK_REPUTATION: LoginRank = LoginRank(3900);
 const RANK_OFFERING: LoginRank = LoginRank(4400);
+const RANK_FISHING: LoginRank = LoginRank(5900);
 const RANK_ARANARA_COLLECTION: LoginRank = LoginRank(6700);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,6 +60,7 @@ fn build(r: &mut Registrar) {
     r.persist(persist::TRIBAL);
     r.persist(persist::HUNTING);
     r.persist(persist::ARANARA);
+    r.persist(persist::FISHING);
     r.init_world(|world, _| {
         conds::register(world);
         tribal::warn_unresolved(world);
@@ -106,6 +109,7 @@ fn build(r: &mut Registrar) {
     r.login_notify(RANK_BLOSSOM, blossom::notify_all);
     r.login_notify(RANK_REPUTATION, reputation::notify_all);
     r.login_notify(RANK_OFFERING, offering::notify_all);
+    r.login_notify(RANK_FISHING, fishing::notify_all);
     r.login_notify(RANK_ARANARA_COLLECTION, aranara::notify_all);
 }
 
@@ -129,6 +133,7 @@ mod tests {
             ("RANK_BLOSSOM", RANK_BLOSSOM),
             ("RANK_REPUTATION", RANK_REPUTATION),
             ("RANK_OFFERING", RANK_OFFERING),
+            ("RANK_FISHING", RANK_FISHING),
             ("RANK_ARANARA_COLLECTION", RANK_ARANARA_COLLECTION),
         ] {
             let line = format!("pub const {name}: LoginRank = LoginRank({});", rank.0);

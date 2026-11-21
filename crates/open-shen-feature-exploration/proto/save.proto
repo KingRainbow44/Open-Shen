@@ -153,3 +153,8 @@ message AranaraSuiteBin {
   uint32 collection_type = 1;
   map<uint32, uint32> states = 2;
 }
+
+// The `feature-exploration/fishing` part, official `PlayerFishingCompBin`.
+message FishingCompBin {
+  uint32 last_fish_rod = 1;
+}

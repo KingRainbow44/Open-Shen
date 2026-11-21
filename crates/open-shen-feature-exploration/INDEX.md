@@ -37,6 +37,10 @@ list).
   intents `CityActionRequested` (statue swap, not executed yet) and `NotifyOfferingGroup`.
 - `src/explore.rs`: `AreaExplore` on the world owner, `add_points`, `city_explore_percent`
   (sectional or pooled by the first area's ratio) and `GetAreaExplorePointReq`.
+- `src/fishing.rs`: `FishingRecord` (official `PlayerFishingComp`): `set_last_rod` and
+  `PlayerFishingDataNotify` (rank 5900).
+  - [ ] **In-game:** once the seam's `FishCastRodReq` calls `set_last_rod`, cast with a second rod,
+    relog and enter fishing again; that rod is preselected.
 - `src/groups.rs`: `GroupRequest`, the dynamic groups registered or unregistered for the owner.
 - `src/hunting.rs`: Bounties, official `PlayerHuntingComp` and `HuntingRecord`: the weekly
   offers, the take, claim and give up requests, the clue chase on `HuntingReads` and its feeds.
@@ -55,7 +59,7 @@ list).
 - `src/open_state.rs`: The official `OpenStateType` names the rows carry, as 7.2 ids, read
   through player-core's `is_open` (a `defaultState` row is open unstored).
 - `src/persist.rs`: Save parts `feature-exploration/blossom` and `/explore` (world owner), `/city`,
-  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting` and `/aranara`.
+  `/offering`, `/reputation`, `/investigation`, `/tribal`, `/hunting`, `/aranara` and `/fishing`.
 - `src/proto.rs`: The generated save messages and the schema lock test.
 - `src/reputation.rs`: `Reputation`, `add_exp` and level ups, entrances, `GetCityReputationInfoReq`,
   `GetCityReputationMapInfoReq`, the level, explore and parent quest claims and

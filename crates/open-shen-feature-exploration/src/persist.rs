@@ -5,22 +5,23 @@ use std::collections::BTreeSet;
 use open_shen_ecs::prelude::*;
 use open_shen_protobuf::Message;
 use open_shen_resources::HuntingDifficulty;
-use open_shen_types::{MainQuestId, QuestId};
+use open_shen_types::{ItemId, MainQuestId, QuestId};
 
 use crate::CityId;
 use crate::aranara::AranaraCollections;
 use crate::blossom::{Blossoms, Camp, RefreshRecord};
 use crate::city::{Cities, CityRecord};
 use crate::explore::{AreaExplore, AreaPoints};
+use crate::fishing::FishingRecord;
 use crate::hunting::{Hunting, HuntingOffer, HuntingPair, OfferState};
 use crate::investigation::{ChapterRecord, Investigations};
 use crate::offering::{OfferingRecord, Offerings};
 use crate::proto::{
     AranaraCompBin, AranaraSuiteBin, AreaBin, BlossomCampBin, BlossomInitialSectionBin,
     BlossomRefreshBin, BlossomsCompBin, CitiesCompBin, CityBin, CityReputationBin,
-    CityReputationRequestBin, ExploreCompBin, HuntingCompBin, HuntingOfferBin, HuntingPairBin,
-    InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin, ReputationCompBin,
-    TribeBin, TribesCompBin,
+    CityReputationRequestBin, ExploreCompBin, FishingCompBin, HuntingCompBin, HuntingOfferBin,
+    HuntingPairBin, InvestigationBin, InvestigationCompBin, OfferingBin, OfferingsCompBin,
+    ReputationCompBin, TribeBin, TribesCompBin,
 };
 use crate::reputation::{CityReputation, Reputation};
 use crate::request::RequestSlot;
@@ -195,6 +196,36 @@ pub const ARANARA: PersistEntry = PersistEntry {
     load: |cx, bytes| {
         let root = cx.root();
         let loaded = aranara_from_bin(AranaraCompBin::decode(bytes)?);
+        cx.world().entity_mut(root).insert(loaded);
+        Ok(())
+    },
+};
+
+pub const FISHING: PersistEntry = PersistEntry {
+    tag: "feature-exploration/fishing",
+    scope: PersistScope::Player,
+    schema: SchemaVersion(1),
+    steps: &[],
+    changed: |cx| changed_on_root::<FishingRecord>(cx),
+    save: |cx, out| {
+        let record = cx
+            .root()
+            .get::<FishingRecord>()
+            .copied()
+            .unwrap_or_default();
+        let bin = FishingCompBin {
+            last_fish_rod: record.last_rod.0,
+            ..FishingCompBin::default()
+        };
+        bin.encode(out);
+        Ok(())
+    },
+    load: |cx, bytes| {
+        let root = cx.root();
+        let bin = FishingCompBin::decode(bytes)?;
+        let loaded = FishingRecord {
+            last_rod: ItemId(bin.last_fish_rod),
+        };
         cx.world().entity_mut(root).insert(loaded);
         Ok(())
     },
@@ -799,5 +830,6 @@ mod tests {
         assert_eq!(TRIBAL.scope, PersistScope::Player);
         assert_eq!(HUNTING.scope, PersistScope::Player);
         assert_eq!(ARANARA.scope, PersistScope::Player);
+        assert_eq!(FISHING.scope, PersistScope::Player);
     }
 }

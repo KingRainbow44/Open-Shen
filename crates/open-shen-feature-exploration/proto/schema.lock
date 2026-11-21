@@ -52,6 +52,8 @@ message CityReputationRequestBin
   field 3 is_taken_reward bool implicit
 message ExploreCompBin
   field 1 areas AreaBin repeated
+message FishingCompBin
+  field 1 last_fish_rod uint32 implicit
 message HuntingCompBin
   field 1 offers HuntingOfferBin repeated
   field 2 week_finished HuntingPairBin repeated
