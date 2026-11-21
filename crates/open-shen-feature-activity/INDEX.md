@@ -45,8 +45,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
   - [ ] **In-game:** for each activity type code recovered from the 7.2 client, schedule one
     activity of that type; the events menu shows it with its own page.
 - `src/lib.rs`: `PLUGIN` (`feature-activity`), its registrations and the burst rank pin.
-- `src/lifecycle.rs`: `refresh` and `refresh_all`: open, settle and drop records against the
-  calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
+- `src/lifecycle.rs`: `refresh` and `refresh_all`: open, move, settle and drop records against
+  the calendar and the open conds once the first calendar arrived, watchers added on open and spawn,
   refresh on login, level up, daily refresh, quest and quest global var changes.
   - [ ] **In-game:** schedule an activity with an open condition of player level 30 on an account
     below it; the events menu does not list it; level the account past 30 and it appears without
@@ -57,8 +57,8 @@ In-game checks need an operator `activity` calendar entry, set through admin.
 - `src/play.rs`: `PlaySettle`, `PlaySource`, `PlayOutcome`, `StartGallery` and
   `on_play_settled`, which hands a dungeon settle to its open activity's kind.
 - `src/proto.rs`: The generated save messages and the schema lock test.
-- `src/record.rs`: `Activities`, `ActivityRecord` and its phase, cond, anim, banner and override
-  states.
+- `src/record.rs`: `Activities`, `ActivityRecord` with `is_opening` (the claim paths' window
+  check), and its phase, cond, anim, banner and override states.
 - `src/save.rs`: The `feature-activity/activities` save part; a record of an activity missing
   from the pack is kept as written.
 - `src/score.rs`: `add_score` (no limit applied), `take_score_reward` and

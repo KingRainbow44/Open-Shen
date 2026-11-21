@@ -253,8 +253,8 @@ pub fn refresh(world: &mut World, player: Entity, now: UnixMillis) -> Refreshed;
 pub fn refresh_all(world: &mut World);
 
 #[derive(Debug, Default, PartialEq, Eq)]
-pub struct Refreshed { pub opened: Vec<ActivityId>, pub settled: Vec<ActivityId>,
-                       pub removed: Vec<ActivityId> }
+pub struct Refreshed { pub opened: Vec<ActivityId>, pub moved: Vec<ActivityId>,
+                       pub settled: Vec<ActivityId>, pub removed: Vec<ActivityId> }
 ```
 
 `refresh`, in this order:
@@ -273,15 +273,17 @@ pub struct Refreshed { pub opened: Vec<ActivityId>, pub settled: Vec<ActivityId>
 
 A record whose schedule id matches its open entry takes the entry's `begin` and `end`, so an
 operator's edit of a live window reaches `ActivityInfo` and the `DAYS_*` conds (official
-`toClient` reads the live schedule). Until the world's first calendar arrives (`revision` is
+`toClient` reads the live schedule): `refresh` re-evaluates that record's conds and, outside
+login, sends its `ActivityInfoNotify`. Until the world's first calendar arrives (`revision` is
 `None`), `refresh` changes nothing: the fetch from multi lands after the login, and settling
-against an empty calendar would drop every record's progress.
+against an empty calendar would drop every record's progress. A record past its own `end` can
+stay `Open` that long, so the claim paths check the window as official `isOpening` does (below).
 
 Runs: on `PlayerPhase::Login` (silent stage, no notifies), from `apply_calendar` and the calendar
 timer (notifies go out), and on 054's `DailyRefresh` event for the cond pass. When it runs
 outside login it sends `ActivityScheduleInfoNotify` once, then one `ActivityInfoNotify` per
-opened or settled activity, in activity id order (agent). An entry with no `open_conds` opens for
-every player in its window. An entry with conditions opens for a player once they hold, so
+opened, moved or settled activity, in activity id order (agent). An entry with no `open_conds`
+opens for every player in its window. An entry with conditions opens for a player once they hold, so
 `refresh` also runs on the events that move `update_conds` (`QuestStateChanged`,
 `QuestGlobalVarChanged`, `LevelUp`); a record already open stays open when its entry's conditions
 later stop holding, as in official 3.4 `refreshActivity`, where a failing
@@ -373,10 +375,11 @@ activity id and activity id to score reward rows.
   A watcher with `status == WatcherStatus::Finished` whose row is `isAutoGrant` is claimed at
   once as below, without a request.
 - `ActivityTakeWatcherRewardReq { activity_id, watcher_id }` checks, in order: record `Open`
-  (`ACTIVITY_CLOSE`), watcher belongs to it (`ACTIVITY_CLOSE`), finished
-  (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then
-  `grant(reward::items(rewardID), ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`,
-  `update_conds`, send the watcher notify, respond.
+  and `begin <= now < end` (`ActivityRecord::is_opening`, `ACTIVITY_CLOSE`), watcher belongs to
+  it (`ACTIVITY_CLOSE`), finished (`ACTIVITY_WATCHER_REWARD_NOT_FINISHED`), not taken
+  (`ACTIVITY_WATCHER_REWARD_TAKEN`). Then `grant(reward::items(rewardID),
+  ActionReason::ACTIVITY_WATCHER)`, insert into `taken_watchers`, `update_conds`, send the
+  watcher notify, respond.
 - `ActivityTakeWatcherRewardBatchReq { activity_id, watcher_id_list }` (official
   `onActivityTakeWatcherRewardBatchReq`): a closed record is `ACTIVITY_CLOSE`; otherwise each id
   is claimed as above under `ActionReason::ACTIVITY_WATCHER_BATCH`, a refused one is skipped, and
@@ -396,8 +399,9 @@ pub(crate) fn claimable_score_rewards<'a>(rows: &'a [ScoreRewardRow], record: &A
 
 `ActivityTakeScoreRewardReq` grants one row (`score <= record.score`, not taken);
 `ActivityTakeAllScoreRewardReq` grants every claimable row in id order and answers the list.
-Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed `ACTIVITY_CLOSE`, taken
-`REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists in retcode.proto).
+Grants use `ActionReason::ACTIVITY_SCORE`. Errors: closed or outside the window (`is_opening`)
+`ACTIVITY_CLOSE`, taken `REWARD_HAS_TAKEN`, score short `FAIL` (agent; no specific code exists
+in retcode.proto).
 
 ### Activity kinds
 
@@ -805,9 +809,11 @@ Unit tests:
 - `save.rs`: `activities_round_trip_through_the_save_part`,
   `a_record_for_an_activity_missing_from_the_pack_is_written_back_unchanged`,
   `activities_part_matches_the_golden_bytes`.
-- `handlers.rs`: `a_batch_claim_takes_the_finished_watchers_and_lists_their_items`,
-  `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`.
-- `op.rs`: `sign_in_info_answers_an_empty_list`.
+- `handlers.rs`: `a_batch_claim_takes_the_finished_watchers_and_merges_their_items`,
+  `a_batch_claim_of_a_closed_activity_or_no_watcher_fails`,
+  `a_record_past_its_end_refuses_claims_before_the_first_calendar`.
+- `op.rs`: `bonus_activity_info_answers_an_empty_list`,
+  `sign_in_and_bonus_rewards_answer_not_open`.
 - `stubs.rs`: `every_cmd_activity_request_has_a_handler_or_a_stub`,
   `a_stub_answers_activity_close`.
 
@@ -890,7 +896,8 @@ entry, set through admin):
   `set_cond_state`, login burst hook.
   - [ ] The handlers whose request has no command id in the 7.2 base schema:
     `GetActivityScheduleReq`, `ActivityTakeAllScoreRewardReq`, `SignInInfoReq`,
-    `GetOpActivityInfoReq`; they wait on those ids.
+    `GetOpActivityInfoReq`; they wait on those ids. `SignInInfoReq` brings
+    `sign_in_info_answers_an_empty_list` in `op.rs`.
 - [x] `stubs.rs`: the pair list from the base schema, the coverage test, then `register_stubs`.
 - [x] Create `crates/open-shen-feature-activity/INDEX.md` with the in-game items; full gate.
 
@@ -925,3 +932,7 @@ None.
   `defaultState` as inactive, `QuestGlobalVarChanged` re-checks conds, the watcher batch claim is
   handled instead of stubbed, `is_starting` rides only the start notify, the lent avatar task is
   split, and the official schedule conds and waiting handlers are written up.
+- [11-21-2026] (10:10:55) Second review fixes on `feat/feature-activity`: a moved window
+  re-checks the record's conds and sends its `ActivityInfoNotify`, the claim and score paths
+  check the record's window as official `isOpening`, the batch claim's material merge is tested,
+  and the `op.rs` test list matches the code.
